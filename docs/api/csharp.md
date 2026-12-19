@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [FootPlacement](#footplacement), [GlobalIllumination](#globalillumination), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [WorldStreamer](#worldstreamer)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [FootPlacement](#footplacement), [GlobalIllumination](#globalillumination), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -161,7 +161,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `FootPlacement?`, `GlobalIllumination?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `FootPlacement?`, `GlobalIllumination?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `WorldStreamer?`
 
 ## Assets
 
@@ -799,6 +799,25 @@ A built-in mesh, or a model asset when `model` is set. For models the imported m
 | `Part` | `string` | get, set | one node of the model, by name; empty: all of it (D-243) |
 | `MaterialAsset` | `string` | get, set | asset path, e.g. "Materials/bricks.material" (D-238) |
 | `CastShadows` | `bool` | get, set |  |
+
+### MotionMatcher
+
+Motion matching (TODO 4.16, D-291), next to an Animator 3D: the character moves by picking, every tenth of a second, the moment of a library of motion that best matches its pose and where Desired Velocity asks it to go. The library is made from its model's idle, walk and run clips (an hour of starts, stops and turns, by default); it moves the object.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `DesiredVelocity` | `Vector3` | get, set |  |
+| `IdleClip` | `string` | get, set |  |
+| `WalkClip` | `string` | get, set |  |
+| `RunClip` | `string` | get, set |  |
+| `WalkSpeed` | `float` | get, set |  |
+| `RunSpeed` | `float` | get, set |  |
+| `Hips` | `string` | get, set |  |
+| `LeftFoot` | `string` | get, set |  |
+| `RightFoot` | `string` | get, set |  |
+| `LibrarySeconds` | `float` | get, set |  |
+| `Responsiveness` | `float` | get, set |  |
 
 ### NavigationAgent
 

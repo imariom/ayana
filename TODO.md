@@ -542,7 +542,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 3.1, 3.11, 4.14 for its simple copy of the scene
   - Approach: a grid of irradiance probes (as DDGI) updated by rays marched in compute through a signed-distance copy of the scene; no hardware ray tracing
 
-- [ ] **4.16 Motion matching** `[WOW]` `[L]`
+- [x] **4.16 Motion matching** `[WOW]` `[L]` (D-291)
   - Why: characters that move like people from a library of motion, without hand-made state machines
   - Current state: clips, blending, state machines, root motion and IK (3.6 to 3.8)
   - Done when: a character steered by a gamepad picks its motion from an hour of capture, turns, starts and stops naturally, and costs under 0.5 ms a frame

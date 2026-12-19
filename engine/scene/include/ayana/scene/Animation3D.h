@@ -8,6 +8,7 @@
 #include "ayana/scene/Animation2D.h"
 #include "ayana/scene/Scene.h"
 
+#include <future>
 #include <memory>
 #include <optional>
 #include <span>
@@ -19,6 +20,8 @@
 namespace ayana::scene {
 
 class Physics3D;
+class MotionDatabase;
+struct MotionSettings;
 
 // What animations need of a model: no vertices.
 struct Rig {
@@ -97,6 +100,11 @@ private:
         float turn = 0.0f; // to the left, radians
     };
     const AnimatorController2D* start(Animator3D& a); // its parameters and states, when it has an animator
+    // Motion matching (D-291) in place of its clips, once its library is made (on a worker thread). False until then.
+    bool match(Scene& scene, EntityId e, Animator3D& a, MotionMatcher& m, const Rig& rig, float dt);
+    std::unordered_map<std::string, std::shared_future<std::shared_ptr<const MotionDatabase>>> m_motion; // by model and settings
+    // Moves the object, or its Character Controller 3D, by what its root joint did, in the model's space.
+    void move(Scene& scene, EntityId e, const Motion& gone, float dt) const;
     void pose(Scene& scene, EntityId e, Animator3D& a, const Rig& rig, float dt, std::vector<Event>& events);
     std::unordered_map<std::string, std::unique_ptr<AnimatorController2D>> m_animators; // null: can't be read
     void placeFeet(const Scene& scene, EntityId e, FootPlacement& f, const Rig& rig, Pose& pose, float dt) const;

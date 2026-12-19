@@ -967,6 +967,55 @@ struct Animator3D {
     math::vec3 boxMin{}, boxMax{};  // around it
 };
 
+// Motion matching (TODO 4.16, D-291), next to an Animator 3D: the character moves by picking, every tenth of a second,
+// the moment of a library of motion that best matches its pose and where Desired Velocity asks it to go. The library is
+// made from its model's idle, walk and run clips (an hour of starts, stops and turns, by default); it moves the object.
+AYANA_COMPONENT(DisplayName = "Motion Matching", Category = "Rendering", Icon = "user")
+struct MotionMatcher {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Where to go, in units a second, in the world (up and down don't count). Scripts set it, from the gamepad say")
+    math::vec3 desiredVelocity{};
+    AYANA_FIELD(ModelClip, Tooltip = "The model's clip of standing still")
+    std::string idleClip = "Idle";
+    AYANA_FIELD(ModelClip, Tooltip = "Its walk, in place: a whole number of steps")
+    std::string walkClip = "Walk";
+    AYANA_FIELD(ModelClip, Tooltip = "Its run, in place")
+    std::string runClip = "Run";
+    AYANA_FIELD(Min = 0.1, Step = 0.05, Tooltip = "How fast the walk goes, in units a second")
+    float walkSpeed = 1.4f;
+    AYANA_FIELD(Min = 0.2, Step = 0.05, Tooltip = "How fast the run goes")
+    float runSpeed = 3.6f;
+    AYANA_FIELD(ModelJoint)
+    std::string hips = "Hips";
+    AYANA_FIELD(ModelJoint)
+    std::string leftFoot = "Foot Left";
+    AYANA_FIELD(ModelJoint)
+    std::string rightFoot = "Foot Right";
+    AYANA_FIELD(Min = 10, Max = 7200, Step = 10, Tooltip = "Seconds of motion made from the clips, to choose from")
+    float librarySeconds = 3600.0f;
+    AYANA_FIELD(Min = 0.05, Max = 1, Step = 0.01, Tooltip = "Seconds it takes to go halfway to a new Desired Velocity")
+    float responsiveness = 0.2f;
+    // What it's doing (runtime): the library's frame, the one it's fading from, and the path it expects.
+    AYANA_IGNORE()
+    float frame = -1.0f;
+    AYANA_IGNORE()
+    float before = -1.0f;
+    AYANA_IGNORE()
+    float fade = 1.0f;
+    AYANA_IGNORE()
+    float untilSearch = 0.0f;
+    AYANA_IGNORE()
+    math::vec3 velocity{}; // where it's heading, as it eases toward Desired Velocity
+    AYANA_IGNORE()
+    math::vec3 asked{};    // Desired Velocity at the last search
+    AYANA_IGNORE()
+    float searchMs = 0.0f; // the last search's cost, and how many frames it compared
+    AYANA_IGNORE()
+    u32 compared = 0;
+    AYANA_IGNORE()
+    u32 searches = 0, jumps = 0;
+};
+
 // Puts the feet of an animated model on the ground there is: on steps and slopes, with the knees bending (TODO 3.8, D-263). Next to an Animator 3D.
 // It looks for 3D colliders under each foot, and takes the object's own height as the ground its clips were made on.
 AYANA_COMPONENT(DisplayName = "Foot Placement", Category = "Rendering", Icon = "user")

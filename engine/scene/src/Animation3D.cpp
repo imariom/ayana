@@ -1,11 +1,15 @@
 #include "ayana/scene/Animation3D.h"
 
+#include "ayana/scene/MotionMatching.h"
+
 #include "ayana/assets/Import.h"
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 #include "ayana/scene/Physics3D.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
@@ -494,7 +498,10 @@ void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& 
     a.boxMin = s.boxMin;
     a.boxMax = s.boxMax;
     if (root < 0 || dt <= 0.0f) return;
+    move(scene, e, gone, dt);
+}
 
+void AnimatorSystem3D::move(Scene& scene, EntityId e, const Motion& gone, float dt) const {
     // Root motion: from the space of the root joint's parent, to the world.
     EntityId mover = e; // the object, or the nearest one above it with a Character Controller
     for (EntityId up = e; scene.exists(up); up = scene.parent(up))
@@ -576,7 +583,10 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
             a->joints.clear();
             a->nodes.clear();
         }
-        if (const Rig* r = rig(mesh->model)) pose(scene, e, *a, *r, dt, events);
+        const Rig* r = rig(mesh->model);
+        if (!r) continue;
+        if (MotionMatcher* m = scene.get<MotionMatcher>(e); m && m->enabled && match(scene, e, *a, *m, *r, dt)) continue;
+        pose(scene, e, *a, *r, dt, events);
     }
     if (scene.world().count<JointFollower>() == 0) return events;
     for (const EntityId e : scene.all()) {
@@ -599,6 +609,98 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
                                           quat::fromEuler({math::radians(f->turn.x), math::radians(f->turn.y), math::radians(f->turn.z)}));
     }
     return events;
+}
+
+bool AnimatorSystem3D::match(Scene& scene, EntityId e, Animator3D& a, MotionMatcher& m, const Rig& rig, float dt) {
+    const MotionSettings settings{.idle = m.idleClip, .walk = m.walkClip, .run = m.runClip, .hips = m.hips, .leftFoot = m.leftFoot, .rightFoot = m.rightFoot,
+                                  .walkSpeed = m.walkSpeed, .runSpeed = m.runSpeed, .seconds = std::clamp(m.librarySeconds, 10.0f, 7200.0f)};
+    const std::string key = std::format("{}|{}|{}|{}|{}|{}|{}|{}|{}|{}", a.model, settings.idle, settings.walk, settings.run, settings.hips, settings.leftFoot,
+                                        settings.rightFoot, settings.walkSpeed, settings.runSpeed, settings.seconds);
+    auto found = m_motion.find(key);
+    if (found == m_motion.end()) // made once for each model and settings, off the main thread
+        found = m_motion.emplace(key, std::async(std::launch::async, [rig, settings] {
+                                          auto db = std::make_shared<MotionDatabase>(MotionDatabase::build(rig, settings));
+                                          if (!db->ok()) log::warn("Motion Matching: {}", db->error());
+                                          else log::info("Motion Matching: a library of {} frames ({:.0f} s)", db->frames(), static_cast<double>(db->frames()) / MotionDatabase::kRate);
+                                          return std::shared_ptr<const MotionDatabase>(std::move(db));
+                                      }).share()).first;
+    if (found->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+    const MotionDatabase* db = found->second.get().get();
+    if (!db || !db->ok()) return false;
+    const u32 last = db->frames() - 1;
+
+    // The path it's asked for: its velocity eases toward Desired Velocity (halfway in Responsiveness seconds), and it
+    // turns to face that way at the same pace. Where that takes it in a third, two thirds and a second, in its own space.
+    const vec3 forward = math::rotate(scene.worldRotation(e), {0, 0, 1});
+    const float yaw = std::atan2(forward.x, forward.z);
+    const vec3 want{m.desiredVelocity.x, 0.0f, m.desiredVelocity.z};
+    const float k = 0.6931472f / std::max(m.responsiveness, 0.01f);
+    m.velocity += (want - m.velocity) * (1.0f - std::exp(-k * dt));
+    const float wantYaw = math::length(want) > 0.1f ? std::atan2(want.x, want.z) : math::length(m.velocity) > 0.1f ? std::atan2(m.velocity.x, m.velocity.z) : yaw;
+    std::array<float, 12> path{};
+    const float c = std::cos(-yaw), s = std::sin(-yaw);
+    for (usize i = 0; i < 3; ++i) {
+        const float t = static_cast<float>(i + 1) / 3.0f, eased = 1.0f - std::exp(-k * t);
+        const vec3 p = m.velocity * t + (want - m.velocity) * (t - eased / k);
+        path[i * 2] = p.x * c + p.z * s;
+        path[i * 2 + 1] = -p.x * s + p.z * c;
+        const float turned = std::remainder(wantYaw - yaw, math::kTwoPi) * eased;
+        path[6 + i * 2] = std::sin(turned);
+        path[6 + i * 2 + 1] = std::cos(turned);
+    }
+
+    // A search each tenth of a second, at once when asked for something new, and when it's near the library's end.
+    m.untilSearch -= dt;
+    const u32 now = static_cast<u32>(std::clamp(m.frame, 0.0f, static_cast<float>(last)));
+    if (m.frame < 0.0f || m.untilSearch <= 0.0f || math::length(want - m.asked) > 0.5f || !db->searchable(now)) {
+        const auto q = db->query(now, path);
+        const auto start = std::chrono::steady_clock::now();
+        float best = 0.0f;
+        const u32 next = db->search(q, best, &m.compared, m.frame >= 0.0f ? now : ~0u);
+        m.searchMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+        ++m.searches;
+        const float stay = m.frame >= 0.0f && db->searchable(now) ? db->cost(now, q) : FLT_MAX;
+        if (m.frame < 0.0f) {
+            m.frame = static_cast<float>(next);
+            m.before = -1.0f;
+            m.fade = 1.0f;
+        } else if ((next + 3 < now || next > now + 3) && best < stay * 0.9f) { // somewhere else, and enough better: fade to it
+            m.before = m.frame;
+            m.frame = static_cast<float>(next);
+            m.fade = 0.0f;
+            ++m.jumps;
+        }
+        m.untilSearch = 0.1f;
+        m.asked = want;
+    }
+
+    // On by the frame's time; the object moves as the figure in the library does.
+    const MotionDatabase::Frame was = db->at(m.frame);
+    m.frame = std::min(m.frame + dt * MotionDatabase::kRate, static_cast<float>(last));
+    if (m.before >= 0.0f) m.before = std::min(m.before + dt * MotionDatabase::kRate, static_cast<float>(last));
+    m.fade = std::min(1.0f, m.fade + dt / 0.2f);
+    const MotionDatabase::Frame is = db->at(m.frame);
+    Motion gone;
+    {
+        const float wc = std::cos(-was.heading), ws = std::sin(-was.heading), x = is.x - was.x, z = is.z - was.z;
+        gone.along = {x * wc + z * ws, 0.0f, -x * ws + z * wc};
+        gone.turn = std::remainder(is.heading - was.heading, math::kTwoPi);
+    }
+    Pose out = db->pose(m.frame);
+    if (m.before >= 0.0f && m.fade < 1.0f) {
+        Pose from = db->pose(m.before);
+        blendPose(from, out, m.fade * m.fade * (3.0f - 2.0f * m.fade));
+        out = std::move(from);
+    }
+    if (m.fade >= 1.0f) m.before = -1.0f;
+    if (FootPlacement* feet = scene.get<FootPlacement>(e); feet && feet->enabled) placeFeet(scene, e, *feet, rig, out, dt);
+    a.nodes = nodePlaces(rig, out);
+    Skinning skin = skinning(rig, a.nodes);
+    a.joints = std::move(skin.joints);
+    a.boxMin = skin.boxMin;
+    a.boxMax = skin.boxMax;
+    if (dt > 0.0f) move(scene, e, gone, dt);
+    return true;
 }
 
 } // namespace ayana::scene
