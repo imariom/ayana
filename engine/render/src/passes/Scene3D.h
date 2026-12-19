@@ -2,6 +2,7 @@
 #include <span>
 
 #include "Occlusion.h"
+#include "Fluid.h"
 #include "GlobalIllumination.h"
 #include "Particles3D.h"
 #include "VirtualGeometry.h"
@@ -132,6 +133,7 @@ private:
     Particles3D m_particles3D; // D-287
     VirtualGeometry m_virtual; // D-289
     GlobalIllumination m_gi;   // D-290
+    FluidPass m_fluid;         // D-294
     std::vector<Drawn> m_virtualDraws; // this view's solid ones that it draws; as ordinary meshes in the early pass
     // Last frame's early depth, for particles that bounce: whether it was drawn, its size, and the camera it was seen with.
     bool m_earlyBefore = false;

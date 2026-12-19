@@ -526,11 +526,118 @@ void Scene::update(float dt, bool simulate, bool particles) {
         e.nextHead = (e.head + e.spawn) % max;
         e.nextEmitted = e.emitted + e.spawn;
     });
+    // Fluid particles (D-294): how many start this frame, as particles do.
+    m_world.view<Fluid>().each([&](EntityId id, Fluid& f) {
+        f.emit = 0;
+        f.dt = 0.0f;
+        if (!f.enabled || !isActiveInHierarchy(id)) {
+            if (f.started) ++f.generation;
+            f.started = false;
+            return;
+        }
+        if (!f.started) {
+            f.started = true;
+            f.active = 0;
+            f.carry = 0.0f;
+            ++f.generation;
+        }
+        const float step = particles ? std::max(dt, 0.0f) : 0.0f;
+        f.dt = step;
+        if (step <= 0.0f) return;
+        f.carry += std::max(f.pourRate, 0.0f) * step;
+        const float whole = std::floor(f.carry);
+        f.carry -= whole;
+        const u32 room = std::clamp<u32>(f.maxParticles, 64u, 200000u) - std::min(f.active, std::clamp<u32>(f.maxParticles, 64u, 200000u));
+        f.emit = std::min(static_cast<u32>(whole), room);
+        f.active += f.emit;
+    });
     if (!simulate) return;
+    updateWater(dt);
     m_world.view<Rotator, Transform>().each([&](EntityId id, Rotator& r, Transform& t) {
         if (!r.enabled || !isActiveInHierarchy(id)) return;
         const quat delta = quat::fromAxisAngle(r.axis, radians(r.degreesPerSecond) * dt);
         t.rotation = normalize(delta * t.rotation);
+    });
+}
+
+// A lake's waves (D-294): the wave equation on its grid, waves reflected at its edges; what moves through it pushes
+// the water by how much deeper, or shallower, it's in it than it was.
+void Scene::updateWater(float dt) {
+    if (m_world.count<Water3D>() == 0 || dt <= 0.0f) return;
+    m_world.view<Water3D>().each([&](EntityId id, Water3D& w) {
+        if (!w.enabled || !isActiveInHierarchy(id)) return;
+        const u32 n = std::clamp(w.resolution, 8u, 256u);
+        const bool fresh = w.grid != n || w.heights.size() != usize{n} * n;
+        if (fresh) {
+            w.grid = n;
+            w.heights.assign(usize{n} * n, 0.0f);
+            w.speeds.assign(usize{n} * n, 0.0f);
+            w.sunk.assign(usize{n} * n, 0.0f);
+        }
+        const mat4 world = worldMatrix(id);
+        const vec3 middle = world.cols[3].xyz();
+        const vec2 size{std::max(w.size.x, 0.1f), std::max(w.size.y, 0.1f)};
+        const float dx = size.x / static_cast<float>(n - 1), dz = size.y / static_cast<float>(n - 1);
+        const vec3 corner{middle.x - size.x * 0.5f, middle.y, middle.z - size.y * 0.5f};
+        // How deep what has a Collider 3D is in it now, at each point.
+        std::vector<float> sunk(usize{n} * n, 0.0f);
+        m_world.view<Collider3D>().each([&](EntityId other, Collider3D& c) {
+            if (!c.enabled || other == id || !isActiveInHierarchy(other)) return;
+            const mat4 m = worldMatrix(other);
+            const vec3 scale{length(m.cols[0].xyz()), length(m.cols[1].xyz()), length(m.cols[2].xyz())};
+            const vec3 at = transformPoint(m, c.offset);
+            const bool ball = c.shape == ColliderShape3D::Sphere, box = c.shape != ColliderShape3D::Sphere && c.shape != ColliderShape3D::Capsule;
+            // A box by its footprint in its own space (turned as it is); a ball or a capsule round.
+            const vec3 corners = box ? vec3(c.size.x * scale.x, c.size.y * scale.y, c.size.z * scale.z) * 0.5f : vec3{};
+            const float reach = ball ? c.radius * std::max({scale.x, scale.y, scale.z})
+                              : c.shape == ColliderShape3D::Capsule ? c.radius * std::max(scale.x, scale.z)
+                                                                     : std::sqrt(corners.x * corners.x + corners.z * corners.z);
+            const float half = ball ? reach : c.shape == ColliderShape3D::Capsule ? 0.5f * c.height * scale.y : corners.y;
+            const mat4 toBox = box ? math::inverse(m) : mat4::identity();
+            if (at.y - half > corner.y + 1.0f || at.y + half < corner.y - 4.0f || reach <= 0.0f) return; // far above or below
+            const i32 i0 = std::max(0, static_cast<i32>(std::floor((at.x - reach - corner.x) / dx))), i1 = std::min(static_cast<i32>(n) - 1, static_cast<i32>(std::ceil((at.x + reach - corner.x) / dx)));
+            const i32 j0 = std::max(0, static_cast<i32>(std::floor((at.z - reach - corner.z) / dz))), j1 = std::min(static_cast<i32>(n) - 1, static_cast<i32>(std::ceil((at.z + reach - corner.z) / dz)));
+            for (i32 j = j0; j <= j1; ++j)
+                for (i32 i = i0; i <= i1; ++i) {
+                    const float px = corner.x + static_cast<float>(i) * dx - at.x, pz = corner.z + static_cast<float>(j) * dz - at.z;
+                    const float r2 = px * px + pz * pz;
+                    if (r2 > reach * reach) continue;
+                    if (box) {
+                        const vec3 inside = transformPoint(toBox, {corner.x + static_cast<float>(i) * dx, at.y, corner.z + static_cast<float>(j) * dz}) - c.offset;
+                        if (std::abs(inside.x) > 0.5f * c.size.x || std::abs(inside.z) > 0.5f * c.size.z) continue;
+                    }
+                    const float down = ball ? std::sqrt(reach * reach - r2) : half; // how far its bottom is below its middle there
+                    const float bottom = at.y - down, top = at.y + down;
+                    sunk[static_cast<usize>(j) * n + static_cast<usize>(i)] += std::max(0.0f, std::min(corner.y, top) - bottom);
+                }
+        });
+        // Steps short enough for the waves to cross no more than half a point each.
+        const float c = std::max(w.waveSpeed, 0.01f), spacing = std::min(dx, dz);
+        const int steps = std::clamp(static_cast<int>(std::ceil(c * dt / (0.5f * spacing))), 1, 16);
+        const float h = dt / static_cast<float>(steps), keep = std::exp(-std::max(w.damping, 0.0f) * h);
+        // What was in it from the start (its bed, its banks) pushes nothing: only what goes in or out, by at most a
+        // quarter of a unit a frame.
+        if (!fresh)
+            for (usize k = 0; k < sunk.size(); ++k) w.heights[k] -= std::clamp((sunk[k] - w.sunk[k]) * std::max(w.push, 0.0f) * 0.5f, -0.25f, 0.25f);
+        w.sunk = std::move(sunk);
+        const auto at = [&](i32 i, i32 j) { return w.heights[static_cast<usize>(std::clamp(j, 0, static_cast<i32>(n) - 1)) * n + static_cast<usize>(std::clamp(i, 0, static_cast<i32>(n) - 1))]; };
+        for (int step = 0; step < steps; ++step) {
+            for (i32 j = 0; j < static_cast<i32>(n); ++j)
+                for (i32 i = 0; i < static_cast<i32>(n); ++i) {
+                    const float here = at(i, j);
+                    const float bend = (at(i - 1, j) + at(i + 1, j) - 2.0f * here) / (dx * dx) + (at(i, j - 1) + at(i, j + 1) - 2.0f * here) / (dz * dz);
+                    float& v = w.speeds[static_cast<usize>(j) * n + static_cast<usize>(i)];
+                    v = (v + c * c * bend * h) * keep;
+                }
+            // A little smoothing of how they move, so what pushes one point doesn't ring at the grid's own size.
+            std::vector<float> smooth(w.speeds.size());
+            const auto speed = [&](i32 i, i32 j) { return w.speeds[static_cast<usize>(std::clamp(j, 0, static_cast<i32>(n) - 1)) * n + static_cast<usize>(std::clamp(i, 0, static_cast<i32>(n) - 1))]; };
+            for (i32 j = 0; j < static_cast<i32>(n); ++j)
+                for (i32 i = 0; i < static_cast<i32>(n); ++i)
+                    smooth[static_cast<usize>(j) * n + static_cast<usize>(i)] = speed(i, j) * 0.8f + (speed(i - 1, j) + speed(i + 1, j) + speed(i, j - 1) + speed(i, j + 1)) * 0.05f;
+            w.speeds = std::move(smooth);
+            for (usize k = 0; k < w.heights.size(); ++k) w.heights[k] += w.speeds[k] * h;
+        }
     });
 }
 
@@ -821,6 +928,47 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     for (u32 i = 0; i < c->columns; ++i) d.points.push_back(math::transformPoint(w, clothRestPoint(*c, i, j)));
             }
             out.cloths.push_back(std::move(d));
+        }
+        if (const Water3D* w = get<Water3D>(id); w && w->enabled) { // D-294: its surface, at rest until it's moved
+            const u32 n = std::clamp(w->resolution, 8u, 256u);
+            const bool moving = w->grid == n && w->heights.size() == usize{n} * n;
+            const vec3 middle = worldMatrix(id).cols[3].xyz();
+            const vec2 size{std::max(w->size.x, 0.1f), std::max(w->size.y, 0.1f)};
+            render::ClothDraw d;
+            d.id = id.bits() ^ 0x5741u;
+            d.columns = n;
+            d.rows = n;
+            d.material = w->material;
+            d.castsShadow = false;
+            d.opacity = std::clamp(w->opacity, 0.0f, 1.0f);
+            d.points.reserve(usize{n} * n);
+            // Rows from the far side (-Z) to the near, as a cloth's from its top: its front faces up.
+            for (u32 j = 0; j < n; ++j)
+                for (u32 i = 0; i < n; ++i)
+                    d.points.push_back({middle.x + (static_cast<float>(i) / static_cast<float>(n - 1) - 0.5f) * size.x,
+                                        middle.y + (moving ? w->heights[usize{j} * n + i] : 0.0f),
+                                        middle.z + (static_cast<float>(j) / static_cast<float>(n - 1) - 0.5f) * size.y});
+            out.cloths.push_back(std::move(d));
+        }
+        if (const Fluid* f = get<Fluid>(id); f && f->enabled && f->started) { // D-294
+            const mat4 w = worldMatrix(id);
+            const vec3 at = w.cols[3].xyz();
+            render::FluidDraw d;
+            d.id = id.bits();
+            d.generation = f->generation;
+            d.low = {at.x - f->basin.x * 0.5f, at.y, at.z - f->basin.z * 0.5f};
+            d.high = {at.x + f->basin.x * 0.5f, at.y + std::max(f->basin.y, f->spout.y + 0.2f), at.z + f->basin.z * 0.5f};
+            d.rim = at.y + f->basin.y;
+            d.spout = transformPoint(w, f->spout);
+            d.velocity = transformDir(w, f->pourVelocity);
+            d.spoutRadius = std::max(f->spoutRadius, 0.0f);
+            d.maxParticles = std::clamp<u32>(f->maxParticles, 64u, 200000u);
+            d.active = f->active;
+            d.emit = f->emit;
+            d.radius = std::clamp(f->particleSize, 0.005f, 0.2f);
+            d.dt = f->dt;
+            d.color = {srgbToLinear(f->color.x), srgbToLinear(f->color.y), srgbToLinear(f->color.z)};
+            out.fluids.push_back(d);
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
             const mat4 w = moved(worldMatrix(id), layered.shift);

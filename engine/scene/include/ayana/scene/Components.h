@@ -1022,6 +1022,63 @@ struct MotionMatcher {
     u32 searches = 0, jumps = 0;
 };
 
+// A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, at its height, whose waves spread,
+// reflect from its edges and die down. What has a Collider 3D and moves through it pushes the water: it rings out
+// where a ball drops in, and wakes follow what crosses it.
+AYANA_COMPONENT(DisplayName = "Water 3D", Category = "Rendering", Icon = "waves")
+struct Water3D {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Its width (X) and depth (Z), in units")
+    math::vec2 size{16.0f, 16.0f};
+    AYANA_FIELD(Min = 8, Max = 256, Tooltip = "Points along each side: finer waves, more to work out")
+    u32 resolution = 96;
+    AYANA_FIELD(Min = 0.1, Max = 20, Step = 0.1, Tooltip = "How fast waves cross it, in units a second")
+    float waveSpeed = 3.0f;
+    AYANA_FIELD(Min = 0, Max = 5, Step = 0.01, Tooltip = "How soon waves die down")
+    float damping = 0.5f;
+    AYANA_FIELD(Min = 0, Max = 4, Step = 0.05, Tooltip = "How much what moves through it pushes the water")
+    float push = 1.0f;
+    render::Material material{.baseColor = {0.08f, 0.24f, 0.3f}, .metallic = 0.0f, .roughness = 0.06f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of what's under it it hides")
+    float opacity = 0.8f;
+    // Its surface (runtime): each point's height and how fast it moves, and how deep things were in it at each.
+    AYANA_IGNORE()
+    std::vector<float> heights, speeds, sunk;
+    AYANA_IGNORE()
+    u32 grid = 0; // points along a side that those are for
+};
+
+// Fluid particles (TODO 4.19, D-294): water poured from a spout into a basin, tens of thousands of particles moved on the
+// GPU (position-based fluids) and drawn as one smooth surface. The basin is a box open at the top, its floor at the
+// entity, across its X and Z.
+AYANA_COMPONENT(DisplayName = "Fluid", Category = "Rendering", Icon = "waves")
+struct Fluid {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The basin's inside: width, height and depth, in units")
+    math::vec3 basin{2.0f, 1.2f, 2.0f};
+    AYANA_FIELD(Min = 64, Max = 200000, Tooltip = "Particles at most: it stops pouring then")
+    u32 maxParticles = 50000;
+    AYANA_FIELD(Min = 0.005, Max = 0.2, Step = 0.005, Tooltip = "How big a particle is: smaller, a finer surface from more of them")
+    float particleSize = 0.018f;
+    AYANA_FIELD(Min = 0, Step = 100, Tooltip = "Particles a second from the spout. They start apart as water at rest is: a faster stream, or a wider spout, carries more")
+    float pourRate = 8000.0f;
+    AYANA_FIELD(Step = 0.05, Tooltip = "Where it pours from, from the entity")
+    math::vec3 spout{0.0f, 1.8f, 0.0f};
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "How wide the stream is")
+    float spoutRadius = 0.18f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "How fast, and which way, it leaves the spout")
+    math::vec3 pourVelocity{0.0f, -3.0f, 0.0f};
+    AYANA_FIELD(Color)
+    math::vec3 color{0.2f, 0.45f, 0.65f};
+    // While it runs (runtime): how many there are, how many start this frame, and a new generation when it starts again.
+    AYANA_IGNORE()
+    u32 active = 0, emit = 0, generation = 0;
+    AYANA_IGNORE()
+    float carry = 0.0f, dt = 0.0f;
+    AYANA_IGNORE()
+    bool started = false;
+};
+
 // Destruction (TODO 4.18, D-293): an object with a Collider 3D that breaks into pieces where it's hit hard enough, or
 // where a script breaks it. It's cut into Voronoi pieces when 3D physics starts; until it breaks it's one body as usual.
 // A body that stands still (a wall) keeps standing but for the pieces near the hit, which fall; each later hard hit

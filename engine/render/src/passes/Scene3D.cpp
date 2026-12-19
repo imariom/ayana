@@ -62,7 +62,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -247,6 +247,8 @@ const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
     m.material.asset.baseColor = c.material.baseColor;
     m.material.asset.metallic = c.material.metallic;
     m.material.asset.roughness = c.material.roughness;
+    m.material.asset.blend = c.opacity < 1.0f ? MaterialBlend::Transparent : MaterialBlend::Opaque; // water (D-294)
+    m.material.asset.opacity = std::clamp(c.opacity, 0.0f, 1.0f);
     GpuMesh& now = m.frames[d.frameIndex()];
     if (m.written != d.frameNumber()) { // once a frame, however many views
         m.written = d.frameNumber();
@@ -439,6 +441,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
     m_particles3D.forgetOthers(world);
     m_particles3D.simulate(passes, world, depthBefore ? m_screen.depth() : rhi::TextureHandle{}, scene.width, scene.height, m_particleViewProj, frame);
+    m_fluid.simulate(passes, world); // D-294: once a frame, before anything draws them
     m_earlyBefore = early;
     m_earlyWidth = scene.width;
     m_earlyHeight = scene.height;
@@ -502,6 +505,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool shines = world.environment.sunShafts > 0.0f && world.drawSky;
     const bool gridAfter = (blooms || samples || shines || m_temporal) && world.drawGrid; // the grid smooths its own lines
     const bool after = gridAfter || !world.lines.empty();          // what's drawn onto the finished scene, and hidden by it
+    const bool keepDepth = after || !world.fluids.empty();         // the fluids' surface is hidden by it too (D-294)
     passes.add({.name = "SceneHDR",
                 .reads = {shadows.texture, lampMaps}, // the occlusion is ready for it already
                 .color = {.texture = samples ? scene.hdrSamples : scene.hdr,
@@ -509,8 +513,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .clear = {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1},
                           .resolve = samples ? scene.hdr : rhi::TextureHandle{}},
                 .depth = {.texture = samples ? scene.depthSamples : scene.depth,
-                          .store = after && !samples ? rhi::StoreOp::Store : rhi::StoreOp::DontCare,
-                          .resolve = after && samples ? scene.depth : rhi::TextureHandle{}},
+                          .store = keepDepth && !samples ? rhi::StoreOp::Store : rhi::StoreOp::DontCare,
+                          .resolve = keepDepth && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
                 .record = [this, &world, &camera, &scene, frame, blendedFrame, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet](rhi::CommandList& cmd) {
@@ -528,6 +532,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                     samples);
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
+    if (!world.fluids.empty()) m_fluid.draw(passes, world, scene, frame); // D-294: over the scene, before it's smoothed
     if (m_temporal) m_screen.addTemporal(passes, scene, frame); // before what spreads light, or that would flicker
     if (focuses) m_screen.addDepthOfField(passes, scene, frame); // and bloom spreads the blurred light
     if (shines) shafts.add(passes, scene, world, camera);

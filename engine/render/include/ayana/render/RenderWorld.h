@@ -159,6 +159,21 @@ struct ClothDraw {
     std::vector<math::vec3> points;
     Material material;
     bool castsShadow = true;
+    float opacity = 1.0f; // below 1: see-through (water, D-294)
+};
+
+// Fluid particles (TODO 4.19, D-294): kept on the GPU by `id`, moved there; `emit` start this frame at the spout.
+struct FluidDraw {
+    u64 id = 0;
+    u32 generation = 0; // changed: it starts again, empty
+    math::vec3 low{}, high{}; // the basin's inside, in the world (open at the top: high.y only bounds the grid)
+    float rim = 0.0f;         // the height of the basin's top
+    math::vec3 spout{}, velocity{};
+    float spoutRadius = 0.08f;
+    u32 maxParticles = 0, active = 0, emit = 0;
+    float radius = 0.03f;
+    float dt = 0.0f;
+    math::vec3 color{0.2f, 0.45f, 0.65f};
 };
 
 // Real-time global illumination (TODO 4.15, D-290): probes in a box, `spacing` apart, that light what's in it.
@@ -265,7 +280,8 @@ struct RenderWorld {
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     GlobalLight globalLight; // 3D only
-    std::vector<ClothDraw> cloths; // 3D only
+    std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
+    std::vector<FluidDraw> fluids; // 3D only
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
@@ -280,6 +296,7 @@ struct RenderWorld {
     void clear() {
         draws.clear();
         cloths.clear();
+        fluids.clear();
         joints.clear();
         lights.clear();
         lines.clear();
