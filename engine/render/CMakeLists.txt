@@ -34,6 +34,7 @@ add_library(ayana_render STATIC
     src/passes/Fluid.cpp
     src/passes/Hair.cpp
     src/passes/Gi2D.cpp
+    src/passes/PixelWorlds.cpp
     src/VirtualMesh.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)

@@ -18,7 +18,7 @@ struct alignas(16) Grid2DUniforms {
 };
 } // namespace
 
-Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_gi(ctx, sprites), m_water(ctx, sprites, m_lights) {
+Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_gi(ctx, sprites), m_pixelWorlds(ctx), m_water(ctx, sprites, m_lights) {
     const auto vs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Vertex, "vsMain", "grid2d.vs");
     const auto fs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Fragment, "fsMain", "grid2d.fs");
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout};
@@ -54,6 +54,15 @@ void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& ca
         m_lights.add(passes, world, viewProj, m_light, scene.width, scene.height, normals ? &m_normals : nullptr);
         if (world.globalLight2D.enabled) m_gi.add(passes, world, viewProj, m_light); // light that spreads and bounces (D-297)
         reads.push_back(m_light.texture);
+    }
+
+    // Pixel worlds (D-298): what changed copied in, and drawn among the sprites by their order.
+    m_pixelWorlds.upload(passes, world);
+    m_withWorlds.clear();
+    if (!world.pixelWorlds.empty()) {
+        m_withWorlds = world.sprites;
+        m_pixelWorlds.addSprites(world, m_withWorlds);
+        for (const rhi::TextureHandle t : m_pixelWorlds.textures()) reads.push_back(t);
     }
 
     // Water (D-143): each visible surface's reflection is rendered first.
@@ -102,16 +111,17 @@ void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& ca
 }
 
 void Scene2D::drawScene(rhi::CommandList& cmd, const RenderWorld& world, const Sprites::View& view) {
+    const std::vector<SpriteDraw>& sprites = m_withWorlds.empty() ? world.sprites : m_withWorlds; // with the pixel worlds (D-298)
     if (m_waters.empty()) {
-        m_sprites.draw(cmd, world.sprites, world.chunks, view);
+        m_sprites.draw(cmd, sprites, world.chunks, view);
         return;
     }
     // Sprites up to each water's order, then the water, then the rest.
     std::vector<SpriteDraw> group;
-    group.reserve(world.sprites.size());
+    group.reserve(sprites.size());
     const auto drawGroup = [&](i64 above, i64 upTo) {
         group.clear();
-        for (const SpriteDraw& s : world.sprites)
+        for (const SpriteDraw& s : sprites)
             if (s.order > above && s.order <= upTo) group.push_back(s);
         if (!group.empty()) m_sprites.draw(cmd, group, world.chunks, view);
     };
