@@ -6,6 +6,7 @@ for a few seconds its kelp sways and its fish swim, bending on their bones, with
 """
 
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -28,16 +29,27 @@ def pixels(data: bytes) -> bytes:
     return head + zlib.decompress(body)
 
 
+NUMBER = re.compile(rb"-?\d+(?:\.\d+)?")
+
+
+def numbers_close(x: bytes, y: bytes) -> bool:
+    """The same text, its numbers within one in their fourth decimal: the generator's sines and roots can come out a
+    last bit apart on another system or Python, which may round a fourth decimal the other way."""
+    if NUMBER.split(x) != NUMBER.split(y):
+        return False
+    return all(abs(float(a) - float(b)) <= 1.5e-4 for a, b in zip(NUMBER.findall(x), NUMBER.findall(y)))
+
+
 def same(a: str, b: str) -> bool:
-    """Whether two files say the same: text whatever its line endings (a Windows checkout may have CRLF),
-    pictures by their pixels."""
+    """Whether two files say the same: text whatever its line endings (a Windows checkout may have CRLF) and nearly
+    whatever its last decimals, pictures by their pixels."""
     if not os.path.exists(b):
         return False
     with open(a, "rb") as fa, open(b, "rb") as fb:
         x, y = fa.read(), fb.read()
     if a.endswith(".png"):
         return pixels(x) == pixels(y)
-    return x.replace(b"\r\n", b"\n") == y.replace(b"\r\n", b"\n")
+    return numbers_close(x.replace(b"\r\n", b"\n"), y.replace(b"\r\n", b"\n"))
 
 
 def main(player: str, repo: str) -> int:

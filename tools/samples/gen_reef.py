@@ -127,7 +127,11 @@ def bone_end(b):
 
 def auto_weights(points, bones):
     """As the editor's Auto Weights: each point follows the four nearest bones, more the nearer."""
-    soft = 0.05 * sum(b["length"] for b in bones) / len(bones)
+    # Plain sums and products, not sum() or hypot(): newer Pythons work those out more exactly, which moves a last digit.
+    lengths = 0.0
+    for b in bones:
+        lengths += b["length"]
+    soft = 0.05 * lengths / len(bones)
     influences, weights = [], []
     for p in points:
         pairs = []
@@ -137,11 +141,14 @@ def auto_weights(points, bones):
             abx, aby = bx - ax, by - ay
             l2 = abx * abx + aby * aby
             t = max(0.0, min(1.0, ((p[0] - ax) * abx + (p[1] - ay) * aby) / l2)) if l2 > 0 else 0.0
-            d = math.hypot(p[0] - (ax + abx * t), p[1] - (ay + aby * t)) + soft
-            pairs.append((k, 1.0 / d ** 4))
+            dx, dy = p[0] - (ax + abx * t), p[1] - (ay + aby * t)
+            d = math.sqrt(dx * dx + dy * dy) + soft
+            pairs.append((k, 1.0 / (d * d * d * d)))
         pairs.sort(key=lambda q: (-q[1], q[0]))
         pairs = pairs[:4]
-        total = sum(w for _, w in pairs)
+        total = 0.0
+        for _, w in pairs:
+            total += w
         for k in range(4):
             influences.append(pairs[k][0] if k < len(pairs) else 0)
             weights.append(pairs[k][1] / total if k < len(pairs) else (1.0 if k == 0 else 0.0))
