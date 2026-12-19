@@ -405,6 +405,13 @@ void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::opt
 /// isn't running.
 AYANA_FUNCTION(Group = Entity, Method = break_at)
 bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> push = std::nullopt);
+/// Makes every cell of its Pixel World (D-298) within `radius` of a point in the world into `material`: "empty", "stone",
+/// "sand", "water", "wood", "fire" or "smoke". Returns how many cells changed.
+AYANA_FUNCTION(Group = Entity, Method = paint_cells)
+i32 entity_paint_cells(Context& ctx, EntityId e, math::vec2 point, float radius, std::string_view material);
+/// What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world.
+AYANA_FUNCTION(Group = Entity, Method = pixel_at)
+std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point);
 
 /// Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing.
 /// With a world point `at` off its center, it also turns it.

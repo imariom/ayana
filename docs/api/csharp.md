@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -119,7 +119,9 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `LookAt(Vector3 point, Vector3? up = null)` | `void` | Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left out). At its own position, it stays as it is. |
 | `LookToward(string joint, Vector3 point, float weight = 1.0f, float limit = 70.0f)` | `void` | Turns a joint of the object's animated model, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for. |
 | `PaintArea(int x0, int y0, int x1, int y1, string area)` | `void` | Makes the rectangle between two corner cells (inclusive, any order) an area of the tileset's, such as "Forest" ("" for none): its rules make the ground, the decorations and what's solid, there and around it (D-283). |
+| `PaintCells(Vector2 point, float radius, string material)` | `int` | Makes every cell of its Pixel World (D-298) within `radius` of a point in the world into `material`: "empty", "stone", "sand", "water", "wood", "fire" or "smoke". Returns how many cells changed. |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
+| `PixelAt(Vector2 point)` | `string` | What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip; an Animator 3D fades to it. |
 | `PlayClip(string clip, float? fade = null)` | `void` | Fades the object's Animator 3D to one of its model's animations, from its start, over `fade` seconds (default: the component's). An error if the model has none by that name. |
@@ -162,7 +164,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
 
 ## Assets
 
@@ -1030,6 +1032,22 @@ GPU particles in 3D (TODO 4.12, D-287): sparks, embers, smoke and dust by the hu
 | `Bounce` | `float` | get, set |  |
 | `Seed` | `uint` | get, set |  |
 
+### PixelWorld
+
+A world where every cell is sand, water, fire, wood, stone or smoke, and behaves like it (PixelWorld.h). Its bottom-left corner is where the object is; it's Width x Height cells of Cell Size each. Bodies with 2D physics collide with its stone, wood and sand, and one that hits them faster than Break Speed breaks them. Scripts paint cells (paint_cells) and read them (cell_at).
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Width` | `uint` | get, set |  |
+| `Height` | `uint` | get, set |  |
+| `CellSize` | `float` | get, set |  |
+| `Terrain` | `PixelTerrain` | get, set |  |
+| `Seed` | `uint` | get, set |  |
+| `BreakSpeed` | `float` | get, set |  |
+| `FireSpread` | `float` | get, set |  |
+| `Order` | `int` | get, set |  |
+
 ### PostProcessing3D
 
 What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first one counts; without any, nothing is.
@@ -1556,6 +1574,10 @@ Rock: 1.3 million triangles, as virtualized geometry (D-289)
 ### Pin
 
 `TopEdge`, `TopCorners`, `LeftEdge`
+
+### PixelTerrain
+
+`Hills`, `Empty`
 
 ### ShadowShape2D
 

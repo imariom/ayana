@@ -4103,6 +4103,37 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-298 Simulated pixel worlds (2026-12-19, TODO 4.23)
+
+* **A Pixel World component** (Width, Height, Cell Size, Terrain, Seed, Break Speed, Fire Spread, Order): a grid of cells,
+  each empty, stone, sand, water, wood, fire or smoke. Sand falls and piles; water falls and spreads; fire catches on
+  wood, burns down into smoke and goes out in water; smoke rises and thins; stone and wood stay put. Hills (stone, dunes,
+  a lake, trees of wood) or Empty, the same for the same seed. The cells are made from those settings, in the editor
+  too, and aren't saved: a game changes them as it plays.
+* **Stepped 60 times a second, on worker threads,** in chunks of 64 x 64 cells, only those where something moved last
+  step (or next to one). Row by row from the bottom, so what's below has always moved first; in each row the even chunks
+  at once, then the odd ones, so no two neighbors run together. A cell moves once a step (a stamp says so); falling
+  goes up to 8 cells a step while the way is open.
+* **Water in a pool spreads instead of standing:** when the cell below has just been emptied (its stamp is this step's),
+  water goes out to the side first if that was empty already. Else, stepping from the bottom, every cell of a standing
+  column followed the one below it down and only the bottom row ever spread.
+* Found by measuring, not guessing: stepping chunk rows in a chessboard's order let a row stepped first sit on one
+  stepped after, so streams stalled at every other chunk row and heaped up in the air.
+* **Drawn as one texture,** RGBA8, into which the chunks whose pixels changed (a count each) are copied through a
+  staging ring; then drawn as a sprite among the others, by Order.
+* **2D physics:** a static body for each chunk, of its solid cells in blocks of 2 x 2 outlined (stone, wood, and sand
+  that rests on something: a pouring stream is no pillar), made again when they change, 24 chunks a step at most. A
+  dynamic body that was moving faster than Break Speed and all but stopped against the world breaks the stone and wood
+  where it hit into sand.
+* **Scripts:** `entity:paint_cells(point, radius, material)` and `entity:pixel_at(point)`.
+* **Measured** on an Apple M5, Release: a step of 1024 x 1024 with sand pouring in eight places, 2.1 ms on average,
+  3.4 ms at worst; the Sandfall sample runs at a median 8.2 ms a frame, all of it.
+* Tested: sand falls and piles keeping every grain; water spreads flat; fire burns wood away and goes out, water puts
+  it out; the same seed, the same world; at rest most chunks sleep; a body stands on stone and breaks it when dropped
+  from high (no GPU); drawn as its cells, a changed chunk copied in on the next frame (Metal and Vulkan).
+* Not done: cells pushed by bodies (they only break them), heat and gases besides smoke, a brush in the editor, and
+  saving a world as it is.
+
 ## D-297 2D global illumination (2026-12-19, TODO 4.22)
 
 * **A Global Illumination 2D component** (Intensity, Bounce): emissive sprites light what's around them, the walls (the

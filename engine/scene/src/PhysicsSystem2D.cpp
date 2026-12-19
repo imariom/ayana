@@ -1,3 +1,4 @@
+#include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 
 #include "ayana/core/Log.h"
@@ -545,6 +546,8 @@ void PhysicsSystem2D::stop(Scene& scene) {
     m_bodies.clear();
     m_joints.clear();
     m_warnedJoints.clear();
+    m_pixelWorlds.clear(); // the world goes with its bodies
+    m_lastVelocity.clear();
     m_warnedCharacters.clear();
     m_walking.clear();
     if (!m_world) return;
@@ -582,6 +585,7 @@ void PhysicsSystem2D::stepOnce(Scene& scene) {
     m_world->stepOnce();
     writePoses(scene);
     breakJoints(scene); // pulled too hard this step (D-187)
+    pixelWorlds(scene);  // their colliders, and what broke them (D-298)
 }
 
 void PhysicsSystem2D::endFrame(Scene& scene, float fraction) {
@@ -601,6 +605,86 @@ void PhysicsSystem2D::eachEvent(const std::function<void(const PhysicsEvent&)>& 
         f({entityOf(e.sensor), entityOf(e.visitor), e.begin ? Kind::TriggerEnter : Kind::TriggerExit});
     for (const physics::ContactEvent& e : contacts)
         f({entityOf(e.a), entityOf(e.b), e.begin ? Kind::CollisionEnter : Kind::CollisionExit});
+}
+
+void PhysicsSystem2D::pixelWorlds(Scene& scene) {
+    if (scene.world().count<PixelWorld>() == 0) return;
+    AYANA_PROFILE_SCOPE_IN(Physics, "Pixel worlds");
+    constexpr u32 kBlock = 2; // cells across a block of the colliders: a block is solid when half its cells are
+    constexpr u32 kMostAStep = 24; // chunks made again in one step, the rest in the next
+    scene.world().view<PixelWorld>().each([&](EntityId id, PixelWorld& w) {
+        if (!w.enabled || w.cells.empty() || !scene.isActiveInHierarchy(id)) return;
+        const u32 cx = (w.width + kPixelChunk - 1) / kPixelChunk, cy = (w.height + kPixelChunk - 1) / kPixelChunk;
+        PixelBodies& pb = m_pixelWorlds[id];
+        if (pb.generation != w.generation || pb.bodies.size() != usize{cx} * cy) {
+            for (const physics::BodyId b : pb.bodies)
+                if (b.valid()) m_world->destroyBody(b);
+            pb.bodies.assign(usize{cx} * cy, {});
+            pb.built.assign(usize{cx} * cy, ~0u);
+            pb.generation = w.generation;
+        }
+        const mat4 world = scene.worldMatrix(id);
+        const vec2 origin{world.cols[3].x, world.cols[3].y};
+        const vec2 cell{w.cellSize * length(world.cols[0].xyz()), w.cellSize * length(world.cols[1].xyz())};
+        const physics::ShapeDef def = layerShape(m_settings.layers, scene.info(id).layer);
+        u32 rebuilt = 0;
+        for (u32 c = 0; c < cx * cy && rebuilt < kMostAStep; ++c) {
+            if (pb.built[c] == w.solids[c]) continue;
+            pb.built[c] = w.solids[c];
+            ++rebuilt;
+            if (pb.bodies[c].valid()) m_world->destroyBody(pb.bodies[c]);
+            pb.bodies[c] = {};
+            const u32 x0 = (c % cx) * kPixelChunk, y0 = (c / cx) * kPixelChunk;
+            TileLayer blocks;
+            for (u32 by = 0; by < kPixelChunk / kBlock; ++by)
+                for (u32 bx = 0; bx < kPixelChunk / kBlock; ++bx) {
+                    u32 solid = 0;
+                    for (u32 k = 0; k < kBlock * kBlock; ++k) {
+                        const u32 x = x0 + bx * kBlock + k % kBlock, y = y0 + by * kBlock + k / kBlock;
+                        if (x >= w.width || y >= w.height) continue;
+                        const auto m = static_cast<PixelMaterial>(w.cells[usize{y} * w.width + x]);
+                        // Sand counts where it rests on something: a stream pouring down is no pillar to stand on.
+                        const auto below = y > 0 ? static_cast<PixelMaterial>(w.cells[usize{y - 1} * w.width + x]) : PixelMaterial::Stone;
+                        const bool resting = below == PixelMaterial::Stone || below == PixelMaterial::Wood || below == PixelMaterial::Sand;
+                        if (pixelSolid(m) && (m != PixelMaterial::Sand || resting)) ++solid;
+                    }
+                    if (solid * 2 >= kBlock * kBlock) blocks.set(static_cast<i32>(bx), static_cast<i32>(by), 0);
+                }
+            if (blocks.size() == 0) continue;
+            physics::BodyDef bd;
+            bd.type = physics::BodyType::Static;
+            bd.position = origin + vec2{static_cast<float>(x0) * cell.x, static_cast<float>(y0) * cell.y};
+            bd.userData = id.bits();
+            const physics::BodyId body = m_world->createBody(bd);
+            for (const std::vector<CellCorner>& loop : outlineCells(blocks)) {
+                std::vector<vec2> points;
+                for (const CellCorner& p : loop) points.push_back({static_cast<float>(p.x * static_cast<i32>(kBlock)) * cell.x, static_cast<float>(p.y * static_cast<i32>(kBlock)) * cell.y});
+                m_world->addOutline(body, points, def);
+            }
+            pb.bodies[c] = body;
+        }
+        // A body that was moving faster than Break Speed and all but stopped against the world breaks what it hit.
+        const vec2 high = origin + vec2{static_cast<float>(w.width) * cell.x, static_cast<float>(w.height) * cell.y};
+        scene.world().view<RigidBody2D>().each([&](EntityId e, RigidBody2D& rb) {
+            if (!rb.enabled || rb.type != physics::BodyType::Dynamic || !m_world->isValid(rb.body)) return;
+            const vec2 at = m_world->position(rb.body), v = m_world->velocity(rb.body);
+            vec2& was = m_lastVelocity[rb.body.value];
+            const vec2 before = was;
+            was = v;
+            if (at.x < origin.x || at.y < origin.y || at.x > high.x || at.y > high.y) return;
+            const float speed = length(before);
+            if (speed < w.breakSpeed || length(v) > speed * 0.5f) return;
+            float reach = 0.5f; // the body's size: its collider's, as the object is scaled
+            if (const Collider2D* col = scene.get<Collider2D>(e)) {
+                const mat4 m = scene.worldMatrix(e);
+                const vec2 grown{length(m.cols[0].xyz()), length(m.cols[1].xyz())};
+                reach = col->shape == ColliderShape2D::Circle ? col->radius * std::max(grown.x, grown.y)
+                                                              : 0.5f * std::max(col->size.x * grown.x, col->size.y * grown.y);
+            }
+            const vec2 hit = at + before * (reach / speed);
+            crumblePixels(w, world, hit, reach * 0.9f + 2.0f * std::max(cell.x, cell.y));
+        });
+    });
 }
 
 void PhysicsSystem2D::applyTargets() {

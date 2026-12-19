@@ -1145,6 +1145,62 @@ struct Cloth {
     std::vector<math::vec3> points;
 };
 
+// --- Simulated pixel worlds (TODO 4.23, D-298) ---
+
+AYANA_ENUM()
+enum class PixelMaterial : u8 { Empty, Stone, Sand, Water, Wood, Fire, Smoke };
+AYANA_ENUM()
+enum class PixelTerrain : u8 {
+    Hills, // stone hills under dunes of sand, a lake, and trees of wood
+    Empty, // nothing: for scripts to paint
+};
+
+// A world where every cell is sand, water, fire, wood, stone or smoke, and behaves like it (PixelWorld.h). Its bottom-left
+// corner is where the object is; it's Width x Height cells of Cell Size each. Bodies with 2D physics collide with its
+// stone, wood and sand, and one that hits them faster than Break Speed breaks them. Scripts paint cells
+// (paint_cells) and read them (cell_at).
+AYANA_COMPONENT(DisplayName = "Pixel World", Category = "2D", Icon = "box")
+struct PixelWorld {
+    bool enabled = true;
+    AYANA_FIELD(Min = 64, Max = 4096, Tooltip = "Cells across")
+    u32 width = 1024;
+    AYANA_FIELD(Min = 64, Max = 4096, Tooltip = "Cells up")
+    u32 height = 1024;
+    AYANA_FIELD(Min = 0.005, Step = 0.005, Tooltip = "How large a cell is, in world units")
+    float cellSize = 0.0625f;
+    PixelTerrain terrain = PixelTerrain::Hills;
+    u32 seed = 1;
+    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "How fast a body must hit stone or wood to break it, units a second")
+    float breakSpeed = 8.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How likely fire is to catch on wood next to it, each step")
+    float fireSpread = 0.06f;
+    AYANA_FIELD(Tooltip = "Its order among the sprites: higher is drawn over lower")
+    i32 order = 0;
+    // Runtime: the cells and what's going on in them.
+    AYANA_IGNORE()
+    std::vector<u8> cells; // PixelMaterial, row by row from the bottom
+    AYANA_IGNORE()
+    std::vector<u8> life; // fire's and smoke's steps left
+    AYANA_IGNORE()
+    std::vector<u8> stamps; // the step each cell last moved in: a cell moves once a step
+    AYANA_IGNORE()
+    std::vector<u32> pixels; // their colors, RGBA8, row by row from the top: as drawn
+    AYANA_IGNORE()
+    std::vector<u32> drawn; // for each chunk: how many times its pixels changed (the renderer uploads those that did)
+    AYANA_IGNORE()
+    std::vector<u32> solids; // and its solid cells (physics remakes their colliders)
+    AYANA_IGNORE()
+    std::vector<u8> awake; // and whether something in it may move this step
+    AYANA_IGNORE()
+    u32 tick = 0;
+    AYANA_IGNORE()
+    u32 generation = 0; // changed: made afresh
+    AYANA_IGNORE()
+    u64 madeFor = 0; // the settings it was made from
+    AYANA_IGNORE()
+    float carry = 0.0f; // time not yet stepped
+};
+
 // Light that spreads and bounces in 2D (D-297): emissive sprites light what's around them, through the open space and not
 // through walls (the Shadow Casters 2D, tiles' and objects'), and the walls give back some of the direct light that falls
 // on them, in their own color. On top of the 2D lights; the first one counts.

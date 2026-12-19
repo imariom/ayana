@@ -8,6 +8,7 @@
 #include "ayana/scene/Sprites.h"
 #include "ayana/scene/Parallax.h"
 #include "ayana/scene/Particles.h"
+#include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/Shadows2D.h"
 #include "ayana/core/Profile.h"
 
@@ -526,6 +527,18 @@ void Scene::update(float dt, bool simulate, bool particles) {
         e.nextHead = (e.head + e.spawn) % max;
         e.nextEmitted = e.emitted + e.spawn;
     });
+    // Pixel worlds (D-298): made from their settings (also in the editor, to show), stepped 60 times a second while the
+    // game runs, at most twice a frame.
+    m_world.view<PixelWorld>().each([&](EntityId id, PixelWorld& w) {
+        if (!w.enabled || !isActiveInHierarchy(id)) return;
+        preparePixelWorld(w);
+        if (!particles || !(dt > 0.0f)) return;
+        w.carry = std::min(w.carry + dt, 2.0f / 60.0f);
+        while (w.carry >= 1.0f / 60.0f) {
+            w.carry -= 1.0f / 60.0f;
+            stepPixelWorld(w);
+        }
+    });
     // Hair (D-295): the step its strands take this frame; on starting again, they're placed as they grew.
     m_world.view<Hair>().each([&](EntityId id, Hair& h) {
         h.dt = 0.0f;
@@ -983,6 +996,20 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             d.dt = f->dt;
             d.color = {srgbToLinear(f->color.x), srgbToLinear(f->color.y), srgbToLinear(f->color.z)};
             out.fluids.push_back(d);
+        }
+        if (const PixelWorld* p = get<PixelWorld>(id); p && p->enabled && !p->cells.empty()) {
+            const mat4 w = worldMatrix(id);
+            render::PixelWorldDraw d;
+            d.id = id.bits();
+            d.generation = p->generation;
+            d.width = p->width;
+            d.height = p->height;
+            d.pixels = p->pixels.data();
+            d.chunkCounts = p->drawn.data();
+            d.size = {static_cast<float>(p->width) * p->cellSize * length(w.cols[0].xyz()), static_cast<float>(p->height) * p->cellSize * length(w.cols[1].xyz())};
+            d.center = vec2{w.cols[3].x, w.cols[3].y} + d.size * 0.5f;
+            d.order = drawOrder(out.sortingLayers, {}, p->order, 0.0f).order; // the default sorting layer
+            out.pixelWorlds.push_back(d);
         }
         if (const Hair* h = get<Hair>(id); h && h->enabled && h->strands > 0) {
             const auto linear = [](vec3 c) { return vec3{srgbToLinear(c.x), srgbToLinear(c.y), srgbToLinear(c.z)}; };
