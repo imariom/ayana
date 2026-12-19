@@ -2,6 +2,7 @@
 #include <span>
 
 #include "Occlusion.h"
+#include "GlobalIllumination.h"
 #include "Particles3D.h"
 #include "VirtualGeometry.h"
 #include "Post.h"
@@ -130,6 +131,7 @@ private:
     Occlusion m_occlusion;
     Particles3D m_particles3D; // D-287
     VirtualGeometry m_virtual; // D-289
+    GlobalIllumination m_gi;   // D-290
     std::vector<Drawn> m_virtualDraws; // this view's solid ones that it draws; as ordinary meshes in the early pass
     // Last frame's early depth, for particles that bounce: whether it was drawn, its size, and the camera it was seen with.
     bool m_earlyBefore = false;
@@ -163,6 +165,7 @@ private:
         rhi::BufferHandle lights, cells;
         rhi::TextureHandle sky, local, open;
         rhi::BufferHandle views;
+        rhi::BufferHandle giLight; // global illumination's probes, when the set was made
         u32 layers = 0;
     };
     ShadowMap makeShadowMap(u32 size, u32 layers);

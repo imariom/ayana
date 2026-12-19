@@ -535,7 +535,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 3.10, 3.11, 3.12, 4.13
   - Approach: clusters of 128 triangles in a hierarchy of simplified groups at import (meshoptimizer), chosen and culled per cluster in compute, drawn with indirect draws (no mesh shaders); software rasterizing of tiny triangles later
 
-- [ ] **4.15 Real-time global illumination** `[WOW]` `[XL]`
+- [x] **4.15 Real-time global illumination** `[WOW]` `[XL]` (D-290)
   - Why: light that bounces, so rooms are lit by their windows and a red wall tints the floor, without baking
   - Current state: direct light, image-based light from the sky, ambient occlusion
   - Done when: moving the sun or a lamp changes the bounced light within a second, at under 3 ms a frame on the reference Mac, with light leaking through walls no thicker than 0.2 units

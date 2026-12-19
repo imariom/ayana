@@ -3,6 +3,7 @@
 // textures with a normal map; the Cutout ones leave holes.
 
 import common;
+import probes;
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
 // Every object of the frame. A draw's instance number is its object's place here: SV_VulkanInstanceID is SPIR-V's raw
@@ -32,6 +33,8 @@ struct LocalLight {
 [[vk::binding(6, 2)]] Texture2DArray localShadows; // depths seen from point and spot lights
 [[vk::binding(7, 2)]] StructuredBuffer<float4x4> shadowViews; // for each of them: world to its picture (0 to 1, down) and depth
 [[vk::binding(8, 2)]] Texture2D<float> openness; // ambient occlusion, for each pixel
+[[vk::binding(9, 2)]] StructuredBuffer<float4> giLight;    // global illumination's probes (D-290): their light
+[[vk::binding(10, 2)]] StructuredBuffer<float2> giMoments; // and how far they see
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
@@ -341,12 +344,13 @@ float3 localLight(float2 pixel, float3 worldPos, float3 face, float3 N, float3 V
 }
 
 // What a surface gives back of the sky picture's light: from all sides for its own color, and from where it mirrors.
-float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0) {
+float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0, float3 bounced, float seen) {
     float3 n = inPicture(frame, N);
     float3 light = frame.around[0].rgb * 0.282095 + frame.around[1].rgb * (0.488603 * n.y) + frame.around[2].rgb * (0.488603 * n.z) +
                    frame.around[3].rgb * (0.488603 * n.x) + frame.around[4].rgb * (1.092548 * n.x * n.y) + frame.around[5].rgb * (1.092548 * n.y * n.z) +
                    frame.around[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0)) + frame.around[7].rgb * (1.092548 * n.x * n.z) +
                    frame.around[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y));
+    light = lerp(light, bounced / max(frame.picture.w, 1e-4), seen); // the probes', where they know
     float3 mirrored = skyPicture.SampleLevel(skySampler, inPicture(frame, reflect(-V, N)), roughness * frame.picture.y).rgb;
     // How much of it microscopic mirrors send to the eye: Brian Karis's fit of the table that others look up.
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -376,15 +380,22 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
     float3 direct = reflected(N, V, normalize(-frame.lightDir.xyz), albedo, metallic, roughness, F0) * frame.lightColor.rgb * (frame.lightDir.w * sun) +
                     localLight(pixel, worldPos, face, N, V, albedo, metallic, roughness, F0);
 
-    if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0) * (frame.picture.w * open);
+    // The light from around, as global illumination's probes have it (D-290); `seen`: how much they could say.
+    float seen = 0.0;
+    float3 bounced = float3(0.0);
+    if (frame.giLow.w > 0.0) {
+        ProbeGrid grid = { frame.giLow, frame.giSpacing, frame.giCounts };
+        bounced = probeLight(grid, giLight, giMoments, worldPos, face, seen);
+    }
+    if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0, bounced, seen) * (frame.picture.w * open);
 
     // Hemispheric ambient (diffuse) plus a cheap specular ambient term.
     float hemi = N.y * 0.5 + 0.5;
-    float3 ambient = lerp(frame.groundColor.rgb, frame.skyColor.rgb, hemi);
+    float3 ambient = lerp(lerp(frame.groundColor.rgb, frame.skyColor.rgb, hemi), bounced, seen);
     float3 Fa = fresnelSchlick(NdotV, F0);
     float3 ambientDiffuse = ambient * albedo * (1.0 - Fa) * (1.0 - metallic);
     float3 R = reflect(-V, N);
-    float3 envSpec = lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5);
+    float3 envSpec = lerp(lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5), bounced, seen);
     float3 ambientSpec = envSpec * Fa * (1.0 - roughness * 0.7);
 
     return direct + (ambientDiffuse + ambientSpec) * open;

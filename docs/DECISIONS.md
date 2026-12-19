@@ -4103,6 +4103,31 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-290 Real-time global illumination (2026-12-19, TODO 4.15)
+
+* **A Global Illumination component** sets a box of probes around its entity (Size, Spacing, Intensity). Each probe keeps
+  the light reaching it from every side as nine spherical harmonics, and how far it sees each way as an 8 x 8
+  octahedral map of the distance and its square, as DDGI does. The mesh shaders take their ambient light from the eight
+  probes around a point, each weighed by how near it is, whether it's in front of the surface, and Chebyshev's bound on
+  whether it can see the point. That replaces the flat sky and ground ambient (and the sky picture's light from all
+  sides) inside the box; outside it nothing changes.
+* **Traced in compute against a simple copy of the scene,** no hardware ray tracing: each mesh is a box (cubes, models
+  by their bounds) or a ball (spheres, the rock), hit exactly, so a wall stays a wall however thin. Not
+  the clusters of D-289, which the plan suggested: a few hundred analytic shapes cost far less to trace than triangles,
+  and rooms built of boxes come out exactly. A grid of cells over the box lists which shapes are where, so a ray meets
+  only those along it (with the grid, 300 shapes took 2.4 ms instead of 10.1); shapes reaching outside the box, the
+  64 nearest, are met by every ray. See-through materials and lit sprites are left out; a spot lamp counts as a point.
+* **Up to 2,048 probes a frame,** 64 rays each in a new random turn each time, lit at what they hit by the sun and the
+  lamps (with shadow rays) and by the probes themselves, which is how light bounces more than once over the frames.
+  Each keeps 92% of what it had. Moving the sun changes the bounced light most of the way within a second (tested).
+* **No light through walls:** a probe in a shape or on its surface says nothing, and a point that no probe can see gets
+  none, rather than the little that a probe beyond the wall would have given, scaled up to the whole of it. A room
+  closed by walls 0.2 thick is black inside in sun outside; a window lets light in (tested, Metal and Vulkan).
+* **Cost** on an Apple M5, Release: 2.4 ms a frame on the GPU for 10,086 probes (2,048 a frame), 300 shapes and a lamp.
+  The Atrium sample runs at a median 10.5 ms a frame at full window size, the whole frame included.
+* Not done: probes that move away from walls instead of going quiet, the probes' light in specular reflections
+  (only a rough tint), textures' colors in the bounce (a material's base color only), and more than one box.
+
 ## D-289 Virtualized geometry (2026-12-19, TODO 4.14)
 
 * **A mesh as clusters in a hierarchy:** meshoptimizer's clusterlod (MIT, its `demo/clusterlod.h`, from the pinned

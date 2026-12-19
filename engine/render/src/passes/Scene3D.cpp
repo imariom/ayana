@@ -62,7 +62,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -99,7 +99,9 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {5, DescriptorType::Sampler, ShaderStage::Fragment},
                                            {6, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {7, DescriptorType::StorageBuffer, ShaderStage::Fragment},
-                                           {8, DescriptorType::SampledTexture, ShaderStage::Fragment}};
+                                           {8, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {9, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {10, DescriptorType::StorageBuffer, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
@@ -319,6 +321,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
     const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
     if (early) m_screen.prepare(scene.width, scene.height, opens, m_temporal, focuses);
+    m_gi.update(passes, world, m_draws, fu); // global illumination's probes (D-290), before the view set: it may make them again
     const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
     // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
@@ -579,7 +582,10 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
 }
 
 rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open) {
-    if (m.set && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer) return m.set;
+    if (m.set && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
+        m.giLight == m_gi.light())
+        return m.set;
+    m.giLight = m_gi.light();
     if (m.set) m_ctx.device.destroy(m.set);
     m.lights = m_lights.buffer;
     m.cells = m_lightCells.buffer;
@@ -597,7 +603,9 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
                                            {.binding = 5, .sampler = m_skySampler},
                                            {.binding = 6, .texture = m.local},
                                            {.binding = 7, .buffer = m.views, .range = bytes(m_shadowViews)},
-                                           {.binding = 8, .texture = m.open}};
+                                           {.binding = 8, .texture = m.open},
+                                           {.binding = 9, .buffer = m_gi.light(), .range = m_gi.lightBytes()},
+                                           {.binding = 10, .buffer = m_gi.moments(), .range = m_gi.momentBytes()}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
     return m.set;
 }

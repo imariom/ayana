@@ -32,6 +32,9 @@ struct alignas(16) FrameUniforms {
     math::mat4 steady, before; // viewProj without the jitter, and the last frame's
     math::vec4 post;           // ambient occlusion's strength and radius, and 1 when there's a last frame
     math::vec4 focus;          // depth of field (D-281): the focus distance, its range, the largest blur in pixels
+    // Global illumination's probes (D-290): where the first is (w: their brightness, 0: none), how far apart, how many.
+    math::vec4 giLow, giSpacing;
+    u32 giCounts[4]{};
 };
 
 // Mirrors ObjectData in shaders/common.slang: a mesh's, for its draw.

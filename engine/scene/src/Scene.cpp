@@ -859,6 +859,17 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         break;
     }
 
+    out.globalLight = {};
+    for (const EntityId id : all()) {
+        const GlobalIllumination* g = get<GlobalIllumination>(id);
+        if (!g || !g->enabled || !isActiveInHierarchy(id)) continue;
+        const mat4 w = worldMatrix(id);
+        const vec3 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz()), length(w.cols[2].xyz())};
+        out.globalLight = {.enabled = true, .center = w.cols[3].xyz(), .size = max(g->size * scale, vec3(0.1f)), .spacing = clamp(g->spacing, 0.25f, 8.0f),
+                           .intensity = std::max(g->intensity, 0.0f)};
+        break;
+    }
+
     out.post = {};
     for (const EntityId id : all()) {
         const PostProcessing3D* p = get<PostProcessing3D>(id);

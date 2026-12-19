@@ -145,6 +145,14 @@ struct LocalLight {
     u64 id = 0;                // the same from frame to frame, so it keeps its maps; 0: its place in the list
 };
 
+// Real-time global illumination (TODO 4.15, D-290): probes in a box, `spacing` apart, that light what's in it.
+struct GlobalLight {
+    bool enabled = false;
+    math::vec3 center{}, size{16.0f, 8.0f, 16.0f};
+    float spacing = 1.0f;
+    float intensity = 1.0f;
+};
+
 // A line in a 3D view, as wide on the screen however far away (debug drawing, TODO 2.11). Not lit.
 struct LineDraw {
     math::vec3 a, b;
@@ -240,6 +248,7 @@ struct RenderWorld {
     PostProcess post;        // 3D only
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
+    GlobalLight globalLight; // 3D only
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
