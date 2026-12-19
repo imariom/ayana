@@ -7,6 +7,7 @@
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/core/Log.h>
 #include <ayana/render/TextureCache.h>
+#include <ayana/scene/SpriteSkin.h>
 
 #include <algorithm>
 #include <cmath>
@@ -512,7 +513,7 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
     for (const std::string& e : m_clipErrors) ImGui::TextColored(c.statusError.vec4(), "%s", e.c_str());
     ImGui::PushID("clipView");
     // The preview: the frame the timeline's playhead is on.
-    const float length = static_cast<float>(clip.frames.size());
+    const float length = static_cast<float>(clip.steps()); // frames, or a bone clip's seconds at its fps (D-299)
     if (m_playing) {
         m_head += ImGui::GetIO().DeltaTime * clip.fps;
         if (m_head >= length) {
@@ -544,6 +545,7 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
     if (ImGui::InputInt2("##grid", grid)) {
         clip.columns = std::max(1, grid[0]);
         clip.rows = std::max(1, grid[1]);
+        clip.pictures = true;
     }
     if (ImGui::IsItemDeactivatedAfterEdit()) saveClip(ctx, "Change Clip Grid");
     label("Frames");
@@ -553,6 +555,7 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
     const auto parsedFrames = scene::parseFrames(frames, framesError);
     if (framesDone && parsedFrames) {
         clip.frames = *parsedFrames;
+        clip.pictures = true;
         saveClip(ctx, "Change Clip Frames");
     }
     if (!parsedFrames) ImGui::TextColored(c.statusError.vec4(), "%s", framesError.c_str());
@@ -584,7 +587,86 @@ void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const 
             m_clipErrors = {"Events are a frame and a name, separated by commas: 2 step, 5 land"};
         }
     }
+    drawBoneTracks(ctx, clip, label);
     ImGui::PopID();
+}
+
+// A clip's bone tracks (D-299): what each does, to which bone, and its keys as text; the selected object's Sprite Skin
+// shows the pose at the playhead in the Scene view.
+void AnimatorPanel::drawBoneTracks(EditorContext& ctx, AnimationClip2D& clip, const std::function<void(const char*)>& label) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    using Track = AnimationClip2D::BoneTrack;
+    scene::SpriteSkin* skin = ctx.scene && ctx.scene->exists(ctx.selected) && !ctx.playing ? ctx.scene->get<scene::SpriteSkin>(ctx.selected) : nullptr;
+    if (skin && !clip.bones.empty() && !skin->bones.empty()) {
+        scene::poseSpriteSkin(*skin, &clip, clip.fps > 0.0f ? m_head / clip.fps : 0.0f);
+        ctx.skinPreviewFrame = ImGui::GetFrameCount();
+    }
+    if (!clip.pictures) {
+        label("Seconds");
+        ImGui::SetNextItemWidth(80.0f);
+        ui::dragFloat("##seconds", &clip.seconds, 0.01f, 0.0f, 600.0f, clip.seconds > 0.0f ? "%.2f" : "last key");
+        if (ImGui::IsItemDeactivatedAfterEdit()) saveClip(ctx, "Change Clip Length");
+    }
+    label("Bones");
+    static constexpr const char* kKinds[] = {"turn", "move", "stretch"};
+    static constexpr const char* kHints[] = {"0 0, 0.5 30, 1 0", "0 0 0, 0.5 0 0.1", "0 1 1, 0.5 1.1 0.9"};
+    i32 remove = -1;
+    for (usize k = 0; k < clip.bones.size(); ++k) {
+        Track& t = clip.bones[k];
+        ImGui::PushID(static_cast<int>(k));
+        if (k > 0) label("");
+        int kind = static_cast<int>(t.kind);
+        ImGui::SetNextItemWidth(78.0f);
+        if (ImGui::Combo("##kind", &kind, kKinds, 3) && kind != static_cast<int>(t.kind)) {
+            t.kind = static_cast<Track::Kind>(kind);
+            // From rest: no turn, no move, its own size.
+            t.keys = {{0.0f, t.kind == Track::Kind::Stretch ? math::vec2{1.0f, 1.0f} : math::vec2{}}};
+            saveClip(ctx, "Change Bone Track");
+        }
+        ui::debugRect("track.kind");
+        ImGui::SameLine(0.0f, 4.0f);
+        if (textField("##bone", t.bone, 90.0f, "bone") && !t.bone.empty()) saveClip(ctx, "Change Bone Track");
+        ui::debugRect("track.bone");
+        ImGui::SameLine(0.0f, 4.0f);
+        std::string keys = scene::trackText(t);
+        std::string error;
+        if (textField("##keys", keys, 200.0f, kHints[kind])) {
+            if (auto parsed = scene::parseTrack(keys, t.kind, error)) {
+                t.keys = std::move(*parsed);
+                saveClip(ctx, "Change Bone Keys");
+            } else {
+                m_clipErrors = {error};
+            }
+        }
+        ui::debugRect("track.keys");
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this track")) remove = static_cast<i32>(k);
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        clip.bones.erase(clip.bones.begin() + remove);
+        saveClip(ctx, "Remove Bone Track");
+    }
+    if (!clip.bones.empty()) label("");
+    // A new track turns the bone picked in the Scene view (or the first), from rest.
+    if (ui::secondaryButton("##addTrack", icons::kPlus, "Track", {0.0f, m.inputHeight})) {
+        Track t;
+        t.bone = skin && ctx.skinBone >= 0 && ctx.skinBone < static_cast<i32>(skin->bones.size()) ? skin->bones[static_cast<usize>(ctx.skinBone)].name
+                 : skin && !skin->bones.empty()                                                   ? skin->bones.front().name
+                                                                                                   : "Bone";
+        t.keys = {{0.0f, {}}};
+        // A clip with no picture of its own yet is a clip of bones only.
+        if (clip.bones.empty() && clip.texture.empty() && clip.frames == std::vector<i32>{0} && clip.columns == 1 && clip.rows == 1) clip.pictures = false;
+        clip.bones.push_back(std::move(t));
+        saveClip(ctx, "Add Bone Track");
+    }
+    ui::debugRect("track.add");
+    if (!skin && clip.bones.empty()) {
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(c.textMuted.vec4(), "Tracks pose a Sprite Skin's bones");
+    }
 }
 
 // The frame the playhead is on. Frames stand on their pivots at one scale, as they do in the game, so that a frame that's
@@ -595,6 +677,10 @@ void AnimatorPanel::drawPreview(EditorContext& ctx, const render::CachedTexture*
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(at, {at.x + box, at.y + box}, c.bgInput.u32(), m.radiusInput);
     const std::vector<scene::ClipBlock> blocks = scene::clipBlocks(m_clip);
+    if (!m_clip.pictures) { // bones only: the selected object shows them, in the Scene view
+        ui::drawText(dl, fonts().regular, m.fontCaption, {at.x + 8.0f, at.y + box * 0.5f - 6.0f}, c.textFaint.u32(), "bones");
+        return;
+    }
     if (!sheet || m_clip.columns < 1 || m_clip.rows < 1 || blocks.empty()) {
         ui::drawText(dl, fonts().regular, m.fontCaption, {at.x + 8.0f, at.y + box * 0.5f - 6.0f}, c.textFaint.u32(), sheet ? "no frames" : "no sheet");
         return;
@@ -635,7 +721,7 @@ void AnimatorPanel::drawPreview(EditorContext& ctx, const render::CachedTexture*
 
 void AnimatorPanel::seek(float frame) {
     m_playing = false;
-    m_head = std::clamp(frame, 0.0f, std::max(0.0f, static_cast<float>(m_clip.frames.size()) - 0.001f));
+    m_head = std::clamp(frame, 0.0f, std::max(0.0f, static_cast<float>(m_clip.steps()) - 0.001f));
 }
 
 bool AnimatorPanel::deleteSelected(EditorContext& ctx) {
@@ -733,8 +819,9 @@ void AnimatorPanel::drawTimeline(EditorContext& ctx, const render::CachedTexture
     // Undo may have taken away what was picked.
     if (m_timeline.item >= static_cast<int>(m_timeline.selected == Part::Marker ? m_clip.events.size() : blocks.size()))
         m_timeline.select(Part::None, -1);
+    if (!m_clip.pictures) blocks.clear(); // a clip of bones only (D-299): its time, its events
     const float h = m.inputHeight;
-    const i32 count = static_cast<i32>(m_clip.frames.size());
+    const i32 count = static_cast<i32>(m_clip.steps());
     const float now = std::floor(m_head);
     if (ui::iconButton("##back", icons::kChevronLeft, h, "Previous frame")) seek(now > 0.0f ? now - 1.0f : static_cast<float>(count - 1));
     ui::debugRect("timeline-back");
@@ -756,7 +843,7 @@ void AnimatorPanel::drawTimeline(EditorContext& ctx, const render::CachedTexture
     const i32 cells = !sheet ? 0 : render::frameCount(*sheet, m_clip.columns, m_clip.rows);
     const bool event = m_timeline.selected == Part::Marker && m_timeline.item >= 0;
     if (!event) { // a picked event has its name here instead
-        if (ui::secondaryButton("##addFrame", icons::kPlus, "Frame", {0.0f, h}, cells == 0)) ImGui::OpenPopup("##cells");
+        if (ui::secondaryButton("##addFrame", icons::kPlus, "Frame", {0.0f, h}, cells == 0 || !m_clip.pictures)) ImGui::OpenPopup("##cells");
         ui::debugRect("timeline-add-frame");
         ImGui::SameLine(0.0f, 6.0f);
     }

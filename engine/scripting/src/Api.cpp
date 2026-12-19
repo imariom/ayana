@@ -321,6 +321,29 @@ std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point) {
     return cell < 0 ? std::string{} : std::string(scene::pixelMaterialName(static_cast<scene::PixelMaterial>(w->cells[static_cast<usize>(cell)])));
 }
 
+bool entity_turn_bone(Context& ctx, EntityId e, std::string_view bone, float degrees) {
+    if (!alive(ctx, e) || !std::isfinite(degrees)) return false;
+    scene::SpriteSkin* skin = ctx.scene->get<scene::SpriteSkin>(e);
+    if (!skin) {
+        ctx.fail(std::format("turn_bone: '{}' has no Sprite Skin", ctx.scene->name(e)));
+        return false;
+    }
+    if (std::ranges::none_of(skin->bones, [&](const scene::SpriteBone& b) { return b.name == bone; })) {
+        ctx.fail(std::format("turn_bone: '{}' has no bone called '{}'", ctx.scene->name(e), bone));
+        return false;
+    }
+    auto& turns = skin->turns;
+    const auto it = std::ranges::find_if(turns, [&](const auto& t) { return t.first == bone; });
+    if (degrees == 0.0f) {
+        if (it != turns.end()) turns.erase(it);
+    } else if (it != turns.end()) {
+        it->second = degrees;
+    } else {
+        turns.emplace_back(std::string(bone), degrees);
+    }
+    return true;
+}
+
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at) {
     if (!finite(ctx, "apply_impulse", impulse) || (at && !finite(ctx, "apply_impulse", *at))) return;
     if (!alive(ctx, e)) return;

@@ -21,6 +21,9 @@ ThemeColors makeShared() {
     c.gizmoWalk = H(0xE879F9); // a magenta: apart from colliders, which it lies among
     c.gizmoSound = H(0xFF9EC7); // a light pink: apart from lights' yellow and shadows' violet
     c.gizmoWater = H(0x5CD6E8); // a light cyan: water, apart from the collider blue
+    c.gizmoBone = H(0xF5EFE0);              // ivory, as bones are: over game art, so the same in every theme
+    c.gizmoMesh = Color{255, 255, 255, 90}; // the mesh's lines, faint, so the picture shows through
+    c.gizmoWeight = H(0xFF6B4A);            // a red-orange: the selected bone and its weights, apart from colliders and lights
     c.viewportBrushTint = Color{255, 255, 255, 150};    // the tile image at ~59% opacity
     c.viewportBrushOutline = Color{255, 255, 255, 230}; // dashed cell outline, 90%
     c.onionBefore = Color{255, 150, 150, 200}; // red before and green after, as animation tools do; pale, so that dark art shows

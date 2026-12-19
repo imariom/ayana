@@ -4,6 +4,7 @@
 
 #include "ayana/core/Log.h"
 #include "ayana/scene/Components.h"
+#include "ayana/scene/SpriteSkin.h"
 #include "ayana/core/Profile.h"
 
 #include <algorithm>
@@ -130,11 +131,86 @@ std::optional<std::vector<i32>> parseFrames(std::string_view text, std::string& 
     return frames;
 }
 
+float AnimationClip2D::length() const {
+    if (pictures) return fps > 0.0f ? static_cast<float>(frames.size()) / fps : 0.0f;
+    if (seconds > 0.0f) return seconds;
+    float last = 0.0f;
+    for (const BoneTrack& t : bones)
+        if (!t.keys.empty()) last = std::max(last, t.keys.back().at);
+    return last;
+}
+
+i64 AnimationClip2D::steps() const {
+    if (pictures) return static_cast<i64>(frames.size());
+    return std::max<i64>(1, static_cast<i64>(std::ceil(length() * fps - 1e-4f)));
+}
+
+const char* trackKindName(AnimationClip2D::BoneTrack::Kind kind) {
+    using Kind = AnimationClip2D::BoneTrack::Kind;
+    return kind == Kind::Turn ? "turn" : kind == Kind::Move ? "move" : "stretch";
+}
+
+std::string trackText(const AnimationClip2D::BoneTrack& track) {
+    std::string out;
+    for (const auto& k : track.keys) {
+        out += std::format("{}{} {}", out.empty() ? "" : ", ", fmt(k.at), fmt(k.value.x));
+        if (track.kind != AnimationClip2D::BoneTrack::Kind::Turn) out += " " + fmt(k.value.y);
+    }
+    return out;
+}
+
+std::optional<std::vector<AnimationClip2D::BoneTrack::Key>> parseTrack(std::string_view text, AnimationClip2D::BoneTrack::Kind kind,
+                                                                       std::string& error) {
+    const bool one = kind == AnimationClip2D::BoneTrack::Kind::Turn;
+    std::vector<AnimationClip2D::BoneTrack::Key> out;
+    for (usize at = 0; at <= text.size();) {
+        const usize comma = std::min(text.find(',', at), text.size());
+        const std::string_view part = trim(text.substr(at, comma - at));
+        at = comma + 1;
+        if (part.empty() && at > text.size() && !out.empty()) break; // a comma at the end
+        const auto w = words(part);
+        AnimationClip2D::BoneTrack::Key k;
+        const bool ok = w.size() == (one ? 2u : 3u) && number(w[0], k.at) && number(w[1], k.value.x) && (one || number(w[2], k.value.y)) &&
+                        std::isfinite(k.at) && k.at >= 0.0f && std::isfinite(k.value.x) && std::isfinite(k.value.y);
+        if (!ok) {
+            error = one ? std::format("'{}': each key is seconds and degrees: 0 0, 0.5 30", part)
+                        : std::format("'{}': each key is seconds and two numbers: 0 0 0, 0.5 0 0.1", part);
+            return std::nullopt;
+        }
+        if (!out.empty() && k.at <= out.back().at) {
+            error = std::format("'{}': keys go in rising order of their seconds", part);
+            return std::nullopt;
+        }
+        out.push_back(k);
+    }
+    if (out.empty()) {
+        error = "a track has a key at least";
+        return std::nullopt;
+    }
+    return out;
+}
+
 AnimationClip2D parseClip(std::string_view text, std::vector<std::string>& errors) {
     AnimationClip2D c;
+    bool pictured = false; // a grid or frames line
     eachLine(text, [&](int n, std::string_view key, std::string_view value) {
         const auto bad = [&](std::string_view why) { errors.push_back(std::format("line {}: {}", n, why)); };
-        if (key == "texture") c.texture = value;
+        if (key == "grid" || key == "frames") pictured = true;
+        if (key == "turn" || key == "move" || key == "stretch") {
+            using Kind = AnimationClip2D::BoneTrack::Kind;
+            AnimationClip2D::BoneTrack t;
+            t.kind = key == "turn" ? Kind::Turn : key == "move" ? Kind::Move : Kind::Stretch;
+            const usize colon = value.find(':');
+            t.bone = std::string(trim(value.substr(0, colon)));
+            std::string error;
+            if (colon == std::string_view::npos || t.bone.empty()) bad(std::format("a track is a bone's name, ':' and its keys: {} = Arm : 0 0, 0.5 30", key));
+            else if (auto keys = parseTrack(value.substr(colon + 1), t.kind, error)) {
+                t.keys = std::move(*keys);
+                c.bones.push_back(std::move(t));
+            } else bad(error);
+        } else if (key == "seconds") {
+            if (!number(value, c.seconds) || !std::isfinite(c.seconds) || c.seconds < 0.0f) bad("seconds is a number, 0 or more");
+        } else if (key == "texture") c.texture = value;
         else if (key == "grid") {
             const auto w = words(value);
             if (w.size() != 2 || !number(w[0], c.columns) || !number(w[1], c.rows) || c.columns < 1 || c.rows < 1)
@@ -161,14 +237,17 @@ AnimationClip2D parseClip(std::string_view text, std::vector<std::string>& error
             bad(std::format("unknown setting '{}'", key.empty() ? value : key));
         }
     });
+    c.pictures = pictured || c.bones.empty();
     return c;
 }
 
 std::string writeClip(const AnimationClip2D& c) {
     std::string out = "# Ayana animation clip (D-190)\n";
     if (!c.texture.empty()) out += "texture = " + c.texture + "\n";
-    out += std::format("grid = {} {}\nframes = {}\nfps = {}\nloop = {}\n", c.columns, c.rows, framesText(c.frames), fmt(c.fps),
-                       c.loop ? "true" : "false");
+    if (c.pictures || c.bones.empty()) out += std::format("grid = {} {}\nframes = {}\n", c.columns, c.rows, framesText(c.frames));
+    out += std::format("fps = {}\nloop = {}\n", fmt(c.fps), c.loop ? "true" : "false");
+    if (c.seconds > 0.0f) out += std::format("seconds = {}\n", fmt(c.seconds));
+    for (const AnimationClip2D::BoneTrack& t : c.bones) out += std::format("{} = {} : {}\n", trackKindName(t.kind), t.bone, trackText(t));
     for (const AnimationClip2D::Event& e : c.events) out += std::format("event = {} {}\n", e.frame, e.name);
     return out;
 }
@@ -601,7 +680,14 @@ float* paramSlot(Animator2D& a, std::string_view name) {
 }
 
 // Enters a state: its clock starts again.
+constexpr float kBoneFade = 0.15f; // seconds a Sprite Skin's pose takes to go from one state's clip to the next's
+
 void enter(Animator2D& a, const std::string& state) {
+    if (!a.state.empty() && a.state != state) {
+        a.fadeFrom = a.state;
+        a.fadeTime = a.time;
+        a.fadeLeft = kBoneFade;
+    }
     a.state = state;
     a.time = 0.0f;
     a.clipIndex = -1;
@@ -689,10 +775,13 @@ std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, floa
         }
         if (!st || !stClip) continue;
         const float before = a.time * st->speed;
-        a.time += std::max(0.0f, dt) * std::max(0.0f, a.speed);
+        const float step = std::max(0.0f, dt) * std::max(0.0f, a.speed);
+        a.time += step;
+        a.fadeTime += step;
+        a.fadeLeft = std::max(0.0f, a.fadeLeft - step);
         const float now = a.time * st->speed;
         // Events: each clip frame reached since last time, in order (several in one long frame, through loops).
-        const i64 n = static_cast<i64>(stClip->frames.size());
+        const i64 n = stClip->steps();
         const auto stepAt = [&](float t) {
             const i64 k = stClip->fps > 0.0f ? static_cast<i64>(std::floor(t * stClip->fps + 1e-4f)) : 0;
             return stClip->loop ? k : std::min(k, n - 1);
@@ -703,7 +792,7 @@ std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, floa
                 if (e.frame == static_cast<i32>(k % n)) events.push_back({id, e.name});
         a.clipIndex = static_cast<i32>(to % std::max<i64>(n, 1));
         // The Sprite Renderer shows the frame (a still image of it: the animator is its clock).
-        if (SpriteRenderer* sprite = scene.get<SpriteRenderer>(id)) {
+        if (SpriteRenderer* sprite = stClip->pictures ? scene.get<SpriteRenderer>(id) : nullptr) {
             if (!stClip->texture.empty()) sprite->texture = stClip->texture;
             sprite->columns = stClip->columns;
             sprite->rows = stClip->rows;
@@ -712,7 +801,35 @@ std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, floa
             sprite->fps = 0.0f;
         }
     }
+    poseSkins(scene);
     return events;
+}
+
+// Sprite Skins (D-299): the bones as their Animator 2D's state's clip has them, faded from the state before, with the
+// scripts' turns on top.
+void AnimatorSystem2D::poseSkins(Scene& scene) {
+    scene.world().view<SpriteSkin>().each([&](EntityId id, SpriteSkin& skin) {
+        if (!skin.enabled || skin.bones.empty() || !scene.isActiveInHierarchy(id)) {
+            skin.pose.clear();
+            return;
+        }
+        const Animator2D* a = scene.get<Animator2D>(id);
+        const AnimatorController2D* ctrl = a && a->enabled && !a->loaded.empty() ? animator(a->loaded) : nullptr;
+        const auto clipOf = [&](const std::string& state, float time, float& seconds) -> const AnimationClip2D* {
+            const AnimatorController2D::State* st = ctrl ? ctrl->state(state) : nullptr;
+            const AnimationClip2D* c = st ? clip(st->clip) : nullptr;
+            seconds = st ? time * st->speed : 0.0f;
+            return c && !c->bones.empty() ? c : nullptr;
+        };
+        float now = 0.0f, then = 0.0f;
+        const AnimationClip2D* playing = a ? clipOf(a->state, a->time, now) : nullptr;
+        const AnimationClip2D* before = a && a->fadeLeft > 0.0f ? clipOf(a->fadeFrom, a->fadeTime, then) : nullptr;
+        if (!playing && !before && skin.turns.empty()) {
+            skin.pose.clear();
+            return;
+        }
+        poseSpriteSkin(skin, playing, now, before, then, before ? 1.0f - a->fadeLeft / kBoneFade : 1.0f);
+    });
 }
 
 bool AnimatorSystem2D::setParam(Scene& scene, EntityId e, std::string_view name, float value,

@@ -137,6 +137,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-long-session") o.debugLongSession = true;
         else if (a == "--debug-procedural") o.debugProcedural = true;
+        else if (a == "--debug-skin") o.debugSkin = true;
         else if (a == "--debug-resize") o.debugResize = true;
         else if (a == "--debug-resize-shots") o.debugResizeShots = next();
         else if (a == "--debug-csharp") o.debugCSharp = true;
@@ -1127,6 +1128,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
     if (m_options.debugProcedural) debugProcedural(m_timer.frameIndex());
+    if (m_options.debugSkin) debugSkin(m_timer.frameIndex());
     if (m_options.debugResize) debugResize(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());

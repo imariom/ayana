@@ -201,6 +201,15 @@ struct EditorContext {
     int tileTool = 0;   // 2D: Select, Brush, Rect, Fill, Eraser, Picker (see TileTool)
     bool scatterPaint = false; // 3D: dragging in the Scene view paints the selected Scatter's cells (D-296); Alt erases
     float scatterBrush = 2.0f; // and how far, in world units
+    // 2D: a Sprite Skin's tools in the Scene view (D-299). Bones: drag on the picture to add one (from the selected bone's
+    // end, hanging from it), drag a bone's end to turn and stretch it, its start to move it. Weights: drag to paint the
+    // selected bone's weight onto the points; Alt takes it away.
+    enum class SkinTool : u8 { None, Bones, Weights };
+    SkinTool skinTool = SkinTool::None;
+    i32 skinBone = -1;         // the selected bone, by its place in the list
+    float skinBrush = 0.3f;    // the weights brush's radius, in the sprite's units
+    float skinStrength = 0.5f; // how much a drag across a point adds, 0 to 1
+    int skinPreviewFrame = -10; // the last ImGui frame the Animator panel posed a skin; after it, skins rest again
     i32 brushTile = 0;  // tile index the brush, rect and fill tools paint
     scene::TileStamp brushStamp; // or this block of them, when it's more than one tile (D-221)
     bool stamping() const { return brushStamp.tiles.size() > 1; }
