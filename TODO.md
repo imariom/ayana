@@ -584,7 +584,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 4.6, 4.13
   - Approach: scatter rules and splines as components, evaluated in the editor into placed objects; the same rules from scripts
 
-- [ ] **4.22 2D global illumination** `[WOW]` `[L]`
+- [x] **4.22 2D global illumination** `[WOW]` `[L]` (D-297)
   - Why: light that bounces between sprites: a glowing crystal tints the cave around it
   - Current state: direct 2D light with soft shadows and normal maps
   - Done when: emissive sprites light what's around them and light bounces once off lit walls, at under 2 ms at 1080p, in a sample cave

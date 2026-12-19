@@ -1096,6 +1096,19 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         break;
     }
 
+    // 2D global illumination (D-297): its settings, and the shadow casters as fans of triangles, which the renderer
+    // fills by counting (odd: inside), so that any outline, however hollow, comes out right.
+    out.globalLight2D = {};
+    for (const EntityId id : all()) {
+        const GlobalIllumination2D* g = get<GlobalIllumination2D>(id);
+        if (!g || !g->enabled || !isActiveInHierarchy(id)) continue;
+        out.globalLight2D = {.enabled = true, .intensity = std::max(g->intensity, 0.0f), .bounce = clamp(g->bounce, 0.0f, 1.0f)};
+        break;
+    }
+    if (out.globalLight2D.enabled)
+        for (const ShadowOutline& o : gatherShadowCasters(*this))
+            for (usize i = 1; i + 1 < o.points.size(); ++i) out.occluders2D.insert(out.occluders2D.end(), {o.points[0], o.points[i], o.points[i + 1]});
+
     // 2D shadows (D-141): one row per light that has them, from every caster in the scene.
     if (std::any_of(out.lights2D.begin(), out.lights2D.end(), [](const auto& l) { return l.shadowRow >= 0; })) {
         const std::vector<ShadowOutline> casters = gatherShadowCasters(*this);

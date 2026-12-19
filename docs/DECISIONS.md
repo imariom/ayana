@@ -4103,6 +4103,30 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-297 2D global illumination (2026-12-19, TODO 4.22)
+
+* **A Global Illumination 2D component** (Intensity, Bounce): emissive sprites light what's around them, the walls (the
+  Shadow Casters 2D, of tiles and objects) stop that light, and a wall the direct 2D light falls on gives some of it back,
+  in the wall's color: one bounce. Added to the 2D light buffer, which the sprites already multiply by.
+* **Radiance cascades** (Alexander Sannikov's) at the light buffer's size. First, three small drawing passes: the casters'
+  outlines as fans of triangles, added up (odd: inside, so any outline, however hollow, fills right without
+  triangulating it), the sprites unlit (the walls' colors), and the emissive ones. Then in compute: the scene (what each
+  pixel gives off, and whether it stops light); a jump flood at half that size, for the distance to what stops light; up
+  to seven cascades from the top down, each with probes twice as far apart as the last and four times the rays over
+  four times the distance, its misses filled from the four probes above; and cascade 0's light added to the buffer.
+* **What made it fast enough:** cascade 0's probes 4 pixels apart (2.5 ms to 1.1 at 1080p); the flood at half size
+  (0.8 ms to 0.2), its distances off by up to a pixel and a half, so near anything the rays ask the scene itself, in
+  small steps. Reading through the texture cache rather than as storage made no difference here.
+* **No light through walls:** the last step leaves out a probe that a wall stands between it and the pixel, so a wall
+  thinner than the probes are apart still stops light; a pixel inside a wall takes the light of the first open probe
+  each way along the axes, fainter the deeper it is (as the 2D lights light a caster's near half).
+* **Measured** on an Apple M5, Release, 1920 x 1080: 1.3 ms a frame on the GPU, all of it. Tested on Metal and Vulkan: a
+  glowing sprite lights the floor, less further off; not through a wall; a lit red wall tints the floor beside it.
+* Fixed on the way: on SPIR-V, Slang's SV_VertexID doesn't count a draw's first vertex (Metal's does), so the first
+  occluder corner comes in the uniforms and the draw starts at 0.
+* Not done: the corners where walls meet stay dark inside (no open probe straight along an axis), the light of sprites
+  that move in front of others (all sprites count as the walls' color where a wall is), and more than one bounce.
+
 ## D-296 Procedural content tools (2026-12-19, TODO 4.21)
 
 * **Scatter and Road components,** evaluated into ordinary objects under their owner, each marked Generated (a hidden
