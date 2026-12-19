@@ -40,7 +40,7 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
@@ -57,6 +57,7 @@ if(TARGET ayana_render)
     add_test(NAME motion_matching COMMAND ayana_tests --source-file=*test_motion_matching.cpp) # TODO 4.16, D-291
     if(AYANA_PHYSICS_3D)
         add_test(NAME cloth COMMAND ayana_tests --source-file=*test_cloth.cpp) # TODO 4.17, D-292
+        add_test(NAME destruction COMMAND ayana_tests --source-file=*test_destruction.cpp) # TODO 4.18, D-293
     endif()
     if(AYANA_PHYSICS_3D)
         add_test(NAME physics3d COMMAND ayana_tests --source-file=*test_physics3d.cpp)
@@ -146,6 +147,9 @@ if(TARGET ayana-player)
     add_test(NAME sample_windswept
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_windswept.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_windswept PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_rubble
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_rubble.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_rubble PROPERTIES LABELS sample TIMEOUT 240)
 endif()
 if(TARGET ayana-editor)
     add_test(NAME smoke_editor

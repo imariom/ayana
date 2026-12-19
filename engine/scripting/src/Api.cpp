@@ -283,6 +283,15 @@ void entity_look_at(Context& ctx, EntityId e, math::vec3 point, std::optional<ma
     syncBody(ctx, e);
 }
 
+bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> push) {
+    if (!alive(ctx, e) || !finite(ctx, "break_at", point) || (push && !finite(ctx, "break_at", *push))) return false;
+    if (!ctx.scene->has<scene::Breakable>(e)) {
+        ctx.fail(std::format("break_at: '{}' has no Breakable", ctx.scene->name(e)));
+        return false;
+    }
+    return ctx.physics3D && ctx.physics3D->running() && ctx.physics3D->breakAt(*ctx.scene, e, point, push.value_or(math::vec3{}));
+}
+
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at) {
     if (!finite(ctx, "apply_impulse", impulse) || (at && !finite(ctx, "apply_impulse", *at))) return;
     if (!alive(ctx, e)) return;
@@ -830,8 +839,12 @@ bool entity_remove_script(Context& ctx, EntityId e, i64 script) {
 
 void entity_emit(Context& ctx, EntityId e, i32 count) {
     if (!alive(ctx, e)) return;
+    if (scene::ParticleEmitter3D* p3 = ctx.scene->get<scene::ParticleEmitter3D>(e)) { // D-293: next frame, on top of its rate
+        p3->pending = std::min<u32>(p3->pending + static_cast<u32>(std::clamp(count, 0, 1 << 16)), 1u << 20);
+        return;
+    }
     if (!ctx.scene->has<scene::ParticleEmitter2D>(e))
-        return ctx.fail(std::format("emit: '{}' has no Particle Emitter 2D", ctx.scene->name(e)));
+        return ctx.fail(std::format("emit: '{}' has no Particle Emitter 2D or 3D", ctx.scene->name(e)));
     ctx.scene->emitParticles(e, std::clamp(count, 0, 4096));
 }
 

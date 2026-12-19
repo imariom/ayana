@@ -556,7 +556,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 2.8, 3.6
   - Approach: Jolt soft bodies from a mesh's vertices, pinned to the skeleton where painted
 
-- [ ] **4.18 Destruction** `[WOW]` `[L]`
+- [x] **4.18 Destruction** `[WOW]` `[L]` (D-293)
   - Why: walls, crates and pillars that break where they're hit
   - Current state: rigid bodies only
   - Done when: a wall in a sample breaks into pieces where it's hit, the pieces fall and settle, and dust rises, with the pieces made when the model is imported
