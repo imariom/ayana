@@ -50,6 +50,12 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
     desc.blend = alphaBlend;
     desc.debugName = "Sprites2D";
     in2D[0] = ctx.pipeline(desc);
+    desc.depthFormat = rhi::Format::Unknown;
+    desc.debugName = "Sprites2DFlat";
+    flat2D[0] = ctx.pipeline(desc);
+    desc.blend = additiveBlend;
+    desc.debugName = "Sprites2DFlatAdditive";
+    flat2D[1] = ctx.pipeline(desc);
 
     // The normal pass (D-278): written as they are, no depth, onto RGBA8.
     const auto normalFs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsNormal", "normal.fs");

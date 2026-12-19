@@ -1145,6 +1145,18 @@ struct Cloth {
     std::vector<math::vec3> points;
 };
 
+// Light that spreads and bounces in 2D (D-297): emissive sprites light what's around them, through the open space and not
+// through walls (the Shadow Casters 2D, tiles' and objects'), and the walls give back some of the direct light that falls
+// on them, in their own color. On top of the 2D lights; the first one counts.
+AYANA_COMPONENT(DisplayName = "Global Illumination 2D", Category = "Rendering", Icon = "sun")
+struct GlobalIllumination2D {
+    bool enabled = true;
+    AYANA_FIELD(Min = 0, Max = 8, Step = 0.05, Tooltip = "How bright the light it adds is")
+    float intensity = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of the direct light on them the walls give back")
+    float bounce = 0.6f;
+};
+
 // --- Procedural content (TODO 4.21, D-296): rules that place objects, evaluated into ordinary objects under their owner ---
 
 // One kind of thing a Scatter places: a model, or a built-in mesh in a color; how many to a square unit; where it may
