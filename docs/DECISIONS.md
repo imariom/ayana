@@ -4103,6 +4103,32 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-293 Destruction (2026-12-19, TODO 4.18)
+
+* **A Breakable component,** next to a Collider 3D: Pieces, Seed, Strength (how fast a hit must be to break it, units a
+  second), Reach (how far around a hit pieces come loose) and Dust (an object with a Particle Emitter 3D, puffed where
+  it breaks, and how much). Until it breaks it's the one body its collider makes.
+* **Cut by Voronoi cells:** the convex hull of what it shows (a cube, a sphere, the rock, or a model's meshes), at its
+  scale, cut around random points inside it, each cell the hull clipped by the planes halfway to the others: convex
+  pieces that fill it (a unit test checks their volume adds up), each its own convex collider. Cut once for each shape,
+  scale and seed, the first time one breaks; the plan said at import, and that waits for import settings on models,
+  since the same cut serves every object that shows the shape.
+* **Breaking where it's hit:** a contact faster than its Strength (or `e:break_at(point, push)` from a script, in Lua,
+  C# and C++) takes its body away and puts a body for each piece in its place. On a body that stands still (a wall), the
+  pieces within Reach of the hit fall and the rest keep standing, as static bodies that can come loose later: each hard
+  hit breaks more. A body that moves (a crate) comes apart whole, keeping its velocity. Loose pieces are pushed away from
+  the hit and along what hit it. Each piece's collider is 3% smaller than its cell, so pieces don't start pressed into
+  their neighbours (they held loose ones fast).
+* **Dust:** `e:emit(count)` now works for a Particle Emitter 3D too (next frame, on top of its rate), and a break moves
+  the dust's emitter to the hit and asks for its Dust Amount.
+* **Drawing pieces:** a DrawItem can carry a mesh made while the game runs; the renderer uploads it the first time it
+  sees its key and lets it go when it hasn't been drawn for a while. A broken object draws its pieces instead of itself.
+* Tested without a GPU: the pieces fill the shape; a ball breaks a wall where it hits it (on its side of the wall), the
+  pieces fall onto the floor and lie still while the rest stands; a slow landing doesn't break a crate, a script does,
+  whole, with dust where it broke. On Metal and Vulkan: meshes made while running are drawn where their pieces are.
+* Not done: joints between pieces (the plan's way of holding them, here simply standing until hit), pieces without
+  support falling on their own, pieces breaking again, and concave shapes cut along their own surface (their hull is).
+
 ## D-292 Cloth (2026-12-19, TODO 4.17)
 
 * **A Cloth component** makes a sheet that hangs from its object (a cape, a flag, a curtain): Size, Columns and Rows of

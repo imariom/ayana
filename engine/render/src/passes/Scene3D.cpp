@@ -189,6 +189,7 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_mapSampler);
     m_ctx.device.destroy(m_mapsLayout);
     for (auto& [id, m] : m_clothMeshes) dropClothMesh(m);
+    for (auto& [key, m] : m_shapeMeshes) destroyMesh(m_ctx.device, m.mesh);
     m_ctx.destroyRing(m_objects);
     m_ctx.destroyRing(m_joints);
     if (m_jointSet) m_ctx.device.destroy(m_jointSet);
@@ -286,8 +287,29 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
         dropClothMesh(it->second);
         it = m_clothMeshes.erase(it);
     }
-    if (!world.cloths.empty()) {
+    // Meshes made while the game runs (D-293): uploaded the first time they're seen.
+    if (std::ranges::any_of(world.draws, [](const DrawItem& d) { return d.shape && !d.gpuMesh; })) {
         m_resolved.assign(world.draws.begin(), world.draws.end());
+        const u64 now = m_ctx.device.frameNumber();
+        for (DrawItem& d : m_resolved) {
+            if (!d.shape || d.gpuMesh) continue;
+            auto [it, isNew] = m_shapeMeshes.try_emplace(d.shapeKey);
+            if (isNew) it->second.mesh = uploadMesh(m_ctx.device, *d.shape, "Shape");
+            it->second.used = now;
+            d.gpuMesh = &it->second.mesh;
+        }
+        m_draws = m_resolved;
+    }
+    for (auto it = m_shapeMeshes.begin(); it != m_shapeMeshes.end();) {
+        if (m_ctx.device.frameNumber() - it->second.used < 120) {
+            ++it;
+            continue;
+        }
+        destroyMesh(m_ctx.device, it->second.mesh); // once the frames that drew it are done
+        it = m_shapeMeshes.erase(it);
+    }
+    if (!world.cloths.empty()) {
+        if (m_draws.data() != m_resolved.data()) m_resolved.assign(world.draws.begin(), world.draws.end());
         for (const ClothDraw& c : world.cloths)
             if (const GpuMesh* mesh = clothMesh(c)) {
                 DrawItem d;

@@ -89,3 +89,28 @@ TEST_CASE("cloth: drawn where its points are, from both sides") {
     const auto gone = s.middle();
     CHECK(gone[0] + gone[1] + gone[2] < 10);
 }
+
+TEST_CASE("broken pieces (D-293): meshes made while the game runs, drawn where their pieces are") {
+    Stage s;
+    REQUIRE(s.ok);
+    // Two pieces of a box, each half of it, made here as a broken object's are.
+    render::MeshData left = render::makeCube(), right = render::makeCube();
+    for (render::Vertex& v : left.vertices) v.position = {v.position.x * 0.5f - 0.25f, v.position.y, v.position.z};
+    for (render::Vertex& v : right.vertices) v.position = {v.position.x * 0.5f + 0.25f, v.position.y, v.position.z};
+    for (const auto& [mesh, key] : {std::pair{&left, 1}, std::pair{&right, 2}}) {
+        render::DrawItem d;
+        d.shape = mesh;
+        d.shapeKey = static_cast<u64>(key);
+        d.material.baseColor = {0.1f, 0.8f, 0.1f};
+        s.world.draws.push_back(d);
+    }
+    s.camera.position = {0, 0, 4};
+    s.camera.lookAt({0, 0, 0});
+    const auto both = s.middle();
+    CHECK(both[1] > 60);
+    CHECK(both[1] > both[2] * 2);
+    s.world.draws[0].model = math::translation({-3, 0, 0}); // both moved away: nothing in the middle
+    s.world.draws[1].model = math::translation({3, 0, 0});
+    const auto none = s.middle();
+    CHECK(none[0] + none[1] + none[2] < 10);
+}

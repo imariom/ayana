@@ -12,12 +12,16 @@
 #include "ayana/scene/ParticleState.h"
 #include "ayana/scene/Tilemap.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ayana::scene {
+
+struct Fracture; // Fracture.h: a Breakable's pieces
+
 
 // Every entity has these three.
 
@@ -625,6 +629,8 @@ struct ParticleEmitter3D {
     u32 seed = 1;
     // Runtime: what the GPU is told each frame. The particles themselves live on the GPU.
     AYANA_IGNORE()
+    u32 pending = 0; // asked for at once (emit(), a Breakable's dust): emitted next frame, whatever the rate
+    AYANA_IGNORE()
     u32 spawn = 0; // to emit this frame
     AYANA_IGNORE()
     u32 head = 0; // where the next goes in the ring of maxParticles
@@ -1014,6 +1020,40 @@ struct MotionMatcher {
     u32 compared = 0;
     AYANA_IGNORE()
     u32 searches = 0, jumps = 0;
+};
+
+// Destruction (TODO 4.18, D-293): an object with a Collider 3D that breaks into pieces where it's hit hard enough, or
+// where a script breaks it. It's cut into Voronoi pieces when 3D physics starts; until it breaks it's one body as usual.
+// A body that stands still (a wall) keeps standing but for the pieces near the hit, which fall; each later hard hit
+// breaks more. One that moves (a crate) comes apart whole.
+AYANA_COMPONENT(DisplayName = "Breakable", Category = "Physics", Icon = "hexagon")
+struct Breakable {
+    bool enabled = true;
+    AYANA_FIELD(Min = 2, Max = 128, Tooltip = "How many pieces it breaks into")
+    u32 pieces = 16;
+    AYANA_FIELD(Tooltip = "Another number cuts it another way")
+    u32 seed = 1;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "How fast something must hit it to break it, in units a second")
+    float strength = 5.0f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How far around a hit pieces come loose, in units")
+    float reach = 0.8f;
+    AYANA_FIELD(Tooltip = "An object with a Particle Emitter 3D that puffs where it breaks: dust. None: no dust")
+    ecs::Entity dust{};
+    AYANA_FIELD(Min = 0, Tooltip = "How many particles each break puffs")
+    u32 dustAmount = 150;
+    // While 3D physics runs: whether it broke, and where each piece is (its place takes the object's own space, scaled,
+    // to the world), where it was when it broke, and whether it came loose.
+    struct Piece {
+        math::mat4 place;
+        math::vec3 origin{};
+        bool loose = false;
+    };
+    AYANA_IGNORE()
+    bool broken = false;
+    AYANA_IGNORE()
+    std::vector<Piece> state;
+    AYANA_IGNORE()
+    std::shared_ptr<const Fracture> fracture; // its pieces' shapes
 };
 
 // Cloth (TODO 4.17, D-292): a sheet that hangs from its object, a cape, a flag or a curtain, moved by 3D physics while

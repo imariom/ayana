@@ -400,6 +400,11 @@ void entity_look_at(Context& ctx, EntityId e, math::vec3 point, std::optional<ma
 /// center, it also turns it.
 AYANA_FUNCTION(Group = Entity, Method = apply_impulse)
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at = std::nullopt);
+/// Breaks its Breakable (D-293) at a point in the world, the pieces that come loose going off at `push` units a second.
+/// Broken already: the pieces still standing near the point come loose. False when it has no Breakable, or 3D physics
+/// isn't running.
+AYANA_FUNCTION(Group = Entity, Method = break_at)
+bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> push = std::nullopt);
 
 /// Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing.
 /// With a world point `at` off its center, it also turns it.

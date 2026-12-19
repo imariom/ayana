@@ -61,6 +61,9 @@ public:
     virtual void applyImpulse(EntityId id, math::vec3 impulse, std::optional<math::vec3> at = std::nullopt) = 0;
     virtual void applyForce(EntityId id, math::vec3 force, std::optional<math::vec3> at = std::nullopt) = 0; // for the next step
     virtual void applyTorque(EntityId id, math::vec3 torque) = 0;                                            // for the next step
+    // Breaks a Breakable (D-293) at a point in the world, its loose pieces pushed by `push` (units a second). False when
+    // it has none, or no body to break. Broken already: the pieces still standing near the point come loose.
+    virtual bool breakAt(Scene& scene, EntityId id, math::vec3 point, math::vec3 push = {}) = 0;
     virtual float mass(EntityId id) const = 0;
 
     struct Hit {

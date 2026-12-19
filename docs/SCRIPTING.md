@@ -183,11 +183,12 @@ functions and properties, wrong argument types, read-only properties like `id`).
 | `parent` | entity or nil | get |
 | `e:look_at(point, up?)` | | turns it so `forward` points at a world position, its top toward `up` (Y if left out) |
 | `e:apply_impulse(v)` | | needs a Rigidbody 2D |
+| `e:break_at(point, push?)` | bool | breaks its Breakable there (D-293); its loose pieces go off at `push` units a second |
 | `e:play(first, count, fps)` | | sprite animation: frames `first .. first+count-1`; restarts only when it changes |
 | `e:find_child(name)` | entity or nil | |
 | `e:play_sound()` / `e:stop_sound()` | | plays / stops the object's Audio Source (restarts if playing) |
 | `e:destroy()` | | removed (with children) at the end of the current update |
-| `e:emit(count)` | | emits particles now from its Particle Emitter 2D (default 1) |
+| `e:emit(count)` | | emits particles now from its Particle Emitter 2D, or next frame from its Particle Emitter 3D (default 1) |
 | `e:restart_particles()` | | starts its Particle Emitter 2D again from nothing: the burst, and a one-shot's duration |
 | `e:particle_count()` | number | the live particles of its Particle Emitter 2D |
 

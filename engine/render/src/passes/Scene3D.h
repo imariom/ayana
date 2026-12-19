@@ -206,6 +206,13 @@ private:
         GpuMaterial material;
     };
     std::unordered_map<u64, ClothMesh> m_clothMeshes;
+    // Meshes made while the game runs (DrawItem::shape: a broken object's pieces, D-293), by their key, and the frame
+    // each was last drawn in: let go of when they haven't been for a while.
+    struct ShapeMesh {
+        GpuMesh mesh;
+        u64 used = 0;
+    };
+    std::unordered_map<u64, ShapeMesh> m_shapeMeshes;
     const GpuMesh* clothMesh(const ClothDraw& cloth);
     void dropClothMesh(ClothMesh& m);
 };

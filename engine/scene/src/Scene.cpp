@@ -1,6 +1,7 @@
 #include "ayana/scene/Scene.h"
 
 #include "ayana/scene/ClothShape.h"
+#include "ayana/scene/Fracture.h"
 #include "ayana/scene/Animation3D.h"
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <limits>
 #include <unordered_map>
 
@@ -518,6 +520,7 @@ void Scene::update(float dt, bool simulate, bool particles) {
                 e.nextBurst = e.burstInterval > 0.0f ? e.nextBurst + e.burstInterval : std::numeric_limits<float>::infinity();
             }
         }
+        n += std::exchange(e.pending, 0u);
         e.time += step;
         e.spawn = static_cast<u32>(std::min<u64>(n, max));
         e.nextHead = (e.head + e.spawn) % max;
@@ -694,7 +697,16 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
             const render::GpuMaterial* shared = materials && !mr->materialAsset.empty() ? materials->get(mr->materialAsset) : nullptr;
-            if (mr->model.empty()) {
+            const Breakable* broken = get<Breakable>(id);
+            if (broken && broken->broken && broken->fracture && broken->state.size() == broken->fracture->pieces.size()) { // its pieces (D-293)
+                for (usize k = 0; k < broken->state.size(); ++k) {
+                    render::DrawItem d{render::MeshId::None, nullptr, broken->state[k].place, mr->material, shared, vec3{1, 1, 1}, mr->castShadows};
+                    d.shape = &broken->fracture->pieces[k].mesh;
+                    d.shapeKey = reinterpret_cast<u64>(broken->fracture.get()) * 131u + k;
+                    d.id = drawId(id, static_cast<u32>(k + 1));
+                    out.draws.push_back(d);
+                }
+            } else if (mr->model.empty()) {
                 out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material, shared, vec3{1, 1, 1}, mr->castShadows});
                 out.draws.back().id = drawId(id, 0);
             } else if (models) {

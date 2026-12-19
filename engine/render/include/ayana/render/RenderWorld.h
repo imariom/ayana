@@ -7,6 +7,7 @@
 
 namespace ayana::render {
 struct GpuMesh;
+struct MeshData;
 struct GpuMaterial;
 struct GpuSky;
 }
@@ -53,6 +54,10 @@ struct DrawItem {
     bool pixelated = true;
     bool faceCamera = false;
     bool thin = false; // a sheet, a cloth (D-292): global illumination doesn't take it for a solid block
+    // A mesh made while the game runs (a broken object's piece, D-293), uploaded the first time it's seen and kept by
+    // `shapeKey` while it's drawn; it must stay as it is while it has that key. Used when there's no gpuMesh.
+    const MeshData* shape = nullptr;
+    u64 shapeKey = 0;
 };
 
 // A 3D particle emitter (TODO 4.12, D-287): the GPU keeps its particles by `id`, emits `spawn` new ones from slot `head` of
