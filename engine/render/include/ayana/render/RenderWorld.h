@@ -52,6 +52,7 @@ struct DrawItem {
     math::vec4 uvRect{0, 0, 1, 1};
     bool pixelated = true;
     bool faceCamera = false;
+    bool thin = false; // a sheet, a cloth (D-292): global illumination doesn't take it for a solid block
 };
 
 // A 3D particle emitter (TODO 4.12, D-287): the GPU keeps its particles by `id`, emits `spawn` new ones from slot `head` of
@@ -143,6 +144,16 @@ struct LocalLight {
     float shadowStrength = 1.0f;
     float shadowStart = 0.1f;  // what's nearer casts none: the lamp itself
     u64 id = 0;                // the same from frame to frame, so it keeps its maps; 0: its place in the list
+};
+
+// A cloth (TODO 4.17, D-292): a grid of `columns` x `rows` points in the world, row by row from the top, drawn as a
+// sheet seen from both sides. The renderer works out its normals.
+struct ClothDraw {
+    u64 id = 0; // the same from frame to frame
+    u32 columns = 2, rows = 2;
+    std::vector<math::vec3> points;
+    Material material;
+    bool castsShadow = true;
 };
 
 // Real-time global illumination (TODO 4.15, D-290): probes in a box, `spacing` apart, that light what's in it.
@@ -249,6 +260,7 @@ struct RenderWorld {
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     GlobalLight globalLight; // 3D only
+    std::vector<ClothDraw> cloths; // 3D only
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
@@ -262,6 +274,7 @@ struct RenderWorld {
 
     void clear() {
         draws.clear();
+        cloths.clear();
         joints.clear();
         lights.clear();
         lines.clear();

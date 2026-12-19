@@ -549,7 +549,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 3.6, 3.7, 3.8
   - Approach: features of pose and trajectory from clips at import, a search for the nearest each few frames, blended in; a database tool in the Animator panel
 
-- [ ] **4.17 Cloth** `[WOW]` `[M]`
+- [x] **4.17 Cloth** `[WOW]` `[M]` (D-292)
   - Why: capes, flags and curtains that move with the wind and the body
   - Current state: Jolt has soft bodies; nothing uses them
   - Done when: a cloth on a skinned character follows its animation, collides with its body and with the world, and responds to wind, in a sample

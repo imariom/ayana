@@ -1016,6 +1016,38 @@ struct MotionMatcher {
     u32 searches = 0, jumps = 0;
 };
 
+// Cloth (TODO 4.17, D-292): a sheet that hangs from its object, a cape, a flag or a curtain, moved by 3D physics while
+// the game runs: it falls, swings, catches on colliders and on characters, and blows in the wind. It hangs from the object
+// down its -Y, across its X; its top edge (or its top corners, or its left edge, for a flag) stays where the object puts
+// it. Under a Joint Follower on an animated model, that's where the joint is: the cloth follows the animation.
+AYANA_COMPONENT(DisplayName = "Cloth", Category = "Physics", Icon = "waves")
+struct Cloth {
+    AYANA_ENUM()
+    enum class Pin : u8 { TopEdge, TopCorners, LeftEdge };
+
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Width (along the object's X) and length (down its -Y), in units")
+    math::vec2 size{1.0f, 1.2f};
+    AYANA_FIELD(Min = 2, Max = 48, Tooltip = "Points across. More bend more finely, and cost more")
+    u32 columns = 10;
+    AYANA_FIELD(Min = 2, Max = 48, Tooltip = "Points down")
+    u32 rows = 12;
+    AYANA_FIELD(DisplayName = "Pinned", Tooltip = "What stays on the object: the top edge (a cape), its two corners (a curtain on hooks), or the left edge (a flag on a pole)")
+    Pin pin = Pin::TopEdge;
+    render::Material material{.baseColor = {0.7f, 0.12f, 0.1f}, .metallic = 0.0f, .roughness = 0.9f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much it keeps its shape: 0 hangs like silk, 1 like canvas")
+    float stiffness = 0.6f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "The wind's velocity in the world, in units a second")
+    math::vec3 wind{};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much the wind comes and goes")
+    float gusts = 0.4f;
+    AYANA_FIELD(Min = 0.001, Max = 0.2, Step = 0.005, Tooltip = "How far from colliders it stays")
+    float thickness = 0.02f;
+    // Where each point is in the world, row by row from the top, while physics moves it (runtime).
+    AYANA_IGNORE()
+    std::vector<math::vec3> points;
+};
+
 // Puts the feet of an animated model on the ground there is: on steps and slopes, with the knees bending (TODO 3.8, D-263). Next to an Animator 3D.
 // It looks for 3D colliders under each foot, and takes the object's own height as the ground its clips were made on.
 AYANA_COMPONENT(DisplayName = "Foot Placement", Category = "Rendering", Icon = "user")

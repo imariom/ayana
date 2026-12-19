@@ -20,6 +20,9 @@
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/SoftBody/SoftBodyCreationSettings.h>
+#include <Jolt/Physics/SoftBody/SoftBodyMotionProperties.h>
+#include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
 #include <Jolt/RegisterTypes.h>
 
 #include "ayana/assets/Import.h"
@@ -27,9 +30,11 @@
 #include "ayana/core/Profile.h"
 #include "ayana/render/Mesh.h"
 #include "ayana/render/VirtualMesh.h"
+#include "ayana/scene/ClothShape.h"
 #include "ayana/scene/Physics3D.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -47,6 +52,10 @@ using math::quat;
 using math::vec3;
 
 JPH::Vec3 jolt(vec3 v) { return {v.x, v.y, v.z}; }
+JPH::Mat44 jolt(const mat4& m) {
+    const auto c = [&](int i) { return JPH::Vec4(m.cols[i].x, m.cols[i].y, m.cols[i].z, m.cols[i].w); };
+    return {c(0), c(1), c(2), c(3)};
+}
 JPH::Quat jolt(quat q) { return {q.x, q.y, q.z, q.w}; }
 vec3 ours(JPH::Vec3Arg v) { return {v.GetX(), v.GetY(), v.GetZ()}; }
 quat ours(JPH::QuatArg q) { return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()}; }
@@ -292,11 +301,16 @@ public:
     const PhysicsSettings3D& settings() const override { return m_settings; }
     bool running() const override { return m_running; }
 
-    void stop(Scene&) override {
+    void stop(Scene& scene) override {
         resetClock();
-        if (m_world)
+        for (const EntityId id : scene.all()) // cloths hang as they're made again
+            if (Cloth* c = scene.get<Cloth>(id)) c->points.clear();
+        if (m_world) {
             for (const auto& [id, b] : m_bodies) destroy(b.body);
+            for (const auto& [id, c] : m_cloths) destroy(c.body);
+        }
         m_bodies.clear();
+        m_cloths.clear();
         m_shapes.clear();
         m_targets.clear();
         m_moving.clear();
@@ -897,6 +911,7 @@ private:
             if (b.moves() && !b.body.IsInvalid()) b.previous = poseOf(b.body); // before the fixed update: a teleport in it has no blend
     }
     void stepOnce(Scene& scene) override {
+        if (!m_world && scene.world().count<Cloth>() > 0) ensureWorld(); // a cloth is a body of its own (D-292)
         if (!m_world) return;
         AYANA_PROFILE_SCOPE_IN(Physics, "Physics 3D");
         for (const EntityId id : m_gliding) // last frame's that weren't moved again stop
@@ -911,10 +926,12 @@ private:
         }
         m_targets.clear();
         moveCharacters(scene); // after the platforms know where they're going
+        moveCloths(scene);
         --m_stepsLeft;
         m_world->Update(kFixedStep, 1, m_memory.get(), m_jobs.get());
         m_contacts->settle(bodies());
         writePoses(scene);
+        readCloths(scene);
     }
     void endFrame(Scene& scene, float fraction) override {
         if (!m_world) return;
@@ -989,6 +1006,122 @@ private:
     std::map<EntityId, Pose, decltype([](EntityId a, EntityId b) { return a.bits() < b.bits(); })> m_targets; // kinematic bodies on their way
     std::vector<EntityId> m_moving, m_gliding;
     int m_stepsLeft = 0;
+
+    // --- Cloth (TODO 4.17, D-292): a Jolt soft body for each, its pinned points skinned to its object ---
+    struct ClothBody {
+        JPH::BodyID body;
+        Cloth made; // the settings it was made with: others, and it's made again
+        u32 count = 0;
+    };
+    std::map<EntityId, ClothBody, decltype([](EntityId a, EntityId b) { return a.bits() < b.bits(); })> m_cloths;
+    float m_clothTime = 0.0f;
+
+    static bool sameMaking(const Cloth& a, const Cloth& b) {
+        return a.size == b.size && a.columns == b.columns && a.rows == b.rows && a.pin == b.pin && a.stiffness == b.stiffness && a.thickness == b.thickness;
+    }
+    JPH::BodyID makeCloth(const Scene& scene, EntityId id, const Cloth& c) {
+        ensureWorld();
+        const mat4 w = scene.worldMatrix(id);
+        const vec3 at = w.cols[3].xyz();
+        JPH::Ref<JPH::SoftBodySharedSettings> shared = new JPH::SoftBodySharedSettings;
+        for (u32 j = 0; j < c.rows; ++j)
+            for (u32 i = 0; i < c.columns; ++i) {
+                const vec3 p = math::transformPoint(w, clothRestPoint(c, i, j)) - at;
+                shared->mVertices.push_back(JPH::SoftBodySharedSettings::Vertex(JPH::Float3(p.x, p.y, p.z), JPH::Float3(0, 0, 0), clothPinned(c, i, j) ? 0.0f : 1.0f));
+            }
+        for (u32 j = 0; j + 1 < c.rows; ++j)
+            for (u32 i = 0; i + 1 < c.columns; ++i) {
+                const u32 a = j * c.columns + i, b = a + 1, d = a + c.columns, e = d + 1;
+                shared->AddFace(JPH::SoftBodySharedSettings::Face(a, d, b));
+                shared->AddFace(JPH::SoftBodySharedSettings::Face(b, d, e));
+            }
+        // Stiffer: less give in its edges, and bending resisted.
+        const float give = 1e-4f * (1.0f - std::clamp(c.stiffness, 0.0f, 1.0f)) * 50.0f;
+        const float soft = 1.0f - std::clamp(c.stiffness, 0.0f, 0.999f);
+        const float bend = c.stiffness <= 0.0f ? FLT_MAX : 4.0f * soft * soft;
+        const JPH::SoftBodySharedSettings::VertexAttributes attributes(give, give, bend, JPH::SoftBodySharedSettings::ELRAType::EuclideanDistance, 1.02f);
+        shared->CreateConstraints(&attributes, 1, JPH::SoftBodySharedSettings::EBendType::Distance);
+        // The pinned points follow the object: one joint, the object as it stands now in the body's space.
+        shared->mInvBindMatrices.push_back(JPH::SoftBodySharedSettings::InvBind(0, jolt(math::inverse(math::translation(-at) * w))));
+        for (u32 j = 0; j < c.rows; ++j)
+            for (u32 i = 0; i < c.columns; ++i)
+                if (clothPinned(c, i, j)) {
+                    JPH::SoftBodySharedSettings::Skinned skin(j * c.columns + i, 0.0f, FLT_MAX, 40.0f);
+                    skin.mWeights[0] = JPH::SoftBodySharedSettings::SkinWeight(0, 1.0f);
+                    shared->mSkinnedConstraints.push_back(skin);
+                }
+        shared->CalculateSkinnedConstraintNormals();
+        shared->Optimize();
+        JPH::SoftBodyCreationSettings def(shared, jolt(at), JPH::Quat::sIdentity(), objectLayer(0, true));
+        def.mUserData = id.bits();
+        def.mVertexRadius = std::max(c.thickness, 0.001f);
+        def.mNumIterations = 8;
+        def.mLinearDamping = 1.0f; // the air: cloth stops swinging soon
+        def.mAllowSleeping = false;
+        def.mFacesDoubleSided = true;
+        def.mFriction = 0.4f;
+        const JPH::BodyID body = bodies().CreateAndAddSoftBody(def, JPH::EActivation::Activate);
+        if (body.IsInvalid()) log::warn("3D physics: too many bodies; the cloth of '{}' has none", scene.name(id));
+        return body;
+    }
+
+    // Before a step: cloths made, made again, or gone; their pinned points where their objects are; the wind.
+    void moveCloths(Scene& scene) {
+        if (m_cloths.empty() && scene.world().count<Cloth>() == 0) return;
+        m_clothTime += kFixedStep;
+        for (auto it = m_cloths.begin(); it != m_cloths.end();) {
+            const Cloth* c = scene.exists(it->first) ? scene.get<Cloth>(it->first) : nullptr;
+            if (c && c->enabled && scene.isActiveInHierarchy(it->first) && sameMaking(*c, it->second.made)) {
+                ++it;
+                continue;
+            }
+            destroy(it->second.body);
+            it = m_cloths.erase(it);
+        }
+        for (const EntityId id : scene.all()) {
+            Cloth* c = scene.get<Cloth>(id);
+            if (!c || !c->enabled || !scene.isActiveInHierarchy(id) || !clothFits(*c)) continue;
+            auto [it, isNew] = m_cloths.try_emplace(id);
+            if (isNew) {
+                it->second.made = *c;
+                it->second.made.points.clear();
+                it->second.body = makeCloth(scene, id, *c);
+                it->second.count = c->columns * c->rows;
+            }
+            if (it->second.body.IsInvalid()) continue;
+            JPH::BodyLockWrite lock(m_world->GetBodyLockInterface(), it->second.body);
+            if (!lock.Succeeded()) continue;
+            JPH::Body& body = lock.GetBody();
+            auto* motion = static_cast<JPH::SoftBodyMotionProperties*>(body.GetMotionProperties());
+            const JPH::RMat44 com = body.GetCenterOfMassTransform();
+            const JPH::Mat44 joint = com.Inversed() * jolt(scene.worldMatrix(id));
+            motion->SkinVertices(com, &joint, 1, isNew, *m_memory);
+            // The wind: each point drawn toward its velocity, the more the more the cloth faces it; gusts come and go.
+            const vec3 wind = c->wind;
+            if (math::length(wind) <= 1e-4f) continue;
+            const float gust = 1.0f + std::clamp(c->gusts, 0.0f, 1.0f) * (std::sin(m_clothTime * 1.7f) * 0.6f + std::sin(m_clothTime * 4.3f + 1.0f) * 0.4f);
+            const JPH::Vec3 blow = jolt(wind * gust);
+            for (JPH::SoftBodyVertex& v : motion->GetVertices()) {
+                if (v.mInvMass <= 0.0f) continue;
+                v.mVelocity += (blow - v.mVelocity) * std::min(1.0f, 1.5f * kFixedStep);
+            }
+        }
+    }
+
+    // After a step: where each cloth's points are, for drawing.
+    void readCloths(Scene& scene) {
+        for (auto& [id, cb] : m_cloths) {
+            Cloth* c = scene.get<Cloth>(id);
+            if (!c || cb.body.IsInvalid()) continue;
+            const JPH::BodyLockRead lock(m_world->GetBodyLockInterface(), cb.body);
+            if (!lock.Succeeded()) continue;
+            const JPH::Body& body = lock.GetBody();
+            const auto* motion = static_cast<const JPH::SoftBodyMotionProperties*>(body.GetMotionProperties());
+            const JPH::RMat44 com = body.GetCenterOfMassTransform();
+            c->points.resize(motion->GetVertices().size());
+            for (usize i = 0; i < c->points.size(); ++i) c->points[i] = ours(JPH::Vec3(com * motion->GetVertex(static_cast<JPH::uint>(i)).mPosition));
+        }
+    }
 };
 
 } // namespace

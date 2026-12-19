@@ -1,4 +1,6 @@
 #include "ayana/scene/Scene.h"
+
+#include "ayana/scene/ClothShape.h"
 #include "ayana/scene/Animation3D.h"
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
@@ -791,6 +793,22 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             if (!e->texture.empty() && textures)
                 if (const render::CachedTexture* t = textures->get(e->texture); t && !t->failed) p.texture = t->texture;
             out.particles3D.push_back(p);
+        }
+        if (const Cloth* c = get<Cloth>(id); c && c->enabled && clothFits(*c)) { // D-292: as physics left it, or at rest
+            render::ClothDraw d;
+            d.id = id.bits();
+            d.columns = c->columns;
+            d.rows = c->rows;
+            d.material = c->material;
+            if (c->points.size() == usize{c->columns} * c->rows) {
+                d.points = c->points;
+            } else {
+                const mat4 w = worldMatrix(id);
+                d.points.reserve(usize{c->columns} * c->rows);
+                for (u32 j = 0; j < c->rows; ++j)
+                    for (u32 i = 0; i < c->columns; ++i) d.points.push_back(math::transformPoint(w, clothRestPoint(*c, i, j)));
+            }
+            out.cloths.push_back(std::move(d));
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
             const mat4 w = moved(worldMatrix(id), layered.shift);

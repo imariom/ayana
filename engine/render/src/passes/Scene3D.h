@@ -198,6 +198,16 @@ private:
     std::map<std::tuple<u64, u64, bool>, GpuMaterial> m_spriteMaterials;
     rhi::SamplerHandle m_spritePixelated, m_spriteSmooth;
     void resolveDraws(const RenderWorld& world, const Camera& camera);
+    // Cloths (D-292): a mesh each, its vertices written again each frame from where physics left its points.
+    struct ClothMesh {
+        std::array<GpuMesh, rhi::kMaxFramesInFlight> frames; // a vertex buffer for each frame on the way, one index buffer
+        u32 columns = 0, rows = 0;
+        u64 written = ~0ull; // the device frame
+        GpuMaterial material;
+    };
+    std::unordered_map<u64, ClothMesh> m_clothMeshes;
+    const GpuMesh* clothMesh(const ClothDraw& cloth);
+    void dropClothMesh(ClothMesh& m);
 };
 
 } // namespace ayana::render
