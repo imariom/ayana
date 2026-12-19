@@ -5,13 +5,20 @@ for a few seconds its world streams cells in around the flying camera, without a
     test_expanse.py PLAYER REPO_DIR
 """
 
-import filecmp
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+
+
+def same(a: str, b: str) -> bool:
+    """Whether two text files say the same, whatever their line endings (a Windows checkout may have CRLF)."""
+    if not os.path.exists(b):
+        return False
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        return fa.read().replace(b"\r\n", b"\n") == fb.read().replace(b"\r\n", b"\n")
 
 
 def main(player: str, repo: str) -> int:
@@ -23,7 +30,7 @@ def main(player: str, repo: str) -> int:
         for root, _, files in os.walk(made):
             for name in files:
                 rel = os.path.relpath(os.path.join(root, name), made)
-                if not filecmp.cmp(os.path.join(made, rel), os.path.join(sample, rel), shallow=False):
+                if not same(os.path.join(made, rel), os.path.join(sample, rel)):
                     raise SystemExit(f"FAILED: samples/Expanse/{rel} isn't what gen_expanse.py writes: run it again")
         project = os.path.join(tmp, "Expanse")
         shutil.copytree(sample, project)
