@@ -176,6 +176,21 @@ struct FluidDraw {
     math::vec3 color{0.2f, 0.45f, 0.65f};
 };
 
+// Hair (TODO 4.20, D-295): kept on the GPU by `id`, moved there each frame by `dt`. Sizes in the scalp's own space,
+// which `model` puts in the world; colors linear.
+struct HairDraw {
+    u64 id = 0;
+    u32 generation = 0; // changed: the strands start again, as they grew
+    math::mat4 model;
+    u32 strands = 1, points = 16;
+    float length = 0.3f, scalpRadius = 0.12f, reach = -0.2f, stiffness = 0.35f, width = 0.003f, curl = 0.1f;
+    math::vec3 rootColor{0.05f, 0.02f, 0.01f}, tipColor{0.25f, 0.1f, 0.03f};
+    math::vec3 wind{};
+    float gusts = 0.3f;
+    u32 seed = 1;
+    float dt = 0.0f;
+};
+
 // Real-time global illumination (TODO 4.15, D-290): probes in a box, `spacing` apart, that light what's in it.
 struct GlobalLight {
     bool enabled = false;
@@ -282,6 +297,7 @@ struct RenderWorld {
     GlobalLight globalLight; // 3D only
     std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
     std::vector<FluidDraw> fluids; // 3D only
+    std::vector<HairDraw> hair;    // 3D only
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
@@ -297,6 +313,7 @@ struct RenderWorld {
         draws.clear();
         cloths.clear();
         fluids.clear();
+        hair.clear();
         joints.clear();
         lights.clear();
         lines.clear();

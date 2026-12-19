@@ -62,7 +62,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -442,6 +442,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     m_particles3D.forgetOthers(world);
     m_particles3D.simulate(passes, world, depthBefore ? m_screen.depth() : rhi::TextureHandle{}, scene.width, scene.height, m_particleViewProj, frame);
     m_fluid.simulate(passes, world); // D-294: once a frame, before anything draws them
+    m_hair.simulate(passes, world);  // D-295: the same
     m_earlyBefore = early;
     m_earlyWidth = scene.width;
     m_earlyHeight = scene.height;
@@ -528,6 +529,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         }
         m_virtual.draw(cmd, frame, set, samples);
+        m_hair.draw(cmd, world, frame, samples); // D-295
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
                     samples);
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);

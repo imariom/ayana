@@ -526,6 +526,20 @@ void Scene::update(float dt, bool simulate, bool particles) {
         e.nextHead = (e.head + e.spawn) % max;
         e.nextEmitted = e.emitted + e.spawn;
     });
+    // Hair (D-295): the step its strands take this frame; on starting again, they're placed as they grew.
+    m_world.view<Hair>().each([&](EntityId id, Hair& h) {
+        h.dt = 0.0f;
+        if (!h.enabled || !isActiveInHierarchy(id)) {
+            if (h.started) ++h.generation;
+            h.started = false;
+            return;
+        }
+        if (!h.started) {
+            h.started = true;
+            ++h.generation;
+        }
+        h.dt = particles ? std::max(dt, 0.0f) : 0.0f;
+    });
     // Fluid particles (D-294): how many start this frame, as particles do.
     m_world.view<Fluid>().each([&](EntityId id, Fluid& f) {
         f.emit = 0;
@@ -969,6 +983,28 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             d.dt = f->dt;
             d.color = {srgbToLinear(f->color.x), srgbToLinear(f->color.y), srgbToLinear(f->color.z)};
             out.fluids.push_back(d);
+        }
+        if (const Hair* h = get<Hair>(id); h && h->enabled && h->strands > 0) {
+            const auto linear = [](vec3 c) { return vec3{srgbToLinear(c.x), srgbToLinear(c.y), srgbToLinear(c.z)}; };
+            render::HairDraw d;
+            d.id = id.bits();
+            d.generation = h->generation;
+            d.model = worldMatrix(id);
+            d.strands = std::clamp<u32>(h->strands, 1u, 100000u);
+            d.points = std::clamp<u32>(h->points, 3u, 32u);
+            d.length = std::max(h->length, 0.001f);
+            d.scalpRadius = std::max(h->scalpRadius, 0.001f);
+            d.reach = clamp(h->coverage, -1.0f, 1.0f);
+            d.stiffness = clamp(h->stiffness, 0.0f, 1.0f);
+            d.width = std::max(h->width, 0.0001f);
+            d.curl = clamp(h->curl, 0.0f, 1.0f);
+            d.rootColor = linear(h->rootColor);
+            d.tipColor = linear(h->tipColor);
+            d.wind = h->wind;
+            d.gusts = clamp(h->gusts, 0.0f, 1.0f);
+            d.seed = h->seed;
+            d.dt = h->dt;
+            out.hair.push_back(d);
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
             const mat4 w = moved(worldMatrix(id), layered.shift);

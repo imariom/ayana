@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [GlobalIllumination](#globalillumination), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [GlobalIllumination](#globalillumination), [Hair](#hair), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -162,7 +162,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `GlobalIllumination?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `GlobalIllumination?`, `Hair?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
 
 ## Assets
 
@@ -762,6 +762,27 @@ Light that bounces (D-290): a box of probes around the entity that learn, as the
 | `Size` | `Vector3` | get, set |  |
 | `Spacing` | `float` | get, set |  |
 | `Intensity` | `float` | get, set |  |
+
+### Hair
+
+Hair (TODO 4.20, D-295): strands that grow from a cap on the object, the top of a ball of Scalp Radius about it (+Y up), moved on the GPU as the game runs: they hang, swing as the object moves, blow in the wind and stay off the scalp; and they're lit along their length. Put it on what follows the head (a Joint Follower) to give a character hair.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Strands` | `uint` | get, set |  |
+| `Points` | `uint` | get, set |  |
+| `Length` | `float` | get, set |  |
+| `ScalpRadius` | `float` | get, set |  |
+| `Coverage` | `float` | get, set |  |
+| `Stiffness` | `float` | get, set |  |
+| `Width` | `float` | get, set |  |
+| `RootColor` | `Vector3` | get, set |  |
+| `TipColor` | `Vector3` | get, set |  |
+| `Curl` | `float` | get, set |  |
+| `Wind` | `Vector3` | get, set |  |
+| `Gusts` | `float` | get, set |  |
+| `Seed` | `uint` | get, set |  |
 
 ### Joint2D
 

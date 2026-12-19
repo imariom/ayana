@@ -1,0 +1,47 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_breeze.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity ba58bc2aab007ef9e4aaa1f7975b1113 {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -0.5 0) rotation (0 0 0 1) scale (120 1 120) }
+  MeshRenderer { mesh Cube material { baseColor (0.5 0.55 0.4) roughness 1 } }
+}
+
+entity 3936075319a5bea454f0a074848f9060 {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.38 0.2 0.08 0.9) scale (1 1 1) }
+  Light { color (1 0.93 0.8) intensity 3.2 shadowDistance 30 }
+}
+
+entity e8b2da958e62054d4c964c43322d7648 {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.32 0.52 0.86) skyHorizon (0.8 0.85 0.9) }
+}
+
+entity 7c4019269eec391f2a5d87bafaea6020 {
+  EntityInfo { name "Explorer" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { model @29e6d97f93cb3fc5b12e9222ee5892cb "Models/explorer.glb" material { baseColor (1 1 1) } }
+  Animator3D { clip "Idle" }
+  MotionMatcher { walkSpeed 1.2 runSpeed 3 librarySeconds 600 responsiveness 0.2 }
+  FootPlacement { leftFoot "Foot Left" rightFoot "Foot Right" }
+  Scripts { entries [ { id ef84caf16915761a2b27e65b74db6617 language Lua path @609c867a96bd60e9a0edc7f422bf5b19 "Scripts/steer.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity e379dcb264d50915a7cfd71c0328b553 {
+  parent 7c4019269eec391f2a5d87bafaea6020
+  EntityInfo { name "Hair" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  JointFollower { joint "Head" offset (0 0.06 -0.02) }
+  Hair { strands 20000 points 16 length 0.34 scalpRadius 0.14 coverage -0.25 stiffness 0.2 width 0.0022 rootColor (0.2 0.11 0.06) tipColor (0.62 0.4 0.2) curl 0.15 wind (1.6 0 0.6) gusts 0.5 }
+}
+
+entity e02616bdef3186f84a53591d429c146b {
+  EntityInfo { name "Camera" }
+  Transform { position (0 3 5) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 40 farPlane 200 }
+  Scripts { entries [ { id f5a7a190740e1402d7ccdeb613d85466 language Lua path @c67b2edc5db8c7357dd830c35f7535de "Scripts/follow.lua" className "" enabled true properties [ ] } ] }
+}

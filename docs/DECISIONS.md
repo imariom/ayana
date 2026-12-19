@@ -4103,6 +4103,28 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-295 Hair (2026-12-19, TODO 4.20)
+
+* **A Hair component:** Strands, Points along each, Length, Scalp Radius, Coverage (how far down the scalp they grow),
+  Stiffness, Width, Root and Tip Color, Curl, Wind and Gusts. The strands grow from the top of a ball about the object
+  (+Y up), spread evenly by the golden angle; on an object under a Joint Follower on the head, the hair goes with the
+  head.
+* **Moved in compute, as TressFX does:** a thread for each strand steps its points by Verlet with gravity and the air's
+  drag (each point pulled toward moving with the wind, which comes and goes along the head by Gusts), drawn back toward
+  the shape it grew in (more near the root, by Stiffness), kept out of the scalp's ball, then held to its segments'
+  lengths from the root out. Its root goes where the scalp is each frame, so the strands swing as the head moves.
+  Once a frame however many views draw it; still while the game isn't running.
+* **Drawn as thin ribbons** facing the camera, a segment each, in one draw by the corners' numbers (one instance a
+  segment, 300,000 of them, cost more); lit along the strand (Kajiya and Kay): light across a hair by the sine to it,
+  and two highlights, one shifted toward the root, the other toward the tip and tinted by the hair; darker toward the
+  roots, where strands shade each other.
+* **Measured** on an Apple M5, Release, 1280 x 720: 20,000 strands of 16 points, 1.78 ms a frame on the GPU, moving
+  and drawing (the Breeze sample runs at a median 8.2 ms a frame at full window size, the whole frame).
+* Tested on Metal and Vulkan: a head of hair drawn in its colors that follows the head when it moves, and whose tips
+  the wind blows downwind.
+* Not done: strands meeting the body (only the scalp's ball), shadows from and onto hair, strands touching each other,
+  and hair styles from a model's own guide curves.
+
 ## D-294 Fluids (2026-12-19, TODO 4.19)
 
 * **A lake: Water 3D,** a height field across its object's X and Z (Size, Resolution, Wave Speed, Damping, Push, a
