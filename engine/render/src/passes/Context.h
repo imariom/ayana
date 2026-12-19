@@ -34,6 +34,15 @@ struct alignas(16) FrameUniforms {
     math::vec4 focus;          // depth of field (D-281): the focus distance, its range, the largest blur in pixels
 };
 
+// Mirrors ObjectData in shaders/common.slang: a mesh's, for its draw.
+struct alignas(16) ObjectInstance {
+    math::mat4 model, normalMatrix;
+    math::vec4 baseColor, material, emissive, uvScale;
+    u32 joints[4]{}; // where they start, and did in the last frame
+    math::mat4 before; // the model matrix of the last frame
+};
+static_assert(sizeof(ObjectInstance) == 272);
+
 // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and
 // doubles when a frame needs more (D-140, D-227), up to `maxPerFrame`.
 struct StorageRing {

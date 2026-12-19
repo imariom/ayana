@@ -528,7 +528,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 0.11, 0.12, 3.10
   - Approach: a grid of cells, each a scene file; loaded on jobs by distance, with the far ones as their lowest detail level
 
-- [ ] **4.14 Virtualized geometry** `[WOW]` `[XL]`
+- [x] **4.14 Virtualized geometry** `[WOW]` `[XL]` (D-289)
   - Why: film-quality models with millions of triangles, drawn at the detail the pixels need
   - Current state: whole-mesh levels of detail (3.10), GPU culling and indirect drawing (3.11, 3.12)
   - Done when: a scene of a billion source triangles draws at 60 fps on the reference Mac, with no visible popping, from clusters streamed in as they're needed

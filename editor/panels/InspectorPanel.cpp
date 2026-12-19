@@ -738,14 +738,15 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
 
 void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& mr) {
     const bool isModel = !mr.model.empty() || m_modelPicked;
-    int mesh = isModel ? 2 : (mr.mesh == render::MeshId::Sphere ? 1 : 0);
-    if (choiceRow("Mesh", mesh, {"Cube", "Sphere", "Model"})) {
+    // Rock: a detailed one, drawn as virtualized geometry (D-289).
+    int mesh = isModel ? 3 : (mr.mesh == render::MeshId::Rock ? 2 : mr.mesh == render::MeshId::Sphere ? 1 : 0);
+    if (choiceRow("Mesh", mesh, {"Cube", "Sphere", "Rock", "Model"})) {
         ctx.commands->markEdit();
-        m_modelPicked = mesh == 2;
-        if (mesh < 2) {
+        m_modelPicked = mesh == 3;
+        if (mesh < 3) {
             mr.model.clear();
             mr.part.clear();
-            mr.mesh = mesh == 1 ? render::MeshId::Sphere : render::MeshId::Cube;
+            mr.mesh = mesh == 2 ? render::MeshId::Rock : mesh == 1 ? render::MeshId::Sphere : render::MeshId::Cube;
         } else {
             mr.material.baseColor = {1.0f, 1.0f, 1.0f}; // models: base color is a tint
         }

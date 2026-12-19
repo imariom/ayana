@@ -23,15 +23,6 @@ namespace ayana::render {
 using namespace math;
 
 namespace {
-// Mirrors ObjectData in shaders/common.slang.
-struct alignas(16) ObjectInstance {
-    mat4 model, normalMatrix;
-    vec4 baseColor, material, emissive, uvScale;
-    u32 joints[4]{}; // where they start, and did in the last frame
-    mat4 before;     // the model matrix of the last frame
-};
-static_assert(sizeof(ObjectInstance) == 272);
-
 // Mirrors LocalLight in shaders/mesh_pbr.slang.
 struct alignas(16) LightInstance {
     vec4 position, color, direction, shadow;
@@ -71,7 +62,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -110,6 +101,7 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {7, DescriptorType::StorageBuffer, ShaderStage::Fragment},
                                            {8, DescriptorType::SampledTexture, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
+    m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
     m_lightCells = {.what = "light cells", .stride = sizeof(u32), .perFrame = 1u << 14, .maxPerFrame = 1u << 22};
     m_shadowViews = {.what = "shadow maps", .stride = sizeof(mat4), .perFrame = LocalShadows::kMaps * 4, .maxPerFrame = 1u << 12};
@@ -205,8 +197,9 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_frameSet);
 }
 
-const GpuMesh* Scene3D::mesh(MeshId id) const {
+const GpuMesh* Scene3D::mesh(MeshId id) {
     switch (id) {
+    case MeshId::Rock: return m_virtual.regular(id);
     case MeshId::Cube: return &m_cube;
     case MeshId::Sphere: return &m_sphere;
     case MeshId::Quad: return &m_quad;
@@ -342,6 +335,22 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     other.invViewProj = inverse(fu.steady);
     const u32 steadyFrame = m_temporal ? m_ctx.uniforms(other) : frame;
     sortMeshes(world, camera, Frustum(fu.viewProj), scene.hdrSamples.valid());
+    m_virtual.forget();
+    if (!m_virtualDraws.empty()) { // which of the rocks' clusters to draw (D-289)
+        std::vector<VirtualGeometry::Instance> instances;
+        instances.reserve(m_virtualDraws.size());
+        for (const Drawn& d : m_virtualDraws) instances.push_back({d.item->model, objectOf(*d.item, false, m_firstJoint, beforeOf(*d.item))});
+        const bool flat = camera.orthoHeight > 0.0f;
+        m_virtual.select(passes, MeshId::Rock, instances,
+                         {.frustum = Frustum(fu.viewProj), .eye = camera.position, .flat = flat,
+                          .pixelsPerError = flat ? height / camera.orthoHeight : height / (2.0f * std::tan(camera.fovY * 0.5f)), .allowed = world.detailPixels});
+        const VirtualGeometry::Drawn drawn = m_virtual.drawn();
+        m_ctx.stats.meshes += static_cast<u32>(m_virtualDraws.size());
+        m_ctx.stats.triangles += drawn.triangles;
+        m_ctx.stats.virtualClusters = drawn.clusters;
+        m_ctx.stats.virtualTriangles = drawn.triangles;
+    }
+    m_ctx.stats.virtualBuilding = m_virtual.building();
     m_view = m_viewsFrame == m_ctx.device.frameNumber() ? m_view + 1 : 0;
     m_viewsFrame = m_ctx.device.frameNumber();
     const Occlusion::Hidden hidden = m_occlusion.hidden(m_view);
@@ -357,6 +366,11 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                     .width = scene.width,
                     .height = scene.height,
                     .record = [this, frame](rhi::CommandList& cmd) {
+            if (!m_virtualDraws.empty()) { // as ordinary meshes, at their usual levels
+                u32 v = 0;
+                const u32 firstVirtual = writeObjects(m_virtualDraws, v);
+                drawMeshes(cmd, std::span(m_virtualDraws).first(v), firstVirtual, frame, {}, false, true);
+            }
             if (m_culled) return drawMeshes(cmd, m_solid, 0, frame, {}, true, true);
             u32 n = 0;
             const u32 first = writeObjects(m_solid, n);
@@ -394,6 +408,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             const u32 firstSolid = writeObjects(m_solid, solid);
             drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         }
+        m_virtual.draw(cmd, frame, set, samples);
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
                     samples);
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
@@ -761,6 +776,11 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
             if (!gm || !casts(item)) continue;
             if (const Box box = boxOf(item, *gm); !view.sees(item.model, box.min, box.max)) continue;
             list.push_back(shadowOf(item, *gm));
+            // The rock (D-289): the view draws its clusters, not a level of this mesh, so its shadow needn't match one.
+            // Off by a texel of this map at most: no finer than the map can show.
+            if (item.mesh == MeshId::Rock && !item.gpuMesh)
+                if (const float scale = std::max({length(item.model.cols[0].xyz()), length(item.model.cols[1].xyz()), length(item.model.cols[2].xyz())}); scale > 0.0f)
+                    list.back().level = gm->levelFor(cascades[i].texel / scale);
         }
         std::ranges::stable_sort(list, {}, &Drawn::order);
         m_ctx.stats.shadowMeshes += static_cast<u32>(list.size());
@@ -908,6 +928,7 @@ void Scene3D::sortMeshes(const RenderWorld& /*world: m_draws*/, const Camera& ca
     AYANA_PROFILE_SCOPE_IN(Render, "Sort the meshes");
     m_solid.clear();
     m_blended.clear();
+    m_virtualDraws.clear();
     for (const DrawItem& item : m_draws) {
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
         if (!gm) continue;
@@ -921,7 +942,10 @@ void Scene3D::sortMeshes(const RenderWorld& /*world: m_draws*/, const Camera& ca
         d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
         d.distance = camera.orthoHeight > 0.0f ? dot(away, camera.forward()) : length(away);
-        (d.key.blended() ? m_blended : m_solid).push_back(d);
+        // Virtualized geometry draws the rock (D-289), with its material's factors: textures would split its one draw.
+        const bool virtualized = item.mesh == MeshId::Rock && !item.gpuMesh && !d.key.blended() && !d.key.textured && !d.key.posed &&
+                                 d.key.blend == MaterialBlend::Opaque && !d.key.doubleSided && !d.key.mirrored;
+        (virtualized ? m_virtualDraws : d.key.blended() ? m_blended : m_solid).push_back(d);
     }
     // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
     std::ranges::stable_sort(m_solid, {}, &Drawn::order);

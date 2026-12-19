@@ -593,6 +593,9 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             label(std::format("{:.0f} fps · {:.1f} ms · {} draws", ctx.timer->framesPerSecond(), ctx.timer->smoothedMilliseconds(),
                               st.drawCalls));
             if (!ctx.is2D()) label(std::format("{} meshes · {} hidden · {} outside the view", st.meshes - std::min(st.meshes, st.meshesHidden), st.meshesHidden, st.meshesOutside));
+            if (!ctx.is2D() && (st.virtualTriangles > 0 || st.virtualBuilding)) // virtualized geometry (D-289)
+                label(st.virtualBuilding ? std::string("Making the rock's clusters...")
+                                         : std::format("{} clusters · {} triangles virtualized", st.virtualClusters, st.virtualTriangles));
         }
         // The hovered cell, while a tile tool (not Select) is active.
         if (ctx.is2D() && ctx.showCellCoords && ctx.tileTool != 0 && ctx.viewportHovered) {

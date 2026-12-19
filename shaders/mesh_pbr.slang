@@ -36,6 +36,18 @@ static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
 
+// Virtualized geometry (D-289), in place of the joints: a mesh's vertices (two float4 each: position and normal.x, then
+// normal.yz and uv), its clusters' indices, the clusters, and those a view draws with their objects (virtual_geometry.slang).
+struct VirtualCluster {
+    float4 group, refined, bounds, errors;
+    uint firstIndex, triangles, level, pad;
+};
+[[vk::binding(1, 3)]] StructuredBuffer<float4> virtualVertices;
+[[vk::binding(2, 3)]] StructuredBuffer<uint> virtualIndices;
+[[vk::binding(3, 3)]] StructuredBuffer<VirtualCluster> virtualClusters;
+[[vk::binding(4, 3)]] StructuredBuffer<uint2> virtualVisible;
+[[vk::binding(5, 3)]] StructuredBuffer<ObjectData> virtualObjects; // the same as `objects`, for the fragment shader
+
 struct VSIn {
     float3 position : POSITION;
     float3 normal : NORMAL;
@@ -72,6 +84,32 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
 [shader("vertex")]
 VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
     return transform(i, float4(1.0), objects[instance]);
+}
+
+// A cluster of a virtual mesh for each instance, its corners by number: 384 of them, as many as the largest has. Little
+// goes on to the fragments, which are many and small: the object's material is read there, by its number.
+struct VSOutVirtual {
+    float4 position : SV_Position;
+    float3 worldPos : POSITION1;
+    float3 normal : NORMAL;
+    nointerpolation uint object : TEXCOORD1;
+};
+
+[shader("vertex")]
+VSOutVirtual vsVirtual(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
+    uint2 seen = virtualVisible[instance];
+    VirtualCluster c = virtualClusters[seen.x];
+    bool there = corner / 3 < c.triangles;
+    uint v = virtualIndices[c.firstIndex + (there ? corner : 0)];
+    float4 a = virtualVertices[v * 2], b = virtualVertices[v * 2 + 1];
+    ObjectData object = objects[seen.y];
+    VSOutVirtual o;
+    float4 world = mul(object.model, float4(a.xyz, 1.0));
+    o.worldPos = world.xyz;
+    o.position = there ? mul(frame.viewProj, world) : float4(0.0, 0.0, 0.0, 1.0); // one it doesn't have: all in one place
+    o.normal = mul(object.normalMatrix, float4(a.w, b.xy, 0.0)).xyz;
+    o.object = seen.y;
+    return o;
 }
 
 struct VSInColored {
@@ -317,6 +355,15 @@ float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metalli
     float3 back = F0 * part.x + part.y;
     back *= 1.0 + F0 * (1.0 / max(part.x + part.y, 0.01) - 1.0); // and what finds its way out after another bounce between them
     return max(light, 0.0) * albedo * ((1.0 - back) * (1.0 - metallic)) + mirrored * back;
+}
+
+[shader("fragment")]
+float4 fsVirtual(VSOutVirtual i, bool front : SV_IsFrontFace) : SV_Target {
+    ObjectData o = virtualObjects[i.object];
+    float3 N = normalize(i.normal);
+    N = front != (o.material.w > 0.5) ? N : -N;
+    float3 color = shade(i.position.xy, i.worldPos, N, N, o.baseColor.rgb, o.material.x, o.material.y, sunlight(i.worldPos, N)) + o.emissive.rgb;
+    return float4(throughFog(color, i.worldPos, o.uvScale.w), 1.0);
 }
 
 // `face`: the surface's own normal; `N`: with its normal map. `open`: how much of the light from around gets here; `sun`: how much of the sun's.
