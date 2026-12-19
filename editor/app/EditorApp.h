@@ -141,6 +141,7 @@ struct EditorOptions {
     bool debugResize = false;            // --debug-resize: the window from below its minimum up to 4K; panels stay in
     std::string debugResizeShots;        // --debug-resize-shots <dir>: a picture of each size
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
+    bool debugSkin = false;              // --debug-skin: a Sprite Skin's mesh, bones and weights edited, undone (D-299)
     bool debugProcedural = false;        // --debug-procedural: Scatters and Roads placed again with their rules, undone (D-296)
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
@@ -308,6 +309,7 @@ private:
     void pollGameBuild();
     void debugLongSession(u64 frame);
     void debugProcedural(u64 frame);
+    void debugSkin(u64 frame);
     void debugResize(u64 frame);
     void debugCSharp(u64 frame);
     void debugDebugger(u64 frame);

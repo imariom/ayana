@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/SpriteSkin.h"
 
 #include "ayana/scene/ClothShape.h"
 #include "ayana/scene/Fracture.h"
@@ -767,6 +768,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (sprite && sprite->enabled && textures) {
             const SpriteRenderer& s = *sprite;
             const render::CachedTexture* tex = textures->get(s.texture);
+            const SpriteSkin* skin = get<SpriteSkin>(id);
+            if (skin && !skin->enabled) skin = nullptr;
             if (tex && !tex->failed) {
                 const mat4 w = moved(worldMatrix(id), layered.shift);
                 const SpritePlacement at = placeSprite(s, *tex, w);
@@ -794,10 +797,17 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     if (!s.normalMap.empty()) // D-278: laid out as the texture is
                         if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture;
                     d.only2D = s.in3D != Sprite3D::Unlit;
+                    // Bent by its bones (D-299): its mesh's triangles, where they are now.
+                    if (skin && skinReady(*skin)) {
+                        const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+                        const vec2 frame{scale.x > 0.0f ? at.size.x / scale.x : 0.0f, scale.y > 0.0f ? at.size.y / scale.y : 0.0f};
+                        d.mesh = std::make_shared<render::SpriteMesh>(spriteMeshDraw(*skin, d.center, scale, s.flipX, at.rotation, d.uvRect, frame));
+                    }
                     // Ghosts (D-285): where it was, fading, drawn first so they're behind it.
                     if (const Rewind* rw = get<Rewind>(id); rw && rw->ghosts > 0)
                         for (const RewindGhost& g : rewindGhosts(*rw, w.cols[3].xyz())) {
                             render::SpriteDraw ghost = d;
+                            ghost.mesh = nullptr; // as it rests
                             ghost.center += vec2{g.offset.x, g.offset.y};
                             ghost.rotation = g.angle;
                             ghost.color.w *= g.alpha;

@@ -412,6 +412,10 @@ i32 entity_paint_cells(Context& ctx, EntityId e, math::vec2 point, float radius,
 /// What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world.
 AYANA_FUNCTION(Group = Entity, Method = pixel_at)
 std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point);
+/// Turns a bone of its Sprite Skin (D-299) by `degrees`, counter-clockwise, on top of what its clips do: to aim an arm or
+/// a head. It stays turned until it's set again; 0 lets the clips have it all. False when it has no such bone.
+AYANA_FUNCTION(Group = Entity, Method = turn_bone)
+bool entity_turn_bone(Context& ctx, EntityId e, std::string_view bone, float degrees);
 
 /// Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing.
 /// With a world point `at` off its center, it also turns it.

@@ -598,7 +598,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: none
   - Approach: cells in 64 x 64 chunks updated on jobs where something moves; outlines of solid cells to Box2D shapes; drawn as a texture
 
-- [ ] **4.24 Sprite mesh deformation** `[WOW]` `[L]`
+- [x] **4.24 Sprite mesh deformation** `[WOW]` `[L]` (D-299)
   - Why: sprites that bend: breathing, swaying, limbs that move, without drawing every frame
   - Current state: sprites are quads; 3D skinning exists (3.6)
   - Done when: a sprite gets a mesh from its outline, bones are placed and weights painted in the editor, and it animates with clips in the Animator, as the backlog's skeletal 2D asks

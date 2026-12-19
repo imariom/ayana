@@ -1,0 +1,7 @@
+# Ayana animator (D-190)
+param = speed float 1
+state = Swim 1 Animations/swim.anim
+state = Dart 2.6 Animations/swim.anim
+start = Swim
+transition = Swim -> Dart : speed > 2
+transition = Dart -> Swim : speed < 2

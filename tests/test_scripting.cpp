@@ -1446,3 +1446,23 @@ TEST_CASE("world streaming: cells come in around the camera, go past the unload 
     std::error_code ec;
     fs::remove_all(dir, ec);
 }
+
+TEST_CASE("sprite skins: scripts turn bones on top of the clips (D-299)") {
+    Scene s;
+    const EntityId e = s.create("Arm");
+    SpriteSkin skin;
+    skin.bones = {{"Upper", -1, {0, 0}, 90.0f, 1.0f}, {"Lower", 0, {0, 1}, 90.0f, 1.0f}};
+    s.set<SpriteSkin>(e, skin);
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    CHECK(lua.execute("scene.find('Arm'):turn_bone('Lower', 30)").text == "true");
+    REQUIRE(s.get<SpriteSkin>(e)->turns.size() == 1);
+    CHECK(s.get<SpriteSkin>(e)->turns[0].second == doctest::Approx(30.0f));
+    CHECK(lua.execute("scene.find('Arm'):turn_bone('Lower', 45)").text == "true");
+    CHECK(s.get<SpriteSkin>(e)->turns[0].second == doctest::Approx(45.0f)); // set again, not added
+    const auto missing = lua.execute("scene.find('Arm'):turn_bone('Tail', 10)");
+    CHECK_FALSE(missing.ok); // an error naming the bone
+    CHECK(missing.text.find("no bone called 'Tail'") != std::string::npos);
+    CHECK(lua.execute("scene.find('Arm'):turn_bone('Lower', 0)").text == "true");
+    CHECK(s.get<SpriteSkin>(e)->turns.empty()); // 0: the clips have it all again
+}

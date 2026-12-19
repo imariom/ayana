@@ -9,6 +9,7 @@
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 #include "SceneGeometry.h"
+#include "SpriteSkinEdit.h"
 #include "TilePalettePanel.h"
 
 #include <ayana/core/Log.h>
@@ -89,6 +90,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
     if (!ctx.is2D() && ctx.scatterPaint) gizmoHot = handleScatterBrush(ctx, min, max) || gizmoHot;
+    if (ctx.is2D()) gizmoHot = handleSkinTool(ctx, min, max) || gizmoHot; // a selected Sprite Skin's bones, and its tools (D-299)
     handlePicking(ctx, min, max, gizmoHot);
     drawRulers(ctx, min, max);
     drawOverlays(ctx, min, max);

@@ -64,6 +64,9 @@ struct ThemeColors {
     Color gizmoCamera; // a selected camera's dead zone and bounds (D-218)
     Color gizmoWalk;   // a selected Navigation Mesh: where one can walk (D-264)
     Color gizmoSound;  // a selected Audio Source's near and far distances (D-209)
+    Color gizmoBone;   // a selected Sprite Skin's bones (D-299)
+    Color gizmoMesh;   // and its mesh's lines
+    Color gizmoWeight; // and its selected bone, and how much each point follows it
     // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
     Color viewportBrushTint, viewportBrushOutline;
     Color onionBefore, onionAfter; // tints of the frames before and after the one shown, in the Animator (D-225)
