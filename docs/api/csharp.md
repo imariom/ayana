@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [FootPlacement](#footplacement), [GlobalIllumination](#globalillumination), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [WorldStreamer](#worldstreamer)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [GlobalIllumination](#globalillumination), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -162,7 +162,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `FootPlacement?`, `GlobalIllumination?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `GlobalIllumination?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
 
 ## Assets
 
@@ -721,6 +721,22 @@ What's around a 3D scene (D-255): the sky's colors and clouds, the light that co
 | `FogFalloff` | `float` | get, set |  |
 | `SunGlow` | `float` | get, set |  |
 | `SunShafts` | `float` | get, set |  |
+
+### Fluid
+
+Fluid particles (TODO 4.19, D-294): water poured from a spout into a basin, tens of thousands of particles moved on the GPU (position-based fluids) and drawn as one smooth surface. The basin is a box open at the top, its floor at the entity, across its X and Z.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Basin` | `Vector3` | get, set |  |
+| `MaxParticles` | `uint` | get, set |  |
+| `ParticleSize` | `float` | get, set |  |
+| `PourRate` | `float` | get, set |  |
+| `Spout` | `Vector3` | get, set |  |
+| `SpoutRadius` | `float` | get, set |  |
+| `PourVelocity` | `Vector3` | get, set |  |
+| `Color` | `Vector3` | get, set |  |
 
 ### FootPlacement
 
@@ -1358,6 +1374,20 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 | `SortingLayer` | `string` | get, set | a layer of the project's, by name (D-214) |
 | `Order` | `int` | get, set |  |
 | `ReflectFromOrder` | `int` | get, set |  |
+
+### Water3D
+
+A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, at its height, whose waves spread, reflect from its edges and die down. What has a Collider 3D and moves through it pushes the water: it rings out where a ball drops in, and wakes follow what crosses it.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Resolution` | `uint` | get, set |  |
+| `WaveSpeed` | `float` | get, set |  |
+| `Damping` | `float` | get, set |  |
+| `Push` | `float` | get, set |  |
+| `Opacity` | `float` | get, set |  |
 
 ### WorldStreamer
 

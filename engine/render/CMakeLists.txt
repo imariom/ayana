@@ -31,6 +31,7 @@ add_library(ayana_render STATIC
     src/passes/Particles3D.cpp
     src/passes/VirtualGeometry.cpp
     src/passes/GlobalIllumination.cpp
+    src/passes/Fluid.cpp
     src/VirtualMesh.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
@@ -52,6 +53,8 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/occlusion.slang
         ${PROJECT_SOURCE_DIR}/shaders/virtual_geometry.slang
         ${PROJECT_SOURCE_DIR}/shaders/global_illumination.slang
+        ${PROJECT_SOURCE_DIR}/shaders/fluid.slang
+        ${PROJECT_SOURCE_DIR}/shaders/fluid_surface.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang
         ${PROJECT_SOURCE_DIR}/shaders/line.slang
         ${PROJECT_SOURCE_DIR}/shaders/grid.slang

@@ -195,6 +195,7 @@ public:
     static Scene makeDefault();
 
 private:
+    void updateWater(float dt); // Water 3D's waves (D-294)
     bool isFlat(EntityId id) const; // turned around z only, with its parents
     ParticleOrigin particleOrigin(EntityId id) const;
     std::vector<EntityId>& siblingsOf(EntityId parent);

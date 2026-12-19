@@ -1,0 +1,134 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_waterside.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 4942b3098f982ba8e8b8b79d80c2361b {
+  EntityInfo { name "Lake Bed" }
+  Transform { position (0 -1.75 0) rotation (0 0 0 1) scale (16 0.5 16) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.26 0.2) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity a8ec965ce1aaafb29d129f728381508c {
+  EntityInfo { name "Bank North" }
+  Transform { position (0 -0.6 -10) rotation (0 0 0 1) scale (24 1.6 4) }
+  MeshRenderer { mesh Cube material { baseColor (0.36 0.48 0.28) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 3bb4d3976ab2b810b6a3df6893452bee {
+  EntityInfo { name "Bank South" }
+  Transform { position (0 -0.6 10) rotation (0 0 0 1) scale (24 1.6 4) }
+  MeshRenderer { mesh Cube material { baseColor (0.36 0.48 0.28) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 455bdbefce3db592448da3de4acd7a78 {
+  EntityInfo { name "Bank West" }
+  Transform { position (-10 -0.6 0) rotation (0 0 0 1) scale (4 1.6 16) }
+  MeshRenderer { mesh Cube material { baseColor (0.36 0.48 0.28) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 402e00d48596cda2d7e9a4e3720fda70 {
+  EntityInfo { name "Bank East" }
+  Transform { position (10 -0.6 0) rotation (0 0 0 1) scale (4 1.6 16) }
+  MeshRenderer { mesh Cube material { baseColor (0.36 0.48 0.28) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 07826e330c5d59a0a2ecdef31d785a82 {
+  EntityInfo { name "Lake" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Water3D { size (16 16) resolution 128 waveSpeed 3 damping 0.35 push 1 material { baseColor (0.06 0.2 0.26) roughness 0.05 } opacity 0.82 }
+}
+
+entity 61d619cae0f7e32a524998b652b88587 {
+  EntityInfo { name "Raft" }
+  Transform { position (4 0 0) rotation (0 0 0 1) scale (1.6 0.35 0.9) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+  RigidBody3D { type Kinematic }
+  Scripts { entries [ { id 56ad53127ba748868038f6f22d3cc181 language Lua path @210cf8be5a6baa7afc6c38782d3be2e3 "Scripts/raft.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity d51792a3a18d545f4d3657eca2821946 {
+  EntityInfo { name "Ball" active false }
+  Transform { position (0 5 0) rotation (0 0 0 1) scale (0.6 0.6 0.6) }
+  MeshRenderer { mesh Sphere material { baseColor (0.85 0.3 0.15) roughness 0.5 } }
+  Collider3D { shape Sphere radius 0.5 }
+  RigidBody3D { type Dynamic }
+}
+
+entity 77df661f3946d775351c99750bad3ae4 {
+  EntityInfo { name "Drops" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Scripts { entries [ { id 1992c6aa859e1cfefb5cbf5ff48a2315 language Lua path @f41aa73714433a536dc87b9517c39061 "Scripts/drops.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity d0b42acd638844b0e3ac29c63fb9634a {
+  EntityInfo { name "Basin Floor" }
+  Transform { position (10 0.1 -2) rotation (0 0 0 1) scale (2.4 0.2 2.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 0a796385ccd525a61992fe881b7252f3 {
+  EntityInfo { name "Basin North" }
+  Transform { position (10 0.65 -3.1) rotation (0 0 0 1) scale (2.4 0.9 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 187b65f6fcbd069f33e862d851ce36ec {
+  EntityInfo { name "Basin South" }
+  Transform { position (10 0.65 -0.9) rotation (0 0 0 1) scale (2.4 0.9 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity bc994f3c1d4171e40bc0f4cd2bce3b2d {
+  EntityInfo { name "Basin West" }
+  Transform { position (8.9 0.65 -2) rotation (0 0 0 1) scale (0.2 0.9 2) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 66c6a6d0b4c4e94716c0b1e9856e58dc {
+  EntityInfo { name "Basin East" }
+  Transform { position (11.1 0.65 -2) rotation (0 0 0 1) scale (0.2 0.9 2) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 6b78d49ca311e85ce8f42dc99bb9c741 {
+  EntityInfo { name "Water" }
+  Transform { position (10 0.2 -2) rotation (0 0 0 1) scale (1 1 1) }
+  Fluid { basin (2 0.9 2) maxParticles 50000 particleSize 0.018 pourRate 8000 spout (-0.4 1.9 0.3) spoutRadius 0.18 pourVelocity (0.8 -3 0) color (0.25 0.55 0.75) }
+}
+
+entity 74b29840ba25b8a90aa6ccb7425e9fbe {
+  EntityInfo { name "Spout" }
+  Transform { position (9.25 2.2 -1.7) rotation (0 0 0 1) scale (0.5 0.12 0.12) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity cbf16083bce086ca4510d261c0a8c03d {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.1386 -0.8569 -0.3951 0.3006) scale (1 1 1) }
+  Light { color (1 0.94 0.84) intensity 3 shadowDistance 50 }
+}
+
+entity c73d404b880a4439abbd5e0d9da709d1 {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.3 0.5 0.82) skyHorizon (0.78 0.84 0.9) }
+}
+
+entity df146a7679104e3d18eefadeeed92abc {
+  EntityInfo { name "Camera" }
+  Transform { position (3 8 10) rotation (-0.2837 -0.1605 -0.0482 0.9442) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 55 farPlane 200 }
+}

@@ -26,6 +26,10 @@ struct RenderStats {
     // and whether a virtual mesh is still being made (it isn't drawn until it's ready).
     u32 virtualClusters = 0, virtualTriangles = 0;
     bool virtualBuilding = false;
+    // Fluid particles (D-294), as the GPU last told (some frames ago), of the first fluid: how many there are, how many are
+    // in its basin, and the highest and the lowest of them.
+    u32 fluidParticles = 0, fluidInside = 0;
+    float fluidTop = 0.0f, fluidBottom = 0.0f;
 };
 
 // Simple forward renderer. Each view is a list of passes (PassList.h), which are in src/passes, a file each:

@@ -563,7 +563,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 2.8, 4.12
   - Approach: Voronoi fracture at import, a body per piece once broken, joints with a strength until then
 
-- [ ] **4.19 Fluids** `[WOW]` `[XL]`
+- [x] **4.19 Fluids** `[WOW]` `[XL]` (D-294)
   - Why: water that pours, splashes and fills
   - Current state: 2D water surfaces (D-143); no 3D water
   - Done when: a height-field lake reacts to what moves through it; and a pour of 50,000 particles fills a basin at 60 fps on the reference Mac, drawn as a surface

@@ -4103,6 +4103,35 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-294 Fluids (2026-12-19, TODO 4.19)
+
+* **A lake: Water 3D,** a height field across its object's X and Z (Size, Resolution, Wave Speed, Damping, Push, a
+  material and Opacity). The wave equation on its grid, stepped short enough for waves to cross half a point a step, its
+  edges reflecting, its waves dying down; a little smoothing of how its points move keeps a single point's push from
+  ringing at the grid's own size. What has a Collider 3D pushes the water by how much deeper (or shallower) it's in it
+  than it was the frame before (a box by its footprint, turned as it is; a ball by its depth at each point), at most a
+  quarter of a unit a frame; what was in it from the start (its bed, its banks) pushes nothing. Worked out on the CPU,
+  drawn as a see-through sheet through the cloths' path (D-292), which now takes an opacity.
+* **A pour: Fluid,** particles poured from a spout into a basin open at the top (Basin, Max Particles, Particle Size, Pour
+  Rate, Spout, Spout Radius, Pour Velocity, Color), moved on the GPU by position-based fluids (Macklin and Müller): each
+  frame they move by their velocity and gravity; a grid of cells of the smoothing radius is made again by counting, a
+  prefix sum in one group and a scatter; their places are copied into that order, so neighbours lie together in memory
+  (13.9 ms to 4.6 ms for 50,000); four rounds push apart those packed tighter than water at rest (a free surface: none
+  pull together), each move at most half a radius; their velocity is what they moved, at most 6 units a second, with a
+  little of their neighbours' (viscosity). The smoothing radius is four particle radii, the density at rest is worked out
+  from a lattice at the spacing they start with, and the relaxation from its gradients, so it holds at any size.
+* **Drawn as one surface** in screen space (van der Laan, Green and Sainz): each particle a sphere facing the camera, the
+  nearest one's distance kept for each pixel; those distances blurred in two passes that don't blend across edges; then
+  shaded from the normals of the blurred distances (the sun, the sky in it by Fresnel, the water's color) over the
+  scene, which hides it where the scene's depth is nearer (the scene pass keeps its depth when there are fluids).
+* **Measured** on an Apple M5, Release, 1280 x 720: 50,000 particles poured into a basin, 4.6 ms a frame to move them and
+  3.2 ms to draw their surface. All of them end in the basin, settled, its top 0.47 above its floor (the renderer
+  reports how many, how many are in their basin, and the highest and lowest, a few frames late).
+* Tested: the lake is still until something goes in, waves spread from there and die down, and it's drawn see-through
+  (no GPU); a pour of 6,000 stays in its basin, on its floor, below its rim, and shows in its color (Metal and Vulkan).
+* Not done: particles that meet colliders (the basin is the only box they know), bodies floating on the lake, foam and
+  spray, and the light the surface bends (it's tinted, not see-through).
+
 ## D-293 Destruction (2026-12-19, TODO 4.18)
 
 * **A Breakable component,** next to a Collider 3D: Pieces, Seed, Strength (how fast a hit must be to break it, units a
