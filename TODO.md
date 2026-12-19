@@ -521,7 +521,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 3.11
   - Approach: emit, simulate and compact in compute; draw with indirect arguments; collide against the early pass's depth
 
-- [ ] **4.13 World streaming** `[WOW]` `[L]`
+- [x] **4.13 World streaming** `[WOW]` `[L]`
   - Why: worlds larger than memory, without loading screens
   - Current state: a scene loads whole; assets load in the background (0.12)
   - Done when: a sample world of a hundred cells streams in and out around the camera with no hitch over 2 ms, objects keep their state across a round trip, and the editor edits it cell by cell

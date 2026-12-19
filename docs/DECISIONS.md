@@ -4103,6 +4103,25 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-288 World streaming (2026-12-19, TODO 4.13)
+
+* **A world is a folder of cell scenes,** `cell_X_Z.scene`, each an ordinary scene placed in world coordinates, and a
+  World Streamer on an object names it, with the cells' size and how near they come in and how far they go. Ordinary
+  scenes, so a cell is made and edited as any scene is: the World Streamer's Inspector shows the cells as a map, a
+  click opens one, or makes a new one around them.
+* **While the game runs** (Play and the player), the cells within Load Distance of what it streams around (an object by
+  name, else the main camera) are read on worker threads and put into the scene one a frame, as `scene.load_additive`
+  puts one, so their scripts start as usual; those past Unload Distance go, as `scene.unload` takes one. The gap
+  between the two keeps a cell at the edge from coming and going.
+* **A cell that went keeps how its objects were** (a copy of them, in memory) and comes back from that, not from its
+  file; scripts start again on it, with their properties as they were. A `scene.load` forgets them all.
+* **Cost:** the most a frame spent on it in the Expanse sample, 32 cells in and 4 out, was 0.49 ms in a Release build on
+  an Apple M5 (1.7 ms in Debug); reading happens off the main thread. The player and headless runs say so in the log.
+* The cells are read with the asset database, which the editor may refresh on the main thread meanwhile; it does that
+  only when files change, which a running game doesn't do.
+* Not done: cells at a lower detail far away (whole-mesh levels of detail already lower what's far), cells in the
+  editor's own view while editing, and objects that move from one cell to another.
+
 ## D-287 GPU particles in 3D (2026-12-19, TODO 4.12)
 
 * **A Particle Emitter 3D component,** the 2D emitter's ideas in 3D: rate and bursts, lifetimes and speeds, a cone of

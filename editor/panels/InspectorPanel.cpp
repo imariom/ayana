@@ -1,5 +1,6 @@
 #include "InspectorPanel.h"
 #include "app/NavigationMeshes.h"
+#include <ayana/scene/SceneFile.h>
 
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
@@ -21,6 +22,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <set>
 #include <cctype>
 #include <array>
 #include <cmath>
@@ -571,6 +573,8 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                     drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
                 if (t->id == reflect::typeId<scene::NavigationMesh>())
                     drawNavigationExtras(ctx, id, *static_cast<scene::NavigationMesh*>(comp));
+                if (t->id == reflect::typeId<scene::WorldStreamer>())
+                    drawWorldStreamerExtras(ctx, *static_cast<scene::WorldStreamer*>(comp));
                 if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
                     drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
             }
@@ -938,6 +942,56 @@ void InspectorPanel::drawNavigationExtras(EditorContext& ctx, scene::EntityId id
         ImGui::PopStyleColor();
         ImGui::PopTextWrapPos();
     }
+}
+
+// The world's cells as a map (D-288): a filled square for each cell scene in its folder, an empty one around them. A
+// click opens a cell's scene to edit, or makes a new one, empty.
+void InspectorPanel::drawWorldStreamerExtras(EditorContext& ctx, const scene::WorldStreamer& w) {
+    if (ctx.playing || !ctx.assets) return;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const std::string prefix = w.folder + "/cell_";
+    std::set<std::pair<i32, i32>> cells;
+    for (const assets::AssetInfo* a : ctx.assets->all()) {
+        i32 x = 0, z = 0;
+        if (a->path.starts_with(prefix) && a->path.ends_with(".scene") && std::sscanf(a->path.c_str() + prefix.size(), "%d_%d", &x, &z) == 2)
+            cells.insert({x, z});
+    }
+    i32 x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+    for (const auto& [x, z] : cells) x0 = std::min(x0, x), x1 = std::max(x1, x), z0 = std::min(z0, z), z1 = std::max(z1, z);
+    --x0, ++x1, --z0, ++z1; // a ring of new ones around
+    x1 = std::min(x1, x0 + 31), z1 = std::min(z1, z0 + 31);
+    propertyLabel("Cells");
+    const float gap = 2.0f; // the squares fit the room there is, 16 points at most
+    const float size = std::clamp((ImGui::GetContentRegionAvail().x - 4.0f) / static_cast<float>(x1 - x0 + 1) - gap, 6.0f, 16.0f);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    for (i32 z = z1; z >= z0; --z) // north up
+        for (i32 x = x0; x <= x1; ++x) {
+            const ImVec2 p{at.x + static_cast<float>(x - x0) * (size + gap), at.y + static_cast<float>(z1 - z) * (size + gap)};
+            ImGui::SetCursorScreenPos(p);
+            ImGui::PushID(x * 4096 + z);
+            const bool pressed = ImGui::InvisibleButton("##cell", {size, size});
+            ImGui::PopID();
+            const bool hovered = ImGui::IsItemHovered(), here = cells.contains({x, z});
+            dl->AddRectFilled(p, {p.x + size, p.y + size}, here ? (hovered ? c.accentText.u32() : c.accent.u32()) : (hovered ? c.bgHover.u32() : c.bgRaised.u32()), 3.0f);
+            dl->AddRect(p, {p.x + size, p.y + size}, c.borderControl.u32(), 3.0f);
+            const std::string path = std::format("{}{}_{}.scene", prefix, x, z);
+            ui::debugRect(std::format("world-cell.{}_{}", x, z));
+            if (hovered) ImGui::SetTooltip("%s", (here ? std::format("Cell {}, {}: click to edit it", x, z) : std::format("Cell {}, {}: click to make it", x, z)).c_str());
+            if (!pressed) continue;
+            if (here) {
+                if (ctx.openSceneAsset) ctx.openSceneAsset(path);
+            } else if (ctx.assetOps.writeText) {
+                const std::string error = ctx.assetOps.writeText(path, scene::writeScene(scene::Scene(std::format("Cell {}, {}", x, z)), ctx.assets),
+                                                                 std::format("New Cell {}, {}", x, z));
+                if (!error.empty()) log::error("{}", error);
+            }
+        }
+    ImGui::SetCursorScreenPos({at.x, at.y + static_cast<float>(z1 - z0 + 1) * (size + gap)});
+    ImGui::Dummy({0.0f, 2.0f});
+    propertyLabel("");
+    ui::text(std::format("{} cells of {} x {} units in {}", cells.size(), w.cellSize, w.cellSize, w.folder), fonts().regular, m.fontUi, c.textMuted.u32());
 }
 
 void InspectorPanel::drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src) {

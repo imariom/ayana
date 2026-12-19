@@ -281,6 +281,7 @@ shaders/          Slang shaders, compiled at build time
 samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
 samples/LostGate  a small 3D adventure in C# (docs/samples/lost-gate.md)
 samples/Glade     HD-2D: lit pixel-art sprites in 3D, with depth of field (docs/samples/glade.md)
+samples/Expanse   a world of 100 cells streamed in around a flying camera (docs/samples/expanse.md)
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
 samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)

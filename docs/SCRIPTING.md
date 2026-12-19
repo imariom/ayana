@@ -1082,6 +1082,8 @@ Methods on an object with a **Tilemap**, for destructible and generated levels (
   `scatter Decor 12 13 chance 0.3 spacing 1 inside 1` (tiles inside it, apart), `edge Decor 30 chance 0.5` (on its edge),
   `top Decor 16 17 chance 0.5 spacing 1` (on the cell above it: flowers on the ground, seen from the side) and
   `solid Decor` (that layer collides). The same cells always give the same level.
+* **World streaming** (D-288) needs no script: a World Streamer brings a folder of cell scenes in and out around an
+  object or the camera, and cells' scripts start and stop with them, as with `scene.load_additive`.
 * `map:cell_at(point)` is the cell a world point is in; `map:cell_center(x, y)` the world point at a cell's middle.
   Both follow the map's position, rotation and scale.
 * A layer with Collision: its colliders follow the changes before the next physics step (made again once a frame

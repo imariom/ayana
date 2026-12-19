@@ -42,6 +42,13 @@ struct DisplaySettings;
 // on_disable, on_destroy, on_trigger_enter/exit(other), on_collision_enter/exit(other) and
 // on_scene_loaded(path); each gets `self` first. A script that raises an error is paused (logged once) until its
 // file changes. Each call has a 1 s budget so an endless loop can't freeze the editor.
+// World streaming (D-288): how many cells came in and went since Play started, and how many are in now.
+struct StreamingStats {
+    u64 loaded = 0, unloaded = 0;
+    u32 in = 0;
+    double longestMs = 0.0; // the most a frame spent on it: deciding, and putting a cell in or taking one out
+};
+
 class ScriptSystem {
 public:
     // Another script language: C# (D-057), C++ modules (D-060). A script is known by a handle that this system
@@ -160,6 +167,7 @@ public:
     void setPreloader(scene::AssetPreloader* preloader);
     // Where the tilesets' terrains come from (set_terrain, D-222). Null: tilesets have none. Call after init().
     void setAssets(const assets::AssetDatabase* database);
+    StreamingStats streamingStats() const; // D-288
     // Called after scene.load / load_additive / unload switched the scene, before on_scene_loaded: the host
     // refreshes what it took from the scene (the game camera's view size, ...).
     void setSceneChangedHandler(std::function<void()> handler);

@@ -1,5 +1,7 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/SceneFile.h"
+
 #include "ayana/scene/Navigation.h"
 #include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
@@ -26,6 +28,8 @@
 #include <lualib.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <future>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -209,6 +213,94 @@ struct ScriptSystem::Impl final : api::Host {
     std::unordered_map<u64, std::string> addedBy;  // a root object scene.load_additive made -> its scene
     std::unordered_set<u64> keptRoots;             // keep_on_load
 
+    // World streaming (TODO 4.13, D-288): each cell by its scene's path. One that's in came from a request like
+    // scene.load_additive's; one that went keeps how its objects were, for when it comes back.
+    const assets::AssetDatabase* assets = nullptr;
+    struct Cell {
+        enum class State : u8 { Out, Reading, In, Missing } state = State::Out;
+        std::future<std::optional<scene::Scene>> reading; // on a worker thread
+        std::optional<scene::Scene> kept;
+    };
+    std::unordered_map<std::string, Cell> cells;
+    StreamingStats streaming;
+
+    bool streamWorlds() { // whether a cell came in or went
+        if (!assets) return false;
+        bool merged = false; // one cell into the scene a frame, so no frame does much
+        bool changed = false;
+        scene->world().view<scene::WorldStreamer>().each([&](EntityId id, scene::WorldStreamer& w) {
+            if (!w.enabled || !(w.cellSize > 0.0f) || !scene->isActiveInHierarchy(id)) return;
+            // What it streams around: the object named, else the main camera, else itself.
+            EntityId around = kNoEntity;
+            if (!w.around.empty())
+                for (const EntityId e : scene->all())
+                    if (scene->name(e) == w.around) around = e;
+            if (around == kNoEntity) around = scene->mainCamera();
+            if (around == kNoEntity) around = id;
+            const math::vec3 c = scene->worldMatrix(around).cols[3].xyz();
+            const float load = std::max(w.loadDistance, 0.0f), unload = std::max(w.unloadDistance, load);
+            const auto away = [&](i32 x, i32 z) {
+                const float mx = (static_cast<float>(x) + 0.5f) * w.cellSize - c.x, mz = (static_cast<float>(z) + 0.5f) * w.cellSize - c.z;
+                return std::sqrt(mx * mx + mz * mz);
+            };
+            const std::string prefix = w.folder + "/cell_";
+            const auto cellPath = [&](i32 x, i32 z) { return std::format("{}{}_{}.scene", prefix, x, z); };
+            // The cells in reach come in.
+            const i32 x0 = static_cast<i32>(std::floor((c.x - load) / w.cellSize)), x1 = static_cast<i32>(std::floor((c.x + load) / w.cellSize));
+            const i32 z0 = static_cast<i32>(std::floor((c.z - load) / w.cellSize)), z1 = static_cast<i32>(std::floor((c.z + load) / w.cellSize));
+            for (i32 z = z0; z <= z1; ++z)
+                for (i32 x = x0; x <= x1; ++x) {
+                    if (away(x, z) > load) continue;
+                    const std::string path = cellPath(x, z);
+                    Cell& cell = cells[path];
+                    if (cell.state == Cell::State::Out && !cell.kept) {
+                        if (!assets->find(path)) {
+                            cell.state = Cell::State::Missing;
+                            continue;
+                        }
+                        cell.state = Cell::State::Reading;
+                        cell.reading = std::async(std::launch::async, [db = assets, file = assets->absolutePath(path)] {
+                            std::string error;
+                            return scene::loadSceneFile(file, &error, db);
+                        });
+                    }
+                    if (merged) continue;
+                    std::optional<scene::Scene> ready;
+                    if (cell.state == Cell::State::Out && cell.kept) {
+                        ready = std::move(cell.kept);
+                        cell.kept.reset();
+                    } else if (cell.state == Cell::State::Reading && cell.reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                        ready = cell.reading.get();
+                        if (!ready) log::warn("World: {} can't be read", path);
+                    } else {
+                        continue;
+                    }
+                    cell.state = ready ? Cell::State::In : Cell::State::Missing;
+                    if (!ready) continue;
+                    sceneRequests.push_back({SceneRequest::Kind::Additive, path, std::move(*ready)});
+                    ++streaming.loaded;
+                    merged = true;
+                }
+            // The cells out of reach go, keeping how their objects are.
+            for (auto& [path, cell] : cells) {
+                if (cell.state != Cell::State::In || !path.starts_with(prefix)) continue;
+                i32 x = 0, z = 0;
+                if (std::sscanf(path.c_str() + prefix.size(), "%d_%d", &x, &z) != 2 || away(x, z) <= unload) continue;
+                scene::Scene keep;
+                for (const auto& [root, from] : addedBy)
+                    if (from == path && scene->exists(EntityId::fromBits(root))) keep.instantiate(scene->subtree(EntityId::fromBits(root)), kNoEntity);
+                cell.kept = std::move(keep);
+                cell.state = Cell::State::Out;
+                sceneRequests.push_back({SceneRequest::Kind::Unload, path, scene::Scene()});
+                ++streaming.unloaded;
+                changed = true;
+            }
+        });
+        streaming.in = 0;
+        for (const auto& [path, cell] : cells) streaming.in += cell.state == Cell::State::In;
+        return changed || merged;
+    }
+
     EntityId rootOf(EntityId e) const {
         while (scene->parent(e) != kNoEntity) e = scene->parent(e);
         return e;
@@ -281,6 +373,7 @@ struct ScriptSystem::Impl final : api::Host {
                     if (!keptRoots.contains(root.bits())) destroy(root);
                 flushDestroyed();
                 addedBy.clear();
+                cells.clear(); // a world's cells went with the scene (D-288)
                 mainScene = r.path;
                 scene->setName(r.scene.name());
                 scene->cameraEffects().main = kNoEntity; // camera.set_main lasts until the scene changes
@@ -2571,7 +2664,11 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);
     if (dt > 0.0f) scene::updateCameraFollow(*m->scene, dt, m->ctx.screenSize, m->ctx.screenDensity);
     api::recordRewinds(m->ctx); // D-285: where things ended up this frame
+    const auto streamStart = std::chrono::steady_clock::now();
+    const bool streamed = m->streamWorlds(); // D-288: cells come and go with the scene requests
     processRequests(); // may shut this system down: nothing after it
+    if (streamed && m)
+        m->streaming.longestMs = std::max(m->streaming.longestMs, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - streamStart).count());
     return dt;
 }
 
@@ -2715,8 +2812,11 @@ void ScriptSystem::setPreloader(scene::AssetPreloader* preloader) {
     if (m) m->preloader = preloader;
 }
 
+StreamingStats ScriptSystem::streamingStats() const { return m ? m->streaming : StreamingStats{}; }
+
 void ScriptSystem::setAssets(const assets::AssetDatabase* database) {
     if (!m) return;
+    m->assets = database;
     m->terrains.init(database);
     m->animators3D.setAssets(database);
     m->navigation.setAssets(database);

@@ -503,6 +503,8 @@ int runHeadless(const HeadlessOptions& options) {
     }
     now = static_cast<double>(frame) * kStep;
 
+    if (const scripting::StreamingStats st = scripts.streamingStats(); st.loaded > 0) // D-288
+        log::info("World streaming: {} cells in, {} out, the longest frame of it {:.2f} ms", st.loaded, st.unloaded, st.longestMs);
     // The report.
     std::string watches;
     for (const std::string& w : options.watch) {
