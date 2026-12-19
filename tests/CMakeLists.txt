@@ -40,7 +40,7 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
@@ -55,6 +55,9 @@ if(TARGET ayana_render)
     add_test(NAME recorder COMMAND ayana_tests --source-file=*test_recorder.cpp) # TODO 4.2, D-284
     add_test(NAME virtual_mesh COMMAND ayana_tests --source-file=*test_virtual_mesh.cpp) # TODO 4.14, D-289
     add_test(NAME motion_matching COMMAND ayana_tests --source-file=*test_motion_matching.cpp) # TODO 4.16, D-291
+    if(AYANA_PHYSICS_3D)
+        add_test(NAME cloth COMMAND ayana_tests --source-file=*test_cloth.cpp) # TODO 4.17, D-292
+    endif()
     if(AYANA_PHYSICS_3D)
         add_test(NAME physics3d COMMAND ayana_tests --source-file=*test_physics3d.cpp)
     endif()
@@ -140,6 +143,9 @@ if(TARGET ayana-player)
     add_test(NAME sample_stroll
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_stroll.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_stroll PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_windswept
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_windswept.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_windswept PROPERTIES LABELS sample TIMEOUT 240)
 endif()
 if(TARGET ayana-editor)
     add_test(NAME smoke_editor
@@ -234,7 +240,7 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp gpu/test_shader_reload_gpu.cpp gpu/test_lit_sprites_gpu.cpp gpu/test_particles3d_gpu.cpp gpu/test_virtual_geometry_gpu.cpp gpu/test_global_illumination_gpu.cpp)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp gpu/test_shader_reload_gpu.cpp gpu/test_lit_sprites_gpu.cpp gpu/test_particles3d_gpu.cpp gpu/test_virtual_geometry_gpu.cpp gpu/test_global_illumination_gpu.cpp gpu/test_cloth_gpu.cpp)
     ayana_add_shaders(ayana_gpu_tests SOURCES gpu/shaders/texture_kinds.slang gpu/shaders/shadow_map.slang gpu/shaders/vertex_streams.slang gpu/shaders/compute.slang gpu/shaders/compute_textures.slang gpu/shaders/compute_draws.slang)
     target_link_libraries(ayana_gpu_tests PRIVATE ayana::render ayana::scene ayana::assets doctest::doctest)
     target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}" AYANA_SLANGC="${AYANA_SLANGC}")

@@ -4103,6 +4103,26 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-292 Cloth (2026-12-19, TODO 4.17)
+
+* **A Cloth component** makes a sheet that hangs from its object (a cape, a flag, a curtain): Size, Columns and Rows of
+  points, which edge is Pinned (the top edge, the top corners, or the left edge for a flag), Stiffness, Wind (a velocity
+  in the world) with Gusts, Thickness, and a material. It hangs down the object's -Y across its X.
+* **A Jolt soft body** for each, while 3D physics runs: edge, shear and bend constraints from its faces, a long range
+  attachment so it doesn't stretch, and air damping. Its pinned points are skinned to the object through Jolt's skinning
+  constraints, so they go where the object goes each step. Under a Joint Follower on an animated model (TODO 3.8) that's
+  a joint: the cloth follows the animation. It collides with colliders, and with moving bodies (a kinematic capsule
+  following the character's spine is its back); the character's own controller body too. Not with itself.
+* **Wind** draws each free point toward the wind's velocity, a little each step, and gusts make it come and go.
+* **Drawn as a mesh of its own:** the scene hands the renderer the points (where physics left them, or at rest when it
+  isn't running); the renderer writes its vertices again each frame, normals from the points around each, and draws it
+  from both sides, with shadows. Global illumination doesn't take it for a solid block.
+* Tested without a GPU: it falls from level and hangs, its edge where its object is; follows its object; drapes over a
+  box; blows out downwind and lifts; a body of a character's size moving through it pushes it aside. On Metal and Vulkan:
+  drawn where its points are, from both sides.
+* **Painting** where it's pinned (the plan's approach) waits for a vertex painting tool: three ways to pin cover capes,
+  flags and curtains. Not done either: cloth from a model's own mesh, collisions with itself, tearing.
+
 ## D-291 Motion matching (2026-12-19, TODO 4.16)
 
 * **A Motion Matching component,** next to an Animator 3D, moves a character by picking, every tenth of a second, the

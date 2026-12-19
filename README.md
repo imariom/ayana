@@ -285,6 +285,7 @@ samples/Expanse   a world of 100 cells streamed in around a flying camera (docs/
 samples/Boulders  900 rocks of 1.3 million triangles each, as virtualized geometry (docs/samples/boulders.md)
 samples/Atrium    a gallery lit by light that bounces, as the sun turns (docs/samples/atrium.md)
 samples/Stroll    the explorer steered by the stick, moved by motion matching (docs/samples/stroll.md)
+samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswept.md)
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
 samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)

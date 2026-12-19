@@ -188,6 +188,7 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_flat);
     m_ctx.device.destroy(m_mapSampler);
     m_ctx.device.destroy(m_mapsLayout);
+    for (auto& [id, m] : m_clothMeshes) dropClothMesh(m);
     m_ctx.destroyRing(m_objects);
     m_ctx.destroyRing(m_joints);
     if (m_jointSet) m_ctx.device.destroy(m_jointSet);
@@ -209,9 +210,98 @@ const GpuMesh* Scene3D::mesh(MeshId id) {
     }
 }
 
+void Scene3D::dropClothMesh(ClothMesh& m) {
+    rhi::Device& d = m_ctx.device;
+    if (m.frames[0].indexBuffer) d.destroy(m.frames[0].indexBuffer);
+    for (GpuMesh& f : m.frames)
+        if (f.vertexBuffer) d.destroy(f.vertexBuffer);
+    m = {};
+}
+
+const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
+    if (c.columns < 2 || c.rows < 2 || c.points.size() != usize{c.columns} * c.rows) return nullptr;
+    rhi::Device& d = m_ctx.device;
+    ClothMesh& m = m_clothMeshes[c.id];
+    if (m.columns != c.columns || m.rows != c.rows) { // new, or another grid
+        dropClothMesh(m);
+        m.columns = c.columns;
+        m.rows = c.rows;
+        std::vector<u32> indices;
+        for (u32 j = 0; j + 1 < c.rows; ++j)
+            for (u32 i = 0; i + 1 < c.columns; ++i) {
+                const u32 a = j * c.columns + i, b = a + 1, e = a + c.columns, f = e + 1;
+                indices.insert(indices.end(), {a, e, b, b, e, f});
+            }
+        const rhi::BufferHandle ib = d.createBuffer({.size = indices.size() * sizeof(u32), .usage = rhi::BufferUsage::Index, .memory = rhi::MemoryType::GpuOnly,
+                                                     .initialData = indices.data(), .debugName = "ClothIndices"});
+        for (GpuMesh& f : m.frames) {
+            f.vertexBuffer = d.createBuffer({.size = c.points.size() * sizeof(Vertex), .usage = rhi::BufferUsage::Vertex, .memory = rhi::MemoryType::Upload,
+                                             .debugName = "ClothVertices"});
+            f.indexBuffer = ib;
+            f.indexCount = static_cast<u32>(indices.size());
+            f.indexType = rhi::IndexType::U32;
+        }
+        m.material.asset.doubleSided = true;
+    }
+    m.material.asset.baseColor = c.material.baseColor;
+    m.material.asset.metallic = c.material.metallic;
+    m.material.asset.roughness = c.material.roughness;
+    GpuMesh& now = m.frames[d.frameIndex()];
+    if (m.written != d.frameNumber()) { // once a frame, however many views
+        m.written = d.frameNumber();
+        auto* out = static_cast<Vertex*>(d.mappedPointer(now.vertexBuffer));
+        if (!out) return nullptr;
+        vec3 low{1e30f}, high{-1e30f};
+        const auto at = [&](i64 i, i64 j) {
+            i = std::clamp<i64>(i, 0, c.columns - 1);
+            j = std::clamp<i64>(j, 0, c.rows - 1);
+            return c.points[static_cast<usize>(j * c.columns + i)];
+        };
+        for (u32 j = 0; j < c.rows; ++j)
+            for (u32 i = 0; i < c.columns; ++i) {
+                const vec3 p = at(i, j);
+                // Its normal from the points around it: down the rows crossed with across the columns faces +Z at rest.
+                const vec3 across = at(i + 1, j) - at(i64{i} - 1, j), down = at(i, j + 1) - at(i, i64{j} - 1);
+                const vec3 n = math::cross(down, across);
+                const float length = math::length(n);
+                out[j * c.columns + i] = {p, length > 1e-8f ? n / length : vec3{0, 0, 1},
+                                          {static_cast<float>(i) / static_cast<float>(c.columns - 1), static_cast<float>(j) / static_cast<float>(c.rows - 1)}};
+                low = math::min(low, p);
+                high = math::max(high, p);
+            }
+        now.boundsMin = low;
+        now.boundsMax = high;
+    }
+    return &now;
+}
+
 void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
     m_draws = world.draws;
-    if (std::ranges::none_of(world.draws, [](const DrawItem& d) { return d.sprite.valid(); })) return;
+    // Cloths (D-292): meshes of their own, drawn as any other; those gone since let go of theirs.
+    for (auto it = m_clothMeshes.begin(); it != m_clothMeshes.end();) {
+        if (std::ranges::any_of(world.cloths, [&](const ClothDraw& c) { return c.id == it->first; })) {
+            ++it;
+            continue;
+        }
+        dropClothMesh(it->second);
+        it = m_clothMeshes.erase(it);
+    }
+    if (!world.cloths.empty()) {
+        m_resolved.assign(world.draws.begin(), world.draws.end());
+        for (const ClothDraw& c : world.cloths)
+            if (const GpuMesh* mesh = clothMesh(c)) {
+                DrawItem d;
+                d.gpuMesh = mesh;
+                d.material = c.material;
+                d.gpuMaterial = &m_clothMeshes[c.id].material;
+                d.castsShadow = c.castsShadow;
+                d.id = c.id;
+                d.thin = true;
+                m_resolved.push_back(d);
+            }
+        m_draws = m_resolved;
+    }
+    if (std::ranges::none_of(m_draws, [](const DrawItem& d) { return d.sprite.valid(); })) return;
     const auto id = [](rhi::TextureHandle t) { return u64{t.index} << 32 | t.generation; };
     // Materials whose textures are gone (a reloaded image) go first, so no draw is given one.
     std::erase_if(m_spriteMaterials, [&](const auto& entry) {
@@ -222,7 +312,7 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
     vec3 back = -camera.forward();
     back.y = 0.0f;
     const quat toCamera = quat::fromEuler({0.0f, length(back) > 1e-4f ? std::atan2(back.x, back.z) : 0.0f, 0.0f});
-    m_resolved.assign(world.draws.begin(), world.draws.end());
+    if (m_draws.data() != m_resolved.data()) m_resolved.assign(world.draws.begin(), world.draws.end());
     for (DrawItem& d : m_resolved) {
         if (!d.sprite) continue;
         if (d.faceCamera)

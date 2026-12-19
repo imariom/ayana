@@ -53,7 +53,7 @@ struct Form {
 };
 
 bool formOf(const DrawItem& d, Form& f) {
-    if (d.sprite) return false; // a picture standing in the light: too thin to stop it, and mostly see-through
+    if (d.sprite || d.thin) return false; // a picture standing in the light, a cloth: too thin to stop it as a block
     if (d.gpuMesh) {
         f = {(d.gpuMesh->boundsMin + d.gpuMesh->boundsMax) * 0.5f, (d.gpuMesh->boundsMax - d.gpuMesh->boundsMin) * 0.5f, false};
         if (d.firstJoint >= 0) f = {(d.boxMin + d.boxMax) * 0.5f, (d.boxMax - d.boxMin) * 0.5f, false};
