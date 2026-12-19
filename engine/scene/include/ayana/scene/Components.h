@@ -113,6 +113,20 @@ struct Light {
     i32 shadowCascades = 3;
 };
 
+// Light that bounces (D-290): a box of probes around the entity that learn, as the game runs, the light reaching them
+// from every side, sun and lamps and what those light, and light everything in it with that in place of the flat ambient.
+// The first one counts.
+AYANA_COMPONENT(DisplayName = "Global Illumination", Category = "Rendering", Icon = "sun")
+struct GlobalIllumination {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "How far the probes reach, along each side, around the entity (its scale too)")
+    math::vec3 size{16.0f, 8.0f, 16.0f};
+    AYANA_FIELD(Min = 0.25, Max = 8, Step = 0.05, Tooltip = "How far apart the probes are. Nearer: finer light, more to update")
+    float spacing = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 4, Step = 0.01, Tooltip = "How bright the bounced light is")
+    float intensity = 1.0f;
+};
+
 // What's around a 3D scene (D-255): the sky's colors and clouds, the light that comes from everywhere, and fog. The first one
 // counts; without any, there's a plain blue sky.
 AYANA_COMPONENT(DisplayName = "Sky and Fog", Category = "Rendering", Icon = "sun")

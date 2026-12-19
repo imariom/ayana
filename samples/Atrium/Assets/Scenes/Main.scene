@@ -1,0 +1,131 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_atrium.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 9b3be6570954fc64c2c2037156f1ac7e {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -0.3 0) rotation (0 0 0 1) scale (60 0.2 60) }
+  MeshRenderer { mesh Cube material { baseColor (0.55 0.5 0.42) roughness 1 } }
+}
+
+entity 94535301c8c7c3773c2b516f321720a8 {
+  EntityInfo { name "Floor" }
+  Transform { position (0 -0.1 0) rotation (0 0 0 1) scale (12.4 0.2 9.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity 28f2dc56b028fb953dcf99ee307d3c83 {
+  EntityInfo { name "Ceiling" }
+  Transform { position (0 4.6 0) rotation (0 0 0 1) scale (12.4 0.2 9.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity a8dc2e6dd44a02fa970ebf33402d467c {
+  EntityInfo { name "Red Wall" }
+  Transform { position (-6.1 2.25 0) rotation (0 0 0 1) scale (0.2 4.5 9) }
+  MeshRenderer { mesh Cube material { baseColor (0.75 0.08 0.06) roughness 0.9 } }
+}
+
+entity c169636df6c92f18b952c1f099e60fb1 {
+  EntityInfo { name "Green Wall" }
+  Transform { position (6.1 2.25 0) rotation (0 0 0 1) scale (0.2 4.5 9) }
+  MeshRenderer { mesh Cube material { baseColor (0.1 0.55 0.15) roughness 0.9 } }
+}
+
+entity 2c82b6213b9d2d322ad5c1096202b5e1 {
+  EntityInfo { name "Back Wall" }
+  Transform { position (0 2.25 4.6) rotation (0 0 0 1) scale (12 4.5 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity 1c039374cc10404a50d36852e1d19907 {
+  EntityInfo { name "Front Wall Low" }
+  Transform { position (0 0.4 -4.6) rotation (0 0 0 1) scale (12 0.8 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity bf1c8abb9dd23e59bd12f0a1e7c96135 {
+  EntityInfo { name "Front Wall High" }
+  Transform { position (0 4.05 -4.6) rotation (0 0 0 1) scale (12 0.9 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity a9fb9a7b5ef4d1c26350f37b1f5c6f94 {
+  EntityInfo { name "Pier 0" }
+  Transform { position (-5.25 2.2 -4.6) rotation (0 0 0 1) scale (1.5 2.8 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity a1385df975458ca186e3bf83c23aa0e2 {
+  EntityInfo { name "Pier 1" }
+  Transform { position (-1.75 2.2 -4.6) rotation (0 0 0 1) scale (1.5 2.8 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity e5106510d7fe788298a2bc0cc36ecbb8 {
+  EntityInfo { name "Pier 2" }
+  Transform { position (1.75 2.2 -4.6) rotation (0 0 0 1) scale (1.5 2.8 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity 68d264b488a6e578e745014dbb4f729b {
+  EntityInfo { name "Pier 3" }
+  Transform { position (5.25 2.2 -4.6) rotation (0 0 0 1) scale (1.5 2.8 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity 49b0d534fec2643f7233a6920931e8b8 {
+  EntityInfo { name "Plinth" }
+  Transform { position (0 0.4 1.5) rotation (0 0 0 1) scale (1.6 0.8 1.6) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity 06495131cb1acd70047e426b8a2b54a0 {
+  EntityInfo { name "Sculpture" }
+  Transform { position (0 1.35 1.5) rotation (0 0 0 1) scale (1.1 1.1 1.1) }
+  MeshRenderer { mesh Sphere material { baseColor (0.9 0.85 0.7) roughness 0.4 } }
+}
+
+entity a3f1ce64f07613ea858f0247f7ac2f47 {
+  EntityInfo { name "Pillar 0" }
+  Transform { position (-3 2.25 2.5) rotation (0 0 0 1) scale (0.5 4.5 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity 05cbe58890f164baa3d12cc5289eceac {
+  EntityInfo { name "Pillar 1" }
+  Transform { position (3 2.25 2.5) rotation (0 0 0 1) scale (0.5 4.5 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+}
+
+entity 3fb022b68bb3716403acf000589ca6b5 {
+  EntityInfo { name "Sun Light" }
+  Transform { position (0 0 0) rotation (-0.8087 -0.5146 0 0.2849) scale (1 1 1) }
+  Light { color (1 0.93 0.8) intensity 4 shadowDistance 40 }
+  Rotator { axis (0 1 0) degreesPerSecond 4 }
+}
+
+entity dc3f1312c12c3337036571de599b4d4a {
+  EntityInfo { name "Lamp" }
+  Transform { position (4.5 3.2 3.5) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (1 0.7 0.4) intensity 6 range 7 }
+}
+
+entity 27bae58f13d46a0b9a5c230c0740c53a {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.3 0.5 0.85) skyHorizon (0.75 0.82 0.9) ambientSky (0.55 0.65 0.8) ambientGround (0.3 0.28 0.25) }
+}
+
+entity 2a71db2bbbcfde3d2147696c7cd85c35 {
+  EntityInfo { name "Bounced Light" }
+  Transform { position (0 2.25 0) rotation (0 0 0 1) scale (1 1 1) }
+  GlobalIllumination { size (16 6 14) spacing 0.6 intensity 1 }
+}
+
+entity 4640e29ee34447b76f8bef3232397f24 {
+  EntityInfo { name "Camera" }
+  Transform { position (-4.8 2.4 3.8) rotation (-0.1225 -0.4175 0 0.9004) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 62 farPlane 200 }
+}
