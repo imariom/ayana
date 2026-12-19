@@ -50,7 +50,8 @@ void Lights2D::add(PassList& passes, const RenderWorld& world, const mat4& viewP
         target.texture = m_ctx.device.createTexture({.width = w,
                                                      .height = h,
                                                      .format = kHdrFormat,
-                                                     .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                                     // Storage: 2D global illumination adds its light in compute (D-297)
+                                                     .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled | rhi::TextureUsage::Storage,
                                                      .debugName = "Light2D"});
         target.set = m_ctx.textureSet(target.texture, m_ctx.linearClamp);
     }

@@ -1145,6 +1145,168 @@ struct Cloth {
     std::vector<math::vec3> points;
 };
 
+// --- Simulated pixel worlds (TODO 4.23, D-298) ---
+
+AYANA_ENUM()
+enum class PixelMaterial : u8 { Empty, Stone, Sand, Water, Wood, Fire, Smoke };
+AYANA_ENUM()
+enum class PixelTerrain : u8 {
+    Hills, // stone hills under dunes of sand, a lake, and trees of wood
+    Empty, // nothing: for scripts to paint
+};
+
+// A world where every cell is sand, water, fire, wood, stone or smoke, and behaves like it (PixelWorld.h). Its bottom-left
+// corner is where the object is; it's Width x Height cells of Cell Size each. Bodies with 2D physics collide with its
+// stone, wood and sand, and one that hits them faster than Break Speed breaks them. Scripts paint cells
+// (paint_cells) and read them (cell_at).
+AYANA_COMPONENT(DisplayName = "Pixel World", Category = "2D", Icon = "box")
+struct PixelWorld {
+    bool enabled = true;
+    AYANA_FIELD(Min = 64, Max = 4096, Tooltip = "Cells across")
+    u32 width = 1024;
+    AYANA_FIELD(Min = 64, Max = 4096, Tooltip = "Cells up")
+    u32 height = 1024;
+    AYANA_FIELD(Min = 0.005, Step = 0.005, Tooltip = "How large a cell is, in world units")
+    float cellSize = 0.0625f;
+    PixelTerrain terrain = PixelTerrain::Hills;
+    u32 seed = 1;
+    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "How fast a body must hit stone or wood to break it, units a second")
+    float breakSpeed = 8.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How likely fire is to catch on wood next to it, each step")
+    float fireSpread = 0.06f;
+    AYANA_FIELD(Tooltip = "Its order among the sprites: higher is drawn over lower")
+    i32 order = 0;
+    // Runtime: the cells and what's going on in them.
+    AYANA_IGNORE()
+    std::vector<u8> cells; // PixelMaterial, row by row from the bottom
+    AYANA_IGNORE()
+    std::vector<u8> life; // fire's and smoke's steps left
+    AYANA_IGNORE()
+    std::vector<u8> stamps; // the step each cell last moved in: a cell moves once a step
+    AYANA_IGNORE()
+    std::vector<u32> pixels; // their colors, RGBA8, row by row from the top: as drawn
+    AYANA_IGNORE()
+    std::vector<u32> drawn; // for each chunk: how many times its pixels changed (the renderer uploads those that did)
+    AYANA_IGNORE()
+    std::vector<u32> solids; // and its solid cells (physics remakes their colliders)
+    AYANA_IGNORE()
+    std::vector<u8> awake; // and whether something in it may move this step
+    AYANA_IGNORE()
+    u32 tick = 0;
+    AYANA_IGNORE()
+    u32 generation = 0; // changed: made afresh
+    AYANA_IGNORE()
+    u64 madeFor = 0; // the settings it was made from
+    AYANA_IGNORE()
+    float carry = 0.0f; // time not yet stepped
+};
+
+// Light that spreads and bounces in 2D (D-297): emissive sprites light what's around them, through the open space and not
+// through walls (the Shadow Casters 2D, tiles' and objects'), and the walls give back some of the direct light that falls
+// on them, in their own color. On top of the 2D lights; the first one counts.
+AYANA_COMPONENT(DisplayName = "Global Illumination 2D", Category = "Rendering", Icon = "sun")
+struct GlobalIllumination2D {
+    bool enabled = true;
+    AYANA_FIELD(Min = 0, Max = 8, Step = 0.05, Tooltip = "How bright the light it adds is")
+    float intensity = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of the direct light on them the walls give back")
+    float bounce = 0.6f;
+};
+
+// --- Procedural content (TODO 4.21, D-296): rules that place objects, evaluated into ordinary objects under their owner ---
+
+// One kind of thing a Scatter places: a model, or a built-in mesh in a color; how many to a square unit; where it may
+// stand (the ground's slope and height); how far from the others; how large; and whether it leans with the ground.
+AYANA_STRUCT()
+struct ScatterRule {
+    AYANA_FIELD(Tooltip = "What it places, by a name for it in the Hierarchy")
+    std::string name = "Tree";
+    AYANA_FIELD(Asset = Model, Tooltip = "A model to place. None: Mesh, in Color")
+    std::string model;
+    render::MeshId mesh = render::MeshId::Cube;
+    AYANA_FIELD(Color)
+    math::vec3 color{0.35f, 0.55f, 0.3f};
+    AYANA_FIELD(Min = 0, Max = 10, Step = 0.01, Tooltip = "How many to a square unit, before the other rules leave some out")
+    float density = 0.05f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How near another placed thing it may be, at least")
+    float spacing = 1.5f;
+    AYANA_FIELD(Min = 0, Max = 90, Tooltip = "Degrees: it stands only where the ground is at least this steep")
+    float minSlope = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 90, Tooltip = "Degrees: and no steeper than this")
+    float maxSlope = 30.0f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "It stands only where the ground is at least this high")
+    float minHeight = -1000.0f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "And no higher")
+    float maxHeight = 1000.0f;
+    AYANA_FIELD(Step = 0.05, Tooltip = "Its size, before Scale")
+    math::vec3 size{1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "Each is made larger by between these two, at random")
+    math::vec2 scale{0.8f, 1.2f};
+    AYANA_FIELD(Tooltip = "It leans with the ground, as grass does, rather than standing upright, as trees do")
+    bool alignToSlope = false;
+    AYANA_FIELD(Step = 0.01, Tooltip = "How far into the ground it stands")
+    float sink = 0.0f;
+};
+
+// Places things over the ground in a box about the object (Size, across its X and Z), by its rules, in order: where
+// there's ground below (any mesh), where it's painted (when Painted Only is on: paint with the Scene view's Scatter
+// brush), and as each rule allows. The same rules and seed always place the same things. What it placed is ordinary
+// objects under it, made again whenever its rules change (one undo step with the change), and in a game when a script
+// changes them.
+AYANA_COMPONENT(DisplayName = "Scatter", Category = "Level", Icon = "box")
+struct Scatter {
+    bool enabled = true;
+    AYANA_FIELD(Step = 0.5, Tooltip = "The box it places things in, across the object's X and Z")
+    math::vec2 size{30.0f, 30.0f};
+    u32 seed = 1;
+    std::vector<ScatterRule> rules;
+    AYANA_FIELD(Tooltip = "Only in the cells painted with the Scene view's Scatter brush")
+    bool paintedOnly = false;
+    AYANA_FIELD(Min = 0.25, Step = 0.25, Tooltip = "How large a painted cell is")
+    float cell = 1.0f;
+    AYANA_FIELD(Hidden)
+    std::vector<u8> painted; // a cell each, row by row across the box from its -X, -Z corner: 1 painted
+    AYANA_FIELD(Hidden)
+    u64 built = 0; // what its rules were when it last placed things (rulesHash)
+};
+
+// A road along a curve through Points (in the object's space), laid on the ground as it goes, with fences along it.
+// What it makes is ordinary objects under it, made again whenever it changes, as a Scatter's are.
+AYANA_COMPONENT(DisplayName = "Road", Category = "Level", Icon = "box")
+struct Road {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Where it goes, in order, in the object's own space: a smooth curve through them")
+    std::vector<math::vec3> points{{-10, 0, 0}, {0, 0, 4}, {10, 0, 0}};
+    AYANA_FIELD(Min = 0.2, Step = 0.1)
+    float width = 3.0f;
+    AYANA_FIELD(Min = 0.01, Step = 0.01)
+    float thickness = 0.1f;
+    AYANA_FIELD(Color)
+    math::vec3 color{0.42f, 0.38f, 0.33f};
+    AYANA_FIELD(Min = 0.2, Step = 0.1, Tooltip = "How long each piece of it is: shorter follows the curve and the ground more closely")
+    float step = 1.0f;
+    AYANA_FIELD(Tooltip = "Fences along both sides")
+    bool fences = true;
+    AYANA_FIELD(Min = 0.5, Step = 0.1, Tooltip = "How far apart the fence posts are")
+    float fenceSpacing = 2.5f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How far from the road's edge the fences stand")
+    float fenceOffset = 0.4f;
+    AYANA_FIELD(Min = 0.1, Step = 0.05)
+    float fenceHeight = 1.0f;
+    AYANA_FIELD(Color)
+    math::vec3 fenceColor{0.45f, 0.32f, 0.2f};
+    AYANA_FIELD(Asset = Model, Tooltip = "A model for each post. None: a post of the fence's color")
+    std::string post;
+    AYANA_FIELD(Hidden)
+    u64 built = 0;
+};
+
+// Marks an object that a Scatter or a Road made: it's made again with them, and isn't ground for them.
+AYANA_COMPONENT(Hidden)
+struct Generated {
+    u32 index = 0; // its place among what its owner made
+};
+
 // Hair (TODO 4.20, D-295): strands that grow from a cap on the object, the top of a ball of Scalp Radius about it (+Y up),
 // moved on the GPU as the game runs: they hang, swing as the object moves, blow in the wind and stay off the scalp; and
 // they're lit along their length. Put it on what follows the head (a Joint Follower) to give a character hair.

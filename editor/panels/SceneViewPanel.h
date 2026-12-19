@@ -83,6 +83,7 @@ private:
     // The Edit Collider tool (D-135): handles on the selected object's Collider 2D. True while one is hovered or
     // dragged (picking stays off).
     bool handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    bool handleScatterBrush(EditorContext& ctx, ImVec2 min, ImVec2 max); // D-296: true while it paints
 
     // A selected light's radius, and a selected emitter's spawn area and direction (2D view).
     void drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max);

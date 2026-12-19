@@ -4103,6 +4103,88 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-298 Simulated pixel worlds (2026-12-19, TODO 4.23)
+
+* **A Pixel World component** (Width, Height, Cell Size, Terrain, Seed, Break Speed, Fire Spread, Order): a grid of cells,
+  each empty, stone, sand, water, wood, fire or smoke. Sand falls and piles; water falls and spreads; fire catches on
+  wood, burns down into smoke and goes out in water; smoke rises and thins; stone and wood stay put. Hills (stone, dunes,
+  a lake, trees of wood) or Empty, the same for the same seed. The cells are made from those settings, in the editor
+  too, and aren't saved: a game changes them as it plays.
+* **Stepped 60 times a second, on worker threads,** in chunks of 64 x 64 cells, only those where something moved last
+  step (or next to one). Row by row from the bottom, so what's below has always moved first; in each row the even chunks
+  at once, then the odd ones, so no two neighbors run together. A cell moves once a step (a stamp says so); falling
+  goes up to 8 cells a step while the way is open.
+* **Water in a pool spreads instead of standing:** when the cell below has just been emptied (its stamp is this step's),
+  water goes out to the side first if that was empty already. Else, stepping from the bottom, every cell of a standing
+  column followed the one below it down and only the bottom row ever spread.
+* Found by measuring, not guessing: stepping chunk rows in a chessboard's order let a row stepped first sit on one
+  stepped after, so streams stalled at every other chunk row and heaped up in the air.
+* **Drawn as one texture,** RGBA8, into which the chunks whose pixels changed (a count each) are copied through a
+  staging ring; then drawn as a sprite among the others, by Order.
+* **2D physics:** a static body for each chunk, of its solid cells in blocks of 2 x 2 outlined (stone, wood, and sand
+  that rests on something: a pouring stream is no pillar), made again when they change, 24 chunks a step at most. A
+  dynamic body that was moving faster than Break Speed and all but stopped against the world breaks the stone and wood
+  where it hit into sand.
+* **Scripts:** `entity:paint_cells(point, radius, material)` and `entity:pixel_at(point)`.
+* **Measured** on an Apple M5, Release: a step of 1024 x 1024 with sand pouring in eight places, 2.1 ms on average,
+  3.4 ms at worst; the Sandfall sample runs at a median 8.2 ms a frame, all of it.
+* Tested: sand falls and piles keeping every grain; water spreads flat; fire burns wood away and goes out, water puts
+  it out; the same seed, the same world; at rest most chunks sleep; a body stands on stone and breaks it when dropped
+  from high (no GPU); drawn as its cells, a changed chunk copied in on the next frame (Metal and Vulkan).
+* Not done: cells pushed by bodies (they only break them), heat and gases besides smoke, a brush in the editor, and
+  saving a world as it is.
+
+## D-297 2D global illumination (2026-12-19, TODO 4.22)
+
+* **A Global Illumination 2D component** (Intensity, Bounce): emissive sprites light what's around them, the walls (the
+  Shadow Casters 2D, of tiles and objects) stop that light, and a wall the direct 2D light falls on gives some of it back,
+  in the wall's color: one bounce. Added to the 2D light buffer, which the sprites already multiply by.
+* **Radiance cascades** (Alexander Sannikov's) at the light buffer's size. First, three small drawing passes: the casters'
+  outlines as fans of triangles, added up (odd: inside, so any outline, however hollow, fills right without
+  triangulating it), the sprites unlit (the walls' colors), and the emissive ones. Then in compute: the scene (what each
+  pixel gives off, and whether it stops light); a jump flood at half that size, for the distance to what stops light; up
+  to seven cascades from the top down, each with probes twice as far apart as the last and four times the rays over
+  four times the distance, its misses filled from the four probes above; and cascade 0's light added to the buffer.
+* **What made it fast enough:** cascade 0's probes 4 pixels apart (2.5 ms to 1.1 at 1080p); the flood at half size
+  (0.8 ms to 0.2), its distances off by up to a pixel and a half, so near anything the rays ask the scene itself, in
+  small steps. Reading through the texture cache rather than as storage made no difference here.
+* **No light through walls:** the last step leaves out a probe that a wall stands between it and the pixel, so a wall
+  thinner than the probes are apart still stops light; a pixel inside a wall takes the light of the first open probe
+  each way along the axes, fainter the deeper it is (as the 2D lights light a caster's near half).
+* **Measured** on an Apple M5, Release, 1920 x 1080: 1.3 ms a frame on the GPU, all of it. Tested on Metal and Vulkan: a
+  glowing sprite lights the floor, less further off; not through a wall; a lit red wall tints the floor beside it.
+* Fixed on the way: on SPIR-V, Slang's SV_VertexID doesn't count a draw's first vertex (Metal's does), so the first
+  occluder corner comes in the uniforms and the draw starts at 0.
+* Not done: the corners where walls meet stay dark inside (no open probe straight along an axis), the light of sprites
+  that move in front of others (all sprites count as the walls' color where a wall is), and more than one bounce.
+
+## D-296 Procedural content tools (2026-12-19, TODO 4.21)
+
+* **Scatter and Road components,** evaluated into ordinary objects under their owner, each marked Generated (a hidden
+  component). They're saved with the scene, so a game shows them without working them out, and Generated says what to
+  replace when the rules change.
+* **A Scatter** places things over the ground in a box about its object, rule by rule. Each rule gives a model (or a
+  built-in mesh in a color), a density, a spacing, the slopes and heights it may stand on, a size and a random scale,
+  whether it leans with the ground, and how far it sinks. It tries once in each cell of a jittered grid of 1 / density,
+  from where in the grid and the seed, so the same rules always place the same things, with the same ids. "Painted
+  Only" keeps it to the cells painted with the Scene view's Scatter brush (Paint in its Inspector; Alt erases).
+* **A Road** follows a Catmull-Rom curve through its points, cut into pieces of Step, each laid on the ground; fences
+  stand along both sides, posts every Fence Spacing (a model, or a post in the fence's color) with rails between.
+* **Made again when they change:** a hash of the rules and of where the object is (floats to a ten-thousandth, so a
+  file read back or another machine hashes the same) is kept as Built. In the editor, one that no longer matches is
+  made again before the frame's undo step closes, so the change and what it placed are one step, which undoes and
+  redoes exactly. In a scene just opened (a sample written without them), it's part of opening: no step, nothing to
+  save. In a game, one whose rules a script changed is made again on the colliders below.
+* **The ground is asked for,** so that each place gives its own: the editor's meshes (every mesh but what was placed),
+  and a game's colliders (Physics 3D's raycast).
+* Tested: the rules are kept (slope, height, spacing), the same each time, again when a rule changes, painting keeps
+  to the painted cells, a road lies on the ground with fences on both sides, and saving does not make them out of date
+  (no GPU); and in the editor (`--debug-procedural`, the Countryside sample): placed on opening without an edit, a
+  rule's change, painting and a road's move each one undo step that undoes and redoes. The brush's own mouse handling
+  isn't driven by the check; painting is, through the cells it sets.
+* Not done: scattered things kept off roads and each other's owners, rules that read a texture or a painted weight
+  rather than painted cells, intersections where roads meet, and the same rules from a script as a function.
+
 ## D-295 Hair (2026-12-19, TODO 4.20)
 
 * **A Hair component:** Strands, Points along each, Length, Scalp Radius, Coverage (how far down the scalp they grow),

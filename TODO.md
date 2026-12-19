@@ -577,21 +577,21 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 3.6, 4.17
   - Approach: strands simulated in compute (as TressFX) and drawn as thin lines with a Kajiya-Kay or Marschner model
 
-- [ ] **4.21 Procedural content tools** `[WOW]` `[L]`
+- [x] **4.21 Procedural content tools** `[WOW]` `[L]` (D-296)
   - Why: build large 3D places by rules, as 4.6 does for tilemaps
   - Current state: hand placement, snapping and surface placement (D-265); 2D areas (4.6)
   - Done when: painting "forest" on terrain scatters trees, rocks and grass by slope and height, a spline lays a road with its fences, and both update when their rules change, with undo
   - Depends on: 4.6, 4.13
   - Approach: scatter rules and splines as components, evaluated in the editor into placed objects; the same rules from scripts
 
-- [ ] **4.22 2D global illumination** `[WOW]` `[L]`
+- [x] **4.22 2D global illumination** `[WOW]` `[L]` (D-297)
   - Why: light that bounces between sprites: a glowing crystal tints the cave around it
   - Current state: direct 2D light with soft shadows and normal maps
   - Done when: emissive sprites light what's around them and light bounces once off lit walls, at under 2 ms at 1080p, in a sample cave
   - Depends on: 4.7
   - Approach: radiance cascades over the light buffer, with occluders from shadow casters and tiles
 
-- [ ] **4.23 Simulated pixel worlds** `[WOW]` `[XL]`
+- [x] **4.23 Simulated pixel worlds** `[WOW]` `[XL]` (D-298)
   - Why: worlds where every pixel is sand, water, fire or stone and behaves like it
   - Current state: none
   - Done when: a sample of 1024 x 1024 cells runs at 60 fps: sand falls, water flows, fire spreads, and Box2D bodies collide with the solid cells and can break them

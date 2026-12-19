@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/Procedural.h"
 #include "ayana/scene/SceneFile.h"
 
 #include "ayana/scene/Navigation.h"
@@ -2646,6 +2647,12 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
     m->animationEvents(m->animators.update(*m->scene, dt));
     m->animationEvents(m->animators3D.update(*m->scene, dt));
+    // Procedural content (D-296): a Scatter or a Road whose rules a script changed is laid out again, on the colliders below.
+    if (m->ctx.physics3D)
+        scene::generateStale(*m->scene, [physics = m->ctx.physics3D](math::vec3 from, math::vec3 to) -> std::optional<scene::GroundHit> {
+            if (const auto hit = physics->raycast(from, to)) return scene::GroundHit{hit->point, hit->normal};
+            return std::nullopt;
+        });
     // Audio (D-185): the music's fades, and Audio Sources' volume, pitch and place as scripts and physics left them.
     api::updateMusic(m->ctx);
     if (m->audio) {

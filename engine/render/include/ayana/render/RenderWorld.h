@@ -176,6 +176,27 @@ struct FluidDraw {
     math::vec3 color{0.2f, 0.45f, 0.65f};
 };
 
+// A simulated pixel world (TODO 4.23, D-298): its cells' colors, kept on the GPU by `id` as one texture, and the chunks
+// (kChunk x kChunk cells) whose pixels changed since the renderer last took them, by a count each. Drawn as a sprite.
+struct PixelWorldDraw {
+    static constexpr u32 kChunk = 64;
+    u64 id = 0;
+    u32 generation = 0; // changed: a new texture
+    u32 width = 0, height = 0;
+    const u32* pixels = nullptr; // RGBA8, row by row from the top; valid until the scene changes
+    const u32* chunkCounts = nullptr; // a count for each chunk, row by row from the bottom
+    math::vec2 center{}, size{};
+    i64 order = 0;
+};
+
+// 2D global illumination (TODO 4.22, D-297): emissive sprites light what's around them, and the walls (the shadow
+// casters) give back their color times the direct light on them, once.
+struct GlobalLight2D {
+    bool enabled = false;
+    float intensity = 1.0f; // of the light it adds
+    float bounce = 0.6f;    // how much of the light on them the walls give back
+};
+
 // Hair (TODO 4.20, D-295): kept on the GPU by `id`, moved there each frame by `dt`. Sizes in the scalp's own space,
 // which `model` puts in the world; colors linear.
 struct HairDraw {
@@ -298,6 +319,9 @@ struct RenderWorld {
     std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
     std::vector<FluidDraw> fluids; // 3D only
     std::vector<HairDraw> hair;    // 3D only
+    GlobalLight2D globalLight2D;
+    std::vector<PixelWorldDraw> pixelWorlds; // 2D (D-298)
+    std::vector<math::vec2> occluders2D; // 2D: the shadow casters, as fans of triangles (three corners each), for it
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
@@ -314,6 +338,8 @@ struct RenderWorld {
         cloths.clear();
         fluids.clear();
         hair.clear();
+        occluders2D.clear();
+        pixelWorlds.clear();
         joints.clear();
         lights.clear();
         lines.clear();

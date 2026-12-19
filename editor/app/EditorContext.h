@@ -199,6 +199,8 @@ struct EditorContext {
     float snapScale = 0.1f;
     int activeTool = 0; // 3D: Select, Move, Rotate, Scale, Rect
     int tileTool = 0;   // 2D: Select, Brush, Rect, Fill, Eraser, Picker (see TileTool)
+    bool scatterPaint = false; // 3D: dragging in the Scene view paints the selected Scatter's cells (D-296); Alt erases
+    float scatterBrush = 2.0f; // and how far, in world units
     i32 brushTile = 0;  // tile index the brush, rect and fill tools paint
     scene::TileStamp brushStamp; // or this block of them, when it's more than one tile (D-221)
     bool stamping() const { return brushStamp.tiles.size() > 1; }

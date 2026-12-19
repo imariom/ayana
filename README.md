@@ -289,6 +289,9 @@ samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswe
 samples/Rubble    a wall that breaks where a cannon hits it (docs/samples/rubble.md)
 samples/Waterside a lake that ripples and a basin poured full of 50,000 particles (docs/samples/waterside.md)
 samples/Breeze    the explorer with 20,000 strands of hair, walking in a breeze (docs/samples/breeze.md)
+samples/Countryside a forest painted onto hills, a meadow and a fenced road, placed by rules (docs/samples/countryside.md)
+samples/Cave      a dark 2D cave lit by its glowing crystals, light that bounces (docs/samples/cave.md)
+samples/Sandfall  1024 x 1024 cells of sand, water, fire and stone; crates that break the ground (docs/samples/sandfall.md)
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
 samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)
