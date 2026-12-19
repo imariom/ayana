@@ -4103,6 +4103,31 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-291 Motion matching (2026-12-19, TODO 4.16)
+
+* **A Motion Matching component,** next to an Animator 3D, moves a character by picking, every tenth of a second, the
+  moment of a library of motion whose pose is nearest to the one showing and whose path ahead is nearest to where its
+  Desired Velocity asks it to go. Scripts set Desired Velocity (from the stick, say); the character turns, starts and
+  stops as the library's figure did, and the object moves by that figure's motion (or its Character Controller 3D does).
+* **The library is made from three clips** of the model, standing, walking and running in place: an hour of it by default,
+  a figure following a seeded program of starts, stops, turns and changes of pace with limited acceleration and turning,
+  its legs at the pace of the blend of walk and run that matches its speed. There is no hour of motion capture in the
+  repository, nor one whose licence would let it be: any model with those three clips makes its own, on a worker thread
+  (0.5 s for an hour in Release on an Apple M5; until then the Animator 3D plays its clip). Capture clips as a library
+  are a later step.
+* **Features as Clavet's and Holden's:** where the feet are and how they move, how the hips move, and where the figure
+  will be and which way it will face a third, two thirds and a whole second ahead, in its own space; each less its mean,
+  over its spread, and weighed (the path most). The asked-for path comes from a spring from the velocity it has to the
+  one asked for (Responsiveness: the seconds to get halfway).
+* **The search** compares a query with every frame, skipping groups of 16 frames and of 256 whose bounds can't come
+  nearer than the best so far, starting from the frame showing. An hour (108,000 frames) is searched in 0.30 ms on
+  average and 0.89 ms at worst on an Apple M5 in Release; once a tenth of a second, that's about 0.05 ms a frame. It
+  moves to the found frame only when it's somewhere else and a tenth better, fading over 0.2 s.
+* Tested without a GPU: the search finds what looking at every frame finds, comparing fewer; a figure stays when asked
+  for nothing, walks at about the speed asked, turns to face a new way within 2.5 s, and stops within 1.5 s.
+* Not done: a library from capture clips, inertialization instead of the cross-fade, and a tool to look through the
+  library in the Animator panel.
+
 ## D-290 Real-time global illumination (2026-12-19, TODO 4.15)
 
 * **A Global Illumination component** sets a box of probes around its entity (Size, Spacing, Intensity). Each probe keeps
