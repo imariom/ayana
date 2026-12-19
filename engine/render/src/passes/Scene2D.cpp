@@ -18,7 +18,7 @@ struct alignas(16) Grid2DUniforms {
 };
 } // namespace
 
-Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_water(ctx, sprites, m_lights) {
+Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_gi(ctx, sprites), m_water(ctx, sprites, m_lights) {
     const auto vs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Vertex, "vsMain", "grid2d.vs");
     const auto fs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Fragment, "fsMain", "grid2d.fs");
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout};
@@ -45,13 +45,14 @@ void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& ca
                   float framebufferScale, Bloom& bloom) {
     const mat4 viewProj = camera.viewProj(scene.width, scene.height, framebufferScale);
     std::vector<rhi::TextureHandle> reads;
-    const bool lit = world.lit2D();
+    const bool lit = world.lit2D() || (world.lighting2D && world.globalLight2D.enabled); // D-297: its light needs the buffer
     if (lit) {
         m_lights.addShadows(passes, world);
         const bool normals = world.normalMaps2D();
         if (normals) addNormals(passes, world, viewProj, scene.width, scene.height);
         else m_lights.destroyTarget(m_normals);
         m_lights.add(passes, world, viewProj, m_light, scene.width, scene.height, normals ? &m_normals : nullptr);
+        if (world.globalLight2D.enabled) m_gi.add(passes, world, viewProj, m_light); // light that spreads and bounces (D-297)
         reads.push_back(m_light.texture);
     }
 

@@ -38,6 +38,7 @@ public:
 
     SpritePipelines in3D, in3DSamples, in2D; // Samples: into textures with 4 samples
     SpritePipelines normals2D; // the normal pass (D-278): into an RGBA8 normal buffer, both blends alike
+    SpritePipelines flat2D;    // as in2D, without a depth buffer: 2D global illumination's own pictures (D-297)
     static constexpr rhi::Format kNormalFormat = rhi::Format::RGBA8Unorm;
 
     // What a view draws sprites with. `light`: the light buffer's set, or Context::whiteSet.

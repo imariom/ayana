@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Gi2D.h"
+
 #include "Post.h"
 #include "Water2D.h"
 
@@ -22,6 +24,7 @@ private:
     Context& m_ctx;
     Sprites& m_sprites;
     Lights2D m_lights;
+    Gi2D m_gi; // D-297
     Water2D m_water;
     Lights2D::Target m_light;   // the main view's
     Lights2D::Target m_normals; // its normal buffer, while a sprite has a normal map (D-278)

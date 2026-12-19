@@ -1,0 +1,981 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_cave.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity da033d4ee76553507a86813ca15f8e7f {
+  EntityInfo { name "Camera" }
+  Transform { position (0 0 10) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Orthographic2D viewHeight 18 pixelsPerUnit 16 pixelPerfect false ambientColor (0.04 0.04 0.05) }
+}
+
+entity 744838c3536c534e5b3200a0f80ee8c6 {
+  EntityInfo { name "Cave Light" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  GlobalIllumination2D { intensity 2.5 bounce 0.7 }
+}
+
+entity 3765742cb7a05e2bb3dbf8d3dc0d0b6e {
+  EntityInfo { name "Back" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (34 20 1) }
+  SpriteRenderer { texture @50f764d9c81bedba7e3da9032439e8e5 "Sprites/back.png" color (1 1 1 1) order 0 emissive 0 brightness 1 pixelsPerUnit 16 }
+}
+
+entity 0110bc3de6edecb64681387627c7745c {
+  EntityInfo { name "Rock 0" }
+  Transform { position (-16 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 66b9d6e3203289b0cb0f43cf914d0af1 {
+  EntityInfo { name "Rock 1" }
+  Transform { position (-16 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 4e05acee0bdc85765cf062591451526d {
+  EntityInfo { name "Rock 2" }
+  Transform { position (-15 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 7b948afc92a4ee62348ee192d5d833e6 {
+  EntityInfo { name "Rock 3" }
+  Transform { position (-15 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity a20cd923a75c918dd64633c765099457 {
+  EntityInfo { name "Rock 4" }
+  Transform { position (-14 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 34765176ba17caa963f2fa53e4ea8657 {
+  EntityInfo { name "Rock 5" }
+  Transform { position (-14 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 54670b901d3111e98182676739354377 {
+  EntityInfo { name "Rock 6" }
+  Transform { position (-13 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 312b2bfd77ace1cb98aa1f50c9c2341e {
+  EntityInfo { name "Rock 7" }
+  Transform { position (-13 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 54d6aa07b4a2fe41a3ff6f521dc152bb {
+  EntityInfo { name "Rock 8" }
+  Transform { position (-12 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 1112c0b81764e4681df815562b658671 {
+  EntityInfo { name "Rock 9" }
+  Transform { position (-12 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity f0e7c58ff04ce1e2342e4b81872a1936 {
+  EntityInfo { name "Rock 10" }
+  Transform { position (-11 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 26c22cc65afd941041ab1bfb3d377df2 {
+  EntityInfo { name "Rock 11" }
+  Transform { position (-11 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 84391cbfd8c5f84eea8b9e4a1650a8cc {
+  EntityInfo { name "Rock 12" }
+  Transform { position (-10 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 54ed53a2c13d222a68ea217655228f95 {
+  EntityInfo { name "Rock 13" }
+  Transform { position (-10 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity d26167792da933f499e31179256c8816 {
+  EntityInfo { name "Rock 14" }
+  Transform { position (-9 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity eaadcc920f288b1780b5d56444dcb34d {
+  EntityInfo { name "Rock 15" }
+  Transform { position (-9 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 0706d382f8c8b9bb7711aa0a3b222a88 {
+  EntityInfo { name "Rock 16" }
+  Transform { position (-8 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 11e3c2e0e1e8f1713284b6bee1ad86ba {
+  EntityInfo { name "Rock 17" }
+  Transform { position (-8 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 77611481f2b30760732d5a89e075c12b {
+  EntityInfo { name "Rock 18" }
+  Transform { position (-7 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 2b22b02eb5fcde980f1ed5450a63c893 {
+  EntityInfo { name "Rock 19" }
+  Transform { position (-7 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 6087dc000c9b70e11e8d8d8477a42c2f {
+  EntityInfo { name "Rock 20" }
+  Transform { position (-6 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 3629b7238774c00a46cface7adcc70c1 {
+  EntityInfo { name "Rock 21" }
+  Transform { position (-6 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity e95ce5466c5fb4b117bf3e39bfb16f87 {
+  EntityInfo { name "Rock 22" }
+  Transform { position (-5 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity bd6dff5ef019bbde5fa5bf87351eb1b2 {
+  EntityInfo { name "Rock 23" }
+  Transform { position (-5 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity fa81e6bf0a57f9d0ead1c607b85ffd67 {
+  EntityInfo { name "Rock 24" }
+  Transform { position (-4 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 8cce0aadb7d2aea7295ee41c12b2e738 {
+  EntityInfo { name "Rock 25" }
+  Transform { position (-4 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 28b8506e6750aab42ac57abba3ec6eb3 {
+  EntityInfo { name "Rock 26" }
+  Transform { position (-3 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 3c50a46c2515ef6602db25a847aaac13 {
+  EntityInfo { name "Rock 27" }
+  Transform { position (-3 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 08849388b2708e1e8b1e1dabdc72ad6e {
+  EntityInfo { name "Rock 28" }
+  Transform { position (-2 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity b1e4b335e4bc112cb9de73534f294c40 {
+  EntityInfo { name "Rock 29" }
+  Transform { position (-2 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity eb37578af49e68a6d81ff43b39844912 {
+  EntityInfo { name "Rock 30" }
+  Transform { position (-1 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 75fecb7343199e65e3e7f9dc19c6b8be {
+  EntityInfo { name "Rock 31" }
+  Transform { position (-1 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 6029ed98b797c486996af0789fe4007c {
+  EntityInfo { name "Rock 32" }
+  Transform { position (0 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 691446eed70c522785eef62383bb9ed1 {
+  EntityInfo { name "Rock 33" }
+  Transform { position (0 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 2ebbb471927b47595d05ae30ee300554 {
+  EntityInfo { name "Rock 34" }
+  Transform { position (1 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 8b0921cfb097e759276a9c6ea0b81f8e {
+  EntityInfo { name "Rock 35" }
+  Transform { position (1 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity a098344a433d23534b625fd1d4715944 {
+  EntityInfo { name "Rock 36" }
+  Transform { position (2 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity fedbc40f37f5ee6ddd10ec52e0620a5a {
+  EntityInfo { name "Rock 37" }
+  Transform { position (2 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 19fa574bcbe15796e06ce60b7e916d4f {
+  EntityInfo { name "Rock 38" }
+  Transform { position (3 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 50261507c2c682b58502b7a70bf1c0fc {
+  EntityInfo { name "Rock 39" }
+  Transform { position (3 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity f9554be931626c1456e178d73eca2a53 {
+  EntityInfo { name "Rock 40" }
+  Transform { position (4 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 652e66974f7499c8c99be262464bfc2c {
+  EntityInfo { name "Rock 41" }
+  Transform { position (4 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity ae9da6c447e6ae11427af75dd6283581 {
+  EntityInfo { name "Rock 42" }
+  Transform { position (5 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 6853678cf9c9d999c4b0b10debd2e8c6 {
+  EntityInfo { name "Rock 43" }
+  Transform { position (5 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity cf5d0b8ab43a06ee96c3eaf630532539 {
+  EntityInfo { name "Rock 44" }
+  Transform { position (6 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity f03c987f2f7f578a4b8bd9f121983799 {
+  EntityInfo { name "Rock 45" }
+  Transform { position (6 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 4e59edcb502e7381c4c2380f3a72ee36 {
+  EntityInfo { name "Rock 46" }
+  Transform { position (7 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 49acc20bf50cddafc54dea3e5cd56bd8 {
+  EntityInfo { name "Rock 47" }
+  Transform { position (7 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 576469f790ae23cbfe261593d415deeb {
+  EntityInfo { name "Rock 48" }
+  Transform { position (8 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 35ededb70d45e8eea2903ffaa70a20a9 {
+  EntityInfo { name "Rock 49" }
+  Transform { position (8 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity a3cc442c62db165629b510637cab0e1d {
+  EntityInfo { name "Rock 50" }
+  Transform { position (9 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity d43b46f04f984d9ba7d09c9035e888dc {
+  EntityInfo { name "Rock 51" }
+  Transform { position (9 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 4db5d73d1260c53d472a9504f9f04e3c {
+  EntityInfo { name "Rock 52" }
+  Transform { position (10 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity c69da08ae6f30096a63bab4218044320 {
+  EntityInfo { name "Rock 53" }
+  Transform { position (10 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 5c0d649c6957964abad7148542250d99 {
+  EntityInfo { name "Rock 54" }
+  Transform { position (11 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity af00366157ab021b7c25bee833495c44 {
+  EntityInfo { name "Rock 55" }
+  Transform { position (11 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 635c77e0e38fa47358ed21627a1938e5 {
+  EntityInfo { name "Rock 56" }
+  Transform { position (12 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity fd02ea93a2063425ce637407a9101e4a {
+  EntityInfo { name "Rock 57" }
+  Transform { position (12 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 790b287929fb5987d30a070b7c860ad8 {
+  EntityInfo { name "Rock 58" }
+  Transform { position (13 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 7bf6e2a06db8eb9a9e267b2186ca890e {
+  EntityInfo { name "Rock 59" }
+  Transform { position (13 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 08965c41ff5ebfd8a39f8c8f8ef86437 {
+  EntityInfo { name "Rock 60" }
+  Transform { position (14 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 587c6e8fe24f4392d6fb1b28c529cfc2 {
+  EntityInfo { name "Rock 61" }
+  Transform { position (14 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 8411ac1e315fe7a5354ad70f36215b0b {
+  EntityInfo { name "Rock 62" }
+  Transform { position (15 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 99a5830142163be3e666b903bc6fb84b {
+  EntityInfo { name "Rock 63" }
+  Transform { position (15 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 680d8d13c915fc9707d121bf54b15280 {
+  EntityInfo { name "Rock 64" }
+  Transform { position (16 8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 6a9b09189005497e318d09665cc3a4dd {
+  EntityInfo { name "Rock 65" }
+  Transform { position (16 -8.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 732160e53ee32ad054da35b052b663da {
+  EntityInfo { name "Rock 66" }
+  Transform { position (-16.5 -8 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 3de2dac8c331b0268c808c10b3f6e6be {
+  EntityInfo { name "Rock 67" }
+  Transform { position (16.5 -8 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 580cf2804a7ce0c36a9fa5f63807dc91 {
+  EntityInfo { name "Rock 68" }
+  Transform { position (-16.5 -7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity d0677a5961cffce7d0aad0b7930a1c3e {
+  EntityInfo { name "Rock 69" }
+  Transform { position (16.5 -7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 61b46aaaae41b54d62a52292b110fd77 {
+  EntityInfo { name "Rock 70" }
+  Transform { position (-16.5 -6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity b3593812c9e67fa07bf8d0a433206a16 {
+  EntityInfo { name "Rock 71" }
+  Transform { position (16.5 -6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 5e7b5b2bd45ae9bff286583fb4e561ea {
+  EntityInfo { name "Rock 72" }
+  Transform { position (-16.5 -5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 0de68c715d528315b504c32237c54d62 {
+  EntityInfo { name "Rock 73" }
+  Transform { position (16.5 -5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity d6f5d76497891d02671d42edf4e94aae {
+  EntityInfo { name "Rock 74" }
+  Transform { position (-16.5 -4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 9f03cf05f778af0313e1c1eb3045539c {
+  EntityInfo { name "Rock 75" }
+  Transform { position (16.5 -4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity be4287996db72385d3debbc381e88906 {
+  EntityInfo { name "Rock 76" }
+  Transform { position (-16.5 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity bceb7bc1a5a944919b3d20721abc1287 {
+  EntityInfo { name "Rock 77" }
+  Transform { position (16.5 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 54717d818e8cf0667b43aded7a8e2b47 {
+  EntityInfo { name "Rock 78" }
+  Transform { position (-16.5 -2 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 6dab7035b89f08e511ce08801b92946e {
+  EntityInfo { name "Rock 79" }
+  Transform { position (16.5 -2 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 522a283480f4669e654ae11b0c54192d {
+  EntityInfo { name "Rock 80" }
+  Transform { position (-16.5 -1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 548f467df24f10ccf5302cac871acc52 {
+  EntityInfo { name "Rock 81" }
+  Transform { position (16.5 -1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 3be619cc5f40b6f4633c5c40cdfefd0a {
+  EntityInfo { name "Rock 82" }
+  Transform { position (-16.5 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 887e68840ec05715749ea72a4591b328 {
+  EntityInfo { name "Rock 83" }
+  Transform { position (16.5 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity f628ad932b402b90f872ec2334968eee {
+  EntityInfo { name "Rock 84" }
+  Transform { position (-16.5 1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity b6b4b3efeb794f8ecdaab4e22eda3ab2 {
+  EntityInfo { name "Rock 85" }
+  Transform { position (16.5 1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 87506414e5dc1bece3188f2ebe002573 {
+  EntityInfo { name "Rock 86" }
+  Transform { position (-16.5 2 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity fd2fb887e9646a180f2db994e20580e7 {
+  EntityInfo { name "Rock 87" }
+  Transform { position (16.5 2 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity f4125c4344d86e8f577b67a472a7da3a {
+  EntityInfo { name "Rock 88" }
+  Transform { position (-16.5 3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 5baf23bceab98b84aa9ffc72848a39c2 {
+  EntityInfo { name "Rock 89" }
+  Transform { position (16.5 3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity d414b3eec554ad024319e614264db09b {
+  EntityInfo { name "Rock 90" }
+  Transform { position (-16.5 4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 96f0b2ccec2cdbfa054195608e76e667 {
+  EntityInfo { name "Rock 91" }
+  Transform { position (16.5 4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 624c24b1e24811fa454c40db9947360a {
+  EntityInfo { name "Rock 92" }
+  Transform { position (-16.5 5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity de2ec0a4248c140be3c359005bc5629f {
+  EntityInfo { name "Rock 93" }
+  Transform { position (16.5 5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity f902b57cb933ff43ad15e3482e9955b5 {
+  EntityInfo { name "Rock 94" }
+  Transform { position (-16.5 6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity f76c93554685732c52c65a13417f616e {
+  EntityInfo { name "Rock 95" }
+  Transform { position (16.5 6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 8149d2e9439c77e5a98b39047f54cc0f {
+  EntityInfo { name "Rock 96" }
+  Transform { position (-16.5 7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 8ddd30333c7ec00ebaac51eee792a1c8 {
+  EntityInfo { name "Rock 97" }
+  Transform { position (16.5 7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 820fbcdfb974c38de2c4edb8745cd59d {
+  EntityInfo { name "Rock 98" }
+  Transform { position (-16.5 8 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 1b9557821ac09052df9e7e256d3d41c6 {
+  EntityInfo { name "Rock 99" }
+  Transform { position (16.5 8 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity fba462e01ae2e436ece78f76b735a5f3 {
+  EntityInfo { name "Rock 100" }
+  Transform { position (-5 -8 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 47a9a0ba12184d270540837eaed8b1de {
+  EntityInfo { name "Rock 101" }
+  Transform { position (-5 -7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 80b37f336d539bdd04cf9970f1a92644 {
+  EntityInfo { name "Rock 102" }
+  Transform { position (-5 -6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 0fdae3442472683ada267d1a877350f9 {
+  EntityInfo { name "Rock 103" }
+  Transform { position (-5 -5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity a6cf43a40cbef4cc0eb9602554957efa {
+  EntityInfo { name "Rock 104" }
+  Transform { position (-5 -4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity ca6f3c9cded453693e4a6e5093e6e5c9 {
+  EntityInfo { name "Rock 105" }
+  Transform { position (-5 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 6ef7255604195a8e9aad741442c4095e {
+  EntityInfo { name "Rock 106" }
+  Transform { position (-5 -2 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 828c088f066ae0ec35c5497b3878c130 {
+  EntityInfo { name "Rock 107" }
+  Transform { position (-5 -1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 191460251d4a8bbb1058392e3fede676 {
+  EntityInfo { name "Rock 108" }
+  Transform { position (-5 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity c99697880554ee83e91d6965facff358 {
+  EntityInfo { name "Rock 109" }
+  Transform { position (-5 1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 6893ef34c95a086e7183aaaa026ce4ed {
+  EntityInfo { name "Rock 110" }
+  Transform { position (6 -2 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 4508efa75ea034dab63adf1292395d3d {
+  EntityInfo { name "Rock 111" }
+  Transform { position (6 -1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 67c75c42e6dd1db61a18f392af9d7897 {
+  EntityInfo { name "Rock 112" }
+  Transform { position (6 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity fdb8aee9f7afad54deb0c4d20090e1eb {
+  EntityInfo { name "Rock 113" }
+  Transform { position (6 1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 5e95da5f5fc41fb277805480958c4f13 {
+  EntityInfo { name "Rock 114" }
+  Transform { position (6 2 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 807c63ad1e720a5f72405638186ca9cd {
+  EntityInfo { name "Rock 115" }
+  Transform { position (6 3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity a8cb5c470af2aa2f79bf8fcd04658707 {
+  EntityInfo { name "Rock 116" }
+  Transform { position (6 4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity fa66764c25da53d6c9d992cceb3cdec8 {
+  EntityInfo { name "Rock 117" }
+  Transform { position (6 5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 08a5c4c934722e3984ab569184beef4e {
+  EntityInfo { name "Rock 118" }
+  Transform { position (6 6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 389b103129f84f700f524bd513d088e1 {
+  EntityInfo { name "Rock 119" }
+  Transform { position (6 7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity b9c3e830ff07b6b0ee90d23bf3b0bd7f {
+  EntityInfo { name "Rock 120" }
+  Transform { position (6 8 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 58238c6666c36b396338488a64796c5a {
+  EntityInfo { name "Rock 121" }
+  Transform { position (9 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 546ab3d91cb2761cbfde4853755f02cf {
+  EntityInfo { name "Rock 122" }
+  Transform { position (10 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 7316190ffcdc71650cd42295eeb5c3d3 {
+  EntityInfo { name "Rock 123" }
+  Transform { position (11 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 5c3e73479f1314c178fea79f56656bb6 {
+  EntityInfo { name "Rock 124" }
+  Transform { position (12 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 1f7634874bf502bf4b00c8d742085ea8 {
+  EntityInfo { name "Rock 125" }
+  Transform { position (-11 3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 2c1c71c1f9a311cb0facf35ca4182c62 {
+  EntityInfo { name "Rock 126" }
+  Transform { position (-10 3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 7c8db30806e85ea846608682f00813e2 {
+  EntityInfo { name "Rock 127" }
+  Transform { position (-11 4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 46d02bfc033474894c9d083013030ba0 {
+  EntityInfo { name "Rock 128" }
+  Transform { position (1 -6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 50f106fbc80eebb4707a0e8abd8e7d68 {
+  EntityInfo { name "Rock 129" }
+  Transform { position (2 -6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity 37e29cb64d42ddc087e16aea0d456552 {
+  EntityInfo { name "Rock 130" }
+  Transform { position (1 -5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @8c775c8757fd190bc761d76be46e7a1d "Sprites/rock.png" color (1 1 1 1) order 2 emissive 0 brightness 1 pixelsPerUnit 16 }
+  ShadowCaster2D { useCollider false shape Box size (1 1) }
+}
+
+entity e7199e78e8624915b4f38f83aa63cd84 {
+  EntityInfo { name "Crystal 0" }
+  Transform { position (-12 -6.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @5ad96ba00b7e576eb2fd7bcd027f1abc "Sprites/crystal_cyan.png" color (1 1 1 1) order 3 emissive 1 brightness 2 pixelsPerUnit 16 }
+}
+
+entity 722786e588a3eb015d80a014575872cc {
+  EntityInfo { name "Crystal 1" }
+  Transform { position (-8 2 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @5ad96ba00b7e576eb2fd7bcd027f1abc "Sprites/crystal_cyan.png" color (1 1 1 1) order 3 emissive 1 brightness 2 pixelsPerUnit 16 }
+}
+
+entity f8b6db6b4bec061de47ac99c40038ddf {
+  EntityInfo { name "Crystal 2" }
+  Transform { position (1 3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @3af023e4c99816115f4190c998e1f216 "Sprites/crystal_pink.png" color (1 1 1 1) order 3 emissive 1 brightness 2 pixelsPerUnit 16 }
+}
+
+entity 75876ae3ed6b8969f7bfa8b63efea854 {
+  EntityInfo { name "Crystal 3" }
+  Transform { position (11 -6.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @5ad96ba00b7e576eb2fd7bcd027f1abc "Sprites/crystal_cyan.png" color (1 1 1 1) order 3 emissive 1 brightness 2 pixelsPerUnit 16 }
+}
+
+entity a77f0516674a972e3d93bbc8c76063b0 {
+  EntityInfo { name "Crystal 4" }
+  Transform { position (12 5 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @3af023e4c99816115f4190c998e1f216 "Sprites/crystal_pink.png" color (1 1 1 1) order 3 emissive 1 brightness 2 pixelsPerUnit 16 }
+}
+
+entity f8310769cad21525b1e4961e1d55d52e {
+  EntityInfo { name "Crystal 5" }
+  Transform { position (-2 -7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @3af023e4c99816115f4190c998e1f216 "Sprites/crystal_pink.png" color (1 1 1 1) order 3 emissive 1 brightness 2 pixelsPerUnit 16 }
+}
+
+entity 54c1c64573d81d2627c85d90c7106970 {
+  EntityInfo { name "Torch" }
+  Transform { position (-14 4 0) rotation (0 0 0 1) scale (1 1 1) }
+  Light2D { color (1 0.62 0.3) intensity 2.2 radius 5 falloff 1.5 shadows true softness 0.4 shadowStrength 1 }
+}
