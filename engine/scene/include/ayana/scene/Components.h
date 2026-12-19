@@ -1145,6 +1145,46 @@ struct Cloth {
     std::vector<math::vec3> points;
 };
 
+// Hair (TODO 4.20, D-295): strands that grow from a cap on the object, the top of a ball of Scalp Radius about it (+Y up),
+// moved on the GPU as the game runs: they hang, swing as the object moves, blow in the wind and stay off the scalp; and
+// they're lit along their length. Put it on what follows the head (a Joint Follower) to give a character hair.
+AYANA_COMPONENT(DisplayName = "Hair", Category = "Rendering", Icon = "user")
+struct Hair {
+    bool enabled = true;
+    AYANA_FIELD(Min = 1, Max = 100000, Tooltip = "How many strands")
+    u32 strands = 20000;
+    AYANA_FIELD(Min = 3, Max = 32, Tooltip = "Points along each strand: more bend more smoothly, and cost more")
+    u32 points = 16;
+    AYANA_FIELD(Min = 0.01, Step = 0.01, Tooltip = "How long the strands are")
+    float length = 0.3f;
+    AYANA_FIELD(Min = 0.01, Step = 0.005, Tooltip = "The ball the strands grow from and stay out of")
+    float scalpRadius = 0.12f;
+    AYANA_FIELD(Min = -1, Max = 1, Step = 0.05, Tooltip = "How far down the scalp they grow: 1 only at the top, 0 down to its middle, -1 all of it")
+    float coverage = -0.2f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much a strand keeps the shape it grew in")
+    float stiffness = 0.35f;
+    AYANA_FIELD(Min = 0.0002, Max = 0.05, Step = 0.0005, Tooltip = "How wide a strand is at its root")
+    float width = 0.003f;
+    AYANA_FIELD(Color)
+    math::vec3 rootColor{0.24f, 0.14f, 0.08f};
+    AYANA_FIELD(Color)
+    math::vec3 tipColor{0.55f, 0.36f, 0.2f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How wavy the strands are")
+    float curl = 0.1f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "The wind's velocity in the world, in units a second")
+    math::vec3 wind{};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much the wind comes and goes")
+    float gusts = 0.3f;
+    u32 seed = 1;
+    // Runtime: the step of this frame, and a number that changes when the strands start again.
+    AYANA_IGNORE()
+    float dt = 0.0f;
+    AYANA_IGNORE()
+    u32 generation = 0;
+    AYANA_IGNORE()
+    bool started = false;
+};
+
 // Puts the feet of an animated model on the ground there is: on steps and slopes, with the knees bending (TODO 3.8, D-263). Next to an Animator 3D.
 // It looks for 3D colliders under each foot, and takes the object's own height as the ground its clips were made on.
 AYANA_COMPONENT(DisplayName = "Foot Placement", Category = "Rendering", Icon = "user")

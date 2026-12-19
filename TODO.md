@@ -570,7 +570,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 4.12
   - Approach: shallow-water height fields first; then position-based fluids in compute, drawn as a screen-space surface
 
-- [ ] **4.20 Hair** `[WOW]` `[L]`
+- [x] **4.20 Hair** `[WOW]` `[L]` (D-295)
   - Why: hair and fur that look like strands, not cards
   - Current state: none
   - Done when: a character's hair of 20,000 strands moves with its head and the wind and is lit with a strand model, at under 2 ms a frame
