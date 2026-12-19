@@ -1,6 +1,7 @@
 #include "SceneGeometry.h"
 
 #include <ayana/render/Mesh.h>
+#include <ayana/render/VirtualMesh.h>
 #include <ayana/scene/Sprites.h>
 
 #include <algorithm>
@@ -16,6 +17,12 @@ using math::vec2;
 using math::vec3;
 
 namespace {
+
+// A built-in mesh's shape, in the object's own space.
+const render::MeshData& shapeOf(render::MeshId id) {
+    static const render::MeshData cube = render::makeCube(), sphere = render::makeSphere();
+    return id == render::MeshId::Rock ? render::rockShape() : id == render::MeshId::Sphere ? sphere : cube;
+}
 
 const render::CachedModel* modelOf(const EditorContext& ctx, const scene::MeshRenderer& mesh) {
     const render::CachedModel* m = ctx.models && !mesh.model.empty() ? ctx.models->get(mesh.model, mesh.part) : nullptr;
@@ -112,9 +119,8 @@ std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const 
     if (!mesh->model.empty()) {
         const render::CachedModel* m = modelOf(ctx, *mesh);
         if (m && hitsBox(o, d, m->boundsMin, m->boundsMax)) nearest(m->points, m->corners, [](vec3 p) { return p; });
-    } else if (mesh->mesh != render::MeshId::None && hitsBox(o, d, {-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f})) {
-        static const render::MeshData cube = render::makeCube(), sphere = render::makeSphere();
-        const render::MeshData& data = mesh->mesh == render::MeshId::Sphere ? sphere : cube;
+    } else if (const float r = mesh->mesh == render::MeshId::Rock ? 1.4f : 0.5f; mesh->mesh != render::MeshId::None && hitsBox(o, d, vec3(-r), vec3(r))) {
+        const render::MeshData& data = shapeOf(mesh->mesh);
         nearest(data.vertices, data.indices, [](const render::Vertex& v) { return v.position; });
     }
     if (best && normal) { // a normal goes to the world by the inverse's transpose
@@ -155,8 +161,7 @@ void eachCorner(const EditorContext& ctx, scene::EntityId e, const std::function
         if (const render::CachedModel* m = modelOf(ctx, *mesh))
             for (const vec3 p : m->points) f(p);
     } else if (mesh->mesh != render::MeshId::None) {
-        static const render::MeshData cube = render::makeCube(), sphere = render::makeSphere();
-        for (const render::Vertex& v : (mesh->mesh == render::MeshId::Sphere ? sphere : cube).vertices) f(v.position);
+        for (const render::Vertex& v : shapeOf(mesh->mesh).vertices) f(v.position);
     }
 }
 

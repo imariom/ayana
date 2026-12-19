@@ -4103,6 +4103,40 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-289 Virtualized geometry (2026-12-19, TODO 4.14)
+
+* **A mesh as clusters in a hierarchy:** meshoptimizer's clusterlod (MIT, its `demo/clusterlod.h`, from the pinned
+  meshoptimizer) splits it into clusters of at most 128 triangles, groups neighbours, simplifies each group and splits
+  it again, level after level. Each cluster keeps its group's error and that of the finer group it was made from, with
+  the spheres they're seen from. Clusters that couldn't be simplified further go with the last level.
+* **Chosen on the GPU for each view:** a compute pass gives a thread to each cluster an instance might need. It draws one
+  if its group, simplified, would be off by more than the allowed pixels (half a pixel, as the whole-mesh levels of detail allow, D-267) and
+  the group it came from wouldn't be. The spheres grow from finer to coarser, so neighbours always agree and there are
+  no cracks (a unit test cuts the mesh at many errors and finds no open edge). Clusters outside the view are left out.
+  The CPU narrows each instance to the levels its distance allows, measured so it never leaves out one the GPU would
+  draw. One indirect draw then draws every chosen cluster as an instance of 384 corners; a smaller cluster's surplus
+  triangles collapse to a point. No mesh shaders.
+* **Little goes from vertex to fragment:** the position, the normal and the object's number; the fragment shader reads
+  the material. With the full set the ordinary meshes pass on, the same view took half as long again (on Apple's
+  tile-based GPUs every vertex's outputs go to memory). A depth-only first pass made it slower, not faster: the cost is
+  in the triangles, not in shading them twice.
+* **Streamed in as needed:** the vertices and the hierarchy are on the GPU from the start; the indices are written level
+  by level, the coarsest first, 4 MB a frame, once an instance comes near enough to want a finer level. Until then the
+  finest that's there stands in for it (its clusters count as fine enough).
+* **The built-in Rock** (`MeshId::Rock`, "Rock" in the Mesh Renderer's Mesh) is the only virtual mesh for now: 1.3
+  million triangles, made on a worker thread the first time one is drawn (4 s on an Apple M5), not drawn until then,
+  and shared by every renderer. A model that size doesn't belong in the repository; models as virtual meshes are next.
+* **The same rock as an ordinary mesh,** cut from the hierarchy at fixed errors (82k down to 78 triangles), draws it
+  where the usual path does: shadow maps (at no more detail than a texel of the cascade shows), the early depth, picking
+  in the editor (a 1,280-triangle version), colliders and outlines. A material with textures, a see-through or
+  double-sided one, or a mirrored rock draws that way too: only factors keep it to one draw.
+* **Measured** on an Apple M5, Release, 1280 x 720, the sun's shadows on: 800 rocks, 1.05 billion source triangles,
+  4.1 ms a frame (1.7 million triangles in 14,556 clusters drawn). Gliding through them for 900 frames, the frames' median
+  was 4.6 ms and the GPU's 6.4 ms; 62 frames went over 16.6 ms, and in those every pass was slow at once, the plainest
+  too, as it is in a scene of 800 spheres. The Boulders sample (900 rocks, full window) runs at a median 8.6 ms.
+* Not done: models as virtual meshes, reading levels from disk, occlusion culling of clusters, and drawing tiny
+  triangles in software.
+
 ## D-288 World streaming (2026-12-19, TODO 4.13)
 
 * **A world is a folder of cell scenes,** `cell_X_Z.scene`, each an ordinary scene placed in world coordinates, and a

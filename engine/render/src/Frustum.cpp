@@ -25,4 +25,11 @@ bool Frustum::sees(const math::mat4& model, vec3 boxMin, vec3 boxMax) const {
     return true;
 }
 
+std::array<vec4, 6> Frustum::normalizedPlanes() const {
+    std::array<vec4, 6> out = m_planes;
+    for (vec4& p : out)
+        if (const float n = math::length(p.xyz()); n > 0.0f) p = p * (1.0f / n);
+    return out;
+}
+
 } // namespace ayana::render

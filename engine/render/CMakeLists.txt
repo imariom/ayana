@@ -28,10 +28,14 @@ add_library(ayana_render STATIC
     src/passes/Screen.cpp
     src/passes/Sprites.cpp
     src/passes/Water2D.cpp
-    src/passes/Particles3D.cpp)
+    src/passes/Particles3D.cpp
+    src/passes/VirtualGeometry.cpp
+    src/VirtualMesh.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
-target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb)
+target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb meshoptimizer)
+# Virtualized geometry (D-289): meshoptimizer's cluster LOD builder lives in its demo folder (MIT, as the library).
+target_include_directories(ayana_render SYSTEM PRIVATE ${meshoptimizer_SOURCE_DIR}/src ${meshoptimizer_SOURCE_DIR}/demo)
 ayana_set_warnings(ayana_render)
 
 ayana_add_shaders(ayana_render
@@ -45,6 +49,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/particles3d.slang
         ${PROJECT_SOURCE_DIR}/shaders/depth_pyramid.slang
         ${PROJECT_SOURCE_DIR}/shaders/occlusion.slang
+        ${PROJECT_SOURCE_DIR}/shaders/virtual_geometry.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang
         ${PROJECT_SOURCE_DIR}/shaders/line.slang
         ${PROJECT_SOURCE_DIR}/shaders/grid.slang

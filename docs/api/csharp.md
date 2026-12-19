@@ -1367,7 +1367,9 @@ Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Sp
 
 ### MeshId
 
-`None`, `Cube`, `Sphere`, `Quad`
+Rock: 1.3 million triangles, as virtualized geometry (D-289)
+
+`None`, `Cube`, `Sphere`, `Quad`, `Rock`
 
 ### Mode
 

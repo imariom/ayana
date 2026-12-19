@@ -6,6 +6,7 @@
 #include "../app/Theme.h"
 
 #include <ayana/render/Mesh.h>
+#include <ayana/render/VirtualMesh.h>
 #include <ayana/scene/Physics3D.h>
 
 #include <algorithm>
@@ -118,7 +119,7 @@ void SceneViewPanel::drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max) 
                         points = m->points;
                         corners = m->corners;
                     } else {
-                        const render::MeshData data = primitive == render::MeshId::Cube ? render::makeCube() : render::makeSphere(0.5f, 16, 8);
+                        const render::MeshData data = primitive == render::MeshId::Rock ? render::rockShape() : primitive == render::MeshId::Cube ? render::makeCube() : render::makeSphere(0.5f, 16, 8);
                         for (const render::Vertex& vertex : data.vertices) points.push_back(vertex.position);
                         corners.assign(data.indices.begin(), data.indices.end());
                     }

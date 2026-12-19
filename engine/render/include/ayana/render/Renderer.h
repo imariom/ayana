@@ -22,6 +22,10 @@ struct RenderStats {
     // Left out on the GPU, as others hide them (D-269), some frames ago: that's when it's known. `meshes` and `triangles` count them as if they were drawn.
     u32 meshesHidden = 0, trianglesHidden = 0;
     u32 chunksUploaded = 0; // sprite chunks written to the GPU: new or changed ones only
+    // Virtualized geometry (D-289): the clusters and triangles the GPU chose, some frames ago (`triangles` counts them too),
+    // and whether a virtual mesh is still being made (it isn't drawn until it's ready).
+    u32 virtualClusters = 0, virtualTriangles = 0;
+    bool virtualBuilding = false;
 };
 
 // Simple forward renderer. Each view is a list of passes (PassList.h), which are in src/passes, a file each:

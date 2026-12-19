@@ -3,6 +3,7 @@
 
 #include "Occlusion.h"
 #include "Particles3D.h"
+#include "VirtualGeometry.h"
 #include "Post.h"
 #include "ayana/render/Cascades.h"
 #include "ayana/render/Frustum.h"
@@ -72,7 +73,7 @@ private:
         static u64 id(rhi::TextureHandle t) { return u64{t.index} << 32 | t.generation; }
     };
 
-    const GpuMesh* mesh(MeshId id) const;
+    const GpuMesh* mesh(MeshId id); // the rock: once it's made
     static PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh);
     rhi::PipelineHandle pipelineFor(PipelineKey key);
     u32 texturesOf(const GpuMaterial& material); // its place in m_textureSets
@@ -128,6 +129,8 @@ private:
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     Occlusion m_occlusion;
     Particles3D m_particles3D; // D-287
+    VirtualGeometry m_virtual; // D-289
+    std::vector<Drawn> m_virtualDraws; // this view's solid ones that it draws; as ordinary meshes in the early pass
     // Last frame's early depth, for particles that bounce: whether it was drawn, its size, and the camera it was seen with.
     bool m_earlyBefore = false;
     u32 m_earlyWidth = 0, m_earlyHeight = 0;
