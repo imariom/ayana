@@ -1,0 +1,48 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_countryside.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 22efb3da0cfe87f87e4920ad5b771798 {
+  EntityInfo { name "Terrain" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { model @c60da156bf072010a19f4874d30a8c38 "Models/terrain.glb" material { baseColor (1 1 1) } }
+  Collider3D { shape Mesh friction 0.8 }
+}
+
+entity 0602e7050708260c455af7bfeb712681 {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.3827 -0.1488 0 0.9118) scale (1 1 1) }
+  Light { color (1 0.94 0.84) intensity 3 shadowDistance 70 }
+}
+
+entity 1d07066a5907ff25e169676eeef2406c {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.3 0.5 0.85) skyHorizon (0.8 0.85 0.9) fogColor (0.75 0.8 0.86) fogDensity 0.006 fogStart 40 }
+}
+
+entity 845b90c81024aa28895b3f06e7e2fd51 {
+  EntityInfo { name "Forest" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Scatter { size (60 60) seed 7 paintedOnly true cell 2 painted [ 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 0 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ] rules [ { name "Pine" model @b84c17252cc7666c74dba51009609897 "Models/pine_tall.glb" density 0.05 spacing 2.6 minSlope 0 maxSlope 22 maxHeight 4 scale (0.8 1.2) alignToSlope false sink 0 } { name "Small Pine" model @cb72620a295aa23527d1a2a5a22a1015 "Models/pine_medium.glb" density 0.05 spacing 2 minSlope 0 maxSlope 25 maxHeight 5 scale (0.8 1.2) alignToSlope false sink 0 } { name "Maple" model @fa1f7626664d52664198ae572baf64cd "Models/tree_maple_orange.glb" density 0.03 spacing 3 minSlope 0 maxSlope 15 maxHeight 2 scale (0.8 1.2) alignToSlope false sink 0 } { name "Boulder" model @f911a8c32f7f57a52118b59d81f52fe8 "Models/boulder_medium.glb" density 0.08 spacing 1.5 minSlope 18 maxSlope 70 maxHeight 1000 scale (0.6 1.4) alignToSlope true sink 0.15 } ] }
+}
+
+entity 88a4fd50b466b9ab6a034f73cf1081c4 {
+  EntityInfo { name "Meadow" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Scatter { size (60 60) seed 3 rules [ { name "Grass" model @e91a625c83313e4c8dc7d37347ab7992 "Models/grass_clump.glb" density 0.35 spacing 0.9 minSlope 0 maxSlope 30 maxHeight 1000 scale (0.7 1.3) alignToSlope true sink 0 } { name "Daisies" model @eee1ddd21897a2c0266c3e773aae7457 "Models/flowers_daisy.glb" density 0.06 spacing 1.2 minSlope 0 maxSlope 20 maxHeight 3 scale (0.8 1.2) alignToSlope true sink 0 } ] }
+}
+
+entity 246d6f9a382fc47bb135f9c20f259111 {
+  EntityInfo { name "Road" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Road { points [ (-30 0 4) (-12 0 -2) (0 0 6) (14 0 -4) (30 0 2) ] width 3 thickness 0.12 color (0.48 0.42 0.34) step 1 fences true fenceSpacing 2.5 fenceOffset 0.5 fenceHeight 0.9 fenceColor (0.42 0.3 0.18) }
+}
+
+entity b5a1f15bf1579411eccd4da841a51750 {
+  EntityInfo { name "Camera" }
+  Transform { position (-36 24 -36) rotation (-0.0836 -0.9016 -0.2018 0.3734) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 50 farPlane 300 }
+  Scripts { entries [ { id a46a9359ec67197af4126c32b1b6046b language Lua path @f87848c5758571e3efd6a53b654b3653 "Scripts/orbit.lua" className "" enabled true properties [ ] } ] }
+}

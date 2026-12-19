@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [GlobalIllumination](#globalillumination), [Hair](#hair), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [Hair](#hair), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -162,7 +162,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `GlobalIllumination?`, `Hair?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `Hair?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
 
 ## Assets
 
@@ -752,6 +752,14 @@ Puts the feet of an animated model on the ground there is: on steps and slopes, 
 | `Speed` | `float` | get, set |  |
 | `TurnFeet` | `bool` | get, set |  |
 
+### Generated
+
+Marks an object that a Scatter or a Road made: it's made again with them, and isn't ground for them.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Index` | `uint` | get, set | its place among what its owner made |
+
 ### GlobalIllumination
 
 Light that bounces (D-290): a box of probes around the entity that learn, as the game runs, the light reaching them from every side, sun and lamps and what those light, and light everything in it with that in place of the flat ambient. The first one counts.
@@ -1066,6 +1074,25 @@ What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first o
 | `Continuous` | `bool` | get, set |  |
 | `Interpolate` | `bool` | get, set |  |
 
+### Road
+
+A road along a curve through Points (in the object's space), laid on the ground as it goes, with fences along it. What it makes is ordinary objects under it, made again whenever it changes, as a Scatter's are.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Width` | `float` | get, set |  |
+| `Thickness` | `float` | get, set |  |
+| `Color` | `Vector3` | get, set |  |
+| `Step` | `float` | get, set |  |
+| `Fences` | `bool` | get, set |  |
+| `FenceSpacing` | `float` | get, set |  |
+| `FenceOffset` | `float` | get, set |  |
+| `FenceHeight` | `float` | get, set |  |
+| `FenceColor` | `Vector3` | get, set |  |
+| `Post` | `string` | get, set |  |
+| `Built` | `ulong` | get, set |  |
+
 ### Rotator
 
 Spins the entity around `axis` (placeholder for scripting).
@@ -1075,6 +1102,19 @@ Spins the entity around `axis` (placeholder for scripting).
 | `Enabled` | `bool` | get, set |  |
 | `Axis` | `Vector3` | get, set |  |
 | `DegreesPerSecond` | `float` | get, set |  |
+
+### Scatter
+
+Places things over the ground in a box about the object (Size, across its X and Z), by its rules, in order: where there's ground below (any mesh), where it's painted (when Painted Only is on: paint with the Scene view's Scatter brush), and as each rule allows. The same rules and seed always place the same things. What it placed is ordinary objects under it, made again whenever its rules change (one undo step with the change), and in a game when a script changes them.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Seed` | `uint` | get, set |  |
+| `PaintedOnly` | `bool` | get, set |  |
+| `Cell` | `float` | get, set |  |
+| `Built` | `ulong` | get, set | what its rules were when it last placed things (rulesHash) |
 
 ### ShadowCaster2D
 

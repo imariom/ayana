@@ -1,5 +1,6 @@
 #include "InspectorPanel.h"
 #include "app/NavigationMeshes.h"
+#include <ayana/scene/Procedural.h>
 #include <ayana/scene/SceneFile.h>
 
 #include "../app/EditorCommands.h"
@@ -575,6 +576,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                     drawNavigationExtras(ctx, id, *static_cast<scene::NavigationMesh*>(comp));
                 if (t->id == reflect::typeId<scene::WorldStreamer>())
                     drawWorldStreamerExtras(ctx, *static_cast<scene::WorldStreamer*>(comp));
+                if (t->id == reflect::typeId<scene::Scatter>()) drawScatterExtras(ctx, id, *static_cast<scene::Scatter*>(comp));
                 if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
                     drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
             }
@@ -943,6 +945,36 @@ void InspectorPanel::drawNavigationExtras(EditorContext& ctx, scene::EntityId id
         ImGui::PopStyleColor();
         ImGui::PopTextWrapPos();
     }
+}
+
+// A Scatter's brush (D-296): Paint makes dragging in the Scene view paint where it places things (Alt erases); how many
+// cells are painted; and Clear, which makes it place them all over its box again.
+void InspectorPanel::drawScatterExtras(EditorContext& ctx, scene::EntityId id, scene::Scatter& sc) {
+    if (ctx.playing) return;
+    const ThemeMetrics& m = metrics();
+    const bool mine = ctx.scatterPaint && ctx.selected == id;
+    propertyLabel("Brush");
+    if (ui::secondaryButton("##scatter-paint", icons::kPaintbrush, mine ? "Stop Painting" : "Paint", {0.0f, m.inputHeight})) ctx.scatterPaint = !mine;
+    ImGui::SameLine();
+    const bool none = std::ranges::none_of(sc.painted, [](u8 c) { return c != 0; });
+    if (ui::secondaryButton("##scatter-clear", icons::kTrash, "Clear", {0.0f, m.inputHeight}, none && !sc.paintedOnly)) {
+        sc.painted.clear();
+        sc.paintedOnly = false;
+        ctx.commands->markEdit("Clear Scatter Paint");
+    }
+    ui::debugRect("scatter.brush");
+    if (mine) {
+        propertyLabel("Brush Size");
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SliderFloat("##scatter-brush", &ctx.scatterBrush, 0.25f, 20.0f, "%.2f");
+    }
+    const auto painted = std::ranges::count_if(sc.painted, [](u8 c) { return c != 0; });
+    const auto [nx, nz] = scene::scatterCells(sc);
+    usize placed = 0;
+    for (const scene::EntityId c : ctx.scene->children(id))
+        if (ctx.scene->has<scene::Generated>(c)) ++placed;
+    readonlyRow("Placed", icons::kBox,
+                std::format("{} objects · {} of {} cells painted{}", placed, painted, nx * nz, sc.paintedOnly ? "" : " (not used)").c_str());
 }
 
 // The world's cells as a map (D-288): a filled square for each cell scene in its folder, an empty one around them. A
