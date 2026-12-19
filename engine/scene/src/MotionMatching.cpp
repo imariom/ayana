@@ -246,6 +246,7 @@ u32 MotionDatabase::search(const std::array<float, kFeatures>& q, float& best, u
     }
     // How near the query a box of features can come.
     const auto bound = [&](const float* low, const float* high) {
+        if (low[0] > high[0]) return FLT_MAX; // a group with nothing to search (its bounds never set)
         float b = 0.0f;
         for (u32 d = 0; d < kFeatures && b < best; ++d) {
             const float e = q[d] - std::clamp(q[d], low[d], high[d]);
