@@ -136,6 +136,16 @@ private:
         float length = 0.0f; // the length used (Auto Length: measured when it was made)
     };
     std::unordered_map<EntityId, BuiltJoint> m_joints;
+    // Pixel worlds (D-298): a static body for each chunk with solid cells, made again when they change (a few a step);
+    // and each body's velocity last step, to tell when one hit them hard enough to break them.
+    struct PixelBodies {
+        std::vector<physics::BodyId> bodies;
+        std::vector<u32> built; // each chunk's solid count it was made from
+        u32 generation = ~0u;
+    };
+    std::unordered_map<EntityId, PixelBodies> m_pixelWorlds;
+    std::unordered_map<u64, math::vec2> m_lastVelocity;
+    void pixelWorlds(Scene& scene);
     std::unordered_set<EntityId> m_warnedJoints; // told once why a joint can't be made
     void syncJoints(Scene& scene);
     void breakJoints(Scene& scene);

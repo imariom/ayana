@@ -591,7 +591,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 4.7
   - Approach: radiance cascades over the light buffer, with occluders from shadow casters and tiles
 
-- [ ] **4.23 Simulated pixel worlds** `[WOW]` `[XL]`
+- [x] **4.23 Simulated pixel worlds** `[WOW]` `[XL]` (D-298)
   - Why: worlds where every pixel is sand, water, fire or stone and behaves like it
   - Current state: none
   - Done when: a sample of 1024 x 1024 cells runs at 60 fps: sand falls, water flows, fire spreads, and Box2D bodies collide with the solid cells and can break them

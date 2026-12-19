@@ -8,6 +8,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/Navigation.h"
 #include "ayana/scene/PaintAreas.h"
 #include "ayana/scene/Physics3D.h"
@@ -290,6 +291,34 @@ bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<m
         return false;
     }
     return ctx.physics3D && ctx.physics3D->running() && ctx.physics3D->breakAt(*ctx.scene, e, point, push.value_or(math::vec3{}));
+}
+
+i32 entity_paint_cells(Context& ctx, EntityId e, math::vec2 point, float radius, std::string_view material) {
+    if (!alive(ctx, e) || !std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(radius)) return 0;
+    scene::PixelWorld* w = ctx.scene->get<scene::PixelWorld>(e);
+    if (!w) {
+        ctx.fail(std::format("paint_cells: '{}' has no Pixel World", ctx.scene->name(e)));
+        return 0;
+    }
+    scene::PixelMaterial m{};
+    if (!scene::pixelMaterialNamed(material, m)) {
+        ctx.fail(std::format("paint_cells: no material called '{}' (empty, stone, sand, water, wood, fire or smoke)", material));
+        return 0;
+    }
+    scene::preparePixelWorld(*w);
+    return static_cast<i32>(scene::paintPixels(*w, ctx.scene->worldMatrix(e), point, radius, m));
+}
+
+std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point) {
+    if (!alive(ctx, e)) return {};
+    scene::PixelWorld* w = ctx.scene->get<scene::PixelWorld>(e);
+    if (!w) {
+        ctx.fail(std::format("pixel_at: '{}' has no Pixel World", ctx.scene->name(e)));
+        return {};
+    }
+    scene::preparePixelWorld(*w); // a script's first frame can come before the world's
+    const i64 cell = scene::pixelCellAt(*w, ctx.scene->worldMatrix(e), point);
+    return cell < 0 ? std::string{} : std::string(scene::pixelMaterialName(static_cast<scene::PixelMaterial>(w->cells[static_cast<usize>(cell)])));
 }
 
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at) {

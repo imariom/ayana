@@ -1,0 +1,65 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_sandfall.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity a65959eafc93b32a250676094b056d47 {
+  EntityInfo { name "Camera" }
+  Transform { position (32 31 10) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Orthographic2D viewHeight 66 pixelsPerUnit 16 pixelPerfect false }
+}
+
+entity 754799d092df32e3fbdc3f2bb1237380 {
+  EntityInfo { name "World" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PixelWorld { width 1024 height 1024 cellSize 0.0625 terrain Hills seed 4 breakSpeed 8 fireSpread 0.07 }
+  Scripts { entries [ { id 89f34e6a28a755843792e77e60c957f9 language Lua path @da1fae66dabd7a3f992ef1d972d71f87 "Scripts/weather.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity b8e495ed2d3ed839e733d1b8a4b568d4 {
+  EntityInfo { name "Crate 0" }
+  Transform { position (8 50 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @12e2a24fcd74c0455d1a4f1e368484b9 "Sprites/crate.png" pixelsPerUnit 8 order 5 }
+  Collider2D { shape Box size (2 2) }
+  RigidBody2D { type Dynamic }
+}
+
+entity c3e15e8ef6fcc6f9c6eaae4b2580b1f9 {
+  EntityInfo { name "Crate 1" }
+  Transform { position (19 55 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @12e2a24fcd74c0455d1a4f1e368484b9 "Sprites/crate.png" pixelsPerUnit 8 order 5 }
+  Collider2D { shape Box size (2 2) }
+  RigidBody2D { type Dynamic }
+}
+
+entity 533cffe647b9254f1bdc08095f4b051a {
+  EntityInfo { name "Crate 2" }
+  Transform { position (27 60 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @12e2a24fcd74c0455d1a4f1e368484b9 "Sprites/crate.png" pixelsPerUnit 8 order 5 }
+  Collider2D { shape Box size (2 2) }
+  RigidBody2D { type Dynamic }
+}
+
+entity 04e4d9a968b73cdad48f6cdaaf8166f3 {
+  EntityInfo { name "Crate 3" }
+  Transform { position (38 50 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @12e2a24fcd74c0455d1a4f1e368484b9 "Sprites/crate.png" pixelsPerUnit 8 order 5 }
+  Collider2D { shape Box size (2 2) }
+  RigidBody2D { type Dynamic }
+}
+
+entity 21afd85e00b412c904bf72994f721886 {
+  EntityInfo { name "Crate 4" }
+  Transform { position (46 55 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @12e2a24fcd74c0455d1a4f1e368484b9 "Sprites/crate.png" pixelsPerUnit 8 order 5 }
+  Collider2D { shape Box size (2 2) }
+  RigidBody2D { type Dynamic }
+}
+
+entity 70c4aac58424569d239c8e6af46d254e {
+  EntityInfo { name "Crate 5" }
+  Transform { position (57 60 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @12e2a24fcd74c0455d1a4f1e368484b9 "Sprites/crate.png" pixelsPerUnit 8 order 5 }
+  Collider2D { shape Box size (2 2) }
+  RigidBody2D { type Dynamic }
+}
