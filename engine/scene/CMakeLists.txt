@@ -1,4 +1,8 @@
-add_library(ayana_scene STATIC src/AssetPreloader.cpp src/ParticlePresets.cpp src/Particles.cpp src/PhysicsSystem2D.cpp src/Prefab.cpp src/Reflection.cpp src/SampleScenes.cpp src/Animation2D.cpp src/Animation3D.cpp src/MotionMatching.cpp src/CameraFollow.cpp src/Parallax.cpp src/DebugDraw.cpp src/Localization.cpp src/Pathfinding.cpp src/Scene.cpp src/SceneDelta.cpp src/SceneFile.cpp src/SceneFileV1.cpp src/ScriptList.cpp src/Sprites.cpp src/Shadows2D.cpp src/Simulation.cpp src/Terrain.cpp src/PaintAreas.cpp src/Recorder.cpp src/Tilemap.cpp src/Ui.cpp)
+add_library(ayana_scene STATIC src/AssetPreloader.cpp src/ParticlePresets.cpp src/Particles.cpp src/PhysicsSystem2D.cpp src/Prefab.cpp src/Reflection.cpp src/SampleScenes.cpp src/Animation2D.cpp src/Animation3D.cpp src/MotionMatching.cpp src/Procedural.cpp src/CameraFollow.cpp src/Parallax.cpp src/DebugDraw.cpp src/Localization.cpp src/Pathfinding.cpp src/Scene.cpp src/SceneDelta.cpp src/SceneFile.cpp src/SceneFileV1.cpp src/ScriptList.cpp src/Sprites.cpp src/Shadows2D.cpp src/Simulation.cpp src/Terrain.cpp src/PaintAreas.cpp src/Recorder.cpp src/Tilemap.cpp src/Ui.cpp)
+# The reflection code made for the scene's components is large: MSVC needs more sections than its default object format holds.
+if(MSVC)
+    target_compile_options(ayana_scene PRIVATE /bigobj)
+endif()
 add_library(ayana::scene ALIAS ayana_scene)
 target_include_directories(ayana_scene PUBLIC include)
 target_link_libraries(ayana_scene PUBLIC ayana::render ayana::physics ayana::ecs ayana::reflect)

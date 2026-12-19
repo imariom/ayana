@@ -1,11 +1,14 @@
 #include "SceneViewPanel.h"
 
+#include <ayana/scene/Procedural.h>
+
 #include <ayana/scene/PaintAreas.h>
 
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
+#include "SceneGeometry.h"
 #include "TilePalettePanel.h"
 
 #include <ayana/core/Log.h>
@@ -85,9 +88,60 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     bool gizmoHot = lightHot || drawTransformGizmo(ctx, min, max);
     ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
+    if (!ctx.is2D() && ctx.scatterPaint) gizmoHot = handleScatterBrush(ctx, min, max) || gizmoHot;
     handlePicking(ctx, min, max, gizmoHot);
     drawRulers(ctx, min, max);
     drawOverlays(ctx, min, max);
+}
+
+// The Scatter brush (D-296): where the mouse meets a surface, the selected Scatter's cells within the brush are painted
+// (Alt: unpainted) while the left button is held; its circle shows where. The Scatter then places things again.
+bool SceneViewPanel::handleScatterBrush(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    scene::Scatter* sc = ctx.scene->exists(ctx.selected) ? ctx.scene->get<scene::Scatter>(ctx.selected) : nullptr;
+    if (!sc || ctx.playing) {
+        ctx.scatterPaint = false;
+        return false;
+    }
+    if (!ctx.viewportHovered) return false;
+    const ViewInfo v = makeView(ctx, min, max);
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const std::optional<SurfaceHit> hit = hitSurface(ctx, mouseRay(ctx, v, mouse));
+    if (!hit) return ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    // The brush's circle, on the ground, as the camera sees it.
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool erase = ImGui::GetIO().KeyAlt;
+    const ImU32 ink = (erase ? colors().statusError : colors().accent).u32();
+    std::vector<ImVec2> ring;
+    for (int k = 0; k < 40; ++k) {
+        const float a = static_cast<float>(k) / 40.0f * math::kTwoPi;
+        const math::vec3 p = hit->point + math::vec3{std::cos(a), 0.0f, std::sin(a)} * ctx.scatterBrush;
+        if (ImVec2 s; v.toScreen(p, s)) ring.push_back(s);
+    }
+    if (ring.size() > 2) dl->AddPolyline(ring.data(), static_cast<int>(ring.size()), ink, 2.0f, ImDrawFlags_Closed);
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) return false;
+    const math::mat4 world = ctx.scene->worldMatrix(ctx.selected);
+    const auto [nx, nz] = scene::scatterCells(*sc);
+    if (sc->painted.size() != static_cast<usize>(nx * nz)) sc->painted.assign(static_cast<usize>(nx * nz), 0);
+    const float cell = std::max(sc->cell, 0.25f);
+    bool changed = false;
+    for (i32 z = 0; z < nz; ++z)
+        for (i32 x = 0; x < nx; ++x) {
+            const math::vec3 local{-sc->size.x * 0.5f + (static_cast<float>(x) + 0.5f) * cell, 0.0f, -sc->size.y * 0.5f + (static_cast<float>(z) + 0.5f) * cell};
+            const math::vec3 at = math::transformPoint(world, local);
+            const float dx = at.x - hit->point.x, dz = at.z - hit->point.z;
+            if (dx * dx + dz * dz > ctx.scatterBrush * ctx.scatterBrush) continue;
+            u8& c = sc->painted[static_cast<usize>(z * nx + x)];
+            const u8 want = erase ? 0 : 1;
+            if (c != want) {
+                c = want;
+                changed = true;
+            }
+        }
+    if (changed) {
+        sc->paintedOnly = true;
+        ctx.commands->markEdit("Paint Scatter");
+    }
+    return true;
 }
 
 void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max) {

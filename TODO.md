@@ -577,7 +577,7 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 3.6, 4.17
   - Approach: strands simulated in compute (as TressFX) and drawn as thin lines with a Kajiya-Kay or Marschner model
 
-- [ ] **4.21 Procedural content tools** `[WOW]` `[L]`
+- [x] **4.21 Procedural content tools** `[WOW]` `[L]` (D-296)
   - Why: build large 3D places by rules, as 4.6 does for tilemaps
   - Current state: hand placement, snapping and surface placement (D-265); 2D areas (4.6)
   - Done when: painting "forest" on terrain scatters trees, rocks and grass by slope and height, a spline lays a road with its fences, and both update when their rules change, with undo

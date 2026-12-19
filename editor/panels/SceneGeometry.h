@@ -2,6 +2,8 @@
 
 #include "../app/EditorContext.h"
 
+#include <ayana/scene/Procedural.h>
+
 #include <imgui.h>
 
 #include <array>
@@ -73,6 +75,8 @@ struct SurfaceHit {
 };
 // What a ray meets first, apart from the selection and what's under it.
 std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray);
+// The ground for Scatters and Roads (D-296): every mesh, apart from what they placed.
+scene::Ground editorGround(const EditorContext& ctx);
 // The corners of an object's mesh, in its own space.
 void eachCorner(const EditorContext& ctx, scene::EntityId e, const std::function<void(math::vec3)>& f);
 // The selection and everything under it.

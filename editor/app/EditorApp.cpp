@@ -5,6 +5,7 @@
 #include "../panels/FileSystemPanel.h"
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
+#include "../panels/SceneGeometry.h"
 #include "../panels/ProfilerPanel.h"
 #include "../panels/SlicerPanel.h"
 #include "../panels/GamePanel.h"
@@ -135,6 +136,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-build") o.debugBuild = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-long-session") o.debugLongSession = true;
+        else if (a == "--debug-procedural") o.debugProcedural = true;
         else if (a == "--debug-resize") o.debugResize = true;
         else if (a == "--debug-resize-shots") o.debugResizeShots = next();
         else if (a == "--debug-csharp") o.debugCSharp = true;
@@ -1124,6 +1126,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugBuild) debugBuild(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
+    if (m_options.debugProcedural) debugProcedural(m_timer.frameIndex());
     if (m_options.debugResize) debugResize(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
@@ -1166,6 +1169,14 @@ void EditorApp::frame(f32 dt) {
         if (m_showHub) drawHub();
         else drawUi();
         drawPreferences();
+        // Scatters and Roads whose rules changed this frame place their things again (D-296): in the same undo step.
+        if (!m_ctx.playing && !m_showHub && m_ctx.scene && scene::anyStale(*m_ctx.scene)) {
+            // In a scene just opened, it's part of opening it: no step to undo, and nothing to save.
+            scene::generateStale(*m_ctx.scene, editorGround(m_ctx));
+            if (m_sceneJustOpened) m_commands.clearHistory();
+            else m_commands.markEdit();
+        }
+        m_sceneJustOpened = false;
         m_commands.endFrame();
         ImGui::Render();
         m_imgui->updateWindows();

@@ -4103,6 +4103,33 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-296 Procedural content tools (2026-12-19, TODO 4.21)
+
+* **Scatter and Road components,** evaluated into ordinary objects under their owner, each marked Generated (a hidden
+  component). They're saved with the scene, so a game shows them without working them out, and Generated says what to
+  replace when the rules change.
+* **A Scatter** places things over the ground in a box about its object, rule by rule. Each rule gives a model (or a
+  built-in mesh in a color), a density, a spacing, the slopes and heights it may stand on, a size and a random scale,
+  whether it leans with the ground, and how far it sinks. It tries once in each cell of a jittered grid of 1 / density,
+  from where in the grid and the seed, so the same rules always place the same things, with the same ids. "Painted
+  Only" keeps it to the cells painted with the Scene view's Scatter brush (Paint in its Inspector; Alt erases).
+* **A Road** follows a Catmull-Rom curve through its points, cut into pieces of Step, each laid on the ground; fences
+  stand along both sides, posts every Fence Spacing (a model, or a post in the fence's color) with rails between.
+* **Made again when they change:** a hash of the rules and of where the object is (floats to a ten-thousandth, so a
+  file read back or another machine hashes the same) is kept as Built. In the editor, one that no longer matches is
+  made again before the frame's undo step closes, so the change and what it placed are one step, which undoes and
+  redoes exactly. In a scene just opened (a sample written without them), it's part of opening: no step, nothing to
+  save. In a game, one whose rules a script changed is made again on the colliders below.
+* **The ground is asked for,** so that each place gives its own: the editor's meshes (every mesh but what was placed),
+  and a game's colliders (Physics 3D's raycast).
+* Tested: the rules are kept (slope, height, spacing), the same each time, again when a rule changes, painting keeps
+  to the painted cells, a road lies on the ground with fences on both sides, and saving does not make them out of date
+  (no GPU); and in the editor (`--debug-procedural`, the Countryside sample): placed on opening without an edit, a
+  rule's change, painting and a road's move each one undo step that undoes and redoes. The brush's own mouse handling
+  isn't driven by the check; painting is, through the cells it sets.
+* Not done: scattered things kept off roads and each other's owners, rules that read a texture or a painted weight
+  rather than painted cells, intersections where roads meet, and the same rules from a script as a function.
+
 ## D-295 Hair (2026-12-19, TODO 4.20)
 
 * **A Hair component:** Strands, Points along each, Length, Scalp Radius, Coverage (how far down the scalp they grow),
