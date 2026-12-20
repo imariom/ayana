@@ -71,7 +71,7 @@ struct EditorOptions {
     std::string screenshotPath;          // --screenshot <file.png>
     u64 maxFrames = 0;                   // --frames <n>
     std::string frameStatsPath;          // --frame-stats <file.json>: frame times and memory, no vsync (polish 6.5)
-    std::optional<ThemeMode> theme;      // --theme dark|light
+    std::optional<ThemeMode> theme;      // --theme dark-gray|light-gray (D-301)
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
     bool panelWindows = false;           // --panel-windows: a scripted run with undocked panels in windows of their own
@@ -224,8 +224,17 @@ private:
     void openPalette(int filter = 0);
     void drawPalette();
     std::vector<PaletteEntry> paletteEntries(std::string_view query, int filter);
-    // Project Hub (ProjectHub.cpp, D-038).
+    // Project Hub (ProjectHub.cpp, D-038, D-300): a fixed 920 x 600 window.
+    static constexpr float kHubWindowW = 920.0f, kHubWindowH = 600.0f;
+    void syncHubWindow(); // the Hub's size when it's shown, the editor's own again when a project opens
     void drawHub();
+    void drawHubProjects(ImVec2 pos, float width, float bottom);
+    void drawHubTemplates(const std::vector<HubTemplate>& templates, ImVec2 pos, float width, float bottom);
+    void drawHubThemeMenu(ImVec2 anchor);
+    void hubFileDropped(const std::string& path);
+    bool hubRunProject(const std::filesystem::path& dir);
+    bool hubDuplicateProject(const std::filesystem::path& dir);
+    void hubRenameProject(const std::filesystem::path& dir, const std::string& name);
     void drawHubNewProject(const std::vector<HubTemplate>& templates);
     std::vector<HubTemplate> hubTemplates() const;
     int hubNewTemplateIndex(const std::vector<HubTemplate>& templates) const;
@@ -484,6 +493,9 @@ private:
     std::unique_ptr<ImGuiBackend> m_imgui;
     std::optional<assets::Project> m_project;
     bool m_showHub = false;
+    bool m_hubWindowApplied = false;   // the window has the Hub's size (syncHubWindow)
+    bool m_editorWindowSaved = false;  // and the editor's size, to give back, is in these
+    i32 m_editorWindowW = 0, m_editorWindowH = 0;
     PaletteState m_palette;
     HubState m_hub;
     std::unordered_map<u32, rhi::TextureHandle> m_logos; // by size in pixels

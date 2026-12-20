@@ -70,27 +70,6 @@ const char* hostOs() {
 #endif
 }
 
-std::string userName() {
-    for (const char* var : {"USER", "USERNAME"})
-        if (const char* v = std::getenv(var); v && *v) return v;
-    return "You";
-}
-
-std::string initials(const std::string& name) {
-    std::string out;
-    bool start = true;
-    for (const char ch : name) {
-        if (ch == ' ' || ch == '.' || ch == '_' || ch == '-') {
-            start = true;
-            continue;
-        }
-        if (start && out.size() < 2) out += static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        start = false;
-    }
-    if (out.size() == 1 && name.size() > 1) out += static_cast<char>(std::toupper(static_cast<unsigned char>(name[1])));
-    return out.empty() ? std::string("?") : out;
-}
-
 std::string lower(std::string s) {
     std::transform(s.begin(), s.end(), s.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
     return s;
@@ -390,17 +369,283 @@ void EditorApp::drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
     dl->AddImage(ui::texture(texture), pos, {pos.x + size, pos.y + size});
 }
 
-// --- Drawing ------------------------------------------------------------------------------
+// --- Drawing (D-300: the Hub's 2026-12 design, docs/design/mockups/hub) ------------------------------------------------
+
+namespace {
+
+constexpr float kHubPad = 21.0f;     // the window's margin
+constexpr float kHubStatusH = 30.0f; // the status bar
+
+ImU32 col(const Color& c) { return c.u32(); }
+
+// A button in the Hub's colors: the accent (New Project, Use template) or a field-colored one (Open...).
+bool hubButton(const char* id, const char* icon, std::string_view label, ImVec2 p, ImVec2 size, bool primary,
+               bool enabled = true) {
+    const HubColors& h = hubColors();
+    ImGui::SetCursorScreenPos(p);
+    const bool pressed = ImGui::InvisibleButton(id, size) && enabled;
+    const bool hovered = enabled && ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 q{p.x + size.x, p.y + size.y};
+    if (primary) {
+        dl->AddRectFilled(p, q, col(hovered ? h.accentHover : h.accent), 6.0f);
+    } else {
+        dl->AddRectFilled(p, q, col(hovered ? h.chip : h.field), 6.0f);
+        dl->AddRect(p, q, col(h.fieldBorder), 6.0f);
+    }
+    ImFont* f = fonts().semibold;
+    const float fs = 14.0f;
+    const ImVec2 ts = ui::textSize(f, fs, label);
+    const float iconW = icon ? 23.0f : 0.0f;
+    float x = IM_ROUND(p.x + (size.x - ts.x - iconW) * 0.5f);
+    const ImU32 c = !enabled ? col(h.textFaint) : primary ? col(h.onAccent) : col(h.textPrimary);
+    if (icon) {
+        ui::drawIcon(dl, icon, {x + 7.5f, p.y + size.y * 0.5f}, 15.0f, c);
+        x += iconW;
+    }
+    ui::drawText(dl, f, fs, {x, IM_ROUND(p.y + (size.y - ts.y) * 0.5f)}, c, label);
+    return pressed;
+}
+
+// Projects | Templates: tabs in a field-colored box, the chosen one lighter.
+void hubTabs(const char* const* labels, int count, int& selected, ImVec2 p, float height) {
+    const HubColors& h = hubColors();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* f = fonts().semibold;
+    const float fs = 14.0f, inset = 4.0f;
+    float w = inset;
+    for (int i = 0; i < count; ++i) w += ui::textSize(f, fs, labels[i]).x + 29.0f;
+    w += inset;
+    dl->AddRectFilled(p, {p.x + w, p.y + height}, col(h.field), 7.0f);
+    dl->AddRect(p, {p.x + w, p.y + height}, col(h.fieldBorder), 7.0f);
+    float x = p.x + inset;
+    for (int i = 0; i < count; ++i) {
+        const ImVec2 ts = ui::textSize(f, fs, labels[i]);
+        const ImVec2 a{x, p.y + inset}, size{ts.x + 29.0f, height - inset * 2.0f};
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##tab", size)) selected = i;
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (selected == i) dl->AddRectFilled(a, {a.x + size.x, a.y + size.y}, col(h.segmentSelected), 5.0f);
+        ui::drawText(dl, f, fs, {IM_ROUND(a.x + (size.x - ts.x) * 0.5f), IM_ROUND(a.y + (size.y - ts.y) * 0.5f)},
+                     selected == i || hovered ? col(h.textPrimary) : col(h.textSecondary), labels[i]);
+        x += size.x;
+    }
+}
+
+void hubSearch(const char* id, char* buffer, int bufferSize, const char* hint, ImVec2 p, ImVec2 size) {
+    const HubColors& h = hubColors();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, col(h.field), 6.0f);
+    dl->AddRect(p, {p.x + size.x, p.y + size.y}, col(h.fieldBorder), 6.0f);
+    ui::drawIcon(dl, icons::kSearch, {p.x + 20.0f, p.y + size.y * 0.5f}, 14.0f, col(h.textSecondary));
+    ImGui::SetCursorScreenPos({p.x + 37.0f, p.y + 1.0f});
+    ImGui::PushFont(fonts().regular, 14.0f);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
+    ImGui::PushStyleColor(ImGuiCol_Border, 0);
+    ImGui::PushStyleColor(ImGuiCol_Text, col(h.textPrimary));
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, col(h.textSecondary));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (size.y - 2.0f - ImGui::GetFontSize()) * 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+    ImGui::SetNextItemWidth(size.x - 45.0f);
+    ImGui::InputTextWithHint(id, hint, buffer, static_cast<std::size_t>(bufferSize));
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(4);
+    ImGui::PopFont();
+}
+
+// A chip ("macOS", "2D"): its width.
+float hubChip(ImDrawList* dl, ImVec2 p, std::string_view text, float height = 20.0f) {
+    const HubColors& h = hubColors();
+    const ImVec2 ts = ui::textSize(fonts().medium, 13.0f, text);
+    dl->AddRectFilled(p, {p.x + ts.x + 16.0f, p.y + height}, col(h.chip), 4.0f);
+    ui::drawText(dl, fonts().medium, 13.0f, {p.x + 8.0f, IM_ROUND(p.y + (height - ts.y) * 0.5f)}, col(h.textPrimary), text);
+    return ts.x + 16.0f;
+}
+
+// A picture filling `a`..`b`, cropped to keep its shape.
+void hubImage(ImDrawList* dl, rhi::TextureHandle texture, u32 w, u32 hgt, ImVec2 a, ImVec2 b, float rounding,
+              ImDrawFlags flags) {
+    const float aspect = static_cast<float>(w) / static_cast<float>(std::max(1u, hgt));
+    const float areaAspect = (b.x - a.x) / std::max(1.0f, b.y - a.y);
+    ImVec2 uv0{0, 0}, uv1{1, 1};
+    if (aspect > areaAspect) {
+        uv0.x = (1.0f - areaAspect / aspect) * 0.5f;
+        uv1.x = 1.0f - uv0.x;
+    } else {
+        uv0.y = (1.0f - aspect / areaAspect) * 0.5f;
+        uv1.y = 1.0f - uv0.y;
+    }
+    dl->AddImageRounded(ui::texture(texture), a, b, uv0, uv1, IM_COL32_WHITE, rounding, flags);
+}
+
+// One line of the row menu: an icon, the label, and its shortcut at the right (a glyph, or an icon for Enter).
+enum class Shortcut : u8 { None, Enter, Text };
+bool hubMenuItem(const char* icon, const char* label, Shortcut kind, const char* shortcut, bool danger, bool enabled,
+                 bool filledPlay = false) {
+    const HubColors& h = hubColors();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const ImVec2 size{ImGui::GetContentRegionAvail().x, 32.0f};
+    ImGui::PushID(label);
+    const bool pressed = ImGui::InvisibleButton("##item", size) && enabled;
+    const bool hovered = enabled && ImGui::IsItemHovered();
+    ImGui::PopID();
+    if (hovered) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, col(h.menuHover), 5.0f);
+    const ImU32 c = !enabled ? col(h.textFaint) : danger ? col(h.danger) : col(h.textPrimary);
+    const float cy = p.y + size.y * 0.5f;
+    if (filledPlay) { // the mockup's Run: a solid triangle
+        dl->AddTriangleFilled({p.x + 11.5f, cy - 5.0f}, {p.x + 11.5f, cy + 5.0f}, {p.x + 20.0f, cy}, c);
+    } else {
+        ui::drawIcon(dl, icon, {p.x + 15.0f, cy}, 13.0f, c);
+    }
+    const ImVec2 ts = ui::textSize(fonts().regular, 14.5f, label);
+    ui::drawText(dl, fonts().regular, 14.5f, {p.x + 32.0f, IM_ROUND(cy - ts.y * 0.5f)}, c, label);
+    const ImU32 sc = enabled ? col(h.textSecondary) : col(h.textFaint);
+    if (kind == Shortcut::Enter) {
+        ui::drawIcon(dl, icons::kCornerDownLeft, {p.x + size.x - 14.0f, cy}, 12.0f, sc);
+    } else if (kind == Shortcut::Text) {
+        const ImVec2 ss = ui::textSize(fonts().regular, 13.5f, shortcut);
+        ui::drawText(dl, fonts().regular, 13.5f, {p.x + size.x - 7.0f - ss.x, IM_ROUND(cy - ss.y * 0.5f)}, sc, shortcut);
+    }
+    if (pressed) ImGui::CloseCurrentPopup();
+    return pressed;
+}
+
+void hubMenuSeparator() {
+    const HubColors& h = hubColors();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float w = ImGui::GetContentRegionAvail().x;
+    ImGui::Dummy({w, 9.0f});
+    ImGui::GetWindowDrawList()->AddLine({p.x + 4.0f, p.y + 4.5f}, {p.x + w - 4.0f, p.y + 4.5f}, col(h.menuLine));
+}
+
+std::string shortcutText(const char* key) {
+#if defined(__APPLE__)
+    return std::string("⌘") + key;
+#else
+    return std::string("Ctrl+") + key;
+#endif
+}
+
+const char* revealLabel() {
+#if defined(__APPLE__)
+    return "Show in Finder";
+#elif defined(_WIN32)
+    return "Show in Explorer";
+#else
+    return "Show in File Manager";
+#endif
+}
+
+// The folder a dropped path stands for: itself, or the folder of a dropped project.ayana. Empty if neither is one.
+fs::path projectFolderOf(const fs::path& dropped) {
+    std::error_code ec;
+    if (fs::is_directory(dropped, ec) && fs::exists(dropped / "project.ayana", ec)) return dropped;
+    if (dropped.filename() == "project.ayana" && fs::exists(dropped, ec)) return dropped.parent_path();
+    return {};
+}
+
+} // namespace
+
+// The Hub's window is 920 x 600 points and can't be resized; the editor gets its own size back (D-300).
+void EditorApp::syncHubWindow() {
+    if (m_hubWindowApplied == m_showHub) return;
+    m_hubWindowApplied = m_showHub;
+    const float scale = m_prefs.uiScale;
+    if (m_showHub) {
+        if (!m_editorWindowSaved) {
+            m_window->sizeInPoints(m_editorWindowW, m_editorWindowH);
+            m_editorWindowSaved = true;
+        }
+        const auto w = static_cast<i32>(std::ceil(kHubWindowW * scale)), hgt = static_cast<i32>(std::ceil(kHubWindowH * scale));
+        m_window->setResizable(true); // a fixed window can't be resized by the program either, on some systems
+        m_window->setMinimumSize(w, hgt);
+        m_window->setSize(w, hgt);
+        m_window->setResizable(false);
+    } else {
+        m_window->setResizable(true);
+        m_minWindowW = m_minWindowH = 0; // the editor sets its own minimum again
+        m_window->setMinimumSize(1, 1);
+        if (m_editorWindowSaved) m_window->setSize(m_editorWindowW, m_editorWindowH);
+        m_editorWindowSaved = false;
+    }
+}
+
+void EditorApp::hubFileDropped(const std::string& path) {
+    const fs::path dir = projectFolderOf(path);
+    if (dir.empty()) {
+        m_hub.notice = "Not an Ayana project: " + fs::path(path).filename().string();
+        return;
+    }
+    openProjectFromHub(dir);
+}
+
+bool EditorApp::hubRunProject(const fs::path& dir) {
+    const fs::path player = executableDir() /
+#if defined(_WIN32)
+                            "ayana-player.exe";
+#else
+                            "ayana-player";
+#endif
+    const bool ok = m_platform->launchProcess({player.string(), "--project", dir.string()});
+    m_hub.notice = ok ? "Running " + dir.filename().string() : "Couldn't start ayana-player";
+    if (!ok) log::warn("Couldn't start {} for {}", player.string(), dir.string());
+    return ok;
+}
+
+// A copy of the project beside it, "Name copy" (then "Name copy 2", ...), without its Library (caches, made again).
+bool EditorApp::hubDuplicateProject(const fs::path& dir) {
+    std::optional<assets::Project> p = assets::openProject(dir);
+    if (!p) return false;
+    std::error_code ec;
+    fs::path to;
+    for (int n = 1; n < 100; ++n) {
+        to = dir.parent_path() / (dir.filename().string() + (n == 1 ? " copy" : std::format(" copy {}", n)));
+        if (!fs::exists(to, ec)) break;
+    }
+    fs::create_directories(to, ec);
+    for (const fs::directory_entry& e : fs::directory_iterator(dir, ec)) {
+        const std::string name = e.path().filename().string();
+        if (name == "Library" || name.starts_with(".")) continue;
+        fs::copy(e.path(), to / name, fs::copy_options::recursive, ec);
+        if (ec) break;
+    }
+    std::optional<assets::Project> copy = ec ? std::nullopt : assets::openProject(to);
+    if (!copy) {
+        m_hub.notice = "Couldn't duplicate " + p->name + (ec ? ": " + ec.message() : std::string());
+        return false;
+    }
+    copy->name = p->name + " copy";
+    assets::saveProject(*copy);
+    m_recent.touch(to, unixNow());
+    m_hub.rowsDirty = true;
+    m_hub.selected = to;
+    m_hub.notice = "Duplicated as " + to.filename().string();
+    return true;
+}
+
+void EditorApp::hubRenameProject(const fs::path& dir, const std::string& name) {
+    std::optional<assets::Project> p = assets::openProject(dir);
+    if (!p || name.empty() || name == p->name) return;
+    p->name = name;
+    if (!assets::saveProject(*p)) {
+        m_hub.notice = "Couldn't rename: can't write project.ayana";
+        return;
+    }
+    if (m_project && m_project->root == dir) m_project->name = name;
+    m_hub.rowsDirty = true;
+}
 
 void EditorApp::drawHub() {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
+    const HubColors& h = hubColors();
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);
     ImGui::SetNextWindowSize(vp->Size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, col(h.bg));
     ImGui::Begin("###Hub", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
@@ -409,8 +654,7 @@ void EditorApp::drawHub() {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = vp->Pos;
     const float W = vp->Size.x, H = vp->Size.y;
-    const float barH = m.topBarHeight;
-    const float sideW = 248.0f;
+    const float barH = metrics().topBarHeight;
 
     if (m_hub.rowsDirty) {
         m_hub.rows.clear();
@@ -423,334 +667,420 @@ void EditorApp::drawHub() {
         m_hub.rowsDirty = false;
     }
 
-    // --- Title strip: window controls and the drag area ---
+    // --- Title bar: the system's window buttons, then the wordmark; it moves the window ---
     {
         std::vector<ImRect> controls;
         if (m_customChrome) drawWindowButtons({o.x + W, o.y}, controls);
+        const float x = o.x + std::max(m_window->titleBarLeftInset(), 14.0f);
+        const float lx = m_integratedTitle ? std::max(x, o.x + 83.0f) : x;
+        drawLogo(dl, {lx, o.y + barH * 0.5f - 10.0f}, 19.0f); // the "A", then "yana": the wordmark
+        ui::drawText(dl, fonts().heading, 19.5f, {lx + 17.5f, IM_ROUND(o.y + barH * 0.5f - 12.5f)}, col(h.textPrimary), "yana");
+        dl->AddLine({o.x, o.y + barH + 0.5f}, {o.x + W, o.y + barH + 0.5f}, col(h.line));
+
+        // The theme, at the right of the title bar: Dark gray or Light gray (D-301).
+        float right = o.x + W - 10.0f;
+        for (const ImRect& r : controls) right = std::min(right, r.Min.x - 6.0f);
+        const ImVec2 tp{right - 28.0f, o.y + (barH - 28.0f) * 0.5f}, tsz{28.0f, 28.0f};
+        ImGui::SetCursorScreenPos(tp);
+        if (ImGui::InvisibleButton("##hubtheme", tsz)) ImGui::OpenPopup("##hubThemeMenu");
+        const bool themeHovered = ImGui::IsItemHovered();
+        if (themeHovered) {
+            dl->AddRectFilled(tp, {tp.x + tsz.x, tp.y + tsz.y}, col(h.field), 6.0f);
+            ImGui::SetTooltip("Theme");
+        }
+        ui::drawIcon(dl, isDarkMode(theme().mode) ? icons::kMoon : icons::kSun, {tp.x + 14.0f, tp.y + 14.0f}, 16.0f,
+                     col(themeHovered ? h.textPrimary : h.textSecondary));
+        if (m_integratedTitle || m_customChrome) controls.push_back(ImRect(tp, {tp.x + tsz.x, tp.y + tsz.y}));
+        drawHubThemeMenu({tp.x + tsz.x, tp.y + tsz.y + 6.0f});
         if (m_integratedTitle || m_customChrome) {
             std::vector<platform::RectF> rects;
             for (const ImRect& r : controls) rects.push_back({r.Min.x - o.x, r.Min.y - o.y, r.GetWidth(), r.GetHeight()});
             setTitleDragRegion({0.0f, 0.0f, W, barH}, rects);
         }
-        dl->AddLine({o.x, o.y + barH - 0.5f}, {o.x + W, o.y + barH - 0.5f}, c.borderPanel.u32());
     }
 
-    // --- Sidebar ---
-    dl->AddLine({o.x + sideW - 0.5f, o.y + barH}, {o.x + sideW - 0.5f, o.y + H}, c.borderPanel.u32());
+    // --- The header: Projects | Templates, Search, Open..., New Project ---
+    const float headY = o.y + barH + 19.0f, headH = 36.0f;
     {
-        float y = o.y + barH + 28.0f;
-        const float x = o.x + 24.0f;
-        drawLogo(dl, {x, y - 7.0f}, 28.0f); // stands on the name's baseline
-        ui::drawText(dl, fonts().heading, 24.0f, {x + 40.0f, y - 2.0f}, c.textPrimary.u32(), "Ayana");
-        y += 64.0f;
-        struct Nav {
-            const char* icon;
-            const char* label;
-            int page; // -1: not a page
-            const char* tip;
-        };
-        const Nav items[] = {{icons::kFolder, "Projects", 0, nullptr},
-                             {icons::kLayoutGrid, "Templates", 1, nullptr},
-                             {icons::kGraduationCap, "Learn", -1, "Opens the documentation"}};
-        for (const Nav& n : items) {
-            const ImVec2 p{o.x + 14.0f, y};
-            const ImVec2 size{sideW - 28.0f, 38.0f};
-            ImGui::SetCursorScreenPos(p);
-            ImGui::PushID(n.label);
-            const bool pressed = ImGui::InvisibleButton("##nav", size);
-            const bool hovered = ImGui::IsItemHovered();
-            const bool active = n.page >= 0 && static_cast<int>(m_hub.page) == n.page;
-            if (active) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, c.bgSelected.u32(), m.radiusButton);
-            else if (hovered) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, c.bgHover.u32(), m.radiusButton);
-            const ImU32 col = active ? c.textOnSelected.u32() : c.textSecondary.u32();
-            ui::drawIcon(dl, n.icon, {p.x + 22.0f, p.y + size.y * 0.5f}, 16.0f, col);
-            ImFont* f = active ? fonts().semibold : fonts().regular;
-            const ImVec2 ts = ui::textSize(f, 14.0f, n.label);
-            ui::drawText(dl, f, 14.0f, {p.x + 44.0f, IM_ROUND(p.y + (size.y - ts.y) * 0.5f)},
-                         active ? c.textOnSelected.u32() : c.textPrimary.u32(), n.label);
-            if (hovered && n.tip) ImGui::SetTooltip("%s", n.tip);
-            if (pressed) {
-                if (n.page >= 0) m_hub.page = static_cast<HubState::Page>(n.page);
-                else m_platform->openUrl("file://" + (resourceRoot(AYANA_SOURCE_DIR) / "docs").string());
-            }
-            ImGui::PopID();
-            y += size.y + 4.0f;
-        }
-        if (m_project) { // a project is open behind the Hub: go back to it
-            y += 12.0f;
-            ImGui::SetCursorScreenPos({o.x + 14.0f, y});
-            if (ui::secondaryButton("##back", icons::kArrowRight, "Back to " + m_project->name, {sideW - 28.0f, 34.0f})) {
-                m_showHub = false;
-                updateWindowTitle();
-            }
-        }
-
-        // The local user.
-        const float uy = o.y + H - 72.0f;
-        dl->AddLine({o.x + 14.0f, uy}, {o.x + sideW - 14.0f, uy}, c.borderPanel.u32());
-        const std::string user = userName();
-        const ImVec2 ac{o.x + 38.0f, uy + 36.0f};
-        dl->AddCircleFilled(ac, 18.0f, c.brand.u32());
-        const std::string ini = initials(user);
-        const ImVec2 is = ui::textSize(fonts().semibold, 13.0f, ini);
-        ui::drawText(dl, fonts().semibold, 13.0f, {IM_ROUND(ac.x - is.x * 0.5f), IM_ROUND(ac.y - is.y * 0.5f)},
-                     c.onAccent.u32(), ini);
-        ui::drawText(dl, fonts().semibold, 13.5f, {ac.x + 28.0f, ac.y - 17.0f}, c.textPrimary.u32(), user);
-        ui::drawText(dl, fonts().regular, 12.5f, {ac.x + 28.0f, ac.y + 1.0f}, c.textSecondary.u32(), "Local profile");
-    }
-
-    // --- Main area ---
-    const float mx = o.x + sideW + 44.0f;
-    const float mw = W - sideW - 88.0f;
-    float y = o.y + barH + 36.0f;
-    ImGui::SetCursorScreenPos({mx, y});
-    ImGui::BeginChild("##hubmain", {mw + 44.0f, o.y + H - y}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
-    ImDrawList* mdl = ImGui::GetWindowDrawList();
-    const ImVec2 mo = ImGui::GetCursorScreenPos();
-    float cy = mo.y;
-    const bool projectsPage = m_hub.page == HubState::Page::Projects;
-    ui::drawText(mdl, fonts().heading, 40.0f, {mo.x, cy}, c.textPrimary.u32(), projectsPage ? "Welcome back" : "Templates");
-    ui::drawText(mdl, fonts().regular, 15.0f, {mo.x, cy + 54.0f}, c.textSecondary.u32(),
-                 projectsPage ? "Start something new or pick up where you left off." : "Every template the engine ships with.");
-    // Search, Open..., New Project (right aligned).
-    {
-        const float h = 40.0f;
-        const float newW = 160.0f, openW = 110.0f, searchW = std::min(300.0f, mw - newW - openW - 420.0f);
-        float x = mo.x + mw - newW;
-        ImGui::SetCursorScreenPos({x, cy + 4.0f});
-        if (ui::primaryButton("##newproject", icons::kPlus, "New Project", {newW, h})) {
+        static constexpr const char* kTabs[] = {"Projects", "Templates"};
+        int page = static_cast<int>(m_hub.page);
+        hubTabs(kTabs, 2, page, {o.x + kHubPad, headY}, headH);
+        m_hub.page = static_cast<HubState::Page>(page);
+        float x = o.x + W - kHubPad - 125.0f;
+        if (hubButton("##newproject", icons::kPlus, "New Project", {x, headY}, {125.0f, headH}, true)) {
             m_hub.newOpen = true;
             m_hub.newTemplate = -1; // New Project starts empty; a template is a card or a choice below
         }
-        x -= openW + 12.0f;
-        ImGui::SetCursorScreenPos({x, cy + 4.0f});
-        if (ui::secondaryButton("##open", icons::kFolder, "Open...", {openW, h})) openProjectDialog();
-        if (projectsPage && searchW > 140.0f) {
-            x -= searchW + 12.0f;
-            ImGui::SetCursorScreenPos({x, cy + 4.0f});
-            ui::searchField("##hubsearch", m_hub.search, sizeof(m_hub.search), "Search projects", searchW, h);
-        }
+        x -= 10.0f + 97.0f;
+        if (hubButton("##open", icons::kFolder, "Open...", {x, headY}, {97.0f, headH}, false)) openProjectDialog();
+        x -= 10.0f + 220.0f;
+        hubSearch("##hubsearch", m_hub.search, sizeof(m_hub.search), "Search", {x, headY}, {220.0f, headH});
     }
-    cy += 112.0f;
 
-    // Template cards.
     const std::vector<HubTemplate> templates = hubTemplates();
-    {
-        ui::drawIcon(mdl, icons::kCuboid, {mo.x + 12.0f, cy + 12.0f}, 20.0f, c.textPrimary.u32());
-        ui::drawText(mdl, fonts().heading, 22.0f, {mo.x + 34.0f, cy}, c.textPrimary.u32(), "Start from a template");
-        if (projectsPage) {
-            const char* all = "All templates";
-            const ImVec2 ts = ui::textSize(fonts().semibold, 14.0f, all);
-            const ImVec2 lp{mo.x + mw - ts.x - 20.0f, cy + 4.0f};
-            ui::drawText(mdl, fonts().semibold, 14.0f, lp, c.accentText.u32(), all);
-            ui::drawIcon(mdl, icons::kArrowRight, {lp.x + ts.x + 10.0f, lp.y + ts.y * 0.5f}, 14.0f, c.accentText.u32());
-            ImGui::SetCursorScreenPos(lp);
-            if (ImGui::InvisibleButton("##alltemplates", {ts.x + 20.0f, ts.y})) m_hub.page = HubState::Page::Templates;
-            if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    const float top = o.y + barH + 70.0f;
+    if (m_hub.page == HubState::Page::Projects) drawHubProjects({o.x + kHubPad, top}, W - kHubPad * 2.0f, o.y + H - kHubStatusH - 16.0f);
+    else drawHubTemplates(templates, {o.x + kHubPad, top}, W - kHubPad * 2.0f, o.y + H);
+
+    // --- Status bar (Projects): how many, a notice, the engine's version; Back to the open project ---
+    if (m_hub.page == HubState::Page::Projects) {
+        const float sy = o.y + H - kHubStatusH;
+        dl->AddLine({o.x, sy + 0.5f}, {o.x + W, sy + 0.5f}, col(h.line));
+        const float ty = IM_ROUND(sy + (kHubStatusH - 15.0f) * 0.5f);
+        const std::string count = m_hub.rows.size() == 1 ? "1 project" : std::format("{} projects", m_hub.rows.size());
+        ui::drawText(dl, fonts().regular, 13.0f, {o.x + 17.0f, ty}, col(h.textMuted), m_hub.notice.empty() ? count : m_hub.notice);
+        const std::string version = std::format("Ayana {}", versionString());
+        const float vw = ui::textSize(fonts().regular, 13.0f, version).x;
+        ui::drawText(dl, fonts().regular, 13.0f, {o.x + W - 17.0f - vw, ty}, col(h.textMuted), version);
+        if (m_project) { // a project is open behind the Hub: go back to it
+            const std::string back = "Back to " + m_project->name;
+            const ImVec2 bs = ui::textSize(fonts().medium, 13.0f, back);
+            const ImVec2 bp{o.x + W - 17.0f - vw - 24.0f - bs.x, ty};
+            ImGui::SetCursorScreenPos(bp);
+            if (ImGui::InvisibleButton("##back", bs)) {
+                m_showHub = false;
+                updateWindowTitle();
+            }
+            ui::drawText(dl, fonts().medium, 13.0f, bp, col(ImGui::IsItemHovered() ? h.textPrimary : h.accentLine), back);
         }
-        cy += 44.0f;
-        const float gap = 22.0f;
-        const float cardW = std::min(280.0f, (mw - gap * 4.0f) / 5.0f);
-        const float imgH = cardW * 0.71f;
-        const float cardH = imgH + 86.0f;
-        float x = mo.x;
-        for (usize i = 0; i < templates.size(); ++i) {
-            const HubTemplate& t = templates[i];
-            const ImVec2 p{x, cy}, q{x + cardW, cy + cardH};
-            ImGui::SetCursorScreenPos(p);
-            ImGui::PushID(static_cast<int>(i));
-            if (ImGui::InvisibleButton("##template", {cardW, cardH})) {
-                m_hub.newOpen = true;
-                m_hub.newTemplate = static_cast<int>(i);
-            }
-            const bool hovered = ImGui::IsItemHovered();
-            ImGui::PopID();
-            mdl->AddRectFilled(p, q, c.bgRaised.u32(), m.radiusPanel);
-            mdl->AddRect(p, q, hovered ? c.accent.u32() : c.borderPanel.u32(), m.radiusPanel, hovered ? 1.5f : 1.0f);
-            if (const HubState::Thumb* th = hubThumbnail(t.thumbnail)) {
-                // Fill the image area (cropped to its aspect).
-                const float aspect = static_cast<float>(th->width) / static_cast<float>(std::max(1u, th->height));
-                const float areaAspect = cardW / imgH;
-                ImVec2 uv0{0, 0}, uv1{1, 1};
-                if (aspect > areaAspect) {
-                    const float f = areaAspect / aspect;
-                    uv0.x = (1.0f - f) * 0.5f;
-                    uv1.x = 1.0f - uv0.x;
-                } else {
-                    const float f = aspect / areaAspect;
-                    uv0.y = (1.0f - f) * 0.5f;
-                    uv1.y = 1.0f - uv0.y;
-                }
-                mdl->AddImageRounded(ui::texture(th->texture), {p.x + 1.0f, p.y + 1.0f}, {q.x - 1.0f, p.y + imgH}, uv0, uv1,
-                                     IM_COL32_WHITE, m.radiusPanel, ImDrawFlags_RoundTop);
-            } else {
-                dashedRect(mdl, {p.x + 14.0f, p.y + 14.0f}, {q.x - 14.0f, p.y + imgH - 10.0f}, c.borderDashed.u32());
-                ui::drawIcon(mdl, icons::kCuboid, {(p.x + q.x) * 0.5f, p.y + imgH * 0.5f}, 48.0f, c.textMuted.u32());
-            }
-            ui::drawText(mdl, fonts().semibold, 16.0f, {p.x + 16.0f, p.y + imgH + 18.0f}, c.textPrimary.u32(), t.name);
-            float tx = p.x + 16.0f;
-            for (const std::string& tag : t.tags) {
-                const ImVec2 ts = ui::textSize(fonts().medium, 12.5f, tag);
-                const ImVec2 a{tx, p.y + imgH + 48.0f}, b{tx + ts.x + 20.0f, p.y + imgH + 72.0f};
-                mdl->AddRectFilled(a, b, c.bgBadge.u32(), 12.0f);
-                ui::drawText(mdl, fonts().medium, 12.5f, {a.x + 10.0f, IM_ROUND(a.y + (24.0f - ts.y) * 0.5f)},
-                             c.textSecondary.u32(), tag);
-                tx = b.x + 8.0f;
-            }
-            x += cardW + gap;
-        }
-        cy += cardH + 52.0f;
     }
 
-    // Recent projects.
-    if (projectsPage) {
-        ui::drawIcon(mdl, icons::kHistory, {mo.x + 12.0f, cy + 12.0f}, 20.0f, c.textPrimary.u32());
-        ui::drawText(mdl, fonts().heading, 22.0f, {mo.x + 34.0f, cy}, c.textPrimary.u32(), "Recent projects");
-        {
-            const std::string sortLabel = m_hub.sortByName ? "Sorted by name" : "Sorted by last opened";
-            const ImVec2 ts = ui::textSize(fonts().regular, 14.0f, sortLabel);
-            const ImVec2 lp{mo.x + mw - ts.x - 22.0f, cy + 4.0f};
-            ui::drawText(mdl, fonts().regular, 14.0f, lp, c.textSecondary.u32(), sortLabel);
-            ui::drawIcon(mdl, icons::kChevronDown, {lp.x + ts.x + 12.0f, lp.y + ts.y * 0.5f}, 13.0f, c.textSecondary.u32());
-            ImGui::SetCursorScreenPos(lp);
-            if (ImGui::InvisibleButton("##sort", {ts.x + 22.0f, ts.y})) ImGui::OpenPopup("##sortMenu");
-            if (ui::beginPopup("##sortMenu")) {
-                if (ui::menuItem("Last opened", nullptr, !m_hub.sortByName)) m_hub.sortByName = false;
-                if (ui::menuItem("Name", nullptr, m_hub.sortByName)) m_hub.sortByName = true;
-                ui::endPopup();
-            }
-        }
-        cy += 44.0f;
-        // Rows that match the search, sorted.
-        std::vector<const HubState::Row*> rows;
-        const std::string query = lower(m_hub.search);
-        for (const HubState::Row& r : m_hub.rows) {
-            const std::string name = r.project ? r.project->name : r.path.filename().string();
-            if (!query.empty() && lower(name).find(query) == std::string::npos &&
-                lower(r.path.string()).find(query) == std::string::npos)
-                continue;
-            rows.push_back(&r);
-        }
-        if (m_hub.sortByName)
-            std::stable_sort(rows.begin(), rows.end(), [](const HubState::Row* a, const HubState::Row* b) {
-                return lower(a->project ? a->project->name : a->path.filename().string()) <
-                       lower(b->project ? b->project->name : b->path.filename().string());
-            });
-        const float headH = 46.0f, rowH = 82.0f;
-        const float tableH = headH + rowH * static_cast<float>(std::max<usize>(rows.size(), 1));
-        const ImVec2 tp{mo.x, cy}, tq{mo.x + mw, cy + tableH};
-        mdl->AddRectFilled(tp, tq, c.bgRaised.u32(), m.radiusPanel);
-        mdl->AddRect(tp, tq, c.borderPanel.u32(), m.radiusPanel);
-        const float colTargets = mo.x + mw * 0.36f, colEngine = mo.x + mw * 0.64f, colOpened = mo.x + mw * 0.78f;
-        for (const auto& [label, x] : {std::pair{"NAME", mo.x + 24.0f}, std::pair{"TARGETS", colTargets},
-                                       std::pair{"ENGINE", colEngine}, std::pair{"OPENED", colOpened}})
-            ui::drawText(mdl, fonts().medium, 12.5f, {x, cy + 15.0f}, c.textMuted.u32(), label);
-        mdl->AddLine({tp.x, cy + headH}, {tq.x, cy + headH}, c.borderPanel.u32());
-        float ry = cy + headH;
-        if (rows.empty())
-            ui::drawText(mdl, fonts().regular, 14.0f, {mo.x + 24.0f, ry + 30.0f}, c.textMuted.u32(),
-                         m_hub.rows.empty() ? "No projects yet: create one from a template, or open a project folder."
-                                            : "No project matches the search.");
-        for (const HubState::Row* r : rows) {
-            ImGui::PushID(r->path.string().c_str());
-            const ImVec2 a{tp.x + 1.0f, ry}, b{tq.x - 1.0f, ry + rowH};
-            ImGui::SetCursorScreenPos(a);
-            const bool clicked = ImGui::InvisibleButton("##row", {b.x - a.x - 56.0f, rowH});
-            const bool hovered = ImGui::IsItemHovered();
-            if (hovered) {
-                mdl->AddRectFilled(a, b, c.bgHover.u32(), m.radiusPanel);
-                mdl->AddRect(a, b, c.accent.u32(), m.radiusPanel, 1.5f);
-            }
-            const bool missing = !r->project;
-            const std::string name = missing ? r->path.filename().string() : r->project->name;
-            // Thumbnail, or a tile with the first letter.
-            const ImVec2 ta{mo.x + 24.0f, ry + 15.0f}, tb{ta.x + 72.0f, ry + rowH - 15.0f};
-            if (const HubState::Thumb* th = missing ? nullptr : hubThumbnail(r->project->thumbnail())) {
-                mdl->AddImageRounded(ui::texture(th->texture), ta, tb, {0.1f, 0.0f}, {0.9f, 1.0f}, IM_COL32_WHITE, m.radiusSmall);
-            } else {
-                mdl->AddRectFilled(ta, tb, c.bgBadge.u32(), m.radiusSmall);
-                const std::string letter = name.empty() ? "?" : std::string(1, static_cast<char>(std::toupper(
-                                                                                 static_cast<unsigned char>(name[0]))));
-                const ImVec2 ls = ui::textSize(fonts().heading, 22.0f, letter);
-                ui::drawText(mdl, fonts().heading, 22.0f, {IM_ROUND((ta.x + tb.x - ls.x) * 0.5f), IM_ROUND((ta.y + tb.y - ls.y) * 0.5f)},
-                             c.textMuted.u32(), letter);
-            }
-            const float nameW = colTargets - (tb.x + 22.0f) - 16.0f;
-            ui::drawText(mdl, fonts().semibold, 16.0f, {tb.x + 22.0f, ry + 18.0f}, missing ? c.textMuted.u32() : c.textPrimary.u32(),
-                         fitMiddle(fonts().semibold, 16.0f, name, nameW));
-            ui::drawText(mdl, fonts().mono, 13.0f, {tb.x + 22.0f, ry + 44.0f}, c.textMuted.u32(),
-                         fitMiddle(fonts().mono, 13.0f, missing ? r->path.string() + "  (missing)" : r->path.string(), nameW));
-            if (hovered) ImGui::SetTooltip("%s", r->path.string().c_str());
-            // Targets.
-            float tx = colTargets;
-            if (!missing) {
-                const std::vector<std::string> targets =
-                    r->project->targets.empty() ? std::vector<std::string>{hostOs()} : r->project->targets;
-                for (const std::string& t : targets) {
-                    const ImVec2 ts = ui::textSize(fonts().medium, 13.0f, t);
-                    const ImVec2 ca{tx, ry + rowH * 0.5f - 13.0f}, cb{tx + ts.x + 24.0f, ry + rowH * 0.5f + 13.0f};
-                    if (cb.x > colEngine - 8.0f) break;
-                    mdl->AddRectFilled(ca, cb, c.bgBadge.u32(), 13.0f);
-                    ui::drawText(mdl, fonts().medium, 13.0f, {ca.x + 12.0f, IM_ROUND(ca.y + (26.0f - ts.y) * 0.5f)},
-                                 c.textSecondary.u32(), t);
-                    tx = cb.x + 8.0f;
-                }
-                // Engine version (older: "update").
-                const std::string v = r->project->engineVersion.empty() ? "—" : r->project->engineVersion;
-                const bool older = !r->project->engineVersion.empty() &&
-                                   assets::compareVersions(r->project->engineVersion, versionString()) < 0;
-                const ImVec2 vp2{colEngine, ry + rowH * 0.5f - 9.0f};
-                ui::drawText(mdl, fonts().regular, 15.0f, vp2, older ? c.statusWarning.u32() : c.textPrimary.u32(), v);
-                if (older) {
-                    const float vw = ui::textSize(fonts().regular, 15.0f, v).x;
-                    ui::drawText(mdl, fonts().semibold, 15.0f, {vp2.x + vw, vp2.y}, c.statusWarning.u32(), " · update");
-                    if (hovered) ImGui::SetTooltip("Made with engine %s: opening it upgrades it to %s",
-                                                   r->project->engineVersion.c_str(), versionString());
-                }
-            }
-            ui::drawText(mdl, fonts().regular, 15.0f, {colOpened, ry + rowH * 0.5f - 9.0f}, c.textPrimary.u32(),
-                         whenOpened(r->lastOpened));
-            // ⋮ menu.
-            ImGui::SetCursorScreenPos({b.x - 48.0f, ry + rowH * 0.5f - 16.0f});
-            if (ui::iconButton("##more", icons::kEllipsisVertical, 32.0f, "More")) ImGui::OpenPopup("##rowMenu");
-            const fs::path path = r->path;
-            bool remove = false;
-            if (ui::beginPopup("##rowMenu")) {
-                if (ui::menuItem("Open", nullptr, false, !missing)) openProjectFromHub(path);
-                if (ui::menuItem(
-#if defined(__APPLE__)
-                        "Show in Finder",
-#else
-                        "Show in File Manager",
-#endif
-                        nullptr, false, !missing))
-                    m_platform->revealInFileManager(path.string());
-                ui::menuSeparator();
-                if (ui::menuItem("Remove from List")) remove = true;
-                ui::endPopup();
-            }
-            if (clicked && !missing) openProjectFromHub(path);
-            else if (clicked) log::warn("{} isn't there any more (moved or deleted?)", path.string());
-            ImGui::PopID();
-            if (remove) {
-                m_recent.remove(path);
-                m_hub.rowsDirty = true;
-                break; // the list changed
-            }
-            if (!m_showHub) break; // a project was opened
-            ry += rowH;
-            if (r != rows.back()) mdl->AddLine({tp.x + 1.0f, ry}, {tq.x - 1.0f, ry}, c.borderPanel.u32());
-        }
-        cy += tableH + 40.0f;
-    }
-    ImGui::SetCursorScreenPos({mo.x, cy});
-    ImGui::Dummy({1.0f, 1.0f});
-    ImGui::EndChild();
     if (m_hub.newOpen) drawHubNewProject(templates);
     ImGui::End();
 }
 
-// The New Project dialog's template: the one chosen, or Empty Project (the last) when none is.
+// The Hub's theme menu: a card for each theme, a picture of the Hub in its colors, the chosen one checked.
+void EditorApp::drawHubThemeMenu(ImVec2 anchor) {
+    const HubColors& h = hubColors();
+    ImGui::SetNextWindowPos(anchor, ImGuiCond_Appearing, {1.0f, 0.0f});
+    ImGui::SetNextWindowSize({236.0f, 0.0f});
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, col(h.menu));
+    ImGui::PushStyleColor(ImGuiCol_Border, col(h.menuBorder));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.0f, 8.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 6.0f});
+    if (ImGui::BeginPopup("##hubThemeMenu")) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImGui::Dummy({1.0f, 16.0f});
+        const ImVec2 lp = ImGui::GetItemRectMin();
+        ui::drawText(dl, fonts().semibold, 12.5f, {lp.x + 4.0f, lp.y}, col(h.textSecondary), "THEME");
+        std::optional<ThemeMode> pick;
+        for (const ThemeMode mode : {ThemeMode::DarkGray, ThemeMode::LightGray}) {
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const ImVec2 size{ImGui::GetContentRegionAvail().x, 52.0f};
+            ImGui::PushID(static_cast<int>(mode));
+            if (ImGui::InvisibleButton("##theme", size)) pick = mode;
+            const bool hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            const bool on = theme().mode == mode;
+            if (hovered) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, col(h.menuHover), 6.0f);
+            // A miniature Hub: its background, the list card, a row and the accent button.
+            const ThemeColors t = themeColors(mode, AccentPreset::Neutral);
+            const ImVec2 a{p.x + 6.0f, p.y + 6.0f}, b{a.x + 64.0f, a.y + 40.0f};
+            dl->AddRectFilled(a, b, col(t.bgPanel), 4.0f);
+            dl->AddRectFilled({a.x + 5.0f, a.y + 12.0f}, {b.x - 5.0f, b.y - 5.0f}, col(t.bgRaised), 2.0f);
+            dl->AddRectFilled({a.x + 5.0f, a.y + 17.0f}, {b.x - 5.0f, a.y + 23.0f}, col(t.bgSelected));
+            dl->AddRectFilled({b.x - 19.0f, a.y + 4.0f}, {b.x - 5.0f, a.y + 9.0f}, col(h.accent), 1.5f);
+            dl->AddRect(a, b, col(on ? h.accentLine : h.fieldBorder), 4.0f, on ? 1.5f : 1.0f);
+            const char* name = displayName(mode);
+            const ImVec2 ts = ui::textSize(fonts().regular, 14.5f, name);
+            ui::drawText(dl, on ? fonts().semibold : fonts().regular, 14.5f, {b.x + 12.0f, IM_ROUND(p.y + (size.y - ts.y) * 0.5f)},
+                         col(h.textPrimary), name);
+            if (on) ui::drawIcon(dl, icons::kCheck, {p.x + size.x - 16.0f, p.y + size.y * 0.5f}, 15.0f, col(h.accentLine));
+        }
+        if (pick) {
+            applyTheme(*pick);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(4);
+    ImGui::PopStyleColor(2);
+}
+
+void EditorApp::drawHubProjects(ImVec2 p, float w, float bottom) {
+    const HubColors& h = hubColors();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    // Rows that match the search, sorted.
+    std::vector<const HubState::Row*> rows;
+    const std::string query = lower(m_hub.search);
+    for (const HubState::Row& r : m_hub.rows) {
+        const std::string name = r.project ? r.project->name : r.path.filename().string();
+        if (!query.empty() && lower(name).find(query) == std::string::npos &&
+            lower(r.path.string()).find(query) == std::string::npos)
+            continue;
+        rows.push_back(&r);
+    }
+    if (m_hub.sortByName)
+        std::stable_sort(rows.begin(), rows.end(), [](const HubState::Row* a, const HubState::Row* b) {
+            return lower(a->project ? a->project->name : a->path.filename().string()) <
+                   lower(b->project ? b->project->name : b->path.filename().string());
+        });
+
+    // The card: a header, then the rows (they scroll when there's no room for them all), then the drop area.
+    const float headH = 41.0f, rowH = 65.0f, dropH = 97.0f, gap = 15.0f;
+    const float rowsWanted = rowH * static_cast<float>(std::max<usize>(rows.size(), 1));
+    const float rowsH = std::min(rowsWanted, std::max(rowH, bottom - dropH - gap - p.y - headH - 2.0f));
+    const ImVec2 cq{p.x + w, p.y + headH + rowsH + 1.0f};
+    dl->AddRectFilled(p, cq, col(h.card), 8.0f);
+    dl->AddRectFilled({p.x, p.y}, {cq.x, p.y + headH}, col(h.cardHeader), 8.0f, ImDrawFlags_RoundTop);
+    dl->AddLine({p.x, p.y + headH + 0.5f}, {cq.x, p.y + headH + 0.5f}, col(h.cardBorder));
+    dl->AddRect(p, cq, col(h.cardBorder), 8.0f);
+    ui::drawText(dl, fonts().semibold, 12.5f, {p.x + 15.0f, IM_ROUND(p.y + (headH - 15.0f) * 0.5f)}, col(h.textSecondary),
+                 "RECENT PROJECTS");
+    { // Sort: Last opened ⌄
+        const ImVec2 sp{p.x + w - 9.0f - 140.0f, p.y + 6.5f}, ss{140.0f, 28.0f};
+        ImGui::SetCursorScreenPos(sp);
+        if (ImGui::InvisibleButton("##sort", ss)) ImGui::OpenPopup("##sortMenu");
+        const bool hovered = ImGui::IsItemHovered();
+        dl->AddRectFilled(sp, {sp.x + ss.x, sp.y + ss.y}, col(hovered ? h.chip : h.field), 6.0f);
+        dl->AddRect(sp, {sp.x + ss.x, sp.y + ss.y}, col(h.menuLine), 6.0f);
+        const char* value = m_hub.sortByName ? "Name" : "Last opened";
+        const float ty = IM_ROUND(sp.y + (ss.y - 16.0f) * 0.5f);
+        ui::drawText(dl, fonts().regular, 13.5f, {sp.x + 11.0f, ty}, col(h.textSecondary), "Sort:");
+        ui::drawText(dl, fonts().regular, 13.5f, {sp.x + 11.0f + ui::textSize(fonts().regular, 13.5f, "Sort: ").x, ty},
+                     col(h.textPrimary), value);
+        ui::drawIcon(dl, icons::kChevronDown, {sp.x + ss.x - 15.0f, sp.y + ss.y * 0.5f}, 13.0f, col(h.textSecondary));
+        if (ui::beginPopup("##sortMenu")) {
+            if (ui::menuItem("Last opened", nullptr, !m_hub.sortByName)) m_hub.sortByName = false;
+            if (ui::menuItem("Name", nullptr, m_hub.sortByName)) m_hub.sortByName = true;
+            ui::endPopup();
+        }
+    }
+
+    // Rows.
+    ImGui::SetCursorScreenPos({p.x + 1.0f, p.y + headH + 1.0f});
+    ImGui::BeginChild("##hubrows", {w - 2.0f, rowsH}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    ImDrawList* rdl = ImGui::GetWindowDrawList();
+    const ImVec2 ro = ImGui::GetCursorScreenPos();
+    const float rw = w - 2.0f - (rowsWanted > rowsH ? ImGui::GetStyle().ScrollbarSize : 0.0f);
+    if (rows.empty())
+        ui::drawText(rdl, fonts().regular, 14.0f, {ro.x + 15.0f, ro.y + 23.0f}, col(h.textSecondary),
+                     m_hub.rows.empty() ? "No projects yet: make one with New Project, or open a project folder."
+                                        : "No project matches the search.");
+    std::optional<fs::path> open, run, duplicate, remove;
+    float ry = ro.y;
+    for (const HubState::Row* r : rows) {
+        ImGui::PushID(r->path.string().c_str());
+        const bool missing = !r->project;
+        const std::string name = missing ? r->path.filename().string() : r->project->name;
+        const ImVec2 a{ro.x, ry}, b{ro.x + rw, ry + rowH};
+        const bool renaming = m_hub.renaming == r->path;
+        ImGui::SetCursorScreenPos(a);
+        const bool clicked = ImGui::InvisibleButton("##row", {rw - 44.0f, rowH});
+        const bool hovered = ImGui::IsItemHovered();
+        if (clicked) m_hub.selected = r->path;
+        if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !missing && !renaming) open = r->path;
+        const bool menuOpen = ImGui::IsPopupOpen("##rowMenu");
+        const bool chosen = m_hub.selected == r->path;
+        if (chosen || hovered || menuOpen) rdl->AddRectFilled(a, b, col(h.rowSelected));
+        if (chosen) rdl->AddRectFilled(a, {a.x + 2.0f, b.y}, col(h.rowBar));
+        if (r != rows.front()) rdl->AddLine({a.x, a.y + 0.5f}, {b.x, a.y + 0.5f}, col(h.cardBorder));
+
+        // Picture, or the name's initial on a color of its own.
+        const ImVec2 ta{a.x + 14.0f, a.y + 12.5f}, tb{ta.x + 64.0f, ta.y + 40.0f};
+        if (const HubState::Thumb* th = missing ? nullptr : hubThumbnail(r->project->thumbnail())) {
+            hubImage(rdl, th->texture, th->width, th->height, ta, tb, 4.0f, ImDrawFlags_RoundAll);
+        } else {
+            const usize k = std::hash<std::string>{}(name) % 6;
+            rdl->AddRectFilled(ta, tb, col(h.tileBg[k]), 4.0f);
+            const std::string letter = name.empty() ? "?" : std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(name[0]))));
+            const ImVec2 ls = ui::textSize(fonts().semibold, 15.0f, letter);
+            ui::drawText(rdl, fonts().semibold, 15.0f, {IM_ROUND((ta.x + tb.x - ls.x) * 0.5f), IM_ROUND((ta.y + tb.y - ls.y) * 0.5f)},
+                         col(h.tileText[k]), letter);
+        }
+        const float chipsX = a.x + 530.0f / 878.0f * w; // the mockup's column
+        const float textX = tb.x + 12.0f, textW = chipsX - textX - 16.0f;
+        if (renaming) {
+            ImGui::SetCursorScreenPos({textX - 4.0f, a.y + 10.0f});
+            if (m_hub.renameFocus) {
+                ImGui::SetKeyboardFocusHere();
+                m_hub.renameFocus = false;
+            }
+            ImGui::PushFont(fonts().medium, 15.5f);
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, col(h.field));
+            ImGui::PushStyleColor(ImGuiCol_Border, col(h.accentLine));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4.0f, 2.0f});
+            ImGui::SetNextItemWidth(textW);
+            const bool enter = ImGui::InputText("##rename", m_hub.renameBuffer, sizeof(m_hub.renameBuffer),
+                                                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
+            const bool done = enter || ImGui::IsItemDeactivated();
+            ImGui::PopStyleVar(3);
+            ImGui::PopStyleColor(2);
+            ImGui::PopFont();
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape)) m_hub.renaming.clear();
+            else if (done) {
+                hubRenameProject(r->path, m_hub.renameBuffer);
+                m_hub.renaming.clear();
+            }
+        } else {
+            ui::drawText(rdl, fonts().medium, 15.5f, {textX, a.y + 13.0f}, col(missing ? h.textMuted : h.textPrimary),
+                         fitMiddle(fonts().medium, 15.5f, name, textW));
+        }
+        ui::drawText(rdl, fonts().mono, 13.0f, {textX, a.y + 35.5f}, col(h.textSecondary),
+                     fitMiddle(fonts().mono, 13.0f, missing ? r->path.string() + "  (missing)" : r->path.string(), textW));
+        if (hovered && !renaming) ImGui::SetTooltip("%s", r->path.string().c_str());
+
+        // Targets, then when it was opened, then ⋮.
+        const float moreX = b.x - 9.0f - 30.0f;
+        const std::string when = whenOpened(r->lastOpened);
+        const float whenW = ui::textSize(fonts().regular, 14.5f, when).x;
+        const float whenX = moreX - 12.0f - whenW;
+        if (!missing) {
+            const std::vector<std::string> targets =
+                r->project->targets.empty() ? std::vector<std::string>{hostOs()} : r->project->targets;
+            float cx = chipsX;
+            rdl->PushClipRect({chipsX, a.y}, {whenX - 12.0f, b.y}, true);
+            for (const std::string& t : targets) cx += hubChip(rdl, {cx, a.y + rowH * 0.5f - 10.0f}, t) + 8.0f;
+            rdl->PopClipRect();
+        }
+        ui::drawText(rdl, fonts().regular, 14.5f, {whenX, IM_ROUND(a.y + rowH * 0.5f - 9.0f)}, col(h.textSecondary), when);
+        const ImVec2 mp{moreX, a.y + rowH * 0.5f - 15.0f}, ms{30.0f, 30.0f};
+        ImGui::SetCursorScreenPos(mp);
+        const bool morePressed = ImGui::InvisibleButton("##more", ms);
+        const bool moreHovered = ImGui::IsItemHovered();
+        if (morePressed) {
+            m_hub.selected = r->path;
+            ImGui::OpenPopup("##rowMenu");
+        }
+        if (moreHovered || menuOpen) rdl->AddRectFilled(mp, {mp.x + ms.x, mp.y + ms.y}, col(moreHovered ? h.buttonHover : h.button), 5.0f);
+        ui::drawIcon(rdl, icons::kEllipsisVertical, {mp.x + 15.0f, mp.y + 15.0f}, 15.0f,
+                     col(moreHovered || menuOpen ? h.textPrimary : h.textSecondary));
+
+        // The row's menu, right-aligned under ⋮ (the mockup's own colors and shortcuts).
+        ImGui::SetNextWindowPos({mp.x + ms.x - 2.5f, mp.y + ms.y + 12.0f}, ImGuiCond_Appearing, {1.0f, 0.0f});
+        ImGui::SetNextWindowSize({225.0f, 0.0f});
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, col(h.menu));
+        ImGui::PushStyleColor(ImGuiCol_Border, col(h.menuBorder));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {7.0f, 5.0f});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+        if (ImGui::BeginPopup("##rowMenu")) {
+            if (hubMenuItem(icons::kFolder, "Open", Shortcut::Enter, nullptr, false, !missing)) open = r->path;
+            if (hubMenuItem(icons::kPlay, "Run", Shortcut::Text, shortcutText("R").c_str(), false, !missing, true)) run = r->path;
+            hubMenuSeparator();
+            if (hubMenuItem(icons::kPencil, "Rename", Shortcut::None, nullptr, false, !missing)) {
+                m_hub.renaming = r->path;
+                std::snprintf(m_hub.renameBuffer, sizeof(m_hub.renameBuffer), "%s", name.c_str());
+                m_hub.renameFocus = true;
+            }
+            if (hubMenuItem(icons::kCopy, "Duplicate", Shortcut::Text, shortcutText("D").c_str(), false, !missing))
+                duplicate = r->path;
+            if (hubMenuItem(icons::kFolder, revealLabel(), Shortcut::None, nullptr, false, !missing))
+                m_platform->revealInFileManager(r->path.string());
+            hubMenuSeparator();
+            if (hubMenuItem(icons::kTrash, "Remove from list", Shortcut::None, nullptr, true, true)) remove = r->path;
+            ImGui::EndPopup();
+        }
+        ImGui::PopStyleVar(4);
+        ImGui::PopStyleColor(2);
+        ImGui::PopID();
+        ry += rowH;
+    }
+    ImGui::SetCursorScreenPos({ro.x, ry});
+    ImGui::Dummy({1.0f, 0.0f});
+    ImGui::EndChild();
+
+    // Keys for the chosen row (not while typing in a field).
+    const fs::path chosen = m_hub.selected;
+    if (!chosen.empty() && !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) &&
+        !m_hub.newOpen && projectFolderOf(chosen) == chosen) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) open = chosen;
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_R)) run = chosen;
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D)) duplicate = chosen;
+    }
+
+    // The drop area: a project folder dropped anywhere on the Hub opens (hubFileDropped).
+    const ImVec2 da{p.x, cq.y + gap}, db{p.x + w, cq.y + gap + dropH};
+    if (db.y <= bottom + 16.0f) {
+        dashedRect(dl, da, db, col(h.dropBorder), 4.0f);
+        const char* text = "Drop a project folder here to open it";
+        const ImVec2 ts = ui::textSize(fonts().regular, 14.5f, text);
+        const float tx = IM_ROUND((da.x + db.x - ts.x + 30.0f) * 0.5f), ty = IM_ROUND((da.y + db.y - ts.y) * 0.5f);
+        ui::drawIcon(dl, icons::kFolder, {tx - 15.0f, ty + ts.y * 0.5f}, 15.0f, col(h.textSecondary));
+        ui::drawText(dl, fonts().regular, 14.5f, {tx, ty}, col(h.textSecondary), text);
+    }
+
+    if (remove) {
+        m_recent.remove(*remove);
+        if (m_hub.selected == *remove) m_hub.selected.clear();
+        m_hub.rowsDirty = true;
+    }
+    if (duplicate) hubDuplicateProject(*duplicate);
+    if (run) hubRunProject(*run);
+    if (open) openProjectFromHub(*open);
+}
+
+void EditorApp::drawHubTemplates(const std::vector<HubTemplate>& templates, ImVec2 p, float w, float bottom) {
+    const HubColors& h = hubColors();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // Empty project first, as the mockup has it; the list keeps it last (New Project's default).
+    std::vector<usize> order;
+    for (usize i = 0; i < templates.size(); ++i)
+        if (templates[i].source.empty()) order.push_back(i);
+    for (usize i = 0; i < templates.size(); ++i)
+        if (!templates[i].source.empty()) order.push_back(i);
+    const std::string query = lower(m_hub.search);
+    std::erase_if(order, [&](usize i) { return !query.empty() && lower(templates[i].name).find(query) == std::string::npos; });
+    m_hub.templateSelected = std::clamp(m_hub.templateSelected, 0, static_cast<int>(templates.size()) - 1);
+
+    const float footerH = 57.5f, gapX = 14.0f, gapY = 15.0f, cols = 3.0f;
+    const float cardW = std::floor((w - gapX * (cols - 1.0f)) / cols), imgH = 110.0f, cardH = 182.0f;
+    const float gridH = bottom - footerH - p.y - 8.0f;
+    ImGui::SetCursorScreenPos(p);
+    ImGui::BeginChild("##hubtemplates", {w + 8.0f, gridH}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    ImDrawList* gdl = ImGui::GetWindowDrawList();
+    const ImVec2 go = ImGui::GetCursorScreenPos();
+    bool use = false;
+    for (usize n = 0; n < order.size(); ++n) {
+        const usize i = order[n];
+        const HubTemplate& t = templates[i];
+        const ImVec2 a{go.x + static_cast<float>(n % 3) * (cardW + gapX), go.y + static_cast<float>(n / 3) * (cardH + gapY)};
+        const ImVec2 b{a.x + cardW, a.y + cardH};
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::InvisibleButton("##card", {cardW, cardH})) m_hub.templateSelected = static_cast<int>(i);
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) use = true;
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const bool chosen = m_hub.templateSelected == static_cast<int>(i);
+        gdl->AddRectFilled(a, b, col(h.field), 8.0f);
+        if (const HubState::Thumb* th = hubThumbnail(t.thumbnail)) {
+            hubImage(gdl, th->texture, th->width, th->height, {a.x + 1.0f, a.y + 1.0f}, {b.x - 1.0f, a.y + imgH}, 7.0f,
+                     ImDrawFlags_RoundTop);
+        } else {
+            gdl->AddRectFilled({a.x + 1.0f, a.y + 1.0f}, {b.x - 1.0f, a.y + imgH}, col(h.imageEmpty), 7.0f, ImDrawFlags_RoundTop);
+            ui::drawIcon(gdl, icons::kPlus, {(a.x + b.x) * 0.5f, a.y + imgH * 0.5f}, 24.0f, col(h.textSecondary));
+        }
+        gdl->AddRect(a, b, col(chosen ? h.accentLine : hovered ? h.menuBorder : h.fieldBorder), 8.0f, chosen ? 1.5f : 1.0f);
+        ui::drawText(gdl, fonts().semibold, 16.0f, {a.x + 15.0f, a.y + imgH + 11.0f}, col(h.textPrimary),
+                     t.source.empty() ? "Empty project" : t.name);
+        float cx = a.x + 15.0f;
+        const std::vector<std::string> tags = t.source.empty() ? std::vector<std::string>{"2D / 3D"} : t.tags;
+        for (const std::string& tag : tags) cx += hubChip(gdl, {cx, a.y + imgH + 36.0f}, tag, 22.0f) + 6.0f;
+    }
+    ImGui::SetCursorScreenPos({go.x, go.y + std::ceil(static_cast<float>(order.size()) / 3.0f) * (cardH + gapY)});
+    ImGui::Dummy({1.0f, 0.0f});
+    ImGui::EndChild();
+
+    // Footer: what's chosen, and Use template.
+    const float fy = bottom - footerH;
+    dl->AddLine({p.x - kHubPad, fy + 0.5f}, {p.x + w + kHubPad, fy + 0.5f}, col(h.line));
+    const HubTemplate& chosen = templates[static_cast<usize>(m_hub.templateSelected)];
+    const std::string label = "Selected: " + (chosen.source.empty() ? std::string("Empty project") : chosen.name);
+    ui::drawText(dl, fonts().regular, 14.5f, {p.x, IM_ROUND(fy + footerH * 0.5f - 9.0f)}, col(h.textSecondary), label);
+    if (hubButton("##use", nullptr, "Use template", {p.x + w - 115.0f, fy + 11.5f}, {115.0f, 34.0f}, true)) use = true;
+    if (use) {
+        m_hub.newOpen = true;
+        m_hub.newTemplate = m_hub.templateSelected;
+    }
+}
+
 int EditorApp::hubNewTemplateIndex(const std::vector<HubTemplate>& templates) const {
     const int last = static_cast<int>(templates.size()) - 1;
     return m_hub.newTemplate < 0 || m_hub.newTemplate > last ? last : m_hub.newTemplate;

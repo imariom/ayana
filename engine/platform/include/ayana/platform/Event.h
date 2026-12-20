@@ -27,6 +27,7 @@ enum class EventType : u8 {
     GamepadButtonUp,
     GamepadAxisMoved,     // axisValue in [-1, 1] (triggers [0, 1])
     TextInput,            // text typed (UTF-8), while the window's text input is on
+    FileDropped,          // a file or folder dropped on the window: its path in `text`
 };
 
 // A translated platform event. Only the fields relevant to `type` are set.
@@ -50,7 +51,7 @@ struct Event {
 
     i32 width = 0, height = 0;
 
-    std::string text; // TextInput
+    std::string text; // TextInput; FileDropped: the path
 };
 
 } // namespace ayana::platform

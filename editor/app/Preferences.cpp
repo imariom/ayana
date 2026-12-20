@@ -26,12 +26,11 @@ namespace ayana::editor {
 
 const char* toString(Preferences::ThemeChoice t) {
     switch (t) {
-    case Preferences::ThemeChoice::Dark: return "dark";
-    case Preferences::ThemeChoice::DarkGray: return "gray";
-    case Preferences::ThemeChoice::Light: return "light";
+    case Preferences::ThemeChoice::DarkGray: return "dark-gray";
+    case Preferences::ThemeChoice::LightGray: return "light-gray";
     case Preferences::ThemeChoice::System: return "system";
     }
-    return "dark";
+    return "dark-gray";
 }
 
 namespace {
@@ -57,8 +56,10 @@ bool Preferences::set(const std::string& line) {
     const std::string k = line.substr(0, eq), v = line.substr(eq + 1);
     {
         if (k == "theme") {
-            for (auto t : {ThemeChoice::Dark, ThemeChoice::DarkGray, ThemeChoice::Light, ThemeChoice::System})
-                if (v == toString(t)) theme = t;
+            // dark, gray and light are the older themes' names (D-301).
+            theme = v == "system" ? ThemeChoice::System
+                    : themeModeFromString(v) == ThemeMode::LightGray ? ThemeChoice::LightGray
+                                                                     : ThemeChoice::DarkGray;
         } else if (k == "accent_color" || (k == "accent" && v != "violet")) {
             // "accent" is the pre-D-083 key, always written: only a color chosen then (blue, teal, orange) counts.
             for (int i = 0; i < 5; ++i)
@@ -187,12 +188,11 @@ constexpr const char* kPageBlurbs[] = {
 
 ThemeMode resolveTheme(Preferences::ThemeChoice t, bool systemDark) {
     switch (t) {
-    case Preferences::ThemeChoice::Dark: return ThemeMode::Dark;
     case Preferences::ThemeChoice::DarkGray: return ThemeMode::DarkGray;
-    case Preferences::ThemeChoice::Light: return ThemeMode::Light;
-    case Preferences::ThemeChoice::System: return systemDark ? ThemeMode::Dark : ThemeMode::Light;
+    case Preferences::ThemeChoice::LightGray: return ThemeMode::LightGray;
+    case Preferences::ThemeChoice::System: return systemDark ? ThemeMode::DarkGray : ThemeMode::LightGray;
     }
-    return ThemeMode::Dark;
+    return ThemeMode::DarkGray;
 }
 
 bool matches(std::string_view query, std::string_view text) { return query.empty() || fuzzyMatch(query, text).has_value(); }
@@ -464,16 +464,15 @@ void EditorApp::drawPreferences() {
                             const char* label;
                             Preferences::ThemeChoice choice;
                         };
-                        static constexpr Card cards[] = {{"Dark", Preferences::ThemeChoice::Dark},
-                                                         {"Dark Gray", Preferences::ThemeChoice::DarkGray},
-                                                         {"Light", Preferences::ThemeChoice::Light},
+                        static constexpr Card cards[] = {{"Dark gray", Preferences::ThemeChoice::DarkGray},
+                                                         {"Light gray", Preferences::ThemeChoice::LightGray},
                                                          {"Match system", Preferences::ThemeChoice::System}};
                         const float gap = 14.0f;
-                        const float cw = (width - gap * 3.0f) / 4.0f;
+                        const float cw = (width - gap * 3.0f) / 4.0f; // three cards, at the size four had
                         const float ch = cw * 0.52f + 40.0f;
                         const ImVec2 start = ImGui::GetCursorScreenPos();
                         ImDrawList* d = ImGui::GetWindowDrawList();
-                        for (int i = 0; i < 4; ++i) {
+                        for (int i = 0; i < 3; ++i) {
                             const Card& card = cards[i];
                             const ImVec2 p{start.x + (cw + gap) * static_cast<float>(i), start.y};
                             ImGui::SetCursorScreenPos(p);
@@ -508,10 +507,10 @@ void EditorApp::drawPreferences() {
                             if (card.choice == Preferences::ThemeChoice::System) {
                                 const float mid = (a.x + b.x) * 0.5f;
                                 d->PushClipRect(a, {mid, b.y}, true);
-                                mini(a, b, ThemeMode::Dark, ImDrawFlags_RoundAll);
+                                mini(a, b, ThemeMode::DarkGray, ImDrawFlags_RoundAll);
                                 d->PopClipRect();
                                 d->PushClipRect({mid, a.y}, b, true);
-                                mini(a, b, ThemeMode::Light, ImDrawFlags_RoundAll);
+                                mini(a, b, ThemeMode::LightGray, ImDrawFlags_RoundAll);
                                 d->PopClipRect();
                             } else {
                                 mini(a, b, resolveTheme(card.choice, true), ImDrawFlags_RoundAll);
@@ -522,7 +521,7 @@ void EditorApp::drawPreferences() {
                             ui::drawText(d, f, fs, {p.x + 12.0f, IM_ROUND(p.y + ch - 22.0f - ts.y * 0.5f)},
                                          c.textPrimary.u32(), card.label);
                             if (card.choice == Preferences::ThemeChoice::System) {
-                                const char* now = m_systemDark ? "now Dark" : "now Light";
+                                const char* now = m_systemDark ? "now Dark gray" : "now Light gray";
                                 const ImVec2 ns = ui::textSize(fonts().regular, m.fontCaption, now);
                                 ui::drawText(d, fonts().regular, m.fontCaption,
                                              {p.x + cw - 12.0f - ns.x, IM_ROUND(p.y + ch - 22.0f - ns.y * 0.5f)},

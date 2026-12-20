@@ -1,6 +1,7 @@
 #pragma once
 
-// The Project Hub (mockup 02, D-038): recent projects, templates, New Project.
+// The Project Hub (D-038; redesigned in D-300, docs/design/mockups/hub): recent projects, templates, New Project.
+// A fixed 920 x 600 window.
 // Drawn by EditorApp (ProjectHub.cpp) in place of the editor UI.
 
 #include <ayana/assets/Project.h>
@@ -37,6 +38,12 @@ struct HubState {
     };
     std::vector<Row> rows;
     bool rowsDirty = true;
+    std::filesystem::path selected;  // the chosen row (Enter opens it, Cmd+R runs it, Cmd+D duplicates it)
+    std::filesystem::path renaming;  // the row whose name is being edited
+    char renameBuffer[128] = {};
+    bool renameFocus = false;
+    int templateSelected = 0;        // the chosen card on the Templates page
+    std::string notice;              // a line in the status bar after an action ("Couldn't duplicate ...")
 
     // New Project dialog.
     bool newOpen = false;

@@ -64,6 +64,8 @@ public:
     // Resizes the window (points). The system may hold it to the minimum size or the screen. For checks, and games'
     // resolution settings (M3-G step 19).
     virtual void setSize(i32 /*w*/, i32 /*h*/) {}
+    // Whether the user can resize (and maximize) the window. The Project Hub has a fixed size.
+    virtual void setResizable(bool /*on*/) {}
     // Fullscreen on the window's screen, at the desktop's resolution (borderless), or back to a window (M3-G step 19).
     virtual void setFullscreen(bool /*on*/) {}
     virtual bool fullscreen() const { return false; }
@@ -171,6 +173,8 @@ public:
     virtual bool openUrl(std::string_view /*url*/) { return false; }
     // Shows a file selected in Finder / Explorer (or opens its folder).
     virtual bool revealInFileManager(std::string_view /*path*/) { return false; }
+    // Starts a program and doesn't wait for it: `args` is the program, then its arguments. False if it can't start.
+    virtual bool launchProcess(const std::vector<std::string>& /*args*/) { return false; }
     // Moves a file or folder to the Trash / Recycle Bin. Returns false if it couldn't.
     virtual bool moveToTrash(std::string_view /*path*/) { return false; }
 };

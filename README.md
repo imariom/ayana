@@ -199,7 +199,7 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
   Inspector while playing get an amber outline; the banner's **Keep selected changes** keeps them on Stop.
 * **Project Settings** (File menu): the project name, start scene and **collision layers**: name up to 16
   layers and tick which ones collide. Objects pick their layer in the Inspector.
-* **Preferences** (⌘, / File > Preferences): theme (Dark, Dark Gray, Light, Match system), accent color,
+* **Preferences** (⌘, / File > Preferences): theme (Dark gray, Light gray, Match system), accent color,
   interface scale, density, code font size, startup, autosave, snapping, external editors, graphics backend and
   more, saved per user in `editor-settings.txt`. View > Theme switches themes too.
 
@@ -210,7 +210,7 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 | `--project <dir>` | Open another project folder (default: `samples/Sandbox`) |
 | `--scene <asset path>` | Open a scene instead of the project's start scene (editor and player) |
 | `--screenshot out.png --frames N` | Render N frames, save the window to a PNG and exit (editor and player; muted) |
-| `--theme dark\|gray\|light`, `--size 1440x900`, `--layout <name>` | Start-up theme, window size, layout |
+| `--theme dark-gray\|light-gray`, `--size 1440x900`, `--layout <name>` | Start-up theme, window size, layout |
 | `--pref key=value`, `--preferences <page>` | Override one preference (as in `editor-settings.txt`); open Preferences on a page (0–9) |
 | `--default-layout` | Ignore the saved layout |
 | `--chrome custom` | macOS: try the Windows / Linux top bar (borderless window, inline menus) |

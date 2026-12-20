@@ -138,6 +138,7 @@ public:
         SDL_SetWindowSize(m_window, w, h);
         SDL_SyncWindow(m_window);
     }
+    void setResizable(bool on) override { SDL_SetWindowResizable(m_window, on); }
     void setFullscreen(bool on) override {
         SDL_SetWindowFullscreenMode(m_window, nullptr); // borderless, at the desktop's resolution
         SDL_SetWindowFullscreen(m_window, on);
@@ -368,6 +369,11 @@ public:
                 e.repeat = se.key.repeat;
                 e.mods = translateMods(se.key.mod);
                 break;
+            case SDL_EVENT_DROP_FILE:
+                e.type = EventType::FileDropped;
+                e.windowId = se.drop.windowID;
+                e.text = se.drop.data ? se.drop.data : "";
+                break;
             case SDL_EVENT_TEXT_INPUT:
                 e.type = EventType::TextInput;
                 e.windowId = se.text.windowID;
@@ -463,6 +469,16 @@ public:
                                  defaultLocation.empty() ? nullptr : defaultLocation.c_str(), false);
     }
     bool openUrl(std::string_view url) override { return SDL_OpenURL(std::string(url).c_str()); }
+    bool launchProcess(const std::vector<std::string>& args) override {
+        if (args.empty()) return false;
+        std::vector<const char*> argv;
+        for (const std::string& a : args) argv.push_back(a.c_str());
+        argv.push_back(nullptr);
+        SDL_Process* process = SDL_CreateProcess(argv.data(), false);
+        if (!process) return false;
+        SDL_DestroyProcess(process); // only our handle: the program goes on
+        return true;
+    }
     bool revealInFileManager(std::string_view path) override {
 #if defined(AYANA_COCOA)
         return cocoa::revealInFinder(std::string(path));

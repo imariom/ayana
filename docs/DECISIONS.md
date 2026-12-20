@@ -4103,6 +4103,42 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-301 Two themes: Dark gray and Light gray (2026-12-20)
+
+**Choice:** The editor has two themes, **Dark gray** (the default) and **Light gray**. They replace Dark, Dark Gray
+and Light. Dark gray is the old Dark Gray theme (D-040). Light gray is the old Light theme with gray surfaces
+instead of near-white ones (`bg.panel` `#E1E1E5`, `bg.window` `#C9C9CF`). Its text and status hues are Light's.
+Preferences > Appearance keeps **Match system**, which picks one of the two. The Hub has a theme button in its
+title bar (the sun or moon), and View > Theme lists both.
+
+**Why:** The owner asked for "only two main colors, dark gray and light gray". The near-black Dark theme and the
+white Light theme are gone.
+
+**Compatibility:** Settings files and `--theme` / the Console's `theme` still accept the old names: `dark` and
+`gray` mean Dark gray, and `light` means Light gray. The new names are `dark-gray` and `light-gray`.
+
+## D-300 The Project Hub redesign (2026-12-20)
+
+**Choice:** The Hub follows the owner's mockups in `docs/design/mockups/hub/`. Its window is fixed at
+920 x 600 points (times the UI scale) and can't be resized; the editor gets its own size back when a project opens.
+The Projects page has a recent-projects card, a drop area and a status bar. The Templates page has a 3 x 2 grid of
+cards. Both have a Search field, Open... and New Project. The old sidebar, Learn and profile are gone. Each row's ⋮
+menu is the mockup's:
+* **Open** (Enter)
+* **Run** (Cmd/Ctrl+R): starts `ayana-player --project <folder>` as a separate process.
+* **Rename**: edits the name in `project.ayana`. The folder keeps its name.
+* **Duplicate** (Cmd/Ctrl+D): copies the folder beside it as "Name copy", without `Library/`, which is a cache.
+* **Show in Finder / Explorer / File Manager**
+* **Remove from list**: the files stay.
+
+A project folder dropped anywhere on the Hub opens it.
+
+**Colors:** The Hub has its own tokens (`HubColors` in `Theme.h`) because the mockups' grays aren't the editor's
+panel grays. There is a dark set and a light set, chosen by the theme (D-301).
+
+**Next:** The New project page (C# | C++ | Lua, with C# the default; no Targets) and the Open project page from
+the same mockups. Until then, Use template and New Project open the existing dialog.
+
 ## D-299 Sprite mesh deformation (2026-12-19, TODO 4.24)
 
 * **A Sprite Skin component**, next to a Sprite Renderer: a mesh over its picture and bones that bend it, each point

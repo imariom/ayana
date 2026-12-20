@@ -34,6 +34,14 @@ tokens. Never hard-code a color in a panel.
 
 ## 2. Color tokens
 
+> **D-301:** the editor now ships two themes, **Dark gray** (the Dark Gray tokens below over Dark's) and
+> **Light gray** (Light's tokens with gray surfaces: `bg.window` `#C9C9CF`, `bg.panel` `#E1E1E5`, `bg.tabstrip`
+> `#D7D7DC`, `bg.tab.active` `#EAEAED`, `bg.raised` `#D9D9DE`, `bg.input` `#EEEEF0`). The Dark and Light tables stay
+> as the base each one starts from.
+
+**Project Hub (D-300):** a fixed 920 x 600 window drawn to `docs/design/mockups/hub/`, with its own `HubColors`
+tokens (dark and light sets) in `editor/app/Theme.cpp`.
+
 ### Dark theme (default)
 
 | Token | Hex | Use |
