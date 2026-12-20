@@ -236,7 +236,7 @@ HubColors makeHubDark() {
     h.cardHeader = H(0x2F2F34);
     h.cardBorder = H(0x3A3A40);
     h.rowSelected = H(0x36363F);
-    h.rowBar = H(0x8A6CFF);
+    h.rowBar = H(0x9184EE);
     h.selectedTint = H(0x34303F);
     h.chip = H(0x3A3A41);
     h.imageEmpty = H(0x222226);
@@ -250,10 +250,11 @@ HubColors makeHubDark() {
     h.textSecondary = H(0xA3A3AD);
     h.textMuted = H(0x8E8E98);
     h.textFaint = H(0x6A6A73);
-    h.accent = H(0x6D4AFF);
-    h.accentHover = H(0x7B5CFF);
-    h.onAccent = H(0xFFFFFF);
-    h.accentLine = H(0x8A6CFF);
+    h.accent = H(0x9184EE); // the Visual Studio-like soft violet, with dark text on it
+    h.accentHover = H(0x9F94F1);
+    h.onAccent = H(0x1B1B20);
+    h.accentLine = H(0x9184EE);
+    h.windowBorder = H(0x9184EE);
     h.danger = H(0xFF9B91);
     h.ok = H(0x7FDCA0);
     h.dropBorder = H(0x46464E);
@@ -278,7 +279,7 @@ HubColors makeHubLight() {
     h.cardHeader = H(0xE9E9EC);
     h.cardBorder = H(0xD0D0D6);
     h.rowSelected = H(0xE0DCF0);
-    h.rowBar = H(0x6D4AFF);
+    h.rowBar = H(0x7A6CE0);
     h.selectedTint = H(0xE6E0FA);
     h.chip = H(0xDCDCE1);
     h.imageEmpty = H(0xDADADF);
@@ -292,7 +293,7 @@ HubColors makeHubLight() {
     h.textSecondary = H(0x55555F);
     h.textMuted = H(0x6A6A74);
     h.textFaint = H(0x9A9AA3);
-    h.accentLine = H(0x6D4AFF);
+    h.accentLine = H(0x7A6CE0); // a shade darker for lines on the light grays
     h.danger = H(0xC2362F);
     h.ok = H(0x1F9D63);
     h.dropBorder = H(0xB4B4BC);

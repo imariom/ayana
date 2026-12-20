@@ -353,11 +353,23 @@ void joinFullscreen(SDL_Window* window) {
 
 bool reduceMotion() { return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion]; }
 
+// The green zoom button does nothing in a window that can't be resized (the Project Hub), so it's hidden there.
+static void syncZoomButton(NSWindow* w) {
+    NSButton* close = [w standardWindowButton:NSWindowCloseButton];
+    if (NSButton* zoom = [w standardWindowButton:NSWindowZoomButton])
+        zoom.hidden = (close && close.hidden) || (w.styleMask & NSWindowStyleMaskResizable) == 0;
+}
+
 void setWindowButtonsHidden(SDL_Window* window, bool hidden) {
     NSWindow* w = nsWindow(window);
     if (!w) return;
-    for (NSWindowButton kind : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton})
+    for (NSWindowButton kind : {NSWindowCloseButton, NSWindowMiniaturizeButton})
         if (NSButton* b = [w standardWindowButton:kind]) b.hidden = hidden;
+    syncZoomButton(w);
+}
+
+void syncZoomButton(SDL_Window* window) {
+    if (NSWindow* w = nsWindow(window)) syncZoomButton(w);
 }
 
 void postMouse(SDL_Window* window, int phase, float x, float y) {

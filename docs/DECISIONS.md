@@ -4149,6 +4149,18 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-305 Small buttons, tighter fields and a violet border in the Project Hub (2026-12-20)
+
+**Choice:** The owner asked for Visual Studio-like dialogs:
+* **Buttons** are 26 px tall with 13 pt medium text. The footer buttons are 100 px (Cancel) and 120 px (the page's
+  action).
+* **The primary color** is the soft violet #9184EE (sampled from the owner's screenshot), with dark text on it. A
+  disabled primary button is the violet at 40 % with dimmed text. On light gray, lines and the chosen row's bar use
+  a darker #7A6CE0 so they show.
+* **Text fields and search** are 28 px tall, with 8 px of padding at the left and right.
+* **A 1 px violet line** runs around the Hub and the splash (`HubColors::windowBorder`). It's drawn last, over
+  everything in the window.
+
 ## D-304 Motion in the Project Hub (2026-12-20)
 
 **Choice:** The Hub animates, all with an ease-out cubic. The timings are tokens in `kHubMotion` (`Theme.h`).

@@ -172,6 +172,7 @@ struct HubColors {
     Color menu, menuBorder, menuHover, menuLine;
     Color textPrimary, textSecondary, textMuted, textFaint;
     Color accent, accentHover, onAccent, accentLine;
+    Color windowBorder;                    // the 1 px line around the Hub and the splash
     Color danger, ok;
     Color dropBorder;
     Color tileBg[6], tileText[6];          // a project without a picture: its initial on one of these

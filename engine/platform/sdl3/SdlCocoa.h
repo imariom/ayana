@@ -21,6 +21,8 @@ void postMouse(SDL_Window* window, int phase, float x, float y); // 0 move, 1 do
 void joinFullscreen(SDL_Window* window);
 // Hides or shows the close, minimize and zoom buttons (the splash screen).
 void setWindowButtonsHidden(SDL_Window* window, bool hidden);
+// Hides the zoom button when the window can't be resized, shows it when it can (call after a resizable change).
+void syncZoomButton(SDL_Window* window);
 // System Settings > Accessibility > Display > Reduce motion.
 bool reduceMotion();
 bool setMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app);

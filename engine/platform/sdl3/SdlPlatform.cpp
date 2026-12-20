@@ -138,7 +138,12 @@ public:
         SDL_SetWindowSize(m_window, w, h);
         SDL_SyncWindow(m_window);
     }
-    void setResizable(bool on) override { SDL_SetWindowResizable(m_window, on); }
+    void setResizable(bool on) override {
+        SDL_SetWindowResizable(m_window, on);
+#if defined(AYANA_COCOA)
+        cocoa::syncZoomButton(m_window);
+#endif
+    }
     void center() override {
         const SDL_DisplayID d = SDL_GetDisplayForWindow(m_window);
         SDL_SetWindowPosition(m_window, static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(d)),
