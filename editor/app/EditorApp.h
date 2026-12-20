@@ -57,6 +57,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <chrono>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -74,6 +75,7 @@ struct EditorOptions {
     std::optional<ThemeMode> theme;      // --theme dark-gray|light-gray (D-301)
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
+    bool noSplash = false;               // --no-splash: straight to the Project Hub (checks and screenshots skip it anyway)
     bool panelWindows = false;           // --panel-windows: a scripted run with undocked panels in windows of their own
     bool debugWindows = false;           // --debug-windows: a panel leaves the window and comes back (D-241)
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
@@ -496,7 +498,11 @@ private:
     std::unique_ptr<ImGuiBackend> m_imgui;
     std::optional<assets::Project> m_project;
     bool m_showHub = false;
-    bool m_hubWindowApplied = false;   // the window has the Hub's size (syncHubWindow)
+    enum class WindowMode : u8 { Unset, Editor, Splash, Hub };
+    WindowMode m_windowMode = WindowMode::Unset; // what the window's size and chrome are set for (syncHubWindow)
+    std::chrono::steady_clock::time_point m_splashStart;
+    static constexpr float kSplashSeconds = 1.6f, kSplashW = 560.0f, kSplashH = 340.0f;
+    void drawSplash();
     bool m_editorWindowSaved = false;  // and the editor's size, to give back, is in these
     i32 m_editorWindowW = 0, m_editorWindowH = 0;
     PaletteState m_palette;

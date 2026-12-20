@@ -66,6 +66,10 @@ public:
     virtual void setSize(i32 /*w*/, i32 /*h*/) {}
     // Whether the user can resize (and maximize) the window. The Project Hub has a fixed size.
     virtual void setResizable(bool /*on*/) {}
+    // Moves the window to the middle of its screen (the Project Hub and its splash).
+    virtual void center() {}
+    // Hides the system's window buttons (macOS: close, minimize, zoom), for the splash screen.
+    virtual void setSystemButtonsHidden(bool /*hidden*/) {}
     // Fullscreen on the window's screen, at the desktop's resolution (borderless), or back to a window (M3-G step 19).
     virtual void setFullscreen(bool /*on*/) {}
     virtual bool fullscreen() const { return false; }

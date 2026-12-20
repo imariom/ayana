@@ -351,6 +351,13 @@ void joinFullscreen(SDL_Window* window) {
     if (NSWindow* w = nsWindow(window)) w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
 }
 
+void setWindowButtonsHidden(SDL_Window* window, bool hidden) {
+    NSWindow* w = nsWindow(window);
+    if (!w) return;
+    for (NSWindowButton kind : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton})
+        if (NSButton* b = [w standardWindowButton:kind]) b.hidden = hidden;
+}
+
 void postMouse(SDL_Window* window, int phase, float x, float y) {
     NSWindow* w = nsWindow(window);
     if (!w) return;

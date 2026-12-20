@@ -139,6 +139,15 @@ public:
         SDL_SyncWindow(m_window);
     }
     void setResizable(bool on) override { SDL_SetWindowResizable(m_window, on); }
+    void center() override {
+        const SDL_DisplayID d = SDL_GetDisplayForWindow(m_window);
+        SDL_SetWindowPosition(m_window, static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(d)),
+                              static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(d)));
+        SDL_SyncWindow(m_window);
+    }
+#if defined(AYANA_COCOA)
+    void setSystemButtonsHidden(bool hidden) override { cocoa::setWindowButtonsHidden(m_window, hidden); }
+#endif
     void setFullscreen(bool on) override {
         SDL_SetWindowFullscreenMode(m_window, nullptr); // borderless, at the desktop's resolution
         SDL_SetWindowFullscreen(m_window, on);

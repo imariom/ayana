@@ -4149,6 +4149,20 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-303 The splash screen, a centered Hub, and 3 px corners (2026-12-20)
+
+**Choice:**
+* **Splash:** When a person starts the editor into the Project Hub, a 560 x 340 card comes first for 1.6 seconds.
+  It shows the official logo, "Game engine and editor", a loading line and the version, and the macOS window
+  buttons are hidden. It's skipped for `--debug-*` checks, `--screenshot`, `--frames`, `--frame-stats` and
+  `--no-splash`. It never shows when the editor opens a project directly, or when Close Project returns to the Hub.
+* **Centered:** The splash and the Hub open in the middle of the screen, and so does the editor when it takes its
+  size back from them.
+* **Corners:** Every corner in the Hub (cards, rows, fields, buttons, chips, menus, tooltips, pictures) is at most
+  3 px, through one constant (`kHubRound`). The mockups' 6–8 px radii are overruled.
+
+**Why:** The owner asked for all three.
+
 ## D-302 The official logo (2026-12-20)
 
 **Choice:** `editor/assets/branding/` holds the owner's official logo. `logo-full.svg` has light text for dark
