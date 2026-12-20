@@ -520,11 +520,12 @@ bool hubButton(const char* id, const char* icon, std::string_view label, ImVec2 
 }
 
 // The 1 px accent line around the whole window (the Hub and the splash), over everything in it (D-305).
-void hubWindowBorder() {
+// It follows the window's rounded corners, or the system would cut it off there.
+void hubWindowBorder(float cornerRadius) {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::GetForegroundDrawList(vp)->AddRect({vp->Pos.x + 0.5f, vp->Pos.y + 0.5f},
                                               {vp->Pos.x + vp->Size.x - 0.5f, vp->Pos.y + vp->Size.y - 0.5f},
-                                              raw(hubColors().windowBorder), 0.0f);
+                                              raw(hubColors().windowBorder), std::max(cornerRadius - 0.5f, 0.0f));
 }
 
 // Projects | Templates: tabs in a field-colored box, the chosen one lighter.
@@ -792,7 +793,7 @@ void EditorApp::drawSplash() {
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
-    hubWindowBorder();
+    hubWindowBorder(m_window ? m_window->cornerRadius() : 0.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = vp->Pos;
     const float W = vp->Size.x, H = vp->Size.y;
@@ -909,7 +910,7 @@ void EditorApp::drawHub() {
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
-    hubWindowBorder();
+    hubWindowBorder(m_window ? m_window->cornerRadius() : 0.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = vp->Pos;
     const float W = vp->Size.x, H = vp->Size.y;

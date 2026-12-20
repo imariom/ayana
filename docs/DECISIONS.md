@@ -4159,7 +4159,11 @@ tooltip could open as a separate window with a dark background, which made it un
   a darker #7A6CE0 so they show.
 * **Text fields and search** are 28 px tall, with 8 px of padding at the left and right.
 * **A 1 px violet line** runs around the Hub and the splash (`HubColors::windowBorder`). It's drawn last, over
-  everything in the window.
+  everything in the window. It follows the window's rounded corners (`Window::cornerRadius()`), and so does the
+  editor's 2 px play-mode frame; otherwise macOS cuts both off at the corners. AppKit has no public query for the
+  radius, so it's 16 pt from macOS 26 on (measured on the owner's screenshots) and 10 pt before; 0 in fullscreen and
+  on other systems.
+* **The green zoom button** is hidden while the window can't be resized (the Hub), since it does nothing there.
 
 ## D-304 Motion in the Project Hub (2026-12-20)
 

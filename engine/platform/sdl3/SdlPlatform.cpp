@@ -152,6 +152,7 @@ public:
     }
 #if defined(AYANA_COCOA)
     void setSystemButtonsHidden(bool hidden) override { cocoa::setWindowButtonsHidden(m_window, hidden); }
+    float cornerRadius() const override { return fullscreen() ? 0.0f : cocoa::windowCornerRadius(m_window); }
 #endif
     void setFullscreen(bool on) override {
         SDL_SetWindowFullscreenMode(m_window, nullptr); // borderless, at the desktop's resolution

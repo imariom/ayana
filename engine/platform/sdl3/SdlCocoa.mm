@@ -353,6 +353,13 @@ void joinFullscreen(SDL_Window* window) {
 
 bool reduceMotion() { return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion]; }
 
+// AppKit has no public query for it: a titled window's corners are 16 pt from macOS 26 on (measured), 10 pt before.
+float windowCornerRadius(SDL_Window* window) {
+    NSWindow* w = nsWindow(window);
+    if (!w || (w.styleMask & NSWindowStyleMaskFullScreen) != 0) return 0.0f;
+    return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:{26, 0, 0}] ? 16.0f : 10.0f;
+}
+
 // The green zoom button does nothing in a window that can't be resized (the Project Hub), so it's hidden there.
 static void syncZoomButton(NSWindow* w) {
     NSButton* close = [w standardWindowButton:NSWindowCloseButton];

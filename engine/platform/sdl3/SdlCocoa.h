@@ -25,6 +25,8 @@ void setWindowButtonsHidden(SDL_Window* window, bool hidden);
 void syncZoomButton(SDL_Window* window);
 // System Settings > Accessibility > Display > Reduce motion.
 bool reduceMotion();
+// The window's rounded corners, in points (0 in fullscreen).
+float windowCornerRadius(SDL_Window* window);
 bool setMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app);
 bool revealInFinder(const std::string& path);
 bool moveToTrash(const std::string& path);

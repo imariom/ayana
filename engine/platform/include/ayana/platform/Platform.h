@@ -70,6 +70,9 @@ public:
     virtual void center() {}
     // Hides the system's window buttons (macOS: close, minimize, zoom), for the splash screen.
     virtual void setSystemButtonsHidden(bool /*hidden*/) {}
+    // The radius, in points, of the corners the system rounds the window to (0: square, or fullscreen). A frame
+    // drawn around the window's edge follows it, so the corners don't cut it off.
+    virtual float cornerRadius() const { return 0.0f; }
     // Fullscreen on the window's screen, at the desktop's resolution (borderless), or back to a window (M3-G step 19).
     virtual void setFullscreen(bool /*on*/) {}
     virtual bool fullscreen() const { return false; }

@@ -1778,10 +1778,12 @@ void EditorApp::drawPlayBanner() {
 }
 
 void EditorApp::drawPlayFrame() {
-    // 2 px play.tint frame around the window.
+    // 2 px play.tint frame around the window, following its rounded corners.
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::GetForegroundDrawList(vp)->AddRect(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y},
-                                               colors().playTint.u32(), 0.0f, 2.0f);
+    const float radius = m_window ? m_window->cornerRadius() : 0.0f;
+    ImGui::GetForegroundDrawList(vp)->AddRect({vp->Pos.x + 1.0f, vp->Pos.y + 1.0f},
+                                               {vp->Pos.x + vp->Size.x - 1.0f, vp->Pos.y + vp->Size.y - 1.0f},
+                                               colors().playTint.u32(), std::max(radius - 1.0f, 0.0f), 2.0f);
 }
 
 // Status bar: the last script reload (ScriptReloadEvent). "Compiling …" while a build runs, "… reloaded ·
