@@ -255,6 +255,8 @@ HubColors makeHubDark() {
     h.onAccent = H(0x1B1B20);
     h.accentLine = H(0x9184EE);
     h.windowBorder = H(0x9184EE);
+    h.splashText = H(0xD9D6E6);
+    h.splashVersion = H(0xB5B2C2);
     h.danger = H(0xFF9B91);
     h.ok = H(0x7FDCA0);
     h.dropBorder = H(0x414148);

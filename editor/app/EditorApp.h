@@ -245,7 +245,7 @@ private:
     const HubState::Thumb* hubThumbnail(const std::filesystem::path& png);
     void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar; D-232)
     // The official wordmark, the "A" and "yana" (D-302), `height` points tall: light text on Dark gray, dark on Light gray.
-    void drawWordmark(ImDrawList* dl, ImVec2 pos, float height, float alpha = 1.0f);
+    void drawWordmark(ImDrawList* dl, ImVec2 pos, float height, float alpha = 1.0f, bool onDark = false);
     bool openProjectAt(const std::filesystem::path& dir); // closes the current project first
     void openProjectFromHub(const std::filesystem::path& dir);
     void openProjectDialog();
@@ -502,7 +502,7 @@ private:
     enum class WindowMode : u8 { Unset, Editor, Splash, Hub };
     WindowMode m_windowMode = WindowMode::Unset; // what the window's size and chrome are set for (syncHubWindow)
     std::chrono::steady_clock::time_point m_splashStart;
-    static constexpr float kSplashSeconds = 1.6f, kSplashW = 560.0f, kSplashH = 340.0f;
+    static constexpr float kSplashSeconds = 1.6f, kSplashW = 920.0f, kSplashH = 600.0f;
     void drawSplash();
     bool hubMotionOn() const; // the Hub animates: not with Reduce motion, nor in checks and screenshots
     bool m_editorWindowSaved = false;  // and the editor's size, to give back, is in these

@@ -41,7 +41,7 @@ tokens. Never hard-code a color in a panel.
 
 **Project Hub (D-300):** a fixed 920 x 600 window drawn to `docs/design/mockups/hub/`, with its own `HubColors`
 tokens (dark and light sets) in `editor/app/Theme.cpp`.
-Every Hub corner is 3 px at most (D-303), and a splash card comes before the Hub (D-303). Hub buttons are 26 px with dark text on #9184EE, fields 28 px with 8 px padding, and a
+Every Hub corner is 3 px at most (D-303), and a splash with the owner's artwork, 920 x 600, comes before the Hub (D-303, D-306). Hub buttons are 26 px with dark text on #9184EE, fields 28 px with 8 px padding, and a
 1 px violet line runs around the window (D-305).
 
 ### Dark theme (default)

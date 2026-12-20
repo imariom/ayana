@@ -13,6 +13,7 @@
 #include <ayana/embedded/logo-mark.h>
 #include <ayana/embedded/logo-wordmark.h>
 #include <ayana/embedded/logo-wordmark-light.h>
+#include <ayana/embedded/splash-background.h>
 #include <ayana/assets/Image.h>
 #include <ayana/assets/Import.h>
 #include <ayana/core/Paths.h>
@@ -375,9 +376,9 @@ void EditorApp::drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
     dl->AddImage(ui::texture(texture), pos, {pos.x + size, pos.y + size});
 }
 
-void EditorApp::drawWordmark(ImDrawList* dl, ImVec2 pos, float height, float alpha) {
+void EditorApp::drawWordmark(ImDrawList* dl, ImVec2 pos, float height, float alpha, bool onDark) {
     constexpr float kAspect = 832.0f / 240.0f; // logo-wordmark.png
-    const bool light = !isDarkMode(theme().mode);
+    const bool light = !onDark && !isDarkMode(theme().mode);
     const float width = height * kAspect;
     const u32 pixels = static_cast<u32>(std::lround(width * ImGui::GetIO().DisplayFramebufferScale.x));
     rhi::TextureHandle& texture = m_logos[0x80000000u | (pixels << 1) | (light ? 1u : 0u)];
@@ -725,7 +726,7 @@ fs::path projectFolderOf(const fs::path& dropped) {
 
 } // namespace
 
-// The window: the editor's own size; the splash (560 x 340, no window buttons) when the editor starts with the Hub;
+// The window: the editor's own size; the splash (920 x 600, no window buttons) when the editor starts with the Hub;
 // then the Hub, 920 x 600 points and fixed. Both are centered on the screen (D-300, D-303).
 void EditorApp::syncHubWindow() {
     WindowMode want = m_showHub ? WindowMode::Hub : WindowMode::Editor;
@@ -779,7 +780,9 @@ bool EditorApp::hubMotionOn() const {
     return m_options.hubMotion || (m_options.checkName.empty() && m_options.screenshotPath.empty() && m_options.maxFrames == 0);
 }
 
-// The splash: the official logo, the version and a loading line, on the Hub's background (D-303).
+// The splash: the artwork (assets/branding/splash-background.jpg, the wallpaper with its shading already in it), the
+// official logo, the tagline and the version, 920 x 600 like the Hub. The logo and the text are drawn live so they
+// stay sharp at any scale (D-306).
 void EditorApp::drawSplash() {
     const HubColors& h = hubColors();
     ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -793,7 +796,6 @@ void EditorApp::drawSplash() {
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
-    hubWindowBorder(m_window ? m_window->cornerRadius() : 0.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 o = vp->Pos;
     const float W = vp->Size.x, H = vp->Size.y;
@@ -804,23 +806,33 @@ void EditorApp::drawSplash() {
     const float out = g_hubMotion ? easeOut((elapsed - (kSplashSeconds - kHubMotion.splashOut)) / kHubMotion.splashOut) : 0.0f;
     std::optional<AlphaScope> fade;
     fade.emplace(1.0f - out);
-    const float logoH = 50.0f, logoW = logoH * 832.0f / 240.0f;
-    drawWordmark(dl, {IM_ROUND(o.x + (W - logoW) * 0.5f), IM_ROUND(o.y + H * 0.40f - logoH * 0.5f)}, logoH, g_hubAlpha);
-    const std::string tag = "Game Engine and Editor";
-    const ImVec2 ts = ui::textSize(fonts().regular, 14.0f, tag);
-    ui::drawText(dl, fonts().regular, 14.0f, {IM_ROUND(o.x + (W - ts.x) * 0.5f), IM_ROUND(o.y + H * 0.40f + logoH * 0.5f + 10.0f)},
-                 col(h.textSecondary), tag);
-    // The loading line: a track and a fill that grows over the splash's time.
-    const float t = std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - m_splashStart).count() /
-                                   kSplashSeconds, 0.0f, 1.0f);
-    const float eased = 1.0f - (1.0f - t) * (1.0f - t);
-    const float bw = 180.0f, by = o.y + H - 62.0f, bx = o.x + (W - bw) * 0.5f;
-    dl->AddRectFilled({bx, by}, {bx + bw, by + 3.0f}, col(h.field), 1.5f);
-    dl->AddRectFilled({bx, by}, {bx + bw * eased, by + 3.0f}, col(h.accent), 1.5f);
+    rhi::TextureHandle& art = m_logos[0x40000000u]; // made once, with the logos
+    if (!art) {
+        if (const std::optional<assets::ImageData> image = assets::decodeImage(embedded::splash_backgroundCode()))
+            art = m_device->createTexture({.width = image->width,
+                                           .height = image->height,
+                                           .format = rhi::Format::RGBA8Unorm,
+                                           .usage = rhi::TextureUsage::Sampled,
+                                           .initialData = image->rgba.data(),
+                                           .debugName = "splash"});
+    }
+    if (art) dl->AddImage(ui::texture(art), o, {o.x + W, o.y + H}, {0, 0}, {1, 1}, col(Color{255, 255, 255, 255}));
+    // The positions of the design (920 x 600), scaled to the window.
+    const float sx = W / kSplashW, sy = H / kSplashH;
+    const float logoW = 350.0f * sx, logoH = logoW * 240.0f / 832.0f;
+    drawWordmark(dl, {IM_ROUND(o.x + (W - logoW) * 0.5f), IM_ROUND(o.y + 212.0f * sy)}, logoH, g_hubAlpha, true);
+    const std::string tag = "Game engine and editor";
+    const float tagSize = 17.0f * sy;
+    const ImVec2 ts = ui::textSize(fonts().regular, tagSize, tag);
+    ui::drawText(dl, fonts().regular, tagSize, {IM_ROUND(o.x + (W - ts.x) * 0.5f), IM_ROUND(o.y + 342.0f * sy)},
+                 col(h.splashText), tag);
     const std::string version = std::format("Version {}", versionString());
-    const ImVec2 vs = ui::textSize(fonts().regular, 12.5f, version);
-    ui::drawText(dl, fonts().regular, 12.5f, {IM_ROUND(o.x + (W - vs.x) * 0.5f), by + 16.0f}, col(h.textMuted), version);
+    const float verSize = 13.0f * sy;
+    const ImVec2 vs = ui::textSize(fonts().regular, verSize, version);
+    ui::drawText(dl, fonts().regular, verSize, {IM_ROUND(o.x + W - 24.0f * sx - vs.x), IM_ROUND(o.y + 567.0f * sy)},
+                 col(h.splashVersion), version);
     fade.reset();
+    hubWindowBorder(m_window ? m_window->cornerRadius() : 0.0f);
     ImGui::End();
 }
 

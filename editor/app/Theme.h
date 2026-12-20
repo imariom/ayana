@@ -173,6 +173,7 @@ struct HubColors {
     Color textPrimary, textSecondary, textMuted, textFaint;
     Color accent, accentHover, onAccent, accentLine;
     Color windowBorder;                    // the 1 px line around the Hub and the splash
+    Color splashText, splashVersion;       // the splash's tagline and version, on its picture (the same in both themes)
     Color danger, ok;
     Color dropBorder;
     Color tileBg[6], tileText[6];          // a project without a picture: its initial on one of these

@@ -4149,6 +4149,18 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-306 The splash redone with the owner's artwork (2026-12-20)
+
+**Choice:** The splash is now 920 x 600, the same size as the Hub, and follows the owner's design
+(`Ayana_Splash.svg`). Its background is `editor/assets/branding/splash-background.jpg` (1840 x 1200, embedded): the
+owner's wallpaper with the design's vignette, corner shade and logo glow already in it. The official logo, "Game
+engine and editor" and the version (bottom right) are drawn live over it, so they stay sharp. The tagline and version
+colors are Hub tokens (`splashText`, `splashVersion`). The loading line is gone. The design's gradient border is
+replaced by the Hub's 1 px violet line, which follows the window's rounded corners (D-305). The splash uses the same
+picture in both themes. This replaces the card part of D-303. The rules for when the splash shows are unchanged.
+
+**Why:** The owner supplied the artwork and asked to remove the loading bar.
+
 ## D-305 Small buttons, tighter fields and a violet border in the Project Hub (2026-12-20)
 
 **Choice:** The owner asked for Visual Studio-like dialogs:
