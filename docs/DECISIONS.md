@@ -4164,6 +4164,8 @@ tooltip could open as a separate window with a dark background, which made it un
   radius, so it's 16 pt from macOS 26 on (measured on the owner's screenshots) and 10 pt before; 0 in fullscreen and
   on other systems.
 * **The green zoom button** is hidden while the window can't be resized (the Hub), since it does nothing there.
+* **Quieter outlines:** the gray borders and lines (fields, buttons, cards, rows, dividers, the drop area) sit close
+  to their background: much closer in light gray (#D8D8DD on #E4E4E8), a little closer in dark gray (#38383E).
 
 ## D-304 Motion in the Project Hub (2026-12-20)
 

@@ -228,13 +228,13 @@ namespace {
 HubColors makeHubDark() {
     HubColors h;
     h.bg = H(0x26262A);
-    h.line = H(0x34343A);
+    h.line = H(0x313137);
     h.field = H(0x2F2F34);
-    h.fieldBorder = H(0x3C3C43);
+    h.fieldBorder = H(0x38383E);
     h.segmentSelected = H(0x45454D);
     h.card = H(0x2A2A2F);
     h.cardHeader = H(0x2F2F34);
-    h.cardBorder = H(0x3A3A40);
+    h.cardBorder = H(0x36363C);
     h.rowSelected = H(0x36363F);
     h.rowBar = H(0x9184EE);
     h.selectedTint = H(0x34303F);
@@ -245,7 +245,7 @@ HubColors makeHubDark() {
     h.menu = H(0x333339);
     h.menuBorder = H(0x4A4A52);
     h.menuHover = H(0x3F3F47);
-    h.menuLine = H(0x44444B);
+    h.menuLine = H(0x404047);
     h.textPrimary = H(0xF0F0F3);
     h.textSecondary = H(0xA3A3AD);
     h.textMuted = H(0x8E8E98);
@@ -257,7 +257,7 @@ HubColors makeHubDark() {
     h.windowBorder = H(0x9184EE);
     h.danger = H(0xFF9B91);
     h.ok = H(0x7FDCA0);
-    h.dropBorder = H(0x46464E);
+    h.dropBorder = H(0x414148);
     const std::uint32_t bg[6] = {0x4A3626, 0x27412F, 0x26364D, 0x3A2D52, 0x4A2A2E, 0x22403F};
     const std::uint32_t text[6] = {0xF3C49A, 0x9FE0B4, 0xA9C8F5, 0xC9B5FF, 0xF5A9AD, 0x94DCD6};
     for (int i = 0; i < 6; ++i) {
@@ -271,13 +271,13 @@ HubColors makeHubDark() {
 HubColors makeHubLight() {
     HubColors h = makeHubDark();
     h.bg = H(0xE4E4E8);
-    h.line = H(0xCDCDD3);
+    h.line = H(0xD9D9DE);
     h.field = H(0xEEEEF1);
-    h.fieldBorder = H(0xC8C8CF);
+    h.fieldBorder = H(0xD8D8DD);
     h.segmentSelected = H(0xFFFFFF);
     h.card = H(0xF1F1F3);
     h.cardHeader = H(0xE9E9EC);
-    h.cardBorder = H(0xD0D0D6);
+    h.cardBorder = H(0xDBDBE0);
     h.rowSelected = H(0xE0DCF0);
     h.rowBar = H(0x7A6CE0);
     h.selectedTint = H(0xE6E0FA);
@@ -288,7 +288,7 @@ HubColors makeHubLight() {
     h.menu = H(0xF6F6F8);
     h.menuBorder = H(0xC4C4CB);
     h.menuHover = H(0xE3E3E8);
-    h.menuLine = H(0xD5D5DB);
+    h.menuLine = H(0xE0E0E4);
     h.textPrimary = H(0x1C1C21);
     h.textSecondary = H(0x55555F);
     h.textMuted = H(0x6A6A74);
@@ -296,7 +296,7 @@ HubColors makeHubLight() {
     h.accentLine = H(0x7A6CE0); // a shade darker for lines on the light grays
     h.danger = H(0xC2362F);
     h.ok = H(0x1F9D63);
-    h.dropBorder = H(0xB4B4BC);
+    h.dropBorder = H(0xC9C9CF);
     const std::uint32_t bg[6] = {0xF2DCC6, 0xCFE8D6, 0xD0DDF2, 0xE0D6F5, 0xF2D2D4, 0xC9E6E3};
     const std::uint32_t text[6] = {0x8A4F1C, 0x2C7445, 0x2F5A9A, 0x5B3DB0, 0x9A3038, 0x23706A};
     for (int i = 0; i < 6; ++i) {
