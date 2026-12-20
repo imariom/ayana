@@ -518,7 +518,10 @@ void EditorApp::drawHub() {
         const float newW = 160.0f, openW = 110.0f, searchW = std::min(300.0f, mw - newW - openW - 420.0f);
         float x = mo.x + mw - newW;
         ImGui::SetCursorScreenPos({x, cy + 4.0f});
-        if (ui::primaryButton("##newproject", icons::kPlus, "New Project", {newW, h})) m_hub.newOpen = true;
+        if (ui::primaryButton("##newproject", icons::kPlus, "New Project", {newW, h})) {
+            m_hub.newOpen = true;
+            m_hub.newTemplate = -1; // New Project starts empty; a template is a card or a choice below
+        }
         x -= openW + 12.0f;
         ImGui::SetCursorScreenPos({x, cy + 4.0f});
         if (ui::secondaryButton("##open", icons::kFolder, "Open...", {openW, h})) openProjectDialog();
@@ -747,6 +750,12 @@ void EditorApp::drawHub() {
     ImGui::End();
 }
 
+// The New Project dialog's template: the one chosen, or Empty Project (the last) when none is.
+int EditorApp::hubNewTemplateIndex(const std::vector<HubTemplate>& templates) const {
+    const int last = static_cast<int>(templates.size()) - 1;
+    return m_hub.newTemplate < 0 || m_hub.newTemplate > last ? last : m_hub.newTemplate;
+}
+
 void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -766,12 +775,11 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     if (!ui::beginDialog("New Project", &m_hub.newOpen, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
         return;
     ui::text("Template", fonts().semibold, m.fontUi, c.textSecondary.u32());
-    for (usize i = 0; i < templates.size(); ++i) {
-        if (i) ImGui::SameLine();
+    m_hub.newTemplate = hubNewTemplateIndex(templates);
+    for (usize i = 0; i < templates.size(); ++i) { // one a line: a row of them doesn't fit the dialog
         const bool selected = m_hub.newTemplate == static_cast<int>(i);
         if (ImGui::RadioButton(templates[i].name.c_str(), selected)) m_hub.newTemplate = static_cast<int>(i);
     }
-    m_hub.newTemplate = std::clamp(m_hub.newTemplate, 0, static_cast<int>(templates.size()) - 1);
     const HubTemplate& t = templates[static_cast<usize>(m_hub.newTemplate)];
     if (t.source.empty()) {
         ImGui::TextDisabled("Start with");
@@ -840,6 +848,11 @@ void EditorApp::debugHub(u64 frame) {
     case 5:
         check(m_showHub && templates.size() == 6,
               std::format("hub: it starts in the Hub with the 6 templates (shown {}, {})", m_showHub, templates.size()));
+        // New Project (the Hub's button, File > New Project) makes an empty project unless a template is chosen.
+        check(templates[static_cast<usize>(hubNewTemplateIndex(templates))].name == "Empty Project" &&
+                  templates[static_cast<usize>(hubNewTemplateIndex(templates))].source.empty(),
+              std::format("hub: New Project starts with Empty Project selected (got '{}')",
+                          templates[static_cast<usize>(hubNewTemplateIndex(templates))].name));
         break;
     case 6: report(createProject(templates.back(), false, "Empty 2D", where), "Empty 2D", "Scenes/Main.scene", 1, true); break;
     case 8:

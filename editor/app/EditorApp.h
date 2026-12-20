@@ -228,6 +228,7 @@ private:
     void drawHub();
     void drawHubNewProject(const std::vector<HubTemplate>& templates);
     std::vector<HubTemplate> hubTemplates() const;
+    int hubNewTemplateIndex(const std::vector<HubTemplate>& templates) const;
     const HubState::Thumb* hubThumbnail(const std::filesystem::path& png);
     void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar, Project Hub; D-232)
     bool openProjectAt(const std::filesystem::path& dir); // closes the current project first
