@@ -41,7 +41,7 @@ struct HubState {
     // New Project dialog.
     bool newOpen = false;
     bool newFocus = false;
-    int newTemplate = 0;
+    int newTemplate = -1; // -1: Empty Project (New Project); a card picks its own
     bool newEmpty3D = false;
     char newName[128] = {};
     char newLocation[512] = {};
