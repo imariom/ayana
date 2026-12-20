@@ -4149,6 +4149,26 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-304 Motion in the Project Hub (2026-12-20)
+
+**Choice:** The Hub animates, all with an ease-out cubic. The timings are tokens in `kHubMotion` (`Theme.h`).
+1. **Pages:** Projects ↔ Templates, New project and Open project slide 28 pt and fade in over 0.18 s. Going
+   forward (to Templates, New, Open) they come from the right; Back and Cancel come from the left.
+2. **Splash to Hub:** The splash fades out over its last 0.2 s, and the Hub fades in over 0.25 s. The window can't
+   animate its size (SDL resizes at once), so the contents fade.
+3. **Segmented controls:** The chosen tab's background slides to the new tab (0.16 s): Projects | Templates,
+   C# | C++ | Lua and 2D | 3D.
+4. **Hover and selection:** Rows, cards, buttons, tabs and menu items blend colors over 0.1 s.
+5. **Menus and tooltips:** The ⋮ menu, the theme menu, the Sort menu and tooltips fade in and grow from 96 % over
+   0.12 s, from the corner they open at.
+6. **Lists:** The rows and cards of a page that has just come rise 6 pt and fade in, 20 ms apart.
+7. **Reduce motion:** With macOS's Reduce motion setting on, everything is instant.
+
+**How:** Dear ImGui redraws each frame, so a value computed from time is an animation. Every Hub color goes through
+`col()`, which multiplies it by the current fade. ImGui's own widgets get the same value as `ImGuiStyleVar_Alpha`.
+Menus grow by scaling their draw list's vertices. Checks, screenshots and timed runs are instant, so their pictures
+don't depend on timing; `--hub-motion` turns animation on for them.
+
 ## D-303 The splash screen, a centered Hub, and 3 px corners (2026-12-20)
 
 **Choice:**

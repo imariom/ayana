@@ -150,6 +150,8 @@ public:
 
     // The OS appearance (light or dark), for "Match system" themes.
     virtual bool systemPrefersDark() const { return true; }
+    // The system's "reduce motion" accessibility setting: the editor's animations become instant (D-304).
+    virtual bool systemReducesMotion() const { return false; }
 
     virtual void setClipboardText(std::string_view text) = 0;
     virtual std::string clipboardText() const = 0;

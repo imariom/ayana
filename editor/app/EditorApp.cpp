@@ -83,6 +83,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         }
         else if (a == "--default-layout") o.defaultLayout = true;
         else if (a == "--no-splash") o.noSplash = true;
+        else if (a == "--hub-motion") o.hubMotion = true;
         else if (a == "--settings-dir") o.settingsDir = next();
         else if (a == "--projects-dir") o.projectsDir = next();
         else if (a == "--debug-floating") o.debugFloating = true;

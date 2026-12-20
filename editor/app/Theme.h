@@ -178,6 +178,22 @@ struct HubColors {
 };
 const HubColors& hubColors();
 
+// The Project Hub's motion (D-304): durations in seconds, distances in points. Everything eases out (cubic).
+struct HubMotion {
+    float page = 0.18f;      // a page sliding and fading in (Projects <-> Templates, New project, Open project)
+    float pageSlide = 28.0f; // how far it slides
+    float hubFadeIn = 0.25f; // the Hub after the splash
+    float splashOut = 0.20f; // the splash fading out, at its end
+    float segment = 0.16f;   // the chosen tab's background sliding to the new tab
+    float hover = 0.10f;     // hover and selection colors
+    float menu = 0.12f;      // menus and tooltips fading in
+    float menuScale = 0.96f; // and growing from this size
+    float stagger = 0.02f;   // the gap between list items coming in
+    float itemIn = 0.20f;    // one item's fade
+    float itemRise = 6.0f;   // and how far it rises
+};
+inline constexpr HubMotion kHubMotion{};
+
 const Theme& theme();
 const ThemeColors& colors();
 const ThemeMetrics& metrics();

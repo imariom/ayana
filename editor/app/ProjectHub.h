@@ -44,6 +44,13 @@ struct HubState {
     bool renameFocus = false;
     int templateSelected = 0;        // the chosen card on the Templates page
     std::string notice;              // a line in the status bar after an action ("Couldn't duplicate ...")
+    // Motion (D-304): the page shown (0 Projects, 1 Templates, 2 New project, 3 Open project), when it came, from
+    // which side (1: from the right, -1: from the left), and how far it still has to slide; when the Hub opened.
+    int screen = -1;
+    double screenStart = -1e9;
+    int screenDir = 0;
+    float shift = 0.0f;
+    double shownAt = -1e9;
 
     // The New project page (D-300).
     bool newOpen = false;

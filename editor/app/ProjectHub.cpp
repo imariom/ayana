@@ -375,7 +375,7 @@ void EditorApp::drawLogo(ImDrawList* dl, ImVec2 pos, float size) {
     dl->AddImage(ui::texture(texture), pos, {pos.x + size, pos.y + size});
 }
 
-void EditorApp::drawWordmark(ImDrawList* dl, ImVec2 pos, float height) {
+void EditorApp::drawWordmark(ImDrawList* dl, ImVec2 pos, float height, float alpha) {
     constexpr float kAspect = 832.0f / 240.0f; // logo-wordmark.png
     const bool light = !isDarkMode(theme().mode);
     const float width = height * kAspect;
@@ -394,7 +394,8 @@ void EditorApp::drawWordmark(ImDrawList* dl, ImVec2 pos, float height) {
                                            .initialData = image.rgba.data(),
                                            .debugName = "wordmark"});
     }
-    dl->AddImage(ui::texture(texture), pos, {pos.x + width, pos.y + height});
+    dl->AddImage(ui::texture(texture), pos, {pos.x + width, pos.y + height}, {0, 0}, {1, 1},
+                 IM_COL32(255, 255, 255, static_cast<int>(std::lround(255.0f * std::clamp(alpha, 0.0f, 1.0f)))));
 }
 
 // --- Drawing (D-300: the Hub's 2026-12 design, docs/design/mockups/hub) ------------------------------------------------
@@ -405,7 +406,85 @@ constexpr float kHubPad = 21.0f;     // the window's margin
 constexpr float kHubStatusH = 30.0f; // the status bar
 constexpr float kHubRound = 3.0f;    // every corner in the Hub, at most (the owner's rule)
 
-ImU32 col(const Color& c) { return c.u32(); }
+// --- Motion (D-304): fades multiply every Hub color by g_hubAlpha; durations are kHubMotion's.
+float g_hubAlpha = 1.0f;
+bool g_hubMotion = true; // off: everything is instant (Reduce motion, checks, screenshots)
+
+ImU32 col(const Color& c) {
+    Color k = c;
+    k.a = static_cast<u8>(std::lround(static_cast<float>(c.a) * std::clamp(g_hubAlpha, 0.0f, 1.0f)));
+    return k.u32();
+}
+ImU32 raw(const Color& c) { return c.u32(); } // for ImGui's style, which applies its own alpha
+ImU32 mix(const Color& a, const Color& b, float t) { return col(mixColors(a, b, std::clamp(t, 0.0f, 1.0f))); }
+
+float easeOut(float t) {
+    const float u = 1.0f - std::clamp(t, 0.0f, 1.0f);
+    return 1.0f - u * u * u;
+}
+// How far along (0..1, eased) something is that started at `start` (ImGui::GetTime()) and lasts `duration`.
+float progress(double start, float duration) {
+    if (!g_hubMotion || duration <= 0.0f) return 1.0f;
+    return easeOut(static_cast<float>(ImGui::GetTime() - start) / duration);
+}
+// A value that follows `target` and gets there in about `duration`, kept per id.
+float follow(ImGuiID id, float target, float duration) {
+    static std::unordered_map<ImGuiID, float> values;
+    auto [it, fresh] = values.try_emplace(id, target);
+    if (fresh || !g_hubMotion || duration <= 0.0f) return it->second = target;
+    const float k = 1.0f - std::exp(-ImGui::GetIO().DeltaTime * 4.6f / duration); // 99 % of the way in `duration`
+    it->second += (target - it->second) * k;
+    if (std::abs(target - it->second) < 0.002f * std::max(1.0f, std::abs(target))) it->second = target;
+    return it->second;
+}
+// 0..1: how hovered (or chosen) the last item is, eased.
+float hoverAmount(bool on) { return follow(ImGui::GetItemID(), on ? 1.0f : 0.0f, kHubMotion.hover); }
+
+// Draws what follows `a` times as opaque (ImGui's own widgets too) until the scope ends.
+class AlphaScope {
+public:
+    explicit AlphaScope(float a) : m_saved(g_hubAlpha) {
+        g_hubAlpha *= a;
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * a);
+    }
+    ~AlphaScope() {
+        g_hubAlpha = m_saved;
+        ImGui::PopStyleVar();
+    }
+    AlphaScope(const AlphaScope&) = delete;
+    AlphaScope& operator=(const AlphaScope&) = delete;
+
+private:
+    float m_saved;
+};
+
+// A popup's opening (0..1) by its name, called just before BeginPopup.
+float popupOpening(const char* name) {
+    static std::unordered_map<ImGuiID, double> opened;
+    const ImGuiID id = ImGui::GetID(name);
+    if (!ImGui::IsPopupOpen(id, ImGuiPopupFlags_None)) {
+        opened.erase(id);
+        return 0.0f;
+    }
+    return progress(opened.try_emplace(id, ImGui::GetTime()).first->second, kHubMotion.menu);
+}
+// Grows the current window's drawing from kHubMotion.menuScale to full size about `pivot` (call before it ends).
+void growFrom(ImVec2 pivot, float opening) {
+    const float s = kHubMotion.menuScale + (1.0f - kHubMotion.menuScale) * opening;
+    if (s >= 0.999f) return;
+    for (ImDrawVert& v : ImGui::GetWindowDrawList()->VtxBuffer) {
+        v.pos.x = pivot.x + (v.pos.x - pivot.x) * s;
+        v.pos.y = pivot.y + (v.pos.y - pivot.y) * s;
+    }
+}
+
+// A list item coming in after its page did: 0..1, the n-th a little after the one before.
+double g_pageStart = -1e9;
+float itemIn(usize n) {
+    if (!g_hubMotion) return 1.0f;
+    const double t = ImGui::GetTime() - g_pageStart - static_cast<double>(n) * kHubMotion.stagger;
+    return easeOut(static_cast<float>(t) / kHubMotion.itemIn);
+}
 
 // A button in the Hub's colors: the accent (New Project, Use template) or a field-colored one (Open...).
 bool hubButton(const char* id, const char* icon, std::string_view label, ImVec2 p, ImVec2 size, bool primary,
@@ -413,13 +492,13 @@ bool hubButton(const char* id, const char* icon, std::string_view label, ImVec2 
     const HubColors& h = hubColors();
     ImGui::SetCursorScreenPos(p);
     const bool pressed = ImGui::InvisibleButton(id, size) && enabled;
-    const bool hovered = enabled && ImGui::IsItemHovered();
+    const float hover = hoverAmount(enabled && ImGui::IsItemHovered());
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 q{p.x + size.x, p.y + size.y};
     if (primary) {
-        dl->AddRectFilled(p, q, col(hovered ? h.accentHover : h.accent), kHubRound);
+        dl->AddRectFilled(p, q, mix(h.accent, h.accentHover, hover), kHubRound);
     } else {
-        dl->AddRectFilled(p, q, col(hovered ? h.chip : h.field), kHubRound);
+        dl->AddRectFilled(p, q, mix(h.field, h.chip, hover), kHubRound);
         dl->AddRect(p, q, col(h.fieldBorder), kHubRound);
     }
     ImFont* f = fonts().semibold;
@@ -447,6 +526,19 @@ void hubTabs(const char* const* labels, int count, int& selected, ImVec2 p, floa
     w += inset;
     dl->AddRectFilled(p, {p.x + w, p.y + height}, col(h.field), kHubRound);
     dl->AddRect(p, {p.x + w, p.y + height}, col(h.fieldBorder), kHubRound);
+    // The chosen tab's background slides to it (D-304); it's drawn first, under every label.
+    float selX = 0.0f, selW = 0.0f;
+    {
+        float x = inset;
+        for (int i = 0; i < count; ++i) {
+            const float tw = ui::textSize(f, fs, labels[i]).x + 29.0f;
+            if (i == selected) selX = x, selW = tw;
+            x += tw;
+        }
+    }
+    const float sx = follow(ImGui::GetID("##segx"), selX, kHubMotion.segment);
+    const float sw = follow(ImGui::GetID("##segw"), selW, kHubMotion.segment);
+    dl->AddRectFilled({p.x + sx, p.y + inset}, {p.x + sx + sw, p.y + height - inset}, col(h.segmentSelected), kHubRound);
     float x = p.x + inset;
     for (int i = 0; i < count; ++i) {
         const ImVec2 ts = ui::textSize(f, fs, labels[i]);
@@ -454,11 +546,10 @@ void hubTabs(const char* const* labels, int count, int& selected, ImVec2 p, floa
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(i);
         if (ImGui::InvisibleButton("##tab", size)) selected = i;
-        const bool hovered = ImGui::IsItemHovered();
+        const float lit = hoverAmount(selected == i || ImGui::IsItemHovered());
         ImGui::PopID();
-        if (selected == i) dl->AddRectFilled(a, {a.x + size.x, a.y + size.y}, col(h.segmentSelected), kHubRound);
         ui::drawText(dl, f, fs, {IM_ROUND(a.x + (size.x - ts.x) * 0.5f), IM_ROUND(a.y + (size.y - ts.y) * 0.5f)},
-                     selected == i || hovered ? col(h.textPrimary) : col(h.textSecondary), labels[i]);
+                     mix(h.textSecondary, h.textPrimary, lit), labels[i]);
         x += size.x;
     }
 }
@@ -473,8 +564,8 @@ void hubSearch(const char* id, char* buffer, int bufferSize, const char* hint, I
     ImGui::PushFont(fonts().regular, 14.0f);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
     ImGui::PushStyleColor(ImGuiCol_Border, 0);
-    ImGui::PushStyleColor(ImGuiCol_Text, col(h.textPrimary));
-    ImGui::PushStyleColor(ImGuiCol_TextDisabled, col(h.textSecondary));
+    ImGui::PushStyleColor(ImGuiCol_Text, raw(h.textPrimary));
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, raw(h.textSecondary));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (size.y - 2.0f - ImGui::GetFontSize()) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
     ImGui::SetNextItemWidth(size.x - 45.0f);
@@ -488,15 +579,25 @@ void hubSearch(const char* id, char* buffer, int bufferSize, const char* hint, I
 void hubTooltip(const std::string& text) {
     const HubColors& h = hubColors();
     ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, col(h.menu));
-    ImGui::PushStyleColor(ImGuiCol_Border, col(h.menuBorder));
-    ImGui::PushStyleColor(ImGuiCol_Text, col(h.textPrimary));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, raw(h.menu));
+    ImGui::PushStyleColor(ImGuiCol_Border, raw(h.menuBorder));
+    ImGui::PushStyleColor(ImGuiCol_Text, raw(h.textPrimary));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.0f, 5.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, kHubRound);
+    // It fades in when it appears, or shows something else (D-304).
+    static std::string shown;
+    static int shownFrame = -10;
+    static double since = 0.0;
+    if (ImGui::GetFrameCount() > shownFrame + 1 || text != shown) since = ImGui::GetTime();
+    shown = text;
+    shownFrame = ImGui::GetFrameCount();
+    const float opening = progress(since, kHubMotion.menu);
+    AlphaScope fade(opening);
     if (ImGui::BeginTooltip()) {
         ImGui::PushFont(fonts().regular, 13.5f);
         ImGui::TextUnformatted(text.c_str());
         ImGui::PopFont();
+        growFrom(ImGui::GetWindowPos(), opening);
         ImGui::EndTooltip();
     }
     ImGui::PopStyleVar(2);
@@ -525,7 +626,7 @@ void hubImage(ImDrawList* dl, rhi::TextureHandle texture, u32 w, u32 hgt, ImVec2
         uv0.y = (1.0f - aspect / areaAspect) * 0.5f;
         uv1.y = 1.0f - uv0.y;
     }
-    dl->AddImageRounded(ui::texture(texture), a, b, uv0, uv1, IM_COL32_WHITE, rounding, flags);
+    dl->AddImageRounded(ui::texture(texture), a, b, uv0, uv1, col(Color{255, 255, 255, 255}), rounding, flags);
 }
 
 // One line of the row menu: an icon, the label, and its shortcut at the right (a glyph, or an icon for Enter).
@@ -538,9 +639,9 @@ bool hubMenuItem(const char* icon, const char* label, Shortcut kind, const char*
     const ImVec2 size{ImGui::GetContentRegionAvail().x, 32.0f};
     ImGui::PushID(label);
     const bool pressed = ImGui::InvisibleButton("##item", size) && enabled;
-    const bool hovered = enabled && ImGui::IsItemHovered();
+    const float hover = hoverAmount(enabled && ImGui::IsItemHovered());
     ImGui::PopID();
-    if (hovered) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, col(h.menuHover), kHubRound);
+    if (hover > 0.0f) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, mix(h.menu, h.menuHover, hover), kHubRound);
     const ImU32 c = !enabled ? col(h.textFaint) : danger ? col(h.danger) : col(h.textPrimary);
     const float cy = p.y + size.y * 0.5f;
     if (filledPlay) { // the mockup's Run: a solid triangle
@@ -649,6 +750,7 @@ void EditorApp::syncHubWindow() {
         fixedSize(kSplashW, kSplashH);
     } else if (want == WindowMode::Hub) {
         fixedSize(kHubWindowW, kHubWindowH);
+        m_hub.shownAt = ImGui::GetTime(); // it fades in (D-304)
     } else {
         m_window->setResizable(true);
         m_minWindowW = m_minWindowH = 0; // the editor sets its own minimum again
@@ -659,6 +761,11 @@ void EditorApp::syncHubWindow() {
     }
 }
 
+bool EditorApp::hubMotionOn() const {
+    if (m_platform->systemReducesMotion()) return false;
+    return m_options.hubMotion || (m_options.checkName.empty() && m_options.screenshotPath.empty() && m_options.maxFrames == 0);
+}
+
 // The splash: the official logo, the version and a loading line, on the Hub's background (D-303).
 void EditorApp::drawSplash() {
     const HubColors& h = hubColors();
@@ -667,7 +774,7 @@ void EditorApp::drawSplash() {
     ImGui::SetNextWindowSize(vp->Size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, col(h.bg));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, raw(h.bg));
     ImGui::Begin("###Splash", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs);
@@ -677,8 +784,14 @@ void EditorApp::drawSplash() {
     const ImVec2 o = vp->Pos;
     const float W = vp->Size.x, H = vp->Size.y;
     if (m_integratedTitle || m_customChrome) setTitleDragRegion({0.0f, 0.0f, W, H}, {}); // the whole card moves it
+    g_hubMotion = hubMotionOn();
+    // It fades out over its last moments, then the Hub fades in (D-304).
+    const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - m_splashStart).count();
+    const float out = g_hubMotion ? easeOut((elapsed - (kSplashSeconds - kHubMotion.splashOut)) / kHubMotion.splashOut) : 0.0f;
+    std::optional<AlphaScope> fade;
+    fade.emplace(1.0f - out);
     const float logoH = 50.0f, logoW = logoH * 832.0f / 240.0f;
-    drawWordmark(dl, {IM_ROUND(o.x + (W - logoW) * 0.5f), IM_ROUND(o.y + H * 0.40f - logoH * 0.5f)}, logoH);
+    drawWordmark(dl, {IM_ROUND(o.x + (W - logoW) * 0.5f), IM_ROUND(o.y + H * 0.40f - logoH * 0.5f)}, logoH, g_hubAlpha);
     const std::string tag = "Game Engine and Editor";
     const ImVec2 ts = ui::textSize(fonts().regular, 14.0f, tag);
     ui::drawText(dl, fonts().regular, 14.0f, {IM_ROUND(o.x + (W - ts.x) * 0.5f), IM_ROUND(o.y + H * 0.40f + logoH * 0.5f + 10.0f)},
@@ -693,6 +806,7 @@ void EditorApp::drawSplash() {
     const std::string version = std::format("Version {}", versionString());
     const ImVec2 vs = ui::textSize(fonts().regular, 12.5f, version);
     ui::drawText(dl, fonts().regular, 12.5f, {IM_ROUND(o.x + (W - vs.x) * 0.5f), by + 16.0f}, col(h.textMuted), version);
+    fade.reset();
     ImGui::End();
 }
 
@@ -776,7 +890,7 @@ void EditorApp::drawHub() {
     ImGui::SetNextWindowSize(vp->Size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, col(h.bg));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, raw(h.bg));
     ImGui::Begin("###Hub", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollWithMouse);
@@ -786,6 +900,21 @@ void EditorApp::drawHub() {
     const ImVec2 o = vp->Pos;
     const float W = vp->Size.x, H = vp->Size.y;
     const float barH = metrics().topBarHeight;
+
+    // Motion (D-304): the Hub fades in when it opens; a new page slides in from the side it comes from, its list
+    // items one after another.
+    g_hubMotion = hubMotionOn();
+    const int screen = m_hub.newOpen ? 2 : m_hub.openOpen ? 3 : m_hub.page == HubState::Page::Templates ? 1 : 0;
+    if (screen != m_hub.screen) {
+        m_hub.screenDir = m_hub.screen < 0 ? 0 : screen > m_hub.screen ? 1 : -1;
+        m_hub.screen = screen;
+        m_hub.screenStart = ImGui::GetTime();
+    }
+    g_pageStart = m_hub.screenStart;
+    const float pageIn = progress(m_hub.screenStart, kHubMotion.page);
+    m_hub.shift = static_cast<float>(m_hub.screenDir) * kHubMotion.pageSlide * (1.0f - pageIn);
+    std::optional<AlphaScope> hubIn; // ended before ImGui::End(), which checks the style stack
+    hubIn.emplace(progress(m_hub.shownAt, kHubMotion.hubFadeIn));
 
     if (m_hub.rowsDirty) {
         m_hub.rows.clear();
@@ -804,7 +933,7 @@ void EditorApp::drawHub() {
         if (m_customChrome) drawWindowButtons({o.x + W, o.y}, controls);
         const float x = o.x + std::max(m_window->titleBarLeftInset(), 14.0f);
         const float lx = m_integratedTitle ? std::max(x, o.x + 83.0f) : x;
-        drawWordmark(dl, {lx - 1.5f, IM_ROUND(o.y + barH * 0.5f - 9.0f)}, 18.0f); // the official logo (D-302)
+        drawWordmark(dl, {lx - 1.5f, IM_ROUND(o.y + barH * 0.5f - 9.0f)}, 18.0f, g_hubAlpha); // the official logo (D-302)
         dl->AddLine({o.x, o.y + barH + 0.5f}, {o.x + W, o.y + barH + 0.5f}, col(h.line));
 
         // The theme, at the right of the title bar: Dark gray or Light gray (D-301).
@@ -832,9 +961,13 @@ void EditorApp::drawHub() {
     const std::vector<HubTemplate> templates = hubTemplates();
     if (m_hub.newOpen || m_hub.openOpen) { // a page of its own under the title bar
         ImGui::PushID(m_hub.newOpen ? "new" : "open");
-        if (m_hub.newOpen) drawHubNewProject(templates);
-        else drawHubOpenProject();
+        {
+            AlphaScope pageFade(pageIn);
+            if (m_hub.newOpen) drawHubNewProject(templates);
+            else drawHubOpenProject();
+        }
         ImGui::PopID();
+        hubIn.reset();
         ImGui::End();
         return;
     }
@@ -862,8 +995,12 @@ void EditorApp::drawHub() {
     }
 
     const float top = o.y + barH + 70.0f;
-    if (m_hub.page == HubState::Page::Projects) drawHubProjects({o.x + kHubPad, top}, W - kHubPad * 2.0f, o.y + H - kHubStatusH - 16.0f);
-    else drawHubTemplates(templates, {o.x + kHubPad, top}, W - kHubPad * 2.0f, o.y + H);
+    {
+        AlphaScope pageFade(pageIn);
+        const float x = o.x + kHubPad + m_hub.shift;
+        if (m_hub.page == HubState::Page::Projects) drawHubProjects({x, top}, W - kHubPad * 2.0f, o.y + H - kHubStatusH - 16.0f);
+        else drawHubTemplates(templates, {x, top}, W - kHubPad * 2.0f, o.y + H);
+    }
 
     // --- Status bar (Projects): how many, a notice, the engine's version; Back to the open project ---
     if (m_hub.page == HubState::Page::Projects) {
@@ -888,6 +1025,7 @@ void EditorApp::drawHub() {
         }
     }
 
+    hubIn.reset();
     ImGui::End();
 }
 
@@ -896,12 +1034,14 @@ void EditorApp::drawHubThemeMenu(ImVec2 anchor) {
     const HubColors& h = hubColors();
     ImGui::SetNextWindowPos(anchor, ImGuiCond_Appearing, {1.0f, 0.0f});
     ImGui::SetNextWindowSize({236.0f, 0.0f});
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, col(h.menu));
-    ImGui::PushStyleColor(ImGuiCol_Border, col(h.menuBorder));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, raw(h.menu));
+    ImGui::PushStyleColor(ImGuiCol_Border, raw(h.menuBorder));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.0f, 8.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, kHubRound);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 6.0f});
+    const float opening = popupOpening("##hubThemeMenu");
+    AlphaScope fade(opening);
     if (ImGui::BeginPopup("##hubThemeMenu")) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ImGui::Dummy({1.0f, 16.0f});
@@ -935,6 +1075,7 @@ void EditorApp::drawHubThemeMenu(ImVec2 anchor) {
             applyTheme(*pick);
             ImGui::CloseCurrentPopup();
         }
+        growFrom({ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), ImGui::GetWindowPos().y}, opening);
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar(4);
@@ -985,9 +1126,12 @@ void EditorApp::drawHubProjects(ImVec2 p, float w, float bottom) {
         ui::drawText(dl, fonts().regular, 13.5f, {sp.x + 11.0f + ui::textSize(fonts().regular, 13.5f, "Sort: ").x, ty},
                      col(h.textPrimary), value);
         ui::drawIcon(dl, icons::kChevronDown, {sp.x + ss.x - 15.0f, sp.y + ss.y * 0.5f}, 13.0f, col(h.textSecondary));
+        const float sortOpening = popupOpening("##sortMenu");
+        AlphaScope sortFade(sortOpening);
         if (ui::beginPopup("##sortMenu")) {
             if (ui::menuItem("Last opened", nullptr, !m_hub.sortByName)) m_hub.sortByName = false;
             if (ui::menuItem("Name", nullptr, m_hub.sortByName)) m_hub.sortByName = true;
+            growFrom(ImGui::GetWindowPos(), sortOpening);
             ui::endPopup();
         }
     }
@@ -1004,11 +1148,15 @@ void EditorApp::drawHubProjects(ImVec2 p, float w, float bottom) {
                                         : "No project matches the search.");
     std::optional<fs::path> open, run, duplicate, remove;
     float ry = ro.y;
+    usize rowIndex = 0;
     for (const HubState::Row* r : rows) {
         ImGui::PushID(r->path.string().c_str());
+        const float in = itemIn(rowIndex++);
+        AlphaScope rowFade(in);
         const bool missing = !r->project;
         const std::string name = missing ? r->path.filename().string() : r->project->name;
-        const ImVec2 a{ro.x, ry}, b{ro.x + rw, ry + rowH};
+        const float rise = (1.0f - in) * kHubMotion.itemRise;
+        const ImVec2 a{ro.x, ry + rise}, b{ro.x + rw, ry + rise + rowH};
         const bool renaming = m_hub.renaming == r->path;
         ImGui::SetCursorScreenPos(a);
         const bool clicked = ImGui::InvisibleButton("##row", {rw - 44.0f, rowH});
@@ -1017,7 +1165,8 @@ void EditorApp::drawHubProjects(ImVec2 p, float w, float bottom) {
         if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !missing && !renaming) open = r->path;
         const bool menuOpen = ImGui::IsPopupOpen("##rowMenu");
         const bool chosen = m_hub.selected == r->path;
-        if (chosen || hovered || menuOpen) rdl->AddRectFilled(a, b, col(h.rowSelected));
+        if (const float lit = follow(ImGui::GetID("##lit"), chosen || hovered || menuOpen ? 1.0f : 0.0f, kHubMotion.hover); lit > 0.0f)
+            rdl->AddRectFilled(a, b, mix(h.card, h.rowSelected, lit));
         if (chosen) rdl->AddRectFilled(a, {a.x + 2.0f, b.y}, col(h.rowBar));
         if (r != rows.front()) rdl->AddLine({a.x, a.y + 0.5f}, {b.x, a.y + 0.5f}, col(h.cardBorder));
 
@@ -1042,8 +1191,8 @@ void EditorApp::drawHubProjects(ImVec2 p, float w, float bottom) {
                 m_hub.renameFocus = false;
             }
             ImGui::PushFont(fonts().medium, 15.5f);
-            ImGui::PushStyleColor(ImGuiCol_FrameBg, col(h.field));
-            ImGui::PushStyleColor(ImGuiCol_Border, col(h.accentLine));
+            ImGui::PushStyleColor(ImGuiCol_FrameBg, raw(h.field));
+            ImGui::PushStyleColor(ImGuiCol_Border, raw(h.accentLine));
             ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, kHubRound);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4.0f, 2.0f});
@@ -1096,12 +1245,14 @@ void EditorApp::drawHubProjects(ImVec2 p, float w, float bottom) {
         // The row's menu, right-aligned under ⋮ (the mockup's own colors and shortcuts).
         ImGui::SetNextWindowPos({mp.x + ms.x - 2.5f, mp.y + ms.y + 12.0f}, ImGuiCond_Appearing, {1.0f, 0.0f});
         ImGui::SetNextWindowSize({225.0f, 0.0f});
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, col(h.menu));
-        ImGui::PushStyleColor(ImGuiCol_Border, col(h.menuBorder));
+        ImGui::PushStyleColor(ImGuiCol_PopupBg, raw(h.menu));
+        ImGui::PushStyleColor(ImGuiCol_Border, raw(h.menuBorder));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {7.0f, 5.0f});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, kHubRound);
         ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+        const float menuOpening = popupOpening("##rowMenu");
+        AlphaScope menuFade(menuOpening);
         if (ImGui::BeginPopup("##rowMenu")) {
             if (hubMenuItem(icons::kFolder, "Open", Shortcut::Enter, nullptr, false, !missing)) open = r->path;
             if (hubMenuItem(icons::kPlay, "Run", Shortcut::Text, shortcutText("R").c_str(), false, !missing, true)) run = r->path;
@@ -1117,6 +1268,7 @@ void EditorApp::drawHubProjects(ImVec2 p, float w, float bottom) {
                 m_platform->revealInFileManager(r->path.string());
             hubMenuSeparator();
             if (hubMenuItem(icons::kTrash, "Remove from list", Shortcut::None, nullptr, true, true)) remove = r->path;
+            growFrom({ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), ImGui::GetWindowPos().y}, menuOpening);
             ImGui::EndPopup();
         }
         ImGui::PopStyleVar(4);
@@ -1182,13 +1334,16 @@ void EditorApp::drawHubTemplates(const std::vector<HubTemplate>& templates, ImVe
     for (usize n = 0; n < order.size(); ++n) {
         const usize i = order[n];
         const HubTemplate& t = templates[i];
-        const ImVec2 a{go.x + static_cast<float>(n % 3) * (cardW + gapX), go.y + static_cast<float>(n / 3) * (cardH + gapY)};
+        const float in = itemIn(n);
+        AlphaScope cardFade(in);
+        const float rise = (1.0f - in) * kHubMotion.itemRise;
+        const ImVec2 a{go.x + static_cast<float>(n % 3) * (cardW + gapX), go.y + static_cast<float>(n / 3) * (cardH + gapY) + rise};
         const ImVec2 b{a.x + cardW, a.y + cardH};
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(static_cast<int>(i));
         if (ImGui::InvisibleButton("##card", {cardW, cardH})) m_hub.templateSelected = static_cast<int>(i);
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) use = true;
-        const bool hovered = ImGui::IsItemHovered();
+        const float hover = hoverAmount(ImGui::IsItemHovered());
         ImGui::PopID();
         const bool chosen = m_hub.templateSelected == static_cast<int>(i);
         gdl->AddRectFilled(a, b, col(h.field), kHubRound);
@@ -1199,7 +1354,7 @@ void EditorApp::drawHubTemplates(const std::vector<HubTemplate>& templates, ImVe
             gdl->AddRectFilled({a.x + 1.0f, a.y + 1.0f}, {b.x - 1.0f, a.y + imgH}, col(h.imageEmpty), kHubRound, ImDrawFlags_RoundTop);
             ui::drawIcon(gdl, icons::kPlus, {(a.x + b.x) * 0.5f, a.y + imgH * 0.5f}, 24.0f, col(h.textSecondary));
         }
-        gdl->AddRect(a, b, col(chosen ? h.accentLine : hovered ? h.menuBorder : h.fieldBorder), kHubRound, chosen ? 1.5f : 1.0f);
+        gdl->AddRect(a, b, chosen ? col(h.accentLine) : mix(h.fieldBorder, h.menuBorder, hover), kHubRound, chosen ? 1.5f : 1.0f);
         ui::drawText(gdl, fonts().semibold, 16.0f, {a.x + 15.0f, a.y + imgH + 11.0f}, col(h.textPrimary),
                      t.source.empty() ? "Empty project" : t.name);
         float cx = a.x + 15.0f;
@@ -1263,8 +1418,8 @@ bool hubField(const char* id, char* buffer, usize bufferSize, ImVec2 p, ImVec2 s
     ImGui::PushFont(f, fs);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
     ImGui::PushStyleColor(ImGuiCol_Border, 0);
-    ImGui::PushStyleColor(ImGuiCol_Text, col(h.textPrimary));
-    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, col(h.selectedTint));
+    ImGui::PushStyleColor(ImGuiCol_Text, raw(h.textPrimary));
+    ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, raw(h.selectedTint));
     ImGui::PushStyleColor(ImGuiCol_NavCursor, 0); // the field's own border shows focus
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (size.y - ImGui::GetFontSize()) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
@@ -1300,7 +1455,7 @@ int hubFooter(ImVec2 o, float W, float H, const char* action, float actionW, boo
 void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     const HubColors& h = hubColors();
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 o = vp->Pos;
+    const ImVec2 o{vp->Pos.x + m_hub.shift, vp->Pos.y}; // sliding in (D-304)
     const float W = vp->Size.x, H = vp->Size.y, top = o.y + metrics().topBarHeight;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (!m_hub.newName[0]) {
@@ -1368,14 +1523,17 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     for (usize n = 0; n < order.size(); ++n) {
         const usize i = order[n];
         const HubTemplate& t = templates[i];
-        const ImVec2 a{to.x, to.y + static_cast<float>(n) * (rowH + gap)}, b{a.x + rw, a.y + rowH};
+        const float in = itemIn(n);
+        AlphaScope rowFade(in);
+        const float rise = (1.0f - in) * kHubMotion.itemRise;
+        const ImVec2 a{to.x, to.y + static_cast<float>(n) * (rowH + gap) + rise}, b{a.x + rw, a.y + rowH};
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(static_cast<int>(i));
         if (ImGui::InvisibleButton("##tmpl", {rw, rowH})) m_hub.newTemplate = static_cast<int>(i);
-        const bool hovered = ImGui::IsItemHovered();
+        const float hover = hoverAmount(ImGui::IsItemHovered());
         ImGui::PopID();
         const bool on = m_hub.newTemplate == static_cast<int>(i);
-        tdl->AddRectFilled(a, b, col(on ? h.selectedTint : hovered ? h.chip : h.card), kHubRound);
+        tdl->AddRectFilled(a, b, on ? col(h.selectedTint) : mix(h.card, h.chip, hover), kHubRound);
         tdl->AddRect(a, b, col(on ? h.accentLine : h.cardBorder), kHubRound, on ? 1.5f : 1.0f);
         const ImVec2 ta{a.x + 7.0f, a.y + 6.5f}, tb{ta.x + 60.0f, ta.y + 36.0f};
         if (const HubState::Thumb* th = hubThumbnail(t.thumbnail)) {
@@ -1417,7 +1575,7 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
 void EditorApp::drawHubOpenProject() {
     const HubColors& h = hubColors();
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    const ImVec2 o = vp->Pos;
+    const ImVec2 o{vp->Pos.x + m_hub.shift, vp->Pos.y}; // sliding in (D-304)
     const float W = vp->Size.x, H = vp->Size.y, top = o.y + metrics().topBarHeight;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (!m_hub.openScanned) { // once each time the page opens: folders one level down
@@ -1485,25 +1643,23 @@ void EditorApp::drawHubOpenProject() {
         ImDrawList* fdl = ImGui::GetWindowDrawList();
         const ImVec2 fo = ImGui::GetCursorScreenPos();
         const float fw = w - 2.0f;
+        fs::path openNow; // double-clicked: opened once the list is done
         for (usize i = 0; i < m_hub.openFound.size(); ++i) {
             const HubState::Found& f = m_hub.openFound[i];
-            const ImVec2 a{fo.x, fo.y + static_cast<float>(i) * rowH}, b{a.x + fw, a.y + rowH};
+            const float in = itemIn(i);
+            AlphaScope rowFade(in);
+            const float rise = (1.0f - in) * kHubMotion.itemRise;
+            const ImVec2 a{fo.x, fo.y + static_cast<float>(i) * rowH + rise}, b{a.x + fw, a.y + rowH};
             ImGui::SetCursorScreenPos(a);
             ImGui::PushID(static_cast<int>(i));
             if (ImGui::InvisibleButton("##found", {fw, rowH}))
                 std::snprintf(m_hub.openPath, sizeof(m_hub.openPath), "%s", homeShort(f.path).c_str());
             const bool hovered = ImGui::IsItemHovered();
-            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                std::snprintf(m_hub.openPath, sizeof(m_hub.openPath), "%s", homeShort(f.path).c_str());
-                ImGui::PopID();
-                ImGui::EndChild();
-                m_hub.openOpen = false;
-                openProjectFromHub(f.path);
-                return;
-            }
-            ImGui::PopID();
+            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) openNow = f.path;
             const bool on = !project.empty() && project == f.path;
-            if (on || hovered) fdl->AddRectFilled(a, b, col(h.rowSelected));
+            const float lit = hoverAmount(on || hovered);
+            ImGui::PopID();
+            if (lit > 0.0f) fdl->AddRectFilled(a, b, mix(h.card, h.rowSelected, lit));
             if (i > 0) fdl->AddLine({a.x, a.y + 0.5f}, {b.x, a.y + 0.5f}, col(h.cardBorder));
             ui::drawIcon(fdl, icons::kFolder, {a.x + 21.0f, a.y + rowH * 0.5f}, 14.0f, col(h.textSecondary));
             const ImVec2 ns = ui::textSize(fonts().medium, 15.0f, f.name);
@@ -1517,6 +1673,11 @@ void EditorApp::drawHubOpenProject() {
         ImGui::SetCursorScreenPos({fo.x, fo.y + static_cast<float>(m_hub.openFound.size()) * rowH});
         ImGui::Dummy({1.0f, 0.0f});
         ImGui::EndChild();
+        if (!openNow.empty()) {
+            m_hub.openOpen = false;
+            openProjectFromHub(openNow);
+            return;
+        }
     }
 
     const int footer = hubFooter(o, W, H, "Open project", 117.0f, !project.empty());

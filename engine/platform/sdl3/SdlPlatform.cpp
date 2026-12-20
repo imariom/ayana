@@ -508,6 +508,9 @@ public:
     void setClipboardText(std::string_view text) override { SDL_SetClipboardText(std::string(text).c_str()); }
 
     bool systemPrefersDark() const override { return SDL_GetSystemTheme() != SDL_SYSTEM_THEME_LIGHT; }
+#if defined(AYANA_COCOA)
+    bool systemReducesMotion() const override { return cocoa::reduceMotion(); }
+#endif
 
     std::string clipboardText() const override {
         char* t = SDL_GetClipboardText();

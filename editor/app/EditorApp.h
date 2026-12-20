@@ -76,6 +76,7 @@ struct EditorOptions {
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
     bool noSplash = false;               // --no-splash: straight to the Project Hub (checks and screenshots skip it anyway)
+    bool hubMotion = false;              // --hub-motion: the Hub's animations even in checks and screenshots (D-304)
     bool panelWindows = false;           // --panel-windows: a scripted run with undocked panels in windows of their own
     bool debugWindows = false;           // --debug-windows: a panel leaves the window and comes back (D-241)
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
@@ -244,7 +245,7 @@ private:
     const HubState::Thumb* hubThumbnail(const std::filesystem::path& png);
     void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar; D-232)
     // The official wordmark, the "A" and "yana" (D-302), `height` points tall: light text on Dark gray, dark on Light gray.
-    void drawWordmark(ImDrawList* dl, ImVec2 pos, float height);
+    void drawWordmark(ImDrawList* dl, ImVec2 pos, float height, float alpha = 1.0f);
     bool openProjectAt(const std::filesystem::path& dir); // closes the current project first
     void openProjectFromHub(const std::filesystem::path& dir);
     void openProjectDialog();
@@ -503,6 +504,7 @@ private:
     std::chrono::steady_clock::time_point m_splashStart;
     static constexpr float kSplashSeconds = 1.6f, kSplashW = 560.0f, kSplashH = 340.0f;
     void drawSplash();
+    bool hubMotionOn() const; // the Hub animates: not with Reduce motion, nor in checks and screenshots
     bool m_editorWindowSaved = false;  // and the editor's size, to give back, is in these
     i32 m_editorWindowW = 0, m_editorWindowH = 0;
     PaletteState m_palette;
