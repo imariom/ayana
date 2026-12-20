@@ -235,11 +235,14 @@ private:
     bool hubRunProject(const std::filesystem::path& dir);
     bool hubDuplicateProject(const std::filesystem::path& dir);
     void hubRenameProject(const std::filesystem::path& dir, const std::string& name);
-    void drawHubNewProject(const std::vector<HubTemplate>& templates);
+    void drawHubNewProject(const std::vector<HubTemplate>& templates); // the New project page
+    void drawHubOpenProject();                                         // the Open project page
     std::vector<HubTemplate> hubTemplates() const;
     int hubNewTemplateIndex(const std::vector<HubTemplate>& templates) const;
     const HubState::Thumb* hubThumbnail(const std::filesystem::path& png);
-    void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar, Project Hub; D-232)
+    void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar; D-232)
+    // The official wordmark, the "A" and "yana" (D-302), `height` points tall: light text on Dark gray, dark on Light gray.
+    void drawWordmark(ImDrawList* dl, ImVec2 pos, float height);
     bool openProjectAt(const std::filesystem::path& dir); // closes the current project first
     void openProjectFromHub(const std::filesystem::path& dir);
     void openProjectDialog();
@@ -249,7 +252,7 @@ private:
     bool m_openSampleOnStart = false;
     std::filesystem::path projectsFolder() const;
     std::string createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name,
-                              const std::filesystem::path& location);
+                              const std::filesystem::path& location, const std::string& scripting = {});
     void pollAssets(f32 dt);
     void applyAssetChanges(const std::vector<assets::AssetChange>& changes); // reload caches, scripts, audio
     // Lua files that changed: reloaded in Play mode, syntax-checked otherwise; publishes ScriptReloadEvents.

@@ -4136,8 +4136,29 @@ A project folder dropped anywhere on the Hub opens it.
 **Colors:** The Hub has its own tokens (`HubColors` in `Theme.h`) because the mockups' grays aren't the editor's
 panel grays. There is a dark set and a light set, chosen by the theme (D-301).
 
-**Next:** The New project page (C# | C++ | Lua, with C# the default; no Targets) and the Open project page from
-the same mockups. Until then, Use template and New Project open the existing dialog.
+**New project page:** It replaces the old dialog. It has the name, the location (shown with `~`), and the scripting
+language: C# | C++ | Lua, with C# the default. The owner removed Targets. The empty project adds a 2D | 3D choice,
+which the mockup doesn't have, where Targets was. The language is saved as `scripting = csharp|cpp|lua` in
+`project.ayana`. Nothing reads it yet; the Create > Script menu still lists every language.
+
+**Open project page:** It replaces the file dialog behind Open.... It has a drop area with Browse folders..., a
+Project folder field that checks for `project.ayana` as you type, and a list of the projects found one level down in
+the projects folder and in the recent projects' parent folders. A folder dropped on this page fills the field instead
+of opening at once.
+
+**Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
+tooltip could open as a separate window with a dark background, which made it unreadable.
+
+## D-302 The official logo (2026-12-20)
+
+**Choice:** `editor/assets/branding/` holds the owner's official logo. `logo-full.svg` has light text for dark
+backgrounds and `logo-full-light.svg` has dark text. Their background rectangle is left out so they sit on any
+color. `logo-mark.svg` is the "A" alone. `logo-wordmark*.svg` are tight crops of the full logo, which the Hub's title
+bar shows in place of the "A" plus Space Grotesk text. The PNGs are rendered from the SVGs with resvg.
+
+**Why:** The owner supplied the logo and asked for it to be used. The official mark uses a mask and a blur filter.
+The old note that the SVGs avoid filters no longer holds, and programs that ignore filters only lose the soft shadow.
+
 
 ## D-299 Sprite mesh deformation (2026-12-19, TODO 4.24)
 

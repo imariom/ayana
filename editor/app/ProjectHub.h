@@ -45,14 +45,24 @@ struct HubState {
     int templateSelected = 0;        // the chosen card on the Templates page
     std::string notice;              // a line in the status bar after an action ("Couldn't duplicate ...")
 
-    // New Project dialog.
+    // The New project page (D-300).
     bool newOpen = false;
+    int newLanguage = 0; // 0 C#, 1 C++, 2 Lua: saved as the project's scripting language
     bool newFocus = false;
     int newTemplate = -1; // -1: Empty Project (New Project); a card picks its own
     bool newEmpty3D = false;
     char newName[128] = {};
     char newLocation[512] = {};
     std::string newError;
+    // The Open project page: a folder to open, and the projects found in the usual folders.
+    bool openOpen = false;
+    char openPath[512] = {};
+    struct Found {
+        std::string name;
+        std::filesystem::path path;
+    };
+    std::vector<Found> openFound;
+    bool openScanned = false;
 
     // Thumbnails (PNG files) uploaded once, reloaded when the file changes.
     struct Thumb {
