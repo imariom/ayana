@@ -118,6 +118,8 @@ Charcoal surfaces a step lighter than Dark (Preferences > Appearance, D-040). To
 | `text.muted` | `#A6A6B2` |
 | `text.faint` | `#92929E` |
 | `icon.default` | `#BEBEC7` |
+| `button` / `button.hover` / `button.border` | `#54545D` / `#62626C` / `#1F1F23` (light gray `#C8C8D0` / `#BCBCC5` / `#A9A9B3`) |
+| `check.fill` / `check.border` / `check.mark` | `#232327` / `#111113` / `#FFFFFF` (light gray `#F6F6F8` / `#8A8A96` / `#17171B`) |
 | `icon.grip` | `#8C8C98` |
 | `button.strong` | `#2D2D32` |
 | status warning row / play banner / play chrome | `#3A321E` / `#46351A` / `#2A241B` |
@@ -133,7 +135,7 @@ those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% t
 `bg.selected` is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
 **Brand violet, sparingly (D-086):** `brand` `#9184EE` (light `#7A6CE0`; the chosen accent when it isn't
 Neutral) is used only for: the logo (a picture in its own violets, the same on every theme: `editor/assets/branding/`, D-232), the active tab, meaning the focused panel group's (the
-viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, checked checkboxes, the outline of the number field
+viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, the chosen one of a row of buttons, the outline of the number field
 being edited, the highlighted menu row (D-315), a slider under the mouse (D-317), the button of the top bar's Play group that's on, Assist's sparkle, and the
 Hub's profile circle. Selection, hover, buttons and icons stay neutral.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
@@ -192,7 +194,7 @@ everything and are rounder: 10px, their rows 5px (D-315).
 - **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 24px ·
   tab 24px · tree/list row 26px · inspector section header 22px (D-317) · inputs 27px · search and command fields,
   filter chips 30px · viewport chips 27px · icon buttons 26px.
-- **Other sizes:** checkbox 16px · avatar 24px · logo mark 18px (28px in the Hub) · asset tile 84px · drag grip 11px ·
+- **Other sizes:** checkbox 14px (13px in the Inspector) · avatar 24px · logo mark 18px (28px in the Hub) · asset tile 84px · drag grip 11px ·
   tree indent 16px · top bar: Play 66px wide, 3D|2D segments 36px, search 240px (168px compact), window
   buttons 46 × 40px.
 - **Borders:** 1px everywhere; 1px `accent` (gray) inset outline for selection; 2px for a selected asset tile.
@@ -289,9 +291,15 @@ same title as a docked tab, no system title bar, square corners.
 
 **Buttons.**
 - Primary (one per screen): `accent` fill, white 600 text, radius 2.
-- Secondary: `bg.panel` or `bg.tab.active` fill + `border.control`.
-- Icon button: 26px square, transparent, `icon.default`; hover `bg.hover`.
-- Dashed: "Add Component", full width, `border.dashed`.
+- Secondary: `button` fill (`button.hover` under the mouse) + 1px `button.border`: a gray that stands out from the panel,
+  a section and a field in both themes (D-319).
+- Icon button: 26px square, transparent, `icon.default`; hover `bg.hover`. Beside a field in the Inspector (Copy, Reset,
+  Remove, a prefab's actions) it has a secondary button's fill and border.
+- A row of buttons for one choice: secondary buttons, the chosen one filled with `brand`.
+- Dashed: "Add Component", full width, `button` fill, `border.dashed`.
+
+**Checkboxes (D-319).** A small box, `check.fill` with a 1px `check.border` (`border.dashed` under the mouse), the same on and
+off; on, a `check.mark` check in it. Dark gray: a dark box and a white check; light gray: a white box and a dark check.
 
 **Segmented toggle (3D | 2D, Debug | Development | Shipping).** Container
 `bg.panel` + border, 3px padding. Selected segment: `bg.selected` with a 2px
@@ -305,13 +313,13 @@ Search fields have a leading magnifier and optional key-cap hint.
 trailing count (`text.faint`) or badge. Indent 14px per level. Selected (`ui::rowBackground`):
 `bg.selected` + 1px `accent` inset outline, white text.
 
-**Inspector.** Header block: active checkbox (accent) + name field + copy button;
+**Inspector.** Header block: active checkbox + name field + copy button;
 Tag/Layer dropdowns in one row; prefab strip (`bg.tab.active`, "Open" link,
 "Apply" button). Components are collapsible sections with a chevron, enable
 checkbox, icon, language badge for scripts (C#, LUA, C++), and a ⋮ menu. Transform
 uses colored X/Y/Z labels before each field; a 2D object's has X and Y, and one rotation (D-226). Ends with the dashed "Add Component". Compact, VS Code-like density
 (D-076): number fields take a click to type (value selected) and a drag to change it, with a resize or text
-cursor, a hover and an active outline, and Tab to the next field (D-084). 22px inputs, 22px section headers (D-317), 12.5px text and 11.5px mono numbers, 14px checkboxes, 4px between rows. Every panel's content
+cursor, a hover and an active outline, and Tab to the next field (D-084). 22px inputs, 22px section headers (D-317), 12.5px text and 11.5px mono numbers, 13px checkboxes, 4px between rows. Every panel's content
 uses this density (D-078, D-079): 22px rows, 14px indents, 68px asset tiles. A texture's import settings show its sprite
 frames on the image: thin `gizmoCenter` outlines, the picked one in `uiSelection` with a dot at its pivot (D-210).
 
@@ -384,7 +392,8 @@ the shortcut at the right in the same size, secondary, written as the system wri
 The row under the mouse is filled with `brand`, radius 5, with `onAccent` text. With an icon or a check in a menu, all its
 labels start at 28px. Delete and Remove look like any other row: they undo. Separators: 1px `menuLine` in an 11px band, as
 wide as the text. Headings: caption size, 600, sentence case. A menu longer than the window has an arrow at the end where
-there's more, and scrolls under it. A menu opens 6px below its button (`ui::openMenu`), or above / from its right edge
+there's more, and scrolls under it. It never leaves the main window (D-320); one from a small window of a panel's own
+can, and is then square, like any system window. A menu opens 6px below its button (`ui::openMenu`), or above / from its right edge
 where there's more room; a context menu opens at the mouse.
 
 **What context menus have (D-315).** Only what works, in groups, the most used first: Cut to Delete, selection, references,

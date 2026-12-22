@@ -246,7 +246,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
             ImGui::SameLine(0.0f, 8.0f);
         }
         ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y});
-        if (ui::iconButton("##copy", icons::kCopy, h, "Copy name")) ImGui::SetClipboardText(scn.info(id).name.c_str());
+        if (ui::iconButton("##copy", icons::kCopy, h, "Copy name", false, true)) ImGui::SetClipboardText(scn.info(id).name.c_str());
         ImGui::SameLine(0.0f, 4.0f);
         ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y});
         drawActions(ctx); // the lock (D-080)
@@ -341,16 +341,16 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         ui::drawText(dl, fonts().medium, m.fontUi, {p.x + 28.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
                      c.textOnSelected.u32(), label);
         ImGui::SetCursorScreenPos({p.x + w - 4.0f * bw, p.y});
-        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, "Open Prefab") && ctx.openSceneAsset)
+        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, "Open Prefab", false, true) && ctx.openSceneAsset)
             ctx.openSceneAsset(path);
         ImGui::SameLine(0.0f, 4.0f);
-        if (ui::iconButton("##selectprefab", icons::kSearch, m.inputHeight, "Select the prefab asset")) ctx.selectedAsset = path;
+        if (ui::iconButton("##selectprefab", icons::kSearch, m.inputHeight, "Select the prefab asset", false, true)) ctx.selectedAsset = path;
         ImGui::SameLine(0.0f, 4.0f);
         ImGui::BeginDisabled(ctx.playing || !prefab);
-        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, "Apply: write this instance to the prefab"))
+        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, "Apply: write this instance to the prefab", false, true))
             if (const std::string error = ctx.commands->applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
         ImGui::SameLine(0.0f, 4.0f);
-        if (ui::iconButton("##revertprefab", icons::kRotateCw, m.inputHeight, "Revert to the prefab's values"))
+        if (ui::iconButton("##revertprefab", icons::kRotateCw, m.inputHeight, "Revert to the prefab's values", false, true))
             ctx.commands->revertPrefab(id);
         ImGui::EndDisabled();
         ImGui::SetCursorScreenPos({p.x, p.y + m.inputHeight + 8.0f});

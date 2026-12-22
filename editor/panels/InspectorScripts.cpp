@@ -499,7 +499,7 @@ void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene
         }
         if (over) {
             ImGui::SameLine(0.0f, 4.0f);
-            if (ui::iconButton("##reset", icons::kRotateCw, m.inputHeight, "Reset to the script's default")) {
+            if (ui::iconButton("##reset", icons::kRotateCw, m.inputHeight, "Reset to the script's default", false, true)) {
                 value = def;
                 changed = true;
             }

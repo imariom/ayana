@@ -70,7 +70,7 @@ void text(std::string_view str, ImFont* font, float size, ImU32 color);
 
 // --- Buttons ---
 bool iconButton(const char* id, const char* icon, float size = 0.0f, const char* tooltip = nullptr,
-                bool active = false);
+                bool active = false, bool filled = false); // filled: with a button's background, as beside a field
 // Accent-filled button, one per screen.
 bool primaryButton(const char* id, const char* icon, std::string_view label, ImVec2 size);
 // Neutral raised button with a control border.

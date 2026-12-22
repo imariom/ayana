@@ -49,8 +49,10 @@ struct ThemeColors {
     Color textPrimary, textSecondary, textMuted, textFaint, iconDefault, iconGrip;
     // Buttons / menus
     Color buttonStrong, buttonStrongText; // light: neutral filled button
+    Color button, buttonHover, buttonBorder; // a button in a panel or dialog: lighter than what's under it (D-319)
+    Color checkFill, checkBorder, checkMark; // a checkbox: a dark (light: white) box, on or off, and its check (D-319)
     // Accents
-    Color brand; // Ayana violet, used sparingly (D-086): logo, active tab (line and title), 3D|2D, checkboxes, focus, avatar
+    Color brand; // Ayana violet, used sparingly (D-086): logo, active tab (line and title), selected row's edge, 3D|2D, focus, avatar
     Color accent, accentText, onAccent;
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
@@ -118,7 +120,7 @@ struct ThemeMetrics {
     float iconButton = 26.0f;
     float menuRow = 24.0f;
     float chipHeight = 27.0f;
-    float checkboxSize = 16.0f;
+    float checkboxSize = 14.0f;
     float avatarSize = 24.0f;
     float logoSize = 18.0f;
     float assetTile = 84.0f;

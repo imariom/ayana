@@ -1365,8 +1365,23 @@ void EditorApp::debugMenus(u64 frame) {
         check(std::ranges::count(objectsPointingTo(m_scene, first), follower) == 1,
               "menus: Find References In Scene finds who points to an object");
         check(objectsUsing(m_scene, "Textures/none.png").empty(), "menus: and nothing for an asset that isn't used");
+        m_imgui->setWindows(true); // panels can be windows of their own: a menu still isn't one (D-320)
     }
-    if (frame == 168) {
+    if (frame == 170) {
+        const ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
+        const ImRect r = w->ContentRegionRect;
+        row = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight * 6.0f}; // too low for all of it
+    }
+    rightClick(170, row);
+    if (frame == 182) {
+        const ImGuiWindow* menu = GImGui->OpenPopupStack.Size > 0 ? GImGui->OpenPopupStack[0].Window : nullptr;
+        const ImGuiViewport* main = ImGui::GetMainViewport();
+        check(menu && menu->Viewport == main && menu->Pos.y >= main->Pos.y && menu->Pos.y + menu->Size.y <= main->Pos.y + main->Size.y,
+              "menus: a long menu low in the window stays inside it");
+        ImGui::ClosePopupsOverWindow(nullptr, false);
+    }
+    if (frame == 184) {
+        m_imgui->setWindows(m_ctx.panelWindows);
         ui::collectDebugRects(nullptr);
         endCheck();
     }

@@ -657,7 +657,7 @@ bool vectorField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void
         const std::string itemLabel = "[" + std::to_string(i) + "]";
         changed |= drawField(ctx, f, *t.element, t.vector.at(vec, i), itemLabel.c_str());
         ImGui::SameLine(0.0f, 4.0f);
-        if (ui::iconButton("##rm", icons::kX, m.inputHeight, "Remove")) removeAt = i;
+        if (ui::iconButton("##rm", icons::kX, m.inputHeight, "Remove", false, true)) removeAt = i;
         ImGui::PopID();
     }
     ImGui::Unindent(12.0f);

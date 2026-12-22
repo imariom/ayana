@@ -154,6 +154,12 @@ ThemeColors makeLightGray() {
     c.fieldY = H(0x2FAE55);
     c.fieldZ = H(0x2F7FD6);
     c.shadow = Color{0, 0, 0, 56}; // rgba(0,0,0,.22)
+    c.button = H(0xC8C8D0);
+    c.buttonHover = H(0xBCBCC5);
+    c.buttonBorder = H(0xA9A9B3);
+    c.checkFill = H(0xF6F6F8);
+    c.checkBorder = H(0x8A8A96);
+    c.checkMark = H(0x17171B);
     c.sectionHeader = H(0xCDCDD3);
     c.sectionHeaderHover = H(0xC5C5CC);
     c.sectionLine = H(0xAEAEB7);
@@ -197,6 +203,12 @@ ThemeColors makeDarkGray() {
     c.playBanner = H(0x46351A);
     c.playChrome = H(0x2A241B);
     c.shadow = Color{0, 0, 0, 128}; // rgba(0,0,0,.5)
+    c.button = H(0x54545D);
+    c.buttonHover = H(0x62626C);
+    c.buttonBorder = H(0x1F1F23);
+    c.checkFill = H(0x232327);
+    c.checkBorder = H(0x111113);
+    c.checkMark = H(0xFFFFFF);
     c.sectionHeader = H(0x3B3B42);
     c.sectionHeaderHover = H(0x43434B);
     c.sectionLine = H(0x19191C);
@@ -343,7 +355,7 @@ ThemeMetrics compactMetrics() {
     m.componentRow = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.rowHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.fieldHeight = 24.0f + (g_theme.comfortable ? 2.0f : 0.0f);
-    m.checkboxSize = 14.0f;
+    m.checkboxSize = 13.0f;
     m.iconSize = 13.0f;
     m.iconButton = 22.0f;
     m.assetTile = 68.0f;
@@ -464,9 +476,9 @@ void applyImGuiStyle(const Theme& t) {
     col[ImGuiCol_CheckMark] = c.onAccent.vec4();
     col[ImGuiCol_SliderGrab] = c.accent.vec4();
     col[ImGuiCol_SliderGrabActive] = c.accent.vec4();
-    col[ImGuiCol_Button] = c.bgTabActive.vec4();
-    col[ImGuiCol_ButtonHovered] = c.bgHover.vec4();
-    col[ImGuiCol_ButtonActive] = c.bgHover.vec4();
+    col[ImGuiCol_Button] = c.button.vec4();
+    col[ImGuiCol_ButtonHovered] = c.buttonHover.vec4();
+    col[ImGuiCol_ButtonActive] = c.buttonHover.vec4();
     col[ImGuiCol_Header] = c.bgSelected.vec4();
     col[ImGuiCol_HeaderHovered] = c.bgHover.vec4();
     col[ImGuiCol_HeaderActive] = c.bgSelected.vec4();

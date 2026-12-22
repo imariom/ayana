@@ -4149,6 +4149,21 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-320 Menus stay in the main window (2026-12-23)
+
+A menu too tall for the room under it became a window of the system's own, once panels could be windows (D-241): square
+behind its round corners, with nothing under it to blur, so the Hierarchy's long menu looked unlike the Scene view's short
+one. A menu opened in the main window is now kept in it. It moves up or left to fit, and scrolls when it's taller than the
+window. In a panel's own small window a menu may still need to be larger than the panel, so there it can be a system
+window, drawn square. Dialogs that are system windows are square too.
+
+## D-319 Dark checkboxes and visible buttons (2026-12-23)
+
+The owner asked for smaller checkboxes like a screenshot's, a dark box with a white check instead of a violet one, and for
+buttons whose background can be seen. Both are tokens for the whole editor, not only the Inspector, so there's one kind of
+each. This ends the violet checkboxes of D-086 and D-316. Icon buttons in panel headers and ⋮ stay without a background:
+they're many and small, and are found by their place.
+
 ## D-318 Preferences in a floating window (2026-12-23)
 
 The owner asked for Preferences like Unity's: a window over the editor, not a page that takes all of it. This replaces the
