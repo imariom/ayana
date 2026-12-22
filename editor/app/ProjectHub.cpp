@@ -1566,7 +1566,7 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     hubLabel({lx, y}, "Location");
     hubField("##location", m_hub.newLocation, sizeof(m_hub.newLocation), {lx, y + 22.0f}, {lw - 98.0f, kHubFieldH}, true);
     if (hubButton("##browse", nullptr, "Browse...", {lx + lw - 90.0f, y + 23.0f}, {90.0f, kHubButtonH}, false)) {
-        const std::string start = expandHome(m_hub.newLocation);
+        const std::string start = expandHome(m_hub.newLocation).string();
         m_platform->showOpenFolderDialog(m_window.get(), start, [this](std::vector<std::string> paths) {
             if (!paths.empty()) std::snprintf(m_hub.newLocation, sizeof(m_hub.newLocation), "%s", homeShort(paths.front()).c_str());
         });
