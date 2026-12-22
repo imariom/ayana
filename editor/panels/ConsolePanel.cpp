@@ -247,7 +247,7 @@ void ConsolePanel::draw(EditorContext& ctx) {
             const ImVec2 cs = ui::textSize(mono, fs, count);
             const float pillW = std::max(cs.x + 10.0f, rowH);
             const ImVec2 at{msgMax + 8.0f - pillW, p.y + 1.0f};
-            dl->AddRectFilled(at, {at.x + pillW, p.y + rowH - 1.0f}, c.bgBadge.u32(), (rowH - 2.0f) * 0.5f);
+            dl->AddRectFilled(at, {at.x + pillW, p.y + rowH - 1.0f}, c.bgBadge.u32(), metrics().radiusChip);
             ui::drawText(dl, mono, fs, {IM_ROUND(at.x + (pillW - cs.x) * 0.5f), IM_ROUND(cy - cs.y * 0.5f)},
                          c.textSecondary.u32(), count);
             msgMax = at.x - 10.0f;

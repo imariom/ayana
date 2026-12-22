@@ -105,7 +105,7 @@ FieldStyle::FieldStyle() {
     const ThemeMetrics& m = metrics();
     ImGui::PushFont(fonts().mono, m.fontMono + 0.5f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - (m.fontMono + 0.5f)) * 0.5f});
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
     ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
 }
 
@@ -172,8 +172,8 @@ void readonlyRow(const char* label, const char* glyph, const char* value) {
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(pos, {pos.x + w, pos.y + m.inputHeight}, c.bgInput.u32(), m.radiusInput + 1.0f);
-    dl->AddRect(pos, {pos.x + w, pos.y + m.inputHeight}, c.borderControl.u32(), m.radiusInput + 1.0f);
+    dl->AddRectFilled(pos, {pos.x + w, pos.y + m.inputHeight}, c.bgInput.u32(), m.radiusInput);
+    dl->AddRect(pos, {pos.x + w, pos.y + m.inputHeight}, c.borderControl.u32(), m.radiusInput);
     float x = pos.x + 10.0f;
     if (glyph) {
         ui::drawIcon(dl, glyph, {x + 7.0f, pos.y + m.inputHeight * 0.5f}, m.iconSize - 1.0f, c.iconDefault.u32());
@@ -191,7 +191,7 @@ struct ComboStyle {
     ComboStyle() {
         const ThemeMetrics& m = metrics();
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
         ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
     }
     ~ComboStyle() {
@@ -703,7 +703,7 @@ bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFil
             const float bottom = std::max(ImGui::GetItemRectMax().y, rowStart.y + metrics().inputHeight);
             ImGui::GetWindowDrawList()->AddRect({rowStart.x + kLabelWidth - 3.0f, rowStart.y - 2.0f},
                                                 {rowStart.x + rowW + 1.0f, bottom + 2.0f}, colors().playTint.u32(),
-                                                metrics().radiusInput + 1.0f, 1.5f);
+                                                metrics().radiusInput, 1.5f);
         }
     }
     return changed;

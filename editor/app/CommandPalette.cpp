@@ -347,10 +347,10 @@ void EditorApp::drawPalette() {
             const bool hovered = ImGui::IsItemHovered();
             ImGui::PopID();
             const bool on = filter == i;
-            if (on) dl->AddRectFilled(a, b, c.bgSelected.u32(), 15.0f);
+            if (on) dl->AddRectFilled(a, b, c.bgSelected.u32(), metrics().radiusChip);
             else {
-                if (hovered) dl->AddRectFilled(a, b, c.bgHover.u32(), 15.0f);
-                dl->AddRect(a, b, c.borderControl.u32(), 15.0f);
+                if (hovered) dl->AddRectFilled(a, b, c.bgHover.u32(), metrics().radiusChip);
+                dl->AddRect(a, b, c.borderControl.u32(), metrics().radiusChip);
             }
             ui::drawText(dl, on ? fonts().semibold : fonts().medium, 13.0f, {a.x + 12.0f, IM_ROUND(a.y + (30.0f - ts.y) * 0.5f)},
                          on ? c.textOnSelected.u32() : c.textPrimary.u32(), kChips[i]);

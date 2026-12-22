@@ -447,7 +447,7 @@ void FontPicker::drawList(EditorContext& ctx, ImVec2 size) {
             const char* kind = toString(first.format);
             const ImVec2 ks = ui::textSize(fonts().monoMedium, m.fontMono, kind);
             const ImVec2 ka{p.x + w - ks.x - 22.0f, cy - 9.0f};
-            dl->AddRectFilled(ka, {ka.x + ks.x + 10.0f, ka.y + 18.0f}, c.bgBadge.u32(), 4.0f);
+            dl->AddRectFilled(ka, {ka.x + ks.x + 10.0f, ka.y + 18.0f}, c.bgBadge.u32(), m.radiusChip);
             ui::drawText(dl, fonts().monoMedium, m.fontMono, {ka.x + 5.0f, IM_ROUND(cy - ks.y * 0.5f)}, c.textSecondary.u32(), kind);
             const ImVec2 ss = ui::textSize(fonts().regular, m.fontUi, styles);
             ui::drawText(dl, fonts().regular, m.fontUi, {ka.x - ss.x - 10.0f, IM_ROUND(cy - ss.y * 0.5f)}, c.textMuted.u32(), styles);
@@ -477,7 +477,7 @@ void FontPicker::drawDetail(EditorContext& ctx, ImVec2 size) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::PushStyleColor(ImGuiCol_ChildBg, c.bgWindow.u32());
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, m.radiusPanel);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, m.radiusCard);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {18.0f, 16.0f});
     ImGui::BeginChild("##fontDetail", size, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
     ImGui::PopStyleVar(2);
