@@ -54,7 +54,6 @@ struct HubState {
 
     // The New project page (D-300).
     bool newOpen = false;
-    int newLanguage = 0; // 0 C#, 1 C++, 2 Lua: saved as the project's scripting language
     bool newFocus = false;
     int newTemplate = -1; // -1: Empty Project (New Project); a card picks its own
     bool newEmpty3D = false;

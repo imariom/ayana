@@ -281,7 +281,7 @@ void EditorApp::openDefaultSample() {
 }
 
 std::string EditorApp::createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name, const fs::path& location,
-                                     const std::string& scripting, bool git, const std::string& remote) {
+                                     bool git, const std::string& remote) {
     if (name.empty() || name.find_first_of("/\\:*?\"<>|") != std::string::npos) return "Choose a name without / \\ : * ? \" < > |";
     if (location.empty()) return "Choose a location";
     const fs::path dir = location / name;
@@ -296,7 +296,6 @@ std::string EditorApp::createProject(const HubTemplate& tmpl, bool empty3D, cons
         if (!p) return "The copy isn't a valid project";
         if (!tmpl.startScene.empty()) p->startScene = tmpl.startScene;
         p->targets = {hostOs()};
-        if (!scripting.empty()) p->scripting = scripting;
         assets::saveProject(*p);
         if (!tmpl.thumbnail.empty()) fs::copy_file(tmpl.thumbnail, dir / "thumbnail.png", fs::copy_options::overwrite_existing, ec);
     } else { // Empty Project: folders, a camera (and a light in 3D)
@@ -314,7 +313,6 @@ std::string EditorApp::createProject(const HubTemplate& tmpl, bool empty3D, cons
         p.startScene = "Scenes/Main.scene";
         p.engineVersion = versionString();
         p.targets = {hostOs()};
-        p.scripting = scripting.empty() ? std::string("csharp") : scripting;
         if (!assets::saveProject(p)) return "Can't write project.ayana";
         scene::Scene s("Main");
         const scene::EntityId cam = s.create("Main Camera");
@@ -570,7 +568,7 @@ void focusOutline(ImDrawList* dl, ImVec2 p, ImVec2 size, float rounding, float f
     dl->AddRect(p, q, mix(h.fieldBorder, h.accentLine, focus), rounding, 1.0f + 0.25f * focus);
 }
 
-// A choice of a few (the scripting language, 2D or 3D): a button each; the chosen one has a light accent tint and an
+// A choice of a few (2D or 3D): a button each; the chosen one has a light accent tint and an
 // accent border, the others the field colors (D-308).
 void hubChoices(const char* const* labels, int count, int& selected, ImVec2 p, float height) {
     const HubColors& h = hubColors();
@@ -1538,7 +1536,7 @@ int hubFooter(ImVec2 o, float W, float H, const char* action, float actionW, boo
 
 } // namespace
 
-// The New project page (docs/design/mockups/hub/new-project.png): name, location and scripting language at the left,
+// The New project page (docs/design/mockups/hub/new-project.png): name, location, 2D or 3D and Git at the left,
 // the templates at the right (D-300).
 void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     const HubColors& h = hubColors();
@@ -1557,7 +1555,7 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     }
     bool close = false; // no header: Back in the footer and Escape leave (D-307)
 
-    // Left: name, location, scripting language (and 2D or 3D for the empty project).
+    // Left: name, location, 2D or 3D (for the empty project) and Git. No scripting language: a project mixes any (D-311).
     const float lx = o.x + kHubPad, lw = 524.0f / 878.0f * (W - kHubPad * 2.0f);
     float y = top + 21.0f;
     hubLabel({lx, y}, "Project name");
@@ -1577,13 +1575,9 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     ui::drawText(dl, fonts().path, 13.0f, {lx, y + 58.0f}, col(h.textMuted),
                  fitMiddle(fonts().path, 13.0f, "Creates " + homeShort(location / m_hub.newName), lw));
     y += 92.0f;
-    hubLabel({lx, y}, "Scripting language");
-    static constexpr const char* kLanguages[] = {"C#", "C++", "Lua"};
-    hubChoices(kLanguages, 3, m_hub.newLanguage, {lx, y + 22.0f}, kHubFieldH);
     m_hub.newTemplate = hubNewTemplateIndex(templates);
     const HubTemplate& chosen = templates[static_cast<usize>(m_hub.newTemplate)];
     if (chosen.source.empty()) {
-        y += 64.0f;
         hubLabel({lx, y}, "Start with");
         static constexpr const char* kDims[] = {"2D", "3D"};
         int dim = m_hub.newEmpty3D ? 1 : 0;
@@ -1591,9 +1585,9 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
         hubChoices(kDims, 2, dim, {lx, y + 22.0f}, kHubFieldH);
         ImGui::PopID();
         m_hub.newEmpty3D = dim == 1;
+        y += 64.0f;
     }
     // Version control: a Git repository, and its remote if there is one (D-308).
-    y += 64.0f;
     hubLabel({lx, y}, "Version control");
     hubCheckbox("##git", "Initialize a Git repository", m_hub.newGit, {lx, y + 28.0f});
     if (m_hub.newGit) {
@@ -1656,9 +1650,8 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     const int footer = hubFooter(o, W, H, "Create & open", 120.0f, true);
     if (footer == 1 || (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::GetIO().WantTextInput)) close = true;
     if (footer == 2 || enter) {
-        static constexpr const char* kScripting[] = {"csharp", "cpp", "lua"};
         m_hub.newError = createProject(templates[static_cast<usize>(m_hub.newTemplate)], m_hub.newEmpty3D, m_hub.newName,
-                                       location, kScripting[std::clamp(m_hub.newLanguage, 0, 2)], m_hub.newGit, m_hub.newRemote);
+                                       location, m_hub.newGit, m_hub.newRemote);
         if (m_hub.newError.empty()) close = true;
     }
     if (close) {
@@ -1853,7 +1846,7 @@ void EditorApp::debugHub(u64 frame) {
     case 14: { // New project with Git and a remote (D-308), where Git is installed
         if (m_platform->runProcess({"git", "--version"}) != 0) break;
         showHub();
-        report(createProject(templates.back(), false, "With Git", where, {}, true, " https://example.com/with-git.git "), "With Git",
+        report(createProject(templates.back(), false, "With Git", where, true, " https://example.com/with-git.git "), "With Git",
                "Scenes/Main.scene", 1, true);
         std::ifstream config(where / "With Git" / ".git" / "config");
         const std::string text((std::istreambuf_iterator<char>(config)), std::istreambuf_iterator<char>());

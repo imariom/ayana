@@ -4149,6 +4149,15 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-311 No scripting language on the New project page (2026-12-22)
+
+**Choice:** The New project page no longer asks for a scripting language. New projects don't write `scripting =`
+to project.ayana. Older projects that have the key still load, and the key is ignored.
+
+**Why:** The choice did nothing: nothing ever read it. A project can mix scripts in any language (Lua, C#, C++ and
+others through the C ABI), so one language per project would be a false limit. The owner chose to remove the row
+rather than make it a default.
+
 ## D-310 Paths in the system's monospace font (2026-12-22)
 
 **Choice:** The editor draws paths in the platform's usual monospace font. In the Project Hub that means the project rows' paths, the
