@@ -140,6 +140,7 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
     std::vector<Guid> ids;
     for (const ScriptEntry& e : list->entries) ids.push_back(e.id);
     ScriptAction action;
+    bool paste = false; // once the cards are drawn
     for (usize index = 0; index < ids.size(); ++index) {
         const Guid script = ids[index];
         scene::Scripts* current = scn.get<scene::Scripts>(id);
@@ -162,16 +163,33 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
         }
         bool remove = false;
         const std::function<void()> menu = [&] {
+            if (ui::menuItem("Reset", nullptr, false, !edited.properties.empty())) {
+                edited.properties.clear(); // the script's defaults
+                ctx.commands->markEdit("Reset " + title);
+            }
+            ui::menuSeparator();
+            if (ui::menuItem("Remove Script")) remove = true;
             if (ui::menuItem("Move Up", nullptr, false, index > 0)) action = {ScriptAction::Kind::Move, script, -1};
             if (ui::menuItem("Move Down", nullptr, false, index + 1 < ids.size()))
                 action = {ScriptAction::Kind::Move, script, 1};
             ui::debugRect("menu.Move Down");
             ui::menuSeparator();
+            if (ui::menuItem("Copy Component")) {
+                ctx.scriptClip = edited;
+                ctx.componentClip = {};
+            }
+            if (pasteAsNewItem(ctx, id)) paste = true;
+            if (ui::menuItem("Paste Component Values", nullptr, false,
+                             ctx.scriptClip && ctx.scriptClip->language == edited.language && scene::scriptSource(*ctx.scriptClip) == scene::scriptSource(edited))) {
+                edited.properties = ctx.scriptClip->properties;
+                ctx.commands->markEdit("Paste " + title);
+            }
+            ui::menuSeparator();
             const std::string file = scriptFile(ctx, edited);
             if (ui::menuItem("Open Script", nullptr, false, !file.empty() && static_cast<bool>(ctx.openFile)))
                 ctx.openFile(file);
-            ui::menuSeparator();
             if (ctx.playing) {
+                ui::menuSeparator();
                 if (ui::menuItem("Keep Scripts' Values After Play", nullptr, kept)) {
                     for (const scene::EntityId o : targets) {
                         const std::pair key{scn.guid(o), scriptsType};
@@ -180,7 +198,6 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
                             ctx.keepOnStop.push_back(key);
                     }
                 }
-                ui::menuSeparator();
             }
         };
         const std::function<void()> dragAndDrop = [&] {
@@ -203,8 +220,7 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
             }
         };
         if (componentHeader("header", expanded, &edited.enabled, icons::kFileCode, languageColor(edited.language),
-                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, &remove, menu, "Remove Script",
-                            dragAndDrop)) {
+                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, menu, dragAndDrop)) {
             const ScriptEntry* inPrefab = prefabList ? scene::findScript(*prefabList, script) : nullptr;
             switch (edited.language) {
             case ScriptLanguage::Lua: {
@@ -272,6 +288,7 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
             }
     }
 
+    if (paste) pasteAsNew(ctx, id);
     const scene::Scripts* after = scn.get<scene::Scripts>(id);
     if (action.kind == ScriptAction::Kind::None || !after || !scene::findScript(*after, action.script)) return;
     const scene::Scripts before = *after;
@@ -452,6 +469,20 @@ void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene
                 ctx.commands->markEdit();
             }
         }
+        propertyMenu(rowStart, [&] {
+            if (ui::menuItem("Copy")) ctx.scriptValueClip = value;
+            if (ui::menuItem("Paste", nullptr, false, ctx.scriptValueClip && ctx.scriptValueClip->type == def.type)) {
+                value = *ctx.scriptValueClip;
+                changed = true;
+            }
+            ui::menuSeparator();
+            if (ui::menuItem("Reset", nullptr, false, over != nullptr)) {
+                value = def;
+                changed = true;
+            }
+            ui::menuSeparator();
+            if (ui::menuItem("Copy Property Path")) ImGui::SetClipboardText(def.name.c_str());
+        });
         if (changed) {
             // Store only values that differ from the script's default: scene files stay small and
             // follow later changes to the defaults.

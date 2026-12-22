@@ -964,6 +964,12 @@ void EditorApp::frame(f32 dt) {
         }
     }
 
+    // A right click that doesn't move opens the Scene view's menu; one that does turns or pans the view.
+    if (m_input.mousePressed(platform::MouseButton::Right)) m_ctx.rightDragged = false;
+    else if (m_input.mouseDown(platform::MouseButton::Right) && std::abs(m_input.mouseDeltaX()) + std::abs(m_input.mouseDeltaY()) > 1.0f)
+        m_ctx.rightDragged = true;
+
+    if (std::exchange(m_ctx.inspectorRequest, false)) showPanel("Inspector");
     // Simulation
     if (m_ctx.is2D()) {
         const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -974,7 +980,8 @@ void EditorApp::frame(f32 dt) {
         const bool active = m_ctx.viewportHovered || m_ctx.flying;
         // Turning or flying leaves a flat view.
         if (const bool alt = m_input.keyDown(platform::Key::LeftAlt) || m_input.keyDown(platform::Key::RightAlt);
-            m_ctx.viewSide != SceneViewSide::Perspective && active && (m_input.mousePressed(platform::MouseButton::Right) || (alt && m_input.mousePressed(platform::MouseButton::Left))))
+            m_ctx.viewSide != SceneViewSide::Perspective && active &&
+            ((m_input.mouseDown(platform::MouseButton::Right) && m_ctx.rightDragged) || (alt && m_input.mousePressed(platform::MouseButton::Left))))
             setViewSide(SceneViewSide::Perspective);
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, active);
         if (!m_ctx.flying) m_ctx.flying = m_orbit.update(m_camera, m_input, active, [this] { return orbitPivot(); });

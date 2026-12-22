@@ -351,14 +351,7 @@ void EditorApp::drawProjectMenu(ImVec2 pos) {
     ui::menuSeparator();
     if (ui::iconMenuItem(icons::kSettings, "Project Settings...", nullptr, false, m_project.has_value())) m_openProjectSettings = true;
     if (ui::iconMenuItem(icons::kHammer, "Build Game", nullptr, false, canBuildGame())) buildGame();
-#if defined(__APPLE__)
-    constexpr const char* kReveal = "Show in Finder";
-#elif defined(_WIN32)
-    constexpr const char* kReveal = "Show in Explorer";
-#else
-    constexpr const char* kReveal = "Show in File Manager";
-#endif
-    if (ui::iconMenuItem(icons::kFolder, kReveal, nullptr, false, m_project.has_value()))
+    if (ui::iconMenuItem(icons::kFolder, ui::revealLabel(), nullptr, false, m_project.has_value()))
         m_platform->revealInFileManager(m_project->root.string());
     ui::menuSeparator();
     if (ui::beginMenu("Switch Project", true, icons::kHistory)) { // the most recent others

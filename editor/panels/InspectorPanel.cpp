@@ -1,6 +1,7 @@
 #include "InspectorPanel.h"
 #include "SpriteSkinEdit.h"
 #include "app/NavigationMeshes.h"
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Procedural.h>
 #include <ayana/scene/SceneFile.h>
 
@@ -392,6 +393,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
     const ThemeColors& tc = colors();
     ecs::World& world = scn.world();
     const reflect::TypeInfo* removeType = nullptr;
+    bool paste = false;
     for (const reflect::TypeInfo* t : reflect::registry().components()) {
         if (t->attributes.flag("Hidden")) continue; // EntityInfo, Hierarchy
         void* comp = t->component->get(world, id);
@@ -418,7 +420,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
             badgeColor = tc.iconCpp.u32();
         }
         bool& expanded = m_expanded.try_emplace(t->id, true).first->second;
-        bool remove = false;
+        bool remove = false, pasteNew = false;
         const std::string headerId(t->name);
         // Play mode: "Keep Values After Play" copies this component back to the scene on Stop.
         const bool kept = ctx.playing && ctx.keepsOnStop(id, t->id);
@@ -435,7 +437,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
             if (!std::ranges::all_of(all, [&](scene::EntityId o) { return showsFlat(ctx, o); })) m_fullFor = id;
             flat = !m_allAxes && m_fullFor != id;
         }
-        const std::function<void()> keepItem = [&] {
+        const std::function<void()> menuItems = [&] {
             if (isTransform && std::ranges::all_of(all, [&](scene::EntityId o) { return is2DObject(ctx, o); })) {
                 if (ui::menuItem("Show All Axes", nullptr, m_allAxes)) m_allAxes = !m_allAxes;
                 ui::debugRect("menu.Show All Axes");
@@ -449,7 +451,31 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 }
                 ui::menuSeparator();
             }
+            // Every selected object's; what the Inspector doesn't show keeps its value.
+            const auto setValues = [&](const void* from, const char* what) {
+                for (const scene::EntityId o : all)
+                    if (void* to = t->component->get(world, o))
+                        for (const reflect::FieldInfo& f : t->fields)
+                            if (!f.attributes.flag("Hidden") && !f.attributes.flag("ReadOnly")) reflect::copyValue(*f.type, f.get(to), f.get(from));
+                ctx.commands->markEdit(std::format("{} {}", what, t->displayName));
+            };
+            if (ui::menuItem("Reset")) {
+                const std::shared_ptr<void> fresh = copyOf(*t, comp);
+                t->destruct(fresh.get());
+                t->construct(fresh.get());
+                setValues(fresh.get(), "Reset");
+            }
+            ui::menuSeparator();
+            if (ui::menuItem("Remove Component", nullptr, false, !isTransform)) remove = true;
+            ui::menuSeparator();
+            if (ui::menuItem("Copy Component")) {
+                ctx.componentClip = {t, nullptr, copyOf(*t, comp)};
+                ctx.scriptClip.reset();
+            }
+            pasteNew = pasteAsNewItem(ctx, id);
+            if (ui::menuItem("Paste Component Values", nullptr, false, ctx.componentClip.type == t)) setValues(ctx.componentClip.value.get(), "Paste");
             if (!ctx.playing) return;
+            ui::menuSeparator();
             if (ui::menuItem("Keep Values After Play", nullptr, kept)) {
                 for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow) {
                     if (!t->component->has(world, o)) continue;
@@ -459,11 +485,9 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                         ctx.keepOnStop.push_back(key);
                 }
             }
-            ui::menuSeparator();
         };
         if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), componentIconColor(*t),
-                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, isTransform ? nullptr : &remove,
-                            keepItem)) {
+                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, menuItems)) {
             ImGui::PushID(headerId.c_str());
             if (t->id == reflect::typeId<scene::MeshRenderer>()) {
                 drawMeshRenderer(ctx, *static_cast<scene::MeshRenderer*>(comp));
@@ -600,6 +624,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         }
         sectionDivider();
         if (remove) removeType = t;
+        if (pasteNew) paste = true;
     }
     if (uiElement && scn.has<scene::UiButton>(id)) { // keyboard and gamepad, then events (mockup 11)
         uiNavigationSection(ctx, id);
@@ -617,6 +642,8 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         ctx.commands->markEdit();
     }
 
+    if (paste) pasteAsNew(ctx, id); // after it too: adding can move what's drawn
+
     drawScripts(ctx, id, prefab);
 
     ImGui::Dummy({0, 6.0f});
@@ -625,11 +652,38 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
     ImGui::PopID();
 }
 
+// Paste Component as New: what was copied, on the objects that don't have one. True when it was chosen.
+bool InspectorPanel::pasteAsNewItem(EditorContext& ctx, scene::EntityId id) {
+    const reflect::TypeInfo* t = ctx.componentClip.type;
+    return ui::menuItem("Paste Component as New", nullptr, false, ctx.scriptClip || (t && !t->component->has(ctx.scene->world(), id)));
+}
+
+void InspectorPanel::pasteAsNew(EditorContext& ctx, scene::EntityId id) {
+    std::vector<scene::EntityId> targets = ctx.selectedEntities();
+    if (targets.empty()) targets.push_back(id);
+    if (ctx.scriptClip) {
+        scene::ScriptEntry entry = *ctx.scriptClip;
+        entry.id = scene::makeScript(entry.language, scene::scriptSource(entry)).id; // its own
+        for (const scene::EntityId o : targets) scene::addScript(*ctx.scene, o, entry);
+        ctx.commands->markEdit("Paste Script");
+        return;
+    }
+    const reflect::TypeInfo& t = *ctx.componentClip.type;
+    ecs::World& world = ctx.scene->world();
+    for (const scene::EntityId o : targets)
+        if (!t.component->has(world, o)) t.copy(t.component->add(world, o), ctx.componentClip.value.get());
+    ctx.commands->markEdit(std::format("Paste {}", t.displayName));
+}
+
 void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
     const ThemeMetrics& m = metrics();
     if (ui::dashedButton("##addcomp", icons::kPlus, "Add Component", m.fieldHeight + 10.0f))
         ui::openMenu("##addComponent");
     ui::debugRect("add");
+    if (std::exchange(ctx.addComponentRequest, false)) { // from another panel's menu: at the top, wherever the button is
+        const ImGuiWindow* w = ImGui::GetCurrentWindow();
+        ui::openMenu("##addComponent", {ImGui::GetItemRectMin().x, w->Pos.y}, {ImGui::GetItemRectMax().x, w->Pos.y + 40.0f});
+    }
     if (!ui::beginPopup("##addComponent", ImGui::GetItemRectSize().x)) return;
     // Typing finds a component or script by name; the list alone is longer than some windows.
     if (ImGui::IsWindowAppearing()) {

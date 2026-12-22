@@ -245,10 +245,11 @@ HubColors makeHubDark() {
     h.imageEmpty = H(0x222226);
     h.button = H(0x44444C);
     h.buttonHover = H(0x4D4D56);
-    h.menu = H(0x333339);
-    h.menuBorder = H(0x4A4A52);
+    h.menu = H(0x38383D);
+    h.menuGlass = H(0x38383D).withAlpha(0.74f);
+    h.menuBorder = H(0x55555D);
     h.menuHover = H(0x3F3F47);
-    h.menuLine = H(0x404047);
+    h.menuLine = H(0x55555D);
     h.textPrimary = H(0xF0F0F3);
     h.textSecondary = H(0xA3A3AD);
     h.textMuted = H(0x8E8E98);
@@ -290,10 +291,11 @@ HubColors makeHubLight() {
     h.imageEmpty = H(0xDADADF);
     h.button = H(0xD3D3D9);
     h.buttonHover = H(0xC9C9D0);
-    h.menu = H(0xF6F6F8);
+    h.menu = H(0xF2F2F5);
+    h.menuGlass = H(0xF2F2F5).withAlpha(0.80f);
     h.menuBorder = H(0xC4C4CB);
     h.menuHover = H(0xE3E3E8);
-    h.menuLine = H(0xE0E0E4);
+    h.menuLine = H(0xD2D2D8);
     h.textPrimary = H(0x1C1C21);
     h.textSecondary = H(0x55555F);
     h.textMuted = H(0x6A6A74);
@@ -411,7 +413,7 @@ void applyImGuiStyle(const Theme& t) {
     s.WindowRounding = m.radiusPanel;
     s.ChildRounding = m.radiusInput;
     s.FrameRounding = m.radiusInput;
-    s.PopupRounding = m.radiusMenu;
+    s.PopupRounding = m.radiusTooltip; // tooltips and the color picker; menus set their own
     s.ScrollbarRounding = m.radiusInput;
     s.GrabRounding = m.radiusChip;
     s.TabRounding = m.radiusTab;

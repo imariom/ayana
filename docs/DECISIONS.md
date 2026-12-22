@@ -4149,6 +4149,29 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-315 Menus like Unity's, on every system (2026-12-22)
+
+The owner asked for menus and submenus like Unity's on macOS, and for the same on Windows and Linux. This replaces the
+look of D-314's menus; there's still one piece of code for all of them.
+
+**Look:** frosted (what's behind shows through, blurred), 10 px corners, 24 px rows, the shortcut in the system's own
+symbols, and the row under the mouse in the brand violet. That's a new exception to D-086. On Windows and Linux the
+editor draws exactly the same menus, with that system's shortcuts (Ctrl+D) and words (Show in Explorer). Using each
+system's own menus was the alternative: they can't be the same everywhere, or be checked.
+
+**The blur** (`shaders/ui_blur.slang`) is the UI under the menu, drawn at a quarter of the size and blurred twice, only while
+a menu is open. A menu in its own window, or without a blur, is opaque.
+
+**Delete and Remove** aren't red anymore, as in Unity: both undo, and a red row in every menu draws the eye to the wrong one.
+
+**Contents:** grouped as Unity groups them, with only what works in Ayana (D-091). New: Paste as Child, Invert Selection, Select
+Children, Find References In Scene (any component's fields, through reflection), Empty Parent, Move to View, Align with
+View, Move to Closest Grid Point, Reset for each part of the Transform; Copy, Paste and Reset for a component and for one
+property. Not there, since Ayana doesn't have them: Isolate, Export Package, asset presets.
+
+**The Scene view** has a menu now. The right button also turns and pans the view, so the menu opens on a short click
+where the mouse didn't move. For the same reason a flat view turns into perspective when the mouse moves, not on the press.
+
 ## D-314 One design system for the panels and menus (2026-12-22)
 
 The owner asked for the panels and menus to be consistent. Panels had grown their own row heights, text sizes, empty

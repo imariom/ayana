@@ -18,8 +18,9 @@
 namespace ayana::editor::ui {
 
 // --- Menus, context menus and dropdown lists (STYLE.md section 6, D-314) ---
-// One look for all of them: the Hub's menu colors and corners, 28 px rows, Inter 13, the shortcut at the right, "›" for
-// submenus. A menu where a row has an icon or a check leaves room for them at the left of every row; one without
+// One look for all of them, on every system (D-315): frosted, with round corners, 24 px rows, Inter 13, the shortcut at the
+// right, "›" for submenus, and the row under the mouse in the brand color. Shortcuts are given as in the menu bar's model
+// ("Mod+D", "Del") and shown the system's way (⌘D, ⌫; Ctrl+D, Del). A menu where a row has an icon or a check leaves room for them at the left of every row; one without
 // doesn't. They wrap Dear ImGui's popups, so hover-to-open submenus, keyboard navigation and closing behave as ImGui's do.
 // Pair each begin that returns true with its end: beginPopup*/endPopup, beginMenu/endMenu,
 // beginMenuBarMenu/endMenuBarMenu, beginCombo/endCombo.
@@ -40,10 +41,11 @@ bool menuItem(const char* label, const char* shortcut = nullptr, bool checked = 
 bool menuItem(const char* label, const char* shortcut, bool* checked, bool enabled = true); // toggles *checked
 // `icon` may be null; a checked row shows its check there.
 bool iconMenuItem(const char* icon, const char* label, const char* shortcut = nullptr, bool checked = false,
-                  bool enabled = true, bool danger = false);
-bool dangerMenuItem(const char* label, const char* shortcut = nullptr, bool enabled = true); // Delete, Remove: in red
+                  bool enabled = true);
 void menuSeparator();
 void menuHeading(std::string_view text); // a small label above a group of rows
+std::string menuShortcut(std::string_view keys); // "Mod+Shift+S" as this system writes it
+const char* revealLabel();                       // "Show in Finder" / "Show in Explorer" / "Show in File Manager"
 void setMenuMotion(bool on); // off: menus open at once (Reduce motion, checks, screenshots)
 // A dropdown field and its list: as ImGui::BeginCombo / Selectable / EndCombo, looking like the fields and the menus.
 bool beginCombo(const char* id, const char* preview, ImGuiComboFlags flags = 0);

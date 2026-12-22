@@ -111,7 +111,7 @@ struct ThemeMetrics {
     float inputHeight = 27.0f;
     float fieldHeight = 30.0f; // search and command fields, filter chips, header name field
     float iconButton = 26.0f;
-    float menuRow = 28.0f;
+    float menuRow = 24.0f;
     float chipHeight = 27.0f;
     float checkboxSize = 16.0f;
     float avatarSize = 24.0f;
@@ -140,7 +140,9 @@ struct ThemeMetrics {
     float radiusOverlayChip = 2.0f;
     float radiusPill = 2.0f;
     float radiusDialog = 6.0f;
-    float radiusMenu = 3.0f; // the Hub's (D-314)
+    float radiusMenu = 10.0f;   // menus and dropdown lists (D-315)
+    float radiusTooltip = 3.0f;
+    float radiusMenuRow = 5.0f; // the row under the mouse in one
     // Default dock sizes (section 5)
     float hierarchyWidth = 260.0f;
     float inspectorWidth = 320.0f;
@@ -169,7 +171,7 @@ struct HubColors {
     Color selectedTint;                    // a chosen template or target: violet over the field
     Color chip, imageEmpty;                // target and tag chips; the Empty project's picture
     Color button, buttonHover;             // the row's ⋮ when it's shown
-    Color menu, menuBorder, menuHover, menuLine;
+    Color menu, menuGlass, menuBorder, menuHover, menuLine; // menuGlass: over what's blurred behind an open menu (D-315)
     Color textPrimary, textSecondary, textMuted, textFaint;
     Color accent, accentHover, onAccent, accentLine;
     Color windowBorder;                    // the 1 px line around the Hub and the splash

@@ -105,7 +105,7 @@ Charcoal surfaces a step lighter than Dark (Preferences > Appearance, D-040). To
 | `bg.tab.active` | `#2D2D32` |
 | `bg.raised` | `#2F2F35` |
 | `bg.input` | `#1A1A1D` |
-| `bg.hover` | `#36363D` (also the menu highlight) |
+| `bg.hover` | `#36363D` |
 | `bg.selected` | `#3A3354` |
 | `bg.badge` | `#434350` |
 | `border.panel` | `#34343B` |
@@ -132,7 +132,8 @@ those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% t
 **Brand violet, sparingly (D-086):** `brand` `#7C5CFF` (light `#6A4BE0`; the chosen accent when it isn't
 Neutral) is used only for: the logo (a picture in its own violets, the same on every theme: `editor/assets/branding/`, D-232), the active tab, meaning the focused panel group's (the
 viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, checked checkboxes, the outline of the number field
-being edited, Assist's sparkle, and the Hub's profile circle. Selection, hover, menus, buttons and icons stay neutral.
+being edited, the highlighted menu row (D-315), the button of the top bar's Play group that's on, Assist's sparkle, and the
+Hub's profile circle. Selection, hover, buttons and icons stay neutral.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
 ### Icon colors (filled, small, consistent meaning)
@@ -161,7 +162,7 @@ its numbers are in a table beside it; its text uses the text tokens, never a cha
 | Role | Font | Size / weight |
 |---|---|---|
 | UI text | Inter | 12.5px / 400 (rows, labels), 600 for titles and active tabs |
-| Menus and dropdown lists | Inter | 13px / 400 (shortcuts 12px); 12.5px in the top bar |
+| Menus and dropdown lists | Inter | 13px / 400, shortcuts too; 12.5px in the top bar |
 | Top bar | Inter | 12.5px / 400; project name 13px / 600 |
 | Small captions | Inter | 10.5–11.5px / 500–600 (badges, counts, types) |
 | Headings (Hub, dialogs, Preferences) | Space Grotesk | 20px section · 22–27px page · 40px "Welcome back" / 700 |
@@ -177,12 +178,13 @@ font atlases (scale by the display's content scale).
 ## 4. Spacing, size, shape
 
 The editor is compact: sizes below are about 10% smaller than a typical desktop app. Panels and dialogs
-have corners of at most 6px, menus 3px; nothing inside them is rounder than 2px, except search boxes (D-312).
+have corners of at most 6px; nothing inside them is rounder than 2px, except search boxes (D-312). Menus float over
+everything and are rounder: 10px, their rows 5px (D-315).
 
 - Base unit 4px. Common steps: 3, 4, 6, 8, 10, 12, 16, 24.
 - **Gap between panels:** 6px. Hovering or dragging the gap shows a 3px rounded bar in its middle, in the
   theme's neutral gray (`text.faint`, `text.muted` while dragging), like VS Code's sash (D-073). Outer window padding: 6px (sides and bottom).
-- **Corner radius:** panels and dialogs 6 · menus 3 · everything inside them 2: tabs (top corners, D-069), buttons,
+- **Corner radius:** panels and dialogs 6 · menus 10, their highlight 5 (D-315) · tooltips 3 · everything inside them 2: tabs (top corners, D-069), buttons,
   inputs, chips and key caps, cards, viewport chips, switches, checkboxes, progress bars and hover
   backgrounds (D-312) · search boxes stay fully rounded pills.
 - **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 24px ·
@@ -373,12 +375,19 @@ reload status; the newest Console message (level icon, truncated, flashes for ~1
 "● Unsaved" (amber, click saves). A shader line shows only if a pipeline fails. Right: Git, fps, memory,
 version. "Reduce motion" stops the pulse and flash.
 
-**Menus, context menus and dropdown lists (D-314).** One look, from `ui::beginPopup` / `ui::beginCombo`: the Hub's menu
-colors (`HubColors.menu`, `menuBorder`, `menuHover`, `menuLine`), radius 3, 5px padding, shadow. Rows 28px, Inter 13 in
-the primary text color; shortcut at the right (Inter 12, secondary), submenu "›". An icon or a check sits at the left, and
-then every label of that menu starts at 30px; a menu with neither starts them at 10px. Delete and Remove rows use
-`danger`. Separators: 1px in a 9px band. Headings: caption size, 600, sentence case. A menu opens 6px below its button
-(`ui::openMenu`), or above / from its right edge where there's more room; a context menu opens at the mouse.
+**Menus, context menus and dropdown lists (D-315).** One look on macOS, Windows and Linux, from `ui::beginPopup` /
+`ui::beginCombo`: what's behind is blurred under `HubColors.menuGlass` (opaque `menu` where it can't be), a 1px
+`menuBorder`, radius 10, 5px padding, shadow. Rows 24px, Inter 13 in the primary text color, the text 11px into its row;
+the shortcut at the right in the same size, secondary, written as the system writes it (⌘D, ⌫; Ctrl+D, Del); submenu "›".
+The row under the mouse is filled with `brand`, radius 5, with `onAccent` text. With an icon or a check in a menu, all its
+labels start at 28px. Delete and Remove look like any other row: they undo. Separators: 1px `menuLine` in an 11px band, as
+wide as the text. Headings: caption size, 600, sentence case. A menu longer than the window has an arrow at the end where
+there's more, and scrolls under it. A menu opens 6px below its button (`ui::openMenu`), or above / from its right edge
+where there's more room; a context menu opens at the mouse.
+
+**What context menus have (D-315).** Only what works, in groups, the most used first: Cut to Delete, selection, references,
+prefab, create, view. An item that doesn't apply now is disabled, not gone, so the others keep their places. Every
+change is one undo step.
 
 **Empty panels (D-314).** `ui::emptyState`, a little above the middle: a 22px `text.faint` icon, a 13.5px / 600 title in
 `text.secondary` saying what's missing, one line in `text.muted` saying what to do, and secondary buttons that do it.

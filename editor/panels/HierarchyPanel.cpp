@@ -9,6 +9,7 @@
 #include "../app/Icons.h"
 #include "../app/MenuModel.h"
 #include "../app/UiKinds.h"
+#include "../app/References.h"
 #include "../app/Widgets.h"
 
 #include <ayana/core/Log.h>
@@ -300,51 +301,91 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
     }
 }
 
+void selectReferences(EditorContext& ctx, std::vector<scene::EntityId> found, const std::string& what) {
+    if (found.empty()) {
+        log::info("Nothing in this scene uses {}", what);
+        return;
+    }
+    log::info("{} object{} in this scene use{} {}: selected in the Hierarchy", found.size(), found.size() == 1 ? "" : "s", found.size() == 1 ? "s" : "", what);
+    const scene::EntityId last = found.back();
+    ctx.setSelection(std::move(found), last);
+}
+
+void editItems(EditorContext& ctx, const std::function<void(std::function<void()>)>& later) {
+    EditorCommands& cmd = *ctx.commands;
+    const bool any = cmd.hasSelection();
+    if (ui::menuItem("Cut", "Mod+X", false, any)) later([&cmd] { cmd.cutSelected(); });
+    if (ui::menuItem("Copy", "Mod+C", false, any)) cmd.copySelected();
+    if (ui::menuItem("Paste", "Mod+V", false, cmd.canPaste())) later([&cmd, &ctx] { cmd.paste(ctx.scene->parent(ctx.selected)); });
+}
+
+void placeItems(EditorContext& ctx) {
+    EditorCommands& cmd = *ctx.commands;
+    const bool can = cmd.canPlaceSelection();
+    if (ui::menuItem("Frame Selected", "F", false, cmd.hasSelection()) && ctx.frameSelected) ctx.frameSelected();
+    if (ui::menuItem("Move to View", "Mod+Alt+F", false, can)) cmd.moveToView();
+    if (ui::menuItem("Align with View", nullptr, false, can && !ctx.is2D())) cmd.alignWithView();
+}
+
 void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     EditorCommands& cmd = *ctx.commands;
     const bool onEntity = ctx.scene->exists(id);
-    if (ui::beginMenu(onEntity ? (m_ui ? "Add Child" : "Create Child") : (m_ui ? "Add" : "Create"))) {
-        if (m_ui) uiCreateItems(ctx, onEntity ? id : scene::kNoEntity);
-        else drawMenuItems(ctx.createMenu(onEntity));
-        ui::endMenu();
-    }
-    ui::menuSeparator();
+    const auto later = [this](std::function<void()> run) { m_pending = std::move(run); }; // once the tree is drawn
+    editItems(ctx, later);
+    if (ui::menuItem("Paste as Child", nullptr, false, onEntity && cmd.canPaste())) m_pending = [&cmd, id] { cmd.paste(id); };
     if (ui::menuItem("Rename", "F2", false, onEntity)) {
         m_renaming = id;
         m_renameFocus = true;
     }
-    if (ui::menuItem("Duplicate", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.duplicateSelected(); };
-    if (ui::menuItem("Cut", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.cutSelected(); };
-    if (ui::menuItem("Copy", nullptr, false, onEntity)) cmd.copySelected();
-    if (ui::menuItem(onEntity ? "Paste as Child" : "Paste", nullptr, false, cmd.canPaste()))
-        m_pending = [&cmd, id] { cmd.paste(id); };
+    if (ui::menuItem("Duplicate", "Mod+D", false, onEntity)) m_pending = [&cmd] { cmd.duplicateSelected(); };
+    if (ui::menuItem("Delete", "Del", false, onEntity)) m_pending = [&cmd] { cmd.deleteSelected(); };
     ui::menuSeparator();
-    // Prefabs (D-037).
-    const bool instance = onEntity && scene::instanceRoot(*ctx.scene, id) != scene::kNoEntity;
-    const bool canvas = onEntity && ctx.scene->has<scene::UiCanvas>(id) && scene::canvasOf(*ctx.scene, id) == id;
-    const bool uiPart = onEntity && !canvas && isUiElement(*ctx.scene, id) && !instance;
-    if (ui::menuItem(canvas ? "Save as UI Document" : uiPart ? "Save as UI Component" : "Create Prefab", nullptr, false,
-                     onEntity && !ctx.playing))
-        m_pending = [&cmd, &ctx, id, uiPart] {
-            const std::string error = uiPart ? saveUiComponent(ctx, id) : cmd.createPrefab(id);
-            if (!error.empty()) log::error("{}: {}", uiPart ? "Save as UI Component" : "Create Prefab", error);
-        };
-    if (instance && ui::beginMenu("Prefab")) {
-        const std::string path = ctx.scene->get<scene::PrefabLink>(id)->prefab;
-        if (ui::menuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
-        if (ui::menuItem("Select Prefab Asset")) ctx.selectedAsset = path;
+    if (ui::menuItem("Select All", "Mod+A")) cmd.selectAll();
+    if (ui::menuItem("Deselect All", "Mod+Shift+A", false, cmd.hasSelection())) cmd.deselectAll();
+    if (ui::menuItem("Invert Selection")) cmd.invertSelection();
+    if (ui::menuItem("Select Children", nullptr, false, onEntity && !ctx.scene->children(id).empty())) cmd.selectChildren();
+    if (onEntity) {
         ui::menuSeparator();
-        if (ui::menuItem("Apply to Prefab", nullptr, false, !ctx.playing))
-            m_pending = [&cmd, id] {
-                if (const std::string error = cmd.applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
-            };
-        if (ui::menuItem("Revert to Prefab", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.revertPrefab(id); };
-        if (ui::menuItem("Unpack", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.unpackPrefab(id); };
-        ui::endMenu();
+        if (ui::menuItem("Find References In Scene")) selectReferences(ctx, objectsPointingTo(*ctx.scene, id), ctx.scene->name(id));
+        ui::menuSeparator();
+        // Prefabs (D-037).
+        const bool instance = scene::instanceRoot(*ctx.scene, id) != scene::kNoEntity;
+        const bool canvas = ctx.scene->has<scene::UiCanvas>(id) && scene::canvasOf(*ctx.scene, id) == id;
+        const bool uiPart = !canvas && isUiElement(*ctx.scene, id) && !instance;
+        if (ui::beginMenu("Prefab")) {
+            if (ui::menuItem(canvas ? "Save as UI Document" : uiPart ? "Save as UI Component" : "Create Prefab", nullptr, false, !ctx.playing))
+                m_pending = [&cmd, &ctx, id, uiPart] {
+                    const std::string error = uiPart ? saveUiComponent(ctx, id) : cmd.createPrefab(id);
+                    if (!error.empty()) log::error("{}: {}", uiPart ? "Save as UI Component" : "Create Prefab", error);
+                };
+            if (instance) {
+                const std::string path = ctx.scene->get<scene::PrefabLink>(id)->prefab;
+                ui::menuSeparator();
+                if (ui::menuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
+                if (ui::menuItem("Select Prefab Asset")) ctx.selectedAsset = path;
+                ui::menuSeparator();
+                if (ui::menuItem("Apply to Prefab", nullptr, false, !ctx.playing))
+                    m_pending = [&cmd, id] {
+                        if (const std::string error = cmd.applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
+                    };
+                if (ui::menuItem("Revert to Prefab", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.revertPrefab(id); };
+                if (ui::menuItem("Unpack", nullptr, false, !ctx.playing)) m_pending = [&cmd, id] { cmd.unpackPrefab(id); };
+            }
+            ui::endMenu();
+        }
     }
     ui::menuSeparator();
-    if (ui::menuItem("Frame Selected", "F", false, onEntity) && ctx.frameSelected) ctx.frameSelected();
-    if (ui::dangerMenuItem("Delete", nullptr, onEntity)) m_pending = [&cmd] { cmd.deleteSelected(); };
+    if (m_ui) {
+        if (ui::beginMenu(onEntity ? "Add Child" : "Add")) {
+            uiCreateItems(ctx, onEntity ? id : scene::kNoEntity);
+            ui::endMenu();
+        }
+    } else {
+        if (onEntity && ui::menuItem("Empty Parent")) m_pending = [&cmd] { cmd.createEmptyParent(); };
+        drawMenuItems(ctx.createMenu(onEntity));
+    }
+    ui::menuSeparator();
+    placeItems(ctx);
 }
 
 void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int depth) {

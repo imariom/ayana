@@ -13,7 +13,9 @@
 #include <cmath>
 #include <cstring>
 #include <cstdio>
+#include <format>
 #include <limits>
+#include <new>
 
 namespace ayana::editor::inspector {
 
@@ -30,8 +32,8 @@ void sectionDivider() {
 }
 
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
-                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested,
-                     const std::function<void()>& extraMenuItems, const char* removeLabel,
+                     const char* badge, ImU32 badgeColor, const char* trailingIcon,
+                     const std::function<void()>& menuItems,
                      const std::function<void()>& onTitle) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -71,15 +73,17 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     const float restX = x;
     ImGui::SetCursorScreenPos({restX, pos.y});
     if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (restX - pos.x) - 32.0f), h})) open = !open;
+    ui::debugRect(std::string("header.") + id);
     if (onTitle) onTitle();
+    if (menuItems && ImGui::IsMouseHoveringRect(pos, {pos.x + w, pos.y + h}) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+        ImGui::IsMouseReleased(ImGuiMouseButton_Right))
+        ImGui::OpenPopup("##componentMenu");
     if (trailingIcon) {
         ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
         if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ui::openMenu("##componentMenu");
         ui::debugRect("header.more");
         if (ui::beginPopup("##componentMenu")) {
-            if (extraMenuItems) extraMenuItems();
-            if (ui::dangerMenuItem(removeLabel, nullptr, removeRequested != nullptr) && removeRequested)
-                *removeRequested = true;
+            if (menuItems) menuItems();
             ui::endPopup();
         }
     }
@@ -88,6 +92,60 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     ImGui::PopID();
     return open;
 }
+
+std::shared_ptr<void> copyOf(const TypeInfo& type, const void* object) {
+    void* memory = ::operator new(type.size, std::align_val_t(type.align));
+    type.construct(memory);
+    type.copy(memory, object);
+    return {memory, [destruct = type.destruct, align = type.align](void* p) {
+                destruct(p);
+                ::operator delete(p, std::align_val_t(align));
+            }};
+}
+
+void propertyMenu(ImVec2 row, const std::function<void()>& items) {
+    if (ImGui::IsMouseHoveringRect(row, {row.x + kLabelWidth - 4.0f, row.y + metrics().inputHeight}) && ImGui::IsWindowHovered() &&
+        ImGui::IsMouseReleased(ImGuiMouseButton_Right))
+        ImGui::OpenPopup("##property");
+    if (!ui::beginPopup("##property")) return;
+    items();
+    ui::endPopup();
+}
+
+namespace {
+
+// Copy, Paste, Reset and the path of one property (D-315). True when it changed.
+bool fieldMenu(EditorContext& ctx, const TypeInfo& type, const FieldInfo& f, void* object, ImVec2 row) {
+    bool changed = false;
+    ImGui::PushID(&f);
+    propertyMenu(row, [&] {
+        const bool readOnly = f.attributes.flag("ReadOnly");
+        if (ui::menuItem("Copy")) ctx.fieldClip = {&type, &f, copyOf(type, object)};
+        const EditorContext::ComponentClip& clip = ctx.fieldClip;
+        const auto same = [](const TypeDesc& a, const TypeDesc& b) { return a.kind == b.kind && a.type == b.type && a.size == b.size; };
+        const bool fits = clip.field && same(*clip.field->type, *f.type) &&
+                          (f.type->kind != Kind::Vector || same(*clip.field->type->element, *f.type->element));
+        if (ui::menuItem("Paste", nullptr, false, fits && !readOnly)) {
+            reflect::copyValue(*f.type, f.get(object), clip.field->get(clip.value.get()));
+            changed = true;
+        }
+        ui::menuSeparator();
+        if (ui::menuItem("Reset", nullptr, false, !readOnly)) {
+            const std::shared_ptr<void> fresh = copyOf(type, object);
+            type.destruct(fresh.get());
+            type.construct(fresh.get());
+            reflect::copyValue(*f.type, f.get(object), f.get(fresh.get()));
+            changed = true;
+        }
+        ui::menuSeparator();
+        if (ui::menuItem("Copy Property Path")) ImGui::SetClipboardText((std::string(type.name) + "." + std::string(f.name)).c_str());
+    });
+    ImGui::PopID();
+    if (changed) ctx.commands->markEdit();
+    return changed;
+}
+
+} // namespace
 
 void propertyLabel(const char* label, std::string_view tooltip) {
     const ThemeMetrics& m = metrics();
@@ -694,12 +752,15 @@ bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFil
         const float rowW = ImGui::GetContentRegionAvail().x;
         const std::optional<bool> own = row ? row(f, f.get(object), label.c_str()) : std::nullopt;
         if (own && *own) ctx.commands->markEdit();
-        if (own ? *own : drawField(ctx, f, *f.type, f.get(object), label.c_str())) {
+        ui::debugRect(std::format("field.{}.{}", type.name, f.name), rowStart, {rowStart.x + kLabelWidth, rowStart.y + metrics().inputHeight});
+        const bool edited = own ? *own : drawField(ctx, f, *f.type, f.get(object), label.c_str());
+        const ImVec2 fieldMax = ImGui::GetItemRectMax();
+        if ((type.isComponent() && fieldMenu(ctx, type, f, object, rowStart)) || edited) {
             changed = true;
             if (onChanged) onChanged(f);
         }
         if (live && live(f)) { // around the value, not the label
-            const float bottom = std::max(ImGui::GetItemRectMax().y, rowStart.y + metrics().inputHeight);
+            const float bottom = std::max(fieldMax.y, rowStart.y + metrics().inputHeight);
             ImGui::GetWindowDrawList()->AddRect({rowStart.x + kLabelWidth - 3.0f, rowStart.y - 2.0f},
                                                 {rowStart.x + rowW + 1.0f, bottom + 2.0f}, colors().playTint.u32(),
                                                 metrics().radiusInput, 1.5f);

@@ -7,7 +7,9 @@
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/MenuModel.h"
 #include "../app/Widgets.h"
+#include "HierarchyPanel.h"
 #include "SceneGeometry.h"
 #include "SpriteSkinEdit.h"
 #include "TilePalettePanel.h"
@@ -94,6 +96,54 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     handlePicking(ctx, min, max, gizmoHot);
     drawRulers(ctx, min, max);
     drawOverlays(ctx, min, max);
+    contextMenu(ctx, min, max);
+}
+
+// A right click that didn't turn the view: the menu of what's under the mouse, or of the selection (D-315).
+void SceneViewPanel::contextMenu(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const ImGuiIO& io = ImGui::GetIO();
+    constexpr float kClick = 0.35f; // seconds: held longer, it's for flying
+    if (ctx.viewportHovered && GImGui->HoveredId == m_viewportId && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !ctx.rightDragged &&
+        io.MouseDownDurationPrev[ImGuiMouseButton_Right] < kClick && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] < 16.0f) {
+        const scene::EntityId under = pick(ctx, min, max, io.MousePos);
+        if (under != scene::kNoEntity && !ctx.isSelected(under)) ctx.selectOnly(under);
+        ImGui::OpenPopup("##sceneMenu");
+    }
+    if (!ui::beginPopup("##sceneMenu", 220.0f)) return;
+    EditorCommands& cmd = *ctx.commands;
+    const bool any = cmd.hasSelection(), can = cmd.canPlaceSelection();
+    editItems(ctx, [](const std::function<void()>& run) { run(); });
+    if (ui::menuItem("Duplicate", "Mod+D", false, any)) cmd.duplicateSelected();
+    if (ui::menuItem("Delete", "Del", false, any)) cmd.deleteSelected();
+    ui::menuSeparator();
+    placeItems(ctx);
+    if (ui::menuItem("Move to Closest Grid Point", nullptr, false, can)) cmd.moveToGrid();
+    ui::menuSeparator();
+    if (ui::beginMenu("Create")) {
+        drawMenuItems(ctx.createMenu(false));
+        ui::endMenu();
+    }
+    if (ui::beginMenu("Grid")) {
+        ui::menuItem("Show Grid", "G", &ctx.showGrid);
+        ui::menuItem("Snap Moves", nullptr, &ctx.snapEnabled);
+        ui::menuItem("Snap Rotations", nullptr, &ctx.snapRotateEnabled);
+        ui::menuItem("Snap Scales", nullptr, &ctx.snapScaleEnabled);
+        ui::endMenu();
+    }
+    ui::menuSeparator();
+    if (ui::menuItem("Add Component...", nullptr, false, any)) ctx.addComponentRequest = ctx.inspectorRequest = true;
+    if (ui::menuItem("Properties...", nullptr, false, any)) ctx.inspectorRequest = true;
+    ui::menuSeparator();
+    if (ui::beginMenu("Transform", can)) {
+        using Part = EditorCommands::ResetPart;
+        if (ui::menuItem("Reset Position")) cmd.resetTransform(Part::Position);
+        if (ui::menuItem("Reset Rotation")) cmd.resetTransform(Part::Rotation);
+        if (ui::menuItem("Reset Scale")) cmd.resetTransform(Part::Scale);
+        ui::menuSeparator();
+        if (ui::menuItem("Reset All")) cmd.resetTransform(Part::All);
+        ui::endMenu();
+    }
+    ui::endPopup();
 }
 
 // The Scatter brush (D-296): where the mouse meets a surface, the selected Scatter's cells within the brush are painted

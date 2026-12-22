@@ -52,6 +52,8 @@ private:
     bool m_editingFrames = false;
     int m_frame = 0; // the one shown
     std::function<void()> m_openSlicer;
+    static bool pasteAsNewItem(EditorContext& ctx, scene::EntityId id);
+    static void pasteAsNew(EditorContext& ctx, scene::EntityId id);
     void addComponentMenu(EditorContext& ctx, scene::EntityId id);
 
     // Scripts (InspectorScripts.cpp, D-096): a card per script, and the scripts under Add Component.

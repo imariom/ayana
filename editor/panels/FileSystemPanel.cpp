@@ -304,17 +304,12 @@ void FileSystemPanel::drawFiltered(EditorContext& ctx, const fs::path& root) {
 void FileSystemPanel::contextMenu(EditorContext& ctx, const fs::path& abs, const std::string& rel, bool directory) {
     if (!ui::beginPopupContextItem("##fsctx")) return;
     if (!rel.empty()) m_selected = rel;
+    if (ui::menuItem(ui::revealLabel()) && ctx.revealFile) ctx.revealFile(abs.string());
     if (!directory && ui::menuItem("Open") && ctx.openFile) ctx.openFile(abs.string());
     if (directory && ui::menuItem(m_expanded.contains(rel) ? "Collapse" : "Expand")) {
         if (m_expanded.contains(rel)) m_expanded.erase(rel);
         else m_expanded.insert(rel);
     }
-#if defined(__APPLE__)
-    const char* revealLabel = "Show in Finder";
-#else
-    const char* revealLabel = "Show in Explorer";
-#endif
-    if (ui::menuItem(revealLabel) && ctx.revealFile) ctx.revealFile(abs.string());
     ui::menuSeparator();
     if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(abs.string().c_str());
     if (ui::menuItem("Copy Relative Path")) ImGui::SetClipboardText((rel.empty() ? "." : rel).c_str());

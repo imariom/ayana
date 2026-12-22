@@ -1,6 +1,7 @@
 // The panel checks (D-153): the command palette, dock tabs and splitters, the Inspector's number fields, context
 // menus, the FileSystem panel and the Assets panel's file operations. Each runs on a copy of the Sandbox and quits on
 // its own; with --screenshot it runs to its frame count instead, for the picture its comment names.
+#include "../References.h"
 #include "../../panels/AnimatorPanel.h"
 #include "../../panels/FileSystemPanel.h"
 #include "../../panels/ProfilerPanel.h"
@@ -1090,37 +1091,154 @@ void EditorApp::debugInspector(u64 frame) {
     }
 }
 
-// --debug-menus (STYLE.md 7; with --screenshot, --frames 60): right-clicks the Hierarchy's first object and hovers
-// its "Create Child" row, so a context menu (shortcuts, separators, disabled rows, a submenu row) and its open
-// submenu show.
+// --debug-menus (STYLE.md 6, D-315; with --screenshot, --frames 60): right-clicks the Hierarchy's first object and hovers
+// its Prefab row, so a context menu and its open submenu show; then uses the Hierarchy's, a property's, a component's
+// and the Scene view's menus, and the commands that place objects, each one undo step.
 void EditorApp::debugMenus(u64 frame) {
     ImGuiIO& io = ImGui::GetIO();
-    static ImVec2 click;
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId first, parent;
+    static usize before = 0;
+    static ImVec2 at{};
+    static bool known = false;
+    const auto near = [](math::vec3 a, math::vec3 b) { return math::length(a - b) < 0.001f; };
+    const auto button = [&](int which, u64 start) { // at `at`, kept there against the real cursor
+        if (frame >= start && frame <= start + 5 && known) io.AddMousePosEvent(at.x, at.y);
+        if (frame == start + 2) io.AddMouseButtonEvent(which, true);
+        if (frame == start + 4) io.AddMouseButtonEvent(which, false);
+    };
+    const auto choose = [&](u64 start, std::string_view name) {
+        if (frame == start) {
+            const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+            known = check(r != rects.end(), std::format("menus: '{}' is on screen", name));
+            if (known) at = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+        }
+        button(ImGuiMouseButton_Left, start);
+    };
+    const auto rightClick = [&](u64 start, ImVec2 where) {
+        if (frame == start) {
+            at = where;
+            known = true;
+        }
+        button(ImGuiMouseButton_Right, start);
+    };
+    const auto position = [&](scene::EntityId e) { return m_scene.worldMatrix(e).cols[3].xyz(); };
+    const auto oneStep = [&](bool ok, const char* what) {
+        check(ok && m_commands.undoCount() == before + 1, std::format("menus: {}, as one undo step ({})", what, m_commands.undoCount() - before));
+        before = m_commands.undoCount();
+    };
+
+    ImVec2 row{};
+    if (frame == 20) ui::collectDebugRects(&rects);
     if (frame == 30) {
-        ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
-        check(w != nullptr, "menus: the Hierarchy is open");
-        if (!w) {
+        const ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
+        if (!check(w != nullptr, "menus: the Hierarchy is open")) {
             endCheck();
             return;
         }
         const ImRect r = w->ContentRegionRect;
         // The second row: the first object (the first row is the scene itself, which has no context menu).
-        click = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight};
-        io.AddMousePosEvent(click.x, click.y);
-    } else if (frame >= 31 && frame <= 35) {
-        // The platform backend may move the mouse to the real cursor: keep it on the row while clicking.
-        io.AddMousePosEvent(click.x, click.y);
-        if (frame == 32) io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
-        if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
-    } else if (frame >= 38 && frame <= 60) {
-        // The first row of the menu (Create Child), which opens at the click.
-        io.AddMousePosEvent(click.x + 60.0f, click.y + 5.0f + metrics().menuRow * 0.5f);
-        if (frame == 40)
-            check(GImGui->OpenPopupStack.Size == 2,
-                  std::format("menus: a right-click opens the context menu and hovering Create Child its submenu ({} open)",
-                              GImGui->OpenPopupStack.Size));
-        if (frame == 41) endCheck();
+        row = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight};
     }
+    rightClick(30, row);
+    if (frame == 38) {
+        first = m_ctx.selected;
+        const auto r = std::ranges::find(rects, std::string_view("menu.Prefab"), &ui::DebugRect::name);
+        known = check(r != rects.end() && m_scene.exists(first), "menus: a right click selects the object and opens its menu");
+        if (known) at = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+    }
+    if (frame >= 38 && frame <= 60 && known) io.AddMousePosEvent(at.x, at.y);
+    if (frame == 48)
+        check(GImGui->OpenPopupStack.Size == 2, std::format("menus: hovering Prefab opens its submenu ({} open)", GImGui->OpenPopupStack.Size));
+    if (frame == 61) before = m_commands.undoCount();
+    choose(62, "menu.Empty Parent");
+    if (frame == 72) {
+        parent = m_scene.parent(first);
+        oneStep(m_scene.exists(parent) && m_ctx.selected == parent && near(position(parent), position(first)), "Empty Parent puts the object in a new one where it stands");
+        m_commands.undo();
+    }
+    if (frame == 74) {
+        check(!m_scene.exists(m_scene.parent(first)), "menus: undo takes the parent away");
+        m_ctx.selectOnly(first);
+        before = m_commands.undoCount();
+        m_commands.moveToView();
+    }
+    if (frame == 76) {
+        const math::vec3 want = m_commands.spawnPoint(), p = position(first);
+        oneStep(std::abs(p.x - want.x) < 0.01f && std::abs(p.y - want.y) < 0.01f, "Move to View brings the object into view");
+        m_scene.transform(first).position = {1.3f, 0.7f, 0.0f};
+        m_commands.markEdit("Place");
+    }
+    if (frame == 78) {
+        before = m_commands.undoCount();
+        m_commands.moveToGrid();
+    }
+    if (frame == 80) {
+        const math::vec3 p = position(first);
+        const auto on = [&](float v) { return std::abs(v / m_ctx.snapMove - std::round(v / m_ctx.snapMove)) < 0.001f; };
+        oneStep(on(p.x) && on(p.y) && math::length(p - math::vec3{1.3f, 0.7f, p.z}) <= m_ctx.snapMove, "Move to Closest Grid Point lands on the grid");
+        m_commands.resetTransform(EditorCommands::ResetPart::Position);
+    }
+    if (frame == 82) {
+        oneStep(near(m_scene.transform(first).position, {}), "Reset Position");
+        m_scene.transform(first).scale = {3.0f, 2.0f, 1.0f};
+        m_commands.markEdit("Scale");
+    }
+    // A property's menu: its label is left of its fields.
+    const auto label = [&](std::string_view name) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        return check(r != rects.end(), std::format("menus: '{}' is on screen", name)) ? ImVec2{r->min.x + 6.0f, (r->min.y + r->max.y) * 0.5f} : ImVec2{};
+    };
+    if (frame == 86) before = m_commands.undoCount();
+    rightClick(88, frame == 88 ? label("field.Transform.scale") : ImVec2{});
+    choose(96, "menu.Reset");
+    if (frame == 104) {
+        oneStep(near(m_scene.transform(first).scale, {1.0f, 1.0f, 1.0f}), "a property's Reset gives it its default");
+        m_scene.transform(first).scale = {4.0f, 5.0f, 1.0f};
+        m_commands.markEdit("Scale");
+    }
+    // A component's menu, from a right click on its header.
+    rightClick(108, frame == 108 ? label("header.Transform") : ImVec2{});
+    choose(116, "menu.Copy Component");
+    if (frame == 124) {
+        check(m_ctx.componentClip.type && m_ctx.componentClip.type->name == "Transform", "menus: Copy Component copies it");
+        m_scene.transform(first).scale = {1.0f, 1.0f, 1.0f};
+        m_commands.markEdit("Scale");
+    }
+    if (frame == 126) before = m_commands.undoCount();
+    rightClick(128, frame == 128 ? label("header.Transform") : ImVec2{});
+    choose(136, "menu.Paste Component Values");
+    if (frame == 144) oneStep(near(m_scene.transform(first).scale, {4.0f, 5.0f, 1.0f}), "Paste Component Values brings them back");
+    // The Scene view: a right click opens the menu, a drag with the right button turns or pans the view.
+    const ImGuiWindow* view = ImGui::FindWindowByName("###Scene");
+    const ImVec2 middle = view ? ImVec2{view->Pos.x + view->Size.x * 0.5f, view->Pos.y + view->Size.y * 0.5f} : ImVec2{};
+    const auto listed = [&](std::string_view name) { return std::ranges::find(rects, name, &ui::DebugRect::name) != rects.end(); };
+    rightClick(148, middle);
+    if (frame == 158) check(listed("menu.Move to Closest Grid Point"), "menus: a right click in the Scene view opens its menu");
+    if (frame == 159) ImGui::ClosePopupsOverWindow(nullptr, false);
+    if (frame == 166) {
+        check(!listed("menu.Move to Closest Grid Point"), "menus: which closes");
+        m_commands.selectAll();
+        const usize all = m_ctx.selectedEntities().size();
+        m_ctx.selectOnly(first);
+        m_commands.invertSelection();
+        check(all == m_scene.all().size() && m_ctx.selectedEntities().size() == all - 1 && !m_ctx.isSelected(first), "menus: Select All and Invert Selection");
+        m_commands.deselectAll();
+        check(!m_commands.hasSelection(), "menus: Deselect All");
+        // References are found through any component's fields.
+        const scene::EntityId follower = m_scene.create("Follower");
+        scene::CameraFollow2D follow;
+        follow.target = first;
+        m_scene.set(follower, follow);
+        check(std::ranges::count(objectsPointingTo(m_scene, first), follower) == 1,
+              "menus: Find References In Scene finds who points to an object");
+        check(objectsUsing(m_scene, "Textures/none.png").empty(), "menus: and nothing for an asset that isn't used");
+    }
+    if (frame == 168) {
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
 }
 
 // --debug-filesystem (the Sandbox; it adds Source/): the panel lists project.ayana and Assets/ and hides .meta

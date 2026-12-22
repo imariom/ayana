@@ -39,6 +39,8 @@ std::string relativeTo(const fs::path& root, const fs::path& p) {
 void EditorApp::installAssetOps() {
     EditorContext::AssetOps& ops = m_ctx.assetOps;
 
+    ops.hasCSharpProject = [this] { return projectHasCSharp(); };
+    ops.openCSharpProject = [this] { openCSharpProject(); };
     ops.refresh = [this] {
         if (m_assets.isOpen()) applyAssetChanges(m_assets.refresh());
     };

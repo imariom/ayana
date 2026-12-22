@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,11 +22,11 @@ inline constexpr float kLabelWidth = 96.0f;
 void sectionDivider();
 
 // Collapsible component header: chevron, optional enable checkbox, icon, title,
-// badge, and a trailing menu with "Remove Component" (`removeLabel`) when `removeRequested` is set.
+// badge, and a menu with `menuItems` (the button at the right, or a right click on the header).
 // `onTitle` runs right after the title's click area, for drag and drop.
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
-                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested = nullptr,
-                     const std::function<void()>& extraMenuItems = {}, const char* removeLabel = "Remove Component",
+                     const char* badge, ImU32 badgeColor, const char* trailingIcon,
+                     const std::function<void()>& menuItems = {},
                      const std::function<void()>& onTitle = {});
 
 // The left-hand label of a property row (and its tooltip on hover).
@@ -56,6 +57,11 @@ bool modelPartField(EditorContext& ctx, const std::string& model, std::string& p
 // An asset reference: a combo of the project's assets of `type` plus a drop target. Returns true on change.
 bool assetField(EditorContext& ctx, const char* label, std::string& path, assets::AssetType type,
                 std::string_view tooltip = {});
+
+// A copy of a component's values, for the clipboard.
+std::shared_ptr<void> copyOf(const reflect::TypeInfo& type, const void* object);
+// Opens the row's menu (`items`) on a right click on its label. `row` is where the row started.
+void propertyMenu(ImVec2 row, const std::function<void()>& items);
 
 // --- Reflection-driven ---
 
