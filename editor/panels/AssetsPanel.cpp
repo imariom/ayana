@@ -119,12 +119,12 @@ void drawBuiltinThumbnail(ImDrawList* dl, EditorContext& ctx, const BuiltinAsset
                  colors().iconCpp.u32(), "Slang");
 }
 
-// One tile: thumbnail, name, caption. Returns true if clicked; sets doubleClicked.
-bool tile(const char* id, float tileSize, bool selected, const std::string& name, const std::string& caption,
+// One tile: thumbnail and name. Returns true if clicked; sets doubleClicked.
+bool tile(const char* id, float tileSize, bool selected, const std::string& name,
           const std::function<void(ImDrawList*, ImVec2, ImVec2)>& thumb, bool& doubleClicked) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float tileH = tileSize + m.fontUi + m.fontCaption + 12.0f;
+    const float tileH = tileSize + m.fontUi + 9.0f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id, {tileSize, tileH});
     doubleClicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
@@ -140,14 +140,11 @@ bool tile(const char* id, float tileSize, bool selected, const std::string& name
     thumb(dl, t0, t1);
     dl->PopClipRect();
     if (selected) dl->AddRectFilled({p.x - 2, p.y + tileH - 2.0f}, {p.x + tileSize + 2, p.y + tileH}, c.brand.u32()); // as an active tab's line
-    // Name (clipped to the tile) and caption.
+    // Name (clipped to the tile).
     dl->PushClipRect({p.x - 2, p.y}, {p.x + tileSize + 2, p.y + tileH}, true);
     const ImVec2 ns = ui::textSize(fonts().regular, m.fontUi, name);
     ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(p.x + ImMax(0.0f, (tileSize - ns.x) * 0.5f)), p.y + tileSize + 3.0f},
                  selected ? c.textOnSelected.u32() : c.textPrimary.u32(), name);
-    const ImVec2 cs = ui::textSize(fonts().medium, m.fontCaption, caption);
-    ui::drawText(dl, fonts().medium, m.fontCaption, {IM_ROUND(p.x + (tileSize - cs.x) * 0.5f), p.y + tileSize + 5.0f + m.fontUi},
-                 c.textFaint.u32(), caption);
     dl->PopClipRect();
     return clicked;
 }
@@ -406,9 +403,8 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
     for (const AssetInfo* a : entries) {
         place();
         bool dbl = false;
-        const std::string caption = a->type == AssetType::Folder ? std::string("FOLDER") : upper(a->extension);
         ImGui::PushID(a->path.c_str());
-        if (tile("##tile", tileSize, m_selected == a->path, a->name, caption,
+        if (tile("##tile", tileSize, m_selected == a->path, a->name,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, *a, t0, t1); }, dbl))
             m_selected = a->path;
         if (ImGui::IsItemHovered()) {
@@ -431,10 +427,10 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         bool dbl = false;
         const std::string key = std::string("#builtin/") + b->name;
         ImGui::PushID(key.c_str());
-        if (tile("##tile", tileSize, m_selected == key, b->name, b->type,
+        if (tile("##tile", tileSize, m_selected == key, b->name,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawBuiltinThumbnail(dl, ctx, *b, t0, t1); }, dbl))
             m_selected = key;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Built-in engine asset");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s  ·  Built-in engine asset", b->type);
         ImGui::PopID();
     }
 }
@@ -545,10 +541,10 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
         ui::emptyState(icons::kFolder, "No project open", "Open a project to see its assets.");
         return;
     }
-    // UI documents, then fonts, then images; each with what it is under its name (mockup 09).
+    // UI documents, then fonts, then images; each with what it is in its tooltip (D-325).
     struct Item {
         const assets::AssetInfo* asset;
-        std::string name, caption;
+        std::string name, detail;
         int group;
     };
     static std::unordered_map<std::string, std::string> fontNames; // path -> "Inter SemiBold"
@@ -568,14 +564,14 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
     std::vector<Item> items;
     for (const assets::AssetInfo* a : ctx.assets->all()) {
         int group = -1;
-        std::string name = a->name + (a->extension.empty() ? "" : "." + a->extension), caption;
+        std::string name = a->name + (a->extension.empty() ? "" : "." + a->extension), detail;
         if (a->type == assets::AssetType::Ui) {
             group = 0;
-            caption = "UI document";
+            detail = "UI document";
             if (const scene::Scene* doc = ctx.prefabs ? ctx.prefabs->get(a->path) : nullptr; doc && !doc->roots().empty())
                 if (const scene::UiRect* r = doc->get<scene::UiRect>(doc->roots().front());
                     r && (r->anchorMin != math::vec2{0, 0} || r->anchorMax != math::vec2{1, 1}))
-                    caption = "UI component"; // a group of elements made reusable (Save as UI Component)
+                    detail = "UI component"; // a group of elements made reusable (Save as UI Component)
         } else if (a->type == assets::AssetType::Font) {
             group = 1;
             auto it = fontNames.find(a->path);
@@ -585,17 +581,17 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
                 it = fontNames.emplace(a->path, std::move(n)).first;
             }
             name = it->second;
-            caption = a->path == "Fonts/Inter-Regular.ttf" ? "Font" : "Font \xc2\xb7 imported"; // Inter comes with projects
+            detail = a->path == "Fonts/Inter-Regular.ttf" ? "Font" : "Font \xc2\xb7 imported"; // Inter comes with projects
         } else if (a->type == assets::AssetType::Texture) {
             group = 2;
             const render::CachedTexture* t = ctx.textures ? ctx.textures->get(a->path) : nullptr;
-            if (const auto u = uses.find(a->path); u != uses.end()) caption = u->second;
-            else if (t && !t->failed && t->frames.size() > 1) caption = std::format("{} frames", t->frames.size());
-            else caption = t && !t->failed ? std::format("{} \xc3\x97 {}", t->width, t->height) : std::string("Image");
+            if (const auto u = uses.find(a->path); u != uses.end()) detail = u->second;
+            else if (t && !t->failed && t->frames.size() > 1) detail = std::format("{} frames", t->frames.size());
+            else detail = t && !t->failed ? std::format("{} \xc3\x97 {}", t->width, t->height) : std::string("Image");
         }
         if (group < 0) continue;
         if (m_search[0] && !containsNoCase(a->path, m_search) && !containsNoCase(name, m_search)) continue;
-        items.push_back({a, std::move(name), std::move(caption), group});
+        items.push_back({a, std::move(name), std::move(detail), group});
     }
     std::stable_sort(items.begin(), items.end(), [](const Item& x, const Item& y) {
         return x.group != y.group ? x.group < y.group : x.name < y.name;
@@ -612,12 +608,12 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
         const assets::AssetInfo& a = *it.asset;
         bool dbl = false;
         ImGui::PushID(a.path.c_str());
-        if (tile("##tile", tileSize, m_selected == a.path, it.name, it.caption,
+        if (tile("##tile", tileSize, m_selected == a.path, it.name,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, a, t0, t1); }, dbl))
             m_selected = a.path;
         if (ImGui::IsItemHovered()) {
             ui::PathFont pathFont;
-            ImGui::SetTooltip("%s", a.path.c_str());
+            ImGui::SetTooltip("%s\n%s", a.path.c_str(), it.detail.c_str());
         }
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) { // onto the canvas or the UI Elements tree
             ImGui::SetDragDropPayload(kPayloadAsset, a.path.data(), a.path.size());

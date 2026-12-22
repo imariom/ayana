@@ -211,7 +211,8 @@ everything and are rounder: 10px, their rows 5px (D-315).
   tree indent 16px · top bar: Play 66px wide, 3D|2D segments 36px, search 240px (168px compact), window
   buttons 46 × 40px.
 - **Borders:** 1px everywhere. A selected row has no outline, but a 3px edge (section 6); a selected asset tile a 2px line.
-- **Icons:** 14px in rows and toolbars; line icons 1.8–2px stroke, or small filled glyphs for object types.
+- **Icons:** 14px in rows and toolbars; line icons 1.8–2px stroke, or small filled glyphs for object types. Folders are
+  solid everywhere, closed and open (`ui::drawIcon`, D-325).
 - **Shadows:** only on floating things (menus, command palette, dialogs):
   large, soft, dark (`0 30px 80px rgba(0,0,0,.6)` dark / `.22` light). Panels have no shadow.
 
@@ -346,8 +347,8 @@ with their picture at the left, and a 20px row of events as `statusWarning` diam
 playhead is `textPrimary`; a picked block or event is `uiSelection`. The onion skin's button is in the preview's corner; the
 pictures before and after are tinted `onionBefore` (red) and `onionAfter` (green), pale and see-through, in every theme (D-225).
 
-**Asset tile.** 84px thumbnail (radius 2, `border.control`), name below, file type in
-small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts
+**Asset tile.** 84px thumbnail (radius 2, `border.control`), name below and nothing else (D-325): its
+picture says what it is, and the tooltip has the path, size and details. Selected: `bg.selected` + 2px accent outline. Scripts
 without a thumbnail show the language glyph large in its color.
 
 **Console (compact, D-075).** One 24px row of filter pills for errors / warnings / info (a 12px colored icon

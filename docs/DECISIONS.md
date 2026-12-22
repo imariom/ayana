@@ -4149,6 +4149,14 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-325 Solid folders, and asset tiles with only a name (2026-12-23, the owner's request)
+
+* **Folders are solid**, so they stand out from the files, which stay line icons. Lucide has no solid folder, so `ui::drawIcon`
+  draws one over the same outline, closed or open, wherever `kFolder` and `kFolderOpen` are used: panels, tabs, menus and the
+  Hub. The project's row in FileSystem is a folder like the others. The FileSystem tab keeps its tree of folders.
+* **Asset tiles have no type under the name**, in Assets and in the UI Designer's assets. What the second line said there
+  (9-slice, frames, a picture's size) moved to the tooltip. The list view keeps its column with type and size.
+
 ## D-324 The Scene view's tools follow the selection (2026-12-23)
 
 The 2D tool strip always had the five tile tools and Edit Shape, also with a character selected, and didn't show Move,
