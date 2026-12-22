@@ -334,27 +334,6 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             ImGui::EndDragDropSource();
         }
     };
-    auto openAsset = [&](const AssetInfo& a) {
-        if (a.type == AssetType::Folder) {
-            m_folder = a.path;
-            m_search[0] = 0;
-        } else if ((a.type == AssetType::Scene || assets::isPrefabLike(a.type)) && ctx.openSceneAsset) {
-            ctx.openSceneAsset(a.path);
-        } else if (a.type == AssetType::Audio && ctx.audio) {
-            // Preview: double-click plays, double-click again stops.
-            const bool same = m_previewPath == a.path && ctx.audio->isPlaying(m_preview);
-            ctx.audio->stop(m_preview);
-            m_preview = {};
-            m_previewPath.clear();
-            if (!same) {
-                m_preview = ctx.audio->play(a.path);
-                m_previewPath = a.path;
-            }
-        } else {
-            log::info("Ayana can't open {} files yet: {}", assets::toString(a.type), a.path);
-        }
-    };
-
     if (m_listView) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -364,8 +343,9 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             const float rh = m.rowHeight;
             ImGui::PushID(a->path.c_str());
             if (ImGui::InvisibleButton("##row", {w, rh})) m_selected = a->path;
+            ui::debugRect("asset." + a->path);
             const bool hovered = ImGui::IsItemHovered();
-            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) openAsset(*a);
+            if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) m_later = [this, &ctx, asset = *a] { openAsset(ctx, asset); };
             if (hovered) {
                 ui::PathFont pathFont;
                 ImGui::SetTooltip("%s", a->path.c_str());
@@ -407,6 +387,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         if (tile("##tile", tileSize, m_selected == a->path, a->name,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, *a, t0, t1); }, dbl))
             m_selected = a->path;
+        ui::debugRect("asset." + a->path);
         if (ImGui::IsItemHovered()) {
             ui::PathFont pathFont;
             if (a->type == AssetType::Texture && ctx.textures) {
@@ -420,7 +401,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         dragSource(*a);
         itemContextMenu(ctx, *a);
         ImGui::PopID();
-        if (dbl) openAsset(*a);
+        if (dbl) m_later = [this, &ctx, asset = *a] { openAsset(ctx, asset); };
     }
     for (const BuiltinAsset* b : builtins) {
         place();
@@ -509,7 +490,6 @@ void AssetsPanel::draw(EditorContext& ctx) {
         ui::endPopup();
     }
     ImGui::EndChild();
-    if (const std::function<void()> run = std::exchange(m_later, nullptr)) run(); // it may change the list
     publishSelection(ctx);
     ctx.currentAssetFolder = m_folder == kEngineFolder ? std::string() : m_folder;
     drawDialogs(ctx);
@@ -611,6 +591,7 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
         if (tile("##tile", tileSize, m_selected == a.path, it.name,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, a, t0, t1); }, dbl))
             m_selected = a.path;
+        ui::debugRect("asset." + a.path);
         if (ImGui::IsItemHovered()) {
             ui::PathFont pathFont;
             ImGui::SetTooltip("%s\n%s", a.path.c_str(), it.detail.c_str());
@@ -623,9 +604,48 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
         }
         itemContextMenu(ctx, a);
         ImGui::PopID();
-        if (dbl && a.type == assets::AssetType::Ui && ctx.openSceneAsset) ctx.openSceneAsset(a.path);
+        if (dbl) m_later = [this, &ctx, asset = a] { openAsset(ctx, asset); };
     }
     ImGui::EndChild();
+}
+
+// A double click, and Open in the menu: in the editor when it has a place for it, or else in the app for such files (D-326).
+void AssetsPanel::openAsset(EditorContext& ctx, const assets::AssetInfo& a) {
+    using assets::AssetType;
+    switch (a.type) {
+    case AssetType::Folder:
+        m_folder = a.path;
+        m_search[0] = 0;
+        return;
+    case AssetType::Scene:
+    case AssetType::Prefab:
+    case AssetType::Ui:
+        if (ctx.openSceneAsset) ctx.openSceneAsset(a.path);
+        return;
+    case AssetType::Animation:
+    case AssetType::Animator: // the panel shows the asset that's selected
+        ctx.selectedAsset = m_published = m_selected = a.path;
+        if (ctx.showPanel) ctx.showPanel("Animator");
+        return;
+    case AssetType::Material: // its settings are in the Inspector
+    case AssetType::NavMesh:  // and nothing else can read this one
+        ctx.selectedAsset = m_published = m_selected = a.path;
+        ctx.inspectorRequest = true;
+        return;
+    case AssetType::Audio: { // plays; again stops
+        if (!ctx.audio) return;
+        const bool same = m_previewPath == a.path && ctx.audio->isPlaying(m_preview);
+        ctx.audio->stop(m_preview);
+        m_preview = {};
+        m_previewPath.clear();
+        if (same) return;
+        m_preview = ctx.audio->play(a.path);
+        m_previewPath = a.path;
+        return;
+    }
+    default:
+        if (ctx.openFile) ctx.openFile(ctx.assets->absolutePath(a.path).string());
+    }
 }
 
 void AssetsPanel::report(const std::string& error) {
@@ -697,11 +717,7 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
         ui::endMenu();
     }
     if (ui::menuItem(ui::revealLabel())) ctx.assetOps.reveal(a.path);
-    if (ui::menuItem("Open")) {
-        if (folder) m_folder = a.path;
-        else if ((a.type == assets::AssetType::Scene || prefab) && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited in the editor
-        else ctx.assetOps.openExternally(a.path);
-    }
+    if (ui::menuItem("Open")) m_later = [this, &ctx, asset = a] { openAsset(ctx, asset); };
     if (prefab && ui::menuItem(uiDoc ? "Add to Scene" : "Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
     if (a.type == assets::AssetType::Model && ctx.assetOps.newModelPrefab && ui::menuItem("Make Prefab of Its Parts"))
         m_makePrefabOf = a.path; // once the list is drawn: making it changes the list
@@ -735,6 +751,7 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
 
 void AssetsPanel::drawDialogs(EditorContext& ctx) {
     const ThemeMetrics& m = metrics();
+    if (const std::function<void()> run = std::exchange(m_later, nullptr)) run(); // it may change the list
     if (const std::string model = std::exchange(m_makePrefabOf, {}); !model.empty())
         if (const std::string made = ctx.assetOps.newModelPrefab(model); !made.empty()) m_selected = made;
     if (m_openRename) {

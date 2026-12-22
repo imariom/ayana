@@ -4149,6 +4149,14 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-326 Opening an asset does something for every kind (2026-12-23, the owner's request)
+
+A double click on a script, image, material or font only wrote a line in the Console, though Open in the menu worked. Both now
+do the same: scenes, prefabs and UI documents open in the editor, clips and animators in the Animator, a material in the
+Inspector, a sound plays (again stops it), and the rest opens as it does from FileSystem: in the script or image editor from
+Preferences, or the system's app. The checks for these and the next few entries are in `checks/WorkflowChecks.cpp`, one table of
+named scripts that click and drag by the names of what's on screen.
+
 ## D-325 Solid folders, and asset tiles with only a name (2026-12-23, the owner's request)
 
 * **Folders are solid**, so they stand out from the files, which stay line icons. Lucide has no solid folder, so `ui::drawIcon`

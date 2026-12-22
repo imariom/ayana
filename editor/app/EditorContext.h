@@ -354,6 +354,7 @@ struct EditorContext {
     SceneViewSide viewSide = SceneViewSide::Perspective; // change it with setViewSide
     std::function<void(SceneViewSide)> setViewSide;
     std::function<void(const std::string& assetPath)> openSceneAsset;
+    std::function<void(const std::string& id)> showPanel; // opens a panel where it was, and brings it to the front
     std::function<void()> openSlicer; // the Sprite Slicer, on the selected texture (D-213)
     // Any file in the project, by absolute path (the FileSystem panel): scenes and prefabs open in the editor,
     // code and text in the script editor (Preferences > External Tools), the rest in the system's default app.

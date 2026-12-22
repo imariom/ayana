@@ -1,0 +1,137 @@
+// Checks of what people do in the panels (D-326): each is a list of steps, a few frames apart, that click and drag what's on
+// screen by the name it gave ui::debugRect. `--debug-<name>` runs one on a copy of the Sandbox.
+#include "../../panels/Panel.h"
+#include "../EditorApp.h"
+#include "../Widgets.h"
+
+#include <ayana/core/Log.h>
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <functional>
+
+namespace ayana::editor {
+
+namespace {
+
+struct Workflow {
+    std::vector<std::pair<int, std::function<void()>>> steps; // frames to wait before it, what it does
+    std::vector<ui::DebugRect> rects;                         // what was on screen last frame
+    usize at = 0;
+    int waited = 0;
+    bool started = false;
+
+    void then(int frames, std::function<void()> run) { steps.emplace_back(frames, std::move(run)); }
+    const ui::DebugRect* find(std::string_view name) const {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        return r == rects.end() ? nullptr : &*r;
+    }
+    bool move(std::string_view name, float x = 0.5f, float y = 0.5f) {
+        const ui::DebugRect* r = find(name);
+        if (r) ImGui::GetIO().AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * x, r->min.y + (r->max.y - r->min.y) * y);
+        return r != nullptr;
+    }
+    // False once every step has run.
+    bool tick() {
+        if (at < steps.size() && ++waited >= steps[at].first) {
+            waited = 0;
+            steps[at++].second();
+        }
+        rects.clear();
+        return at < steps.size();
+    }
+};
+Workflow g_flow;
+
+constexpr std::string_view kChecks[] = {"browse"};
+
+} // namespace
+
+bool EditorApp::isWorkflowCheck(std::string_view name) { return std::ranges::find(kChecks, name) != std::end(kChecks); }
+
+void EditorApp::debugWorkflow() {
+    Workflow& w = g_flow;
+    if (m_timer.frameIndex() < 5) return;
+    if (w.started) {
+        if (!w.tick()) {
+            ui::collectDebugRects(nullptr);
+            endCheck();
+        }
+        return;
+    }
+    w.started = true;
+    ui::collectDebugRects(&w.rects);
+    const std::string name = m_options.workflow;
+    const auto expect = [this, name](bool ok, std::string_view what) { check(ok, std::format("{}: {}", name, what)); };
+    const auto button = [](ImGuiMouseButton b, bool down) { ImGui::GetIO().AddMouseButtonEvent(b, down); };
+    const auto hover = [expect](const std::string& what, float x = 0.5f, float y = 0.5f) {
+        w.then(3, [expect, what, x, y] {
+            if (!w.move(what, x, y)) expect(false, std::format("'{}' is on screen", what));
+        });
+    };
+    const auto click = [hover, button](const std::string& what, ImGuiMouseButton b = ImGuiMouseButton_Left) {
+        hover(what);
+        w.then(2, [button, b] {
+            ImGui::GetIO().MouseClickedTime[b] = -10.0; // apart from an earlier click here
+            button(b, true);
+        });
+        w.then(2, [button, b] { button(b, false); });
+    };
+    const auto doubleClick = [click, button](const std::string& what) {
+        click(what);
+        w.then(1, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(1, [button] { button(ImGuiMouseButton_Left, false); });
+    };
+    const auto drag = [hover, button](const std::string& from, const std::string& to, float x = 0.5f, float y = 0.5f) {
+        hover(from);
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        hover(to, x, y);
+        hover(to, x, y);
+        w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+    };
+    const auto folder = [this](const std::string& path) {
+        w.then(2, [this, path] {
+            showPanel("Assets");
+            m_ctx.assetsFolderRequest = path;
+        });
+        w.then(4, [] {}); // its tab comes to the front
+    };
+    (void)drag;
+
+    if (name == "browse") {
+        static std::vector<std::string> opened; // files handed to other apps, which a check doesn't start
+        m_ctx.openFile = [](const std::string& path) { opened.push_back(std::filesystem::path(path).filename().string()); };
+        folder("Scripts");
+        doubleClick("asset.Scripts/coin.lua");
+        w.then(3, [expect] { expect(opened == std::vector<std::string>{"coin.lua"}, "a double click opens a script"); });
+        folder("Textures");
+        doubleClick("asset.Textures/coin.png");
+        w.then(3, [expect] { expect(opened.size() == 2 && opened.back() == "coin.png", "and an image"); });
+        folder("Fonts");
+        doubleClick("asset.Fonts/Inter-Regular.ttf");
+        w.then(3, [expect] { expect(opened.size() == 3 && opened.back() == "Inter-Regular.ttf", "and a font"); });
+        w.then(1, [this] { m_ctx.assetOps.newMaterial("Materials", {}); });
+        folder("Materials");
+        doubleClick("asset.Materials/New Material.material");
+        w.then(4, [this, expect] {
+            const auto inspector = std::ranges::find_if(m_panels, [](const auto& p) { return p->id() == std::string_view("Inspector"); });
+            expect(opened.size() == 3 && m_ctx.selectedAsset == "Materials/New Material.material" && (*inspector)->tabSelected(), "a material opens in the Inspector");
+            m_ctx.assetOps.newAnimator("Materials");
+        });
+        folder("Materials");
+        doubleClick("asset.Materials/New Animator.animator");
+        w.then(6, [this, expect] {
+            const auto panel = std::ranges::find_if(m_panels, [](const auto& p) { return p->id() == std::string_view("Animator"); });
+            expect((*panel)->open && m_ctx.selectedAsset == "Materials/New Animator.animator", "an animator in the Animator");
+        });
+        folder("Scenes");
+        doubleClick("asset.Scenes/Effects.scene");
+        w.then(8, [this, expect] { expect(m_ctx.sceneFile == "Effects.scene", "and a scene in the editor"); });
+    }
+}
+
+} // namespace ayana::editor

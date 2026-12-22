@@ -124,6 +124,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-navigation") o.debugNavigation = true;
         else if (a == "--debug-preferences") o.debugPreferences = true;
         else if (a == "--debug-context") o.debugContext = true;
+        else if (a.starts_with("--debug-") && EditorApp::isWorkflowCheck(a.substr(8))) o.workflow = a.substr(8);
         else if (a == "--debug-sliders") o.debugSliders = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
@@ -401,6 +402,7 @@ bool EditorApp::init() {
     m_ctx.setTheme = [this](ThemeMode mode) { applyTheme(mode); };
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { requestQuit(); };
+    m_ctx.showPanel = [this](const std::string& id) { showPanel(id); };
     m_ctx.openSlicer = [this] { showPanel("SpriteSlicer"); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
@@ -1128,6 +1130,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugNavigation) debugNavigation(m_timer.frameIndex());
     if (m_options.debugPreferences) debugPreferences(m_timer.frameIndex());
     if (m_options.debugContext) debugContext(m_timer.frameIndex());
+    if (!m_options.workflow.empty()) debugWorkflow();
     if (m_options.debugSliders) debugSliders(m_timer.frameIndex());
     if (m_options.debugAnimator3D) debugAnimator3D(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());

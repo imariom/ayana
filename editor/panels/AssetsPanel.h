@@ -46,6 +46,7 @@ private:
     bool m_openRename = false, m_openDelete = false;
 
     std::string m_folder;         // current folder ("" = Assets root)
+    void openAsset(EditorContext& ctx, const assets::AssetInfo& a);
     std::string m_selected;       // selected asset path
     std::string m_published;      // what it last put in EditorContext::selectedAsset
     void publishSelection(EditorContext& ctx);
