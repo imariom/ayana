@@ -447,6 +447,7 @@ void EditorApp::debugSlicer(u64 frame) {
     };
     scrollDown(134);
     click("add", 138);
+    if (frame == 146) io.AddInputCharactersUTF8("Collider 2D"); // the menu opens in its search; the list is longer than the window
     click("add.Collider 2D", 148);
     scrollDown(166);
     click("sprite-shape", 172);
@@ -733,6 +734,26 @@ void EditorApp::debugTopBar(u64 frame) {
                         ImGui::ClosePopupToLevel(0, true); deleteLayout("exported"); }},
         {nullptr, [&] { check(m_deleteLayout.empty() && m_layoutStore.userLayouts().size() == 1, "topbar: and it's gone"); resetAllLayouts(); }},
         {nullptr, [&] { check(m_currentLayout == "Default" && m_layoutStore.userLayouts().empty(), "topbar: a reset leaves the Default layout and no saved ones"); }},
+        // The panels' dropdowns and menus (D-314).
+        {nullptr, [&] {
+             for (const scene::EntityId e : m_ctx.scene->all())
+                 if (const auto* sprite = m_ctx.scene->get<scene::SpriteRenderer>(e); sprite && sprite->blend == render::SpriteBlend::Alpha) m_ctx.selectOnly(e);
+             showPanel("Inspector");
+         }},
+        {"combo.Alpha", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "menus: a dropdown opens its list"); }},
+        {"menu.Additive", [&] {
+             const auto* sprite = m_ctx.scene->get<scene::SpriteRenderer>(m_ctx.selected);
+             check(sprite && sprite->blend == render::SpriteBlend::Additive && m_ctx.commands->canUndo(), "menus: picking a row sets the field, as an undo step");
+             check(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "menus: and closes the list");
+             m_ctx.commands->create(EditorCommands::Create::Empty);
+         }},
+        {"add", [&] {
+             const ImGuiWindow* menu = GImGui->OpenPopupStack.Size == 1 ? GImGui->OpenPopupStack[0].Window : nullptr;
+             const ImVec2 screen = ImGui::GetMainViewport()->Size;
+             check(menu && menu->Pos.y >= 0.0f && menu->Pos.y + menu->Size.y <= screen.y && menu->Pos.x + menu->Size.x <= screen.x,
+                   "menus: the long Add Component menu stays inside the window");
+             ImGui::ClosePopupToLevel(0, true);
+         }},
         {"bar.project", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "topbar: the project button opens its menu"); }},
         {"menu.Project Settings...", [&] { const ImGuiWindow* w = ImGui::FindWindowByName("Project Settings");
                                              check(w && w->Active, "topbar: Project Settings opens from it"); }},
@@ -1093,7 +1114,7 @@ void EditorApp::debugMenus(u64 frame) {
         if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     } else if (frame >= 38 && frame <= 60) {
         // The first row of the menu (Create Child), which opens at the click.
-        io.AddMousePosEvent(click.x + 60.0f, click.y + metrics().menuPadding + metrics().menuRow * 0.5f);
+        io.AddMousePosEvent(click.x + 60.0f, click.y + 5.0f + metrics().menuRow * 0.5f);
         if (frame == 40)
             check(GImGui->OpenPopupStack.Size == 2,
                   std::format("menus: a right-click opens the context menu and hovering Create Child its submenu ({} open)",

@@ -18,7 +18,7 @@ namespace ayana::editor {
 
 namespace {
 
-constexpr float kBarHeight = 22.0f; // the view switch, the legend and Record
+constexpr float kBarHeight = 24.0f; // the view switch, the legend and Record
 constexpr float kTableRow = 20.0f;
 constexpr double kBudgetMs = 1000.0 / 60.0;
 constexpr double kTallestMs = 50.0; // a longer frame's bar is cut off here, so one hitch doesn't flatten the rest

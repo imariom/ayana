@@ -332,23 +332,23 @@ void EditorApp::drawTopBar() {
 void EditorApp::drawProjectMenu(ImVec2 pos) {
     const bool mac = m_nativeMenus || m_integratedTitle;
     ImGui::SetNextWindowPos(pos, ImGuiCond_Appearing);
-    if (!ui::beginIconPopup("##projectMenu", 250.0f)) return;
+    if (!ui::beginPopup("##projectMenu", 240.0f)) return;
     const std::string current = sceneAssetPath();
     std::vector<std::string> scenes;
     if (m_assets.isOpen())
         for (const assets::AssetInfo* a : m_assets.all())
             if (a->type == assets::AssetType::Scene) scenes.push_back(a->path);
-    if (ui::beginIconMenu(icons::kLayers, "Switch Scene", !scenes.empty())) {
+    if (ui::beginMenu("Switch Scene", !scenes.empty(), icons::kLayers)) {
         for (const std::string& path : scenes)
             if (ui::iconMenuItem(nullptr, path.c_str(), nullptr, path == current) && path != current)
                 openScene(m_assets.absolutePath(path).string());
-        ui::endIconMenu();
+        ui::endMenu();
     }
     if (ui::iconMenuItem(icons::kPlus, "New Scene", shortcut(mac, "⌘N", "Ctrl+N").c_str())) newScene();
     if (ui::iconMenuItem(icons::kFolderOpen, "Open Scene...", shortcut(mac, "⌘O", "Ctrl+O").c_str())) openSceneDialog();
     if (ui::iconMenuItem(icons::kSave, "Save Scene", shortcut(mac, "⌘S", "Ctrl+S").c_str(), false, !m_ctx.playing)) saveScene();
     if (ui::iconMenuItem(icons::kCopy, "Save Scene As...", shortcut(mac, "⇧⌘S", "Ctrl+Shift+S").c_str(), false, !m_ctx.playing)) saveSceneAs();
-    ui::iconMenuSeparator();
+    ui::menuSeparator();
     if (ui::iconMenuItem(icons::kSettings, "Project Settings...", nullptr, false, m_project.has_value())) m_openProjectSettings = true;
     if (ui::iconMenuItem(icons::kHammer, "Build Game", nullptr, false, canBuildGame())) buildGame();
 #if defined(__APPLE__)
@@ -360,8 +360,8 @@ void EditorApp::drawProjectMenu(ImVec2 pos) {
 #endif
     if (ui::iconMenuItem(icons::kFolder, kReveal, nullptr, false, m_project.has_value()))
         m_platform->revealInFileManager(m_project->root.string());
-    ui::iconMenuSeparator();
-    if (ui::beginIconMenu(icons::kHistory, "Switch Project")) { // the most recent others
+    ui::menuSeparator();
+    if (ui::beginMenu("Switch Project", true, icons::kHistory)) { // the most recent others
         int shown = 0;
         for (const assets::RecentProjects::Entry& e : m_recent.entries()) {
             if (shown == 8) break;
@@ -373,36 +373,36 @@ void EditorApp::drawProjectMenu(ImVec2 pos) {
                 confirmDiscard([this, dir] { openProjectFromHub(dir); });
             }
         }
-        if (shown) ui::iconMenuSeparator();
+        if (shown) ui::menuSeparator();
         if (ui::iconMenuItem(icons::kFolderOpen, "Open Project...")) openProjectDialog();
-        ui::endIconMenu();
+        ui::endMenu();
     }
     if (ui::iconMenuItem(icons::kLayoutGrid, "Project Hub")) showHub();
-    ui::endIconPopup();
+    ui::endPopup();
 }
 
 // The Layout button's menu (D-313): the layouts, the current one checked, and what can be done with them.
 void EditorApp::drawLayoutMenu(ImVec2 topRight) {
     ImGui::SetNextWindowPos(topRight, ImGuiCond_Appearing, {1.0f, 0.0f});
-    if (!ui::beginIconPopup("##layoutMenu", 230.0f, true)) return;
+    if (!ui::beginPopup("##layoutMenu", 220.0f)) return;
     const auto choice = [this](const std::string& name) {
         if (ui::iconMenuItem(nullptr, name.c_str(), nullptr, name == m_currentLayout)) requestLayout(name);
     };
     for (const std::string& name : builtinLayoutNames()) choice(name);
     const std::vector<std::string> user = m_layoutStore.userLayouts();
-    if (!user.empty()) ui::iconMenuSeparator();
+    if (!user.empty()) ui::menuSeparator();
     for (const std::string& name : user) choice(name);
-    ui::iconMenuSeparator();
+    ui::menuSeparator();
     if (ui::iconMenuItem(icons::kSave, "Save Layout...")) m_openSaveLayout = true;
     if (ui::iconMenuItem(icons::kUpload, "Save Layout to File...")) saveLayoutToFile();
     if (ui::iconMenuItem(icons::kFolderOpen, "Load Layout from File...")) loadLayoutFromFile();
-    if (ui::beginIconMenu(icons::kTrash, "Delete Layout", !user.empty())) {
+    if (ui::beginMenu("Delete Layout", !user.empty(), icons::kTrash)) {
         for (const std::string& name : user)
             if (ui::iconMenuItem(nullptr, name.c_str())) m_deleteLayout = name;
-        ui::endIconMenu();
+        ui::endMenu();
     }
     if (ui::iconMenuItem(icons::kRotateCw, "Reset All Layouts...")) m_resetAllLayouts = true;
-    ui::endIconPopup();
+    ui::endPopup();
 }
 
 // Minimize / maximize-restore / close, flush with the top-right corner (Windows / Linux).

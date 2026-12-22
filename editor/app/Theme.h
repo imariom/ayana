@@ -44,7 +44,6 @@ struct ThemeColors {
     Color textPrimary, textSecondary, textMuted, textFaint, iconDefault, iconGrip;
     // Buttons / menus
     Color buttonStrong, buttonStrongText; // light: neutral filled button
-    Color menuHighlight, menuHighlightText;
     // Accents
     Color brand; // Ayana violet, used sparingly (D-086): logo, active tab (line and title), 3D|2D, checkboxes, focus, avatar
     Color accent, accentText, onAccent;
@@ -90,7 +89,8 @@ struct ThemeColors {
 // keep these values in sync with STYLE.md sections 3–6.
 struct ThemeMetrics {
     // Typography
-    float fontUi = 12.5f;
+    float fontUi = 12.5f;    // every row, label, field and button; panels use the same (D-314)
+    float fontTitle = 13.5f; // an object's name, a panel's empty state
     float fontMenu = 13.0f;
     float fontCaption = 11.0f;
     float fontMono = 11.5f;
@@ -111,7 +111,7 @@ struct ThemeMetrics {
     float inputHeight = 27.0f;
     float fieldHeight = 30.0f; // search and command fields, filter chips, header name field
     float iconButton = 26.0f;
-    float menuRow = 26.0f;
+    float menuRow = 28.0f;
     float chipHeight = 27.0f;
     float checkboxSize = 16.0f;
     float avatarSize = 24.0f;
@@ -140,8 +140,7 @@ struct ThemeMetrics {
     float radiusOverlayChip = 2.0f;
     float radiusPill = 2.0f;
     float radiusDialog = 6.0f;
-    float radiusMenu = 6.0f;
-    float menuPadding = 5.0f;
+    float radiusMenu = 3.0f; // the Hub's (D-314)
     // Default dock sizes (section 5)
     float hierarchyWidth = 260.0f;
     float inspectorWidth = 320.0f;

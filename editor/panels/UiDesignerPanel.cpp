@@ -307,7 +307,6 @@ std::vector<EntityId> UiDesignerPanel::elements(const EditorContext& ctx, Entity
 }
 
 void UiDesignerPanel::draw(EditorContext& ctx) {
-    const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     scene::Scene& s = *ctx.scene;
     // The canvas: the selection's, else the scene's first.
@@ -320,18 +319,11 @@ void UiDesignerPanel::draw(EditorContext& ctx) {
             }
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
     if (canvas == scene::kNoEntity && previewing) setPreview(ctx, false);
     if (canvas == scene::kNoEntity) {
         ctx.uiCanvas = scene::kNoEntity;
-        const char* a = "No UI here yet.";
-        const char* b = "Create > UI > Canvas, or open a UI document from the Assets panel.";
-        const ImVec2 sa = ui::textSize(fonts().regular, m.fontUi + 1.0f, a), sb = ui::textSize(fonts().regular, m.fontUi, b);
-        const float cy = min.y + avail.y * 0.5f;
-        ui::drawText(dl, fonts().regular, m.fontUi + 1.0f, {IM_ROUND(min.x + (avail.x - sa.x) * 0.5f), cy - 40.0f}, c.textSecondary.u32(), a);
-        ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(min.x + (avail.x - sb.x) * 0.5f), cy - 16.0f}, c.textMuted.u32(), b);
-        ImGui::SetCursorScreenPos({IM_ROUND(min.x + avail.x * 0.5f - 70.0f), cy + 12.0f});
-        if (ui::secondaryButton("##newCanvas", icons::kPlus, "Create Canvas", {140.0f, m.fieldHeight + 6.0f}))
+        if (ui::emptyState(icon(), "No UI here yet", "Create a canvas, or open a UI document.",
+                           {{"##newCanvas", icons::kPlus, "Create Canvas"}}) == 0)
             ctx.commands->create(EditorCommands::Create::UiCanvas);
         return;
     }
@@ -361,8 +353,8 @@ void UiDesignerPanel::draw(EditorContext& ctx) {
     }
     m_canvasScale = s.get<scene::UiCanvas>(canvas)->scale;
 
-    const float barH = 40.0f, statusH = 28.0f;
-    ImGui::SetCursorScreenPos({min.x + 10.0f, min.y + (barH - m.fieldHeight - 6.0f) * 0.5f});
+    const float barH = 36.0f, statusH = 28.0f;
+    ImGui::SetCursorScreenPos({min.x + 10.0f, min.y + (barH - m.fieldHeight) * 0.5f});
     toolbar(ctx, canvas);
     if (!s.exists(canvas)) return; // the toolbar can change the scene
     if (previewing && ctx.playing) setPreview(ctx, false);
@@ -374,10 +366,10 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     scene::Scene& s = *ctx.scene;
-    const float h = m.fieldHeight + 6.0f;
+    const float h = m.fieldHeight;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const auto chip = [&](const char* id, const char* icon, const std::string& label, bool active, const char* tip) {
-        const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi + 0.5f, label);
+        const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi, label);
         const bool iconOnly = icon && label.empty();
         const ImVec2 size{iconOnly ? h + 4.0f : ts.x + (icon ? 40.0f : 22.0f), h};
         const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -387,13 +379,13 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
                           m.radiusButton);
         float x = p.x + 11.0f;
         if (iconOnly) {
-            ui::drawIcon(dl, icon, {p.x + size.x * 0.5f, p.y + h * 0.5f}, m.iconSize - 1.0f,
+            ui::drawIcon(dl, icon, {p.x + size.x * 0.5f, p.y + h * 0.5f}, m.iconSize,
                          active ? c.accentText.u32() : c.textSecondary.u32());
         } else if (icon) {
-            ui::drawIcon(dl, icon, {x + 7.0f, p.y + h * 0.5f}, m.iconSize - 1.0f, active ? c.accentText.u32() : c.textSecondary.u32());
+            ui::drawIcon(dl, icon, {x + 7.0f, p.y + h * 0.5f}, m.iconSize, active ? c.accentText.u32() : c.textSecondary.u32());
             x += 20.0f;
         }
-        ui::drawText(dl, fonts().medium, m.fontUi + 0.5f, {x, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
+        ui::drawText(dl, fonts().medium, m.fontUi, {x, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
                      active ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
         if (hovered && tip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip);
         ImGui::SameLine(0.0f, 6.0f);
@@ -403,7 +395,7 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     // project's UI documents.
     const bool document = ctx.sceneFile.ends_with(".ui");
     if (chip("##doc", icons::kFile, document ? ctx.sceneFile : s.name(canvas), false, "The UI shown: a canvas or a UI document"))
-        ImGui::OpenPopup("##docs");
+        ui::openMenu("##docs");
     if (ui::beginPopup("##docs")) {
         ui::menuItem("Canvases in this scene", nullptr, false, false);
         for (const EntityId e : s.all())
@@ -424,7 +416,7 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     // Resolution.
     const std::string res = m_preset == 0 ? std::format("{:.0f} x {:.0f} \xc2\xb7 canvas", m_preview.x, m_preview.y)
                                           : std::string(kResolutions[m_preset].name);
-    if (chip("##res", icons::kMonitorSmartphone, res, false, "Preview another screen size")) ImGui::OpenPopup("##resolutions");
+    if (chip("##res", icons::kMonitorSmartphone, res, false, "Preview another screen size")) ui::openMenu("##resolutions");
     if (ui::beginPopup("##resolutions")) {
         for (int i = 0; i < static_cast<int>(std::size(kResolutions)); ++i) {
             const std::string label = i == 0 ? "The canvas's resolution" : kResolutions[i].name;
@@ -433,7 +425,7 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
         ui::endPopup();
     }
     if (chip("##scale", nullptr, scaleModeName(s.get<scene::UiCanvas>(canvas)->scaleMode), false, "How the canvas fits the screen"))
-        ImGui::OpenPopup("##scales");
+        ui::openMenu("##scales");
     if (ui::beginPopup("##scales")) {
         for (const scene::UiScaleMode mode : {scene::UiScaleMode::ScaleWithScreen, scene::UiScaleMode::WholeSteps,
                                               scene::UiScaleMode::ConstantPixels})
@@ -448,12 +440,12 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     // Right-aligned: zoom, then Preview.
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - 10.0f;
     const std::string zoom = std::format("{:.0f}%", m_shown * ImGui::GetIO().DisplayFramebufferScale.x * 100.0f);
-    const float zw = ui::textSize(fonts().medium, m.fontUi + 0.5f, zoom).x + 22.0f;
+    const float zw = ui::textSize(fonts().medium, m.fontUi, zoom).x + 22.0f;
     const char* previewLabel = previewing ? "Stop Preview" : "Preview";
-    const float pw = ui::textSize(fonts().medium, m.fontUi + 0.5f, previewLabel).x + 40.0f;
+    const float pw = ui::textSize(fonts().medium, m.fontUi, previewLabel).x + 40.0f;
     static constexpr const char* kStates[] = {"Normal", "Hover", "Pressed", "Focused", "Disabled"};
     const std::string stateLabel = std::string("State: ") + (stateShown < 0 ? "Live" : kStates[stateShown]);
-    const float sw = ui::textSize(fonts().medium, m.fontUi + 0.5f, stateLabel).x + 22.0f;
+    const float sw = ui::textSize(fonts().medium, m.fontUi, stateLabel).x + 22.0f;
     // From the right edge: Preview always, then the State preview, then zoom while there's room.
     const float cursorX = ImGui::GetCursorScreenPos().x, rowY = ImGui::GetCursorScreenPos().y;
     const float previewX = right - pw;
@@ -469,7 +461,7 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     if (stateX >= cursorX) {
         ImGui::SetCursorScreenPos({stateX, rowY});
         // The State preview (mockup 11).
-        if (chip("##state", nullptr, stateLabel, stateShown >= 0, "Show every button in one state")) ImGui::OpenPopup("##states");
+        if (chip("##state", nullptr, stateLabel, stateShown >= 0, "Show every button in one state")) ui::openMenu("##states");
         if (ui::beginPopup("##states")) {
             if (ui::menuItem("Live (as the pointer and keys make it)", nullptr, stateShown < 0)) stateShown = -1;
             ui::menuSeparator();

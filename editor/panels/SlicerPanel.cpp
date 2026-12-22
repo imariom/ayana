@@ -133,8 +133,6 @@ int SlicerPanel::frameAt(vec2 p) const {
 }
 
 void SlicerPanel::draw(EditorContext& ctx) {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
     if (const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(ctx.selectedAsset) : nullptr;
         a && a->type == assets::AssetType::Texture && a->path != m_path) {
         m_path = a->path;
@@ -148,8 +146,7 @@ void SlicerPanel::draw(EditorContext& ctx) {
     const assets::AssetInfo* asset = ctx.assets ? ctx.assets->find(m_path) : nullptr;
     const render::CachedTexture* texture = asset && ctx.textures ? ctx.textures->get(m_path) : nullptr;
     if (!texture || texture->failed) {
-        ImGui::Dummy({0.0f, 6.0f});
-        ui::text("Pick an image in the Assets panel to cut it into sprites.", fonts().regular, m.fontUi, c.textMuted.u32());
+        ui::emptyState(icon(), "No image open", "Pick one in Assets to cut it into sprites.");
         return;
     }
     m_width = static_cast<i32>(texture->width);
@@ -179,7 +176,7 @@ void SlicerPanel::drawSettings(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const auto wide = [&] { return ImGui::GetContentRegionAvail().x; };
-    ui::text(m_path.substr(m_path.find_last_of('/') + 1), fonts().semibold, m.fontUi + 1.0f, c.textPrimary.u32());
+    ui::text(m_path.substr(m_path.find_last_of('/') + 1), fonts().semibold, m.fontTitle, c.textPrimary.u32());
     ui::text(std::format("{} \xc3\x97 {}  \xc2\xb7  {} frames", m_width, m_height, m_frames.size()), fonts().regular, m.fontCaption, c.textMuted.u32());
     ImGui::Dummy({0.0f, 4.0f});
     static constexpr const char* kModes[] = {"Frames", "Shapes"};

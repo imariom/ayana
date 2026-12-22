@@ -345,10 +345,10 @@ void EditorApp::drawPreferences() {
             (void)this;
             ImGui::SetCursorScreenPos(at);
             ImGui::SetNextItemWidth(comboWidth());
-            if (ImGui::BeginCombo(id, preview.c_str())) {
+            if (ui::beginCombo(id, preview.c_str())) {
                 for (int i = 0; i < static_cast<int>(items.size()); ++i)
-                    if (ImGui::Selectable(items[static_cast<usize>(i)].c_str(), i == current)) onPick(i);
-                ImGui::EndCombo();
+                    if (ui::comboItem(items[static_cast<usize>(i)].c_str(), i == current)) onPick(i);
+                ui::endCombo();
             }
         };
     };
@@ -750,14 +750,14 @@ void EditorApp::drawPreferences() {
                         [this, providers, cur](ImVec2 at) {
                             ImGui::SetCursorScreenPos(at);
                             ImGui::SetNextItemWidth(260.0f);
-                            if (ImGui::BeginCombo("##aiProvider", providers[static_cast<usize>(cur)].c_str())) {
+                            if (ui::beginCombo("##aiProvider", providers[static_cast<usize>(cur)].c_str())) {
                                 for (int i = 0; i < 3; ++i)
-                                    if (ImGui::Selectable(providers[static_cast<usize>(i)].c_str(), i == cur)) {
+                                    if (ui::comboItem(providers[static_cast<usize>(i)].c_str(), i == cur)) {
                                         m_prefs.aiProvider = kProviders[i];
                                         saveSettings();
                                         m_assistDirty = true;
                                     }
-                                ImGui::EndCombo();
+                                ui::endCombo();
                             }
                         },
                         {}, "ai assist provider openai anthropic claude mock model"});

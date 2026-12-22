@@ -45,7 +45,7 @@ bool beginBlock(const char* id, ImU32 background, ImU32 border, ImVec2 padding, 
 // An icon at the start of a line, with the line's text indented after it.
 void iconLine(const char* icon, ImU32 iconColor, std::string_view text, ImFont* font, float size, ImU32 color) {
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    ui::drawIcon(ImGui::GetWindowDrawList(), icon, {p.x + 7.0f, p.y + size * 0.5f + 1.0f}, metrics().iconSize - 1.0f,
+    ui::drawIcon(ImGui::GetWindowDrawList(), icon, {p.x + 7.0f, p.y + size * 0.5f + 1.0f}, metrics().iconSize,
                  iconColor);
     ImGui::Indent(20.0f);
     wrapped(text, font, size, color);
@@ -135,10 +135,10 @@ void AssistPanel::drawFirstLine(EditorContext& ctx) {
         tip += "\nAI agents connected through Ayana MCP (Project Settings > AI) send their changes as cards too.";
     }
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float h = ui::textSize(fonts().semibold, m.fontUi, line).y;
-    ui::drawIcon(ImGui::GetWindowDrawList(), icons::kSparkles, {p.x + 7.0f, p.y + h * 0.5f + 1.0f}, m.iconSize - 1.0f,
+    const float th = ui::textSize(fonts().semibold, m.fontUi, line).y, h = m.fieldHeight; // as the other panels' first lines
+    ui::drawIcon(ImGui::GetWindowDrawList(), icons::kSparkles, {p.x + 7.0f, p.y + h * 0.5f}, m.iconSize,
                  c.brand.u32());
-    ImGui::SetCursorScreenPos({p.x + 18.0f, p.y});
+    ImGui::SetCursorScreenPos({p.x + 20.0f, IM_ROUND(p.y + (h - th) * 0.5f)});
     const float room = ImGui::GetWindowWidth() - actionsWidth() - ImGui::GetStyle().WindowPadding.x - 18.0f -
                        ImGui::GetCursorPosX();
     ImGui::PushClipRect(ImGui::GetCursorScreenPos(), {ImGui::GetCursorScreenPos().x + std::max(0.0f, room), p.y + h + 2.0f},
@@ -149,6 +149,7 @@ void AssistPanel::drawFirstLine(EditorContext& ctx) {
     ImGui::SameLine();
     ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(),
                                   ImGui::GetWindowWidth() - actionsWidth() - ImGui::GetStyle().WindowPadding.x));
+    ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, p.y});
     drawActions(ctx);
 }
 
@@ -182,7 +183,7 @@ void AssistPanel::drawEmpty() {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::Dummy({0.0f, 6.0f});
-    wrapped("Ask for help building your game.", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
+    wrapped("Ask for help building your game.", fonts().semibold, m.fontUi, c.textPrimary.u32());
     if (!m_session) {
         if (m_blocked.empty()) {
             wrapped("Open a project to use Assist.", fonts().regular, m.fontUi, c.textMuted.u32());
@@ -202,7 +203,7 @@ void AssistPanel::drawEmpty() {
         wrapped("For now it runs a mock provider: it knows the requests below and calls no AI service.",
                 fonts().regular, m.fontUi, c.textMuted.u32());
     ImGui::Dummy({0.0f, 4.0f});
-    ui::text("TRY", fonts().semibold, m.fontCaption, c.textFaint.u32());
+    ui::text("Try", fonts().semibold, m.fontCaption, c.textFaint.u32());
     for (const char* example : assist::kMockExamplePrompts) {
         ImGui::PushID(example);
         const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -315,7 +316,7 @@ bool AssistPanel::drawCard(const char* id, const CardView& card, bool& accept) {
         ImGui::Indent(16.0f);
         ui::text(card.caption, fonts().semibold, m.fontCaption, c.textFaint.u32());
         ImGui::Unindent(16.0f);
-        if (!card.title.empty()) wrapped(card.title, fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
+        if (!card.title.empty()) wrapped(card.title, fonts().semibold, m.fontUi, c.textPrimary.u32());
         if (card.lines)
             for (const std::string& line : *card.lines) {
                 const bool add = line.starts_with("Create") || line.starts_with("Instantiate");

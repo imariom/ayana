@@ -499,13 +499,13 @@ void FontPicker::drawDetail(EditorContext& ctx, ImVec2 size) {
         ui::drawText(dl, fonts().semibold, m.fontUi + 3.0f, {p.x, p.y + 4.0f}, c.textPrimary.u32(), o->face.family);
         ImGui::SetCursorScreenPos({p.x + w - 140.0f, p.y});
         ImGui::SetNextItemWidth(140.0f);
-        if (ImGui::BeginCombo("##style", o->face.style.c_str())) {
+        if (ui::beginCombo("##style", o->face.style.c_str())) {
             for (usize i = 0; family && i < family->styles.size(); ++i)
-                if (ImGui::Selectable(family->styles[i].face.style.c_str(), static_cast<int>(i) == m_selStyle)) {
+                if (ui::comboItem(family->styles[i].face.style.c_str(), static_cast<int>(i) == m_selStyle)) {
                     m_selStyle = static_cast<int>(i);
                     confirmed = false;
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
         ImGui::SetCursorScreenPos({p.x, p.y + 38.0f});
     }

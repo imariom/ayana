@@ -357,15 +357,14 @@ void TilePalettePanel::draw(EditorContext& ctx) {
     scene::Tilemap* active = activeTilemap(ctx);
     if (!active) {
         // Offer the first tilemap in the scene.
-        ImGui::Dummy({0, 6.0f});
-        ui::text("Select a tilemap to paint with its tiles.", fonts().regular, m.fontUi, c.textMuted.u32());
-        for (const scene::EntityId t : ctx.scene->all()) {
-            if (!ctx.scene->has<scene::Tilemap>(t)) continue;
-            ImGui::Dummy({0, 6.0f});
-            const std::string label = "Select " + ctx.scene->name(t);
-            if (ui::secondaryButton("##selecttm", icons::kGrid2x2, label, {0.0f, m.fieldHeight})) ctx.selected = t;
-            break;
-        }
+        scene::EntityId first = scene::kNoEntity;
+        for (const scene::EntityId t : ctx.scene->all())
+            if (first == scene::kNoEntity && ctx.scene->has<scene::Tilemap>(t)) first = t;
+        if (first == scene::kNoEntity)
+            ui::emptyState(icons::kGrid2x2, "No tilemap in this scene", "Create one from the Hierarchy's + menu to paint tiles.");
+        else if (ui::emptyState(icons::kGrid2x2, "No tilemap selected", "Select one to paint with its tiles.",
+                                {{"##selecttm", icons::kPointer, "Select " + ctx.scene->name(first)}}) == 0)
+            ctx.selected = first;
         return;
     }
     scene::Tilemap& tm = *active;
@@ -384,9 +383,9 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         const float barW = ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f;
         dl->AddRectFilled(p, {p.x + barW, p.y + rowH}, c.bgInput.u32(), m.radiusInput);
         dl->AddRect(p, {p.x + barW, p.y + rowH}, c.borderControl.u32(), m.radiusInput);
-        ui::drawIcon(dl, icons::kGrid2x2, {p.x + 15.0f, p.y + rowH * 0.5f}, m.iconSize - 1.0f, c.iconTerrain.u32());
-        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, info);
-        ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(p.y + (rowH - ts.y) * 0.5f)},
+        ui::drawIcon(dl, icons::kGrid2x2, {p.x + 15.0f, p.y + rowH * 0.5f}, m.iconSize, c.iconTerrain.u32());
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, info);
+        ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 30.0f, IM_ROUND(p.y + (rowH - ts.y) * 0.5f)},
                      c.textPrimary.u32(), info);
         const scene::TileLayer* layer = tm.active();
         const std::string right = layer ? "Painting into " + layer->name : "No layer";

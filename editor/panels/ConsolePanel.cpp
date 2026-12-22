@@ -16,7 +16,6 @@ namespace ayana::editor {
 
 namespace {
 
-constexpr float kConsoleBarHeight = 20.0f; // filter pills (D-075)
 constexpr float kInputHeight = 24.0f;      // the command line
 
 ImU32 levelColor(LogLevel l) {
@@ -63,7 +62,7 @@ std::string timeOfDay(std::chrono::system_clock::time_point tp) {
 void filterChip(const char* id, const char* glyph, Color iconCol, int count, const char* what, bool& on) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float h = kConsoleBarHeight;
+    const float h = m.fieldHeight; // the panels' first line
     ImFont* font = fonts().medium;
     const float fs = m.fontCaption;
     const std::string label = std::to_string(count);
@@ -88,7 +87,7 @@ void filterChip(const char* id, const char* glyph, Color iconCol, int count, con
 bool textChip(const char* id, const char* label, const char* tip) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float h = kConsoleBarHeight;
+    const float h = m.fieldHeight; // the panels' first line
     const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, label);
     const float w = ts.x + 16.0f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -167,7 +166,7 @@ void ConsolePanel::draw(EditorContext& ctx) {
     }
 
     // --- Filter pills + Clear: one compact row (D-075) ---
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.0f, 0.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {6.0f, 0.0f});
     filterChip("##err", icons::kCircleAlert, c.statusError, errors, "errors", m_showErrors);
     ImGui::SameLine();
     filterChip("##warn", icons::kTriangleAlert, c.statusWarning, warnings, "warnings", m_showWarnings);

@@ -178,7 +178,7 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
     }
     const assets::AssetInfo asset = *found; // applying a change refreshes the database
     ImGui::PushID(asset.path.c_str());
-    ui::text(asset.name + "." + asset.extension, fonts().semibold, m.fontUi + 1.0f, c.textPrimary.u32());
+    ui::text(asset.name + "." + asset.extension, fonts().semibold, m.fontTitle, c.textPrimary.u32());
     ui::text(asset.path, fonts().regular, m.fontCaption, c.textMuted.u32());
     ImGui::Dummy({0.0f, 6.0f});
     sectionDivider();
