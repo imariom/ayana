@@ -34,13 +34,13 @@ using System.Numerics;
 
 public class Spinner : Behaviour
 {
-    public float Speed = 90;
+    [Range(0, 360)] public float Speed = 90;
     public bool Loud;
     public string Label = "spin";
     public Vector3 Offset = new(1, 2, 3);
     [Expose] int hidden = 7;
     [Hide] public float NotShown;
-    public int Updates;
+    [Range(0, 9)] public int Updates;
 
     public override void OnStart()
     {
@@ -172,6 +172,10 @@ TEST_CASE("C# scripts: build, describe, run, spawn, destroy, errors") {
     CHECK(spinner->find("Label")->text == "spin");
     CHECK(spinner->find("Offset")->vector.z == 3.0f);
     CHECK(spinner->find("hidden")->number == 7.0);
+    CHECK_FALSE(spinner->find("hidden")->hasRange());
+    CHECK(spinner->find("Speed")->max == 360.0); // [Range]
+    CHECK(spinner->find("Speed")->step == 0.0);
+    CHECK(spinner->find("Updates")->step == 1.0); // an int: whole numbers
 
     // A scene with scripts; the Inspector overrode Speed and Label on the spinner.
     scene::Scene s{"Main"};
@@ -212,6 +216,16 @@ TEST_CASE("C# scripts: build, describe, run, spawn, destroy, errors") {
     // 180 degrees/s for 1.5 s: Rotation is world degrees around Z.
     lua.context();
     CHECK(std::abs(scripting::api::entity_rotation(lua.context(), wheel) - (270.0f - 360.0f)) < 0.01f);
+    // The Inspector's side of a running script (D-317).
+    const auto live = [&](std::string_view name) {
+        for (const scene::ScriptProperty& p : lua.scriptProperties(wheel, s.get<scene::Scripts>(wheel)->entries[0].id))
+            if (p.name == name) return p.number;
+        return -1.0;
+    };
+    CHECK(live("Speed") == 180.0);
+    speed.number = 45.0;
+    lua.setScriptProperties(wheel, s.get<scene::Scripts>(wheel)->entries[0].id, std::span(&speed, 1));
+    CHECK(live("Speed") == 45.0);
     // The copy destroyed itself on its second update; its instance went with it.
     CHECK(csharp.instanceCount() == 4);
     CHECK(s.size() == 5);

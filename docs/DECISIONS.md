@@ -4149,6 +4149,29 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-317 The Inspector's sections and sliders, linked to running scripts (2026-12-23)
+
+The owner asked for a background for each component that sets its header apart from its content, thin headers as in Unity,
+and sliders where a number has a range, in scripts too.
+
+**Sections:** a component's header is a 22 px strip over the whole width, lighter than what's under it, with a dark line on
+top: arrow, icon, switch, name, language, and ⋮ at the right. What it shows has its own background. Long components
+are split by quieter strips (Shadows, Motion, Look), from `Category` on the first field of each part. Unity's other
+header buttons (help, presets) aren't there: Ayana has nothing behind them.
+
+**Sliders:** a field with both `Min` and `Max` gets a slider with a number box beside it, unless the range is too wide to
+slide over: more than 720, or more than 20 in steps below 1 (Light's Intensity, 0 to 1000 by 0.05). A narrow Inspector
+shows only the box.
+
+**Ranges in scripts:** `range(value, min, max, step)` in Lua, since the editor reads the table without running the script
+and a comment is easy to break; `[Range(min, max)]` in C#, as in Unity; `AYANA_PROPERTY_RANGE` in C++, a macro of
+its own because one with optional arguments isn't portable to MSVC. The range is part of the declaration
+(`scripting::PropertyDecl`), not of what scenes save.
+
+**While playing,** the Inspector showed the scene's values, and a change reached a script only when it was next loaded. Now it
+shows and sets the running script's own. For C# and C++ through two optional entry points (`ayana_set_properties`,
+`ayana_get_properties`): a module built before them still runs, without this.
+
 ## D-316 The Hub's violet in the whole editor (2026-12-22)
 
 The owner asked for the Hub's softer violet (`#9184EE`, its buttons and window line) instead of the stronger `#7C5CFF` on

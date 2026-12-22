@@ -18,9 +18,11 @@
 #include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/Terrain.h>
+#include <ayana/scripting/ScriptProperties.h>
 
 #include <algorithm>
 #include <functional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -276,7 +278,7 @@ struct EditorContext {
     // C# game code (D-057): the classes of the last successful build, for the Inspector's C# Script picker.
     struct ScriptClassInfo {
         std::string name;
-        std::vector<scene::ScriptProperty> properties; // with their default values
+        std::vector<scripting::PropertyDecl> properties; // with their default values
     };
     std::vector<ScriptClassInfo> csharpClasses;
     std::string csharpStatus; // why there are no classes ("" when there are)
@@ -343,6 +345,9 @@ struct EditorContext {
     ComponentClip componentClip, fieldClip;
     std::optional<scene::ScriptEntry> scriptClip;
     std::optional<scene::ScriptProperty> scriptValueClip;
+    // While playing: a running script's properties as they are now, and changing them in it (D-317).
+    std::function<std::vector<scene::ScriptProperty>(scene::EntityId, const Guid&)> liveScriptProperties;
+    std::function<void(scene::EntityId, const Guid&, std::span<const scene::ScriptProperty>)> setLiveScriptProperties;
     bool addComponentRequest = false; // the Inspector opens its Add Component menu (then clears it)
     bool inspectorRequest = false;    // the Inspector comes to the front (then cleared)
     bool rightDragged = false;        // the mouse moved since its right button went down: it turned the view, and opens no menu

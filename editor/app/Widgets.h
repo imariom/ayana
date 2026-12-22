@@ -54,6 +54,10 @@ void endCombo();
 // True while any popup or menu is open: buttons don't show their tooltips over it.
 bool anyPopupOpen();
 
+// A slider from `lo` to `hi` (D-317): a thin track and a round handle, `width` wide and as tall as an input. `step`: only
+// multiples of it from `lo` on (0: any value). True when it moved.
+bool slider(const char* id, float& v, float lo, float hi, float step, float width);
+
 // --- Text & icons ---
 ImVec2 textSize(ImFont* font, float size, std::string_view text);
 void drawText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 color, std::string_view text);

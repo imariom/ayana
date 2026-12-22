@@ -31,6 +31,23 @@ void sectionDivider() {
     ImGui::Dummy({0, 6.0f});
 }
 
+namespace {
+
+// The rectangle behind what's under an open header: its height is known only at the section's end, so its corners are
+// moved down then.
+struct SectionBody {
+    ImDrawList* list = nullptr;
+    int vertex = -1;
+} g_body;
+
+void closeBody(float bottom) {
+    if (g_body.vertex >= 0 && g_body.list == ImGui::GetWindowDrawList() && g_body.vertex + 4 <= g_body.list->VtxBuffer.Size)
+        for (const int corner : {2, 3}) g_body.list->VtxBuffer[g_body.vertex + corner].pos.y = bottom; // PrimRect: the lower two
+    g_body.vertex = -1;
+}
+
+} // namespace
+
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
                      const char* badge, ImU32 badgeColor, const char* trailingIcon,
                      const std::function<void()>& menuItems,
@@ -39,55 +56,100 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     const ThemeMetrics& m = metrics();
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const float left = window->InnerRect.Min.x, right = window->InnerRect.Max.x; // the whole width of the panel
     const float w = ImGui::GetContentRegionAvail().x;
-    const float h = m.componentRow + 4.0f;
+    const float h = m.componentRow;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float cy = pos.y + h * 0.5f;
+    const float cy = IM_ROUND(pos.y + h * 0.5f);
     float x = pos.x;
+    const bool over = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect({left, pos.y}, {right, pos.y + h});
+    dl->AddRectFilled({left, pos.y}, {right, pos.y + h}, (over ? c.sectionHeaderHover : c.sectionHeader).u32());
+    dl->AddRectFilled({left, pos.y}, {right, pos.y + 1.0f}, c.sectionLine.u32());
 
     ImGui::SetCursorScreenPos({x, pos.y});
     if (ImGui::InvisibleButton("##chev", {16.0f, h})) open = !open;
-    ui::rowChevron(dl, {x + 7.0f, cy}, open);
-    x += 20.0f;
-    if (enabled) {
-        ImGui::SetCursorScreenPos({x, cy - m.checkboxSize * 0.5f});
-        ui::checkbox("##enabled", *enabled);
-        ui::debugRect("header.check");
-        x += m.checkboxSize + 10.0f;
-    }
+    ui::rowChevron(dl, {x + 5.0f, cy}, open);
+    x += 16.0f;
     if (glyph) {
         ui::drawIcon(dl, glyph, {x + m.iconSize * 0.5f, cy}, m.iconSize, iconColor);
-        x += m.iconSize + 10.0f;
+        x += m.iconSize + 7.0f;
     }
+    if (enabled) {
+        ImGui::SetCursorScreenPos({x, IM_ROUND(cy - m.checkboxSize * 0.5f)});
+        ui::checkbox("##enabled", *enabled);
+        ui::debugRect("header.check");
+        x += m.checkboxSize + 7.0f;
+    }
+    const ImVec2 ts = ui::textSize(fonts().semibold, m.fontUi, title);
+    ui::drawText(dl, fonts().semibold, m.fontUi, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), title);
     if (badge) {
-        ImFont* mono = fonts().monoMedium;
-        const ImVec2 bs = ui::textSize(mono, m.fontMono, badge);
-        ui::drawText(dl, mono, m.fontMono, {x, IM_ROUND(cy - bs.y * 0.5f)}, badgeColor, badge);
-        x += bs.x + 8.0f;
+        const ImVec2 bs = ui::textSize(fonts().monoMedium, m.fontMono - 1.0f, badge);
+        ui::drawText(dl, fonts().monoMedium, m.fontMono - 1.0f, {x + ts.x + 8.0f, IM_ROUND(cy - bs.y * 0.5f)}, badgeColor, badge);
     }
-    ImFont* font = fonts().semibold;
-    const float fs = m.fontUi;
-    const ImVec2 ts = ui::textSize(font, fs, title);
-    ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), title);
     // Rest of the row toggles too.
-    const float restX = x;
-    ImGui::SetCursorScreenPos({restX, pos.y});
-    if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (restX - pos.x) - 32.0f), h})) open = !open;
+    ImGui::SetCursorScreenPos({x, pos.y});
+    if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (x - pos.x) - m.iconButton - 2.0f), h})) open = !open;
     ui::debugRect(std::string("header.") + id);
     if (onTitle) onTitle();
-    if (menuItems && ImGui::IsMouseHoveringRect(pos, {pos.x + w, pos.y + h}) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
-        ImGui::IsMouseReleased(ImGuiMouseButton_Right))
-        ImGui::OpenPopup("##componentMenu");
+    if (menuItems && over && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) ImGui::OpenPopup("##componentMenu");
     if (trailingIcon) {
-        ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
-        if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ui::openMenu("##componentMenu");
+        const float size = ImMin(m.iconButton, h - 2.0f);
+        ImGui::SetCursorScreenPos({pos.x + w - size, pos.y + 1.0f + (h - 1.0f - size) * 0.5f});
+        if (ui::iconButton("##more", trailingIcon, size, "More")) ui::openMenu("##componentMenu");
         ui::debugRect("header.more");
         if (ui::beginPopup("##componentMenu")) {
             if (menuItems) menuItems();
             ui::endPopup();
         }
     }
-    ImGui::SetCursorScreenPos({pos.x, pos.y + h});
+    // The next section starts right under a closed one; what an open one shows is on its own background.
+    const float gap = open ? 6.0f : 0.0f;
+    ImGui::SetCursorScreenPos({pos.x, pos.y + h + gap - ImGui::GetStyle().ItemSpacing.y});
+    ImGui::Dummy({0, 0});
+    if (open) {
+        g_body = {dl, dl->VtxBuffer.Size};
+        dl->AddRectFilled({left, pos.y + h}, {right, pos.y + h + 1.0f}, c.sectionBody.u32());
+        if (dl->VtxBuffer.Size != g_body.vertex + 4) g_body.vertex = -1;
+    }
+    ImGui::PopID();
+    return open;
+}
+
+void endSection() {
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    closeBody(p.y);
+    ImGui::GetWindowDrawList()->AddRectFilled({w->InnerRect.Min.x, p.y}, {w->InnerRect.Max.x, p.y + 1.0f}, colors().sectionLine.u32());
+}
+
+bool partHeader(const char* title, bool& open, bool* enabled) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImGui::PushID(title);
+    const ImVec2 at = ImGui::GetCursorScreenPos(), pos{at.x, at.y + 2.0f}; // a little air under the field before it
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const float left = window->InnerRect.Min.x, right = window->InnerRect.Max.x;
+    const float h = m.componentRow - 1.0f, cy = IM_ROUND(pos.y + h * 0.5f);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool over = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect({left, pos.y}, {right, pos.y + h});
+    dl->AddRectFilled({left, pos.y}, {right, pos.y + h}, (over ? c.sectionHeader : c.sectionPart).u32());
+    dl->AddRectFilled({left, pos.y}, {right, pos.y + 1.0f}, c.sectionLine.u32());
+    ui::rowChevron(dl, {pos.x + 5.0f, cy}, open);
+    float x = pos.x + 16.0f;
+    if (enabled) {
+        ImGui::SetCursorScreenPos({x, IM_ROUND(cy - m.checkboxSize * 0.5f)});
+        ui::checkbox("##enabled", *enabled);
+        x += m.checkboxSize + 7.0f;
+    }
+    const ImVec2 ts = ui::textSize(fonts().semibold, m.fontUi, title);
+    ui::drawText(dl, fonts().semibold, m.fontUi, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), title);
+    ImGui::SetCursorScreenPos({x, pos.y});
+    if (ImGui::InvisibleButton("##part", {ImMax(1.0f, ImGui::GetContentRegionAvail().x), h})) open = !open;
+    ui::debugRect(std::string("part.") + title);
+    ImGui::SetCursorScreenPos(pos);
+    if (ImGui::InvisibleButton("##chev", {14.0f, h})) open = !open;
+    ImGui::SetCursorScreenPos({pos.x, pos.y + h + (open ? 6.0f : 0.0f) - ImGui::GetStyle().ItemSpacing.y});
     ImGui::Dummy({0, 0});
     ImGui::PopID();
     return open;
@@ -202,12 +264,30 @@ bool vectorRow(const char* label, float* v, int count, float speed, const char* 
     return changed;
 }
 
+bool isSliderRange(double lo, double hi, double step) {
+    const double range = hi - lo;
+    return range > 0.0 && (range <= 20.0 || (range <= 720.0 && (step == 0.0 || step >= 1.0)));
+}
+
+bool numberField(float& v, float speed, double lo, double hi, double step, const char* fmt, float width) {
+    constexpr float kBox = 58.0f, kGap = 8.0f, kShortest = 48.0f;
+    bool changed = false;
+    if (isSliderRange(lo, hi, step) && width >= kBox + kGap + kShortest) {
+        // Without a step it stops at tenths, hundredths, ...: at least a hundred of them, and values that can be read.
+        const double stop = step > 0.0 ? step : std::pow(10.0, std::floor(std::log10((hi - lo) / 100.0)));
+        changed = ui::slider("##slide", v, static_cast<float>(lo), static_cast<float>(hi), static_cast<float>(stop), width - kBox - kGap);
+        ImGui::SameLine(0.0f, kGap);
+        width = kBox;
+    }
+    ImGui::SetNextItemWidth(width);
+    FieldStyle fs;
+    return ui::dragFloat("##f", &v, speed, static_cast<float>(lo), static_cast<float>(hi), fmt, lo < hi ? ImGuiSliderFlags_AlwaysClamp : 0) || changed;
+}
+
 bool floatRow(const char* label, float& v, float speed, float lo, float hi, const char* fmt, std::string_view tooltip) {
     ImGui::PushID(label);
     propertyLabel(label, tooltip);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    FieldStyle fs;
-    const bool changed = ui::dragFloat("##f", &v, speed, lo, hi, fmt, lo < hi ? ImGuiSliderFlags_AlwaysClamp : 0);
+    const bool changed = numberField(v, speed, lo, hi, 0.0, fmt, ImGui::GetContentRegionAvail().x);
     ImGui::PopID();
     return changed;
 }
@@ -441,10 +521,7 @@ bool intField(const FieldInfo& f, const TypeDesc& t, void* value) {
     if (const auto m = f.attributes.number("Max")) hi = std::min(hi, static_cast<i64>(*m));
     // Edited through a float so it looks and drags like the other number fields (left-aligned).
     float fv = static_cast<float>(v);
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    FieldStyle fs;
-    if (!ui::dragFloat("##i", &fv, fieldSpeed(f, 0.1f), static_cast<float>(lo), static_cast<float>(hi), "%.0f",
-                       ImGuiSliderFlags_AlwaysClamp))
+    if (!numberField(fv, fieldSpeed(f, 0.1f), static_cast<double>(lo), static_cast<double>(hi), 1.0, "%.0f", ImGui::GetContentRegionAvail().x))
         return false;
     v = std::clamp(static_cast<i64>(std::llround(fv)), lo, hi);
     reflect::writeInt(t, value, v);
@@ -667,9 +744,9 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
         const auto lo = f.attributes.number("Min"), hi = f.attributes.number("Max");
         float v = static_cast<float>(reflect::readFloat(t, value));
         const float speed = fieldSpeed(f, 0.01f);
-        const char* fmt = speed >= 0.5f ? "%.1f" : speed >= 0.05f ? "%.2f" : "%.3f";
-        if (floatRow(label, v, speed, lo ? static_cast<float>(*lo) : -FLT_MAX, hi ? static_cast<float>(*hi) : FLT_MAX, fmt,
-                     tooltip)) {
+        const char* fmt = speed >= 0.5f ? "%.1f" : speed >= 0.05f ? "%.2f" : speed >= 0.001f ? "%.3f" : "%.4f";
+        propertyLabel(label, tooltip);
+        if (numberField(v, speed, lo.value_or(-FLT_MAX), hi.value_or(FLT_MAX), f.attributes.number("Step").value_or(0.0), fmt, ImGui::GetContentRegionAvail().x)) {
             reflect::writeFloat(t, value, v);
             changed = true;
         }
@@ -738,10 +815,20 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
 bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFilter filter, const FieldChanged& onChanged,
                 const FieldMarked& marked, const FieldMarked& live, const FieldRow& row) {
     bool changed = false;
+    std::string_view part, shownPart; // the fields from one with a Category on, until the next (D-317)
+    bool* partOpen = nullptr;
     for (const FieldInfo& f : type.fields) {
+        if (const std::string_view category = f.attributes.text("Category"); !category.empty()) part = category;
         if (f.attributes.flag("Hidden")) continue;
         if (f.name == "enabled" && f.type->kind == Kind::Bool && type.isComponent()) continue; // in the header
         if (filter && !filter(f, object)) continue;
+        if (part != shownPart) {
+            const std::string title(part);
+            partOpen = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID(title.c_str()), true);
+            partHeader(title.c_str(), *partOpen);
+            shownPart = part;
+        }
+        if (partOpen && !*partOpen) continue;
         const std::string label(f.displayName);
         if (marked && marked(f)) { // an accent bar left of the label
             const ImVec2 p = ImGui::GetCursorScreenPos();

@@ -748,6 +748,7 @@ def gen_luau(model: Model) -> str:
     L += LUAU_HANDWRITTEN
     L += ["--- vec(x, y, z): a vector (missing parts are 0).",
           "declare function vec(x: number?, y: number?, z: number?): vector",
+          "declare function range(value: number, min: number, max: number, step: number?): number",
           "--- A script's tunable values; the Inspector shows them and objects override them (docs/SCRIPTING.md).",
           "declare properties: any", ""]
     return "\n".join(L)

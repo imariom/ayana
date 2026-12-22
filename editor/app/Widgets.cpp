@@ -407,6 +407,36 @@ bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const 
     return changed;
 }
 
+bool slider(const char* id, float& v, float lo, float hi, float step, float width) {
+    constexpr float kHandle = 12.0f;
+    const ThemeColors& c = colors();
+    // ImGui's own slider, unseen: its dragging, clicking and keyboard. The track and handle are drawn over it.
+    for (const ImGuiCol col : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_Border})
+        ImGui::PushStyleColor(col, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, kHandle);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (metrics().inputHeight - ImGui::GetFontSize()) * 0.5f});
+    ImGui::SetNextItemWidth(width);
+    float at = std::clamp(v, lo, hi);
+    bool changed = ImGui::SliderFloat(id, &at, lo, hi, "", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_NoInput);
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(6);
+    if (changed) {
+        if (step > 0.0f) at = std::clamp(lo + std::round((at - lo) / step) * step, lo, hi);
+        changed = at != v;
+        v = at;
+    }
+    debugRect(std::string("slider.") + id);
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const float t = std::clamp((v - lo) / (hi - lo), 0.0f, 1.0f), y = IM_ROUND((a.y + b.y) * 0.5f);
+    const float x0 = a.x + 2.0f + kHandle * 0.5f, x1 = b.x - 2.0f - kHandle * 0.5f, x = x0 + (x1 - x0) * t; // as SliderBehavior places it
+    const bool lit = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled({a.x + 2.0f, y - 1.5f}, {b.x - 2.0f, y + 1.5f}, ImGui::GetColorU32(c.sliderTrack.vec4()), 1.5f);
+    dl->AddRectFilled({a.x + 2.0f, y - 1.5f}, {x, y + 1.5f}, ImGui::GetColorU32((lit ? c.brand : c.sliderFill).vec4()), 1.5f);
+    dl->AddCircleFilled({x, y}, lit ? kHandle * 0.5f : kHandle * 0.5f - 1.0f, ImGui::GetColorU32((lit ? c.brand : c.sliderHandle).vec4()));
+    return changed;
+}
+
 bool searchField(const char* id, char* buffer, int bufferSize, const char* hint, float width, float height,
                  const char* key) {
     const ThemeColors& c = colors();

@@ -84,6 +84,20 @@ int indexOf(uint64_t handle) {
     return -1;
 }
 
+// "name\tvalue" lines onto a script's members.
+void assign(const ClassInfo& c, Behaviour& script, const char* values) {
+    std::string_view rest = values ? values : "";
+    while (!rest.empty()) {
+        const size_t nl = rest.find('\n');
+        const std::string_view line = rest.substr(0, nl);
+        rest = nl == std::string_view::npos ? std::string_view() : rest.substr(nl + 1);
+        const size_t tab = line.find('\t');
+        if (tab == std::string_view::npos) continue;
+        for (const Property& p : c.properties)
+            if (p.name == line.substr(0, tab)) p.set(script, line.substr(tab + 1));
+    }
+}
+
 unsigned char* ownedText(const std::string& s) {
     auto* out = static_cast<unsigned char*>(std::malloc(s.size() + 1));
     if (out) std::memcpy(out, s.c_str(), s.size() + 1);
@@ -111,12 +125,38 @@ AYANA_MODULE_EXPORT unsigned char* ayana_load_static_game() {
         out += "class " + c.name + "\n";
         std::unique_ptr<Behaviour> defaults = c.create();
         for (const Property& p : c.properties)
-            if (p.inspector) out += "prop " + p.name + " " + p.kind + " " + p.get(*defaults) + "\n";
+            if (p.inspector) {
+                out += "prop " + p.name + " " + p.kind + " " + p.get(*defaults) + "\n";
+                if (p.min < p.max) {
+                    char range[96];
+                    std::snprintf(range, sizeof(range), "range %.17g %.17g %.17g\n", p.min, p.max, p.step);
+                    out += range;
+                }
+            }
     }
     return ownedText(out);
 }
 
 AYANA_MODULE_EXPORT void ayana_free_text(unsigned char* t) { std::free(t); }
+
+// The Inspector changed a running script's properties, or asks what they are now (D-317).
+AYANA_MODULE_EXPORT void ayana_set_properties(uint64_t handle, const char* values) {
+    const int i = indexOf(handle);
+    if (i < 0) return;
+    const Instance& inst = instances()[static_cast<size_t>(i)];
+    if (const ClassInfo* c = findClass(inst.className)) assign(*c, *inst.script, values);
+}
+
+AYANA_MODULE_EXPORT unsigned char* ayana_get_properties(uint64_t handle) {
+    const int i = indexOf(handle);
+    if (i < 0) return nullptr;
+    const Instance& inst = instances()[static_cast<size_t>(i)];
+    std::string out;
+    if (const ClassInfo* c = findClass(inst.className))
+        for (const Property& p : c->properties)
+            if (p.inspector) out += p.name + "\t" + p.get(*inst.script) + "\n";
+    return ownedText(out);
+}
 
 AYANA_MODULE_EXPORT int ayana_create(uint64_t handle, uint64_t entity, const char* className, const char* overrides) {
     const ClassInfo* c = findClass(className ? className : "");
@@ -135,16 +175,7 @@ AYANA_MODULE_EXPORT int ayana_create(uint64_t handle, uint64_t entity, const cha
     inst.handle = handle;
     inst.entity = entity;
     // "name\tvalue" lines: the object's Inspector values.
-    std::string_view rest = overrides ? overrides : "";
-    while (!rest.empty()) {
-        const size_t nl = rest.find('\n');
-        const std::string_view line = rest.substr(0, nl);
-        rest = nl == std::string_view::npos ? std::string_view() : rest.substr(nl + 1);
-        const size_t tab = line.find('\t');
-        if (tab == std::string_view::npos) continue;
-        for (const Property& p : c->properties)
-            if (p.name == line.substr(0, tab)) p.set(*inst.script, line.substr(tab + 1));
-    }
+    assign(*c, *inst.script, overrides);
     instances().push_back(std::move(inst));
     return 0;
 }

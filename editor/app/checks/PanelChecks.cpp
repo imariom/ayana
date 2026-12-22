@@ -11,6 +11,7 @@
 #include "../TabLayout.h"
 #include "../Widgets.h"
 
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Sprites.h>
 #include <ayana/assets/Import.h>
 #include <ayana/core/Log.h>
@@ -206,6 +207,74 @@ void EditorApp::debugNavigation(u64 frame) {
     if (frame == 40) m_commands.redo();
     if (frame == 44) check(!file().empty() && !m_navigationView.edges().empty(), "navigation: and redo brings it");
     if (frame == 46) {
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
+// --debug-sliders (D-317; a Sandbox copy): a script's range() is a slider in the Inspector; dragging it is one undo step, and
+// while playing it reaches the running script, whose own changes show.
+void EditorApp::debugSliders(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId object;
+    static usize before = 0;
+    ImGuiIO& io = ImGui::GetIO();
+    static const char* kPath = "Scripts/sliders.lua";
+    // Drags the slider of a property's row: its left end is where the labels end, and the box takes 66 at the right.
+    const auto drag = [&](u64 at, std::string_view name, float from, float to) {
+        if (frame < at || frame > at + 6) return;
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (!check(r != rects.end(), std::format("sliders: '{}' is on screen", name))) return;
+        const float x0 = r->min.x + 96.0f + 8.0f, x1 = r->max.x - 66.0f - 8.0f, t = frame < at + 3 ? from : to;
+        io.AddMousePosEvent(x0 + (x1 - x0) * t, (r->min.y + r->max.y) * 0.5f);
+        if (frame == at + 1) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == at + 5) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto stored = [&](std::string_view name) {
+        const scene::Scripts* s = m_scene.get<scene::Scripts>(object);
+        const scene::ScriptProperty* p = s ? s->entries[0].findProperty(name) : nullptr;
+        return p ? p->number : -1.0;
+    };
+    const auto live = [&](std::string_view name) {
+        for (const scene::ScriptProperty& p : m_scripts.scriptProperties(object, m_scene.get<scene::Scripts>(object)->entries[0].id))
+            if (p.name == name) return p.number;
+        return -1.0;
+    };
+    if (frame == 5) {
+        std::ofstream(m_assets.absolutePath(kPath)) << "properties = { speed = range(5, 0, 20), lives = range(3, 1, 9, 1), clock = 0 }\n"
+                                                       "function on_update(self, dt) properties.clock += dt end\n";
+        m_ctx.assetOps.refresh();
+        ui::collectDebugRects(&rects);
+    }
+    if (frame == 10) {
+        object = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{});
+        scene::addScript(m_scene, object, scene::ScriptLanguage::Lua, kPath);
+        m_commands.markEdit("Add Script");
+        m_ctx.selectOnly(object);
+    }
+    if (frame == 18) before = m_commands.undoCount();
+    drag(20, "prop.speed", 0.25f, 1.0f);
+    if (frame == 32)
+        check(stored("speed") == 20.0 && m_commands.undoCount() == before + 1, std::format("sliders: dragging to the end sets the most, as one undo step ({})", stored("speed")));
+    drag(34, "prop.lives", 0.25f, 0.6f);
+    if (frame == 46) {
+        const double lives = stored("lives");
+        check(lives > 3.0 && lives < 9.0 && lives == std::floor(lives), std::format("sliders: a step of 1 gives whole numbers ({})", lives));
+        m_commands.undo();
+        m_commands.undo();
+    }
+    if (frame == 48) check(stored("speed") == -1.0 && stored("lives") == -1.0, "sliders: undo brings the script's own values back");
+    if (frame == 50) play();
+    if (frame == 70) check(live("speed") == 5.0 && live("clock") > 0.0, std::format("sliders: the running script's values are read ({})", live("clock")));
+    drag(72, "prop.speed", 0.25f, 0.0f);
+    if (frame == 84) {
+        check(live("speed") < 0.5 && live("speed") == stored("speed"), std::format("sliders: dragging while playing reaches the running script ({})", live("speed")));
+        check(live("clock") > 0.0, "sliders: and leaves its other values");
+        stop();
+    }
+    if (frame == 92) {
+        check(stored("speed") == -1.0, "sliders: Stop brings the scene's values back");
         ui::collectDebugRects(nullptr);
         endCheck();
     }

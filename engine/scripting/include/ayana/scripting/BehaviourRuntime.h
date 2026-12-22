@@ -18,6 +18,8 @@
 //                                                      0 unknown
 //   ayana_scene_loaded(script, path, length)           OnSceneLoaded(path) after a scene load (M3-G step 6,
 //                                                      D-178; optional)
+//   ayana_set_properties(script, "name\tvalue" lines)  the Inspector changed them while playing (D-317, optional)
+//   ayana_get_properties(script)                       what they are now, the same way (D-317, optional)
 //   ayana_animation_event(script, name, length)        OnAnimationEvent(name) at an animator clip's event (M3-G
 //                                                      step 18, D-190; optional)
 //   ayana_destroy(script)                              it goes (OnDisable, OnDestroy)
@@ -28,6 +30,7 @@
 // scripts exist and in what order they run, together with the Lua ones; they share the API context, destroy
 // queue and physics events.
 
+#include "ayana/scripting/ScriptProperties.h"
 #include "ayana/scripting/ScriptSystem.h"
 
 #include <ayana/ayana_api.h>
@@ -45,8 +48,8 @@ namespace ayana::scripting {
 // A Behaviour class and its script properties with their default values.
 struct ScriptClass {
     std::string name;
-    std::vector<scene::ScriptProperty> properties;
-    const scene::ScriptProperty* find(std::string_view property) const;
+    std::vector<PropertyDecl> properties;
+    const PropertyDecl* find(std::string_view property) const;
 };
 
 // A native library (dlopen / LoadLibrary).
@@ -123,6 +126,8 @@ public:
     CallbackResult invokeCallback(u64 handle, i64 id, const api::CallbackValue& value, bool last) override;
     void sceneLoaded(u64 handle, std::string_view path) override;
     void animationEvent(u64 handle, std::string_view name) override;
+    void setScriptProperties(u64 handle, std::span<const scene::ScriptProperty> values) override;
+    std::vector<scene::ScriptProperty> scriptProperties(u64 handle, std::string_view className) override;
     void scriptsStarted(usize count) override;
 
 private:
@@ -156,6 +161,9 @@ private:
         int (*invoke)(u64, i64, int, double, float, float, float, u64, const char*, int, int) = nullptr;
         void (*sceneLoaded)(u64, const char*, int) = nullptr; // optional (built before M3-G step 6)
         void (*animationEvent)(u64, const char*, int) = nullptr; // optional (built before M3-G step 18)
+        // optional (built before D-317)
+        void (*setProperties)(u64, const char*) = nullptr;
+        unsigned char* (*getProperties)(u64) = nullptr;
         void (*physicsEvent)(u64, u64, int) = nullptr;
         void (*destroy)(u64) = nullptr;
         void (*destroyAll)() = nullptr;

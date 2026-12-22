@@ -29,6 +29,12 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
                      const std::function<void()>& menuItems = {},
                      const std::function<void()>& onTitle = {});
 
+// After a component's header and what it shows: its background ends here (D-317).
+void endSection();
+// A quieter strip for a part of a component (Outline, Properties), with a switch when `enabled` is set. Its parts share
+// the component's background.
+bool partHeader(const char* title, bool& open, bool* enabled = nullptr);
+
 // The left-hand label of a property row (and its tooltip on hover).
 void propertyLabel(const char* label, std::string_view tooltip = {});
 
@@ -47,6 +53,10 @@ inline bool vec3Row(const char* label, math::vec3& v, float speed, const char* f
 }
 // A sorting layer by name (D-214); true when another was picked. Goes after the row's propertyLabel.
 bool sortingLayerCombo(EditorContext& ctx, std::string& layer);
+// Whether a range is one to slide over: not 0 to 1000000, nor one so wide for its step that a slider can't hit a value.
+bool isSliderRange(double lo, double hi, double step);
+// A number, `width` wide: a slider with a small box beside it when its range is one for it, or else a box (D-317).
+bool numberField(float& v, float speed, double lo, double hi, double step, const char* fmt, float width);
 bool floatRow(const char* label, float& v, float speed, float lo, float hi, const char* fmt, std::string_view tooltip = {});
 bool colorRow(const char* label, math::vec3& col);
 void readonlyRow(const char* label, const char* glyph, const char* value);

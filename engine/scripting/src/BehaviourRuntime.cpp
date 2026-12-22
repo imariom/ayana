@@ -41,6 +41,23 @@ std::string formatValue(const scene::ScriptProperty& p) {
     return {};
 }
 
+// "name\tvalue" lines, as the entry points take them.
+std::string lines(std::span<const scene::ScriptProperty> values) {
+    std::string out;
+    for (const scene::ScriptProperty& p : values) out += p.name + '\t' + formatValue(p) + '\n';
+    return out;
+}
+
+// The other way: `p` has its type.
+void parseValue(scene::ScriptProperty& p, const std::string& value) {
+    switch (p.type) {
+    case scene::ScriptValueType::Number: p.number = std::strtod(value.c_str(), nullptr); break;
+    case scene::ScriptValueType::Bool: p.flag = value == "true"; break;
+    case scene::ScriptValueType::String: p.text = value; break;
+    case scene::ScriptValueType::Vector: std::istringstream(value) >> p.vector.x >> p.vector.y >> p.vector.z; break;
+    }
+}
+
 std::vector<ScriptClass> parseClasses(std::string_view text) {
     std::vector<ScriptClass> out;
     std::istringstream in{std::string(text)};
@@ -50,6 +67,11 @@ std::vector<ScriptClass> parseClasses(std::string_view text) {
             out.push_back({line.substr(6), {}});
             continue;
         }
+        if (line.rfind("range ", 0) == 0 && !out.empty() && !out.back().properties.empty()) { // of the property before it
+            PropertyDecl& p = out.back().properties.back();
+            std::istringstream(line.substr(6)) >> p.min >> p.max >> p.step;
+            continue;
+        }
         if (line.rfind("prop ", 0) != 0 || out.empty()) continue;
         std::istringstream fields(line.substr(5));
         std::string name, kind;
@@ -57,22 +79,11 @@ std::vector<ScriptClass> parseClasses(std::string_view text) {
         std::string value;
         std::getline(fields, value);
         if (!value.empty() && value.front() == ' ') value.erase(0, 1);
-        scene::ScriptProperty p;
+        PropertyDecl p;
         p.name = name;
-        if (kind == "number") {
-            p.type = scene::ScriptValueType::Number;
-            p.number = std::strtod(value.c_str(), nullptr);
-        } else if (kind == "bool") {
-            p.type = scene::ScriptValueType::Bool;
-            p.flag = value == "true";
-        } else if (kind == "string") {
-            p.type = scene::ScriptValueType::String;
-            p.text = value;
-        } else {
-            p.type = scene::ScriptValueType::Vector;
-            std::istringstream v(value);
-            v >> p.vector.x >> p.vector.y >> p.vector.z;
-        }
+        p.type = kind == "number" ? scene::ScriptValueType::Number : kind == "bool" ? scene::ScriptValueType::Bool
+                 : kind == "string" ? scene::ScriptValueType::String : scene::ScriptValueType::Vector;
+        parseValue(p, value);
         out.back().properties.push_back(std::move(p));
     }
     return out;
@@ -80,8 +91,8 @@ std::vector<ScriptClass> parseClasses(std::string_view text) {
 
 } // namespace
 
-const scene::ScriptProperty* ScriptClass::find(std::string_view property) const {
-    for (const scene::ScriptProperty& p : properties)
+const PropertyDecl* ScriptClass::find(std::string_view property) const {
+    for (const PropertyDecl& p : properties)
         if (p.name == property) return &p;
     return nullptr;
 }
@@ -159,6 +170,8 @@ bool BehaviourRuntime::bind(std::string& error) {
     m_fn.sceneLoaded = reinterpret_cast<decltype(m_fn.sceneLoaded)>(m_resolve("SceneLoaded", "ayana_scene_loaded", optional));
     m_fn.animationEvent =
         reinterpret_cast<decltype(m_fn.animationEvent)>(m_resolve("AnimationEvent", "ayana_animation_event", optional));
+    m_fn.setProperties = reinterpret_cast<decltype(m_fn.setProperties)>(m_resolve("SetProperties", "ayana_set_properties", optional));
+    m_fn.getProperties = reinterpret_cast<decltype(m_fn.getProperties)>(m_resolve("GetProperties", "ayana_get_properties", optional));
     m_fn.physicsEvent = reinterpret_cast<decltype(m_fn.physicsEvent)>(get("PhysicsEvent", "ayana_physics_event"));
     m_fn.destroy = reinterpret_cast<decltype(m_fn.destroy)>(get("Destroy", "ayana_destroy"));
     m_fn.destroyAll = reinterpret_cast<decltype(m_fn.destroyAll)>(get("DestroyAll", "ayana_destroy_all"));
@@ -291,9 +304,31 @@ void BehaviourRuntime::detach() {
 int BehaviourRuntime::instanceCount() const { return m_fn.instanceCount ? m_fn.instanceCount() : 0; }
 
 bool BehaviourRuntime::createScript(u64 handle, scene::EntityId e, const scene::ScriptEntry& entry) {
-    std::string overrides;
-    for (const scene::ScriptProperty& p : entry.properties) overrides += p.name + '\t' + formatValue(p) + '\n';
-    return m_fn.create(handle, e.bits(), entry.className.c_str(), overrides.c_str()) == 0;
+    return m_fn.create(handle, e.bits(), entry.className.c_str(), lines(entry.properties).c_str()) == 0;
+}
+
+void BehaviourRuntime::setScriptProperties(u64 handle, std::span<const scene::ScriptProperty> values) {
+    if (m_fn.setProperties) m_fn.setProperties(handle, lines(values).c_str());
+}
+
+std::vector<scene::ScriptProperty> BehaviourRuntime::scriptProperties(u64 handle, std::string_view className) {
+    std::vector<scene::ScriptProperty> out;
+    const ScriptClass* c = findClass(className);
+    unsigned char* text = c && m_fn.getProperties ? m_fn.getProperties(handle) : nullptr;
+    if (!text) return out;
+    std::istringstream in(reinterpret_cast<const char*>(text));
+    m_fn.freeText(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        const usize tab = line.find('\t');
+        if (tab == std::string::npos) continue;
+        if (const PropertyDecl* d = c->find(line.substr(0, tab))) {
+            scene::ScriptProperty p = *d;
+            parseValue(p, line.substr(tab + 1));
+            out.push_back(std::move(p));
+        }
+    }
+    return out;
 }
 
 void BehaviourRuntime::setScriptEnabled(u64 handle, bool on) { m_fn.setEnabled(handle, on ? 1 : 0); }

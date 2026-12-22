@@ -67,13 +67,17 @@ private:
                          const std::vector<EditorContext::ScriptClassInfo>& classes, const std::string& status,
                          const char* tooltip);
     void drawPropertyOverrides(EditorContext& ctx, std::vector<scene::ScriptProperty>& overrides,
-                               const std::vector<scene::ScriptProperty>& defaults);
+                               const std::vector<scripting::PropertyDecl>& defaults);
+    // What the file or class behind a script declares; null when there's none.
+    const std::vector<scripting::PropertyDecl>* declaredProperties(EditorContext& ctx, const scene::ScriptEntry& entry);
+    std::vector<scene::ScriptProperty> m_live; // while playing: the drawn script's values, as they are now (D-317)
+    std::vector<scene::ScriptProperty> m_set;  // and what was changed in the Inspector, for the running script
 
     // Properties declared by script files, parsed when the file changes.
     struct ScriptDecls {
         i64 modified = -1;
         u64 revision = 0; // with `modified`: a rewrite within one clock tick (D-162)
-        std::vector<scene::ScriptProperty> properties;
+        std::vector<scripting::PropertyDecl> properties;
         std::vector<std::string> problems;
     };
     std::unordered_map<std::string, ScriptDecls> m_scriptDecls;

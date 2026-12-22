@@ -322,11 +322,6 @@ bool buttonsRow(const char* label, std::initializer_list<const char*> names, int
     return changed;
 }
 
-// A sub-section header (Outline, Shadow): chevron, switch, title.
-bool subSection(const char* id, bool& open, bool* enabled, const char* glyph, const char* title) {
-    return componentHeader(id, open, enabled, glyph, colors().iconDefault.u32(), title, nullptr, 0, nullptr);
-}
-
 } // namespace
 
 void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiText& text, const FieldChanged& changed,
@@ -474,7 +469,7 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
     // Outline and Shadow: sections with switches (mockup 09).
     static bool outlineOpen = true, shadowOpen = true;
     const bool outlineBefore = text.outline;
-    if (subSection("##outline", outlineOpen, &text.outline, icons::kSquareDashed, "Outline")) {
+    if (partHeader("Outline", outlineOpen, &text.outline)) {
         ImGui::PushID("outline");
         field("outlineColor", "Color");
         field("outlineWidth", "Width");
@@ -483,7 +478,7 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
     if (text.outline != outlineBefore) touched("outline");
     bool shadowOn = text.shadow && text.shadowColor.w > 0.0f;
     const bool shadowBefore = shadowOn;
-    if (subSection("##shadow", shadowOpen, &shadowOn, icons::kLayers2, "Shadow")) {
+    if (partHeader("Shadow", shadowOpen, &shadowOn)) {
         ImGui::PushID("shadow");
         field("shadowColor", "Color");
         field("shadowOffset", "Offset");

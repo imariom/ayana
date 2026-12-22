@@ -122,6 +122,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-animator3d") o.debugAnimator3D = true;
         else if (a == "--debug-placing") o.debugPlacing = true;
         else if (a == "--debug-navigation") o.debugNavigation = true;
+        else if (a == "--debug-sliders") o.debugSliders = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
         else if (a == "--debug-sorting") o.debugSorting = true;
@@ -356,6 +357,10 @@ bool EditorApp::init() {
     m_ctx.scene = &m_scene;
     m_ctx.commands = &m_commands;
     m_ctx.prefabs = &m_prefabs;
+    m_ctx.liveScriptProperties = [this](scene::EntityId e, const Guid& script) { return m_scripts.scriptProperties(e, script); };
+    m_ctx.setLiveScriptProperties = [this](scene::EntityId e, const Guid& script, std::span<const scene::ScriptProperty> values) {
+        m_scripts.setScriptProperties(e, script, values);
+    };
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.setViewSide = [this](SceneViewSide side) { setViewSide(side); };
@@ -1119,6 +1124,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
     if (m_options.debugPlacing) debugPlacing(m_timer.frameIndex());
     if (m_options.debugNavigation) debugNavigation(m_timer.frameIndex());
+    if (m_options.debugSliders) debugSliders(m_timer.frameIndex());
     if (m_options.debugAnimator3D) debugAnimator3D(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
     if (m_options.debugSorting) debugSorting(m_timer.frameIndex());

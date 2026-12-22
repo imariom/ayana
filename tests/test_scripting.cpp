@@ -804,6 +804,50 @@ TEST_CASE("script properties are read from the source without running it") {
     CHECK(problems.size() == 1); // the syntax error
 }
 
+TEST_CASE("script properties: range() gives a number its slider, and is the number when the script runs (D-317)") {
+    std::vector<std::string> problems;
+    const auto props = scripting::parseScriptProperties(
+        "properties = { speed = range(6, 0, 20), lives = range(3, 1, 9, 1), low = range(-1, -5, 5), plain = 2, bad = range(1, 2) }", &problems);
+    REQUIRE(props.size() == 4);
+    CHECK(props[0].number == 6.0);
+    CHECK(props[0].hasRange());
+    CHECK(props[0].max == 20.0);
+    CHECK(props[0].step == 0.0);
+    CHECK(props[1].step == 1.0);
+    CHECK(props[2].min == -5.0);
+    CHECK_FALSE(props[3].hasRange());
+    CHECK(problems.size() == 1);
+}
+
+TEST_CASE("script properties: set in a running script, and read back from it (D-317)") {
+    Files fs;
+    fs.files["live.lua"] = "properties = { speed = range(1, 0, 10), label = 'a', on = false, at = vec(1, 2, 3) }\n"
+                           "function on_update(self, dt) self.name = properties.label .. properties.speed; properties.speed += 1 end";
+    Scene s;
+    const EntityId a = scripted(s, "A", "live.lua"), b = scripted(s, "B", "live.lua");
+    const Guid id = s.get<Scripts>(a)->entries[0].id;
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    const auto speed = [&](EntityId e) {
+        for (const ScriptProperty& p : lua.scriptProperties(e, s.get<Scripts>(e)->entries[0].id))
+            if (p.name == "speed") return p.number;
+        return -1.0;
+    };
+    CHECK(lua.scriptProperties(a, id).size() == 4);
+    CHECK(speed(a) == 1.0);
+    lua.update(0.1f);
+    CHECK(speed(a) == 2.0); // what the script made of it
+    const ScriptProperty set[] = {{.name = "speed", .type = ScriptValueType::Number, .number = 7},
+                                  {.name = "label", .type = ScriptValueType::String, .text = "b"}};
+    lua.setScriptProperties(a, id, set);
+    lua.update(0.1f);
+    CHECK(s.name(a) == "b7");
+    CHECK(speed(a) == 8.0);
+    CHECK(speed(b) == 3.0); // only the one it was for
+    CHECK(lua.scriptProperties(a, Guid{}).empty());
+}
+
 TEST_CASE("an entity's property overrides replace the script's defaults before on_start") {
     Files fs;
     fs.files["tuned.lua"] = "properties = { speed = 1, label = 'default', on = false }\n"

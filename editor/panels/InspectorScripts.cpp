@@ -9,6 +9,7 @@
 #include "../app/Widgets.h"
 #include "InspectorFields.h"
 
+#include <cmath>
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scripting/ScriptProperties.h>
@@ -161,6 +162,8 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
             badge = "KEEP";
             badgeColor = colors().accentText.u32();
         }
+        m_set.clear();
+        m_live = ctx.playing && ctx.liveScriptProperties ? ctx.liveScriptProperties(id, script) : std::vector<scene::ScriptProperty>{};
         bool remove = false;
         const std::function<void()> menu = [&] {
             if (ui::menuItem("Reset", nullptr, false, !edited.properties.empty())) {
@@ -252,14 +255,28 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
             if (ctx.playing && ctx.editedLive(id, scriptsType, script.toString()))
                 ui::text(std::format("Changed in play mode{}", kept ? " (kept on Stop)" : ""), fonts().regular,
                          m.fontUi, colors().playTint.u32());
-            ImGui::Dummy({0, 4.0f});
+            ImGui::Dummy({0, 2.0f});
         }
         ImGui::PopID();
-        sectionDivider();
+        endSection();
         if (remove) action = {ScriptAction::Kind::Remove, script, 0};
 
         // Write the card's changes back, and make the same changes to the matching script of the other selected
         // objects.
+        // The running scripts get what changed at once (D-317).
+        if (ctx.playing && ctx.setLiveScriptProperties) {
+            if (m_set.empty() && edited.properties != original.properties) // Reset, or Paste Component Values
+                if (const std::vector<scripting::PropertyDecl>* declared = declaredProperties(ctx, edited))
+                    for (const scripting::PropertyDecl& def : *declared) {
+                        const scene::ScriptProperty* p = edited.findProperty(def.name);
+                        m_set.push_back(p && p->type == def.type ? *p : static_cast<const scene::ScriptProperty&>(def));
+                    }
+            if (!m_set.empty())
+                for (const scene::EntityId o : targets)
+                    if (scene::Scripts* theirs = scn.get<scene::Scripts>(o))
+                        if (const ScriptEntry* match = scene::matchingScript(*theirs, before, script); match && scene::scriptSource(*match) == scene::scriptSource(edited))
+                            ctx.setLiveScriptProperties(o, match->id, m_set);
+        }
         scene::ScriptListDiff diff = scene::diffScripts(scene::Scripts{{original}}, scene::Scripts{{edited}});
         if (diff.changed.empty()) continue;
         if (edited.enabled != original.enabled) // the header's checkbox
@@ -386,10 +403,14 @@ void InspectorPanel::addScriptMenu(EditorContext& ctx, scene::EntityId id) {
     ImGui::CloseCurrentPopup();
 }
 
-void InspectorPanel::drawLuaProperties(EditorContext& ctx, scene::ScriptEntry& entry) {
-    if (entry.path.empty() || !ctx.assets) return;
-    const assets::AssetInfo* asset = ctx.assets->find(entry.path);
-    if (!asset) return;
+const std::vector<scripting::PropertyDecl>* InspectorPanel::declaredProperties(EditorContext& ctx, const ScriptEntry& entry) {
+    if (entry.language != ScriptLanguage::Lua) {
+        for (const EditorContext::ScriptClassInfo& c : entry.language == ScriptLanguage::CSharp ? ctx.csharpClasses : ctx.nativeClasses)
+            if (c.name == entry.className) return &c.properties;
+        return nullptr;
+    }
+    const assets::AssetInfo* asset = ctx.assets ? ctx.assets->find(entry.path) : nullptr;
+    if (!asset) return nullptr;
     ScriptDecls& decls = m_scriptDecls[entry.path];
     if (decls.modified != asset->modified || decls.revision != asset->revision) { // (re)parse when the file changes
         decls = {};
@@ -399,6 +420,15 @@ void InspectorPanel::drawLuaProperties(EditorContext& ctx, scene::ScriptEntry& e
         const std::string source(std::istreambuf_iterator<char>(f), {});
         decls.properties = scripting::parseScriptProperties(source, &decls.problems);
     }
+    return &decls.properties;
+}
+
+void InspectorPanel::drawLuaProperties(EditorContext& ctx, scene::ScriptEntry& entry) {
+    if (entry.path.empty() || !ctx.assets) return;
+    const assets::AssetInfo* asset = ctx.assets->find(entry.path);
+    if (!asset) return;
+    (void)declaredProperties(ctx, entry);
+    const ScriptDecls& decls = m_scriptDecls[entry.path];
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     if (decls.properties.empty() && decls.problems.empty()) return;
@@ -410,19 +440,20 @@ void InspectorPanel::drawLuaProperties(EditorContext& ctx, scene::ScriptEntry& e
 // Script properties (Lua or C#): each default, or this object's override of it (accent marker, reset button).
 // Only values that differ from the default are stored, so scene files stay small and follow later default changes.
 void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene::ScriptProperty>& overrides,
-                                           const std::vector<scene::ScriptProperty>& defaults) {
+                                           const std::vector<scripting::PropertyDecl>& defaults) {
     if (defaults.empty()) return;
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    ImGui::Dummy({0, 4.0f});
-    ui::text("Properties", fonts().semibold, m.fontUi, c.textSecondary.u32());
-    ImGui::Dummy({0, 2.0f});
-    for (const scene::ScriptProperty& def : defaults) {
+    ImGui::Dummy({0, 0});
+    if (!partHeader("Properties", *ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("properties"), true))) return;
+    for (const scripting::PropertyDecl& def : defaults) {
         const scene::ScriptProperty* over = nullptr;
         for (const scene::ScriptProperty& p : overrides)
             if (p.name == def.name) over = &p;
         if (over && over->type != def.type) over = nullptr; // the script changed the property's type
         scene::ScriptProperty value = over ? *over : def;
+        for (const scene::ScriptProperty& now : m_live) // a running script may have changed it itself
+            if (now.name == def.name && now.type == def.type) value = now;
         const std::string label = propertyLabelText(def.name);
         ImGui::PushID(def.name.c_str());
         // Overridden values: an accent marker before the label, and a reset button after the field.
@@ -431,6 +462,7 @@ void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene
             ImGui::GetWindowDrawList()->AddRectFilled({rowStart.x - 6.0f, rowStart.y + 4.0f},
                                                       {rowStart.x - 4.0f, rowStart.y + m.inputHeight - 4.0f},
                                                       c.accent.u32(), 1.0f);
+        ui::debugRect("prop." + def.name, rowStart, {rowStart.x + ImGui::GetContentRegionAvail().x, rowStart.y + m.inputHeight});
         const float resetW = over ? m.inputHeight + 4.0f : 0.0f;
         bool changed = false;
         if (def.type == scene::ScriptValueType::Vector) {
@@ -441,9 +473,12 @@ void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene
             switch (def.type) {
             case scene::ScriptValueType::Number: {
                 float v = static_cast<float>(value.number);
-                FieldStyle fs;
-                if (ui::dragFloat("##n", &v, 0.05f, 0.0f, 0.0f, "%.3g")) {
-                    value.number = v;
+                const double step = def.step;
+                const double grain = def.hasRange() ? (def.max - def.min) / 200.0 : 0.05;
+                const float speed = static_cast<float>(step > 0.0 ? step : grain);
+                const char* fmt = step >= 1.0 && step == std::floor(step) ? "%.0f" : def.hasRange() ? (def.max - def.min > 20.0 ? "%.1f" : "%.2f") : "%.3g";
+                if (numberField(v, speed, def.min, def.max, step, fmt, ImGui::GetContentRegionAvail().x - resetW)) {
+                    value.number = std::round(static_cast<double>(v) * 1e5) / 1e5; // 0.1, not the 0.10000000149 a float holds
                     changed = true;
                 }
                 break;
@@ -465,8 +500,8 @@ void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene
         if (over) {
             ImGui::SameLine(0.0f, 4.0f);
             if (ui::iconButton("##reset", icons::kRotateCw, m.inputHeight, "Reset to the script's default")) {
-                std::erase_if(overrides, [&](const scene::ScriptProperty& p) { return p.name == def.name; });
-                ctx.commands->markEdit();
+                value = def;
+                changed = true;
             }
         }
         propertyMenu(rowStart, [&] {
@@ -491,6 +526,8 @@ void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene
                 value.name = def.name;
                 overrides.push_back(value);
             }
+            value.name = def.name;
+            m_set.push_back(value);
             ctx.commands->markEdit();
         }
         ImGui::PopID();

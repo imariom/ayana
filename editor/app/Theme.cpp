@@ -154,6 +154,14 @@ ThemeColors makeLightGray() {
     c.fieldY = H(0x2FAE55);
     c.fieldZ = H(0x2F7FD6);
     c.shadow = Color{0, 0, 0, 56}; // rgba(0,0,0,.22)
+    c.sectionHeader = H(0xCDCDD3);
+    c.sectionHeaderHover = H(0xC5C5CC);
+    c.sectionLine = H(0xAEAEB7);
+    c.sectionBody = H(0xE8E8EB);
+    c.sectionPart = H(0xDADADF);
+    c.sliderFill = H(0x6E6E7A);
+    c.sliderTrack = H(0xBDBDC5);
+    c.sliderHandle = H(0x4A4A55);
     return c;
 }
 
@@ -189,6 +197,14 @@ ThemeColors makeDarkGray() {
     c.playBanner = H(0x46351A);
     c.playChrome = H(0x2A241B);
     c.shadow = Color{0, 0, 0, 128}; // rgba(0,0,0,.5)
+    c.sectionHeader = H(0x3B3B42);
+    c.sectionHeaderHover = H(0x43434B);
+    c.sectionLine = H(0x19191C);
+    c.sectionBody = H(0x2A2A2F);
+    c.sectionPart = H(0x323238);
+    c.sliderFill = H(0x9E9EAA);
+    c.sliderTrack = H(0x46464F);
+    c.sliderHandle = H(0xD6D6DD);
     return c;
 }
 
@@ -324,7 +340,7 @@ ThemeMetrics compactMetrics() {
     ThemeMetrics m = g_theme.metrics; // the user's density, then smaller fields and text
     m.fontMono = std::min(m.fontMono, 11.5f);
     m.inputHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
-    m.componentRow = 26.0f + (g_theme.comfortable ? 2.0f : 0.0f);
+    m.componentRow = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.rowHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.fieldHeight = 24.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.checkboxSize = 14.0f;

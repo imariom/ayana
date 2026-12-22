@@ -574,13 +574,17 @@ struct ScriptSystem::Impl final : api::Host {
     void applyPropertyOverrides(Instance& inst) {
         const scene::ScriptEntry* entry = entryOf(inst);
         if (!entry || entry->properties.empty()) return;
+        setProperties(inst, entry->properties);
+    }
+
+    void setProperties(Instance& inst, std::span<const scene::ScriptProperty> values) {
         lua_State* T = inst.thread;
         lua_getglobal(T, "properties");
         if (!lua_istable(T, -1)) {
             lua_pop(T, 1);
             return;
         }
-        for (const scene::ScriptProperty& p : entry->properties) {
+        for (const scene::ScriptProperty& p : values) {
             switch (p.type) {
             case scene::ScriptValueType::Number: lua_pushnumber(T, p.number); break;
             case scene::ScriptValueType::Bool: lua_pushboolean(T, p.flag); break;
@@ -2374,6 +2378,15 @@ int entityToString(lua_State* L) {
 }
 
 // vec(x, y, z): Luau's vector type (a Lua helper, not part of the API).
+// range(value, min, max, step?): the value. The rest is for the Inspector's slider, which reads it from the source (D-317).
+int luaRange(lua_State* L) {
+    luaL_checknumber(L, 1);
+    luaL_checknumber(L, 2);
+    luaL_checknumber(L, 3);
+    lua_settop(L, 1);
+    return 1;
+}
+
 int luaVec(lua_State* L) {
     lua_pushvector(L, static_cast<float>(luaL_optnumber(L, 1, 0.0)), static_cast<float>(luaL_optnumber(L, 2, 0.0)),
                    static_cast<float>(luaL_optnumber(L, 3, 0.0)));
@@ -2514,6 +2527,8 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     lua::registerApi(L); // the API's libraries and globals (generated from the manifest, D-054)
     lua_pushcfunction(L, luaVec, "vec");
     lua_setglobal(L, "vec");
+    lua_pushcfunction(L, luaRange, "range");
+    lua_setglobal(L, "range");
     // game.state: a table every script shares (score, flags, ...). It stays writable: only the library tables
     // themselves are frozen.
     lua_getglobal(L, "game");
@@ -3130,6 +3145,60 @@ ScriptSystem::Result ScriptSystem::evaluateJson(std::string_view expression) {
     toJson(T, -1, json, 0);
     lua_settop(T, top);
     return {true, json};
+}
+
+void ScriptSystem::setScriptProperties(EntityId entity, const Guid& script, std::span<const scene::ScriptProperty> values) {
+    if (!initialized()) return;
+    for (Instance* inst : m->scriptsOn(entity)) {
+        if (inst->id != script || inst->gone) continue;
+        if (inst->backend) inst->backend->setScriptProperties(inst->handle, values);
+        else if (inst->thread) m->setProperties(*inst, values);
+    }
+}
+
+std::vector<scene::ScriptProperty> ScriptSystem::scriptProperties(EntityId entity, const Guid& script) {
+    if (!initialized()) return {};
+    for (Instance* inst : m->scriptsOn(entity)) {
+        if (inst->id != script || inst->gone) continue;
+        if (inst->backend) return inst->backend->scriptProperties(inst->handle, inst->source);
+        if (!inst->thread) return {};
+        std::vector<scene::ScriptProperty> out;
+        lua_State* T = inst->thread;
+        lua_getglobal(T, "properties");
+        if (lua_istable(T, -1)) {
+            lua_pushnil(T);
+            while (lua_next(T, -2)) {
+                scene::ScriptProperty p;
+                bool shown = lua_type(T, -2) == LUA_TSTRING;
+                switch (lua_type(T, -1)) {
+                case LUA_TNUMBER: p.number = lua_tonumber(T, -1); break;
+                case LUA_TBOOLEAN:
+                    p.type = scene::ScriptValueType::Bool;
+                    p.flag = lua_toboolean(T, -1) != 0;
+                    break;
+                case LUA_TSTRING:
+                    p.type = scene::ScriptValueType::String;
+                    p.text = lua_tostring(T, -1);
+                    break;
+                case LUA_TVECTOR: {
+                    const float* v = lua_tovector(T, -1);
+                    p.type = scene::ScriptValueType::Vector;
+                    p.vector = {v[0], v[1], v[2]};
+                    break;
+                }
+                default: shown = false;
+                }
+                if (shown) {
+                    p.name = lua_tostring(T, -2);
+                    out.push_back(std::move(p));
+                }
+                lua_pop(T, 1);
+            }
+        }
+        lua_pop(T, 1);
+        return out;
+    }
+    return {};
 }
 
 ScriptSystem::Result ScriptSystem::scriptVariableJson(EntityId entity, std::string_view variable) {

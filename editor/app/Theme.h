@@ -40,6 +40,11 @@ struct ThemeColors {
     Color textOnSelected;
     // Borders
     Color borderPanel, borderControl, borderDashed;
+    // The Inspector's sections (D-317): a component's header strip, its line on top, what's under it, and a quieter strip
+    // for a part of a component
+    Color sectionHeader, sectionHeaderHover, sectionLine, sectionBody, sectionPart;
+    // A slider's track, up to its handle and after it, and the handle
+    Color sliderFill, sliderTrack, sliderHandle;
     // Text & icons
     Color textPrimary, textSecondary, textMuted, textFaint, iconDefault, iconGrip;
     // Buttons / menus
@@ -107,7 +112,7 @@ struct ThemeMetrics {
     float fontTab = 11.5f;     // tab titles
     float headerButton = 20.0f; // panel header actions and "+"
     float rowHeight = 26.0f;
-    float componentRow = 30.0f;
+    float componentRow = 24.0f;
     float inputHeight = 27.0f;
     float fieldHeight = 30.0f; // search and command fields, filter chips, header name field
     float iconButton = 26.0f;

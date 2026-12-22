@@ -105,7 +105,7 @@ struct Light {
     float spotAngle = 50.0f;
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "Spot: how much of the cone fades towards its edge")
     float spotSoftness = 0.3f;
-    AYANA_FIELD(Tooltip = "Whether meshes cast shadows in its light. For Point and Spot: in that of the lights nearest to the camera, as there's a fixed number of shadow maps")
+    AYANA_FIELD(Category = "Shadows", Tooltip = "Whether meshes cast shadows in its light. For Point and Spot: in that of the lights nearest to the camera, as there's a fixed number of shadow maps")
     bool shadows = true;
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How dark the shadows are")
     float shadowStrength = 1.0f;
@@ -188,7 +188,7 @@ struct PostProcessing3D {
     float autoRange = 2.0f;
     AYANA_FIELD(DisplayName = "Auto Speed", Min = 0, Max = 20, Step = 0.1, Tooltip = "How fast it gets used to new light. 0: at once")
     float autoSpeed = 1.5f;
-    AYANA_FIELD(Min = 0, Max = 2, Step = 0.01, Tooltip = "1: as it is. Middle gray stays where it is")
+    AYANA_FIELD(Category = "Color", Min = 0, Max = 2, Step = 0.01, Tooltip = "1: as it is. Middle gray stays where it is")
     float contrast = 1.0f;
     AYANA_FIELD(Min = 0, Max = 2, Step = 0.01, Tooltip = "0: gray. 1: as it is")
     float saturation = 1.0f;
@@ -198,13 +198,13 @@ struct PostProcessing3D {
     float tint = 0.0f;
     AYANA_FIELD(Color, Tooltip = "Times the whole picture")
     math::vec3 filter{1.0f, 1.0f, 1.0f}; // sRGB
-    AYANA_FIELD(DisplayName = "Ambient Occlusion", Min = 0, Max = 4, Step = 0.05, Tooltip = "Darker corners, and where things touch, in the light from around. 0: off")
+    AYANA_FIELD(Category = "Occlusion", DisplayName = "Ambient Occlusion", Min = 0, Max = 4, Step = 0.05, Tooltip = "Darker corners, and where things touch, in the light from around. 0: off")
     float ambientOcclusion = 0.0f;
     AYANA_FIELD(DisplayName = "Occlusion Radius", Min = 0.01, Max = 20, Step = 0.05, Tooltip = "World units: how far away something still takes light")
     float occlusionRadius = 0.6f;
-    AYANA_FIELD(DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
+    AYANA_FIELD(Category = "Smoothing", DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
     bool temporalSmoothing = false;
-    AYANA_FIELD(DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")
+    AYANA_FIELD(Category = "Focus", DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")
     float depthOfField = 0.0f; // D-281
     AYANA_FIELD(DisplayName = "Focus Distance", Min = 0, Step = 0.1, Tooltip = "World units from the camera to what's sharpest")
     float focusDistance = 10.0f;
@@ -401,7 +401,7 @@ struct SpriteRenderer {
     bool enabled = true;
     AYANA_FIELD(Asset = Texture)
     std::string texture; // asset path, e.g. "Textures/player.png"
-    AYANA_FIELD(Min = 1)
+    AYANA_FIELD(Category = "Animation", Min = 1)
     i32 columns = 1;
     AYANA_FIELD(Min = 1)
     i32 rows = 1;
@@ -413,7 +413,7 @@ struct SpriteRenderer {
     float fps = 0.0f;
     AYANA_FIELD(Hidden, Transient)
     float time = 0.0f; // animation clock (advanced by Scene::update)
-    AYANA_FIELD(Color)
+    AYANA_FIELD(Category = "Look", Color)
     math::vec4 color{1, 1, 1, 1}; // sRGB tint, alpha
     AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
     std::string sortingLayer; // a layer of the project's, by name (D-214)
@@ -539,7 +539,7 @@ struct ParticleEmitter2D {
     ParticleDone whenDone = ParticleDone::Nothing;
     AYANA_FIELD(Tooltip = "Local: particles move, turn and scale with the object. World: they stay where they are")
     ParticleSpace space = ParticleSpace::Local;
-    AYANA_FIELD(DisplayName = "Spawn Shape")
+    AYANA_FIELD(Category = "Spawning", DisplayName = "Spawn Shape")
     ParticleShape shape = ParticleShape::Box;
     AYANA_FIELD(DisplayName = "Spawn Area", Step = 0.05, Tooltip = "Box: width and height of the box particles start in")
     math::vec2 spawnArea{0.0f, 0.0f};
@@ -547,7 +547,7 @@ struct ParticleEmitter2D {
     float spawnRadius = 0.5f;
     AYANA_FIELD(Tooltip = "Leave away from the middle of the spawn shape, instead of along Direction")
     bool outward = false;
-    AYANA_FIELD(Step = 0.05, Tooltip = "Seconds: shortest and longest")
+    AYANA_FIELD(Category = "Motion", Step = 0.05, Tooltip = "Seconds: shortest and longest")
     math::vec2 lifetime{0.6f, 1.2f};
     AYANA_FIELD(Step = 0.05, Tooltip = "World units per second: slowest and fastest")
     math::vec2 speed{0.5f, 1.0f};
@@ -565,7 +565,7 @@ struct ParticleEmitter2D {
     math::vec2 spin{0.0f, 0.0f};
     AYANA_FIELD(DisplayName = "Align to Direction", Tooltip = "The particle's top points where it's going (rain, sparks)")
     bool alignToDirection = false;
-    AYANA_FIELD(Asset = Texture, Tooltip = "Empty: a plain square")
+    AYANA_FIELD(Category = "Look", Asset = Texture, Tooltip = "Empty: a plain square")
     std::string texture;
     AYANA_FIELD(Min = 1)
     i32 columns = 1;
@@ -642,11 +642,11 @@ struct ParticleEmitter3D {
     bool loop = true;
     AYANA_FIELD(Min = 0, Step = 0.05)
     float duration = 1.0f;
-    AYANA_FIELD(DisplayName = "Spawn Shape")
+    AYANA_FIELD(Category = "Spawning", DisplayName = "Spawn Shape")
     Shape shape = Shape::Sphere;
     AYANA_FIELD(DisplayName = "Spawn Size", Step = 0.05, Tooltip = "Box: its size. Sphere: its radius is the x")
     math::vec3 spawnSize{0.5f, 0.5f, 0.5f};
-    AYANA_FIELD(Step = 0.05, Tooltip = "Seconds: shortest and longest")
+    AYANA_FIELD(Category = "Motion", Step = 0.05, Tooltip = "Seconds: shortest and longest")
     math::vec2 lifetime{1.0f, 2.0f};
     AYANA_FIELD(Step = 0.05, Tooltip = "World units per second: slowest and fastest")
     math::vec2 speed{1.0f, 3.0f};
@@ -658,7 +658,7 @@ struct ParticleEmitter3D {
     math::vec3 gravity{0.0f, -2.0f, 0.0f};
     AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Slows particles down")
     float drag = 0.0f;
-    AYANA_FIELD(Asset = Texture, Tooltip = "Empty: a soft round dot")
+    AYANA_FIELD(Category = "Look", Asset = Texture, Tooltip = "Empty: a soft round dot")
     std::string texture;
     AYANA_FIELD(DisplayName = "Start Color", Color)
     math::vec4 startColor{1.0f, 0.9f, 0.6f, 1.0f};
@@ -674,7 +674,7 @@ struct ParticleEmitter3D {
     bool lit = false;
     AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 glows with bloom")
     float brightness = 1.0f;
-    AYANA_FIELD(Tooltip = "Bounce off what the camera sees (its depth): floors, walls")
+    AYANA_FIELD(Category = "Collision", Tooltip = "Bounce off what the camera sees (its depth): floors, walls")
     bool collide = false;
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How much speed a bounce keeps")
     float bounce = 0.3f;

@@ -79,6 +79,7 @@ struct ScriptError : std::runtime_error {
 struct Property {
     std::string name;
     const char* kind = "number"; // number, bool, string, vector
+    double min = 0, max = 0, step = 0; // AYANA_PROPERTY_RANGE: a slider from min to max
     bool inspector = true;       // false: AYANA_STATE (kept across hot reloads, not shown)
     std::function<std::string(const Behaviour&)> get;
     std::function<void(Behaviour&, std::string_view)> set;
@@ -524,12 +525,23 @@ inline Value get(std::string_view key, const Value& fallback = {}) {
 #define AYANA_BEHAVIOUR(Type, ...)                                                                                 \
     static const ::ayana::module::Registration<Type> ayana_registration_##Type { #Type, __VA_ARGS__ } /* a braced list may end in a comma */
 #define AYANA_PROPERTY(Type, member) ::ayana::module::Property(#member, &Type::member)
+// A number with a range: the Inspector shows a slider from `min` to `max` (whole numbers for an int). It doesn't limit
+// what code sets.
+#define AYANA_PROPERTY_RANGE(Type, member, min, max)                                                               \
+    ::ayana::module::rangedPropertyOf(::ayana::module::Property(#member, &Type::member), min, max,                 \
+                                      std::is_integral_v<decltype(Type::member)> ? 1.0 : 0.0)
 // A method game UI can call by name (a button's On Click): void Type::method() or void Type::method(Entity).
 #define AYANA_METHOD(Type, method) ::ayana::module::Method(#method, &Type::method)
 // A field kept across hot reloads but not shown in the Inspector.
 #define AYANA_STATE(Type, member) ::ayana::module::statePropertyOf(::ayana::module::Property(#member, &Type::member))
 
 namespace ayana::module {
+inline Property rangedPropertyOf(Property p, double min, double max, double step) {
+    p.min = min;
+    p.max = max;
+    p.step = step;
+    return p;
+}
 inline Property statePropertyOf(Property p) {
     p.inspector = false;
     return p;

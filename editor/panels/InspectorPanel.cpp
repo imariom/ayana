@@ -321,8 +321,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Collision layer: which objects collide is set in Project Settings");
     }
-    ImGui::Dummy({0, 6.0f});
-    sectionDivider();
+    ImGui::Dummy({0, 4.0f}); // each section brings its own line
 
     // Prefab instance (D-037): the prefab, and Open / Select / Apply / Revert.
     const scene::EntityId prefabRoot = scene::instanceRoot(scn, id);
@@ -614,7 +613,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                     drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
             }
             ImGui::PopID();
-            ImGui::Dummy({0, 4.0f});
+            ImGui::Dummy({0, 2.0f});
         }
         if (enabled && *enabled != enabledBefore) { // the header's enable checkbox: to every selected object
             for (const scene::EntityId o : selectedNow)
@@ -622,19 +621,19 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                     if (void* other = t->component->get(world, o)) *static_cast<bool*>(t->field("enabled")->get(other)) = *enabled;
             ctx.commands->markEdit();
         }
-        sectionDivider();
+        endSection();
         if (remove) removeType = t;
         if (pasteNew) paste = true;
     }
     if (uiElement && scn.has<scene::UiButton>(id)) { // keyboard and gamepad, then events (mockup 11)
         uiNavigationSection(ctx, id);
-        sectionDivider();
+        endSection();
         uiEventsSection(ctx, id);
-        sectionDivider();
+        endSection();
     }
     if (uiElement) { // how scripts reach it (mockup 09)
         uiScriptAccess(ctx, id);
-        sectionDivider();
+        endSection();
     }
     if (removeType) { // after the loop: removing invalidates the pool being drawn
         for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
@@ -646,7 +645,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
 
     drawScripts(ctx, id, prefab);
 
-    ImGui::Dummy({0, 6.0f});
+    ImGui::Dummy({0, 10.0f});
     addComponentMenu(ctx, id);
     ImGui::EndDisabled();
     ImGui::PopID();

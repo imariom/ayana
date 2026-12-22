@@ -108,6 +108,8 @@ Charcoal surfaces a step lighter than Dark (Preferences > Appearance, D-040). To
 | `bg.hover` | `#36363D` |
 | `bg.selected` | `#3A3354` |
 | `bg.badge` | `#434350` |
+| `section.header` / `.hover` / `.line` / `.body` / `.part` | `#3B3B42` / `#43434B` / `#19191C` / `#2A2A2F` / `#323238` (light `#CDCDD3` / `#C5C5CC` / `#AEAEB7` / `#E8E8EB` / `#DADADF`) |
+| `slider.fill` / `.track` / `.handle` | `#9E9EAA` / `#46464F` / `#D6D6DD` (light `#6E6E7A` / `#BDBDC5` / `#4A4A55`) |
 | `border.panel` | `#34343B` |
 | `border.control` | `#3D3D45` |
 | `border.dashed` | `#5C5C68` |
@@ -132,7 +134,7 @@ those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% t
 **Brand violet, sparingly (D-086):** `brand` `#9184EE` (light `#7A6CE0`; the chosen accent when it isn't
 Neutral) is used only for: the logo (a picture in its own violets, the same on every theme: `editor/assets/branding/`, D-232), the active tab, meaning the focused panel group's (the
 viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, checked checkboxes, the outline of the number field
-being edited, the highlighted menu row (D-315), the button of the top bar's Play group that's on, Assist's sparkle, and the
+being edited, the highlighted menu row (D-315), a slider under the mouse (D-317), the button of the top bar's Play group that's on, Assist's sparkle, and the
 Hub's profile circle. Selection, hover, buttons and icons stay neutral.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
@@ -188,7 +190,7 @@ everything and are rounder: 10px, their rows 5px (D-315).
   inputs, chips and key caps, cards, viewport chips, switches, checkboxes, progress bars and hover
   backgrounds (D-312) · search boxes stay fully rounded pills.
 - **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 24px ·
-  tab 24px · tree/list row 26px · inspector component row 30px · inputs 27px · search and command fields,
+  tab 24px · tree/list row 26px · inspector section header 22px (D-317) · inputs 27px · search and command fields,
   filter chips 30px · viewport chips 27px · icon buttons 26px.
 - **Other sizes:** checkbox 16px · avatar 24px · logo mark 18px (28px in the Hub) · asset tile 84px · drag grip 11px ·
   tree indent 16px · top bar: Play 66px wide, 3D|2D segments 36px, search 240px (168px compact), window
@@ -309,7 +311,7 @@ Tag/Layer dropdowns in one row; prefab strip (`bg.tab.active`, "Open" link,
 checkbox, icon, language badge for scripts (C#, LUA, C++), and a ⋮ menu. Transform
 uses colored X/Y/Z labels before each field; a 2D object's has X and Y, and one rotation (D-226). Ends with the dashed "Add Component". Compact, VS Code-like density
 (D-076): number fields take a click to type (value selected) and a drag to change it, with a resize or text
-cursor, a hover and an active outline, and Tab to the next field (D-084). 22px inputs, 26px component headers, 12.5px text and 11.5px mono numbers, 14px checkboxes, 4px between rows. Every panel's content
+cursor, a hover and an active outline, and Tab to the next field (D-084). 22px inputs, 22px section headers (D-317), 12.5px text and 11.5px mono numbers, 14px checkboxes, 4px between rows. Every panel's content
 uses this density (D-078, D-079): 22px rows, 14px indents, 68px asset tiles. A texture's import settings show its sprite
 frames on the image: thin `gizmoCenter` outlines, the picked one in `uiSelection` with a dot at its pivot (D-210).
 
@@ -388,6 +390,16 @@ where there's more room; a context menu opens at the mouse.
 **What context menus have (D-315).** Only what works, in groups, the most used first: Cut to Delete, selection, references,
 prefab, create, view. An item that doesn't apply now is disabled, not gone, so the others keep their places. Every
 change is one undo step.
+
+**Inspector sections (D-317).** `componentHeader` … `endSection`: a strip of 22px over the panel's whole width in
+`section.header` (`section.header.hover` under the mouse), 1px `section.line` on top; from the left: chevron, icon, switch,
+title 12.5 / 600, language badge; ⋮ at the right. A right click on it opens the same menu as ⋮. Below, `section.body`, with 6px
+above the first row. A closed one is followed directly by the next. `partHeader` splits a long component: 21px,
+`section.part`, chevron and title (a switch when the part can be off).
+
+**Sliders (D-317).** `ui::slider` with a 58px number box 8px to its right: a 3px track (`slider.fill` up to the handle,
+`slider.track` after it) and a round 10px `slider.handle`; under the mouse or dragged, fill and handle are `brand` and the
+handle is 12px. Only for a range someone can hit a value in (`isSliderRange`); anything else stays a number box.
 
 **Empty panels (D-314).** `ui::emptyState`, a little above the middle: a 22px `text.faint` icon, a 13.5px / 600 title in
 `text.secondary` saying what's missing, one line in `text.muted` saying what to do, and secondary buttons that do it.
