@@ -320,9 +320,11 @@ float titleBarLeftInset(SDL_Window* window) {
     NSWindow* w = nsWindow(window);
     TitleBarState* st = w ? stateFor(w) : nullptr;
     if (!st || isFullscreen(w)) return 0.0f;
+    // 30 points after the last button shown (the zoom button is hidden in a window that can't be resized).
     NSButton* zoom = [w standardWindowButton:NSWindowZoomButton];
-    const CGFloat zoomRight = st->buttonsLeft + 2.0 * st->buttonSpacing + (zoom ? zoom.frame.size.width : 14.0);
-    return static_cast<float>(zoomRight + 30.0);
+    const bool zoomShown = zoom && !zoom.isHidden;
+    const CGFloat lastRight = st->buttonsLeft + (zoomShown ? 2.0 : 1.0) * st->buttonSpacing + (zoom ? zoom.frame.size.width : 14.0);
+    return static_cast<float>(lastRight + 30.0);
 }
 
 void setDragRegion(SDL_Window* window, const RectF& drag, const std::vector<RectF>& interactive) {
@@ -349,6 +351,34 @@ bool snapshotChrome(SDL_Window* window, const std::string& path) {
 
 void joinFullscreen(SDL_Window* window) {
     if (NSWindow* w = nsWindow(window)) w.collectionBehavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
+}
+
+bool reduceMotion() { return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion]; }
+
+// AppKit has no public query for it: a titled window's corners are 16 pt from macOS 26 on (measured), 10 pt before.
+float windowCornerRadius(SDL_Window* window) {
+    NSWindow* w = nsWindow(window);
+    if (!w || (w.styleMask & NSWindowStyleMaskFullScreen) != 0) return 0.0f;
+    return [[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:{26, 0, 0}] ? 16.0f : 10.0f;
+}
+
+// The green zoom button does nothing in a window that can't be resized (the Project Hub), so it's hidden there.
+static void syncZoomButton(NSWindow* w) {
+    NSButton* close = [w standardWindowButton:NSWindowCloseButton];
+    if (NSButton* zoom = [w standardWindowButton:NSWindowZoomButton])
+        zoom.hidden = (close && close.hidden) || (w.styleMask & NSWindowStyleMaskResizable) == 0;
+}
+
+void setWindowButtonsHidden(SDL_Window* window, bool hidden) {
+    NSWindow* w = nsWindow(window);
+    if (!w) return;
+    for (NSWindowButton kind : {NSWindowCloseButton, NSWindowMiniaturizeButton})
+        if (NSButton* b = [w standardWindowButton:kind]) b.hidden = hidden;
+    syncZoomButton(w);
+}
+
+void syncZoomButton(SDL_Window* window) {
+    if (NSWindow* w = nsWindow(window)) syncZoomButton(w);
 }
 
 void postMouse(SDL_Window* window, int phase, float x, float y) {

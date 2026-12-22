@@ -139,7 +139,10 @@ void AnimatorPanel::draw(EditorContext& ctx) {
         return;
     }
     ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(c.textSecondary.vec4(), "%s", m_path.c_str());
+    {
+        ui::PathFont pathFont;
+        ImGui::TextColored(c.textSecondary.vec4(), "%s", m_path.c_str());
+    }
     for (const std::string& e : m_errors) ImGui::TextColored(c.statusError.vec4(), "%s", e.c_str());
     if (endsWith(m_path, ".animator")) drawAnimator(ctx);
     else drawClip(ctx, m_path, {});

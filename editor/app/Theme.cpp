@@ -95,16 +95,17 @@ ThemeColors makeDark() {
     return c;
 }
 
-ThemeColors makeLight() {
+// Light gray (D-301): the light theme's text and status hues on gray surfaces, not white.
+ThemeColors makeLightGray() {
     ThemeColors c = makeShared();
-    c.bgWindow = H(0xE9E9EC);
-    c.bgStatusBar = H(0xDCDCE1);
-    c.bgPanel = H(0xFAFAFB);
-    c.bgTabstrip = H(0xEFEFF2);
-    c.bgTabActive = H(0xFFFFFF);
-    c.bgRaised = H(0xF1F1F4);
-    c.bgInput = H(0xFFFFFF);
-    c.bgHover = H(0xE6E6EB);
+    c.bgWindow = H(0xC9C9CF);
+    c.bgStatusBar = H(0xCFCFD5);
+    c.bgPanel = H(0xE1E1E5);
+    c.bgTabstrip = H(0xD7D7DC);
+    c.bgTabActive = H(0xEAEAED);
+    c.bgRaised = H(0xD9D9DE);
+    c.bgInput = H(0xEEEEF0);
+    c.bgHover = H(0xD2D2D8);
     c.accent = H(0x55555F);
     c.brand = H(0x6A4BE0);
     c.iconFolder = H(0x4A4A55);
@@ -113,12 +114,12 @@ ThemeColors makeLight() {
     c.chartPhysics = H(0x2A9D6F);
     c.chartRender = H(0xD98A00);
     c.chartOther = H(0xA8A8B4);
-    c.bgSelected = H(0xDCDCE3);
+    c.bgSelected = H(0xC6C6CE);
     c.textOnSelected = H(0x17171B);
-    c.bgBadge = H(0xE6E6EB);
-    c.borderPanel = H(0xE2E2E7);
-    c.borderControl = H(0xDCDCE2);
-    c.borderDashed = H(0xA8A8B4);
+    c.bgBadge = H(0xD2D2D8);
+    c.borderPanel = H(0xCBCBD1);
+    c.borderControl = H(0xBFBFC7);
+    c.borderDashed = H(0x9A9AA6);
     c.textPrimary = H(0x17171B);
     c.textSecondary = H(0x3F3F4A);
     c.textMuted = H(0x5E5E6A);
@@ -152,7 +153,7 @@ ThemeColors makeLight() {
     return c;
 }
 
-// Dark Gray (D-040): charcoal surfaces a step lighter than Dark, same text and status hues.
+// Dark gray (D-040, D-301): charcoal surfaces over the old Dark theme's text and status hues.
 ThemeColors makeDarkGray() {
     ThemeColors c = makeDark();
     c.bgWindow = H(0x1C1C1F);
@@ -188,7 +189,7 @@ ThemeColors makeDarkGray() {
     return c;
 }
 
-Theme g_theme = {ThemeMode::Dark, AccentPreset::Neutral, false, makeDark(), {}};
+Theme g_theme = {ThemeMode::DarkGray, AccentPreset::Neutral, false, makeDarkGray(), {}};
 
 Color mix(Color a, Color b, float t) {
     auto ch = [&](std::uint8_t x, std::uint8_t y) {
@@ -213,7 +214,7 @@ void applyAccent(ThemeColors& c, ThemeMode mode, AccentPreset accent) {
 }
 
 ThemeColors build(ThemeMode mode, AccentPreset accent) {
-    ThemeColors c = mode == ThemeMode::Light ? makeLight() : mode == ThemeMode::DarkGray ? makeDarkGray() : makeDark();
+    ThemeColors c = mode == ThemeMode::LightGray ? makeLightGray() : makeDarkGray();
     applyAccent(c, mode, accent);
     return c;
 }
@@ -222,6 +223,96 @@ ThemeColors build(ThemeMode mode, AccentPreset accent) {
 
 const Theme& theme() { return g_theme; }
 const ThemeColors& colors() { return g_theme.colors; }
+
+namespace {
+HubColors makeHubDark() {
+    HubColors h;
+    h.bg = H(0x26262A);
+    h.line = H(0x313137);
+    h.field = H(0x2F2F34);
+    h.fieldBorder = H(0x38383E);
+    h.segmentSelected = H(0x45454D);
+    h.card = H(0x2A2A2F);
+    h.cardHeader = H(0x2F2F34);
+    h.cardBorder = H(0x36363C);
+    h.rowSelected = H(0x36363F);
+    h.rowBar = H(0x9184EE);
+    h.selectedTint = H(0x34303F);
+    h.chip = H(0x3A3A41);
+    h.imageEmpty = H(0x222226);
+    h.button = H(0x44444C);
+    h.buttonHover = H(0x4D4D56);
+    h.menu = H(0x333339);
+    h.menuBorder = H(0x4A4A52);
+    h.menuHover = H(0x3F3F47);
+    h.menuLine = H(0x404047);
+    h.textPrimary = H(0xF0F0F3);
+    h.textSecondary = H(0xA3A3AD);
+    h.textMuted = H(0x8E8E98);
+    h.textFaint = H(0x6A6A73);
+    h.accent = H(0x9184EE); // the Visual Studio-like soft violet, with dark text on it
+    h.accentHover = H(0x9F94F1);
+    h.onAccent = H(0xFFFFFF); // white text and icons on the accent (D-308)
+    h.accentLine = H(0x9184EE);
+    h.windowBorder = H(0x9184EE);
+    h.splashText = H(0xD9D6E6);
+    h.splashVersion = H(0xB5B2C2);
+    h.danger = H(0xFF9B91);
+    h.ok = H(0x7FDCA0);
+    h.dropBorder = H(0x414148);
+    const std::uint32_t bg[6] = {0x4A3626, 0x27412F, 0x26364D, 0x3A2D52, 0x4A2A2E, 0x22403F};
+    const std::uint32_t text[6] = {0xF3C49A, 0x9FE0B4, 0xA9C8F5, 0xC9B5FF, 0xF5A9AD, 0x94DCD6};
+    for (int i = 0; i < 6; ++i) {
+        h.tileBg[i] = H(bg[i]);
+        h.tileText[i] = H(text[i]);
+    }
+    return h;
+}
+
+// Light gray: the same layout in the light theme's grays; the accent and the tiles' hues stay.
+HubColors makeHubLight() {
+    HubColors h = makeHubDark();
+    h.bg = H(0xE4E4E8);
+    h.line = H(0xD9D9DE);
+    h.field = H(0xEEEEF1);
+    h.fieldBorder = H(0xD8D8DD);
+    h.segmentSelected = H(0xFFFFFF);
+    h.card = H(0xF1F1F3);
+    h.cardHeader = H(0xE9E9EC);
+    h.cardBorder = H(0xDBDBE0);
+    h.rowSelected = H(0xE0DCF0);
+    h.rowBar = H(0x7A6CE0);
+    h.selectedTint = H(0xE6E0FA);
+    h.chip = H(0xDCDCE1);
+    h.imageEmpty = H(0xDADADF);
+    h.button = H(0xD3D3D9);
+    h.buttonHover = H(0xC9C9D0);
+    h.menu = H(0xF6F6F8);
+    h.menuBorder = H(0xC4C4CB);
+    h.menuHover = H(0xE3E3E8);
+    h.menuLine = H(0xE0E0E4);
+    h.textPrimary = H(0x1C1C21);
+    h.textSecondary = H(0x55555F);
+    h.textMuted = H(0x6A6A74);
+    h.textFaint = H(0x9A9AA3);
+    h.accentLine = H(0x7A6CE0); // a shade darker for lines on the light grays
+    h.danger = H(0xC2362F);
+    h.ok = H(0x1F9D63);
+    h.dropBorder = H(0xC9C9CF);
+    const std::uint32_t bg[6] = {0xF2DCC6, 0xCFE8D6, 0xD0DDF2, 0xE0D6F5, 0xF2D2D4, 0xC9E6E3};
+    const std::uint32_t text[6] = {0x8A4F1C, 0x2C7445, 0x2F5A9A, 0x5B3DB0, 0x9A3038, 0x23706A};
+    for (int i = 0; i < 6; ++i) {
+        h.tileBg[i] = H(bg[i]);
+        h.tileText[i] = H(text[i]);
+    }
+    return h;
+}
+} // namespace
+
+const HubColors& hubColors() {
+    static const HubColors dark = makeHubDark(), light = makeHubLight();
+    return g_theme.mode == ThemeMode::LightGray ? light : dark;
+}
 const ThemeMetrics& metrics() { return g_theme.metrics; }
 
 ThemeMetrics compactMetrics() {
@@ -246,12 +337,17 @@ ScopedMetrics::~ScopedMetrics() { g_theme.metrics = m_saved; }
 
 const char* toString(ThemeMode mode) {
     switch (mode) {
-    case ThemeMode::Dark: return "dark";
-    case ThemeMode::Light: return "light";
-    case ThemeMode::DarkGray: return "gray";
+    case ThemeMode::DarkGray: return "dark-gray";
+    case ThemeMode::LightGray: return "light-gray";
     }
-    return "dark";
+    return "dark-gray";
 }
+
+ThemeMode themeModeFromString(std::string_view name) {
+    return name == "light-gray" || name == "light" ? ThemeMode::LightGray : ThemeMode::DarkGray;
+}
+
+const char* displayName(ThemeMode mode) { return mode == ThemeMode::LightGray ? "Light gray" : "Dark gray"; }
 
 void setTheme(ThemeMode mode) {
     g_theme.mode = mode;

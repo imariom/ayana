@@ -338,6 +338,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         if (a.type == AssetType::Folder) return;
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
             ImGui::SetDragDropPayload(kPayloadAsset, a.path.data(), a.path.size());
+            ui::PathFont pathFont;
             ImGui::TextUnformatted(a.path.c_str());
             ImGui::EndDragDropSource();
         }
@@ -374,7 +375,10 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             if (ImGui::InvisibleButton("##row", {w, rh})) m_selected = a->path;
             const bool hovered = ImGui::IsItemHovered();
             if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) openAsset(*a);
-            if (hovered) ImGui::SetTooltip("%s", a->path.c_str());
+            if (hovered) {
+                ui::PathFont pathFont;
+                ImGui::SetTooltip("%s", a->path.c_str());
+            }
             dragSource(*a);
             itemContextMenu(ctx, *a);
             ImGui::PopID();
@@ -415,6 +419,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, *a, t0, t1); }, dbl))
             m_selected = a->path;
         if (ImGui::IsItemHovered()) {
+            ui::PathFont pathFont;
             if (a->type == AssetType::Texture && ctx.textures) {
                 const render::CachedTexture* t = ctx.textures->get(a->path);
                 ImGui::SetTooltip("%s\n%u x %u  ·  %s", a->path.c_str(), t ? t->width : 0u, t ? t->height : 0u,
@@ -634,9 +639,13 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
         if (tile("##tile", tileSize, m_selected == a.path, it.name, it.caption,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, a, t0, t1); }, dbl))
             m_selected = a.path;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", a.path.c_str());
+        if (ImGui::IsItemHovered()) {
+            ui::PathFont pathFont;
+            ImGui::SetTooltip("%s", a.path.c_str());
+        }
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) { // onto the canvas or the UI Elements tree
             ImGui::SetDragDropPayload(kPayloadAsset, a.path.data(), a.path.size());
+            ui::PathFont pathFont;
             ImGui::TextUnformatted(a.path.c_str());
             ImGui::EndDragDropSource();
         }

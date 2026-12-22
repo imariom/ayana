@@ -129,13 +129,13 @@ void ConsolePanel::clear() {
 void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
     log::info("> {}", cmd);
     if (cmd == "help") {
-        log::info("Commands: help, clear, theme dark|gray|light, grid on|off, select <name>, quit");
+        log::info("Commands: help, clear, theme dark-gray|light-gray, grid on|off, select <name>, quit");
         log::info("Anything else runs as Lua (Play mode: the running game), e.g. scene.find('Cube').position");
     } else if (cmd == "clear") {
         clear();
-    } else if (cmd == "theme dark" || cmd == "theme gray" || cmd == "theme light") {
-        if (ctx.setTheme)
-            ctx.setTheme(cmd == "theme light" ? ThemeMode::Light : cmd == "theme gray" ? ThemeMode::DarkGray : ThemeMode::Dark);
+    } else if (cmd == "theme dark-gray" || cmd == "theme light-gray" || cmd == "theme dark" || cmd == "theme gray" ||
+               cmd == "theme light") {
+        if (ctx.setTheme) ctx.setTheme(themeModeFromString(cmd.substr(6)));
     } else if (cmd == "grid on" || cmd == "grid off") {
         ctx.showGrid = cmd == "grid on";
     } else if (cmd.rfind("select ", 0) == 0) {

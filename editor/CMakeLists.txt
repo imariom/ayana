@@ -195,6 +195,9 @@ ayana_embed_files(ayana-editor
         assets/fonts/SpaceGrotesk-Bold.ttf
         assets/fonts/lucide.ttf
         assets/branding/logo-mark.png
+        assets/branding/logo-wordmark.png
+        assets/branding/logo-wordmark-light.png
+        assets/branding/splash-background.jpg
         ${_window_icon})
 
 ayana_embed_info_plist(ayana-editor NAME "Ayana" ID "dev.ayana.editor" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)

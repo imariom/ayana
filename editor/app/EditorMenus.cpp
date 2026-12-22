@@ -164,12 +164,10 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
          item("Focus Mode", "Mod+Shift+F", [this] { toggleFocusMode(); }, {}, [this] { return m_focusMode; }),
          item("Fullscreen Panel", "Shift+Space", [this] { toggleFullscreenPanel(); }, notTyping(),
               [this] { return m_fullscreenRestore.has_value(); }), sep(),
-         submenu("Theme", {item("Dark", {}, [this] { applyTheme(ThemeMode::Dark); }, {},
-                                [] { return theme().mode == ThemeMode::Dark; }),
-                           item("Dark Gray", {}, [this] { applyTheme(ThemeMode::DarkGray); }, {},
+         submenu("Theme", {item("Dark gray", {}, [this] { applyTheme(ThemeMode::DarkGray); }, {},
                                 [] { return theme().mode == ThemeMode::DarkGray; }),
-                           item("Light", {}, [this] { applyTheme(ThemeMode::Light); }, {},
-                                [] { return theme().mode == ThemeMode::Light; })})}));
+                           item("Light gray", {}, [this] { applyTheme(ThemeMode::LightGray); }, {},
+                                [] { return theme().mode == ThemeMode::LightGray; })})}));
     // Run
     menus.push_back(submenu("Run", {item("Play", "Mod+P", [this] { m_ctx.playing ? stop() : play(); }, {},
                                          [this] { return m_ctx.playing; }),

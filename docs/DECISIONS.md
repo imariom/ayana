@@ -4103,6 +4103,194 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
+## D-301 Two themes: Dark gray and Light gray (2026-12-20)
+
+**Choice:** The editor has two themes, **Dark gray** (the default) and **Light gray**. They replace Dark, Dark Gray
+and Light. Dark gray is the old Dark Gray theme (D-040). Light gray is the old Light theme with gray surfaces
+instead of near-white ones (`bg.panel` `#E1E1E5`, `bg.window` `#C9C9CF`). Its text and status hues are Light's.
+Preferences > Appearance keeps **Match system**, which picks one of the two. The Hub has a theme button in its
+title bar (the sun or moon), and View > Theme lists both.
+
+**Why:** The owner asked for "only two main colors, dark gray and light gray". The near-black Dark theme and the
+white Light theme are gone.
+
+**Compatibility:** Settings files and `--theme` / the Console's `theme` still accept the old names: `dark` and
+`gray` mean Dark gray, and `light` means Light gray. The new names are `dark-gray` and `light-gray`.
+
+## D-300 The Project Hub redesign (2026-12-20)
+
+**Choice:** The Hub follows the owner's mockups in `docs/design/mockups/hub/`. Its window is fixed at
+920 x 600 points (times the UI scale) and can't be resized; the editor gets its own size back when a project opens.
+The Projects page has a recent-projects card, a drop area and a status bar. The Templates page has a 3 x 2 grid of
+cards. Both have a Search field, Open... and New Project. The old sidebar, Learn and profile are gone. Each row's ⋮
+menu is the mockup's:
+* **Open** (Enter)
+* **Run** (Cmd/Ctrl+R): starts `ayana-player --project <folder>` as a separate process.
+* **Rename**: edits the name in `project.ayana`. The folder keeps its name.
+* **Duplicate** (Cmd/Ctrl+D): copies the folder beside it as "Name copy", without `Library/`, which is a cache.
+* **Show in Finder / Explorer / File Manager**
+* **Remove from list**: the files stay.
+
+A project folder dropped anywhere on the Hub opens it.
+
+**Colors:** The Hub has its own tokens (`HubColors` in `Theme.h`) because the mockups' grays aren't the editor's
+panel grays. There is a dark set and a light set, chosen by the theme (D-301).
+
+**New project page:** It replaces the old dialog. It has the name, the location (shown with `~`), and the scripting
+language: C# | C++ | Lua, with C# the default. The owner removed Targets. The empty project adds a 2D | 3D choice,
+which the mockup doesn't have, where Targets was. The language is saved as `scripting = csharp|cpp|lua` in
+`project.ayana`. Nothing reads it yet; the Create > Script menu still lists every language.
+
+**Open project page:** It replaces the file dialog behind Open.... It has a drop area with Browse folders..., a
+Project folder field that checks for `project.ayana` as you type, and a list of the projects found one level down in
+the projects folder and in the recent projects' parent folders. A folder dropped on this page fills the field instead
+of opening at once.
+
+**Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
+tooltip could open as a separate window with a dark background, which made it unreadable.
+
+## D-311 No scripting language on the New project page (2026-12-22)
+
+**Choice:** The New project page no longer asks for a scripting language. New projects don't write `scripting =`
+to project.ayana. Older projects that have the key still load, and the key is ignored.
+
+**Why:** The choice did nothing: nothing ever read it. A project can mix scripts in any language (Lua, C#, C++ and
+others through the C ABI), so one language per project would be a false limit. The owner chose to remove the row
+rather than make it a default.
+
+## D-310 Paths in the system's monospace font (2026-12-22)
+
+**Choice:** The editor draws paths in the platform's usual monospace font. In the Project Hub that means the project rows' paths, the
+Location and Remote fields, the "Creates ..." line, and the Open project list. That is SF Mono on macOS,
+Cascadia Mono or Cascadia Code on Windows, and DejaVu Sans Mono or Ubuntu Mono on Linux. The editor reads the font
+from where the system keeps it (`fonts().path`, `editor/app/Fonts.cpp`). The other panels use it for paths too,
+through `ui::PathFont`: asset tooltips and drag previews, the Animator's file, the script-reload popup's files, the
+font picker's File row, Project Settings' start scene, and the script and image editor commands in Preferences. If none is there (for example Windows 10
+without Cascadia), it uses the embedded JetBrains Mono. Other monospace text (logs, numbers, code) stays JetBrains
+Mono.
+
+**Why:** The owner asked for these fonts. SF Mono and Consolas can't be shipped with Ayana, so they're loaded from
+the system rather than embedded.
+
+## D-309 A slightly thicker window border, and the logo next to the window buttons (2026-12-22)
+
+**Choice:** The violet line around the splash and the Hub is 1.5 points wide (was 1); it still follows the window's
+rounded corners. In the Hub's title bar, the logo is 21 points tall (was 18) and sits 14 points after the last window button. The Hub hides the zoom
+button, so `titleBarLeftInset` now measures from the last button that is shown.
+
+**Why:** The owner asked for both.
+
+## D-308 White on violet, focus glow, taller controls, choice buttons and Git for new projects (2026-12-22)
+
+**Choice:**
+* **White on the accent:** Text and icons on violet buttons (`onAccent`) are white in both themes. This replaces the
+  dark text of D-305.
+* **Focus:** A text field's or the search box's border eases into the accent with a soft 3 px glow while it's being
+  typed in, and back out after.
+* **Size:** Hub buttons are 28 px tall (was 26) and fields 30 px (was 28).
+* **Status text:** "N projects", "Ayana x.y.z" and the Templates page's "Selected: ..." are medium weight, 13 pt.
+* **Choices:** The scripting language and 2D / 3D are a row of separate buttons. The chosen one has a light violet
+  tint (`selectedTint`) and a violet border; the others use the field colors.
+* **Git:** New project has "Initialize a Git repository" (off by default). When it's on, an optional "Remote
+  repository" field appears. On create, the editor runs `git init -b main` (plain `git init` on older Git), writes a
+  `.gitignore` (Library/, Build/, system files), makes an "Initial commit", and adds the remote as `origin`. Nothing
+  is pushed. A step that fails (Git missing, no Git identity) is logged, and the project is still created. Git runs
+  through a new `Platform::runProcess`, which waits for the program and returns its exit code and output.
+  `--debug-hub` checks the repository, `.gitignore` and origin wherever Git is installed.
+
+**Why:** The owner asked for all of these.
+
+## D-307 Simpler New and Open pages, tab buttons and a rounded search (2026-12-22)
+
+**Choice:**
+* **New project and Open project:** The header (back arrow, title, subtitle and its line) is gone; the page starts
+  with its content. The footer's Cancel is now Back, and Escape still leaves.
+* **Open project:** The Project folder field is gone. A folder comes from a drop, Browse folders... or a click in
+  the found list, and a line under the drop area says whether it holds a project.ayana, with its path. Enter opens it.
+* **Projects and Templates:** Two buttons instead of one segmented control. The shown one is in the accent, like
+  New Project; the other looks like Open....
+* **Search:** The Hub's search box is fully rounded, with a search icon, "Search projects..." (or "Search
+  templates...") and a ⌘K keycap (Ctrl K elsewhere) while it's empty. ⌘K focuses it.
+
+**Why:** The owner asked for all of these, with a mockup of the search box.
+
+## D-306 The splash redone with the owner's artwork (2026-12-20)
+
+**Choice:** The splash follows the owner's design (`Ayana_Splash.svg`, 920 x 600), scaled to a 644 x 420 window
+(70%; the owner asked for a smaller window). Everything on it scales with the window; the version text stays at
+least 11 pt. Its background is `editor/assets/branding/splash-background.jpg` (1840 x 1200, embedded): the
+owner's wallpaper with the design's vignette, corner shade and logo glow already in it. On 2026-12-22 the owner replaced the wallpaper
+with a less purple version (deep blue, violet only in the beam, rune and crystals), so the logo stands out. The official logo, "Game
+engine and editor" and the version (bottom right) are drawn live over it, so they stay sharp. The tagline and version
+colors are Hub tokens (`splashText`, `splashVersion`). The loading line is gone. The design's gradient border is
+replaced by the Hub's 1 px violet line, which follows the window's rounded corners (D-305). The splash uses the same
+picture in both themes. This replaces the card part of D-303. The rules for when the splash shows are unchanged.
+
+**Why:** The owner supplied the artwork and asked to remove the loading bar.
+
+## D-305 Small buttons, tighter fields and a violet border in the Project Hub (2026-12-20)
+
+**Choice:** The owner asked for Visual Studio-like dialogs:
+* **Buttons** are 26 px tall with 13 pt medium text. The footer buttons are 100 px (Cancel) and 120 px (the page's
+  action).
+* **The primary color** is the soft violet #9184EE (sampled from the owner's screenshot), with dark text on it. A
+  disabled primary button is the violet at 40 % with dimmed text. On light gray, lines and the chosen row's bar use
+  a darker #7A6CE0 so they show.
+* **Text fields and search** are 28 px tall, with 8 px of padding at the left and right.
+* **A 1 px violet line** runs around the Hub and the splash (`HubColors::windowBorder`). It's drawn last, over
+  everything in the window. It follows the window's rounded corners (`Window::cornerRadius()`), and so does the
+  editor's 2 px play-mode frame; otherwise macOS cuts both off at the corners. AppKit has no public query for the
+  radius, so it's 16 pt from macOS 26 on (measured on the owner's screenshots) and 10 pt before; 0 in fullscreen and
+  on other systems.
+* **The green zoom button** is hidden while the window can't be resized (the Hub), since it does nothing there.
+* **Quieter outlines:** the gray borders and lines (fields, buttons, cards, rows, dividers, the drop area) sit close
+  to their background: much closer in light gray (#D8D8DD on #E4E4E8), a little closer in dark gray (#38383E).
+
+## D-304 Motion in the Project Hub (2026-12-20)
+
+**Choice:** The Hub animates, all with an ease-out cubic. The timings are tokens in `kHubMotion` (`Theme.h`).
+1. **Pages:** Projects ↔ Templates, New project and Open project slide 28 pt and fade in over 0.18 s. Going
+   forward (to Templates, New, Open) they come from the right; Back and Cancel come from the left.
+2. **Splash to Hub:** The splash fades out over its last 0.2 s, and the Hub fades in over 0.25 s. The window can't
+   animate its size (SDL resizes at once), so the contents fade.
+3. **Segmented controls:** The chosen tab's background slides to the new tab (0.16 s): Projects | Templates,
+   C# | C++ | Lua and 2D | 3D.
+4. **Hover and selection:** Rows, cards, buttons, tabs and menu items blend colors over 0.1 s.
+5. **Menus and tooltips:** The ⋮ menu, the theme menu, the Sort menu and tooltips fade in and grow from 96 % over
+   0.12 s, from the corner they open at.
+6. **Lists:** The rows and cards of a page that has just come rise 6 pt and fade in, 20 ms apart.
+7. **Reduce motion:** With macOS's Reduce motion setting on, everything is instant.
+
+**How:** Dear ImGui redraws each frame, so a value computed from time is an animation. Every Hub color goes through
+`col()`, which multiplies it by the current fade. ImGui's own widgets get the same value as `ImGuiStyleVar_Alpha`.
+Menus grow by scaling their draw list's vertices. Checks, screenshots and timed runs are instant, so their pictures
+don't depend on timing; `--hub-motion` turns animation on for them.
+
+## D-303 The splash screen, a centered Hub, and 3 px corners (2026-12-20)
+
+**Choice:**
+* **Splash:** When a person starts the editor into the Project Hub, a 560 x 340 card comes first for 1.6 seconds.
+  It shows the official logo, "Game engine", a loading line and the version, and the macOS window
+  buttons are hidden. It's skipped for `--debug-*` checks, `--screenshot`, `--frames`, `--frame-stats` and
+  `--no-splash`. It never shows when the editor opens a project directly, or when Close Project returns to the Hub.
+* **Centered:** The splash and the Hub open in the middle of the screen, and so does the editor when it takes its
+  size back from them.
+* **Corners:** Every corner in the Hub (cards, rows, fields, buttons, chips, menus, tooltips, pictures) is at most
+  3 px, through one constant (`kHubRound`). The mockups' 6–8 px radii are overruled.
+
+**Why:** The owner asked for all three.
+
+## D-302 The official logo (2026-12-20)
+
+**Choice:** `editor/assets/branding/` holds the owner's official logo. `logo-full.svg` has light text for dark
+backgrounds and `logo-full-light.svg` has dark text. Their background rectangle is left out so they sit on any
+color. `logo-mark.svg` is the "A" alone. `logo-wordmark*.svg` are tight crops of the full logo, which the Hub's title
+bar shows in place of the "A" plus Space Grotesk text. The PNGs are rendered from the SVGs with resvg.
+
+**Why:** The owner supplied the logo and asked for it to be used. The official mark uses a mask and a blur filter.
+The old note that the SVGs avoid filters no longer holds, and programs that ignore filters only lose the soft shadow.
+
+
 ## D-299 Sprite mesh deformation (2026-12-19, TODO 4.24)
 
 * **A Sprite Skin component**, next to a Sprite Renderer: a mesh over its picture and bones that bend it, each point

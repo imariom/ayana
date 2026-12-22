@@ -237,6 +237,9 @@ bool checkbox(const char* id, bool& value) {
     return pressed;
 }
 
+PathFont::PathFont(float size) { ImGui::PushFont(fonts().path, size > 0.0f ? size : metrics().fontMono + 0.5f); }
+PathFont::~PathFont() { ImGui::PopFont(); }
+
 void keycap(std::string_view label) {
     const ThemeColors& c = colors();
     ImFont* font = fonts().mono;

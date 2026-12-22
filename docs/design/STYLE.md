@@ -34,6 +34,16 @@ tokens. Never hard-code a color in a panel.
 
 ## 2. Color tokens
 
+> **D-301:** the editor now ships two themes, **Dark gray** (the Dark Gray tokens below over Dark's) and
+> **Light gray** (Light's tokens with gray surfaces: `bg.window` `#C9C9CF`, `bg.panel` `#E1E1E5`, `bg.tabstrip`
+> `#D7D7DC`, `bg.tab.active` `#EAEAED`, `bg.raised` `#D9D9DE`, `bg.input` `#EEEEF0`). The Dark and Light tables stay
+> as the base each one starts from.
+
+**Project Hub (D-300):** a fixed 920 x 600 window drawn to `docs/design/mockups/hub/`, with its own `HubColors`
+tokens (dark and light sets) in `editor/app/Theme.cpp`.
+Every Hub corner is 3 px at most (D-303), and a splash with the owner's artwork, 644 x 420, comes before the Hub (D-303, D-306). Hub buttons are 28 px with white text on #9184EE, fields 30 px (D-308) with 8 px padding, and a
+1 px violet line runs around the window (D-305). Hub search boxes are fully rounded, with a ⌘K keycap (D-307).
+
 ### Dark theme (default)
 
 | Token | Hex | Use |
@@ -156,7 +166,8 @@ its numbers are in a table beside it; its text uses the text tokens, never a cha
 | Small captions | Inter | 10.5–11.5px / 500–600 (badges, counts, types) |
 | Headings (Hub, dialogs, Preferences) | Space Grotesk | 20px section · 22–27px page · 40px "Welcome back" / 700 |
 | Logo wordmark | Space Grotesk | 19px / 700 |
-| Numbers, logs, paths, code, key caps | JetBrains Mono | 11–11.5px / 400–500 |
+| Numbers, logs, code, key caps | JetBrains Mono | 11–11.5px / 400–500 |
+| Paths (the Hub, tooltips, fields; `ui::PathFont`) | The system's monospace: SF Mono (macOS), Cascadia Mono / Code (Windows), DejaVu Sans Mono / Ubuntu Mono (Linux); JetBrains Mono when none is installed (D-310) | 13–13.5px / 400 |
 
 All three fonts are on Google Fonts under the OFL license. Render with HiDPI-aware
 font atlases (scale by the display's content scale).

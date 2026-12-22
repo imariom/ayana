@@ -138,6 +138,22 @@ public:
         SDL_SetWindowSize(m_window, w, h);
         SDL_SyncWindow(m_window);
     }
+    void setResizable(bool on) override {
+        SDL_SetWindowResizable(m_window, on);
+#if defined(AYANA_COCOA)
+        cocoa::syncZoomButton(m_window);
+#endif
+    }
+    void center() override {
+        const SDL_DisplayID d = SDL_GetDisplayForWindow(m_window);
+        SDL_SetWindowPosition(m_window, static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(d)),
+                              static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(d)));
+        SDL_SyncWindow(m_window);
+    }
+#if defined(AYANA_COCOA)
+    void setSystemButtonsHidden(bool hidden) override { cocoa::setWindowButtonsHidden(m_window, hidden); }
+    float cornerRadius() const override { return fullscreen() ? 0.0f : cocoa::windowCornerRadius(m_window); }
+#endif
     void setFullscreen(bool on) override {
         SDL_SetWindowFullscreenMode(m_window, nullptr); // borderless, at the desktop's resolution
         SDL_SetWindowFullscreen(m_window, on);
@@ -368,6 +384,11 @@ public:
                 e.repeat = se.key.repeat;
                 e.mods = translateMods(se.key.mod);
                 break;
+            case SDL_EVENT_DROP_FILE:
+                e.type = EventType::FileDropped;
+                e.windowId = se.drop.windowID;
+                e.text = se.drop.data ? se.drop.data : "";
+                break;
             case SDL_EVENT_TEXT_INPUT:
                 e.type = EventType::TextInput;
                 e.windowId = se.text.windowID;
@@ -463,6 +484,37 @@ public:
                                  defaultLocation.empty() ? nullptr : defaultLocation.c_str(), false);
     }
     bool openUrl(std::string_view url) override { return SDL_OpenURL(std::string(url).c_str()); }
+    bool launchProcess(const std::vector<std::string>& args) override {
+        if (args.empty()) return false;
+        std::vector<const char*> argv;
+        for (const std::string& a : args) argv.push_back(a.c_str());
+        argv.push_back(nullptr);
+        SDL_Process* process = SDL_CreateProcess(argv.data(), false);
+        if (!process) return false;
+        SDL_DestroyProcess(process); // only our handle: the program goes on
+        return true;
+    }
+    int runProcess(const std::vector<std::string>& args, std::string* output) override {
+        if (args.empty()) return -1;
+        std::vector<const char*> argv;
+        for (const std::string& a : args) argv.push_back(a.c_str());
+        argv.push_back(nullptr);
+        const SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+        SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+        SDL_Process* process = SDL_CreateProcessWithProperties(props);
+        SDL_DestroyProperties(props);
+        if (!process) return -1;
+        size_t size = 0;
+        int code = -1;
+        void* data = SDL_ReadProcess(process, &size, &code); // reads to the end, then waits for it
+        if (data && output) output->assign(static_cast<const char*>(data), size);
+        SDL_free(data);
+        SDL_DestroyProcess(process);
+        return code;
+    }
     bool revealInFileManager(std::string_view path) override {
 #if defined(AYANA_COCOA)
         return cocoa::revealInFinder(std::string(path));
@@ -483,6 +535,9 @@ public:
     void setClipboardText(std::string_view text) override { SDL_SetClipboardText(std::string(text).c_str()); }
 
     bool systemPrefersDark() const override { return SDL_GetSystemTheme() != SDL_SYSTEM_THEME_LIGHT; }
+#if defined(AYANA_COCOA)
+    bool systemReducesMotion() const override { return cocoa::reduceMotion(); }
+#endif
 
     std::string clipboardText() const override {
         char* t = SDL_GetClipboardText();

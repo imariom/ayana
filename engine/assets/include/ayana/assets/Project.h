@@ -66,6 +66,7 @@ struct Project {
     std::vector<InputActionSetting> inputActions; // in the order they're listed
     std::vector<PhysicsMaterialSetting> physicsMaterials;
     std::vector<SortingLayer> sortingLayers{{"Default"}}; // back to front; always has Default
+    std::string scripting; // the scripting language chosen at New project: "csharp", "cpp" or "lua" ("": not set; D-300)
     std::string language; // the default language's code (its Localization/<code>.strings), M3-G step 19
     std::filesystem::path root;
 

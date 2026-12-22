@@ -547,7 +547,7 @@ void FontPicker::drawDetail(EditorContext& ctx, ImVec2 size) {
     };
     std::string file = o->asset.empty() ? o->file.filename().string() : o->asset;
     if (o->format == FontFormat::Collection) file += std::format(" · face {}", o->face.index);
-    row("File", file, c.textPrimary.u32(), fonts().mono);
+    row("File", file, c.textPrimary.u32(), fonts().path);
     const Embedding emb = render::embeddingOf(o->face.fsType);
     row("Embedding", "The file says: " + embeddingText(o->face.fsType),
         emb == Embedding::Installable ? c.textPrimary.u32() : emb == Embedding::Restricted ? c.statusError.u32() : c.statusWarning.u32(),

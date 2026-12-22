@@ -3,15 +3,16 @@
 #include <imgui.h>
 
 #include <cstdint>
+#include <string_view>
 
 // Editor theme: every color, size and radius from docs/design/STYLE.md as a
 // named token. Panels read tokens from here and never hard-code a value.
 
 namespace ayana::editor {
 
-// Dark (default), Light, and Dark Gray (charcoal surfaces; D-040).
-enum class ThemeMode : std::uint8_t { Dark, Light, DarkGray };
-inline bool isDarkMode(ThemeMode m) { return m != ThemeMode::Light; }
+// The editor's two themes: Dark gray (the default) and Light gray (D-301; they replace Dark, Dark Gray and Light).
+enum class ThemeMode : std::uint8_t { DarkGray, LightGray };
+inline bool isDarkMode(ThemeMode m) { return m == ThemeMode::DarkGray; }
 
 // Accent presets (Preferences > Appearance). Violet is STYLE.md's; the others
 // derive the link color and selection tint from their accent.
@@ -150,12 +151,50 @@ struct ThemeMetrics {
 };
 
 struct Theme {
-    ThemeMode mode = ThemeMode::Dark;
+    ThemeMode mode = ThemeMode::DarkGray;
     AccentPreset accent = AccentPreset::Neutral;
     bool comfortable = false; // density: taller rows and fields
     ThemeColors colors;
     ThemeMetrics metrics;
 };
+
+// The Project Hub's own colors (the 2026-12 Hub mockups, docs/design/mockups/hub), in the theme's dark or light gray
+// (D-300).
+struct HubColors {
+    Color bg, line;                        // the window, and the lines under the title bar and over the status bar
+    Color field, fieldBorder;              // search, inputs, secondary buttons, the segmented control
+    Color segmentSelected;                 // the chosen tab
+    Color card, cardHeader, cardBorder;    // the recent-projects list and template cards
+    Color rowSelected, rowBar;             // a chosen row, and the bar at its left
+    Color selectedTint;                    // a chosen template or target: violet over the field
+    Color chip, imageEmpty;                // target and tag chips; the Empty project's picture
+    Color button, buttonHover;             // the row's ⋮ when it's shown
+    Color menu, menuBorder, menuHover, menuLine;
+    Color textPrimary, textSecondary, textMuted, textFaint;
+    Color accent, accentHover, onAccent, accentLine;
+    Color windowBorder;                    // the 1 px line around the Hub and the splash
+    Color splashText, splashVersion;       // the splash's tagline and version, on its picture (the same in both themes)
+    Color danger, ok;
+    Color dropBorder;
+    Color tileBg[6], tileText[6];          // a project without a picture: its initial on one of these
+};
+const HubColors& hubColors();
+
+// The Project Hub's motion (D-304): durations in seconds, distances in points. Everything eases out (cubic).
+struct HubMotion {
+    float page = 0.18f;      // a page sliding and fading in (Projects <-> Templates, New project, Open project)
+    float pageSlide = 28.0f; // how far it slides
+    float hubFadeIn = 0.25f; // the Hub after the splash
+    float splashOut = 0.20f; // the splash fading out, at its end
+    float segment = 0.16f;   // the chosen tab's background sliding to the new tab
+    float hover = 0.10f;     // hover and selection colors
+    float menu = 0.12f;      // menus and tooltips fading in
+    float menuScale = 0.96f; // and growing from this size
+    float stagger = 0.02f;   // the gap between list items coming in
+    float itemIn = 0.20f;    // one item's fade
+    float itemRise = 6.0f;   // and how far it rises
+};
+inline constexpr HubMotion kHubMotion{};
 
 const Theme& theme();
 const ThemeColors& colors();
@@ -190,5 +229,8 @@ Color accentSwatch(AccentPreset accent);
 void applyImGuiStyle(const Theme& t);
 
 const char* toString(ThemeMode mode);
+// "dark-gray" / "light-gray", and the names of the older themes (dark, gray: Dark gray; light: Light gray).
+ThemeMode themeModeFromString(std::string_view name);
+const char* displayName(ThemeMode mode); // "Dark gray", "Light gray"
 
 } // namespace ayana::editor

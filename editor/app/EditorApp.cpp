@@ -79,9 +79,11 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--shaders") o.shaderFolder = next();
         else if (a == "--theme") {
             const std::string_view t = next();
-            o.theme = t == "light" ? ThemeMode::Light : t == "gray" ? ThemeMode::DarkGray : ThemeMode::Dark;
+            o.theme = themeModeFromString(t);
         }
         else if (a == "--default-layout") o.defaultLayout = true;
+        else if (a == "--no-splash") o.noSplash = true;
+        else if (a == "--hub-motion") o.hubMotion = true;
         else if (a == "--settings-dir") o.settingsDir = next();
         else if (a == "--projects-dir") o.projectsDir = next();
         else if (a == "--debug-floating") o.debugFloating = true;
@@ -337,9 +339,9 @@ bool EditorApp::init() {
         m_currentLayout = m_options.layout;
         m_pendingLayout = m_options.layout; // --layout: rebuild even when an ini exists
     }
-    if (m_options.theme) m_prefs.theme = *m_options.theme == ThemeMode::Light      ? Preferences::ThemeChoice::Light
-                                         : *m_options.theme == ThemeMode::DarkGray ? Preferences::ThemeChoice::DarkGray
-                                                                                   : Preferences::ThemeChoice::Dark;
+    if (m_options.theme)
+        m_prefs.theme = *m_options.theme == ThemeMode::LightGray ? Preferences::ThemeChoice::LightGray
+                                                                 : Preferences::ThemeChoice::DarkGray;
     loadFonts();
 
     m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device, m_swapchain->format());
@@ -876,9 +878,7 @@ void EditorApp::saveSettings() const {
 }
 
 void EditorApp::applyTheme(ThemeMode mode) {
-    m_prefs.theme = mode == ThemeMode::Light      ? Preferences::ThemeChoice::Light
-                    : mode == ThemeMode::DarkGray ? Preferences::ThemeChoice::DarkGray
-                                                  : Preferences::ThemeChoice::Dark;
+    m_prefs.theme = mode == ThemeMode::LightGray ? Preferences::ThemeChoice::LightGray : Preferences::ThemeChoice::DarkGray;
     setTheme(mode);
     saveSettings();
     log::info("Theme: {}", toString(mode));
@@ -941,6 +941,7 @@ void EditorApp::frame(f32 dt) {
         const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp ||
                            e.type == platform::EventType::TextInput;
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
+        if (e.type == platform::EventType::FileDropped && m_showHub) hubFileDropped(e.text);
         if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
             log::info("debug-click-search: mouse down at ({:.0f}, {:.0f})", e.x, e.y);
         if (m_options.checkName.empty() || m_options.debugClickSearch) m_input.handle(e);
@@ -1165,6 +1166,7 @@ void EditorApp::frame(f32 dt) {
     m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
     m_ctx.uiVisible = false;   // and the UI Designer
     m_fontPicker.loadPendingFonts(); // fonts can't be added to ImGui mid-frame
+    syncHubWindow();
     ImGui::NewFrame();
     {
         AYANA_PROFILE_SCOPE("Editor UI");
@@ -1776,10 +1778,12 @@ void EditorApp::drawPlayBanner() {
 }
 
 void EditorApp::drawPlayFrame() {
-    // 2 px play.tint frame around the window.
+    // 2 px play.tint frame around the window, following its rounded corners.
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::GetForegroundDrawList(vp)->AddRect(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y},
-                                               colors().playTint.u32(), 0.0f, 2.0f);
+    const float radius = m_window ? m_window->cornerRadius() : 0.0f;
+    ImGui::GetForegroundDrawList(vp)->AddRect({vp->Pos.x + 1.0f, vp->Pos.y + 1.0f},
+                                               {vp->Pos.x + vp->Size.x - 1.0f, vp->Pos.y + vp->Size.y - 1.0f},
+                                               colors().playTint.u32(), std::max(radius - 1.0f, 0.0f), 2.0f);
 }
 
 // Status bar: the last script reload (ScriptReloadEvent). "Compiling …" while a build runs, "… reloaded ·
@@ -1978,7 +1982,10 @@ void EditorApp::drawReloadStatus(float& x, float cy) {
                 if (canOpen) ImGui::TextUnformatted("Click to open the first error");
                 ImGui::PopStyleColor();
             } else {
-                for (const std::string& file : e.files) ImGui::TextUnformatted(file.c_str());
+                {
+                    ui::PathFont pathFont;
+                    for (const std::string& file : e.files) ImGui::TextUnformatted(file.c_str());
+                }
                 if (e.state == State::Reloaded) {
                     ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
                     const std::string where = e.instances ? std::format("Reloaded in {} running object{}", e.instances,

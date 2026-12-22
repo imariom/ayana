@@ -14,14 +14,14 @@
 namespace ayana::editor {
 
 struct Preferences {
-    enum class ThemeChoice : u8 { Dark, DarkGray, Light, System };
+    enum class ThemeChoice : u8 { DarkGray, LightGray, System }; // D-301
 
     // General
     bool startInHub = true;  // false: reopen the last project
     int autosaveMinutes = 0; // 0: off
     bool recoveryCopy = true; // keep unsaved work to restore after a crash (D-093)
     // Appearance
-    ThemeChoice theme = ThemeChoice::Dark;
+    ThemeChoice theme = ThemeChoice::DarkGray;
     AccentPreset accent = AccentPreset::Neutral;
     float uiScale = 1.0f; // 0.75 .. 2.0
     bool comfortable = false;

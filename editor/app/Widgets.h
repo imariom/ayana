@@ -94,6 +94,14 @@ bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const 
 bool searchField(const char* id, char* buffer, int bufferSize, const char* hint, float width, float height,
                  const char* keycap = nullptr);
 void keycap(std::string_view text);
+// Paths are drawn in the system's monospace font (fonts().path, D-310): ImGui text, tooltips and fields inside a
+// PathFont use it, at the editor's monospace size (or `size`).
+struct PathFont {
+    explicit PathFont(float size = 0.0f);
+    ~PathFont();
+    PathFont(const PathFont&) = delete;
+    PathFont& operator=(const PathFont&) = delete;
+};
 void badge(std::string_view text, ImU32 bg, ImU32 fg, ImFont* font = nullptr);
 
 // Combo-like chip used in toolbars and viewport overlays: label + chevron.

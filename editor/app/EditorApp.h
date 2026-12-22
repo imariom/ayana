@@ -57,6 +57,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <chrono>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -71,9 +72,11 @@ struct EditorOptions {
     std::string screenshotPath;          // --screenshot <file.png>
     u64 maxFrames = 0;                   // --frames <n>
     std::string frameStatsPath;          // --frame-stats <file.json>: frame times and memory, no vsync (polish 6.5)
-    std::optional<ThemeMode> theme;      // --theme dark|light
+    std::optional<ThemeMode> theme;      // --theme dark-gray|light-gray (D-301)
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
+    bool noSplash = false;               // --no-splash: straight to the Project Hub (checks and screenshots skip it anyway)
+    bool hubMotion = false;              // --hub-motion: the Hub's animations even in checks and screenshots (D-304)
     bool panelWindows = false;           // --panel-windows: a scripted run with undocked panels in windows of their own
     bool debugWindows = false;           // --debug-windows: a panel leaves the window and comes back (D-241)
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
@@ -224,13 +227,25 @@ private:
     void openPalette(int filter = 0);
     void drawPalette();
     std::vector<PaletteEntry> paletteEntries(std::string_view query, int filter);
-    // Project Hub (ProjectHub.cpp, D-038).
+    // Project Hub (ProjectHub.cpp, D-038, D-300): a fixed 920 x 600 window.
+    static constexpr float kHubWindowW = 920.0f, kHubWindowH = 600.0f;
+    void syncHubWindow(); // the Hub's size when it's shown, the editor's own again when a project opens
     void drawHub();
-    void drawHubNewProject(const std::vector<HubTemplate>& templates);
+    void drawHubProjects(ImVec2 pos, float width, float bottom);
+    void drawHubTemplates(const std::vector<HubTemplate>& templates, ImVec2 pos, float width, float bottom);
+    void drawHubThemeMenu(ImVec2 anchor);
+    void hubFileDropped(const std::string& path);
+    bool hubRunProject(const std::filesystem::path& dir);
+    bool hubDuplicateProject(const std::filesystem::path& dir);
+    void hubRenameProject(const std::filesystem::path& dir, const std::string& name);
+    void drawHubNewProject(const std::vector<HubTemplate>& templates); // the New project page
+    void drawHubOpenProject();                                         // the Open project page
     std::vector<HubTemplate> hubTemplates() const;
     int hubNewTemplateIndex(const std::vector<HubTemplate>& templates) const;
     const HubState::Thumb* hubThumbnail(const std::filesystem::path& png);
-    void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar, Project Hub; D-232)
+    void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar; D-232)
+    // The official wordmark, the "A" and "yana" (D-302), `height` points tall: light text on Dark gray, dark on Light gray.
+    void drawWordmark(ImDrawList* dl, ImVec2 pos, float height, float alpha = 1.0f, bool onDark = false);
     bool openProjectAt(const std::filesystem::path& dir); // closes the current project first
     void openProjectFromHub(const std::filesystem::path& dir);
     void openProjectDialog();
@@ -240,7 +255,9 @@ private:
     bool m_openSampleOnStart = false;
     std::filesystem::path projectsFolder() const;
     std::string createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name,
-                              const std::filesystem::path& location);
+                              const std::filesystem::path& location, bool git = false,
+                              const std::string& remote = {});
+    void initGitRepository(const std::filesystem::path& dir, const std::string& remote); // D-308
     void pollAssets(f32 dt);
     void applyAssetChanges(const std::vector<assets::AssetChange>& changes); // reload caches, scripts, audio
     // Lua files that changed: reloaded in Play mode, syntax-checked otherwise; publishes ScriptReloadEvents.
@@ -484,6 +501,14 @@ private:
     std::unique_ptr<ImGuiBackend> m_imgui;
     std::optional<assets::Project> m_project;
     bool m_showHub = false;
+    enum class WindowMode : u8 { Unset, Editor, Splash, Hub };
+    WindowMode m_windowMode = WindowMode::Unset; // what the window's size and chrome are set for (syncHubWindow)
+    std::chrono::steady_clock::time_point m_splashStart;
+    static constexpr float kSplashSeconds = 1.6f, kSplashW = 644.0f, kSplashH = 420.0f;
+    void drawSplash();
+    bool hubMotionOn() const; // the Hub animates: not with Reduce motion, nor in checks and screenshots
+    bool m_editorWindowSaved = false;  // and the editor's size, to give back, is in these
+    i32 m_editorWindowW = 0, m_editorWindowH = 0;
     PaletteState m_palette;
     HubState m_hub;
     std::unordered_map<u32, rhi::TextureHandle> m_logos; // by size in pixels
