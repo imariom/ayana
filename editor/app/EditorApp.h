@@ -81,7 +81,7 @@ struct EditorOptions {
     bool debugWindows = false;           // --debug-windows: a panel leaves the window and comes back (D-241)
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
     std::string debugChromePath;         // --debug-chrome <png>: snapshot the native title bar
-    bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
+    bool debugClickSearch = false;       // --debug-click-search: post a click on the search button
     bool nativeMenus = true;             // --no-native-menus: draw menus in the window (as on Windows/Linux)
     std::string projectPath;             // --project <dir> (default: samples/Sandbox)
     std::string shaderFolder;            // --shaders <dir>: reload these live, not the engine's shaders/ (TODO 4.4)
@@ -155,6 +155,7 @@ struct EditorOptions {
     bool debugLights = false;            // --debug-lights: 3D lights made from the menu, their handles dragged, undone (TODO 2.4)
     bool debugMaterial = false;          // --debug-material: a material file made, edited, undone and shown (D-239)
     bool debugSorting = false;           // --debug-sorting: sorting layers: picking, Project Settings, undo (D-214)
+    bool debugTopBar = false;            // --debug-topbar: Play, Layout, History and the project menu (D-313)
     bool debugSlicer = false;            // --debug-slicer: slicing, dragging frames, pivots and shapes; undo (D-213)
     bool debugProfiler = false;          // --debug-profiler: CPU scopes, GPU passes and memory during Play; picking a frame
     bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
@@ -334,6 +335,7 @@ private:
     void debugFileSystem(u64 frame);
     void debugMenus(u64 frame);
     void debugTabs(u64 frame);
+    void debugTopBar(u64 frame);
     void debugInspector(u64 frame);
     void debugScriptCards(u64 frame);
     void debugFonts(u64 frame);
@@ -423,6 +425,19 @@ private:
     std::string sceneAssetPath() const; // "Scenes/Main.scene" when the file is in the Assets folder
     std::vector<platform::MenuItem> createMenuItems(bool asChildOfSelection);
     std::vector<platform::MenuItem> layoutMenu();
+    void drawProjectMenu(ImVec2 pos);     // the top bar's project / scene menu
+    void drawLayoutMenu(ImVec2 topRight); // and its Layout menu (D-313)
+    void saveLayoutToFile();
+    void loadLayoutFromFile();
+    bool writeLayoutFile(std::filesystem::path file); // the current layout, as a .layout file
+    bool readLayoutFile(const std::filesystem::path& file); // adds it to the saved layouts and switches to it
+    void deleteLayout(const std::string& name);
+    void resetAllLayouts(); // deletes the saved ones; back to Default
+    std::string m_deleteLayout;     // asked for: the dialog confirms it
+    bool m_resetAllLayouts = false; // likewise
+    bool m_askingAboutLayouts = false; // that dialog is open
+    // Shows a panel in a window of its own (also when it's docked), its top right corner at `topRight`.
+    void openFloatingPanel(const std::string& id, ImVec2 topRight, ImVec2 size);
     std::vector<platform::MenuItem> viewSideItems();
     void rebuildMenus(); // after the list of saved layouts changes
     void showAbout();
@@ -632,7 +647,6 @@ private:
     bool m_nativeMenus = false;      // menus live in the OS menu bar (macOS)
     bool m_integratedTitle = false;  // content extends under a transparent title bar (macOS)
     bool m_customChrome = false;     // borderless window, the editor draws the window buttons
-    bool m_focusSearch = false;      // Cmd/Ctrl+K
     ImRect m_searchRect;
     float m_menusWidth = 520.0f;     // inline menus, measured each frame (custom chrome)
     ImGuiID m_dockspace = 0;
@@ -702,7 +716,6 @@ private:
     void dockPanel(const std::string& id);
     void drawTabMenu();
     i32 m_minWindowW = 0, m_minWindowH = 0; // frames left to select default tabs after a layout reset
-    char m_search[128] = {};
 };
 
 } // namespace ayana::editor

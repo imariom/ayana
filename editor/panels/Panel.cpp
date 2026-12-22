@@ -76,7 +76,9 @@ bool Panel::begin(bool ownWindow) {
     ImGui::PushStyleColor(ImGuiCol_TitleBg, c.bgTabstrip.u32());
     ImGui::PushStyleColor(ImGuiCol_TitleBgActive, c.bgTabstrip.u32());
     ImGui::PushStyleColor(ImGuiCol_TitleBgCollapsed, c.bgTabstrip.u32());
-    ImGui::SetNextWindowSize({380.0f, 460.0f}, ImGuiCond_FirstUseEver); // when floating
+    // When floating, unless it's being undocked at a size (m_undock), which this would replace.
+    if (!(GImGui->NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSize))
+        ImGui::SetNextWindowSize({380.0f, 460.0f}, ImGuiCond_FirstUseEver);
     if (floating) {
         const SizeLimits l = sizeLimits();
         ImGui::SetNextWindowSizeConstraints(l.min, l.max);

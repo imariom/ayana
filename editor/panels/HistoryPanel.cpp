@@ -11,7 +11,7 @@
 
 namespace ayana::editor {
 
-HistoryPanel::HistoryPanel() : Panel("History", "History", icons::kRotateCw) {}
+HistoryPanel::HistoryPanel() : Panel("History", "History", icons::kHistory) {}
 
 void HistoryPanel::draw(EditorContext& ctx) {
     const ThemeColors& c = colors();

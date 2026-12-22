@@ -446,7 +446,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const float pad = 12.0f;
     const float h = m.chipHeight - 3.0f; // the toolbar's pills
 
-    // --- Toolbar (D-074, Unreal-like): [☰] [Projection ▾] [Lit ▾] [Show ▾] ......... [move] [rotate] [scale] snap ---
+    // --- Toolbar (D-074, Unreal-like): [☰] [2D] [Projection ▾] [Lit ▾] [Show ▾] ......... [move] [rotate] [scale] snap ---
     render::Camera2D& cam2 = *ctx.camera2D;
     const ImVec2 ruler = rulerSize(ctx);
     const float y0 = min.y + ruler.y + pad;
@@ -518,10 +518,16 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     ImGui::SetCursorScreenPos({min.x + ruler.x + pad, y0});
     if (pill("##viewMenu", icons::kMenu, {}, false, false, "View options")) ImGui::OpenPopup("##viewOptions");
     ImGui::SameLine(0.0f, 6.0f);
-    if (pill("##projection", ctx.is2D() ? icons::kSquare : icons::kCuboid, ctx.is2D() ? "2D" : kSceneViewSides[static_cast<int>(ctx.viewSide)],
-             true, false, "Projection"))
-        ImGui::OpenPopup("##projectionMenu");
-    ui::debugRect("scene.projection");
+    // 2D or 3D, on the view itself as in Unity (D-313; it was in the top bar).
+    if (pill("##2d", nullptr, "2D", false, ctx.is2D(), ctx.is2D() ? "Back to the 3D view (2)" : "2D view (2)"))
+        ctx.dimension = ctx.is2D() ? 0 : 1;
+    ui::debugRect("scene.2d");
+    if (!ctx.is2D()) {
+        ImGui::SameLine(0.0f, 6.0f);
+        if (pill("##projection", icons::kCuboid, kSceneViewSides[static_cast<int>(ctx.viewSide)], true, false, "Projection"))
+            ImGui::OpenPopup("##projectionMenu");
+        ui::debugRect("scene.projection");
+    }
     if (ctx.is2D()) {
         ImGui::SameLine(0.0f, 6.0f);
         if (pill("##lit", icons::kSun, ctx.sceneLighting2D ? "Lit" : "Unlit", true, false, "2D lights and bloom"))
@@ -572,7 +578,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::endPopup();
     }
     if (ui::beginPopup("##projectionMenu")) {
-        // Perspective and the flat views are the 3D view's (TODO 3.14); picking one of the other kind switches (also "2").
+        // Perspective and the flat views are the 3D view's (TODO 3.14).
         static constexpr const char* kKeys[] = {"Num 5", "Num 7", "Ctrl+Num 7", "Num 1", "Ctrl+Num 1", "Num 3", "Ctrl+Num 3"};
         for (int i = 0; i < 7; ++i) {
             if (i == 1) ui::menuSeparator();
@@ -582,8 +588,6 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             }
             ui::debugRect(std::format("scene.view.{}", kSceneViewSides[i]));
         }
-        ui::menuSeparator();
-        if (ui::menuItem("2D", "2", ctx.is2D()) && !ctx.is2D()) ctx.dimension = 1;
         ui::endPopup();
     }
     if (ui::beginPopup("##litMenu")) {

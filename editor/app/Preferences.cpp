@@ -711,6 +711,15 @@ void EditorApp::drawPreferences() {
                               }),
                         {}, "metal vulkan rhi gpu renderer"});
     }
+    rows.push_back({7, "This computer", "What the editor and Play run on", [] { return 260.0f; },
+                    [this, muted = c.textSecondary.u32()](ImVec2 at) { // it was in the top bar (D-313)
+                        const std::string text = std::format("{} · {}", m_ctx.targetLabel, m_device->info().adapterName);
+                        const float size = metrics().fontUi + 0.5f;
+                        const ImVec2 ts = ui::textSize(fonts().regular, size, text);
+                        ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, size,
+                                     {at.x + 260.0f - ts.x, IM_ROUND(at.y + (metrics().inputHeight - ts.y) * 0.5f)}, muted, text);
+                    },
+                    {}, "system os platform graphics api gpu metal vulkan device info"});
     toggleRow(7, "GPU validation", "Debug layers for the graphics API (slower). Used at next launch",
               &m_prefs.gpuValidation, "vulkan metal debug validation layer");
 

@@ -199,7 +199,7 @@ have corners of at most 6px; nothing inside them is rounder than 2px, except sea
 ## 5. Window layout (main editor)
 
 ```
-┌ Top bar (40px): [●●●|logo menus] logo Project / Scene ▾ [3D|2D]   [💾][↶][↷]│[▶ Play][❚❚][▶|]│[● target ▾]│[⚒]   [Search ⌘K][◧][⬓][◨](AY)[– □ ×] ┐
+┌ Top bar (40px): [●●●|logo menus] Ayana  Project / Scene ▾          [▶|❚❚|▶|]          [search][AI][history] [Layout ▾] [– □ ×] ┐
 │ ┌Hierarchy┐ ┌Scene · Game · Animation · + ────────────┐ ┌Inspector · History┐ │
 │ │         │ │                                          │ │                   │ │
 │ │  (full  │ │            viewport                      │ │   (full height)   │ │
@@ -218,29 +218,32 @@ now. Mockups show some controls that aren't built yet; they appear when their fe
 
 **Top bar** (mockups `docs/design/mockups/topbar`, "Compact top bar"). One 40px row on `bg.window` with a
 1px `border.panel` hairline below it; controls 28px tall, 12.5px text.
-- Left: the logo, the project / scene switcher (`Sandbox` 600 · ` / ` `text.faint` · `Main.scene`
-  `text.secondary` · chevron) and the 3D | 2D segmented toggle.
-- Center (centered on the window), Visual Studio-like (D-082): flat 28px icon buttons in groups split by 18px
-  hairlines: [Save · Undo · Redo] │ [Play · Pause · Step] │ run target. Play is flat: a
-  filled `status.ok` triangle and "Play"; while playing a filled `status.error` square and "Stop". Pause shows
-  `bg.selected` + `accent.text` while paused; Save, Undo and Redo are faint when unavailable (and in Play mode).
-  The run target is a label (`status.ok` dot and the machine Play runs on) until there is something to choose.
-- Right: search (Cmd/Ctrl K), the left / bottom / right panel toggles (Cmd/Ctrl 1–3; a hidden area's
-  icon is `text.faint`).
+- Left: the Ayana logo (21px high, as in the Hub) and the project / scene switcher (`Sandbox` 600 · ` / `
+  `text.faint` · `Main.scene` `text.secondary` · chevron).
+- Center (centered on the window), Unity-like (D-313): Play, Pause and Step, 36 × 28px each, together on
+  `play.group` with one icon color (`play.group.icon`); hover `play.group.hover`. What's on is filled with `brand`
+  and its icon is `play.group.on-icon`: Play while playing (its icon is then Stop's square), Pause while paused.
+  Pause is dimmed while stopped.
+- Right: search (opens the command palette, Cmd/Ctrl K), AI (shows Assist), Undo History (opens the panel in a
+  window of its own), and the Layout button (`bg.raised` + `border.control`: icon, the layout's name, chevron).
+- The project and Layout menus look like the Hub's menus (`ui::beginIconPopup`): 32px rows, 14.5px text, an icon at
+  the left (the check, when the row is a choice), the shortcut at the right, 3px corners.
+- Not in the bar: Save, Undo and Redo (menus and shortcuts), 2D (the Scene view's toolbar), the panel areas
+  (View menu, Cmd/Ctrl 1–3), the OS and graphics API (Preferences > Platforms & SDKs).
 - **macOS (A):** the native traffic lights stay, vertically centered in the bar (close button centered
-  20px from the left, 20px apart), with the logo 30px after them. The menus live in the system menu bar.
+  20px from the left, 20px apart), with the logo 14px after them. The menus live in the system menu bar.
 - **Windows / Linux (B):** borderless window; the menus sit inline after the logo with a separator before
   the project switcher; minimize / maximize / close (46 × 40px) sit flush right, close hovers
   `window.close.hover`. Edges resize.
 - Empty bar space drags the window; double-click maximizes / zooms.
-- **Responsive (C):** below 1200px the scene name hides and the search shortens to 168px; below 900px the
-  search becomes an icon (it opens the field in a popup) and the target shows only its status dot. If the
-  groups still don't fit (inline menus are wide), the bar steps down further on its own: first the
-  menus collapse behind a ☰ button, then the narrow form. The center group moves off the window's center
-  rather than overlap.
+- **Responsive (C):** below 1200px the scene and layout names hide; below 900px the "A" stands in for the logo.
+  If the groups still don't fit (inline menus are wide), the bar steps down further on its own: first the menus
+  collapse behind a ☰ button, then the narrow form. The center group moves off the window's center rather than
+  overlap.
 
-**Layouts** (View > Layout, mockup D): Default, 2D, Animation, Scripting, Profiling (Alt/Option 1–5),
-the user's saved layouts, Save Layout As…, Reset Current Layout, Manage Layouts…. View > Left / Bottom /
+**Layouts** (the Layout button, View > Layout): Default, 2D, Scripting, UI, 2 by 3, Tall, Wide (Alt/Option 1–7),
+the user's saved layouts, Save Layout…, Save Layout to File…, Load Layout from File…, Delete Layout and Reset All
+Layouts… (both ask first). View > Left / Bottom /
 Right Panels (Cmd/Ctrl 1–3) hide and restore the panels around the viewport. The current layout and the
 saved layouts persist per user.
 
