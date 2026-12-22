@@ -4149,6 +4149,34 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-309 A slightly thicker window border, and the logo next to the window buttons (2026-12-22)
+
+**Choice:** The violet line around the splash and the Hub is 1.5 points wide (was 1); it still follows the window's
+rounded corners. In the Hub's title bar, the logo is 21 points tall (was 18) and sits 14 points after the last window button. The Hub hides the zoom
+button, so `titleBarLeftInset` now measures from the last button that is shown.
+
+**Why:** The owner asked for both.
+
+## D-308 White on violet, focus glow, taller controls, choice buttons and Git for new projects (2026-12-22)
+
+**Choice:**
+* **White on the accent:** Text and icons on violet buttons (`onAccent`) are white in both themes. This replaces the
+  dark text of D-305.
+* **Focus:** A text field's or the search box's border eases into the accent with a soft 3 px glow while it's being
+  typed in, and back out after.
+* **Size:** Hub buttons are 28 px tall (was 26) and fields 30 px (was 28).
+* **Status text:** "N projects", "Ayana x.y.z" and the Templates page's "Selected: ..." are medium weight, 13 pt.
+* **Choices:** The scripting language and 2D / 3D are a row of separate buttons. The chosen one has a light violet
+  tint (`selectedTint`) and a violet border; the others use the field colors.
+* **Git:** New project has "Initialize a Git repository" (off by default). When it's on, an optional "Remote
+  repository" field appears. On create, the editor runs `git init -b main` (plain `git init` on older Git), writes a
+  `.gitignore` (Library/, Build/, system files), makes an "Initial commit", and adds the remote as `origin`. Nothing
+  is pushed. A step that fails (Git missing, no Git identity) is logged, and the project is still created. Git runs
+  through a new `Platform::runProcess`, which waits for the program and returns its exit code and output.
+  `--debug-hub` checks the repository, `.gitignore` and origin wherever Git is installed.
+
+**Why:** The owner asked for all of these.
+
 ## D-307 Simpler New and Open pages, tab buttons and a rounded search (2026-12-22)
 
 **Choice:**

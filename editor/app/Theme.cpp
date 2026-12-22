@@ -252,7 +252,7 @@ HubColors makeHubDark() {
     h.textFaint = H(0x6A6A73);
     h.accent = H(0x9184EE); // the Visual Studio-like soft violet, with dark text on it
     h.accentHover = H(0x9F94F1);
-    h.onAccent = H(0x1B1B20);
+    h.onAccent = H(0xFFFFFF); // white text and icons on the accent (D-308)
     h.accentLine = H(0x9184EE);
     h.windowBorder = H(0x9184EE);
     h.splashText = H(0xD9D6E6);

@@ -320,9 +320,11 @@ float titleBarLeftInset(SDL_Window* window) {
     NSWindow* w = nsWindow(window);
     TitleBarState* st = w ? stateFor(w) : nullptr;
     if (!st || isFullscreen(w)) return 0.0f;
+    // 30 points after the last button shown (the zoom button is hidden in a window that can't be resized).
     NSButton* zoom = [w standardWindowButton:NSWindowZoomButton];
-    const CGFloat zoomRight = st->buttonsLeft + 2.0 * st->buttonSpacing + (zoom ? zoom.frame.size.width : 14.0);
-    return static_cast<float>(zoomRight + 30.0);
+    const bool zoomShown = zoom && !zoom.isHidden;
+    const CGFloat lastRight = st->buttonsLeft + (zoomShown ? 2.0 : 1.0) * st->buttonSpacing + (zoom ? zoom.frame.size.width : 14.0);
+    return static_cast<float>(lastRight + 30.0);
 }
 
 void setDragRegion(SDL_Window* window, const RectF& drag, const std::vector<RectF>& interactive) {

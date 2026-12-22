@@ -494,6 +494,27 @@ public:
         SDL_DestroyProcess(process); // only our handle: the program goes on
         return true;
     }
+    int runProcess(const std::vector<std::string>& args, std::string* output) override {
+        if (args.empty()) return -1;
+        std::vector<const char*> argv;
+        for (const std::string& a : args) argv.push_back(a.c_str());
+        argv.push_back(nullptr);
+        const SDL_PropertiesID props = SDL_CreateProperties();
+        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+        SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+        SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+        SDL_Process* process = SDL_CreateProcessWithProperties(props);
+        SDL_DestroyProperties(props);
+        if (!process) return -1;
+        size_t size = 0;
+        int code = -1;
+        void* data = SDL_ReadProcess(process, &size, &code); // reads to the end, then waits for it
+        if (data && output) output->assign(static_cast<const char*>(data), size);
+        SDL_free(data);
+        SDL_DestroyProcess(process);
+        return code;
+    }
     bool revealInFileManager(std::string_view path) override {
 #if defined(AYANA_COCOA)
         return cocoa::revealInFinder(std::string(path));

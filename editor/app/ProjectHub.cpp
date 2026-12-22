@@ -29,6 +29,7 @@
 #include <cstring>
 #include <ctime>
 #include <format>
+#include <cctype>
 #include <fstream>
 
 namespace ayana::editor {
@@ -280,7 +281,7 @@ void EditorApp::openDefaultSample() {
 }
 
 std::string EditorApp::createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name, const fs::path& location,
-                                     const std::string& scripting) {
+                                     const std::string& scripting, bool git, const std::string& remote) {
     if (name.empty() || name.find_first_of("/\\:*?\"<>|") != std::string::npos) return "Choose a name without / \\ : * ? \" < > |";
     if (location.empty()) return "Choose a location";
     const fs::path dir = location / name;
@@ -332,8 +333,33 @@ std::string EditorApp::createProject(const HubTemplate& tmpl, bool empty3D, cons
         if (!scene::saveSceneFile(s, dir / "Assets/Scenes/Main.scene", &error)) return error;
     }
     log::info("Created project {} in {}", name, dir.string());
+    if (git) initGitRepository(dir, remote);
     openProjectFromHub(dir);
     return {};
+}
+
+// A new project's Git repository (D-308): git init, a .gitignore for the caches, a first commit, and "origin" when a
+// remote is given. Nothing is pushed. A step that fails is logged; the project stays as it is.
+void EditorApp::initGitRepository(const fs::path& dir, const std::string& remote) {
+    std::ofstream(dir / ".gitignore") << "# Made again by the editor\nLibrary/\nBuild/\n\n# System files\n.DS_Store\nThumbs.db\n";
+    const std::string where = dir.string();
+    auto git = [&](std::vector<std::string> args) {
+        args.insert(args.begin(), {"git", "-C", where});
+        std::string out;
+        const int code = m_platform->runProcess(args, &out);
+        if (code != 0) log::warn("git {} failed ({}): {}", args[3], code, out);
+        return code == 0;
+    };
+    if (!git({"init", "-b", "main"}) && !git({"init"})) {
+        log::warn("Couldn't start a Git repository in {} (is Git installed?)", where);
+        return;
+    }
+    if (git({"add", "-A"})) git({"commit", "-q", "-m", "Initial commit"});
+    std::string url = remote;
+    while (!url.empty() && std::isspace(static_cast<unsigned char>(url.back()))) url.pop_back();
+    while (!url.empty() && std::isspace(static_cast<unsigned char>(url.front()))) url.erase(url.begin());
+    if (!url.empty()) git({"remote", "add", "origin", url});
+    log::info("Started a Git repository in {}{}", where, url.empty() ? std::string() : " with origin " + url);
 }
 
 const HubState::Thumb* EditorApp::hubThumbnail(const fs::path& png) {
@@ -406,8 +432,8 @@ namespace {
 constexpr float kHubPad = 21.0f;     // the window's margin
 constexpr float kHubStatusH = 30.0f; // the status bar
 constexpr float kHubRound = 3.0f;    // every corner in the Hub, at most (the owner's rule)
-constexpr float kHubButtonH = 26.0f; // buttons: small, like Visual Studio's dialogs (D-305)
-constexpr float kHubFieldH = 28.0f;  // text fields and search
+constexpr float kHubButtonH = 28.0f; // buttons: small, like Visual Studio's dialogs (D-305)
+constexpr float kHubFieldH = 30.0f;  // text fields and search (D-308: 2 px taller)
 constexpr float kHubFieldInset = 8.0f; // the text's left and right padding in a field
 
 // --- Motion (D-304): fades multiply every Hub color by g_hubAlpha; durations are kHubMotion's.
@@ -524,48 +550,67 @@ bool hubButton(const char* id, const char* icon, std::string_view label, ImVec2 
 // It follows the window's rounded corners, or the system would cut it off there.
 void hubWindowBorder(float cornerRadius) {
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::GetForegroundDrawList(vp)->AddRect({vp->Pos.x + 0.5f, vp->Pos.y + 0.5f},
-                                              {vp->Pos.x + vp->Size.x - 0.5f, vp->Pos.y + vp->Size.y - 0.5f},
-                                              raw(hubColors().windowBorder), std::max(cornerRadius - 0.5f, 0.0f));
+    constexpr float kWidth = 1.5f; // D-309: was 1 px
+    constexpr float in = kWidth * 0.5f;
+    ImGui::GetForegroundDrawList(vp)->AddRect({vp->Pos.x + in, vp->Pos.y + in},
+                                              {vp->Pos.x + vp->Size.x - in, vp->Pos.y + vp->Size.y - in},
+                                              raw(hubColors().windowBorder), std::max(cornerRadius - in, 0.0f), kWidth);
 }
 
-// Projects | Templates: tabs in a field-colored box, the chosen one lighter.
-void hubTabs(const char* const* labels, int count, int& selected, ImVec2 p, float height) {
+// How focused the text field just drawn is, 0 to 1, eased (D-308).
+float focusAmount(bool active) { return follow(ImGui::GetItemID() ^ 0x6f63uL, active ? 1.0f : 0.0f, kHubMotion.hover * 1.6f); }
+
+// A text field's outline: the field border, turning into the accent with a soft glow while it's being typed in.
+void focusOutline(ImDrawList* dl, ImVec2 p, ImVec2 size, float rounding, float focus) {
+    const HubColors& h = hubColors();
+    const ImVec2 q{p.x + size.x, p.y + size.y};
+    if (focus > 0.0f)
+        dl->AddRect({p.x - 1.5f, p.y - 1.5f}, {q.x + 1.5f, q.y + 1.5f}, col(h.accentLine.withAlpha(0.28f * focus)),
+                    rounding + 1.5f, 3.0f);
+    dl->AddRect(p, q, mix(h.fieldBorder, h.accentLine, focus), rounding, 1.0f + 0.25f * focus);
+}
+
+// A choice of a few (the scripting language, 2D or 3D): a button each; the chosen one has a light accent tint and an
+// accent border, the others the field colors (D-308).
+void hubChoices(const char* const* labels, int count, int& selected, ImVec2 p, float height) {
     const HubColors& h = hubColors();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImFont* f = fonts().semibold;
-    const float fs = 14.0f, inset = 4.0f;
-    float w = inset;
-    for (int i = 0; i < count; ++i) w += ui::textSize(f, fs, labels[i]).x + 29.0f;
-    w += inset;
-    dl->AddRectFilled(p, {p.x + w, p.y + height}, col(h.field), kHubRound);
-    dl->AddRect(p, {p.x + w, p.y + height}, col(h.fieldBorder), kHubRound);
-    // The chosen tab's background slides to it (D-304); it's drawn first, under every label.
-    float selX = 0.0f, selW = 0.0f;
-    {
-        float x = inset;
-        for (int i = 0; i < count; ++i) {
-            const float tw = ui::textSize(f, fs, labels[i]).x + 29.0f;
-            if (i == selected) selX = x, selW = tw;
-            x += tw;
-        }
-    }
-    const float sx = follow(ImGui::GetID("##segx"), selX, kHubMotion.segment);
-    const float sw = follow(ImGui::GetID("##segw"), selW, kHubMotion.segment);
-    dl->AddRectFilled({p.x + sx, p.y + inset}, {p.x + sx + sw, p.y + height - inset}, col(h.segmentSelected), kHubRound);
-    float x = p.x + inset;
+    ImFont* f = fonts().medium;
+    const float fs = 13.5f, w = 76.0f, gap = 8.0f;
     for (int i = 0; i < count; ++i) {
-        const ImVec2 ts = ui::textSize(f, fs, labels[i]);
-        const ImVec2 a{x, p.y + inset}, size{ts.x + 29.0f, height - inset * 2.0f};
+        const ImVec2 a{p.x + static_cast<float>(i) * (w + gap), p.y}, b{a.x + w, a.y + height};
         ImGui::SetCursorScreenPos(a);
         ImGui::PushID(i);
-        if (ImGui::InvisibleButton("##tab", size)) selected = i;
-        const float lit = hoverAmount(selected == i || ImGui::IsItemHovered());
+        if (ImGui::InvisibleButton("##choice", {w, height})) selected = i;
+        const bool hovered = ImGui::IsItemHovered();
+        const float on = follow(ImGui::GetItemID() ^ 0x63uL, selected == i ? 1.0f : 0.0f, kHubMotion.segment);
+        const float hover = hoverAmount(hovered);
         ImGui::PopID();
-        ui::drawText(dl, f, fs, {IM_ROUND(a.x + (size.x - ts.x) * 0.5f), IM_ROUND(a.y + (size.y - ts.y) * 0.5f)},
-                     mix(h.textSecondary, h.textPrimary, lit), labels[i]);
-        x += size.x;
+        dl->AddRectFilled(a, b, col(mixColors(mixColors(h.field, h.chip, hover * (1.0f - on)), h.selectedTint, on)), kHubRound);
+        dl->AddRect(a, b, mix(h.fieldBorder, h.accentLine, on), kHubRound, 1.0f + 0.25f * on);
+        const ImVec2 ts = ui::textSize(f, fs, labels[i]);
+        ui::drawText(dl, f, fs, {IM_ROUND(a.x + (w - ts.x) * 0.5f), IM_ROUND(a.y + (height - ts.y) * 0.5f)},
+                     mix(h.textSecondary, h.textPrimary, std::max(on, hover)), labels[i]);
     }
+}
+
+// A checkbox and its label in the Hub's colors; the box is the accent with a white check when on (D-308).
+bool hubCheckbox(const char* id, const char* label, bool& value, ImVec2 p) {
+    const HubColors& h = hubColors();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float box = 18.0f;
+    const ImVec2 ls = ui::textSize(fonts().regular, 14.0f, label);
+    ImGui::SetCursorScreenPos(p);
+    const bool pressed = ImGui::InvisibleButton(id, {box + 9.0f + ls.x, box});
+    if (pressed) value = !value;
+    const float hover = hoverAmount(ImGui::IsItemHovered());
+    const float on = follow(ImGui::GetItemID() ^ 0x63uL, value ? 1.0f : 0.0f, kHubMotion.hover);
+    const ImVec2 q{p.x + box, p.y + box};
+    dl->AddRectFilled(p, q, col(mixColors(mixColors(h.field, h.chip, hover), h.accent, on)), kHubRound);
+    dl->AddRect(p, q, mix(h.fieldBorder, h.accent, on), kHubRound);
+    if (on > 0.0f) ui::drawIcon(dl, icons::kCheck, {p.x + box * 0.5f, p.y + box * 0.5f}, 12.0f, col(h.onAccent.withAlpha(on)));
+    ui::drawText(dl, fonts().regular, 14.0f, {p.x + box + 9.0f, IM_ROUND(p.y + (box - ls.y) * 0.5f)}, col(h.textPrimary), label);
+    return pressed;
 }
 
 // The Hub's search box: fully rounded, a search icon, the hint and a ⌘K keycap at the right; ⌘K (Ctrl+K) focuses
@@ -602,11 +647,11 @@ void hubSearch(const char* id, char* buffer, int bufferSize, const char* hint, I
     ImGui::SetNextItemWidth(size.x - 33.0f - (empty ? kw + 10.0f : pill));
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_K)) ImGui::SetKeyboardFocusHere();
     ImGui::InputTextWithHint(id, hint, buffer, static_cast<std::size_t>(bufferSize));
-    const bool active = ImGui::IsItemActive();
+    const float focus = focusAmount(ImGui::IsItemActive());
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(5);
     ImGui::PopFont();
-    dl->AddRect(p, {p.x + size.x, p.y + size.y}, col(active ? h.accentLine : h.fieldBorder), pill);
+    focusOutline(dl, p, size, pill, focus);
 }
 
 // A tooltip in the Hub's colors, in the Hub's own window (D-300).
@@ -979,8 +1024,9 @@ void EditorApp::drawHub() {
         std::vector<ImRect> controls;
         if (m_customChrome) drawWindowButtons({o.x + W, o.y}, controls);
         const float x = o.x + std::max(m_window->titleBarLeftInset(), 14.0f);
-        const float lx = m_integratedTitle ? std::max(x, o.x + 83.0f) : x;
-        drawWordmark(dl, {lx - 1.5f, IM_ROUND(o.y + barH * 0.5f - 9.0f)}, 18.0f, g_hubAlpha); // the official logo (D-302)
+        // Close to the window buttons: 14 points after the last one (D-309).
+        const float lx = m_integratedTitle && m_window->titleBarLeftInset() > 0.0f ? x - 16.0f : x;
+        drawWordmark(dl, {lx - 1.5f, IM_ROUND(o.y + barH * 0.5f - 10.5f)}, 21.0f, g_hubAlpha); // the official logo (D-302)
         dl->AddLine({o.x, o.y + barH + 0.5f}, {o.x + W, o.y + barH + 0.5f}, col(h.line));
 
         // The theme, at the right of the title bar: Dark gray or Light gray (D-301).
@@ -1065,10 +1111,10 @@ void EditorApp::drawHub() {
         dl->AddLine({o.x, sy + 0.5f}, {o.x + W, sy + 0.5f}, col(h.line));
         const float ty = IM_ROUND(sy + (kHubStatusH - 15.0f) * 0.5f);
         const std::string count = m_hub.rows.size() == 1 ? "1 project" : std::format("{} projects", m_hub.rows.size());
-        ui::drawText(dl, fonts().regular, 13.0f, {o.x + 17.0f, ty}, col(h.textMuted), m_hub.notice.empty() ? count : m_hub.notice);
+        ui::drawText(dl, fonts().medium, 13.0f, {o.x + 17.0f, ty}, col(h.textMuted), m_hub.notice.empty() ? count : m_hub.notice);
         const std::string version = std::format("Ayana {}", versionString());
-        const float vw = ui::textSize(fonts().regular, 13.0f, version).x;
-        ui::drawText(dl, fonts().regular, 13.0f, {o.x + W - 17.0f - vw, ty}, col(h.textMuted), version);
+        const float vw = ui::textSize(fonts().medium, 13.0f, version).x;
+        ui::drawText(dl, fonts().medium, 13.0f, {o.x + W - 17.0f - vw, ty}, col(h.textMuted), version);
         if (m_project) { // a project is open behind the Hub: go back to it
             const std::string back = "Back to " + m_project->name;
             const ImVec2 bs = ui::textSize(fonts().medium, 13.0f, back);
@@ -1427,7 +1473,8 @@ void EditorApp::drawHubTemplates(const std::vector<HubTemplate>& templates, ImVe
     dl->AddLine({p.x - kHubPad, fy + 0.5f}, {p.x + w + kHubPad, fy + 0.5f}, col(h.line));
     const HubTemplate& chosen = templates[static_cast<usize>(m_hub.templateSelected)];
     const std::string label = "Selected: " + (chosen.source.empty() ? std::string("Empty project") : chosen.name);
-    ui::drawText(dl, fonts().regular, 14.5f, {p.x, IM_ROUND(fy + footerH * 0.5f - 9.0f)}, col(h.textSecondary), label);
+    const ImVec2 ls = ui::textSize(fonts().medium, 13.0f, label); // like the Projects status bar (D-308)
+    ui::drawText(dl, fonts().medium, 13.0f, {p.x, IM_ROUND(fy + (footerH - ls.y) * 0.5f)}, col(h.textMuted), label);
     if (hubButton("##use", nullptr, "Use template", {p.x + w - 120.0f, IM_ROUND(fy + (footerH - kHubButtonH) * 0.5f)}, {120.0f, kHubButtonH}, true)) use = true;
     if (use) {
         m_hub.newOpen = true;
@@ -1448,7 +1495,7 @@ void hubLabel(ImVec2 p, const char* text) {
 
 // A text field in the Hub's colors.
 bool hubField(const char* id, char* buffer, usize bufferSize, ImVec2 p, ImVec2 size, bool mono, bool focus = false,
-              ImGuiInputTextFlags flags = 0) {
+              ImGuiInputTextFlags flags = 0, const char* hint = nullptr) {
     const HubColors& h = hubColors();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, col(h.field), kHubRound);
@@ -1461,16 +1508,17 @@ bool hubField(const char* id, char* buffer, usize bufferSize, ImVec2 p, ImVec2 s
     ImGui::PushStyleColor(ImGuiCol_Text, raw(h.textPrimary));
     ImGui::PushStyleColor(ImGuiCol_TextSelectedBg, raw(h.selectedTint));
     ImGui::PushStyleColor(ImGuiCol_NavCursor, 0); // the field's own border shows focus
+    ImGui::PushStyleColor(ImGuiCol_TextDisabled, raw(h.textFaint));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (size.y - ImGui::GetFontSize()) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
     ImGui::SetNextItemWidth(size.x - kHubFieldInset * 2.0f);
     if (focus) ImGui::SetKeyboardFocusHere();
-    const bool r = ImGui::InputText(id, buffer, bufferSize, flags);
-    const bool active = ImGui::IsItemActive();
+    const bool r = hint ? ImGui::InputTextWithHint(id, hint, buffer, bufferSize, flags) : ImGui::InputText(id, buffer, bufferSize, flags);
+    const float focused = focusAmount(ImGui::IsItemActive());
     ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(5);
+    ImGui::PopStyleColor(6);
     ImGui::PopFont();
-    dl->AddRect(p, {p.x + size.x, p.y + size.y}, col(active ? h.accentLine : h.fieldBorder), kHubRound);
+    focusOutline(dl, p, size, kHubRound, focused);
     return r;
 }
 
@@ -1531,7 +1579,7 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     y += 92.0f;
     hubLabel({lx, y}, "Scripting language");
     static constexpr const char* kLanguages[] = {"C#", "C++", "Lua"};
-    hubTabs(kLanguages, 3, m_hub.newLanguage, {lx, y + 22.0f}, kHubFieldH);
+    hubChoices(kLanguages, 3, m_hub.newLanguage, {lx, y + 22.0f}, kHubFieldH);
     m_hub.newTemplate = hubNewTemplateIndex(templates);
     const HubTemplate& chosen = templates[static_cast<usize>(m_hub.newTemplate)];
     if (chosen.source.empty()) {
@@ -1540,9 +1588,19 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
         static constexpr const char* kDims[] = {"2D", "3D"};
         int dim = m_hub.newEmpty3D ? 1 : 0;
         ImGui::PushID("dims");
-        hubTabs(kDims, 2, dim, {lx, y + 22.0f}, kHubFieldH);
+        hubChoices(kDims, 2, dim, {lx, y + 22.0f}, kHubFieldH);
         ImGui::PopID();
         m_hub.newEmpty3D = dim == 1;
+    }
+    // Version control: a Git repository, and its remote if there is one (D-308).
+    y += 64.0f;
+    hubLabel({lx, y}, "Version control");
+    hubCheckbox("##git", "Initialize a Git repository", m_hub.newGit, {lx, y + 28.0f});
+    if (m_hub.newGit) {
+        y += 58.0f;
+        hubLabel({lx, y}, "Remote repository (optional)");
+        hubField("##remote", m_hub.newRemote, sizeof(m_hub.newRemote), {lx, y + 22.0f}, {lw, kHubFieldH}, true, false, 0,
+                 "https://github.com/you/my-game.git");
     }
     if (!m_hub.newError.empty())
         ui::drawText(dl, fonts().regular, 14.0f, {lx, o.y + H - 66.0f - 30.0f}, col(h.danger), m_hub.newError);
@@ -1600,13 +1658,14 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
     if (footer == 2 || enter) {
         static constexpr const char* kScripting[] = {"csharp", "cpp", "lua"};
         m_hub.newError = createProject(templates[static_cast<usize>(m_hub.newTemplate)], m_hub.newEmpty3D, m_hub.newName,
-                                       location, kScripting[std::clamp(m_hub.newLanguage, 0, 2)]);
+                                       location, kScripting[std::clamp(m_hub.newLanguage, 0, 2)], m_hub.newGit, m_hub.newRemote);
         if (m_hub.newError.empty()) close = true;
     }
     if (close) {
         m_hub.newOpen = false;
         m_hub.newError.clear();
         m_hub.newName[0] = 0; // the next New project starts from "My Game" again
+        m_hub.newRemote[0] = 0;
     }
 }
 
@@ -1791,7 +1850,18 @@ void EditorApp::debugHub(u64 frame) {
 #endif
         break;
     }
-    case 13: endCheck(); break;
+    case 14: { // New project with Git and a remote (D-308), where Git is installed
+        if (m_platform->runProcess({"git", "--version"}) != 0) break;
+        showHub();
+        report(createProject(templates.back(), false, "With Git", where, {}, true, " https://example.com/with-git.git "), "With Git",
+               "Scenes/Main.scene", 1, true);
+        std::ifstream config(where / "With Git" / ".git" / "config");
+        const std::string text((std::istreambuf_iterator<char>(config)), std::istreambuf_iterator<char>());
+        check(fs::exists(where / "With Git" / ".gitignore") && text.find("url = https://example.com/with-git.git") != std::string::npos,
+              "hub: a project with Git has a repository, a .gitignore and origin");
+        break;
+    }
+    case 16: endCheck(); break;
     default: break;
     }
 }

@@ -60,6 +60,8 @@ struct HubState {
     bool newEmpty3D = false;
     char newName[128] = {};
     char newLocation[512] = {};
+    bool newGit = false;     // start a Git repository in it (D-308)
+    char newRemote[512] = {}; // and, when given, its remote ("origin")
     std::string newError;
     // The Open project page: a folder to open, and the projects found in the usual folders.
     bool openOpen = false;

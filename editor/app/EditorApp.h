@@ -255,7 +255,9 @@ private:
     bool m_openSampleOnStart = false;
     std::filesystem::path projectsFolder() const;
     std::string createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name,
-                              const std::filesystem::path& location, const std::string& scripting = {});
+                              const std::filesystem::path& location, const std::string& scripting = {}, bool git = false,
+                              const std::string& remote = {});
+    void initGitRepository(const std::filesystem::path& dir, const std::string& remote); // D-308
     void pollAssets(f32 dt);
     void applyAssetChanges(const std::vector<assets::AssetChange>& changes); // reload caches, scripts, audio
     // Lua files that changed: reloaded in Play mode, syntax-checked otherwise; publishes ScriptReloadEvents.
