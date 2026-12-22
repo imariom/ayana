@@ -167,7 +167,7 @@ its numbers are in a table beside it; its text uses the text tokens, never a cha
 | Menus and dropdown lists | Inter | 13px / 400, shortcuts too; 12.5px in the top bar |
 | Top bar | Inter | 12.5px / 400; project name 13px / 600 |
 | Small captions | Inter | 10.5–11.5px / 500–600 (badges, counts, types) |
-| Headings (Hub, dialogs, Preferences) | Space Grotesk | 20px section · 22–27px page · 40px "Welcome back" / 700 |
+| Headings (Hub, dialogs) | Space Grotesk | 20px section · 22–27px page (Preferences: Inter, D-318) · 40px "Welcome back" / 700 |
 | Logo wordmark | Space Grotesk | 19px / 700 |
 | Numbers, logs, code, key caps | JetBrains Mono | 11–11.5px / 400–500 |
 | Paths (the Hub, tooltips, fields; `ui::PathFont`) | The system's monospace: SF Mono (macOS), Cascadia Mono / Code (Windows), DejaVu Sans Mono / Ubuntu Mono (Linux); JetBrains Mono when none is installed (D-310) | 13–13.5px / 400 |
@@ -400,6 +400,11 @@ above the first row. A closed one is followed directly by the next. `partHeader`
 **Sliders (D-317).** `ui::slider` with a 58px number box 8px to its right: a 3px track (`slider.fill` up to the handle,
 `slider.track` after it) and a round 10px `slider.handle`; under the mouse or dragged, fill and handle are `brand` and the
 handle is 12px. Only for a range someone can hit a value in (`isSliderRange`); anything else stays a number box.
+
+**Preferences (D-318).** `ui::beginFloatingWindow`: `bg.panel`, radius 6, 1px `border.control`, a shadow; 840 × 580, at least
+640 × 360. A 40px top with the title (600), a 230px search and a close button, over a 1px line. Pages at the left, 176px:
+rows as tall as the Hierarchy's, the shown one on `bg.selected`. At the right the page's name (16.5 / 600), one muted
+line about it, then rows of 22px with 4px between: the label, and at 190px its control (fields 220px wide).
 
 **Empty panels (D-314).** `ui::emptyState`, a little above the middle: a 22px `text.faint` icon, a 13.5px / 600 title in
 `text.secondary` saying what's missing, one line in `text.muted` saying what to do, and secondary buttons that do it.

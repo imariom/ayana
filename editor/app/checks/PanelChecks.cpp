@@ -213,6 +213,69 @@ void EditorApp::debugNavigation(u64 frame) {
     rects.clear();
 }
 
+// --debug-preferences (D-318): the window floats over the editor, its pages and settings work, it's moved by its top, the
+// search finds a setting on another page, and Escape clears the search, then closes it.
+void EditorApp::debugPreferences(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static ImVec2 at{}, was{};
+    static bool grid = false;
+    ImGuiIO& io = ImGui::GetIO();
+    const ImGuiWindow* w = ImGui::FindWindowByName("###Preferences");
+    const auto click = [&](u64 start, std::string_view name) {
+        if (frame == start) {
+            const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+            if (check(r != rects.end(), std::format("preferences: '{}' is on screen", name))) at = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+        }
+        if (frame >= start && frame <= start + 5) io.AddMousePosEvent(at.x, at.y);
+        if (frame == start + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == start + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto escape = [&](u64 start) {
+        if (frame == start) io.AddKeyEvent(ImGuiKey_Escape, true);
+        if (frame == start + 1) io.AddKeyEvent(ImGuiKey_Escape, false);
+    };
+    if (frame == 5) {
+        ui::collectDebugRects(&rects);
+        openPreferences(1);
+    }
+    if (frame == 12) {
+        const ImVec2 room = ImGui::GetMainViewport()->Size;
+        if (!check(w && w->WasActive && w->Size.x < room.x * 0.8f && w->Size.y < room.y * 0.8f, "preferences: the window leaves the editor in view")) {
+            endCheck();
+            return;
+        }
+    }
+    click(14, "prefs.Scene View");
+    if (frame == 22) {
+        check(m_prefsUi.page == 2, "preferences: a click on the left shows its page");
+        grid = m_ctx.showGrid;
+    }
+    click(24, "pref.Show grid");
+    if (frame == 32) check(m_ctx.showGrid != grid, "preferences: a checkbox changes its setting at once");
+    if (frame == 34) {
+        was = w->Pos;
+        at = {w->Pos.x + 200.0f, w->Pos.y + 20.0f}; // between the title and the search
+    }
+    if (frame >= 34 && frame <= 38) io.AddMousePosEvent(at.x, at.y);
+    if (frame == 36) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    if (frame >= 39 && frame <= 43) io.AddMousePosEvent(at.x + 60.0f, at.y + 30.0f);
+    if (frame == 43) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    if (frame == 46) {
+        check(std::abs(w->Pos.x - was.x - 60.0f) < 2.0f && std::abs(w->Pos.y - was.y - 30.0f) < 2.0f, "preferences: dragging its top moves it");
+        std::snprintf(m_prefsUi.search, sizeof(m_prefsUi.search), "autosave");
+    }
+    if (frame == 50) check(std::ranges::find(rects, std::string_view("pref.Autosave"), &ui::DebugRect::name) != rects.end(), "preferences: the search finds a setting of another page");
+    escape(52);
+    if (frame == 56) check(m_prefsUi.open && !m_prefsUi.search[0], "preferences: Escape clears the search");
+    escape(58);
+    if (frame == 62) {
+        check(!m_prefsUi.open, "preferences: and then closes the window");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
 // --debug-sliders (D-317; a Sandbox copy): a script's range() is a slider in the Inspector; dragging it is one undo step, and
 // while playing it reaches the running script, whose own changes show.
 void EditorApp::debugSliders(u64 frame) {

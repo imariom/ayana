@@ -522,6 +522,36 @@ void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max) {
     }
 }
 
+void beginFloatingWindow(const char* name, ImVec2 size, ImVec2 minSize) {
+    const ThemeColors& c = colors();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImGuiWindow* was = ImGui::FindWindowByName(name);
+    const bool own = was && was->WasActive ? was->ViewportOwned : ImGui::GetPlatformIO().Viewports.Size > 1;
+    if (own) { // as in beginDialog
+        ImGuiWindowClass ownClass;
+        ownClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+        ImGui::SetNextWindowClass(&ownClass);
+    }
+    const ImVec2 room{vp->Size.x - 32.0f, vp->Size.y - 32.0f}; // the Hub's window can be smaller than it
+    ImGui::SetNextWindowSizeConstraints({ImMin(minSize.x, room.x), ImMin(minSize.y, room.y)}, own ? ImVec2{FLT_MAX, FLT_MAX} : room);
+    ImGui::SetNextWindowSize({ImMin(size.x, room.x), ImMin(size.y, room.y)}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos({vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, metrics().radiusDialog);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgPanel.u32());
+    ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
+    ImGui::Begin(name, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRectFullScreen();
+    dialogShadow(dl, w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y});
+    dl->PopClipRect();
+}
+
 bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool closeButton) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();

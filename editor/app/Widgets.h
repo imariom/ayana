@@ -84,6 +84,10 @@ bool linkButton(const char* id, std::string_view label);
 // A modal dialog in the editor's style (STYLE.md: floating card, radius 6, soft shadow): BeginPopupModal
 // without ImGui's title bar, then our title row with a close button (sets *open = false when given).
 // End it with ImGui::EndPopup() like any popup.
+// A window that floats over the editor and leaves it usable (Preferences, D-318): moved by any empty place, resized by its
+// edges, `size` large at first and in the middle. Like a dialog, a window of the system's when panels can be. Pair with
+// ImGui::End(), always.
+void beginFloatingWindow(const char* name, ImVec2 size, ImVec2 minSize);
 bool beginDialog(const char* name, bool* open = nullptr, ImGuiWindowFlags flags = 0, bool closeButton = true);
 // The large soft shadow around a floating card at `min`..`max`, drawn only outside the card.
 void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max);

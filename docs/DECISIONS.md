@@ -4149,6 +4149,19 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-318 Preferences in a floating window (2026-12-23)
+
+The owner asked for Preferences like Unity's: a window over the editor, not a page that takes all of it. This replaces the
+page of D-040 and its large cards.
+
+It's 840 by 580 at first and in the middle of the editor, moved by its top, resized by its edges, and leaves the editor
+usable: a theme or a grid setting shows its effect behind it. When panels can be windows of their own, so is it. The title
+is at the left of its top, the search and the close button at the right, the pages in a list, and each setting is a row
+like the Inspector's: a label, and its control beside it. What a setting does shows when the mouse is over its label.
+The AI page keeps that text in view, because it says what's sent and to whom (D-046).
+
+Switches are checkboxes now, as everywhere else in the editor. Esc clears the search, then closes the window.
+
 ## D-317 The Inspector's sections and sliders, linked to running scripts (2026-12-23)
 
 The owner asked for a background for each component that sets its header apart from its content, thin headers as in Unity,
