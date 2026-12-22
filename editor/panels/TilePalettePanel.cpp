@@ -107,8 +107,8 @@ void TilePalettePanel::drawTerrains(EditorContext& ctx, const scene::Tileset& ti
         ui::debugRect("terrain." + t.name);
         const bool hovered = ImGui::IsItemHovered(), on = static_cast<i32>(i) == chosen;
         ImGui::PopID();
-        dl->AddRectFilled(p, {p.x + w, p.y + h}, on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(), h * 0.5f);
-        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.u32() : c.borderControl.u32(), h * 0.5f);
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(), metrics().radiusChip);
+        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.u32() : c.borderControl.u32(), metrics().radiusChip);
         const ImVec2 at{p.x + 10.0f, IM_ROUND(p.y + (h - icon) * 0.5f)};
         if (picture && !t.tiles.empty() && t.tiles.front().tile < tiles.count()) {
             ImVec2 a, b;
@@ -213,8 +213,8 @@ void TilePalettePanel::drawAreas(EditorContext& ctx, const std::string& set) {
         ui::debugRect("area." + a.name);
         const bool hovered = ImGui::IsItemHovered(), on = static_cast<i32>(i) == chosen;
         ImGui::PopID();
-        dl->AddRectFilled(p, {p.x + w, p.y + h}, on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(), h * 0.5f);
-        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.u32() : c.borderControl.u32(), h * 0.5f);
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(), metrics().radiusChip);
+        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.u32() : c.borderControl.u32(), metrics().radiusChip);
         ui::drawIcon(dl, icons::kTreePine, {p.x + 10.0f + icon * 0.5f, p.y + h * 0.5f}, icon, c.iconTerrain.u32());
         ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 10.0f + icon + 6.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
                      on ? c.textOnSelected.u32() : c.textPrimary.u32(), a.name);

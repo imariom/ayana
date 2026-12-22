@@ -207,10 +207,12 @@ bool toggleSwitch(const char* id, bool& value) {
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 track = value ? c.textPrimary.u32() : (hovered ? c.borderDashed.u32() : c.borderControl.u32());
-    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, track, size.y * 0.5f);
+    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, track, metrics().radiusSmall);
+    // A square knob: no corner inside a panel is rounder than 2 pt (D-312).
     const float r = size.y * 0.5f - 3.0f;
     const ImVec2 knob{value ? p.x + size.x - 3.0f - r : p.x + 3.0f + r, p.y + size.y * 0.5f};
-    dl->AddCircleFilled(knob, r, value ? c.bgWindow.u32() : c.textMuted.u32());
+    dl->AddRectFilled({knob.x - r, knob.y - r}, {knob.x + r, knob.y + r}, value ? c.bgWindow.u32() : c.textMuted.u32(),
+                      metrics().radiusSmall * 0.5f);
     return pressed;
 }
 
@@ -491,10 +493,10 @@ void EditorApp::drawPreferences() {
                             const bool hovered = ImGui::IsItemHovered();
                             ImGui::PopID();
                             const bool on = m_prefs.theme == card.choice;
-                            d->AddRectFilled(p, {p.x + cw, p.y + ch}, c.bgPanel.u32(), m.radiusPanel);
+                            d->AddRectFilled(p, {p.x + cw, p.y + ch}, c.bgPanel.u32(), m.radiusCard);
                             d->AddRect(p, {p.x + cw, p.y + ch},
                                        on ? c.textPrimary.u32() : hovered ? c.borderDashed.u32() : c.borderPanel.u32(),
-                                       m.radiusPanel, on ? 2.0f : 1.0f);
+                                       m.radiusCard, on ? 2.0f : 1.0f);
                             // A miniature editor: side panels and a viewport in that theme's colors.
                             const ImVec2 a{p.x + 10.0f, p.y + 10.0f}, b{p.x + cw - 10.0f, p.y + ch - 34.0f};
                             auto mini = [&](ImVec2 mn, ImVec2 mx, ThemeMode mode, ImDrawFlags corners) {
@@ -673,7 +675,7 @@ void EditorApp::drawPreferences() {
                                          c.textSecondary.u32(), e.keys);
                             p.y += rowH;
                         }
-                        if (shown) d->AddRect(top, {top.x + width, p.y}, c.borderPanel.u32(), m.radiusPanel);
+                        if (shown) d->AddRect(top, {top.x + width, p.y}, c.borderPanel.u32(), m.radiusCard);
                         else ui::drawText(d, fonts().regular, m.fontUi + 0.5f, top, c.textMuted.u32(), "No shortcut matches.");
                         ImGui::SetCursorScreenPos(top);
                         ImGui::Dummy({width, std::max(p.y - top.y, 24.0f) + 8.0f});
@@ -866,8 +868,8 @@ void EditorApp::drawPreferences() {
             while (end < visible.size() && !visible[end]->block && visible[end]->page == r.page) ++end;
             const ImVec2 top{x0, ImGui::GetCursorScreenPos().y};
             const float cardH = rowH * static_cast<float>(end - i);
-            d->AddRectFilled(top, {top.x + width, top.y + cardH}, c.bgPanel.u32(), m.radiusPanel);
-            d->AddRect(top, {top.x + width, top.y + cardH}, c.borderPanel.u32(), m.radiusPanel);
+            d->AddRectFilled(top, {top.x + width, top.y + cardH}, c.bgPanel.u32(), m.radiusCard);
+            d->AddRect(top, {top.x + width, top.y + cardH}, c.borderPanel.u32(), m.radiusCard);
             for (usize k = i; k < end; ++k) {
                 const Row& row = *visible[k];
                 const float y = top.y + rowH * static_cast<float>(k - i);

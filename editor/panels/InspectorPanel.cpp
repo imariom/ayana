@@ -239,7 +239,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         if (uiBadge) { // mockup 09: "Text", "Button"
             const ImVec2 bp{ImGui::GetCursorScreenPos().x, start.y + (h - 20.0f) * 0.5f};
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(bp, {bp.x + badgeW, bp.y + 20.0f}, c.bgBadge.u32(), 4.0f);
+            dl->AddRectFilled(bp, {bp.x + badgeW, bp.y + 20.0f}, c.bgBadge.u32(), m.radiusChip);
             const ImVec2 bs = ui::textSize(fonts().medium, m.fontCaption, uiBadge);
             ui::drawText(dl, fonts().medium, m.fontCaption, {bp.x + 9.0f, IM_ROUND(bp.y + (20.0f - bs.y) * 0.5f)},
                          c.textSecondary.u32(), uiBadge);
@@ -269,7 +269,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
             std::snprintf(tag, sizeof(tag), "%s", scn.info(id).tag.c_str());
             ImGui::SetNextItemWidth(fieldW - 24.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
             ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
             if (ImGui::InputTextWithHint("##tag", "Untagged", tag, sizeof(tag)))
                 for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).tag = tag;
@@ -326,7 +326,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         const float w = ImGui::GetContentRegionAvail().x;
         const float bw = m.inputHeight + 4.0f;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p, {p.x + w - 4.0f * bw - 4.0f, p.y + m.inputHeight}, c.bgSelected.u32(), m.radiusInput + 1.0f);
+        dl->AddRectFilled(p, {p.x + w - 4.0f * bw - 4.0f, p.y + m.inputHeight}, c.bgSelected.u32(), m.radiusInput);
         ui::drawIcon(dl, icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accentText.u32());
         const std::string label = path.substr(path.find_last_of('/') + 1) + (prefab ? "" : "  (missing)") +
                                   (prefabRoot != id ? "  · part" : "");
@@ -366,7 +366,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, c.bgRaised.u32(), m.radiusInput + 1.0f);
+        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, c.bgRaised.u32(), m.radiusInput);
         ui::drawIcon(dl, icons::kLock, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.textSecondary.u32());
         const char* note = uiLockedSelf(scn, id) ? "Locked" : "Locked by a parent";
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, note);
@@ -1009,8 +1009,8 @@ void InspectorPanel::drawWorldStreamerExtras(EditorContext& ctx, const scene::Wo
             const bool pressed = ImGui::InvisibleButton("##cell", {size, size});
             ImGui::PopID();
             const bool hovered = ImGui::IsItemHovered(), here = cells.contains({x, z});
-            dl->AddRectFilled(p, {p.x + size, p.y + size}, here ? (hovered ? c.accentText.u32() : c.accent.u32()) : (hovered ? c.bgHover.u32() : c.bgRaised.u32()), 3.0f);
-            dl->AddRect(p, {p.x + size, p.y + size}, c.borderControl.u32(), 3.0f);
+            dl->AddRectFilled(p, {p.x + size, p.y + size}, here ? (hovered ? c.accentText.u32() : c.accent.u32()) : (hovered ? c.bgHover.u32() : c.bgRaised.u32()), m.radiusSmall);
+            dl->AddRect(p, {p.x + size, p.y + size}, c.borderControl.u32(), m.radiusSmall);
             const std::string path = std::format("{}{}_{}.scene", prefix, x, z);
             ui::debugRect(std::format("world-cell.{}_{}", x, z));
             if (hovered) ImGui::SetTooltip("%s", (here ? std::format("Cell {}, {}: click to edit it", x, z) : std::format("Cell {}, {}: click to make it", x, z)).c_str());

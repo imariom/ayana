@@ -32,7 +32,7 @@ void wrapped(std::string_view text, ImFont* font, float size, ImU32 color) {
 bool beginBlock(const char* id, ImU32 background, ImU32 border, ImVec2 padding, float width) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, background);
     ImGui::PushStyleColor(ImGuiCol_Border, border);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, metrics().radiusPanel);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, metrics().radiusCard);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, padding);
     const bool visible = ImGui::BeginChild(id, {width, 0.0f},
                                            ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_Borders |

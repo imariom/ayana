@@ -4149,6 +4149,23 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-312 Corners of at most 2 px inside panels (2026-12-22)
+
+**Choice:** Everything inside a panel, menu or dialog has corners of at most 2 px. That covers buttons, inputs,
+chips and key caps, cards (Assist blocks, Preferences cards, the font detail), asset tiles, the Scene view's
+chips, Tile Palette buttons, Console count badges, the panel header's icon buttons, the Command Palette's
+filter chips, switches (now with a square knob), checkboxes and hover backgrounds. The tokens in
+`editor/app/Theme.h` (`radiusButton`, `radiusInput`, `radiusChip`, `radiusSmall`, `radiusOverlayChip`,
+`radiusPill` and the new `radiusCard`) are 2. Places that drew their own pill shape or a fixed 3 to 15 px now
+use those tokens.
+
+**Not changed:** panels, menus and dialogs keep 6 px corners, and the Scene and Game view pictures follow
+their panel's corner. Search boxes stay fully rounded pills (D-080), as the owner asked. The Project Hub keeps
+its own 3 px corners (D-303). The miniature editors on the Preferences theme cards keep their rounded panels,
+because they show panels.
+
+**Why:** The owner asked for a crisper look: at most 2 px corners for items inside panels.
+
 ## D-311 No scripting language on the New project page (2026-12-22)
 
 **Choice:** The New project page no longer asks for a scripting language. New projects don't write `scripting =`

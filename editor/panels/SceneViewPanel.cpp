@@ -463,8 +463,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const bool pressed = ImGui::InvisibleButton(id, {w, h});
         const bool hovered = ImGui::IsItemHovered();
         const ImU32 bg = on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : chipBg;
-        dl->AddRectFilled(p, {p.x + w, p.y + h}, bg, h * 0.5f);
-        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, h * 0.5f);
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, bg, metrics().radiusOverlayChip);
+        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, metrics().radiusOverlayChip);
         float x = p.x + 10.0f;
         const float cy = p.y + h * 0.5f;
         if (icon) {
@@ -495,11 +495,11 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const bool opened = ImGui::InvisibleButton("##value", {valueW, h});
         const bool hoverValue = ImGui::IsItemHovered();
         const ImVec2 q{p.x + iconW + valueW, p.y + h};
-        dl->AddRectFilled(p, q, chipBg, h * 0.5f);
-        if (on) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgSelected.u32(), h * 0.5f, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
-        if (hoverIcon) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgHover.u32(), h * 0.5f, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
-        if (hoverValue) dl->AddRectFilled({p.x + iconW, p.y}, q, c.bgHover.u32(), h * 0.5f, (ImDrawFlags_RoundTopRight | ImDrawFlags_RoundBottomRight));
-        dl->AddRect(p, q, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, h * 0.5f);
+        dl->AddRectFilled(p, q, chipBg, metrics().radiusOverlayChip);
+        if (on) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgSelected.u32(), metrics().radiusOverlayChip, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
+        if (hoverIcon) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgHover.u32(), metrics().radiusOverlayChip, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
+        if (hoverValue) dl->AddRectFilled({p.x + iconW, p.y}, q, c.bgHover.u32(), metrics().radiusOverlayChip, (ImDrawFlags_RoundTopRight | ImDrawFlags_RoundBottomRight));
+        dl->AddRect(p, q, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, metrics().radiusOverlayChip);
         dl->AddLine({p.x + iconW + 0.5f, p.y + 5.0f}, {p.x + iconW + 0.5f, q.y - 5.0f}, chipBorder);
         ui::drawIcon(dl, icon, {p.x + iconW * 0.5f + 1.0f, p.y + h * 0.5f}, m.iconSize, on ? c.accentText.u32() : c.textMuted.u32());
         const ImVec2 ts = ui::textSize(font, fs, value);
@@ -735,8 +735,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const int buttons = ctx.playing ? 1 : 2;
         const float w = 12.0f + ts.x + 8.0f + (h + 2.0f) * static_cast<float>(buttons) + 4.0f;
         const ImVec2 p0{max.x - pad - w, max.y - pad - h};
-        dl->AddRectFilled(p0, {p0.x + w, p0.y + h}, chipBg, h * 0.5f);
-        dl->AddRect(p0, {p0.x + w, p0.y + h}, chipBorder, h * 0.5f);
+        dl->AddRectFilled(p0, {p0.x + w, p0.y + h}, chipBg, metrics().radiusOverlayChip);
+        dl->AddRect(p0, {p0.x + w, p0.y + h}, chipBorder, metrics().radiusOverlayChip);
         ui::drawText(dl, font, m.fontMono, {p0.x + 12.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)}, c.textSecondary.u32(),
                      count);
         ImGui::SetCursorScreenPos({p0.x + 12.0f + ts.x + 8.0f, p0.y + 1.0f});

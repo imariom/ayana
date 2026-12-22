@@ -573,7 +573,7 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
                 const std::string t = std::format("{:.0f}", units);
                 const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, t);
                 const ImVec2 lo{at.x - ts.x * 0.5f - 4.0f, at.y - ts.y * 0.5f - 2.0f}, hi{at.x + ts.x * 0.5f + 4.0f, at.y + ts.y * 0.5f + 2.0f};
-                dl->AddRectFilled(lo, hi, c.uiSelection.u32(), 3.0f);
+                dl->AddRectFilled(lo, hi, c.uiSelection.u32(), metrics().radiusSmall);
                 ui::drawText(dl, fonts().medium, m.fontCaption, {lo.x + 4.0f, lo.y + 2.0f}, c.uiSelectionText.u32(), t);
             };
             const auto guide = [&](vec2 from, vec2 to, float units) {
@@ -633,7 +633,7 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
         const std::string dims = std::format("{:.0f} \xc3\x97 {:.0f}", sr.rect.z, sr.rect.w);
         const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, dims);
         const ImVec2 lo{IM_ROUND((a.x + b.x) * 0.5f - ts.x * 0.5f - 6.0f), b.y + 8.0f}, hi{lo.x + ts.x + 12.0f, lo.y + ts.y + 4.0f};
-        dl->AddRectFilled(lo, hi, c.uiSelection.u32(), 3.0f);
+        dl->AddRectFilled(lo, hi, c.uiSelection.u32(), metrics().radiusSmall);
         ui::drawText(dl, fonts().medium, m.fontCaption, {lo.x + 6.0f, lo.y + 2.0f}, c.uiSelectionText.u32(), dims);
     }
     if (hovered && overHandle >= 0)

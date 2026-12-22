@@ -129,15 +129,16 @@ struct ThemeMetrics {
     float windowPadding = 6.0f;
     float treeIndent = 16.0f;
     float gripWidth = 11.0f;
-    // Radii (maximum 6 pt)
+    // Radii. Panels, dialogs and menus at most 6 pt; everything inside them at most 2 pt (D-312).
     float radiusPanel = 6.0f;
     float radiusTab = 2.0f; // D-069 (STYLE.md had 6)
-    float radiusButton = 6.0f;
-    float radiusInput = 5.0f;
-    float radiusChip = 4.0f;
-    float radiusSmall = 3.0f; // checkboxes, small hover backgrounds, progress bars
-    float radiusOverlayChip = 5.0f;
-    float radiusPill = 6.0f;
+    float radiusButton = 2.0f;
+    float radiusInput = 2.0f;
+    float radiusChip = 2.0f;
+    float radiusSmall = 2.0f; // checkboxes, small hover backgrounds, progress bars
+    float radiusCard = 2.0f;  // cards and blocks inside a panel or dialog
+    float radiusOverlayChip = 2.0f;
+    float radiusPill = 2.0f;
     float radiusDialog = 6.0f;
     float radiusMenu = 6.0f;
     float menuPadding = 5.0f;

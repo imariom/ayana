@@ -538,7 +538,7 @@ void drawMenuRow(const RowPlace& place, std::string_view label, const char* shor
     const ImRect r = rowRect(place);
     const float cy = (r.Min.y + r.Max.y) * 0.5f;
     const bool hl = highlighted && enabled;
-    if (hl) dl->AddRectFilled(r.Min, r.Max, c.menuHighlight.u32(), m.radiusButton - 2.0f);
+    if (hl) dl->AddRectFilled(r.Min, r.Max, c.menuHighlight.u32(), m.radiusMenu - 2.0f);
     const ImU32 labelCol = !enabled ? c.textFaint.u32() : hl ? c.menuHighlightText.u32() : c.textSecondary.u32();
     const ImU32 dimCol = !enabled ? c.textFaint.u32() : hl ? c.menuHighlightText.withAlpha(0.7f).u32() : c.textMuted.u32();
     ImFont* font = fonts().regular;

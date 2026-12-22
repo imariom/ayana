@@ -176,15 +176,15 @@ font atlases (scale by the display's content scale).
 
 ## 4. Spacing, size, shape
 
-The editor is compact: sizes below are about 10% smaller than a typical desktop app, and no corner is
-rounder than 6px.
+The editor is compact: sizes below are about 10% smaller than a typical desktop app. Panels, menus and dialogs
+have corners of at most 6px; nothing inside them is rounder than 2px, except search boxes (D-312).
 
 - Base unit 4px. Common steps: 3, 4, 6, 8, 10, 12, 16, 24.
 - **Gap between panels:** 6px. Hovering or dragging the gap shows a 3px rounded bar in its middle, in the
   theme's neutral gray (`text.faint`, `text.muted` while dragging), like VS Code's sash (D-073). Outer window padding: 6px (sides and bottom).
-- **Corner radius (maximum 6px):** panels 6 · tabs 2 (top corners, D-069) · buttons 6 · menus, dialogs and tag
-  pills 6 · inputs 5 · chips/key caps 4 · small elements (checkboxes, progress bars, small hover
-  backgrounds) 3.
+- **Corner radius:** panels, menus and dialogs 6 · everything inside them 2: tabs (top corners, D-069), buttons,
+  inputs, chips and key caps, cards, viewport chips, switches, checkboxes, progress bars and hover
+  backgrounds (D-312) · search boxes stay fully rounded pills.
 - **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 24px ·
   tab 24px · tree/list row 26px · inspector component row 30px · inputs 27px · search and command fields,
   filter chips 30px · viewport chips 27px · icon buttons 26px.
@@ -266,7 +266,7 @@ The window can't shrink below what the panels need, and never below 980 × 560.
 
 **Panel header / tab strip.** 24px (VS Code-like, D-070), `bg.tabstrip`, bottom border. Left: tabs.
 Only the tabs (and the "LIVE" badge in Play mode, right). A panel's own actions (view toggles, refresh, create, ⋮,
-lock) are compact round icon buttons on its first line, right of its search box or main field, as in Unreal
+lock) are compact icon buttons on its first line, right of its search box or main field, as in Unreal
 (D-080). Search boxes are fully rounded pills.
 
 **Tab.** 24px, fills the strip. Title 11.5px, icon 13px. Active: `bg.panel` (the content's own background,
@@ -282,7 +282,7 @@ Right-clicking a tab opens its menu: Open in Its Own Window (or Dock), Close. An
 same title as a docked tab, no system title bar, square corners.
 
 **Buttons.**
-- Primary (one per screen): `accent` fill, white 600 text, radius 6.
+- Primary (one per screen): `accent` fill, white 600 text, radius 2.
 - Secondary: `bg.panel` or `bg.tab.active` fill + `border.control`.
 - Icon button: 26px square, transparent, `icon.default`; hover `bg.hover`.
 - Dashed: "Add Component", full width, `border.dashed`.
@@ -291,7 +291,7 @@ same title as a docked tab, no system title bar, square corners.
 `bg.panel` + border, 3px padding. Selected segment: `bg.selected` with a 2px
 `accent` bottom inset line.
 
-**Inputs.** `bg.input`, `border.control`, radius 5. Number fields use JetBrains Mono, left-aligned.
+**Inputs.** `bg.input`, `border.control`, radius 2. Number fields use JetBrains Mono, left-aligned.
 Search fields have a leading magnifier and optional key-cap hint.
 
 **Tree rows (Hierarchy).** 26px, chevron (12px) + type icon + name + optional
@@ -317,7 +317,7 @@ with their picture at the left, and a 20px row of events as `statusWarning` diam
 playhead is `textPrimary`; a picked block or event is `uiSelection`. The onion skin's button is in the preview's corner; the
 pictures before and after are tinted `onionBefore` (red) and `onionAfter` (green), pale and see-through, in every theme (D-225).
 
-**Asset tile.** 84px thumbnail (radius 6, `border.control`), name below, file type in
+**Asset tile.** 84px thumbnail (radius 2, `border.control`), name below, file type in
 small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts
 without a thumbnail show the language glyph large in its color.
 
