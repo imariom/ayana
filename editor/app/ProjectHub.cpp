@@ -568,25 +568,45 @@ void hubTabs(const char* const* labels, int count, int& selected, ImVec2 p, floa
     }
 }
 
+// The Hub's search box: fully rounded, a search icon, the hint and a ⌘K keycap at the right; ⌘K (Ctrl+K) focuses
+// it (D-307).
 void hubSearch(const char* id, char* buffer, int bufferSize, const char* hint, ImVec2 p, ImVec2 size) {
     const HubColors& h = hubColors();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, col(h.field), kHubRound);
-    dl->AddRect(p, {p.x + size.x, p.y + size.y}, col(h.fieldBorder), kHubRound);
-    ui::drawIcon(dl, icons::kSearch, {p.x + 15.0f, p.y + size.y * 0.5f}, 13.0f, col(h.textSecondary));
-    ImGui::SetCursorScreenPos({p.x + 28.0f, p.y + 1.0f});
+    const float pill = size.y * 0.5f;
+    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, col(h.field), pill);
+    ui::drawIcon(dl, icons::kSearch, {p.x + 18.0f, p.y + size.y * 0.5f}, 15.0f, col(h.textSecondary));
+#if defined(__APPLE__)
+    const char* keycap = "\xe2\x8c\x98 K";
+#else
+    const char* keycap = "Ctrl K";
+#endif
+    const ImVec2 ks = ui::textSize(fonts().regular, 12.0f, keycap);
+    const float kh = size.y - 8.0f, kw = ks.x + 12.0f, kx = p.x + size.x - 6.0f - kw;
+    const bool empty = buffer[0] == 0;
+    if (empty) {
+        const ImVec2 ka{kx, p.y + 4.0f};
+        dl->AddRectFilled(ka, {ka.x + kw, ka.y + kh}, col(h.chip), kHubRound);
+        ui::drawText(dl, fonts().regular, 12.0f, {IM_ROUND(ka.x + (kw - ks.x) * 0.5f), IM_ROUND(ka.y + (kh - ks.y) * 0.5f)},
+                     col(h.textSecondary), keycap);
+    }
+    ImGui::SetCursorScreenPos({p.x + 33.0f, p.y + 1.0f});
     ImGui::PushFont(fonts().regular, 14.0f);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
     ImGui::PushStyleColor(ImGuiCol_Border, 0);
     ImGui::PushStyleColor(ImGuiCol_Text, raw(h.textPrimary));
     ImGui::PushStyleColor(ImGuiCol_TextDisabled, raw(h.textSecondary));
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, 0); // the box's own border shows focus
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (size.y - 2.0f - ImGui::GetFontSize()) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-    ImGui::SetNextItemWidth(size.x - 28.0f - kHubFieldInset);
+    ImGui::SetNextItemWidth(size.x - 33.0f - (empty ? kw + 10.0f : pill));
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_K)) ImGui::SetKeyboardFocusHere();
     ImGui::InputTextWithHint(id, hint, buffer, static_cast<std::size_t>(bufferSize));
+    const bool active = ImGui::IsItemActive();
     ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(4);
+    ImGui::PopStyleColor(5);
     ImGui::PopFont();
+    dl->AddRect(p, {p.x + size.x, p.y + size.y}, col(active ? h.accentLine : h.fieldBorder), pill);
 }
 
 // A tooltip in the Hub's colors, in the Hub's own window (D-300).
@@ -1002,11 +1022,19 @@ void EditorApp::drawHub() {
     // --- The header: Projects | Templates, Search, Open..., New Project ---
     const float headY = o.y + barH + 19.0f, headH = kHubFieldH;
     {
-        static constexpr const char* kTabs[] = {"Projects", "Templates"};
-        int page = static_cast<int>(m_hub.page);
-        hubTabs(kTabs, 2, page, {o.x + kHubPad, headY}, headH);
-        m_hub.page = static_cast<HubState::Page>(page);
+        // Projects and Templates: a button each, the shown one in the accent like New Project (D-307).
         const float by = headY + (headH - kHubButtonH) * 0.5f;
+        {
+            struct Tab { const char* id; const char* icon; const char* label; HubState::Page page; };
+            static constexpr Tab kTabs[] = {{"##tabprojects", icons::kFolder, "Projects", HubState::Page::Projects},
+                                            {"##tabtemplates", icons::kLayoutGrid, "Templates", HubState::Page::Templates}};
+            float tx = o.x + kHubPad;
+            for (const Tab& t : kTabs) {
+                const float tw = ui::textSize(fonts().medium, 13.0f, t.label).x + 20.0f + 28.0f;
+                if (hubButton(t.id, t.icon, t.label, {tx, by}, {tw, kHubButtonH}, m_hub.page == t.page)) m_hub.page = t.page;
+                tx += tw + 8.0f;
+            }
+        }
         float x = o.x + W - kHubPad - 120.0f;
         if (hubButton("##newproject", icons::kPlus, "New Project", {x, by}, {120.0f, kHubButtonH}, true)) {
             m_hub.newOpen = true;
@@ -1019,7 +1047,8 @@ void EditorApp::drawHub() {
             m_hub.openPath[0] = 0;
         }
         x -= 12.0f + 220.0f;
-        hubSearch("##hubsearch", m_hub.search, sizeof(m_hub.search), "Search", {x, headY}, {220.0f, headH});
+        hubSearch("##hubsearch", m_hub.search, sizeof(m_hub.search),
+                  m_hub.page == HubState::Page::Projects ? "Search projects..." : "Search templates...", {x, headY}, {220.0f, headH});
     }
 
     const float top = o.y + barH + 70.0f;
@@ -1413,23 +1442,6 @@ int EditorApp::hubNewTemplateIndex(const std::vector<HubTemplate>& templates) co
 
 namespace {
 
-// The New project and Open project pages' top: a back button, the title and a line under them. True: back.
-bool hubPageHeader(ImVec2 o, float W, float top, const char* title, const char* subtitle) {
-    const HubColors& h = hubColors();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 bp{o.x + kHubPad, top + 21.0f}, bs{kHubFieldH, kHubFieldH};
-    ImGui::SetCursorScreenPos(bp);
-    const bool back = ImGui::InvisibleButton("##back", bs);
-    const bool hovered = ImGui::IsItemHovered();
-    dl->AddRectFilled(bp, {bp.x + bs.x, bp.y + bs.y}, col(hovered ? h.chip : h.field), kHubRound);
-    dl->AddRect(bp, {bp.x + bs.x, bp.y + bs.y}, col(h.fieldBorder), kHubRound);
-    ui::drawIcon(dl, icons::kChevronLeft, {bp.x + 14.0f, bp.y + 14.0f}, 14.0f, col(h.textPrimary));
-    ui::drawText(dl, fonts().semibold, 17.5f, {bp.x + 40.0f, bp.y - 5.0f}, col(h.textPrimary), title);
-    ui::drawText(dl, fonts().regular, 14.0f, {bp.x + 40.0f, bp.y + 16.0f}, col(h.textSecondary), subtitle);
-    dl->AddLine({o.x, top + 69.5f}, {o.x + W, top + 69.5f}, col(h.line));
-    return back;
-}
-
 void hubLabel(ImVec2 p, const char* text) {
     ui::drawText(ImGui::GetWindowDrawList(), fonts().medium, 14.0f, p, col(hubColors().textSecondary), text);
 }
@@ -1462,7 +1474,7 @@ bool hubField(const char* id, char* buffer, usize bufferSize, ImVec2 p, ImVec2 s
     return r;
 }
 
-// The footer of a page: a line, Cancel and the page's button. 1: Cancel, 2: the button.
+// The footer of a page: a line, Back and the page's button. 1: Back, 2: the button.
 int hubFooter(ImVec2 o, float W, float H, const char* action, float actionW, bool enabled) {
     const HubColors& h = hubColors();
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1472,7 +1484,7 @@ int hubFooter(ImVec2 o, float W, float H, const char* action, float actionW, boo
     const float ax = o.x + W - kHubPad - actionW;
     int r = 0;
     if (hubButton("##action", nullptr, action, {ax, by}, {actionW, kHubButtonH}, true, enabled)) r = 2;
-    if (hubButton("##cancel", nullptr, "Cancel", {ax - 8.0f - 100.0f, by}, {100.0f, kHubButtonH}, false)) r = 1;
+    if (hubButton("##back", nullptr, "Back", {ax - 8.0f - 100.0f, by}, {100.0f, kHubButtonH}, false)) r = 1;
     return r;
 }
 
@@ -1495,11 +1507,11 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
         const fs::path base = folder.empty() ? fs::current_path() : folder;
         std::snprintf(m_hub.newLocation, sizeof(m_hub.newLocation), "%s", homeShort(base).c_str());
     }
-    bool close = hubPageHeader(o, W, top, "New project", "Name it, pick a template and where it lives.");
+    bool close = false; // no header: Back in the footer and Escape leave (D-307)
 
     // Left: name, location, scripting language (and 2D or 3D for the empty project).
     const float lx = o.x + kHubPad, lw = 524.0f / 878.0f * (W - kHubPad * 2.0f);
-    float y = top + 87.0f;
+    float y = top + 21.0f;
     hubLabel({lx, y}, "Project name");
     const bool enter = hubField("##name", m_hub.newName, sizeof(m_hub.newName), {lx, y + 22.0f}, {lw, kHubFieldH}, false,
                                 m_hub.newFocus, ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
@@ -1537,13 +1549,13 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
 
     // Right: the templates, the empty project first.
     const float rx = lx + lw + 24.0f, rw = o.x + W - kHubPad - rx;
-    hubLabel({rx, top + 87.0f}, "Template");
+    hubLabel({rx, top + 21.0f}, "Template");
     std::vector<usize> order;
     for (usize i = 0; i < templates.size(); ++i)
         if (templates[i].source.empty()) order.push_back(i);
     for (usize i = 0; i < templates.size(); ++i)
         if (!templates[i].source.empty()) order.push_back(i);
-    const float listTop = top + 111.0f, listBottom = o.y + H - 66.0f - 10.0f, rowH = 49.0f, gap = 7.0f;
+    const float listTop = top + 45.0f, listBottom = o.y + H - 66.0f - 10.0f, rowH = 49.0f, gap = 7.0f;
     ImGui::SetCursorScreenPos({rx, listTop});
     ImGui::BeginChild("##newtemplates", {rw + 8.0f, listBottom - listTop}, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     ImDrawList* tdl = ImGui::GetWindowDrawList();
@@ -1625,11 +1637,11 @@ void EditorApp::drawHubOpenProject() {
             }
         }
     }
-    bool close = hubPageHeader(o, W, top, "Open project", "Choose a folder that contains a project.ayana file.");
+    bool close = false; // no header: Back in the footer and Escape leave (D-307)
     const float x = o.x + kHubPad, w = W - kHubPad * 2.0f;
 
     // The drop area, with Browse folders...
-    const ImVec2 da{x, top + 88.0f}, db{x + w, top + 203.0f};
+    const ImVec2 da{x, top + 20.0f}, db{x + w, top + 135.0f};
     dashedRect(dl, da, db, col(h.dropBorder), kHubRound);
     const float cx = (da.x + db.x) * 0.5f;
     ui::drawIcon(dl, icons::kFolderUp, {cx, da.y + 26.0f}, 17.0f, col(h.accentLine));
@@ -1643,23 +1655,22 @@ void EditorApp::drawHubOpenProject() {
         });
     }
 
-    // The folder, and whether it's a project.
-    float y = top + 224.0f;
-    hubLabel({x, y}, "Project folder");
-    const bool enter = hubField("##openpath", m_hub.openPath, sizeof(m_hub.openPath), {x, y + 22.0f}, {w, kHubFieldH}, true, false,
-                                ImGuiInputTextFlags_EnterReturnsTrue);
+    // The folder chosen (dropped, browsed or picked below), and whether it's a project.
+    const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter);
     const fs::path folder = expandHome(m_hub.openPath);
     const fs::path project = m_hub.openPath[0] ? projectFolderOf(folder) : fs::path();
+    float y = db.y + 14.0f;
     if (m_hub.openPath[0]) {
         const bool ok = !project.empty();
         const ImU32 c = col(ok ? h.ok : h.danger);
-        dl->AddCircleFilled({x + 3.0f, y + 67.0f}, 3.0f, c);
-        ui::drawText(dl, fonts().regular, 14.0f, {x + 12.0f, y + 58.0f}, c,
-                     ok ? "Ayana project found (project.ayana)" : "No project.ayana in this folder");
+        dl->AddCircleFilled({x + 3.0f, y + 9.0f}, 3.0f, c);
+        const std::string what = ok ? "Ayana project found: " : "No project.ayana in ";
+        ui::drawText(dl, fonts().regular, 14.0f, {x + 12.0f, y}, c,
+                     what + fitMiddle(fonts().regular, 14.0f, m_hub.openPath, w - 12.0f - ui::textSize(fonts().regular, 14.0f, what).x));
     }
 
     // Found in your project folders.
-    y += 90.0f;
+    y += 34.0f;
     if (!m_hub.openFound.empty()) {
         hubLabel({x, y}, "Found in your project folders");
         const float rowH = 40.0f, listTop = y + 24.0f;

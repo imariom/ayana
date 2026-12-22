@@ -4149,6 +4149,20 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-307 Simpler New and Open pages, tab buttons and a rounded search (2026-12-22)
+
+**Choice:**
+* **New project and Open project:** The header (back arrow, title, subtitle and its line) is gone; the page starts
+  with its content. The footer's Cancel is now Back, and Escape still leaves.
+* **Open project:** The Project folder field is gone. A folder comes from a drop, Browse folders... or a click in
+  the found list, and a line under the drop area says whether it holds a project.ayana, with its path. Enter opens it.
+* **Projects and Templates:** Two buttons instead of one segmented control. The shown one is in the accent, like
+  New Project; the other looks like Open....
+* **Search:** The Hub's search box is fully rounded, with a search icon, "Search projects..." (or "Search
+  templates...") and a ⌘K keycap (Ctrl K elsewhere) while it's empty. ⌘K focuses it.
+
+**Why:** The owner asked for all of these, with a mockup of the search box.
+
 ## D-306 The splash redone with the owner's artwork (2026-12-20)
 
 **Choice:** The splash follows the owner's design (`Ayana_Splash.svg`, 920 x 600), scaled to a 644 x 420 window
