@@ -4149,6 +4149,13 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-316 The Hub's violet in the whole editor (2026-12-22)
+
+The owner asked for the Hub's softer violet (`#9184EE`, its buttons and window line) instead of the stronger `#7C5CFF` on
+active tabs, buttons, checkboxes and the highlighted menu row. `brand` is that color now, and so is the Violet accent
+preset. On light gray it's `#7A6CE0`, the shade the Hub uses there for lines: `brand` also colors the active tab's title,
+which couldn't be read in the lighter one. The logo keeps its own violets.
+
 ## D-315 Menus like Unity's, on every system (2026-12-22)
 
 The owner asked for menus and submenus like Unity's on macOS, and for the same on Windows and Linux. This replaces the

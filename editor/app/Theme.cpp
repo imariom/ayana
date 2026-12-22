@@ -9,7 +9,7 @@ constexpr Color H(std::uint32_t rgb) { return Color::hex(rgb); }
 ThemeColors makeShared() {
     ThemeColors c{};
     c.accent = H(0x6E6E7A); // Neutral (D-083); the themes below tune it
-    c.brand = H(0x7C5CFF); // violet, in a few places only (D-086)
+    c.brand = H(0x9184EE); // the Project Hub's violet, in a few places only (D-086, D-316)
     c.onAccent = H(0xFFFFFF);
     c.axisX = H(0xFF5A5A);
     c.axisY = H(0x5BE37D);
@@ -109,7 +109,7 @@ ThemeColors makeLightGray() {
     c.bgInput = H(0xEEEEF0);
     c.bgHover = H(0xD2D2D8);
     c.accent = H(0x55555F);
-    c.brand = H(0x6A4BE0);
+    c.brand = H(0x7A6CE0);
     c.iconFolder = H(0x4A4A55);
     c.iconCSharp = H(0x3F3F4A);
     c.chartGame = H(0x3F7AE0);
@@ -201,7 +201,7 @@ Color mix(Color a, Color b, float t) {
     return {ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), 255};
 }
 
-constexpr std::uint32_t kAccents[] = {0x6E6E7A, 0x7C5CFF, 0x3B82F6, 0x14A38B, 0xE8772E};
+constexpr std::uint32_t kAccents[] = {0x6E6E7A, 0x9184EE, 0x3B82F6, 0x14A38B, 0xE8772E};
 
 // Accent-derived tokens. Neutral is each theme's own values (D-083); the others derive from their color.
 void applyAccent(ThemeColors& c, ThemeMode mode, AccentPreset accent) {

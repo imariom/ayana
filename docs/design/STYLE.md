@@ -126,10 +126,10 @@ Charcoal surfaces a step lighter than Dark (Preferences > Appearance, D-040). To
 **Neutral** is the default (D-083): no color in selection, outlines, checkboxes, folders or icons. `accent`
 is `#6E6E7A` (Dark Gray `#7A7A86`, Light `#55555F`), `accent.text` `#E8E8EC` / `#EDEDF0` / `#17171B` (icons
 and text drawn in the accent use it), folder and C# icons are grays, and white sits on accent fills.
-Preferences > Appearance also offers Violet `#7C5CFF`, Blue `#3B82F6`, Teal `#14A38B` and Orange `#E8772E`; for
+Preferences > Appearance also offers Violet `#9184EE`, Blue `#3B82F6`, Teal `#14A38B` and Orange `#E8772E`; for
 those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% toward black (light),
 `bg.selected` is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
-**Brand violet, sparingly (D-086):** `brand` `#7C5CFF` (light `#6A4BE0`; the chosen accent when it isn't
+**Brand violet, sparingly (D-086):** `brand` `#9184EE` (light `#7A6CE0`; the chosen accent when it isn't
 Neutral) is used only for: the logo (a picture in its own violets, the same on every theme: `editor/assets/branding/`, D-232), the active tab, meaning the focused panel group's (the
 viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, checked checkboxes, the outline of the number field
 being edited, the highlighted menu row (D-315), the button of the top bar's Play group that's on, Assist's sparkle, and the
