@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets"};
 
 } // namespace
 
@@ -87,7 +87,7 @@ void EditorApp::debugWorkflow() {
         w.then(1, [button] { button(ImGuiMouseButton_Left, false); });
     };
     const auto drag = [hover, button](const std::string& from, const std::string& to, float x = 0.5f, float y = 0.5f) {
-        hover(from);
+        hover(from, 0.5f, 0.15f); // near its top: a tile can be cut off by the panel's edge
         w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
         hover(to, x, y);
         hover(to, x, y);
@@ -100,7 +100,6 @@ void EditorApp::debugWorkflow() {
         });
         w.then(4, [] {}); // its tab comes to the front
     };
-    (void)drag;
 
     if (name == "browse") {
         static std::vector<std::string> opened; // files handed to other apps, which a check doesn't start
@@ -131,6 +130,34 @@ void EditorApp::debugWorkflow() {
         folder("Scenes");
         doubleClick("asset.Scenes/Effects.scene");
         w.then(8, [this, expect] { expect(m_ctx.sceneFile == "Effects.scene", "and a scene in the editor"); });
+    }
+
+    if (name == "engine-assets") {
+        static usize before = 0, steps = 0;
+        w.then(1, [this] {
+            m_ctx.dimension = 0;
+            before = m_scene.size();
+        });
+        w.then(1, [this] { m_ctx.assetsFolderRequest = "#engine"; });
+        folder("#engine");
+        w.then(1, [this] { steps = m_commands.undoCount(); });
+        drag("asset.#builtin/Sphere", "scene.view", 0.5f, 0.7f);
+        w.then(4, [this, expect] {
+            const scene::MeshRenderer* mesh = m_scene.exists(m_ctx.selected) ? m_scene.get<scene::MeshRenderer>(m_ctx.selected) : nullptr;
+            expect(m_scene.size() == before + 1 && mesh && mesh->mesh == render::MeshId::Sphere, "the Sphere dropped in the Scene view is a new object");
+            expect(m_commands.undoCount() == steps + 1, "in one undo step");
+            const scene::EntityId ball = m_ctx.selected;
+            m_scene.transform(ball).position = m_camera.position + m_camera.forward() * 3.0f;
+            m_scene.get<scene::MeshRenderer>(ball)->materialAsset = "Materials/gone.material";
+            m_commands.markEdit("Set Up");
+        });
+        drag("asset.#builtin/Default", "scene.view");
+        w.then(4, [this, expect] {
+            const scene::MeshRenderer* mesh = m_scene.get<scene::MeshRenderer>(m_ctx.selected);
+            expect(mesh && mesh->materialAsset.empty(), "the Default material dropped on it takes its material file away");
+        });
+        doubleClick("asset.#builtin/Cube");
+        w.then(4, [this, expect] { expect(m_scene.size() == before + 2, "a double click adds a Cube"); });
     }
 }
 

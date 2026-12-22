@@ -1,5 +1,7 @@
 #include "EditorCommands.h"
 
+#include "BuiltinAssets.h"
+
 #include <ayana/scene/Ui.h>
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/SceneFile.h>
@@ -156,6 +158,23 @@ void EditorCommands::applyEffectPreset(EntityId id, ParticlePreset preset) {
     if (e3) applyParticlePreset(*e3, preset);
 }
 
+EntityId EditorCommands::createBuiltin(std::string_view name, EntityId parent, std::optional<math::vec3> at) {
+    const BuiltinAsset* b = findBuiltin(name);
+    if (!b || b->kind != BuiltinAsset::Kind::Mesh) return kNoEntity;
+    return create(b->mesh == render::MeshId::Cube ? Create::Cube : b->mesh == render::MeshId::Rock ? Create::Rock : Create::Sphere, parent, at);
+}
+
+bool EditorCommands::setMaterial(EntityId id, const std::string& materialPath) {
+    scene::Scene& s = *m_ctx.scene;
+    scene::MeshRenderer* mesh = s.exists(id) ? s.get<scene::MeshRenderer>(id) : nullptr;
+    if (!mesh) return false;
+    beginCommand(std::format("Set Material of {}", s.name(id)));
+    mesh->materialAsset = materialPath;
+    if (materialPath.empty()) mesh->material = {};
+    select(id);
+    return true;
+}
+
 EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math::vec3> at) {
     scene::Scene& s = *m_ctx.scene;
     const char* base = "GameObject";
@@ -163,6 +182,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::Empty: base = "GameObject"; break;
     case Create::Cube: base = "Cube"; break;
     case Create::Sphere: base = "Sphere"; break;
+    case Create::Rock: base = "Rock"; break;
     case Create::Sprite: base = "Sprite"; break;
     case Create::Tilemap: base = "Tilemap"; break;
     case Create::DirectionalLight: base = "Directional Light"; break;
@@ -219,9 +239,10 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     switch (what) {
     case Create::Empty: break;
     case Create::Cube:
-    case Create::Sphere: {
+    case Create::Sphere:
+    case Create::Rock: {
         scene::MeshRenderer mr;
-        mr.mesh = what == Create::Cube ? render::MeshId::Cube : render::MeshId::Sphere;
+        mr.mesh = what == Create::Cube ? render::MeshId::Cube : what == Create::Rock ? render::MeshId::Rock : render::MeshId::Sphere;
         s.set(e, mr);
         break;
     }

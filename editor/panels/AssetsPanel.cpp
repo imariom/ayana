@@ -6,6 +6,7 @@
 
 #include "../app/EditorCommands.h"
 
+#include "../app/BuiltinAssets.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/ObjectKinds.h"
@@ -30,17 +31,6 @@ using assets::AssetInfo;
 using assets::AssetType;
 
 namespace {
-
-// Built-in engine assets, shown in the virtual "Engine" folder.
-struct BuiltinAsset {
-    const char* name;
-    const char* type;
-    int kind; // 0 cube mesh, 1 sphere mesh, 2 material, 3 shader
-};
-constexpr BuiltinAsset kBuiltins[] = {
-    {"Cube", "MESH", 0},       {"Sphere", "MESH", 1},  {"Default", "MATERIAL", 2}, {"mesh_pbr", "SLANG", 3},
-    {"grid", "SLANG", 3},      {"sky", "SLANG", 3},    {"tonemap", "SLANG", 3},
-};
 
 bool containsNoCase(std::string_view hay, std::string_view needle) {
     if (needle.empty()) return true;
@@ -103,8 +93,8 @@ void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, 
 }
 
 void drawBuiltinThumbnail(ImDrawList* dl, EditorContext& ctx, const BuiltinAsset& b, ImVec2 min, ImVec2 max) {
-    rhi::TextureHandle tex = b.kind == 0 ? ctx.thumbnailCube : b.kind == 1 ? ctx.thumbnailSphere
-                             : b.kind == 2 ? ctx.thumbnailMaterial : rhi::TextureHandle{};
+    rhi::TextureHandle tex = b.mesh == render::MeshId::Cube ? ctx.thumbnailCube : b.mesh == render::MeshId::Sphere ? ctx.thumbnailSphere
+                             : b.kind == BuiltinAsset::Kind::Material ? ctx.thumbnailMaterial : rhi::TextureHandle{};
     if (const ImTextureID native = ui::texture(tex)) {
         dl->AddImageRounded(native, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
                             metrics().radiusButton);
@@ -112,6 +102,7 @@ void drawBuiltinThumbnail(ImDrawList* dl, EditorContext& ctx, const BuiltinAsset
     }
     const ImVec2 center{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
     const float s = max.x - min.x;
+    if (b.kind == BuiltinAsset::Kind::Mesh) return ui::drawIcon(dl, icons::kMountain, center, s * 0.42f, colors().kindMesh.u32());
     ImFont* mono = fonts().monoMedium;
     const float fs = s * 0.22f;
     const ImVec2 ts = ui::textSize(mono, fs, "Slang");
@@ -313,7 +304,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         }
     }
     std::vector<const BuiltinAsset*> builtins;
-    for (const BuiltinAsset& b : kBuiltins)
+    for (const BuiltinAsset& b : builtinAssets())
         if (engine || (m_search[0] != 0 && containsNoCase(b.name, m_search))) builtins.push_back(&b);
 
     if (entries.empty() && builtins.empty()) {
@@ -411,7 +402,25 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         if (tile("##tile", tileSize, m_selected == key, b->name,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawBuiltinThumbnail(dl, ctx, *b, t0, t1); }, dbl))
             m_selected = key;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s  ·  Built-in engine asset", b->type);
+        ui::debugRect("asset." + key);
+        if (ImGui::IsItemHovered()) {
+            if (ImGui::BeginTooltip()) {
+                ImGui::PushTextWrapPos(320.0f);
+                ImGui::Text("%s  ·  %s", b->name, builtinKindName(b->kind));
+                ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
+                ImGui::TextUnformatted(b->about);
+                ImGui::PopStyleColor();
+                ImGui::PopTextWrapPos();
+                ImGui::EndTooltip();
+            }
+        }
+        if (b->kind != BuiltinAsset::Kind::Shader && ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
+            ImGui::SetDragDropPayload(kPayloadBuiltin, b->name, std::string_view(b->name).size());
+            ImGui::TextUnformatted(b->name);
+            ImGui::EndDragDropSource();
+        }
+        // A double click adds a mesh to the scene, where Create would.
+        if (dbl && b->kind == BuiltinAsset::Kind::Mesh) m_later = [&ctx, b] { ctx.commands->createBuiltin(b->name); };
         ImGui::PopID();
     }
 }

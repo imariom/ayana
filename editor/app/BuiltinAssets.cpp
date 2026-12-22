@@ -1,0 +1,38 @@
+#include "BuiltinAssets.h"
+
+#include <algorithm>
+#include <array>
+
+namespace ayana::editor {
+
+std::span<const BuiltinAsset> builtinAssets() {
+    using enum BuiltinAsset::Kind;
+    static constexpr std::array kAssets{
+        BuiltinAsset{"Cube", Mesh, render::MeshId::Cube, "One unit on each side. Drag it into the scene or onto an object in the Hierarchy."},
+        BuiltinAsset{"Sphere", Mesh, render::MeshId::Sphere, "One unit across. Drag it into the scene or onto an object in the Hierarchy."},
+        BuiltinAsset{"Rock", Mesh, render::MeshId::Rock, "1.3 million triangles, drawn with only the detail that can be seen. Drag it into the scene."},
+        BuiltinAsset{"Default", Material, render::MeshId::None, "What a new object looks like. Drop it on an object to go back to it from a material file."},
+        BuiltinAsset{"mesh_pbr", Shader, render::MeshId::None, "Draws meshes: materials, lights and shadows. The engine uses it on its own."},
+        BuiltinAsset{"grid", Shader, render::MeshId::None, "Draws the 3D Scene view's grid. The engine uses it on its own."},
+        BuiltinAsset{"sky", Shader, render::MeshId::None, "Draws the sky. Set it with a Sky and Fog object."},
+        BuiltinAsset{"tonemap", Shader, render::MeshId::None, "Turns bright light into colors a screen can show. Set it with a Post Processing object."},
+    };
+    return kAssets;
+}
+
+const BuiltinAsset* findBuiltin(std::string_view name) {
+    const std::span<const BuiltinAsset> all = builtinAssets();
+    const auto it = std::ranges::find_if(all, [&](const BuiltinAsset& b) { return b.name == name; });
+    return it == all.end() ? nullptr : &*it;
+}
+
+const char* builtinKindName(BuiltinAsset::Kind kind) {
+    switch (kind) {
+    case BuiltinAsset::Kind::Mesh: return "Mesh";
+    case BuiltinAsset::Kind::Material: return "Material";
+    case BuiltinAsset::Kind::Shader: return "Shader";
+    }
+    return "";
+}
+
+} // namespace ayana::editor

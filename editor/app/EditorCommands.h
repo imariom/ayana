@@ -29,7 +29,7 @@ struct EditorContext;
 class EditorCommands {
 public:
     enum class Create {
-        Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, PointLight, SpotLight, Environment, PostProcessing, Camera, AudioSource, Light2D, ParticleEmitter, ParticleEmitter3D,
+        Empty, Cube, Sphere, Rock, Sprite, Tilemap, DirectionalLight, PointLight, SpotLight, Environment, PostProcessing, Camera, AudioSource, Light2D, ParticleEmitter, ParticleEmitter3D,
         UiCanvas, UiPanel, UiImage, UiText, UiRow, UiColumn, UiGrid, UiButton, UiToggle, UiSlider, UiProgressBar, UiScrollView, UiTextInput, UiScrollbar, UiKeyboard
     };
 
@@ -48,6 +48,11 @@ public:
                                 std::optional<math::vec3> at = std::nullopt);
     scene::EntityId createAudioSource(const std::string& clipPath, scene::EntityId parent = scene::kNoEntity,
                                       std::optional<math::vec3> at = std::nullopt);
+    // One of the engine's own meshes (BuiltinAssets.h), by name. kNoEntity for what isn't a mesh.
+    scene::EntityId createBuiltin(std::string_view name, scene::EntityId parent = scene::kNoEntity,
+                                  std::optional<math::vec3> at = std::nullopt);
+    // Gives an object that shows a mesh a material file; "": the default look. False when it shows none.
+    bool setMaterial(scene::EntityId id, const std::string& materialPath);
     math::vec3 spawnPoint() const;
 
     // --- Selection-based edits ---

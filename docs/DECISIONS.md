@@ -4149,6 +4149,14 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-327 The Engine folder's assets can be used (2026-12-23, the owner's request)
+
+* **Meshes** (Cube, Sphere, and Rock, which was missing) drag into the Scene view, where they land under the mouse, and onto the
+  Hierarchy, as a child. A double click adds one where Create would.
+* **Materials**, the Default one and the project's own files, drop on an object that shows a mesh, in either panel. Default
+  goes back to the look a new object has.
+* **Shaders** don't drag: nothing in a scene takes one. Their tooltips say what the engine uses them for.
+
 ## D-326 Opening an asset does something for every kind (2026-12-23, the owner's request)
 
 A double click on a script, image, material or font only wrote a line in the Console, though Open in the menu worked. Both now
