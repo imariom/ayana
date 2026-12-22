@@ -1195,6 +1195,7 @@ void EditorApp::frame(f32 dt) {
         if (m_showHub) drawHub();
         else drawUi();
         drawPreferences();
+        drawAbout();
         // Scatters and Roads whose rules changed this frame place their things again (D-296): in the same undo step.
         if (!m_ctx.playing && !m_showHub && m_ctx.scene && scene::anyStale(*m_ctx.scene)) {
             // In a scene just opened, it's part of opening it: no step to undo, and nothing to save.

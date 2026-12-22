@@ -4149,6 +4149,12 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-328 About is a window (2026-12-23, the owner's request)
+
+About Ayana only wrote a line in the Console. It's now a small window like Preferences: the logo, the version, the system, the
+graphics card, and the license. **Copy Details** copies those for a bug report. **Licenses** shows Ayana's license and
+THIRD_PARTY_NOTICES.md inside the window. It opens over the Hub too.
+
 ## D-327 The Engine folder's assets can be used (2026-12-23, the owner's request)
 
 * **Meshes** (Cube, Sphere, and Rock, which was missing) drag into the Scene view, where they land under the mouse, and onto the

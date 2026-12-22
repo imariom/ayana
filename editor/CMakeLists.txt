@@ -115,6 +115,7 @@ add_executable(ayana-editor
     app/checks/Checks.cpp
     app/checks/Edit2DChecks.cpp
     app/checks/LayoutChecks.cpp
+    app/About.cpp
     app/BuiltinAssets.cpp
     app/checks/PanelChecks.cpp
     app/checks/WorkflowChecks.cpp

@@ -450,7 +450,8 @@ private:
     void openFloatingPanel(const std::string& id, ImVec2 topRight, ImVec2 size);
     std::vector<platform::MenuItem> viewSideItems();
     void rebuildMenus(); // after the list of saved layouts changes
-    void showAbout();
+    void showAbout(); // About.cpp
+    void drawAbout();
     void drawProjectSettings(); // ProjectSettings.cpp
     bool m_openProjectSettings = false;
     // Ayana MCP (Agents.cpp, M3-B0, D-164, D-167): outside AI agents, when Project Settings > AI allows them.
@@ -543,6 +544,11 @@ private:
         int page = 1; // Appearance
         char search[128] = {};
     } m_prefsUi;
+    struct AboutUi {
+        bool open = false;
+        bool licenses = false;
+        std::string text; // the licenses, read when they're shown
+    } m_about;
     bool m_systemDark = true; // the OS appearance, for Match system
     bool m_windowFocused = true;
     f32 m_autosaveTimer = 0.0f;

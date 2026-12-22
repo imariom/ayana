@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about"};
 
 } // namespace
 
@@ -158,6 +158,17 @@ void EditorApp::debugWorkflow() {
         });
         doubleClick("asset.#builtin/Cube");
         w.then(4, [this, expect] { expect(m_scene.size() == before + 2, "a double click adds a Cube"); });
+    }
+
+    if (name == "about") {
+        w.then(1, [this] { showAbout(); });
+        click("about.copy");
+        w.then(3, [expect] { expect(std::string_view(ImGui::GetClipboardText()).starts_with("Ayana "), "Copy Details copies the version"); });
+        click("about.licenses");
+        w.then(3, [this, expect] { expect((m_about.text.find("MIT License") != std::string::npos) && (m_about.text.find("SDL3") != std::string::npos), "the licenses are shown"); });
+        click("about.licenses");
+        click("about.close");
+        w.then(3, [this, expect] { expect(!m_about.open, "Close closes it"); });
     }
 }
 

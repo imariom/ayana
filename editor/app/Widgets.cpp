@@ -586,6 +586,20 @@ void beginFloatingWindow(const char* name, ImVec2 size, ImVec2 minSize) {
     dl->PopClipRect();
 }
 
+bool floatingTitle(std::string_view title) {
+    const ThemeColors& c = colors();
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    constexpr float kHeader = 40.0f, kClose = 24.0f;
+    const float fs = metrics().fontUi + 2.0f, cy = w->Pos.y + kHeader * 0.5f;
+    drawText(ImGui::GetWindowDrawList(), fonts().semibold, fs, {w->Pos.x + 14.0f, IM_ROUND(cy - textSize(fonts().semibold, fs, title).y * 0.5f)},
+             c.textPrimary.u32(), title);
+    ImGui::GetWindowDrawList()->AddLine({w->Pos.x + 1.0f, w->Pos.y + kHeader}, {w->Pos.x + w->Size.x - 1.0f, w->Pos.y + kHeader}, c.borderPanel.u32());
+    ImGui::SetCursorScreenPos({w->Pos.x + w->Size.x - 10.0f - kClose, cy - kClose * 0.5f});
+    const bool clicked = iconButton("##close", icons::kX, kClose, "Close (Esc)");
+    return clicked || (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                       !ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId));
+}
+
 bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool closeButton) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();

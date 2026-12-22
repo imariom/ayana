@@ -230,10 +230,6 @@ void EditorApp::deleteCommand() {
     if (!(m_ctx.deleteInTool && m_ctx.deleteInTool())) m_commands.deleteSelected();
 }
 
-void EditorApp::showAbout() {
-    log::info("Ayana {} · MIT License · Dear ImGui {}", versionString(), ImGui::GetVersion());
-}
-
 std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
     using C = EditorCommands::Create;
     auto make = [this, asChild](C what) {
