@@ -82,6 +82,10 @@ ThemeColors makeDark() {
     c.playTint = H(0xF4A46A);
     c.playBanner = H(0x3A2A12);
     c.playChrome = H(0x17130C);
+    c.playGroup = H(0x46464E);
+    c.playGroupHover = H(0x56565F);
+    c.playGroupIcon = H(0xEDEDF0);
+    c.playGroupOnIcon = H(0xFFFFFF);
     c.uiNavArrow = H(0x6FB2FF);
     c.uiSelection = H(0x0D99FF);
     c.uiSelectionText = H(0xFFFFFF);
@@ -140,6 +144,10 @@ ThemeColors makeLightGray() {
     c.playTint = H(0x9A4E12);
     c.playBanner = H(0xF3DDB5);
     c.playChrome = H(0xF6E9D2);
+    c.playGroup = H(0xA4A4AE);
+    c.playGroupHover = H(0x94949F);
+    c.playGroupIcon = H(0x1C1C21);
+    c.playGroupOnIcon = H(0xFFFFFF);
     c.uiNavArrow = H(0x2F64C4);
     c.uiSelection = H(0x0C8CE9);
     c.uiSelectionText = H(0xFFFFFF);

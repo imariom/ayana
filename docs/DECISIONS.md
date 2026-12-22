@@ -4149,6 +4149,30 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-313 The top bar, simpler (2026-12-22)
+
+The owner asked for a plainer bar, closer to Unity's. This replaces the bar's part of D-024, D-080 and D-082.
+
+**Left:** the Ayana logo in place of the "A", as large and as close to the window buttons as in the Hub (D-309), then
+the project / scene button. Its menu has the look of the Hub's menus and holds what's used from anywhere: Switch Scene,
+New, Open, Save and Save As; Project Settings, Build Game and Show in Finder; Switch Project (the recent ones, Open
+Project) and the Project Hub. The scenes and the recent projects are submenus, so the menu stays short in a big project.
+
+**Center:** only Play, Pause and Step, on one gray with one icon color. The accent marks what's on. While playing, Play
+shows Stop's square, because that's what a click does.
+
+**Right:** search is a button that opens the command palette. The AI button shows Assist until its own feature comes: a
+button that does nothing would go against D-091. History opens in a window of its own, also when it was docked, and can be
+docked again. The Layout button has the layouts and their commands.
+
+**Moved:** 2D is a button on the Scene view's toolbar (as in Unity; also View and the 2 key). Save, Undo and Redo are in
+the menus and on the keyboard. The panel areas are in View (Cmd/Ctrl 1-3). The OS, graphics API and GPU are in
+Preferences > Platforms & SDKs.
+
+**Layouts:** 2 by 3, Tall and Wide are new. There is no "4 Split": it needs four Scene views, and the editor has one. A
+layout loaded from a file joins the saved ones under the file's name and never replaces one. Deleting a layout and Reset
+All Layouts ask first, since they can't be undone.
+
 ## D-312 Corners of at most 2 px inside panels (2026-12-22)
 
 **Choice:** Everything inside a panel, menu or dialog has corners of at most 2 px. That covers buttons, inputs,

@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -643,7 +644,7 @@ void EditorApp::debugPalette(u64 frame) {
         check(only(player, 'A') && has(player, "player.lua") && has(player, "player.png"),
               "palette: '#' finds assets only (" + player.line + ")");
         const Found lay = query(">lay");
-        check(only(lay, 'C') && !lay.labels.empty() && lay.labels[0] == "Save Layout As",
+        check(only(lay, 'C') && !lay.labels.empty() && lay.labels[0] == "Save Layout",
               "palette: '>' finds commands only, the best match first (" + lay.line + ")");
         const Found script = query("?script");
         check(only(script, 'D'), "palette: '?' finds the manual's pages only (" + script.line + ")");
@@ -670,6 +671,101 @@ void EditorApp::debugPalette(u64 frame) {
 // --debug-tabs (D-072, D-073): clicks the × drawn on the inactive FileSystem tab (where DockChrome draws it) and the
 // panel closes, so ImGui's close button is really there. The first tab sits at its panel's left edge, and the splitter
 // beside the Hierarchy is the one ImGui hovers. With --screenshot, the splitter is held.
+// --debug-topbar (D-313): clicks the top bar's buttons and its two menus.
+void EditorApp::debugTopBar(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static ImVec2 at;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto panel = [this](std::string_view id) -> Panel* {
+        for (auto& p : m_panels)
+            if (id == p->id()) return p.get();
+        return nullptr;
+    };
+    const auto floating = [&](const char* id) {
+        const ImGuiWindow* w = ImGui::FindWindowByName((std::string("###") + id).c_str());
+        return panel(id)->open && w && w->Active && (!w->DockNode || ImGui::DockNodeGetRootNode(w->DockNode)->ID != m_dockspace);
+    };
+    // Layouts in a folder of its own: the check deletes them all, and the settings folder may be the user's.
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "ayana_debug_topbar";
+    const std::filesystem::path file = folder / "exported.layout";
+    // Each step points at a control (move, press, release on frames of their own), then looks at what came of it.
+    struct Step {
+        const char* rect; // null: no click
+        std::function<void()> after;
+    };
+    const std::vector<Step> steps = {
+        {"bar.play", [&] { check(m_ctx.playing && !m_ctx.paused, "topbar: Play starts the game"); }},
+        {"bar.pause", [&] { check(m_ctx.playing && m_ctx.paused, "topbar: Pause pauses it"); }},
+        {"bar.play", [&] { check(!m_ctx.playing, "topbar: the same button stops it"); }},
+        {"bar.pause", [&] { check(!m_ctx.playing && !m_ctx.paused, "topbar: Pause does nothing while stopped"); }},
+        {"bar.search", [&] { check(m_palette.open, "topbar: the search button opens the command palette"); m_palette.open = false; }},
+        {"bar.ai", [&] { check(panel("Assist")->open && panel("Assist")->tabSelected(), "topbar: the AI button shows Assist"); }},
+        {"bar.history", [&] {
+             const ImGuiWindow *history = ImGui::FindWindowByName("###History");
+             check(floating("History") && history && std::abs(history->Size.y - 420.0f) < 2.0f,
+                   "topbar: the docked History comes out in a window of its own, at its own size");
+             dockPanel("History");
+         }},
+        {nullptr, [&] { check(!floating("History"), "topbar: it can be docked again"); panel("History")->open = false; }},
+        {"bar.history", [&] { check(floating("History"), "topbar: closed, it opens in a window of its own"); }},
+        {"bar.history", [&] { check(floating("History"), "topbar: and stays there when asked for again"); }},
+        {"bar.layout", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "topbar: the Layout button opens its menu"); }},
+        {"menu.Tall", [&] { check(m_currentLayout == "Tall" && !floating("History"), "topbar: Tall is applied, everything docked"); requestLayout("Wide"); }},
+        {nullptr, [&] { check(m_currentLayout == "Wide", "topbar: and Wide"); requestLayout("2 by 3"); }},
+        {nullptr, [&] {
+             const ImGuiWindow *scene = ImGui::FindWindowByName("###Scene"), *game = ImGui::FindWindowByName("###Game");
+             check(m_currentLayout == "2 by 3" && panel("Scene")->tabSelected() && panel("Game")->tabSelected() &&
+                       game->Pos.y > scene->Pos.y + scene->Size.y - 1.0f,
+                   "topbar: 2 by 3 shows the Scene view over the Game view");
+             showPanel("UiDesigner");
+         }},
+        {nullptr, [&] { check(m_uiWorkspace, "topbar: the UI Designer still has its workspace from there"); showPanel("Game"); }},
+        {nullptr, [&] { check(!m_uiWorkspace && panel("Scene")->tabSelected(), "topbar: and the Game view leads back from it"); requestLayout("Tall"); }},
+        {nullptr, [&] { check(writeLayoutFile(file) && std::filesystem::exists(file), "topbar: a layout is saved to a file");
+                        check(readLayoutFile(file), "topbar: and loaded from it"); }},
+        {nullptr, [&] { check(m_currentLayout == "exported" && readLayoutFile(file), "topbar: under the file's name"); }},
+        {nullptr, [&] { check(m_currentLayout == "exported 2" && m_layoutStore.userLayouts().size() == 2, "topbar: loaded again, it doesn't replace the first"); }},
+        {"bar.layout", [] {}},
+        {"menu.Reset All Layouts...", [&] { check(m_resetAllLayouts && m_layoutStore.userLayouts().size() == 2, "topbar: Reset All Layouts asks first");
+                                            io.AddKeyEvent(ImGuiKey_Escape, true); }},
+        {nullptr, [&] { io.AddKeyEvent(ImGuiKey_Escape, false); check(!m_resetAllLayouts && m_layoutStore.userLayouts().size() == 2, "topbar: Escape keeps them"); m_deleteLayout = "exported"; }},
+        {nullptr, [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "topbar: deleting one asks too");
+                        ImGui::ClosePopupToLevel(0, true); deleteLayout("exported"); }},
+        {nullptr, [&] { check(m_deleteLayout.empty() && m_layoutStore.userLayouts().size() == 1, "topbar: and it's gone"); resetAllLayouts(); }},
+        {nullptr, [&] { check(m_currentLayout == "Default" && m_layoutStore.userLayouts().empty(), "topbar: a reset leaves the Default layout and no saved ones"); }},
+        {"bar.project", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "topbar: the project button opens its menu"); }},
+        {"menu.Project Settings...", [&] { const ImGuiWindow* w = ImGui::FindWindowByName("Project Settings");
+                                             check(w && w->Active, "topbar: Project Settings opens from it"); }},
+    };
+    constexpr u64 kStart = 20, kStep = 14;
+    if (frame < kStart) return;
+    if (frame == kStart) {
+        ui::collectDebugRects(&rects);
+        std::error_code ec;
+        std::filesystem::remove_all(folder, ec);
+        m_layoutStore.open((folder / "layouts").string());
+    }
+    const u64 n = (frame - kStart) / kStep, in = (frame - kStart) % kStep;
+    if (n >= steps.size()) {
+        ui::collectDebugRects(nullptr);
+        std::error_code ec;
+        std::filesystem::remove_all(folder, ec);
+        endCheck();
+        return;
+    }
+    const Step& step = steps[n];
+    if (step.rect && in == 1) {
+        const auto r = std::find_if(rects.rbegin(), rects.rend(), [&](const ui::DebugRect& d) { return d.name == step.rect; });
+        if (!check(r != rects.rend(), std::string("topbar: ") + step.rect + " is there")) return endCheck();
+        at = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+    }
+    if (step.rect && in >= 1 && in <= 5) io.AddMousePosEvent(at.x, at.y);
+    if (step.rect && in == 3) io.AddMouseButtonEvent(0, true);
+    if (step.rect && in == 4) io.AddMouseButtonEvent(0, false);
+    if (in == kStep - 1) step.after();
+    rects.clear(); // this frame's
+}
+
 void EditorApp::debugTabs(u64 frame) {
     ImGuiIO& io = ImGui::GetIO();
     static ImVec2 at;

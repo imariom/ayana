@@ -51,6 +51,9 @@ struct ThemeColors {
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
     Color playTint, playBanner, playChrome;
+    // Play, Pause and Step in the top bar (D-313): a gray set apart from the bar, one icon color for all three, and the
+    // icon on the accent of the one that's on.
+    Color playGroup, playGroupHover, playGroupIcon, playGroupOnIcon;
     Color uiNavArrow; // the UI Designer's keyboard and gamepad navigation arrows (polish 3.16)
     // The UI Designer's selection, as design tools draw it (Figma-like blue): hover and selection outlines, the
     // handles' border, the distance guides and the size label; text on it, and the handles' fill.
@@ -116,13 +119,10 @@ struct ThemeMetrics {
     float assetTile = 84.0f;
     float toolStripButton = 34.0f; // Scene view tool strip (max)
     // Top bar widths and breakpoints
-    float segmentWidth = 36.0f;
     float playButtonWidth = 66.0f;
-    float searchWidth = 240.0f;
-    float searchWidthCompact = 168.0f;
     float windowButtonWidth = 46.0f;   // minimize / maximize / close (Windows, Linux)
-    float topBarCompactWidth = 1200.0f; // below: no scene name, shorter search
-    float topBarNarrowWidth = 900.0f;   // below: search icon, target status dot only
+    float topBarCompactWidth = 1200.0f; // below: no scene name, the Layout button is its icon
+    float topBarNarrowWidth = 900.0f;   // below: the "A" instead of the logo
     // Spacing
     float unit = 4.0f;
     float panelGap = 6.0f;

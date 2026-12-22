@@ -147,6 +147,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-filesystem") o.debugFileSystem = true;
         else if (a == "--debug-menus") o.debugMenus = true;
         else if (a == "--debug-tabs") o.debugTabs = true;
+        else if (a == "--debug-topbar") o.debugTopBar = true;
         else if (a == "--debug-inspector") o.debugInspector = true;
         else if (a == "--debug-script-cards") o.debugScriptCards = true;
         else if (a == "--debug-fonts") o.debugFonts = true;
@@ -571,7 +572,7 @@ int EditorApp::run() {
         profiledFrame(m_timer.tick());
         const u64 n = m_timer.frameIndex();
         if (m_options.debugClickSearch && n == 20) {
-            // Click the middle of the title-bar search field through the OS event path.
+            // Click the middle of the title-bar search button through the OS event path.
             const ImGuiViewport* vp = ImGui::GetMainViewport();
             (void)vp;
             m_window->postTestClick(m_searchRect.GetCenter().x - ImGui::GetMainViewport()->Pos.x,
@@ -610,7 +611,7 @@ int EditorApp::run() {
         log::info("Quit in Fullscreen Panel or Focus Mode: saved the whole layout");
     }
     if (m_options.debugClickSearch)
-        check(m_searchActivated, "click-search: a click on the title bar's search field reaches it (through the OS)");
+        check(m_searchActivated, "click-search: a click on the title bar's search button reaches it (through the OS)");
     if (m_options.debugDockSizes) {
         logDockSizes();
         checkDockSizes();
@@ -1136,6 +1137,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugFileSystem) debugFileSystem(m_timer.frameIndex());
     if (m_options.debugMenus) debugMenus(m_timer.frameIndex());
     if (m_options.debugTabs) debugTabs(m_timer.frameIndex());
+    if (m_options.debugTopBar) debugTopBar(m_timer.frameIndex());
     if (m_options.debugInspector) debugInspector(m_timer.frameIndex());
     if (m_options.debugScriptCards) debugScriptCards(m_timer.frameIndex());
     if (m_options.debugFonts) debugFonts(m_timer.frameIndex());
@@ -2695,6 +2697,18 @@ void EditorApp::undockPanel(const std::string& id) {
         const ImVec2 size{std::clamp(node->Size.x, l.min.x, l.max.x), std::clamp(node->Size.y, l.min.y, l.max.y)};
         m_undock.push_back({id, {node->Pos.x + 36.0f, node->Pos.y + 36.0f}, size});
     }
+}
+
+void EditorApp::openFloatingPanel(const std::string& id, ImVec2 topRight, ImVec2 size) {
+    for (auto& p : m_panels) {
+        if (p->id() != id) continue;
+        if (!p->open || mainDockOf(*p, m_dockspace)) { // else it's out already, and comes to the front
+            const SizeLimits l = p->sizeLimits();
+            size = {std::clamp(size.x, l.min.x, l.max.x), std::clamp(size.y, l.min.y, l.max.y)};
+            m_undock.push_back({id, {topRight.x - size.x, topRight.y}, size});
+        }
+    }
+    showPanel(id);
 }
 
 void EditorApp::dockPanel(const std::string& id) {

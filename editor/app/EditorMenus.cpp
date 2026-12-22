@@ -279,7 +279,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                     [this] { return m_project.has_value() && !m_ctx.playing; })})};
 }
 
-// View > Layout: the presets (Alt/Option + 1..5), the user's saved layouts, and layout commands.
+// View > Layout: the presets (Alt/Option + 1..7), the user's saved layouts, and layout commands.
 std::vector<MenuItem> EditorApp::viewSideItems() {
     std::vector<MenuItem> out;
     for (int i = 0; i < 7; ++i) {
@@ -308,10 +308,13 @@ std::vector<MenuItem> EditorApp::layoutMenu() {
                                  [this, name] { return m_currentLayout == name; }));
     }
     items.push_back(sep());
-    items.push_back(item("Save Layout As...", {}, [this] { m_openSaveLayout = true; }));
+    items.push_back(item("Save Layout...", {}, [this] { m_openSaveLayout = true; }));
+    items.push_back(item("Save Layout to File...", {}, [this] { saveLayoutToFile(); }));
+    items.push_back(item("Load Layout from File...", {}, [this] { loadLayoutFromFile(); }));
     items.push_back(item("Reset Current Layout", {}, [this] { requestLayout(m_currentLayout); }));
     items.push_back(item("Manage Layouts...", {}, [this] { m_openManageLayouts = true; },
                          [this] { return !m_layoutStore.userLayouts().empty(); }));
+    items.push_back(item("Reset All Layouts...", {}, [this] { m_resetAllLayouts = true; }));
     return items;
 }
 

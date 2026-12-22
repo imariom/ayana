@@ -154,8 +154,8 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 * **Project Hub:** where the editor starts. Recent projects (search, sort, ⋮ for Show in Finder / Remove), **New
   Project** from a template (2D Platformer, 3D Adventure, 3D Showcase, or an empty 2D / 3D project) and **Open...**. File >
   Project Hub, or the project menu in the top bar, comes back to it.
-* **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, the machine Play runs on, search (⌘K), and
-  the left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
+* **Top bar:** project / scene menu, Play · Pause · Step, search (⌘K), Assist, Undo History and layouts. 2D / 3D is on the
+  Scene view's toolbar, and ⌘1–3 hide the left / bottom / right panels. On macOS the menus are in the system menu bar.
 * **Time travel:** while Play is paused, the Play banner's timeline goes back through the last 30 seconds: the scene
   shows as it was, the selected object's path is drawn, and Resume goes on from now (D-284).
 * **Crash recovery:** the editor keeps a copy of unsaved work and offers to restore it after a crash or force

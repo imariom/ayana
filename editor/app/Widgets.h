@@ -35,6 +35,17 @@ bool menuItem(const char* label, const char* shortcut = nullptr, bool checked = 
 bool menuItem(const char* label, const char* shortcut, bool* checked, bool enabled = true); // toggles *checked
 void menuSeparator();
 void menuHeading(std::string_view text); // a small uppercase section label ("SCENES")
+// Menus with icons, as the Project Hub's (D-313): 32 pt rows with an icon at the left, the shortcut at the right, the
+// Hub's colors and corners, and its fade when they open. For the top bar's menus. `icon` may be null; a checked row
+// shows its check there. They wrap ImGui's menus like the ones above.
+bool beginIconPopup(const char* id, float width, bool growFromRight = false);
+void endIconPopup();
+bool beginIconMenu(const char* icon, const char* label, bool enabled = true); // a submenu row
+void endIconMenu();
+bool iconMenuItem(const char* icon, const char* label, const char* shortcut = nullptr, bool checked = false,
+                  bool enabled = true, bool danger = false);
+void iconMenuSeparator();
+void setMenuMotion(bool on); // off: icon menus open at once (Reduce motion, checks, screenshots)
 // True while any popup or menu is open: buttons don't show their tooltips over it.
 bool anyPopupOpen();
 

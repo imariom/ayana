@@ -238,9 +238,9 @@ ayana_editor_check(windows ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 foreach(_check paint terrain time-travel lighting effects colliders shadows water edit prefab scene-io file-undo import material lights view3d placing build sorting rulers)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
-# The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
+# The panel checks: the command palette, the top bar, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
 # Assets panels.
-foreach(_check palette tabs inspector menus filesystem assets animator animator3d navigation timeline profiler slicer)
+foreach(_check palette topbar tabs inspector menus filesystem assets animator animator3d navigation timeline profiler slicer)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
