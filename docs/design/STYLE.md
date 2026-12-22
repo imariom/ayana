@@ -166,7 +166,8 @@ its numbers are in a table beside it; its text uses the text tokens, never a cha
 | Small captions | Inter | 10.5–11.5px / 500–600 (badges, counts, types) |
 | Headings (Hub, dialogs, Preferences) | Space Grotesk | 20px section · 22–27px page · 40px "Welcome back" / 700 |
 | Logo wordmark | Space Grotesk | 19px / 700 |
-| Numbers, logs, paths, code, key caps | JetBrains Mono | 11–11.5px / 400–500 |
+| Numbers, logs, code, key caps | JetBrains Mono | 11–11.5px / 400–500 |
+| Paths (the Hub, tooltips, fields; `ui::PathFont`) | The system's monospace: SF Mono (macOS), Cascadia Mono / Code (Windows), DejaVu Sans Mono / Ubuntu Mono (Linux); JetBrains Mono when none is installed (D-310) | 13–13.5px / 400 |
 
 All three fonts are on Google Fonts under the OFL license. Render with HiDPI-aware
 font atlases (scale by the display's content scale).

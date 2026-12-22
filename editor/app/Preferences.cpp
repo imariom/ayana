@@ -371,7 +371,12 @@ void EditorApp::drawPreferences() {
                             ImGui::SetCursorScreenPos(at);
                             ImGui::SetNextItemWidth(320.0f);
                             ImGui::PushID(title);
-                            if (ImGui::InputTextWithHint("##text", hint, buf, sizeof(buf))) *value = buf;
+                            bool edited = false;
+                            {
+                                ui::PathFont pathFont; // commands with program paths (D-310)
+                                edited = ImGui::InputTextWithHint("##text", hint, buf, sizeof(buf));
+                            }
+                            if (edited) *value = buf;
                             if (ImGui::IsItemDeactivatedAfterEdit()) saveSettings();
                             ImGui::PopID();
                         },

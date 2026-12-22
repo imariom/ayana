@@ -1315,8 +1315,8 @@ void EditorApp::drawHubProjects(ImVec2 p, float w, float bottom) {
             ui::drawText(rdl, fonts().medium, 15.5f, {textX, a.y + 13.0f}, col(missing ? h.textMuted : h.textPrimary),
                          fitMiddle(fonts().medium, 15.5f, name, textW));
         }
-        ui::drawText(rdl, fonts().mono, 13.0f, {textX, a.y + 35.5f}, col(h.textSecondary),
-                     fitMiddle(fonts().mono, 13.0f, missing ? r->path.string() + "  (missing)" : r->path.string(), textW));
+        ui::drawText(rdl, fonts().path, 13.0f, {textX, a.y + 35.5f}, col(h.textSecondary),
+                     fitMiddle(fonts().path, 13.0f, missing ? r->path.string() + "  (missing)" : r->path.string(), textW));
         if (hovered && !renaming && !menuOpen) hubTooltip(r->path.string());
 
         // Targets, then when it was opened, then ⋮.
@@ -1500,7 +1500,7 @@ bool hubField(const char* id, char* buffer, usize bufferSize, ImVec2 p, ImVec2 s
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, col(h.field), kHubRound);
     ImGui::SetCursorScreenPos({p.x + kHubFieldInset, p.y});
-    ImFont* f = mono ? fonts().mono : fonts().regular;
+    ImFont* f = mono ? fonts().path : fonts().regular; // mono fields hold paths
     const float fs = mono ? 13.0f : 14.0f;
     ImGui::PushFont(f, fs);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, 0);
@@ -1574,8 +1574,8 @@ void EditorApp::drawHubNewProject(const std::vector<HubTemplate>& templates) {
         });
     }
     const fs::path location = expandHome(m_hub.newLocation);
-    ui::drawText(dl, fonts().mono, 13.0f, {lx, y + 58.0f}, col(h.textMuted),
-                 fitMiddle(fonts().mono, 13.0f, "Creates " + homeShort(location / m_hub.newName), lw));
+    ui::drawText(dl, fonts().path, 13.0f, {lx, y + 58.0f}, col(h.textMuted),
+                 fitMiddle(fonts().path, 13.0f, "Creates " + homeShort(location / m_hub.newName), lw));
     y += 92.0f;
     hubLabel({lx, y}, "Scripting language");
     static constexpr const char* kLanguages[] = {"C#", "C++", "Lua"};
@@ -1764,9 +1764,9 @@ void EditorApp::drawHubOpenProject() {
             ui::drawText(fdl, fonts().medium, 15.0f, {a.x + 38.0f, IM_ROUND(a.y + (rowH - ns.y) * 0.5f)}, col(h.textPrimary), f.name);
             const std::string path = homeShort(f.path);
             const float px = a.x + 38.0f + ns.x + 10.0f;
-            const ImVec2 ps = ui::textSize(fonts().mono, 13.5f, path);
-            ui::drawText(fdl, fonts().mono, 13.5f, {px, IM_ROUND(a.y + (rowH - ps.y) * 0.5f)}, col(h.textSecondary),
-                         fitMiddle(fonts().mono, 13.5f, path, b.x - px - 12.0f));
+            const ImVec2 ps = ui::textSize(fonts().path, 13.5f, path);
+            ui::drawText(fdl, fonts().path, 13.5f, {px, IM_ROUND(a.y + (rowH - ps.y) * 0.5f)}, col(h.textSecondary),
+                         fitMiddle(fonts().path, 13.5f, path, b.x - px - 12.0f));
         }
         ImGui::SetCursorScreenPos({fo.x, fo.y + static_cast<float>(m_hub.openFound.size()) * rowH});
         ImGui::Dummy({1.0f, 0.0f});

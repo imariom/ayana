@@ -4149,6 +4149,20 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-310 Paths in the system's monospace font (2026-12-22)
+
+**Choice:** The editor draws paths in the platform's usual monospace font. In the Project Hub that means the project rows' paths, the
+Location and Remote fields, the "Creates ..." line, and the Open project list. That is SF Mono on macOS,
+Cascadia Mono or Cascadia Code on Windows, and DejaVu Sans Mono or Ubuntu Mono on Linux. The editor reads the font
+from where the system keeps it (`fonts().path`, `editor/app/Fonts.cpp`). The other panels use it for paths too,
+through `ui::PathFont`: asset tooltips and drag previews, the Animator's file, the script-reload popup's files, the
+font picker's File row, Project Settings' start scene, and the script and image editor commands in Preferences. If none is there (for example Windows 10
+without Cascadia), it uses the embedded JetBrains Mono. Other monospace text (logs, numbers, code) stays JetBrains
+Mono.
+
+**Why:** The owner asked for these fonts. SF Mono and Consolas can't be shipped with Ayana, so they're loaded from
+the system rather than embedded.
+
 ## D-309 A slightly thicker window border, and the logo next to the window buttons (2026-12-22)
 
 **Choice:** The violet line around the splash and the Hub is 1.5 points wide (was 1); it still follows the window's

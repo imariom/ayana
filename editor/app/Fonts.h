@@ -13,6 +13,7 @@ struct Fonts {
     ImFont* semibold = nullptr;   // Inter 600: titles, tabs, buttons
     ImFont* mono = nullptr;       // JetBrains Mono 400: numbers, logs, key caps
     ImFont* monoMedium = nullptr; // JetBrains Mono 500
+    ImFont* path = nullptr;       // file paths: the system's monospace (SF Mono, Cascadia, DejaVu / Ubuntu Mono), else JetBrains Mono (D-310)
     ImFont* heading = nullptr;    // Space Grotesk 700: headings, logo
     ImFont* icons = nullptr;      // Lucide icon font
 };

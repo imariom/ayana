@@ -65,13 +65,16 @@ void EditorApp::drawProjectSettings() {
         if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
         label("Start scene");
         ImGui::SetNextItemWidth(320.0f);
-        if (ImGui::BeginCombo("##startScene", p.startScene.empty() ? "(none)" : p.startScene.c_str())) {
-            for (const assets::AssetInfo* a : m_assets.all())
-                if (a->type == assets::AssetType::Scene && ImGui::Selectable(a->path.c_str(), a->path == p.startScene)) {
-                    p.startScene = a->path;
-                    changed = true;
-                }
-            ImGui::EndCombo();
+        {
+            ui::PathFont pathFont; // scene paths (D-310)
+            if (ImGui::BeginCombo("##startScene", p.startScene.empty() ? "(none)" : p.startScene.c_str())) {
+                for (const assets::AssetInfo* a : m_assets.all())
+                    if (a->type == assets::AssetType::Scene && ImGui::Selectable(a->path.c_str(), a->path == p.startScene)) {
+                        p.startScene = a->path;
+                        changed = true;
+                    }
+                ImGui::EndCombo();
+            }
         }
         // The default language (D-191): strings fall back to it, and the game starts in it.
         label("Language");

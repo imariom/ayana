@@ -1982,7 +1982,10 @@ void EditorApp::drawReloadStatus(float& x, float cy) {
                 if (canOpen) ImGui::TextUnformatted("Click to open the first error");
                 ImGui::PopStyleColor();
             } else {
-                for (const std::string& file : e.files) ImGui::TextUnformatted(file.c_str());
+                {
+                    ui::PathFont pathFont;
+                    for (const std::string& file : e.files) ImGui::TextUnformatted(file.c_str());
+                }
                 if (e.state == State::Reloaded) {
                     ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
                     const std::string where = e.instances ? std::format("Reloaded in {} running object{}", e.instances,
