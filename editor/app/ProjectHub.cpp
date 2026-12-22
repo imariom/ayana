@@ -726,7 +726,7 @@ fs::path projectFolderOf(const fs::path& dropped) {
 
 } // namespace
 
-// The window: the editor's own size; the splash (920 x 600, no window buttons) when the editor starts with the Hub;
+// The window: the editor's own size; the splash (644 x 420, no window buttons) when the editor starts with the Hub;
 // then the Hub, 920 x 600 points and fixed. Both are centered on the screen (D-300, D-303).
 void EditorApp::syncHubWindow() {
     WindowMode want = m_showHub ? WindowMode::Hub : WindowMode::Editor;
@@ -781,7 +781,7 @@ bool EditorApp::hubMotionOn() const {
 }
 
 // The splash: the artwork (assets/branding/splash-background.jpg, the wallpaper with its shading already in it), the
-// official logo, the tagline and the version, 920 x 600 like the Hub. The logo and the text are drawn live so they
+// official logo, the tagline and the version, 644 x 420 (the design's 920 x 600 at 70%). The logo and the text are drawn live so they
 // stay sharp at any scale (D-306).
 void EditorApp::drawSplash() {
     const HubColors& h = hubColors();
@@ -818,16 +818,16 @@ void EditorApp::drawSplash() {
     }
     if (art) dl->AddImage(ui::texture(art), o, {o.x + W, o.y + H}, {0, 0}, {1, 1}, col(Color{255, 255, 255, 255}));
     // The positions of the design (920 x 600), scaled to the window.
-    const float sx = W / kSplashW, sy = H / kSplashH;
+    const float sx = W / 920.0f, sy = H / 600.0f;
     const float logoW = 350.0f * sx, logoH = logoW * 240.0f / 832.0f;
     drawWordmark(dl, {IM_ROUND(o.x + (W - logoW) * 0.5f), IM_ROUND(o.y + 212.0f * sy)}, logoH, g_hubAlpha, true);
-    const std::string tag = "Game engine and editor";
+    const std::string tag = "Game Engine";
     const float tagSize = 17.0f * sy;
     const ImVec2 ts = ui::textSize(fonts().regular, tagSize, tag);
     ui::drawText(dl, fonts().regular, tagSize, {IM_ROUND(o.x + (W - ts.x) * 0.5f), IM_ROUND(o.y + 342.0f * sy)},
                  col(h.splashText), tag);
     const std::string version = std::format("Version {}", versionString());
-    const float verSize = 13.0f * sy;
+    const float verSize = std::max(13.0f * sy, 11.0f); // readable when small
     const ImVec2 vs = ui::textSize(fonts().regular, verSize, version);
     ui::drawText(dl, fonts().regular, verSize, {IM_ROUND(o.x + W - 24.0f * sx - vs.x), IM_ROUND(o.y + 567.0f * sy)},
                  col(h.splashVersion), version);

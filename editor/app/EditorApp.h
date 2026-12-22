@@ -502,7 +502,7 @@ private:
     enum class WindowMode : u8 { Unset, Editor, Splash, Hub };
     WindowMode m_windowMode = WindowMode::Unset; // what the window's size and chrome are set for (syncHubWindow)
     std::chrono::steady_clock::time_point m_splashStart;
-    static constexpr float kSplashSeconds = 1.6f, kSplashW = 920.0f, kSplashH = 600.0f;
+    static constexpr float kSplashSeconds = 1.6f, kSplashW = 644.0f, kSplashH = 420.0f;
     void drawSplash();
     bool hubMotionOn() const; // the Hub animates: not with Reduce motion, nor in checks and screenshots
     bool m_editorWindowSaved = false;  // and the editor's size, to give back, is in these

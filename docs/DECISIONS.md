@@ -4151,8 +4151,9 @@ tooltip could open as a separate window with a dark background, which made it un
 
 ## D-306 The splash redone with the owner's artwork (2026-12-20)
 
-**Choice:** The splash is now 920 x 600, the same size as the Hub, and follows the owner's design
-(`Ayana_Splash.svg`). Its background is `editor/assets/branding/splash-background.jpg` (1840 x 1200, embedded): the
+**Choice:** The splash follows the owner's design (`Ayana_Splash.svg`, 920 x 600), scaled to a 644 x 420 window
+(70%; the owner asked for a smaller window). Everything on it scales with the window; the version text stays at
+least 11 pt. Its background is `editor/assets/branding/splash-background.jpg` (1840 x 1200, embedded): the
 owner's wallpaper with the design's vignette, corner shade and logo glow already in it. The official logo, "Game
 engine and editor" and the version (bottom right) are drawn live over it, so they stay sharp. The tagline and version
 colors are Hub tokens (`splashText`, `splashVersion`). The loading line is gone. The design's gradient border is
@@ -4203,7 +4204,7 @@ don't depend on timing; `--hub-motion` turns animation on for them.
 
 **Choice:**
 * **Splash:** When a person starts the editor into the Project Hub, a 560 x 340 card comes first for 1.6 seconds.
-  It shows the official logo, "Game engine and editor", a loading line and the version, and the macOS window
+  It shows the official logo, "Game engine", a loading line and the version, and the macOS window
   buttons are hidden. It's skipped for `--debug-*` checks, `--screenshot`, `--frames`, `--frame-stats` and
   `--no-splash`. It never shows when the editor opens a project directly, or when Close Project returns to the Hub.
 * **Centered:** The splash and the Hub open in the middle of the screen, and so does the editor when it takes its
