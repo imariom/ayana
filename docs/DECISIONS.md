@@ -4149,6 +4149,32 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-314 One design system for the panels and menus (2026-12-22)
+
+The owner asked for the panels and menus to be consistent. Panels had grown their own row heights, text sizes, empty
+messages and ways to show a selection, and there were three kinds of menu.
+
+**Menus:** every menu, submenu, context menu, menu bar menu and dropdown list is drawn by one piece of code
+(`ui::beginPopup`, `ui::beginCombo`): the Hub's colors and 3 px corners, 28 px rows, Inter 13. That's between the two sizes
+there were: 32 px and 14.5 were too tall for a context menu of twelve rows. A menu keeps room for icons and checks at the
+left only when a row has one. Delete and Remove are red. A menu opens below its button, or on the side with more room;
+it used to open at the mouse, over the button. The Hub is a page of its own with larger text, and keeps its own menu.
+
+**Text:** 12.5 for all rows, labels, fields and buttons, 13.5 for an object's name and an empty panel's title, 11 for
+captions, mono 11.5 for numbers and code. Panels no longer add or take away half a point.
+
+**Rows:** 22 px with a 14 px indent in the Hierarchy, FileSystem, Assets and History, with the same chevron, icon and
+label places. A selected row is filled and outlined in all of them.
+
+**First line:** search boxes, buttons, filters and the view switch are 24 px in every panel.
+
+**Fields:** dropdowns have a thin chevron instead of a filled arrow box, the text starts where the numbers do, and a row
+with a checkbox is as tall as the others. Tag is one field like Layer.
+
+**Empty panels:** an icon, what's missing, what to do, and the button that does it, in the middle (`ui::emptyState`).
+
+**Sprites** have a picture icon. The empty square looked like an unchecked checkbox beside the real one.
+
 ## D-313 The top bar, simpler (2026-12-22)
 
 The owner asked for a plainer bar, closer to Unity's. This replaces the bar's part of D-024, D-080 and D-082.

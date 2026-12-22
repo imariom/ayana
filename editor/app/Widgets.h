@@ -6,6 +6,7 @@
 #include <imgui.h>
 #include <string>
 
+#include <initializer_list>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -16,36 +17,38 @@
 
 namespace ayana::editor::ui {
 
-// --- Menus and context menus (STYLE.md section 7, mockup 04) ---
-// A floating card (radius 6, 5px padding, soft shadow) of 26px rows: the label in Inter 13 (text.secondary),
-// the shortcut right-aligned in JetBrains Mono (text.muted), "›" for submenus, a check for checked items, the
-// highlighted row in menu.highlight (light theme: button.strong with white text). They wrap Dear ImGui's popups
-// and menu items, so hover-to-open submenus, keyboard navigation and closing behave as ImGui's do.
+// --- Menus, context menus and dropdown lists (STYLE.md section 6, D-314) ---
+// One look for all of them: the Hub's menu colors and corners, 28 px rows, Inter 13, the shortcut at the right, "›" for
+// submenus. A menu where a row has an icon or a check leaves room for them at the left of every row; one without
+// doesn't. They wrap Dear ImGui's popups, so hover-to-open submenus, keyboard navigation and closing behave as ImGui's do.
 // Pair each begin that returns true with its end: beginPopup*/endPopup, beginMenu/endMenu,
-// beginMenuBarMenu/endMenuBarMenu.
-bool beginPopup(const char* id, ImGuiWindowFlags flags = 0);
+// beginMenuBarMenu/endMenuBarMenu, beginCombo/endCombo.
+
+// Opens a menu below the last item (its button), or below the rect given: above it or by its right edge where
+// there's more room. Instead of ImGui::OpenPopup, which opens at the mouse, over the button.
+void openMenu(const char* id);
+void openMenu(const char* id, ImVec2 min, ImVec2 max);
+bool beginPopup(const char* id, float minWidth = 0.0f);
 bool beginPopupContextItem(const char* id = nullptr, ImGuiPopupFlags flags = ImGuiPopupFlags_MouseButtonRight);
 bool beginPopupContextWindow(const char* id = nullptr, ImGuiPopupFlags flags = ImGuiPopupFlags_MouseButtonRight);
 void endPopup();
-bool beginMenu(const char* label, bool enabled = true); // a submenu row inside a menu
+bool beginMenu(const char* label, bool enabled = true, const char* icon = nullptr); // a submenu row inside a menu
 void endMenu();
 bool beginMenuBarMenu(const char* label, bool enabled = true); // a top-level menu in an ImGui menu bar
 void endMenuBarMenu();
 bool menuItem(const char* label, const char* shortcut = nullptr, bool checked = false, bool enabled = true);
 bool menuItem(const char* label, const char* shortcut, bool* checked, bool enabled = true); // toggles *checked
-void menuSeparator();
-void menuHeading(std::string_view text); // a small uppercase section label ("SCENES")
-// Menus with icons, as the Project Hub's (D-313): 32 pt rows with an icon at the left, the shortcut at the right, the
-// Hub's colors and corners, and its fade when they open. For the top bar's menus. `icon` may be null; a checked row
-// shows its check there. They wrap ImGui's menus like the ones above.
-bool beginIconPopup(const char* id, float width, bool growFromRight = false);
-void endIconPopup();
-bool beginIconMenu(const char* icon, const char* label, bool enabled = true); // a submenu row
-void endIconMenu();
+// `icon` may be null; a checked row shows its check there.
 bool iconMenuItem(const char* icon, const char* label, const char* shortcut = nullptr, bool checked = false,
                   bool enabled = true, bool danger = false);
-void iconMenuSeparator();
-void setMenuMotion(bool on); // off: icon menus open at once (Reduce motion, checks, screenshots)
+bool dangerMenuItem(const char* label, const char* shortcut = nullptr, bool enabled = true); // Delete, Remove: in red
+void menuSeparator();
+void menuHeading(std::string_view text); // a small label above a group of rows
+void setMenuMotion(bool on); // off: menus open at once (Reduce motion, checks, screenshots)
+// A dropdown field and its list: as ImGui::BeginCombo / Selectable / EndCombo, looking like the fields and the menus.
+bool beginCombo(const char* id, const char* preview, ImGuiComboFlags flags = 0);
+bool comboItem(const char* label, bool selected = false);
+void endCombo();
 // True while any popup or menu is open: buttons don't show their tooltips over it.
 bool anyPopupOpen();
 
@@ -78,6 +81,21 @@ bool linkButton(const char* id, std::string_view label);
 bool beginDialog(const char* name, bool* open = nullptr, ImGuiWindowFlags flags = 0, bool closeButton = true);
 // The large soft shadow around a floating card at `min`..`max`, drawn only outside the card.
 void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max);
+
+// --- Rows, checkboxes in rows, empty panels (D-314): the same in every panel ---
+// A list or tree row's background: selected (filled and outlined), hovered, or none.
+void rowBackground(ImDrawList* dl, ImVec2 min, ImVec2 max, bool selected, bool hovered);
+void rowChevron(ImDrawList* dl, ImVec2 center, bool open);
+// A checkbox as tall as the other fields, so a row with one keeps its height.
+bool checkboxField(const char* id, bool& value);
+// What a panel shows when it has nothing to show: an icon, what's missing and what to do, in the middle, with buttons
+// under it. Returns the button pressed, or -1.
+struct EmptyAction {
+    const char* id;
+    const char* icon;
+    std::string label;
+};
+int emptyState(const char* icon, std::string_view title, std::string_view hint, std::initializer_list<EmptyAction> actions = {});
 
 // --- Toggles ---
 // Segmented control (3D | 2D). Returns true when the selection changed.

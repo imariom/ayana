@@ -31,7 +31,7 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
     case scene::EntityKind::Particles: return icons::kSparkles;
     case scene::EntityKind::Mesh: return icons::kBox;
     case scene::EntityKind::Folder: return icons::kFolder;
-    case scene::EntityKind::Sprite: return icons::kSquare;
+    case scene::EntityKind::Sprite: return icons::kImage;
     case scene::EntityKind::Tilemap: return icons::kGrid2x2;
     case scene::EntityKind::Empty: return icons::kHexagon;
     case scene::EntityKind::Ui:
@@ -158,19 +158,13 @@ bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* 
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{pos.x + w, pos.y + m.rowHeight};
-    if (selected) {
-        dl->AddRectFilled(pos, max, c.bgSelected.u32(), m.radiusInput);
-        dl->AddRect({pos.x + 0.5f, pos.y + 0.5f}, {max.x - 0.5f, max.y - 0.5f}, c.accent.u32(), m.radiusInput);
-    } else if (hovered) {
-        dl->AddRectFilled(pos, max, c.bgHover.u32(), m.radiusInput);
-    }
+    ui::rowBackground(dl, pos, max, selected, hovered);
     const float cy = pos.y + m.rowHeight * 0.5f;
     float x = pos.x + 8.0f + static_cast<float>(depth) * m.treeIndent;
     bool toggled = false;
     if (hasChildren) {
         const ImRect chev({x - 2.0f, pos.y}, {x + 14.0f, max.y});
-        ui::drawIcon(dl, expanded ? icons::kChevronDown : icons::kChevronRight, {x + 6.0f, cy}, 13.0f,
-                     c.textSecondary.u32());
+        ui::rowChevron(dl, {x + 6.0f, cy}, expanded);
         if (clicked && chev.Contains(ImGui::GetIO().MousePos)) {
             expanded = !expanded;
             toggled = true;
@@ -180,7 +174,7 @@ bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* 
     ui::drawIcon(dl, glyph, {x + m.iconSize * 0.5f, cy}, m.iconSize, iconColor);
     x += m.iconSize + 8.0f;
     ImFont* font = bold ? fonts().semibold : fonts().regular;
-    const float fs = m.fontUi + 0.5f;
+    const float fs = m.fontUi;
     const ImVec2 ts = ui::textSize(font, fs, label);
     // The name stops before the trailing label (or the row's end): clipped, not drawn over it.
     const ImVec2 rs = trailing ? ui::textSize(fonts().regular, m.fontCaption, trailing) : ImVec2{};
@@ -350,7 +344,7 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     }
     ui::menuSeparator();
     if (ui::menuItem("Frame Selected", "F", false, onEntity) && ctx.frameSelected) ctx.frameSelected();
-    if (ui::menuItem("Delete", nullptr, false, onEntity)) m_pending = [&cmd] { cmd.deleteSelected(); };
+    if (ui::dangerMenuItem("Delete", nullptr, onEntity)) m_pending = [&cmd] { cmd.deleteSelected(); };
 }
 
 void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int depth) {
@@ -473,7 +467,7 @@ bool HierarchyPanel::rowToggles(EditorContext& ctx, scene::EntityId id, ImRect r
         const ImRect area({center.x - 10.0f, rect.Min.y}, {center.x + 10.0f, rect.Max.y});
         const bool over = rowHovered && area.Contains(mouse);
         if (t.show)
-            ui::drawIcon(dl, t.icon, center, m.iconSize - 1.0f,
+            ui::drawIcon(dl, t.icon, center, m.iconSize,
                          over ? c.textPrimary.u32() : t.strong ? c.textSecondary.u32() : c.textFaint.u32());
         if (over) ImGui::SetTooltip("%s", t.tip);
         if (clicked && over) {
@@ -538,8 +532,10 @@ void HierarchyPanel::draw(EditorContext& ctx) {
         m_focusFilter = false;
     }
     // First line: the filter and the panel's actions (+ Create, ⋮ More; D-080).
-    ui::searchField("##filter", m_filter, sizeof(m_filter), m_ui ? "Filter elements" : "Filter (t:Sprite, tag:Enemy)",
+    ui::searchField("##filter", m_filter, sizeof(m_filter), m_ui ? "Filter elements" : "Filter objects",
                     ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f, m.fieldHeight);
+    if (!m_ui && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal) && !ui::anyPopupOpen())
+        ImGui::SetTooltip("A name, or t:Sprite for a component, tag:Enemy for a tag");
     ImGui::SameLine(0.0f, 6.0f);
     drawActions(ctx);
     ImGui::Dummy({0, 2.0f});
@@ -551,11 +547,11 @@ void HierarchyPanel::draw(EditorContext& ctx) {
         ui::endPopup();
     }
     if (m_showCreateMenu) {
-        ImGui::OpenPopup("##createRoot");
+        openActionMenu("##createRoot");
         m_showCreateMenu = false;
     }
     if (m_showMoreMenu) {
-        ImGui::OpenPopup("##more");
+        openActionMenu("##more");
         m_showMoreMenu = false;
     }
     if (ui::beginPopup("##more")) {
@@ -574,13 +570,8 @@ void HierarchyPanel::draw(EditorContext& ctx) {
                 drawEntity(ctx, id, 0);
             }
         if (!any) {
-            const ThemeColors& c = colors();
-            ImGui::Dummy({0, 8.0f});
-            ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
-            ImGui::TextWrapped("No UI in this scene. Add a canvas, or open a UI document.");
-            ImGui::PopStyleColor();
-            ImGui::Dummy({0, 6.0f});
-            if (ui::secondaryButton("##newCanvas", icons::kPlus, "Canvas", {110.0f, m.fieldHeight + 4.0f}))
+            if (ui::emptyState(icons::kLayoutTemplate, "No UI in this scene", "Add a canvas, or open a UI document.",
+                               {{"##newCanvas", icons::kPlus, "Create Canvas"}}) == 0)
                 m_pending = [&ctx] { createUiElement(ctx, EditorCommands::Create::UiCanvas, scene::kNoEntity); };
         }
         if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())

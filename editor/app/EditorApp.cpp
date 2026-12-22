@@ -1911,7 +1911,7 @@ void EditorApp::drawStatusActivity(float x, float cy, float limit) {
     // The selection, and "Unsaved" (click to save).
     if (x + selectionW <= limit) {
         divider();
-        ui::drawIcon(dl, selected.empty() ? icons::kLayers : icons::kSquare, {x + 7.0f, cy}, m.iconSize - 1.0f,
+        ui::drawIcon(dl, selected.empty() ? icons::kLayers : icons::kPointer, {x + 7.0f, cy}, m.iconSize - 1.0f,
                      c.textSecondary.u32());
         x += 22.0f;
         x += text(x, selection, c.textMuted.u32());
@@ -2628,7 +2628,7 @@ void EditorApp::drawDockSpace() {
     const ImGuiWindow* in = m_tabMenuIn ? ImGui::FindWindowByID(m_tabMenuIn) : nullptr;
     if (in && !in->Active) in = nullptr;
     if (in) ImGui::Begin(in->Name);
-    if (menuFor) ImGui::OpenPopup("##TabMenu");
+    if (menuFor) ImGui::OpenPopup("##TabMenu"); // at the mouse: it was right-clicked
     if (chrome.addTabClicked) ImGui::OpenPopup("##AddTab");
     drawTabMenu();
     if (ui::beginPopup("##AddTab")) {

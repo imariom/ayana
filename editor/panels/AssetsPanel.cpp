@@ -142,8 +142,8 @@ bool tile(const char* id, float tileSize, bool selected, const std::string& name
     const ImVec2 ns = ui::textSize(fonts().regular, m.fontUi, name);
     ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(p.x + ImMax(0.0f, (tileSize - ns.x) * 0.5f)), p.y + tileSize + 3.0f},
                  selected ? c.textOnSelected.u32() : c.textPrimary.u32(), name);
-    const ImVec2 cs = ui::textSize(fonts().medium, m.fontCaption - 1.0f, caption);
-    ui::drawText(dl, fonts().medium, m.fontCaption - 1.0f, {IM_ROUND(p.x + (tileSize - cs.x) * 0.5f), p.y + tileSize + 5.0f + m.fontUi},
+    const ImVec2 cs = ui::textSize(fonts().medium, m.fontCaption, caption);
+    ui::drawText(dl, fonts().medium, m.fontCaption, {IM_ROUND(p.x + (tileSize - cs.x) * 0.5f), p.y + tileSize + 5.0f + m.fontUi},
                  c.textFaint.u32(), caption);
     dl->PopClipRect();
     return clicked;
@@ -154,7 +154,7 @@ bool tile(const char* id, float tileSize, bool selected, const std::string& name
 const char* assetTypeIcon(assets::AssetType t) {
     switch (t) {
     case AssetType::Folder: return icons::kFolder;
-    case AssetType::Texture: return icons::kSquare;
+    case AssetType::Texture: return icons::kImage;
     case AssetType::Model: return icons::kBox;
     case AssetType::Script: return icons::kFileCode;
     case AssetType::Audio: return icons::kVolume;
@@ -210,29 +210,27 @@ void AssetsPanel::drawFolderRow(EditorContext&, const std::string& path, const s
     const ThemeMetrics& m = metrics();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
-    const float rh = m.rowHeight - 3.0f;
+    const float rh = m.rowHeight;
     ImGui::PushID(path.c_str());
     const bool clicked = ImGui::InvisibleButton("##f", {w, rh});
     const bool hovered = ImGui::IsItemHovered();
     ImGui::PopID();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const bool selected = m_folder == path && m_search[0] == 0;
-    if (selected) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
-    else if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
-    const float x = p.x + 6.0f + static_cast<float>(depth) * 12.0f;
+    ui::rowBackground(dl, p, {p.x + w, p.y + rh}, selected, hovered);
+    const float x = p.x + 8.0f + static_cast<float>(depth) * m.treeIndent; // as the Hierarchy's rows
     const float cy = p.y + rh * 0.5f;
     const bool collapsed = m_collapsed.contains(path);
     if (hasChildren) {
-        ui::drawIcon(dl, collapsed ? icons::kChevronRight : icons::kChevronDown, {x + 5.0f, cy}, 11.0f,
-                     c.textSecondary.u32());
+        ui::rowChevron(dl, {x + 6.0f, cy}, !collapsed);
         if (clicked && ImGui::GetIO().MousePos.x < x + 12.0f) {
             if (collapsed) m_collapsed.erase(path);
             else m_collapsed.insert(path);
         }
     }
-    ui::drawIcon(dl, icon, {x + 21.0f, cy}, m.iconSize - 1.0f, iconColor);
-    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
-    ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {x + 33.0f, IM_ROUND(cy - ts.y * 0.5f)},
+    ui::drawIcon(dl, icon, {x + 20.0f + m.iconSize * 0.5f, cy}, m.iconSize, iconColor);
+    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, label);
+    ui::drawText(dl, fonts().regular, m.fontUi, {x + 28.0f + m.iconSize, IM_ROUND(cy - ts.y * 0.5f)},
                  selected ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
     if (clicked && !(hasChildren && ImGui::GetIO().MousePos.x < x + 12.0f)) {
         m_folder = path;
@@ -265,7 +263,7 @@ void AssetsPanel::drawBreadcrumb(EditorContext&) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImFont* f = fonts().regular;
-    const float fs = m.fontUi + 0.5f;
+    const float fs = m.fontUi;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float rowH = m.fieldHeight;
     float x = p.x + 4.0f;
@@ -383,13 +381,12 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             itemContextMenu(ctx, *a);
             ImGui::PopID();
             const bool sel = m_selected == a->path;
-            if (sel) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
-            else if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
+            ui::rowBackground(dl, p, {p.x + w, p.y + rh}, sel, hovered);
             const float cy = p.y + rh * 0.5f;
             ui::drawIcon(dl, assetTypeIcon(a->type), {p.x + 14.0f, cy}, m.iconSize, assetTypeColor(a->type));
             const std::string label = m_search[0] ? a->path : a->name + (a->extension.empty() ? "" : "." + a->extension);
-            const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
-            ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(cy - ts.y * 0.5f)},
+            const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, label);
+            ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 30.0f, IM_ROUND(cy - ts.y * 0.5f)},
                          sel ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
             const std::string right = a->type == AssetType::Folder ? std::string("Folder")
                                                                     : std::format("{}  ·  {}", upper(a->extension), humanSize(a->size));
@@ -481,8 +478,9 @@ void AssetsPanel::draw(EditorContext& ctx) {
         const float rowH = m.fieldHeight;
         const float importW = 84.0f;
         const float actionsW = actionsWidth(); // grid / list view (D-080)
-        drawBreadcrumb(ctx);
-        const float searchX = ImGui::GetCursorScreenPos().x + 12.0f;
+        const bool inFolder = !m_folder.empty() || m_search[0] != 0; // "Assets" alone repeats the tab
+        if (inFolder) drawBreadcrumb(ctx);
+        const float searchX = inFolder ? ImGui::GetCursorScreenPos().x + 12.0f : p.x;
         const float searchW = ImMax(120.0f, p.x + rowW - importW - actionsW - 18.0f - searchX);
         ImGui::SetCursorScreenPos({searchX, p.y});
         ui::searchField("##assetsearch", m_search, sizeof(m_search), "Search assets...", searchW, rowH);
@@ -566,7 +564,7 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
         ImGui::SetCursorScreenPos({p.x, p.y + rowH + 10.0f});
     }
     if (!ctx.assets || !ctx.assets->isOpen()) {
-        ui::text("No project open.", fonts().regular, m.fontUi, c.textMuted.u32());
+        ui::emptyState(icons::kFolder, "No project open", "Open a project to see its assets.");
         return;
     }
     // UI documents, then fonts, then images; each with what it is under its name (mockup 09).
@@ -689,7 +687,7 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
                                                                                                 : (a.name + "." + a.extension).c_str());
         m_openRename = true;
     }
-    if (ui::menuItem("Delete...")) {
+    if (ui::dangerMenuItem("Delete...")) {
         m_deleteTarget = a.path;
         m_openDelete = true;
     }

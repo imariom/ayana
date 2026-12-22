@@ -45,7 +45,7 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
 
     ImGui::SetCursorScreenPos({x, pos.y});
     if (ImGui::InvisibleButton("##chev", {16.0f, h})) open = !open;
-    ui::drawIcon(dl, open ? icons::kChevronDown : icons::kChevronRight, {x + 7.0f, cy}, 13.0f, c.textSecondary.u32());
+    ui::rowChevron(dl, {x + 7.0f, cy}, open);
     x += 20.0f;
     if (enabled) {
         ImGui::SetCursorScreenPos({x, cy - m.checkboxSize * 0.5f});
@@ -64,7 +64,7 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
         x += bs.x + 8.0f;
     }
     ImFont* font = fonts().semibold;
-    const float fs = m.fontUi + 0.5f;
+    const float fs = m.fontUi;
     const ImVec2 ts = ui::textSize(font, fs, title);
     ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), title);
     // Rest of the row toggles too.
@@ -74,13 +74,12 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     if (onTitle) onTitle();
     if (trailingIcon) {
         ImGui::SetCursorScreenPos({pos.x + w - m.iconButton, cy - m.iconButton * 0.5f});
-        if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ImGui::OpenPopup("##componentMenu");
+        if (ui::iconButton("##more", trailingIcon, m.iconButton, "More")) ui::openMenu("##componentMenu");
         ui::debugRect("header.more");
         if (ui::beginPopup("##componentMenu")) {
             if (extraMenuItems) extraMenuItems();
-            if (ui::menuItem(removeLabel, nullptr, false, removeRequested != nullptr) && removeRequested)
+            if (ui::dangerMenuItem(removeLabel, nullptr, removeRequested != nullptr) && removeRequested)
                 *removeRequested = true;
-            ui::debugRect(std::string("menu.") + removeLabel);
             ui::endPopup();
         }
     }
@@ -93,8 +92,8 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
 void propertyLabel(const char* label, std::string_view tooltip) {
     const ThemeMetrics& m = metrics();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, label);
-    ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi + 0.5f,
+    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, label);
+    ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi,
                  {pos.x, IM_ROUND(pos.y + (m.inputHeight - ts.y) * 0.5f)}, colors().textSecondary.u32(), label);
     if (!tooltip.empty() && ImGui::IsMouseHoveringRect(pos, {pos.x + kLabelWidth - 4.0f, pos.y + m.inputHeight}))
         ImGui::SetTooltip("%.*s", static_cast<int>(tooltip.size()), tooltip.data());
@@ -103,8 +102,8 @@ void propertyLabel(const char* label, std::string_view tooltip) {
 
 FieldStyle::FieldStyle() {
     const ThemeMetrics& m = metrics();
-    ImGui::PushFont(fonts().mono, m.fontMono + 0.5f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - (m.fontMono + 0.5f)) * 0.5f});
+    ImGui::PushFont(fonts().mono, m.fontMono);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - (m.fontMono)) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
     ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
 }
@@ -174,13 +173,13 @@ void readonlyRow(const char* label, const char* glyph, const char* value) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(pos, {pos.x + w, pos.y + m.inputHeight}, c.bgInput.u32(), m.radiusInput);
     dl->AddRect(pos, {pos.x + w, pos.y + m.inputHeight}, c.borderControl.u32(), m.radiusInput);
-    float x = pos.x + 10.0f;
+    float x = pos.x + 8.0f;
     if (glyph) {
-        ui::drawIcon(dl, glyph, {x + 7.0f, pos.y + m.inputHeight * 0.5f}, m.iconSize - 1.0f, c.iconDefault.u32());
+        ui::drawIcon(dl, glyph, {x + 7.0f, pos.y + m.inputHeight * 0.5f}, m.iconSize, c.iconDefault.u32());
         x += 22.0f;
     }
-    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, value);
-    ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {x, IM_ROUND(pos.y + (m.inputHeight - ts.y) * 0.5f)},
+    const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, value);
+    ui::drawText(dl, fonts().regular, m.fontUi, {x, IM_ROUND(pos.y + (m.inputHeight - ts.y) * 0.5f)},
                  c.textPrimary.u32(), value);
     ImGui::Dummy({w, m.inputHeight});
 }
@@ -190,7 +189,7 @@ namespace {
 struct ComboStyle {
     ComboStyle() {
         const ThemeMetrics& m = metrics();
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - m.fontUi) * 0.5f});
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
         ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
     }
@@ -211,16 +210,16 @@ bool choiceRow(const char* label, int& value, std::initializer_list<const char*>
     ComboStyle cs;
     const char* current = value >= 0 && value < static_cast<int>(names.size()) ? names.begin()[value] : "?";
     bool changed = false;
-    if (ImGui::BeginCombo("##c", current)) {
+    if (ui::beginCombo("##c", current)) {
         int i = 0;
         for (const char* n : names) {
-            if (ImGui::Selectable(n, i == value) && i != value) {
+            if (ui::comboItem(n, i == value) && i != value) {
                 value = i;
                 changed = true;
             }
             ++i;
         }
-        ImGui::EndCombo();
+        ui::endCombo();
     } else if (tip && ImGui::IsItemHovered()) {
         ImGui::SetTooltip("%s", tip);
     }
@@ -235,16 +234,16 @@ bool modelPartField(EditorContext& ctx, const std::string& model, std::string& p
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     const ComboStyle style;
     bool changed = false;
-    if (ImGui::BeginCombo("##c", part.empty() ? "All" : part.c_str())) {
+    if (ui::beginCombo("##c", part.empty() ? "All" : part.c_str())) {
         const auto choose = [&](const std::string& name, const char* label) {
-            if (!ImGui::Selectable(label, part == name) || part == name) return;
+            if (!ui::comboItem(label, part == name) || part == name) return;
             part = name;
             changed = true;
         };
         choose({}, "All");
         for (const assets::ModelNode& n : ctx.models->parts(model))
             if (ctx.models->get(model, n.name)) choose(n.name, n.name.c_str()); // one without a mesh shows nothing
-        ImGui::EndCombo();
+        ui::endCombo();
     }
     ImGui::PopID();
     return changed;
@@ -263,17 +262,17 @@ static bool modelNameCombo(EditorContext& ctx, std::string& name, bool clips) {
     const ComboStyle style;
     const char* none = clips ? "First" : "None";
     bool changed = false;
-    if (ImGui::BeginCombo("##name", name.empty() ? none : name.c_str())) {
-        if (ImGui::Selectable(none, name.empty()) && !name.empty()) {
+    if (ui::beginCombo("##name", name.empty() ? none : name.c_str())) {
+        if (ui::comboItem(none, name.empty()) && !name.empty()) {
             name.clear();
             changed = true;
         }
         for (const std::string& n : names)
-            if (ImGui::Selectable(n.c_str(), n == name) && n != name) {
+            if (ui::comboItem(n.c_str(), n == name) && n != name) {
                 name = n;
                 changed = true;
             }
-        ImGui::EndCombo();
+        ui::endCombo();
     }
     if (!name.empty() && std::ranges::find(names, name) == names.end())
         ImGui::TextColored(colors().statusError.vec4(), "%s", model ? (clips ? "The model has no such animation." : "The model has no such joint.") : "There's no animated model here.");
@@ -294,20 +293,20 @@ bool assetField(EditorContext& ctx, const char* label, std::string& path, assets
     bool changed = false;
     {
         ComboStyle cs;
-        if (ImGui::BeginCombo("##asset", path.empty() ? "None" : path.c_str(), ImGuiComboFlags_HeightLarge)) {
-            if (ImGui::Selectable("None", path.empty()) && !path.empty()) {
+        if (ui::beginCombo("##asset", path.empty() ? "None" : path.c_str(), ImGuiComboFlags_HeightLarge)) {
+            if (ui::comboItem("None", path.empty()) && !path.empty()) {
                 path.clear();
                 changed = true;
             }
             if (ctx.assets)
                 for (const assets::AssetInfo* a : ctx.assets->all()) {
                     if (!assetMatches(*a, type)) continue;
-                    if (ImGui::Selectable(a->path.c_str(), a->path == path) && a->path != path) {
+                    if (ui::comboItem(a->path.c_str(), a->path == path) && a->path != path) {
                         path = a->path;
                         changed = true;
                     }
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
     }
     if (ImGui::BeginDragDropTarget()) {
@@ -329,7 +328,7 @@ bool assetField(EditorContext& ctx, const char* label, std::string& path, assets
 const char* iconByName(std::string_view name) {
     static constexpr std::pair<std::string_view, const char*> kIcons[] = {
         {"box", icons::kBox},         {"sun", icons::kSun},           {"video", icons::kVideo}, {"lightbulb", icons::kLightbulb}, {"sparkles", icons::kSparkles},
-        {"square", icons::kSquare},   {"activity", icons::kActivity}, {"shield", icons::kShield},
+        {"square", icons::kImage},   {"activity", icons::kActivity}, {"shield", icons::kShield},
         {"volume", icons::kVolume},   {"file-code", icons::kFileCode}, {"grid-2x2", icons::kGrid2x2}, {"map", icons::kMap},
         {"move", icons::kMove},       {"rotate-cw", icons::kRotateCw}, {"camera", icons::kCamera},
         {"circle", icons::kCircle},   {"hexagon", icons::kHexagon},   {"layers", icons::kLayers},
@@ -415,20 +414,20 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
         ComboStyle cs;
         bool picked = false;
-        if (ImGui::BeginCombo("##mat", s.empty() ? kNone : s.c_str())) {
-            if (ImGui::Selectable(kNone, s.empty()) && !s.empty()) {
+        if (ui::beginCombo("##mat", s.empty() ? kNone : s.c_str())) {
+            if (ui::comboItem(kNone, s.empty()) && !s.empty()) {
                 s.clear();
                 picked = true;
             }
             if (ctx.project)
                 for (const assets::PhysicsMaterialSetting& mat : ctx.project->physicsMaterials)
-                    if (ImGui::Selectable(mat.name.c_str(), mat.name == s) && mat.name != s) {
+                    if (ui::comboItem(mat.name.c_str(), mat.name == s) && mat.name != s) {
                         s = mat.name;
                         picked = true;
                     }
-            ImGui::Separator();
-            if (ImGui::Selectable("Edit Materials...") && ctx.openProjectSettings) ctx.openProjectSettings();
-            ImGui::EndCombo();
+            ui::menuSeparator();
+            if (ui::comboItem("Edit Materials...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            ui::endCombo();
         }
         if (!known) ImGui::TextColored(c.statusError.vec4(), "No physics material '%s' (Project Settings > Physics)", s.c_str());
         return picked;
@@ -455,16 +454,16 @@ bool enumField(const TypeDesc& t, void* value) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     ComboStyle cs;
     bool changed = false;
-    if (ImGui::BeginCombo("##e", shown.c_str())) {
+    if (ui::beginCombo("##e", shown.c_str())) {
         if (info)
             for (const auto& [n, v] : info->values) {
                 const std::string item(n);
-                if (ImGui::Selectable(item.c_str(), v == current) && v != current) {
+                if (ui::comboItem(item.c_str(), v == current) && v != current) {
                     reflect::writeInt(t, value, v);
                     changed = true;
                 }
             }
-        ImGui::EndCombo();
+        ui::endCombo();
     }
     return changed;
 }
@@ -476,20 +475,20 @@ bool entityField(EditorContext& ctx, scene::EntityId& e) {
     bool changed = false;
     {
         ComboStyle cs;
-        if (ImGui::BeginCombo("##ent", shown.c_str(), ImGuiComboFlags_HeightLarge)) {
-            if (ImGui::Selectable("None", !s.exists(e)) && s.exists(e)) {
+        if (ui::beginCombo("##ent", shown.c_str(), ImGuiComboFlags_HeightLarge)) {
+            if (ui::comboItem("None", !s.exists(e)) && s.exists(e)) {
                 e = scene::kNoEntity;
                 changed = true;
             }
             for (const scene::EntityId id : s.all()) {
                 ImGui::PushID(static_cast<int>(id.index));
-                if (ImGui::Selectable(s.name(id).c_str(), id == e) && id != e) {
+                if (ui::comboItem(s.name(id).c_str(), id == e) && id != e) {
                     e = id;
                     changed = true;
                 }
                 ImGui::PopID();
             }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
     }
     if (ImGui::BeginDragDropTarget()) { // an object dragged from the Hierarchy
@@ -574,16 +573,16 @@ bool sortingLayerCombo(EditorContext& ctx, std::string& s) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     {
         ComboStyle cs;
-        if (ImGui::BeginCombo("##sortingLayer", shown.c_str())) {
+        if (ui::beginCombo("##sortingLayer", shown.c_str())) {
             if (ctx.project)
                 for (const assets::SortingLayer& l : ctx.project->sortingLayers)
-                    if (ImGui::Selectable(l.name.c_str(), l.name == shown) && l.name != shown) {
+                    if (ui::comboItem(l.name.c_str(), l.name == shown) && l.name != shown) {
                         s = l.name == kDefault ? std::string() : l.name; // a name only where it says something
                         picked = true;
                     }
-            ImGui::Separator();
-            if (ImGui::Selectable("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings();
-            ImGui::EndCombo();
+            ui::menuSeparator();
+            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            ui::endCombo();
         }
     }
     if (!known) ImGui::TextColored(c.statusError.vec4(), "No sorting layer '%s' (Project Settings)", s.c_str());
@@ -599,7 +598,7 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
     switch (t.kind) {
     case Kind::Bool:
         propertyLabel(label, tooltip);
-        changed = ui::checkbox("##b", *static_cast<bool*>(value));
+        changed = ui::checkboxField("##b", *static_cast<bool*>(value));
         if (changed) ctx.commands->markEdit(); // ui::checkbox isn't an ImGui value widget: say it edited
         break;
     case Kind::Int:

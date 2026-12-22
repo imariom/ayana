@@ -132,6 +132,8 @@ float Panel::actionsWidth() const {
     return size * static_cast<float>(n) + 2.0f * static_cast<float>(n - 1);
 }
 
+void Panel::openActionMenu(const char* id) { ui::openMenu(id, m_actionMin, m_actionMax); }
+
 void Panel::drawActions(EditorContext& ctx) {
     const std::vector<HeaderAction> actions = headerActions();
     const ThemeColors& c = colors();
@@ -153,7 +155,11 @@ void Panel::drawActions(EditorContext& ctx) {
         ui::drawIcon(dl, a.icon, {p.x + size * 0.5f, p.y + size * 0.5f}, m.iconSize,
                      a.disabled ? c.textFaint.u32() : a.active ? c.accentText.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
         if (over && a.tooltip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", a.tooltip);
-        if (pressed && !a.disabled) onHeaderAction(ctx, static_cast<int>(i));
+        if (pressed && !a.disabled) {
+            m_actionMin = p;
+            m_actionMax = {p.x + size, p.y + size};
+            onHeaderAction(ctx, static_cast<int>(i));
+        }
         ImGui::PopID();
     }
     ImGui::PopID();

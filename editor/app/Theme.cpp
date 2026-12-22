@@ -70,8 +70,6 @@ ThemeColors makeDark() {
     c.iconGrip = H(0x80808C);
     c.buttonStrong = H(0x1B1B20); // dark uses the raised secondary button
     c.buttonStrongText = H(0xE8E8EC);
-    c.menuHighlight = H(0x242429);
-    c.menuHighlightText = H(0xE8E8EC);
     c.accentText = H(0xE8E8EC);
     c.statusOk = H(0x3DDC97);
     c.statusWarning = H(0xFFC24B);
@@ -132,8 +130,6 @@ ThemeColors makeLightGray() {
     c.iconGrip = H(0x80808C); // not specified for light; dark value reads well on both
     c.buttonStrong = H(0x1F1F24);
     c.buttonStrongText = H(0xFFFFFF);
-    c.menuHighlight = H(0x1F1F24);
-    c.menuHighlightText = H(0xFFFFFF);
     c.accentText = H(0x17171B);
     c.statusOk = H(0x1F9D63);
     c.statusWarning = H(0x9A6400);
@@ -189,7 +185,6 @@ ThemeColors makeDarkGray() {
     c.iconGrip = H(0x8C8C98);
     c.buttonStrong = H(0x2D2D32);
     c.buttonStrongText = H(0xEDEDF0);
-    c.menuHighlight = H(0x36363D);
     c.statusWarningRowBg = H(0x3A321E);
     c.playBanner = H(0x46351A);
     c.playChrome = H(0x2A241B);
@@ -325,9 +320,7 @@ const ThemeMetrics& metrics() { return g_theme.metrics; }
 
 ThemeMetrics compactMetrics() {
     ThemeMetrics m = g_theme.metrics; // the user's density, then smaller fields and text
-    m.fontUi = 12.0f;
-    m.fontMono = 11.0f;
-    m.fontCaption = 10.5f;
+    m.fontMono = std::min(m.fontMono, 11.5f);
     m.inputHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.componentRow = 26.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.rowHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
@@ -436,7 +429,7 @@ void applyImGuiStyle(const Theme& t) {
     col[ImGuiCol_TextDisabled] = c.textMuted.vec4();
     col[ImGuiCol_WindowBg] = c.bgPanel.vec4();
     col[ImGuiCol_ChildBg] = clear;
-    col[ImGuiCol_PopupBg] = c.bgPanel.vec4();
+    col[ImGuiCol_PopupBg] = hubColors().menu.vec4(); // tooltips and the color picker, as the menus
     col[ImGuiCol_Border] = c.borderPanel.vec4();
     col[ImGuiCol_BorderShadow] = clear;
     col[ImGuiCol_FrameBg] = c.bgInput.vec4();

@@ -56,8 +56,8 @@ void GamePanel::draw(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     auto centerText = [&](const char* text, float dy, ImU32 color) {
-        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, text);
-        ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {IM_ROUND((min.x + max.x - ts.x) * 0.5f), IM_ROUND((min.y + max.y) * 0.5f + dy)},
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, text);
+        ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND((min.x + max.x - ts.x) * 0.5f), IM_ROUND((min.y + max.y) * 0.5f + dy)},
                      color, text);
     };
     // A hint chip at the bottom left.

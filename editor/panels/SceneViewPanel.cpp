@@ -510,13 +510,13 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if ((hoverIcon || hoverValue) && !ui::anyPopupOpen())
             ImGui::SetTooltip("%s %s (Ctrl inverts while dragging)", tip, on ? "on" : "off");
         ImGui::PopID();
-        if (opened) ImGui::OpenPopup(menu);
+        if (opened) ui::openMenu(menu);
         return q.x;
     };
 
     // Left group.
     ImGui::SetCursorScreenPos({min.x + ruler.x + pad, y0});
-    if (pill("##viewMenu", icons::kMenu, {}, false, false, "View options")) ImGui::OpenPopup("##viewOptions");
+    if (pill("##viewMenu", icons::kMenu, {}, false, false, "View options")) ui::openMenu("##viewOptions");
     ImGui::SameLine(0.0f, 6.0f);
     // 2D or 3D, on the view itself as in Unity (D-313; it was in the top bar).
     if (pill("##2d", nullptr, "2D", false, ctx.is2D(), ctx.is2D() ? "Back to the 3D view (2)" : "2D view (2)"))
@@ -525,16 +525,16 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     if (!ctx.is2D()) {
         ImGui::SameLine(0.0f, 6.0f);
         if (pill("##projection", icons::kCuboid, kSceneViewSides[static_cast<int>(ctx.viewSide)], true, false, "Projection"))
-            ImGui::OpenPopup("##projectionMenu");
+            ui::openMenu("##projectionMenu");
         ui::debugRect("scene.projection");
     }
     if (ctx.is2D()) {
         ImGui::SameLine(0.0f, 6.0f);
         if (pill("##lit", icons::kSun, ctx.sceneLighting2D ? "Lit" : "Unlit", true, false, "2D lights and bloom"))
-            ImGui::OpenPopup("##litMenu");
+            ui::openMenu("##litMenu");
     }
     ImGui::SameLine(0.0f, 6.0f);
-    if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ImGui::OpenPopup("##showMenu");
+    if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ui::openMenu("##showMenu");
 
     // Right group: snapping per transform.
     {
@@ -546,7 +546,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (!ctx.is2D()) { // putting things on what's there
             ImGui::SetCursorScreenPos({max.x - pad - total - 6.0f - (m.iconSize + 36.0f), y0});
             if (pill("##snapSurface", icons::kMagnet, {}, true, ctx.snapSurface, "Surface snapping: drag the middle of the Move gizmo (Shift inverts). Hold V to snap a corner to another"))
-                ImGui::OpenPopup("##snapSurfaceMenu");
+                ui::openMenu("##snapSurfaceMenu");
             ui::debugRect("scene.surface");
         }
         ImGui::SetCursorScreenPos({max.x - pad - total, y0});

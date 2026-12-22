@@ -161,7 +161,7 @@ its numbers are in a table beside it; its text uses the text tokens, never a cha
 | Role | Font | Size / weight |
 |---|---|---|
 | UI text | Inter | 12.5px / 400 (rows, labels), 600 for titles and active tabs |
-| Menus | Inter | 13px / 400 (menu popups); 12.5px in the top bar |
+| Menus and dropdown lists | Inter | 13px / 400 (shortcuts 12px); 12.5px in the top bar |
 | Top bar | Inter | 12.5px / 400; project name 13px / 600 |
 | Small captions | Inter | 10.5–11.5px / 500–600 (badges, counts, types) |
 | Headings (Hub, dialogs, Preferences) | Space Grotesk | 20px section · 22–27px page · 40px "Welcome back" / 700 |
@@ -176,13 +176,13 @@ font atlases (scale by the display's content scale).
 
 ## 4. Spacing, size, shape
 
-The editor is compact: sizes below are about 10% smaller than a typical desktop app. Panels, menus and dialogs
-have corners of at most 6px; nothing inside them is rounder than 2px, except search boxes (D-312).
+The editor is compact: sizes below are about 10% smaller than a typical desktop app. Panels and dialogs
+have corners of at most 6px, menus 3px; nothing inside them is rounder than 2px, except search boxes (D-312).
 
 - Base unit 4px. Common steps: 3, 4, 6, 8, 10, 12, 16, 24.
 - **Gap between panels:** 6px. Hovering or dragging the gap shows a 3px rounded bar in its middle, in the
   theme's neutral gray (`text.faint`, `text.muted` while dragging), like VS Code's sash (D-073). Outer window padding: 6px (sides and bottom).
-- **Corner radius:** panels, menus and dialogs 6 · everything inside them 2: tabs (top corners, D-069), buttons,
+- **Corner radius:** panels and dialogs 6 · menus 3 · everything inside them 2: tabs (top corners, D-069), buttons,
   inputs, chips and key caps, cards, viewport chips, switches, checkboxes, progress bars and hover
   backgrounds (D-312) · search boxes stay fully rounded pills.
 - **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 24px ·
@@ -226,8 +226,7 @@ now. Mockups show some controls that aren't built yet; they appear when their fe
   Pause is dimmed while stopped.
 - Right: search (opens the command palette, Cmd/Ctrl K), AI (shows Assist), Undo History (opens the panel in a
   window of its own), and the Layout button (`bg.raised` + `border.control`: icon, the layout's name, chevron).
-- The project and Layout menus look like the Hub's menus (`ui::beginIconPopup`): 32px rows, 14.5px text, an icon at
-  the left (the check, when the row is a choice), the shortcut at the right, 3px corners.
+- The project and Layout menus are the same menus as everywhere else (section 6).
 - Not in the bar: Save, Undo and Redo (menus and shortcuts), 2D (the Scene view's toolbar), the panel areas
   (View menu, Cmd/Ctrl 1–3), the OS and graphics API (Preferences > Platforms & SDKs).
 - **macOS (A):** the native traffic lights stay, vertically centered in the bar (close button centered
@@ -294,11 +293,12 @@ same title as a docked tab, no system title bar, square corners.
 `bg.panel` + border, 3px padding. Selected segment: `bg.selected` with a 2px
 `accent` bottom inset line.
 
-**Inputs.** `bg.input`, `border.control`, radius 2. Number fields use JetBrains Mono, left-aligned.
+**Inputs.** `bg.input`, `border.control`, radius 2, text 8px from the left. Number fields use JetBrains Mono, left-aligned.
+Dropdowns (`ui::beginCombo`) are the same field with a 12px chevron. A checkbox in a row takes a field's height.
 Search fields have a leading magnifier and optional key-cap hint.
 
-**Tree rows (Hierarchy).** 26px, chevron (12px) + type icon + name + optional
-trailing count (`text.faint`) or badge. Indent 16px per level. Selected:
+**Tree and list rows (Hierarchy, FileSystem, Assets, History).** 22px in panels, chevron (12px) + type icon + name + optional
+trailing count (`text.faint`) or badge. Indent 14px per level. Selected (`ui::rowBackground`):
 `bg.selected` + 1px `accent` inset outline, white text.
 
 **Inspector.** Header block: active checkbox (accent) + name field + copy button;
@@ -307,7 +307,7 @@ Tag/Layer dropdowns in one row; prefab strip (`bg.tab.active`, "Open" link,
 checkbox, icon, language badge for scripts (C#, LUA, C++), and a ⋮ menu. Transform
 uses colored X/Y/Z labels before each field; a 2D object's has X and Y, and one rotation (D-226). Ends with the dashed "Add Component". Compact, VS Code-like density
 (D-076): number fields take a click to type (value selected) and a drag to change it, with a resize or text
-cursor, a hover and an active outline, and Tab to the next field (D-084). 22px inputs, 26px component headers, 12px text and 11px mono numbers, 14px checkboxes, 4px between rows. Every panel's content
+cursor, a hover and an active outline, and Tab to the next field (D-084). 22px inputs, 26px component headers, 12.5px text and 11.5px mono numbers, 14px checkboxes, 4px between rows. Every panel's content
 uses this density (D-078, D-079): 22px rows, 14px indents, 68px asset tiles. A texture's import settings show its sprite
 frames on the image: thin `gizmoCenter` outlines, the picked one in `uiSelection` with a dot at its pivot (D-210).
 
@@ -324,7 +324,7 @@ pictures before and after are tinted `onionBefore` (red) and `onionAfter` (green
 small caps (`text.faint`). Selected: `bg.selected` + 2px accent outline. Scripts
 without a thumbnail show the language glyph large in its color.
 
-**Console (compact, D-075).** One 20px row of filter pills for errors / warnings / info (a 12px colored icon
+**Console (compact, D-075).** One 24px row of filter pills for errors / warnings / info (a 12px colored icon
 and the count in 11px; the label is the tooltip; dimmed when hidden) + a "Clear" text pill. Rows 17px, touching:
 12px icon · level (colored) · message · timestamp (right, `text.faint`), mono 11.5px. Warnings tint the message
 amber. A message repeated back to back is one row, with its count in a `bg.badge` pill before the time (D-098); the
@@ -373,10 +373,15 @@ reload status; the newest Console message (level icon, truncated, flashes for ~1
 "● Unsaved" (amber, click saves). A shader line shows only if a pipeline fails. Right: Git, fps, memory,
 version. "Reduce motion" stops the pulse and flash.
 
-**Menus and context menus.** Floating card, radius 6, 5px padding, shadow.
-Rows 26px: label left, shortcut right in mono `text.muted`, submenu "›".
-Highlighted row: neutral `bg.hover` (light: `button.strong` with white text).
-Separators: 1px hairline with 6px inset.
+**Menus, context menus and dropdown lists (D-314).** One look, from `ui::beginPopup` / `ui::beginCombo`: the Hub's menu
+colors (`HubColors.menu`, `menuBorder`, `menuHover`, `menuLine`), radius 3, 5px padding, shadow. Rows 28px, Inter 13 in
+the primary text color; shortcut at the right (Inter 12, secondary), submenu "›". An icon or a check sits at the left, and
+then every label of that menu starts at 30px; a menu with neither starts them at 10px. Delete and Remove rows use
+`danger`. Separators: 1px in a 9px band. Headings: caption size, 600, sentence case. A menu opens 6px below its button
+(`ui::openMenu`), or above / from its right edge where there's more room; a context menu opens at the mouse.
+
+**Empty panels (D-314).** `ui::emptyState`, a little above the middle: a 22px `text.faint` icon, a 13.5px / 600 title in
+`text.secondary` saying what's missing, one line in `text.muted` saying what to do, and secondary buttons that do it.
 
 **Tile Palette.** The tiles in the tileset picture's rows and columns, scrolling both ways. The chosen tile, or each tile of
 the chosen block, has an `accent` outline (D-221). The tileset's terrains are pills above the tiles, each with its first

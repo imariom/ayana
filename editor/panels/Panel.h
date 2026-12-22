@@ -70,8 +70,10 @@ public:
 protected:
     virtual ImGuiWindowFlags windowFlags() const { return ImGuiWindowFlags_NoCollapse; }
     virtual ImVec2 windowPadding() const;
+    void openActionMenu(const char* id); // a menu under the header action just pressed
 
 private:
+    ImVec2 m_actionMin, m_actionMax; // the last header action pressed
     const char* m_id;
     const char* m_title;
     const char* m_icon;

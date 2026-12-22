@@ -67,13 +67,13 @@ void EditorApp::drawProjectSettings() {
         ImGui::SetNextItemWidth(320.0f);
         {
             ui::PathFont pathFont; // scene paths (D-310)
-            if (ImGui::BeginCombo("##startScene", p.startScene.empty() ? "(none)" : p.startScene.c_str())) {
+            if (ui::beginCombo("##startScene", p.startScene.empty() ? "(none)" : p.startScene.c_str())) {
                 for (const assets::AssetInfo* a : m_assets.all())
-                    if (a->type == assets::AssetType::Scene && ImGui::Selectable(a->path.c_str(), a->path == p.startScene)) {
+                    if (a->type == assets::AssetType::Scene && ui::comboItem(a->path.c_str(), a->path == p.startScene)) {
                         p.startScene = a->path;
                         changed = true;
                     }
-                ImGui::EndCombo();
+                ui::endCombo();
             }
         }
         // The default language (D-191): strings fall back to it, and the game starts in it.
@@ -83,14 +83,14 @@ void EditorApp::drawProjectSettings() {
         const std::string shown = !p.language.empty() ? p.language
                                   : !scene::strings().defaultLanguage().empty() ? scene::strings().defaultLanguage() + " (first found)"
                                                                                  : "(no Localization/*.strings)";
-        if (ImGui::BeginCombo("##language", shown.c_str())) {
+        if (ui::beginCombo("##language", shown.c_str())) {
             for (const std::string& code : langs)
-                if (ImGui::Selectable(code.c_str(), code == p.language) && code != p.language) {
+                if (ui::comboItem(code.c_str(), code == p.language) && code != p.language) {
                     p.language = code;
                     scene::loadStrings(m_assets, p.language);
                     changed = true;
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
         label("Engine version");
         ImGui::TextColored(c.textMuted.vec4(), "%s", p.engineVersion.c_str());
@@ -140,7 +140,7 @@ void EditorApp::drawProjectSettings() {
     heading("Graphics");
     {
         label("Anti-aliasing");
-        changed |= ui::checkbox("##antiAlias", p.antiAlias);
+        changed |= ui::checkboxField("##antiAlias", p.antiAlias);
         ImGui::SameLine(0.0f, 8.0f);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(c.textPrimary.vec4(), "Smooth edges in 3D scenes");
@@ -259,13 +259,13 @@ bool EditorApp::drawInputSettings() {
         if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
         ImGui::SameLine(0.0f, 6.0f);
         ImGui::SetNextItemWidth(90.0f);
-        if (ImGui::BeginCombo("##kind", a.kind.c_str())) {
+        if (ui::beginCombo("##kind", a.kind.c_str())) {
             for (const char* k : kKinds)
-                if (ImGui::Selectable(k, a.kind == k)) {
+                if (ui::comboItem(k, a.kind == k)) {
                     a.kind = k;
                     changed = true;
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
         ImGui::SameLine(0.0f, 6.0f);
         std::string joined;

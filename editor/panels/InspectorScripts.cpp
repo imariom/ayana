@@ -235,7 +235,7 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
             }
             if (ctx.playing && ctx.editedLive(id, scriptsType, script.toString()))
                 ui::text(std::format("Changed in play mode{}", kept ? " (kept on Stop)" : ""), fonts().regular,
-                         m.fontUi + 0.5f, colors().playTint.u32());
+                         m.fontUi, colors().playTint.u32());
             ImGui::Dummy({0, 4.0f});
         }
         ImGui::PopID();
@@ -299,8 +299,8 @@ void InspectorPanel::drawScripts(EditorContext& ctx, scene::EntityId id, const s
 
 // The Scripts section of Add Component: every script of the project by name, and new ones from a template.
 void InspectorPanel::addScriptMenu(EditorContext& ctx, scene::EntityId id) {
-    ImGui::Separator();
-    ImGui::TextDisabled("Scripts");
+    ui::menuSeparator();
+    ui::menuHeading("Scripts");
     std::string source; // chosen
     ScriptLanguage language = ScriptLanguage::Lua;
     const auto choose = [&](ScriptLanguage l, std::string s) {
@@ -431,7 +431,7 @@ void InspectorPanel::drawPropertyOverrides(EditorContext& ctx, std::vector<scene
                 }
                 break;
             }
-            case scene::ScriptValueType::Bool: changed = ui::checkbox("##b", value.flag); break;
+            case scene::ScriptValueType::Bool: changed = ui::checkboxField("##b", value.flag); break;
             case scene::ScriptValueType::String: {
                 char buf[256];
                 std::snprintf(buf, sizeof(buf), "%s", value.text.c_str());
@@ -482,15 +482,15 @@ void InspectorPanel::drawScriptClass(EditorContext& ctx, std::string& className,
                                                   : className + " (not found)";
     {
         FieldStyle fs;
-        if (ImGui::BeginCombo("##class", preview.c_str())) {
+        if (ui::beginCombo("##class", preview.c_str())) {
             for (const auto& info : classes)
-                if (ImGui::Selectable(info.name.c_str(), info.name == className) && info.name != className) {
+                if (ui::comboItem(info.name.c_str(), info.name == className) && info.name != className) {
                     className = info.name;
                     overrides.clear(); // another class: its own defaults
                     ctx.commands->markEdit("Set script class to " + info.name);
                 }
             if (classes.empty()) ImGui::TextDisabled("%s", status.empty() ? "No classes" : status.c_str());
-            ImGui::EndCombo();
+            ui::endCombo();
         }
     }
     if (classes.empty() && !status.empty()) ui::text(status.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());

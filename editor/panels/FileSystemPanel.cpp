@@ -144,11 +144,10 @@ void FileSystemPanel::reveal(const fs::path& root, const std::string& absolutePa
 }
 
 void FileSystemPanel::draw(EditorContext& ctx) {
-    const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     m_visible.clear();
     if (!ctx.project) {
-        ui::text("Open a project to see its files.", fonts().regular, m.fontUi, c.textMuted.u32());
+        ui::emptyState(icons::kFolderTree, "No project open", "Open a project to see its files.");
         return;
     }
     const fs::path root = ctx.project->root;
@@ -200,7 +199,7 @@ void FileSystemPanel::drawRow(EditorContext& ctx, const fs::path& abs, const std
     m_visible.push_back(rel);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImMax(ImGui::GetContentRegionAvail().x, 1.0f);
-    const float rh = m.rowHeight - 3.0f;
+    const float rh = m.rowHeight;
     ImGui::PushID(rel.empty() ? "<root>" : rel.c_str());
     const bool clicked = ImGui::InvisibleButton("##row", {w, rh});
     const bool hovered = ImGui::IsItemHovered();
@@ -214,37 +213,35 @@ void FileSystemPanel::drawRow(EditorContext& ctx, const fs::path& abs, const std
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const bool selected = m_selected == rel && !rel.empty();
-    if (selected) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
-    else if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
-    const float x = p.x + 6.0f + static_cast<float>(depth) * 14.0f;
+    ui::rowBackground(dl, p, {p.x + w, p.y + rh}, selected, hovered);
+    const float x = p.x + 8.0f + static_cast<float>(depth) * m.treeIndent; // as the Hierarchy's rows
     const float cy = p.y + rh * 0.5f;
     const bool expanded = e.directory && m_expanded.contains(rel);
     const bool onChevron = e.directory && ImGui::GetIO().MousePos.x < x + 14.0f;
     if (e.directory)
-        ui::drawIcon(dl, expanded ? icons::kChevronDown : icons::kChevronRight, {x + 5.0f, cy}, 11.0f,
-                     c.textSecondary.u32());
+        ui::rowChevron(dl, {x + 6.0f, cy}, expanded);
     // Library/ is the editor's per-machine cache: shown, but faint.
     const bool cache = rel == "Library" || rel.rfind("Library/", 0) == 0;
-    const float iconX = x + 22.0f;
+    const float iconX = x + 20.0f + m.iconSize * 0.5f;
     if (e.directory) {
         ui::drawIcon(dl, rel.empty() ? icons::kFolderTree : expanded ? icons::kFolderOpen : icons::kFolder, {iconX, cy},
-                     m.iconSize - 1.0f, cache ? c.textFaint.u32() : c.iconFolder.u32());
+                     m.iconSize, cache ? c.textFaint.u32() : c.iconFolder.u32());
     } else {
         const FileIcon fi = iconFor(e.name);
         if (fi.label) {
             ImFont* mono = fonts().monoMedium;
-            const float fs = m.fontCaption - 0.5f;
+            const float fs = m.fontCaption;
             const ImVec2 ts = ui::textSize(mono, fs, fi.label);
             ui::drawText(dl, mono, fs, {IM_ROUND(iconX - ts.x * 0.5f), IM_ROUND(cy - ts.y * 0.5f)}, fi.color, fi.label);
         } else {
-            ui::drawIcon(dl, fi.icon, {iconX, cy}, m.iconSize - 1.0f, fi.color);
+            ui::drawIcon(dl, fi.icon, {iconX, cy}, m.iconSize, fi.color);
         }
     }
-    const float fsz = m.fontUi + 0.5f;
+    const float fsz = m.fontUi;
     const ImVec2 ts = ui::textSize(fonts().regular, fsz, e.name);
     const ImU32 textColor = selected ? c.textOnSelected.u32() : cache || hiddenName(e.name) ? c.textMuted.u32()
                                                                                           : c.textPrimary.u32();
-    ui::drawText(dl, rel.empty() ? fonts().medium : fonts().regular, fsz, {x + 36.0f, IM_ROUND(cy - ts.y * 0.5f)},
+    ui::drawText(dl, rel.empty() ? fonts().medium : fonts().regular, fsz, {x + 28.0f + m.iconSize, IM_ROUND(cy - ts.y * 0.5f)},
                  textColor, e.name);
     if (hovered && cache && rel == "Library" && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("The editor's cache for this machine: builds, generated files (not version-controlled)");
@@ -293,8 +290,7 @@ void FileSystemPanel::drawFiltered(EditorContext& ctx, const fs::path& root) {
         m_matchesAt = now;
     }
     if (m_matches.empty()) {
-        ImGui::Dummy({0.0f, 4.0f});
-        ui::text("No files match.", fonts().regular, m.fontUi, c.textMuted.u32());
+        ui::emptyState(icons::kSearch, "No files match", "Try fewer letters. Library isn't searched.");
         return;
     }
     for (const auto& [rel, dir] : m_matches) {
