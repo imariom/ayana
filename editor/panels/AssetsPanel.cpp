@@ -685,7 +685,7 @@ void AssetsPanel::folderMenu(EditorContext& ctx) {
         ui::endMenu();
     }
     if (ui::menuItem(ui::revealLabel())) ctx.assetOps.reveal(m_folder);
-    if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(ctx.assets->absolutePath(m_folder).c_str());
+    if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(ctx.assets->absolutePath(m_folder).string().c_str());
     ui::menuSeparator();
     if (ui::menuItem("Import New Asset...", "Mod+I")) m_later = [&ctx, folder = m_folder] { ctx.assetOps.importFiles(folder); };
     ui::menuSeparator();
@@ -718,7 +718,7 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
         std::snprintf(m_nameBuf, sizeof(m_nameBuf), "%s", folder ? a.name.c_str() : (a.name + "." + a.extension).c_str());
         m_openRename = true;
     }
-    if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(ctx.assets->absolutePath(a.path).c_str());
+    if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(ctx.assets->absolutePath(a.path).string().c_str());
     ui::menuSeparator();
     if (ui::menuItem("Import New Asset...", "Mod+I")) m_later = [&ctx, folder = m_folder] { ctx.assetOps.importFiles(folder); };
     if (!folder) {
