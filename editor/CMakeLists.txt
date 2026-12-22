@@ -100,6 +100,7 @@ add_executable(ayana-editor
     app/EditorCommands.cpp
     app/NavigationMeshes.cpp
     app/UiKinds.cpp
+    app/ObjectKinds.cpp
     app/References.cpp
     app/ScriptMethods.cpp
     app/EditorMenus.cpp

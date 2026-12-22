@@ -4149,6 +4149,42 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-324 The Scene view's tools follow the selection (2026-12-23)
+
+The 2D tool strip always had the five tile tools and Edit Shape, also with a character selected, and didn't show Move,
+Rotate, Scale and Rect at all, though their keys worked. The strip now starts with those five in both views, and under a
+line has the tools for what's selected: tile tools for a tilemap, Edit Shape for a collider or shadow caster, Bones and
+Weights for a Sprite Skin, the brush for a Scatter. The last two were only in the Inspector, where they stay too.
+
+A tool that isn't for the new selection is put away, so a click never paints with a tool that can't be seen. With nothing
+selected it waits, so a tile can be picked before its map. The tools come from one list, `taskTools`; a new one goes there.
+
+## D-323 The Inspector starts with what matters (2026-12-23)
+
+A sprite had 17 settings in one list and a particle emitter 40. Each component now shows the few that are used most, and the
+rest under More, closed at first and split into the parts they had (D-317). Which they are is said beside the field in the
+engine's headers, `AYANA_FIELD(Advanced)`, so a new field isn't hidden unless someone says so. Nothing is hidden silently: a closed More says how many of its settings aren't at their defaults.
+Preferences > Appearance > Show every setting opens them all, for those who know the engine.
+
+A component with only a few settings has no More; a Text and a Button keep their own sections. A camera also shows only
+what its mode uses.
+
+## D-322 One color per kind of object (2026-12-23)
+
+Cameras, lights, sprites, tilemaps, 3D objects, effects, audio and UI each have one icon color, in the Hierarchy, the
+Inspector, the Assets and FileSystem panels, the Scene view and the palette. Before, only cameras, lights and tilemaps had
+one, and the asset panels used the same colors for other things: sounds were a light's amber, textures a camera's blue.
+Components and assets take the color of the object they're for. Light gray has darker ones, as the bright ones could hardly
+be seen on it. It's in one place, `ObjectKinds`, and a color that no kind has stays free for a new kind.
+
+A prefab instance used to be told by its icon's color. It's a small dot on the icon now, as the color is taken.
+
+## D-321 A violet edge says "you are here" (2026-12-23)
+
+The selected row had a gray outline. It has a violet edge at its left instead, like the active tab's line, in every list:
+the owner's OK widens D-086's rule on where violet goes. Its background stays gray, so a list with many selected rows
+isn't a violet block.
+
 ## D-320 Menus stay in the main window (2026-12-23)
 
 A menu too tall for the room under it became a window of the system's own, once panels could be windows (D-241): square

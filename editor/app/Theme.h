@@ -71,6 +71,7 @@ struct ThemeColors {
     Color gizmoLight; // a selected 2D light's radius and a particle emitter's outline (D-088)
     Color gizmoShadow; // Shadow Caster 2D outlines and the Edit Shape tool's shadow handles (D-142)
     Color gizmoWater;  // a selected Water 2D: its rectangle, waterline and reflected band (D-143)
+    Color gizmoTrigger; // a trigger's outline: apart from solid colliders' green
     Color gizmoCamera; // a selected camera's dead zone and bounds (D-218)
     Color gizmoWalk;   // a selected Navigation Mesh: where one can walk (D-264)
     Color gizmoSound;  // a selected Audio Source's near and far distances (D-209)
@@ -82,8 +83,9 @@ struct ThemeColors {
     Color onionBefore, onionAfter; // tints of the frames before and after the one shown, in the Animator (D-225)
     Color terrainMark; // the parts of a tile that are its terrain, in the Tile Palette (D-223)
     Color fieldX, fieldY, fieldZ;
-    // Object-type icon colors
-    Color iconCamera, iconLight, iconTerrain, iconFolder, iconFolderScene, iconEnemy, iconRocks;
+    // One color per kind of object, for its icon wherever it shows (ObjectKinds.h, D-322). Not the brand violet's hue.
+    Color kindCamera, kindLight, kindSprite, kindTilemap, kindMesh, kindEffect, kindAudio, kindUi;
+    Color iconFolder;
     Color iconCSharp, iconLua, iconCpp;
     // The Profiler's bars (D-208): the game's logic, physics, rendering, and the editor itself
     Color chartGame, chartPhysics, chartRender, chartOther;

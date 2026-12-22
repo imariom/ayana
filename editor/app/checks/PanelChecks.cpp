@@ -1,6 +1,7 @@
 // The panel checks (D-153): the command palette, dock tabs and splitters, the Inspector's number fields, context
 // menus, the FileSystem panel and the Assets panel's file operations. Each runs on a copy of the Sandbox and quits on
 // its own; with --screenshot it runs to its frame count instead, for the picture its comment names.
+#include "../ObjectKinds.h"
 #include "../References.h"
 #include "../../panels/AnimatorPanel.h"
 #include "../../panels/FileSystemPanel.h"
@@ -11,6 +12,7 @@
 #include "../TabLayout.h"
 #include "../Widgets.h"
 
+#include <ayana/reflect/Registry.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Sprites.h>
 #include <ayana/assets/Import.h>
@@ -270,6 +272,77 @@ void EditorApp::debugPreferences(u64 frame) {
     escape(58);
     if (frame == 62) {
         check(!m_prefsUi.open, "preferences: and then closes the window");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
+// --debug-context (the Sandbox): what follows the selection: an icon's color by the object's kind (D-322), a component's
+// first settings and More (D-323), and the Scene view's tools (D-324).
+void EditorApp::debugContext(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId sprite, map, light;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto listed = [&](std::string_view name) { return std::ranges::find(rects, name, &ui::DebugRect::name) != rects.end(); };
+    const auto click = [&](u64 at, std::string_view name) {
+        if (frame < at || frame > at + 5) return;
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (r == rects.end()) {
+            if (frame == at) check(false, std::format("context: '{}' is on screen", name));
+            return;
+        }
+        io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+        if (frame == at + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    if (frame == 5) {
+        m_ctx.dimension = 1;
+        const auto make = [&](EditorCommands::Create what) { return m_commands.create(what, scene::kNoEntity, math::vec3{}); };
+        sprite = make(EditorCommands::Create::Sprite);
+        m_scene.set<scene::Collider2D>(sprite, {});
+        map = m_scene.create("Map");
+        m_scene.set<scene::Tilemap>(map, {});
+        light = m_scene.create("Lamp");
+        m_scene.set<scene::Light2D>(light, {});
+        m_commands.markEdit("Set Up");
+        // A kind has one color: an object, its component and the assets it uses.
+        const auto of = [](const reflect::TypeInfo* t) { return t ? componentKind(*t) : ObjectKind::Other; };
+        const auto& r = reflect::registry();
+        check(objectKind(m_scene, sprite) == ObjectKind::Sprite && of(r.get<scene::SpriteRenderer>()) == ObjectKind::Sprite && assetKind(assets::AssetType::Texture) == ObjectKind::Sprite &&
+                  objectKind(m_scene, map) == ObjectKind::Tilemap && of(r.get<scene::Tilemap>()) == ObjectKind::Tilemap && objectKind(m_scene, light) == ObjectKind::Light &&
+                  of(r.get<scene::Light2D>()) == ObjectKind::Light,
+              "context: an object, its component and its assets are of one kind");
+        m_ctx.selectOnly(sprite);
+        ui::collectDebugRects(&rects);
+        return;
+    }
+    // The Inspector: what's used most, and the rest under More.
+    if (frame == 14)
+        check(listed("field.SpriteRenderer.texture") && listed("field.SpriteRenderer.order") && !listed("field.SpriteRenderer.pixelsPerUnit") && !listed("field.SpriteRenderer.columns"),
+              "context: a component starts with the settings used most");
+    click(16, "part.More");
+    if (frame == 26) {
+        check(listed("field.SpriteRenderer.columns") && listed("part.Animation"), "context: More shows the others, in their parts");
+        m_ctx.selectOnly(light);
+    }
+    // The Scene view's strip: a tool shows for what it's for, and is put away with it.
+    if (frame == 32) {
+        check(!listed("scene.task.brush") && !listed("scene.task.shape") && listed("scene.tool.1"), "context: a light has only the transform tools");
+        m_ctx.selectOnly(sprite);
+    }
+    if (frame == 38) check(listed("scene.task.shape") && !listed("scene.task.brush"), "context: a collider adds Edit Shape");
+    click(40, "scene.task.shape");
+    if (frame == 50) {
+        check(m_ctx.tileTool == kEditCollider, "context: a click on it takes it");
+        m_ctx.selectOnly(map);
+    }
+    if (frame == 56) check(m_ctx.tileTool == kTileSelect && listed("scene.task.brush") && listed("scene.task.pick") && !listed("scene.task.shape"), "context: a tilemap has the tile tools instead");
+    click(58, "scene.task.brush");
+    if (frame == 68) check(m_ctx.tileTool == kTileBrush, "context: the brush paints");
+    click(70, "scene.tool.1");
+    if (frame == 80) {
+        check(m_ctx.tileTool == kTileSelect && m_ctx.activeTool == 1, "context: a transform tool puts it away");
         ui::collectDebugRects(nullptr);
         endCheck();
     }
@@ -870,13 +943,13 @@ void EditorApp::debugTopBar(u64 frame) {
         // The panels' dropdowns and menus (D-314).
         {nullptr, [&] {
              for (const scene::EntityId e : m_ctx.scene->all())
-                 if (const auto* sprite = m_ctx.scene->get<scene::SpriteRenderer>(e); sprite && sprite->blend == render::SpriteBlend::Alpha) m_ctx.selectOnly(e);
+                 if (const auto* body = m_ctx.scene->get<scene::RigidBody2D>(e); body && body->type == physics::BodyType::Dynamic) m_ctx.selectOnly(e);
              showPanel("Inspector");
          }},
-        {"combo.Alpha", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "menus: a dropdown opens its list"); }},
-        {"menu.Additive", [&] {
-             const auto* sprite = m_ctx.scene->get<scene::SpriteRenderer>(m_ctx.selected);
-             check(sprite && sprite->blend == render::SpriteBlend::Additive && m_ctx.commands->canUndo(), "menus: picking a row sets the field, as an undo step");
+        {"combo.Dynamic", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "menus: a dropdown opens its list"); }},
+        {"menu.Kinematic", [&] {
+             const auto* body = m_ctx.scene->get<scene::RigidBody2D>(m_ctx.selected);
+             check(body && body->type == physics::BodyType::Kinematic && m_ctx.commands->canUndo(), "menus: picking a row sets the field, as an undo step");
              check(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "menus: and closes the list");
              m_ctx.commands->create(EditorCommands::Create::Empty);
          }},

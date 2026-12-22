@@ -5,6 +5,7 @@
 #include "Fonts.h"
 #include "Icons.h"
 #include "Widgets.h"
+#include "../panels/InspectorFields.h"
 #include "assist/Anthropic.h"
 #include "assist/OpenAI.h"
 
@@ -69,6 +70,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "code_font_size") codeFontSize = number(v, codeFontSize, 10.0f, 16.0f);
         else if (k == "play_tint") tintWhilePlaying = flag(v);
         else if (k == "reduce_motion") reduceMotion = flag(v);
+        else if (k == "all_settings") allSettings = flag(v);
         else if (k == "startup") startInHub = v != "last_project";
         else if (k == "recovery_copy") recoveryCopy = flag(v);
         else if (k == "autosave_minutes") autosaveMinutes = static_cast<int>(number(v, 0.0f, 0.0f, 60.0f));
@@ -121,6 +123,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "code_font_size=" << codeFontSize << '\n'
       << "play_tint=" << tintWhilePlaying << '\n'
       << "reduce_motion=" << reduceMotion << '\n'
+      << "all_settings=" << allSettings << '\n'
       << "startup=" << (startInHub ? "hub" : "last_project") << '\n'
       << "autosave_minutes=" << autosaveMinutes << '\n'
       << "recovery_copy=" << recoveryCopy << '\n'
@@ -225,6 +228,7 @@ void EditorApp::applyPreferences() {
     setAccent(m_prefs.accent);
     setDensity(m_prefs.comfortable);
     setCodeFontSize(m_prefs.codeFontSize);
+    inspector::showMoreSettings(m_prefs.allSettings);
     if (m_imgui) {
         m_imgui->setScale(m_prefs.uiScale);
         // Scripted runs keep every panel inside the window, where their screenshots and clicks are, unless they ask.
@@ -287,7 +291,7 @@ void EditorApp::drawPreferences() {
         const bool hovered = ImGui::IsItemHovered();
         ImGui::PopID();
         const bool active = query.empty() && m_prefsUi.page == i;
-        if (active || hovered) dl->AddRectFilled(p, q, (active ? c.bgSelected : c.bgHover).u32(), m.radiusSmall);
+        ui::rowBackground(dl, p, q, active, hovered);
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, kPages[i]);
         ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 8.0f, IM_ROUND((p.y + q.y - ts.y) * 0.5f)}, (active ? c.textOnSelected : c.textPrimary).u32(), kPages[i]);
     }
@@ -539,6 +543,8 @@ void EditorApp::drawPreferences() {
               &m_prefs.panelWindows, "undock float detach monitor window", [this] { applyPreferences(); });
     toggleRow(1, "Tint editor while playing", "Warm border so edits in play mode are never a surprise",
               &m_prefs.tintWhilePlaying, "play orange frame");
+    toggleRow(1, "Show every setting", "In the Inspector, a component's More is open at first", &m_prefs.allSettings,
+              "inspector more advanced component", [this] { applyPreferences(); });
     toggleRow(1, "Reduce motion", "Stops the text cursor blinking and other movement", &m_prefs.reduceMotion,
               "animation blink accessibility", [this] { applyPreferences(); });
 

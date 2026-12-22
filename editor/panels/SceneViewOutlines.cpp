@@ -72,7 +72,7 @@ void SceneViewPanel::drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max) 
         const bool selected = ctx.isSelected(e);
         if (!s.isActiveInHierarchy(e)) continue;
         if (const scene::Collider3D* col = s.get<scene::Collider3D>(e); col && col->enabled && (selected || ctx.showColliders)) {
-            lines.color = (col->sensor ? c.iconCamera : c.axisY).withAlpha(selected ? 1.0f : 0.45f).u32(); // as the 2D ones
+            lines.color = (col->sensor ? c.gizmoTrigger : c.axisY).withAlpha(selected ? 1.0f : 0.45f).u32(); // as the 2D ones
             lines.thick = selected ? 2.0f : 1.0f;
             const mat4 w = s.worldMatrix(e);
             // As physics does: the object's scale sizes the shape, which then turns and moves with it.

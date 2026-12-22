@@ -8,6 +8,7 @@
 
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/ObjectKinds.h"
 #include "../app/References.h"
 #include "../app/Widgets.h"
 #include "HierarchyPanel.h"
@@ -138,7 +139,7 @@ bool tile(const char* id, float tileSize, bool selected, const std::string& name
     dl->PushClipRect(t0, t1, true);
     thumb(dl, t0, t1);
     dl->PopClipRect();
-    if (selected) dl->AddRect({p.x - 2, p.y - 2}, {p.x + tileSize + 2, p.y + tileH}, c.accent.u32(), m.radiusButton, 2.0f);
+    if (selected) dl->AddRectFilled({p.x - 2, p.y + tileH - 2.0f}, {p.x + tileSize + 2, p.y + tileH}, c.brand.u32()); // as an active tab's line
     // Name (clipped to the tile) and caption.
     dl->PushClipRect({p.x - 2, p.y}, {p.x + tileSize + 2, p.y + tileH}, true);
     const ImVec2 ns = ui::textSize(fonts().regular, m.fontUi, name);
@@ -181,17 +182,10 @@ ImU32 assetTypeColor(assets::AssetType t) {
     switch (t) {
     case AssetType::Folder: return c.iconFolder.u32();
     case AssetType::Script: return c.iconLua.u32();
-    case AssetType::Scene: return c.iconFolderScene.u32();
-    case AssetType::NavMesh:
-    case AssetType::Prefab: return c.accentText.u32();
-    case AssetType::Audio: return c.iconLight.u32();
     case AssetType::Shader: return c.iconCpp.u32();
-    case AssetType::Material:
-    case AssetType::Sky: return c.iconLight.u32();
-    case AssetType::Ui: return c.accentText.u32();
-    case AssetType::Animation:
-    case AssetType::Animator: return c.iconCamera.u32();
-    default: return c.iconDefault.u32();
+    case AssetType::Scene:
+    case AssetType::Prefab: return c.accentText.u32();
+    default: return kindColor(assetKind(t)).u32(); // as the objects it's for (D-322)
     }
 }
 

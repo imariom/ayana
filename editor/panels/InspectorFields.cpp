@@ -16,6 +16,7 @@
 #include <format>
 #include <limits>
 #include <new>
+#include <unordered_map>
 
 namespace ayana::editor::inspector {
 
@@ -123,7 +124,7 @@ void endSection() {
     ImGui::GetWindowDrawList()->AddRectFilled({w->InnerRect.Min.x, p.y}, {w->InnerRect.Max.x, p.y + 1.0f}, colors().sectionLine.u32());
 }
 
-bool partHeader(const char* title, bool& open, bool* enabled) {
+bool partHeader(const char* title, bool& open, bool* enabled, std::string_view note) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::PushID(title);
@@ -144,6 +145,10 @@ bool partHeader(const char* title, bool& open, bool* enabled) {
     }
     const ImVec2 ts = ui::textSize(fonts().semibold, m.fontUi, title);
     ui::drawText(dl, fonts().semibold, m.fontUi, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), title);
+    if (!note.empty()) {
+        const ImVec2 ns = ui::textSize(fonts().regular, m.fontCaption, note);
+        ui::drawText(dl, fonts().regular, m.fontCaption, {IM_ROUND(right - 10.0f - ns.x), IM_ROUND(cy - ns.y * 0.5f)}, c.textMuted.u32(), note);
+    }
     ImGui::SetCursorScreenPos({x, pos.y});
     if (ImGui::InvisibleButton("##part", {ImMax(1.0f, ImGui::GetContentRegionAvail().x), h})) open = !open;
     ui::debugRect(std::string("part.") + title);
@@ -812,23 +817,26 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
     return changed;
 }
 
+namespace {
+std::unordered_map<reflect::TypeId, bool> g_more; // which components show all their settings
+bool g_moreAtFirst = false;
+} // namespace
+
+void showMoreSettings(bool on) {
+    if (on == g_moreAtFirst) return;
+    g_moreAtFirst = on;
+    g_more.clear();
+}
+
 bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFilter filter, const FieldChanged& onChanged,
-                const FieldMarked& marked, const FieldMarked& live, const FieldRow& row) {
+                const FieldMarked& marked, const FieldMarked& live, const FieldRow& row, const std::function<void()>& extras) {
     bool changed = false;
-    std::string_view part, shownPart; // the fields from one with a Category on, until the next (D-317)
-    bool* partOpen = nullptr;
-    for (const FieldInfo& f : type.fields) {
-        if (const std::string_view category = f.attributes.text("Category"); !category.empty()) part = category;
-        if (f.attributes.flag("Hidden")) continue;
-        if (f.name == "enabled" && f.type->kind == Kind::Bool && type.isComponent()) continue; // in the header
-        if (filter && !filter(f, object)) continue;
-        if (part != shownPart) {
-            const std::string title(part);
-            partOpen = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID(title.c_str()), true);
-            partHeader(title.c_str(), *partOpen);
-            shownPart = part;
-        }
-        if (partOpen && !*partOpen) continue;
+    const auto shown = [&](const FieldInfo& f) {
+        if (f.attributes.flag("Hidden")) return false;
+        if (f.name == "enabled" && f.type->kind == Kind::Bool && type.isComponent()) return false; // in the header
+        return !filter || filter(f, object);
+    };
+    const auto draw = [&](const FieldInfo& f) {
         const std::string label(f.displayName);
         if (marked && marked(f)) { // an accent bar left of the label
             const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -852,7 +860,41 @@ bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFil
                                                 {rowStart.x + rowW + 1.0f, bottom + 2.0f}, colors().playTint.u32(),
                                                 metrics().radiusInput, 1.5f);
         }
+    };
+    // The settings used most come first, together; the others are under More, in their parts (D-323).
+    int more = 0, set = 0; // the others, and how many of them aren't at their defaults
+    if (std::ranges::any_of(type.fields, [](const FieldInfo& f) { return f.attributes.flag("Advanced"); })) {
+        void* fresh = ::operator new(type.size, std::align_val_t(type.align));
+        type.construct(fresh);
+        for (const FieldInfo& f : type.fields)
+            if (f.attributes.flag("Advanced") && shown(f)) {
+                ++more;
+                set += !reflect::valuesEqual(*f.type, f.get(object), f.get(fresh));
+            }
+        type.destruct(fresh);
+        ::operator delete(fresh, std::align_val_t(type.align));
+        for (const FieldInfo& f : type.fields)
+            if (!f.attributes.flag("Advanced") && shown(f)) draw(f);
+        if (extras) extras();
+        if (more == 0) return changed;
+        bool& open = g_more.try_emplace(type.id, g_moreAtFirst).first->second;
+        partHeader("More", open, nullptr, !open && set > 0 ? std::format("{} changed", set) : std::string());
+        if (!open) return changed;
     }
+    std::string_view part, shownPart; // the fields from one with a Category on, until the next (D-317)
+    bool* partOpen = nullptr;
+    for (const FieldInfo& f : type.fields) {
+        if (const std::string_view category = f.attributes.text("Category"); !category.empty()) part = category;
+        if ((more > 0 && !f.attributes.flag("Advanced")) || !shown(f)) continue;
+        if (part != shownPart) {
+            const std::string title(part);
+            partOpen = ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID(title.c_str()), true);
+            partHeader(title.c_str(), *partOpen);
+            shownPart = part;
+        }
+        if (!partOpen || *partOpen) draw(f);
+    }
+    if (more == 0 && extras) extras();
     return changed;
 }
 

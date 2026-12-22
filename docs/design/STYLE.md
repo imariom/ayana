@@ -135,17 +135,30 @@ those, `accent.text` is the accent mixed 35% toward white (dark themes) or 25% t
 `bg.selected` is `bg.panel` mixed 20% (dark) / 10% (light) toward the accent, and folder icons take the accent.
 **Brand violet, sparingly (D-086):** `brand` `#9184EE` (light `#7A6CE0`; the chosen accent when it isn't
 Neutral) is used only for: the logo (a picture in its own violets, the same on every theme: `editor/assets/branding/`, D-232), the active tab, meaning the focused panel group's (the
-viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the 3D | 2D underline, the chosen one of a row of buttons, the outline of the number field
+viewport's when nothing is focused): a 2px line along its bottom and its title, not its icon (D-090), the edge of a selected row (D-321), the 3D | 2D underline, the chosen one of a row of buttons, the outline of the number field
 being edited, the highlighted menu row (D-315), a slider under the mouse (D-317), the button of the top bar's Play group that's on, Assist's sparkle, and the
-Hub's profile circle. Selection, hover, buttons and icons stay neutral.
+Hub's profile circle. A selected row's background, hover, buttons and icons stay neutral.
 Inspector field labels use X `#FF6B6B`, Y `#5BE37D`, Z `#5AA9FF` (light: `#C2362F`, `#2FAE55`, `#2F7FD6`).
 
-### Icon colors (filled, small, consistent meaning)
+### Icon colors: one per kind of object (D-322)
 
-Camera blue `#5AA9FF` · Light amber `#FFC24B` · Terrain/foliage green `#3DDC97` ·
-Folder (assets) neutral gray (the accent when one is chosen) · Folder (scene group) amber `#E3A64A` ·
-Enemy red `#FF6B6B` · Rocks tan `#C9A27A` · Script tiles: C# neutral gray,
-Lua `#8FB8FF`, C++ `#6FD3A8`.
+The same color wherever the kind shows: Hierarchy, Inspector headers, Assets, FileSystem, Scene view icons, command palette.
+From `ObjectKinds.h` (`kindColor`); never picked in a panel. None is near the brand violet, which says where you are.
+
+| Token | Dark gray | Light gray | Objects and components | Assets |
+|---|---|---|---|---|
+| `kind.camera` | `#5AA9FF` | `#1F66C4` | Cameras, Camera Follow 2D | |
+| `kind.light` | `#FFC24B` | `#A66A00` | Lights, sky and fog, global illumination, shadow casters | Skies |
+| `kind.sprite` | `#45CFDE` | `#0B7C8E` | Sprites, Sprite Skin | Textures |
+| `kind.tilemap` | `#3DDC97` | `#17804F` | Tilemaps, terrains | |
+| `kind.mesh` | `#F29A63` | `#B4521A` | 3D objects | Models, materials |
+| `kind.effect` | `#BFD857` | `#5F7A0E` | Particles, water, fluid | |
+| `kind.audio` | `#FF8FC0` | `#BE3478` | Audio Source and Listener | Sounds |
+| `kind.ui` | `#DB93EE` | `#9636B4` | Canvas and UI elements (neutral in UI Elements, where all are) | UI documents, fonts |
+
+Everything else is `icon.default`: empty objects, folders, physics, scenes and prefabs (`accent.text`). A part of a prefab
+instance has a white dot at its icon's corner, so its icon keeps its kind's color. Script tiles: C# neutral gray,
+Lua `#8FB8FF`, C++ `#6FD3A8`. The icon's shape says the same as its color, for color-blind readers.
 
 ### Chart colors (the Profiler, mockup 06, D-208)
 
@@ -197,7 +210,7 @@ everything and are rounder: 10px, their rows 5px (D-315).
 - **Other sizes:** checkbox 14px (13px in the Inspector) · avatar 24px · logo mark 18px (28px in the Hub) · asset tile 84px · drag grip 11px ·
   tree indent 16px · top bar: Play 66px wide, 3D|2D segments 36px, search 240px (168px compact), window
   buttons 46 × 40px.
-- **Borders:** 1px everywhere; 1px `accent` (gray) inset outline for selection; 2px for a selected asset tile.
+- **Borders:** 1px everywhere. A selected row has no outline, but a 3px edge (section 6); a selected asset tile a 2px line.
 - **Icons:** 14px in rows and toolbars; line icons 1.8–2px stroke, or small filled glyphs for object types.
 - **Shadows:** only on floating things (menus, command palette, dialogs):
   large, soft, dark (`0 30px 80px rgba(0,0,0,.6)` dark / `.22` light). Panels have no shadow.
@@ -311,7 +324,8 @@ Search fields have a leading magnifier and optional key-cap hint.
 
 **Tree and list rows (Hierarchy, FileSystem, Assets, History).** 22px in panels, chevron (12px) + type icon + name + optional
 trailing count (`text.faint`) or badge. Indent 14px per level. Selected (`ui::rowBackground`):
-`bg.selected` + 1px `accent` inset outline, white text.
+`bg.selected` with a 3px `brand` edge at its left, white text: "you are here", as the active tab's line (D-321). A selected
+asset tile has the line along its bottom, like a tab. Tilemap layers and Preferences' pages are the same rows.
 
 **Inspector.** Header block: active checkbox + name field + copy button;
 Tag/Layer dropdowns in one row; prefab strip (`bg.tab.active`, "Open" link,
@@ -349,8 +363,10 @@ Frame Selected) · Projection ▾ (Perspective; the flat views Top, Bottom, Fron
 (Grid, Pixel Grid, Rulers, Colliders; overlays: Stats, Cell Coordinates; View > Show also has Colliders in Game View, D-135). Right: in 3D a magnet for surface snapping with its menu (D-265), then one snap control per transform (move; in 3D also
 rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
 its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
-hovered cell, small mono labels; in 3D the axis gizmo, whose ends can be clicked: a ring in `gizmoCenter` shows under the mouse. Left: vertical tool strip (3D: Select, Move, Rotate, Scale,
-Rect, and LOC or WLD, a button for the gizmo's axes, D-254; 2D: Select, the five tile tools, Edit Shape, D-135, D-142); the active tool is filled with `accent`. Edit
+hovered cell, small mono labels; in 3D the axis gizmo, whose ends can be clicked: a ring in `gizmoCenter` shows under the mouse. Left: vertical tool strip: Select, Move, Rotate, Scale,
+Rect, and in 3D LOC or WLD, a button for the gizmo's axes (D-254). Under a line, the tools for what's selected (D-324), and none
+without any: a tilemap's five tile tools, a collider's or shadow caster's Edit Shape (D-135, D-142), a Sprite Skin's Bones and
+Weights, a Scatter's brush. The active tool is filled with `accent`; a second click on one of these puts it away. Edit
 Shape's handles look like the Rect tool's: `gizmoCenter` squares (corners larger) outlined in `accent`, filled
 with `accent` when hovered or dragged, and a ring in the middle for the offset. On a Shadow Caster 2D's own shape
 they use `gizmoShadow` (`#B49CFF`, every theme) instead of `accent`. A polygon's points are `gizmoCenter` circles
@@ -405,6 +421,11 @@ change is one undo step.
 title 12.5 / 600, language badge; ⋮ at the right. A right click on it opens the same menu as ⋮. Below, `section.body`, with 6px
 above the first row. A closed one is followed directly by the next. `partHeader` splits a long component: 21px,
 `section.part`, chevron and title (a switch when the part can be off).
+
+**What matters first (D-323).** A component starts with the few settings used most. The others are fields marked `Advanced`,
+under a `partHeader` "More", closed at first, in their parts; closed, it says at its right how many aren't at their
+defaults ("2 changed", caption size, `text.muted`). A component with only a few settings has no More. Preferences >
+Appearance > Show every setting opens them all.
 
 **Sliders (D-317).** `ui::slider` with a 58px number box 8px to its right: a 3px track (`slider.fill` up to the handle,
 `slider.track` after it) and a round 10px `slider.handle`; under the mouse or dragged, fill and handle are `brand` and the

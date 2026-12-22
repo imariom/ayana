@@ -8,6 +8,7 @@
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/MenuModel.h"
+#include "../app/ObjectKinds.h"
 #include "../app/UiKinds.h"
 #include "../app/References.h"
 #include "../app/Widgets.h"
@@ -25,7 +26,12 @@ namespace ayana::editor {
 
 const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
     const scene::EntityKind kind = s.kind(id);
-    if (kind == scene::EntityKind::Empty && s.has<scene::AudioSource>(id)) return icons::kVolume;
+    if (kind == scene::EntityKind::Empty) {
+        if (s.has<scene::AudioSource>(id)) return icons::kVolume;
+        if (s.has<scene::ParticleEmitter3D>(id)) return icons::kSparkles;
+        if (s.has<scene::Environment3D>(id)) return icons::kSun;
+        if (s.has<scene::Water2D>(id) || s.has<scene::Water3D>(id) || s.has<scene::Fluid>(id)) return icons::kWaves;
+    }
     switch (kind) {
     case scene::EntityKind::Camera: return icons::kVideo;
     case scene::EntityKind::Light: return s.has<scene::Light2D>(id) || s.get<scene::Light>(id)->kind != scene::Light::Kind::Directional ? icons::kLightbulb : icons::kSun;
@@ -44,18 +50,7 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
     return icons::kBox;
 }
 
-ImU32 entityIconColor(const scene::Scene& s, scene::EntityId id) {
-    const ThemeColors& c = colors();
-    if (s.has<scene::PrefabLink>(id)) return c.accentText.u32(); // part of a prefab instance (D-037)
-    switch (s.kind(id)) {
-    case scene::EntityKind::Camera: return c.iconCamera.u32();
-    case scene::EntityKind::Light: return c.iconLight.u32();
-    case scene::EntityKind::Particles: return c.iconLight.u32();
-    case scene::EntityKind::Folder: return c.iconFolderScene.u32();
-    case scene::EntityKind::Tilemap: return c.iconTerrain.u32();
-    default: return c.iconDefault.u32();
-    }
-}
+ImU32 entityIconColor(const scene::Scene& s, scene::EntityId id) { return kindColor(objectKind(s, id)).u32(); }
 
 HierarchyPanel::HierarchyPanel(bool uiElements)
     : Panel(uiElements ? "UiElements" : "Hierarchy", uiElements ? "UI Elements" : "Hierarchy",
@@ -150,7 +145,7 @@ bool HierarchyPanel::matchesFilter(const scene::Scene& s, scene::EntityId id) co
 
 bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* glyph, ImU32 iconColor,
                          const char* label, bool selected, bool hasChildren, bool& expanded, bool bold,
-                         const char* trailing, float trailingInset, bool faint) {
+                         const char* trailing, float trailingInset, bool faint, bool prefab) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const float w = ImGui::GetContentRegionAvail().x;
@@ -173,6 +168,11 @@ bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* 
     }
     x += 20.0f;
     ui::drawIcon(dl, glyph, {x + m.iconSize * 0.5f, cy}, m.iconSize, iconColor);
+    if (prefab) { // a dot at the icon's corner: part of a prefab instance (D-037)
+        const ImVec2 at{x + m.iconSize - 1.0f, cy + m.iconSize * 0.5f - 1.0f};
+        dl->AddCircleFilled(at, 4.0f, (selected ? c.bgSelected : hovered ? c.bgHover : c.bgPanel).u32());
+        dl->AddCircleFilled(at, 2.5f, c.textPrimary.u32());
+    }
     x += m.iconSize + 8.0f;
     ImFont* font = bold ? fonts().semibold : fonts().regular;
     const float fs = m.fontUi;
@@ -416,7 +416,7 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     const bool faint = m_ui && !ctx.playing && !uiShownInDesigner(s, id);
     const bool clicked = row(ctx, rowId.c_str(), depth, m_ui ? uiTypeIcon(s, id) : entityIcon(s, id),
                              m_ui ? colors().iconDefault.u32() : entityIconColor(s, id), renaming ? "" : entityName.c_str(),
-                             ctx.isSelected(id), !kids.empty() || hasLayers, expanded, false, trailing, inset, faint);
+                             ctx.isSelected(id), !kids.empty() || hasLayers, expanded, false, trailing, inset, faint, s.has<scene::PrefabLink>(id));
     const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     if (m_scrollTo == id) { // selected elsewhere: into view
         if (!ImGui::GetCurrentWindow()->ClipRect.Contains(rect)) ImGui::SetScrollHereY(0.5f);

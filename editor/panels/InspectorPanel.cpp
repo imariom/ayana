@@ -8,6 +8,7 @@
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/ObjectKinds.h"
 #include "../app/ParticlePresets.h"
 #include "../app/Widgets.h"
 #include "HierarchyPanel.h"
@@ -67,6 +68,13 @@ bool animator3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
     const auto& a = *static_cast<const scene::Animator3D*>(object);
     if (f.name == "clip" || f.name == "loop") return a.animator.empty(); // its states say them
     if (f.name == "rootJoint") return a.rootMotion;
+    return true;
+}
+
+bool cameraFieldVisible(const reflect::FieldInfo& f, const void* object) {
+    const bool flat = static_cast<const scene::CameraComponent*>(object)->mode == scene::CameraComponent::Mode::Orthographic2D;
+    if (f.name == "viewHeight" || f.name == "pixelsPerUnit" || f.name == "pixelPerfect") return flat;
+    if (f.name == "fovYDegrees") return !flat;
     return true;
 }
 
@@ -155,14 +163,6 @@ void copyChangedAxes(const reflect::FieldInfo& f, void* to, void* from, const Ax
     if (!changed) return;
     if (turn) *static_cast<math::quat*>(f.get(to)) = math::quat::fromEuler({value[0], value[1], value[2]});
     else std::memcpy(f.get(to), value.data(), (f.type->kind == Kind::Vec2 ? 2 : f.type->kind == Kind::Vec3 ? 3 : 4) * sizeof(float));
-}
-
-ImU32 componentIconColor(const reflect::TypeInfo& t) {
-    const ThemeColors& c = colors();
-    if (t.id == reflect::typeId<scene::Light>()) return c.iconLight.u32();
-    if (t.id == reflect::typeId<scene::CameraComponent>()) return c.iconCamera.u32();
-    if (t.id == reflect::typeId<scene::Tilemap>()) return c.iconTerrain.u32();
-    return c.iconDefault.u32();
 }
 
 } // namespace
@@ -485,7 +485,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 }
             }
         };
-        if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), componentIconColor(*t),
+        if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), kindColor(componentKind(*t)).u32(),
                             title.c_str(), badge, badgeColor, icons::kEllipsisVertical, menuItems)) {
             ImGui::PushID(headerId.c_str());
             if (t->id == reflect::typeId<scene::MeshRenderer>()) {
@@ -543,6 +543,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
+                if (t->id == reflect::typeId<scene::CameraComponent>()) filter = cameraFieldVisible;
                 if (t->id == reflect::typeId<scene::PostProcessing3D>()) filter = postFieldVisible;
                 if (t->id == reflect::typeId<scene::Animator3D>()) filter = animator3DFieldVisible;
                 if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
@@ -567,50 +568,52 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                                            });
                     }
                 };
+                const auto extras = [&] { // what it has beside its fields
+                    if (t->id == reflect::typeId<scene::Collider2D>())
+                        if (std::vector<math::vec2> shape = spriteShapeOf(ctx, id); !shape.empty()) { // D-213
+                            auto& collider = *static_cast<scene::Collider2D*>(comp);
+                            const bool same = collider.shape == scene::ColliderShape2D::Polygon && collider.points == shape && collider.offset == math::vec2{};
+                            if (ui::secondaryButton("##spriteShape", icons::kImage, "Use Sprite's Shape",
+                                                    {ImGui::GetContentRegionAvail().x, metrics().inputHeight}, same)) {
+                                collider.shape = scene::ColliderShape2D::Polygon;
+                                collider.points = std::move(shape);
+                                collider.offset = {};
+                                ctx.commands->markEdit("Use Sprite's Shape");
+                            }
+                            ui::debugRect("sprite-shape");
+                        }
+                    if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
+                    if (ctx.playing) {
+                        std::string names;
+                        int count = 0;
+                        for (const reflect::FieldInfo& f : t->fields)
+                            if (ctx.editedLive(id, t->id, f.name)) {
+                                names += (names.empty() ? "" : ", ") + std::string(f.displayName);
+                                ++count;
+                            }
+                        if (count) {
+                            ImGui::Dummy({0.0f, 2.0f});
+                            ui::text(std::format("{} changed in play mode{}", names, kept ? " (kept on Stop)" : ""), fonts().regular,
+                                     m.fontUi, tc.playTint.u32());
+                        }
+                    }
+                    if (t->id == reflect::typeId<scene::AudioSource>())
+                        drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
+                    if (t->id == reflect::typeId<scene::NavigationMesh>())
+                        drawNavigationExtras(ctx, id, *static_cast<scene::NavigationMesh*>(comp));
+                    if (t->id == reflect::typeId<scene::WorldStreamer>())
+                        drawWorldStreamerExtras(ctx, *static_cast<scene::WorldStreamer*>(comp));
+                    if (t->id == reflect::typeId<scene::Scatter>()) drawScatterExtras(ctx, id, *static_cast<scene::Scatter*>(comp));
+                    if (t->id == reflect::typeId<scene::SpriteSkin>()) drawSkinExtras(ctx, id, *static_cast<scene::SpriteSkin*>(comp));
+                    if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
+                        drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
+                };
                 if (t->id == reflect::typeId<scene::UiText>())
-                    uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, openFonts);
+                    uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, openFonts), extras();
                 else if (t->id == reflect::typeId<scene::UiButton>())
-                    uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed);
+                    uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed), extras();
                 else
-                    drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live, flat ? FieldRow(transformRow2D) : FieldRow{});
-                if (t->id == reflect::typeId<scene::Collider2D>())
-                    if (std::vector<math::vec2> shape = spriteShapeOf(ctx, id); !shape.empty()) { // D-213
-                        auto& collider = *static_cast<scene::Collider2D*>(comp);
-                        const bool same = collider.shape == scene::ColliderShape2D::Polygon && collider.points == shape && collider.offset == math::vec2{};
-                        if (ui::secondaryButton("##spriteShape", icons::kImage, "Use Sprite's Shape",
-                                                {ImGui::GetContentRegionAvail().x, metrics().inputHeight}, same)) {
-                            collider.shape = scene::ColliderShape2D::Polygon;
-                            collider.points = std::move(shape);
-                            collider.offset = {};
-                            ctx.commands->markEdit("Use Sprite's Shape");
-                        }
-                        ui::debugRect("sprite-shape");
-                    }
-                if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
-                if (ctx.playing) {
-                    std::string names;
-                    int count = 0;
-                    for (const reflect::FieldInfo& f : t->fields)
-                        if (ctx.editedLive(id, t->id, f.name)) {
-                            names += (names.empty() ? "" : ", ") + std::string(f.displayName);
-                            ++count;
-                        }
-                    if (count) {
-                        ImGui::Dummy({0.0f, 2.0f});
-                        ui::text(std::format("{} changed in play mode{}", names, kept ? " (kept on Stop)" : ""), fonts().regular,
-                                 m.fontUi, tc.playTint.u32());
-                    }
-                }
-                if (t->id == reflect::typeId<scene::AudioSource>())
-                    drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
-                if (t->id == reflect::typeId<scene::NavigationMesh>())
-                    drawNavigationExtras(ctx, id, *static_cast<scene::NavigationMesh*>(comp));
-                if (t->id == reflect::typeId<scene::WorldStreamer>())
-                    drawWorldStreamerExtras(ctx, *static_cast<scene::WorldStreamer*>(comp));
-                if (t->id == reflect::typeId<scene::Scatter>()) drawScatterExtras(ctx, id, *static_cast<scene::Scatter*>(comp));
-                if (t->id == reflect::typeId<scene::SpriteSkin>()) drawSkinExtras(ctx, id, *static_cast<scene::SpriteSkin*>(comp));
-                if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
-                    drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
+                    drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live, flat ? FieldRow(transformRow2D) : FieldRow{}, extras);
             }
             ImGui::PopID();
             ImGui::Dummy({0, 2.0f});
@@ -890,12 +893,7 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
         const bool hovered = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const bool active = tm.activeLayer == i;
-        if (active) {
-            dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
-            dl->AddRect(p, {p.x + w, p.y + rh}, c.accent.u32(), m.radiusInput);
-        } else if (hovered) {
-            dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
-        }
+        ui::rowBackground(dl, p, {p.x + w, p.y + rh}, active, hovered);
         const float cy = p.y + rh * 0.5f;
         ui::drawIcon(dl, icons::kLayers2, {p.x + 14.0f, cy}, m.iconSize, c.iconDefault.u32());
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, layer.name);

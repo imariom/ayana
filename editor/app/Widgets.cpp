@@ -258,7 +258,8 @@ void rowBackground(ImDrawList* dl, ImVec2 min, ImVec2 max, bool selected, bool h
     const float r = metrics().radiusSmall;
     if (selected) {
         dl->AddRectFilled(min, max, c.bgSelected.u32(), r);
-        dl->AddRect({min.x + 0.5f, min.y + 0.5f}, {max.x - 0.5f, max.y - 0.5f}, c.accent.u32(), r);
+        // "You are here", as the active tab's line (D-321).
+        dl->AddRectFilled(min, {min.x + 3.0f, max.y}, c.brand.u32(), r, ImDrawFlags_RoundLeft);
     } else if (hovered) {
         dl->AddRectFilled(min, max, c.bgHover.u32(), r);
     }

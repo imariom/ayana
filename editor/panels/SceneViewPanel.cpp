@@ -49,6 +49,57 @@ void SceneViewPanel::ensureTarget(EditorContext& ctx, u32 width, u32 height) {
     ctx.viewportHeight = height;
 }
 
+namespace {
+
+// A tool for what's selected: a tilemap's brushes, a collider's Edit Shape (D-324). None of its three: the transform tools.
+struct TaskTool {
+    const char* name = "";
+    const char* icon = nullptr;
+    const char* tip = nullptr;
+    int tile = kTileSelect;
+    EditorContext::SkinTool skin = EditorContext::SkinTool::None;
+    bool scatter = false;
+    bool usable = true;
+    bool on = false;
+};
+
+std::vector<TaskTool> taskTools(const EditorContext& ctx) {
+    std::vector<TaskTool> tools;
+    const scene::Scene& s = *ctx.scene;
+    const scene::EntityId e = ctx.selected;
+    if (!s.exists(e)) return tools;
+    if (!ctx.is2D()) {
+        if (s.has<scene::Scatter>(e) && !ctx.playing) tools.push_back({.name = "scatter", .icon = icons::kPaintbrush, .tip = "Paint where it scatters (Alt erases)", .scatter = true});
+    } else {
+        if (s.has<scene::Tilemap>(e)) {
+            tools.push_back({.name = "brush", .icon = icons::kPaintbrush, .tip = "Brush (Alt+click picks)", .tile = kTileBrush});
+            tools.push_back({.name = "rect", .icon = icons::kSquare, .tip = "Rectangle fill", .tile = kTileRect});
+            tools.push_back({.name = "fill", .icon = icons::kPaintBucket, .tip = "Bucket fill", .tile = kTileFill});
+            tools.push_back({.name = "erase", .icon = icons::kEraser, .tip = "Eraser", .tile = kTileErase});
+            tools.push_back({.name = "pick", .icon = icons::kPipette, .tip = "Pick tile", .tile = kTilePick});
+        }
+        if (s.has<scene::Collider2D>(e) || s.has<scene::ShadowCaster2D>(e))
+            tools.push_back({.name = "shape", .icon = icons::kShield, .tip = "Edit shape: a collider's or shadow caster's edges, radius, middle or points", .tile = kEditCollider});
+        if (const auto* skin = s.get<scene::SpriteSkin>(e); skin && !ctx.playing) {
+            using Skin = EditorContext::SkinTool;
+            tools.push_back({.name = "bones", .icon = icons::kGitBranch, .tip = "Bones: drag on the picture to add one", .skin = Skin::Bones});
+            tools.push_back({.name = "weights", .icon = icons::kPaintbrush, .tip = "Weights: paint how much points follow the selected bone (Alt takes it away)",
+                             .skin = Skin::Weights, .usable = !skin->points.empty() && !skin->bones.empty()});
+        }
+    }
+    for (TaskTool& t : tools)
+        t.on = t.scatter ? ctx.scatterPaint : t.skin != EditorContext::SkinTool::None ? ctx.skinTool == t.skin : ctx.tileTool == t.tile;
+    return tools;
+}
+
+void pickTask(EditorContext& ctx, const TaskTool& t) {
+    ctx.tileTool = t.tile;
+    ctx.skinTool = t.skin;
+    ctx.scatterPaint = t.scatter;
+}
+
+} // namespace
+
 void SceneViewPanel::draw(EditorContext& ctx) {
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
@@ -78,6 +129,10 @@ void SceneViewPanel::draw(EditorContext& ctx) {
         dl->AddImageRounded(id, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE, metrics().radiusPanel - 1.0f,
                             (ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight));
     }
+    // A tool that isn't for what's selected now is put away. With nothing selected it waits: a tile can be picked first.
+    if (ctx.is2D() && ctx.tileTool != kTileSelect && ctx.scene->exists(ctx.selected) &&
+        std::ranges::none_of(taskTools(ctx), [&](const TaskTool& t) { return t.tile == ctx.tileTool; }))
+        ctx.tileTool = kTileSelect;
     if (ctx.is2D()) {
         drawColliders(ctx, min, max);
         drawEffectGizmos(ctx, min, max);
@@ -725,43 +780,36 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (!ctx.is2D()) drawAxisGizmo(ctx, {max.x - pad - 38.0f, y + 40.0f}, 28.0f);
     }
 
-    // --- Left tool strip (3D: transform tools + LOC; 2D: tile tools, mockup 05) ---
+    // --- Left tool strip: the transform tools, then the ones for what's selected (D-324) ---
     {
         const bool flat = ctx.is2D();
-        const int count = flat ? 7 : 5;
-        const int rows = flat ? 7 : 6; // 2D: seven tools; 3D: five tools plus the LOC label
+        const std::vector<TaskTool> tasks = taskTools(ctx);
+        const bool working = std::ranges::any_of(tasks, &TaskTool::on);
         const float stripTop = min.y + ruler.y + pad + h + 10.0f;
-        const float stripRoom = (max.y - pad) - stripTop;
-        const float bw = ImClamp((stripRoom - 12.0f) / static_cast<float>(rows), 22.0f, m.toolStripButton);
-        static constexpr std::array<const char*, 7> tools3D = {icons::kPointer, icons::kMove, icons::kRotate,
-                                                               icons::kScale, icons::kSquareDashed, nullptr, nullptr};
-        static constexpr std::array<const char*, 7> tips3D = {"Select (Q)", "Move (W)", "Rotate (E)", "Scale (R)",
-                                                              "Rect (T)", nullptr, nullptr};
-        static constexpr std::array<const char*, 7> tools2D = {icons::kPointer, icons::kPaintbrush, icons::kSquare,
-                                                               icons::kPaintBucket, icons::kEraser, icons::kPipette,
-                                                               icons::kShield};
-        static constexpr std::array<const char*, 7> tips2D = {"Select", "Brush (Alt+click picks)", "Rectangle fill",
-                                                              "Bucket fill", "Eraser", "Pick tile",
-                                                              "Edit shape: a collider's or shadow caster's edges, "
-                                                              "radius, middle or points"};
+        const float rule = tasks.empty() ? 0.0f : 9.0f; // the line between the two groups
+        const int rows = 5 + (flat ? 0 : 1) + static_cast<int>(tasks.size()); // 3D: the LOC label too
+        const float bw = ImClamp((max.y - pad - stripTop - 12.0f - rule) / static_cast<float>(rows), 22.0f, m.toolStripButton);
+        static constexpr std::array kTools = {std::pair{icons::kPointer, "Select (Q)"}, std::pair{icons::kMove, "Move (W)"}, std::pair{icons::kRotate, "Rotate (E)"},
+                                              std::pair{icons::kScale, "Scale (R)"}, std::pair{icons::kSquareDashed, "Rect (T)"}};
         const ImVec2 p0{min.x + ruler.x + pad, stripTop};
-        const float stripH = 6.0f + bw * static_cast<float>(rows) + 6.0f;
+        const float stripH = 12.0f + rule + bw * static_cast<float>(rows);
         dl->AddRectFilled(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBg, m.radiusButton);
         dl->AddRect(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBorder, m.radiusButton);
-        int& current = flat ? ctx.tileTool : ctx.activeTool;
-        for (int i = 0; i < count; ++i) {
-            ImGui::SetCursorScreenPos({p0.x + 4.0f, p0.y + 6.0f + bw * static_cast<float>(i)});
+        ImVec2 at{p0.x + 4.0f, p0.y + 6.0f};
+        for (int i = 0; i < static_cast<int>(kTools.size()); ++i) {
+            ImGui::SetCursorScreenPos(at);
             ImGui::PushID(i);
-            const auto idx = static_cast<std::size_t>(i);
-            if (ui::iconButton("##tool", flat ? tools2D[idx] : tools3D[idx], bw, flat ? tips2D[idx] : tips3D[idx],
-                                      current == i)) {
-                current = i;
+            const auto& [glyph, tip] = kTools[static_cast<usize>(i)];
+            if (ui::iconButton("##tool", glyph, bw, tip, !working && ctx.activeTool == i)) {
+                ctx.activeTool = i;
+                pickTask(ctx, {});
             }
             ui::debugRect(std::format("scene.tool.{}", i));
             ImGui::PopID();
+            at.y += bw;
         }
         if (!flat) {
-            const ImVec2 lp{p0.x + 4.0f, p0.y + 6.0f + bw * 5.0f};
+            const ImVec2 lp = at;
             const char* label = ctx.localAxes ? "LOC" : "WLD";
             const ImVec2 ts = ui::textSize(fonts().semibold, m.fontCaption, label);
             ImGui::SetCursorScreenPos(lp);
@@ -774,6 +822,19 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ui::drawText(dl, fonts().semibold, m.fontCaption,
                          {IM_ROUND(lp.x + (bw - ts.x) * 0.5f), IM_ROUND(lp.y + (bw - ts.y) * 0.5f)}, c.textPrimary.u32(),
                          label);
+            at.y += bw;
+        }
+        if (!tasks.empty()) dl->AddLine({at.x + 3.0f, at.y + 4.5f}, {at.x + bw - 3.0f, at.y + 4.5f}, c.borderDashed.u32());
+        at.y += rule;
+        for (const TaskTool& t : tasks) {
+            ImGui::SetCursorScreenPos(at);
+            ImGui::PushID(t.name);
+            ImGui::BeginDisabled(!t.usable);
+            if (ui::iconButton("##task", t.icon, bw, t.tip, t.on)) pickTask(ctx, t.on ? TaskTool{} : t); // again: done with it
+            ImGui::EndDisabled();
+            ui::debugRect(std::format("scene.task.{}", t.name));
+            ImGui::PopID();
+            at.y += bw;
         }
     }
 

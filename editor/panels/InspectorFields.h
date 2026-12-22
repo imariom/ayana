@@ -33,7 +33,8 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
 void endSection();
 // A quieter strip for a part of a component (Outline, Properties), with a switch when `enabled` is set. Its parts share
 // the component's background.
-bool partHeader(const char* title, bool& open, bool* enabled = nullptr);
+// `note`: a few muted words at the right.
+bool partHeader(const char* title, bool& open, bool* enabled = nullptr, std::string_view note = {});
 
 // The left-hand label of a property row (and its tooltip on hover).
 void propertyLabel(const char* label, std::string_view tooltip = {});
@@ -87,9 +88,13 @@ using FieldMarked = std::function<bool(const reflect::FieldInfo& field)>;
 // Fields for which `live` returns true get an amber outline (edited during Play, mockup 06).
 // Draws some fields its own way: whether it changed, or nothing for the usual row.
 using FieldRow = std::function<std::optional<bool>(const reflect::FieldInfo& field, void* value, const char* label)>;
+// Fields marked Advanced come last, under a closed More (D-323); `extras` draws what a component has beside its fields,
+// before it.
 bool drawFields(EditorContext& ctx, const reflect::TypeInfo& type, void* object, FieldFilter filter = nullptr,
                 const FieldChanged& onChanged = {}, const FieldMarked& marked = {}, const FieldMarked& live = {},
-                const FieldRow& row = {});
+                const FieldRow& row = {}, const std::function<void()>& extras = {});
+// Whether every component starts with all its settings shown (Preferences), not only the ones without Advanced.
+void showMoreSettings(bool on);
 // One field; `value` points at the member. Returns true on change.
 bool drawField(EditorContext& ctx, const reflect::FieldInfo& field, const reflect::TypeDesc& type, void* value,
                const char* label);

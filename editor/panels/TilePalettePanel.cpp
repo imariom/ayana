@@ -115,7 +115,7 @@ void TilePalettePanel::drawTerrains(EditorContext& ctx, const scene::Tileset& ti
             tileUv(tiles, t.tiles.front().tile, a, b);
             dl->AddImage(picture, at, {at.x + icon, at.y + icon}, a, b);
         } else {
-            ui::drawIcon(dl, icons::kMountain, {at.x + icon * 0.5f, at.y + icon * 0.5f}, icon, c.iconTerrain.u32());
+            ui::drawIcon(dl, icons::kMountain, {at.x + icon * 0.5f, at.y + icon * 0.5f}, icon, c.kindTilemap.u32());
         }
         ui::drawText(dl, fonts().regular, m.fontUi, {at.x + icon + 6.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
                      on ? c.textOnSelected.u32() : c.textPrimary.u32(), t.name);
@@ -215,7 +215,7 @@ void TilePalettePanel::drawAreas(EditorContext& ctx, const std::string& set) {
         ImGui::PopID();
         dl->AddRectFilled(p, {p.x + w, p.y + h}, on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(), metrics().radiusChip);
         dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.u32() : c.borderControl.u32(), metrics().radiusChip);
-        ui::drawIcon(dl, icons::kTreePine, {p.x + 10.0f + icon * 0.5f, p.y + h * 0.5f}, icon, c.iconTerrain.u32());
+        ui::drawIcon(dl, icons::kTreePine, {p.x + 10.0f + icon * 0.5f, p.y + h * 0.5f}, icon, c.kindTilemap.u32());
         ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 10.0f + icon + 6.0f, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
                      on ? c.textOnSelected.u32() : c.textPrimary.u32(), a.name);
         if (hovered && !ui::anyPopupOpen()) ImGui::SetTooltip("Paint %s: its rules make the ground, the decorations and what's solid", a.name.c_str());
@@ -383,7 +383,7 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         const float barW = ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f;
         dl->AddRectFilled(p, {p.x + barW, p.y + rowH}, c.bgInput.u32(), m.radiusInput);
         dl->AddRect(p, {p.x + barW, p.y + rowH}, c.borderControl.u32(), m.radiusInput);
-        ui::drawIcon(dl, icons::kGrid2x2, {p.x + 15.0f, p.y + rowH * 0.5f}, m.iconSize, c.iconTerrain.u32());
+        ui::drawIcon(dl, icons::kGrid2x2, {p.x + 15.0f, p.y + rowH * 0.5f}, m.iconSize, c.kindTilemap.u32());
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, info);
         ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 30.0f, IM_ROUND(p.y + (rowH - ts.y) * 0.5f)},
                      c.textPrimary.u32(), info);

@@ -162,6 +162,7 @@ struct EditorOptions {
     bool debugPlacing = false;           // --debug-placing: plane handles, surface and vertex snapping, flat views (TODO 3.14)
     bool debugNavigation = false;        // --debug-navigation: the Inspector's Build of a Navigation Mesh (TODO 3.9)
     bool debugPreferences = false;       // --debug-preferences: the Preferences window (D-318)
+    bool debugContext = false;           // --debug-context: what follows the selection: icon colors, More, the Scene tools (D-322 to D-324)
     bool debugSliders = false;           // --debug-sliders: sliders on components and scripts, while playing too (D-317)
     bool debugAnimator3D = false;        // --debug-animator3d: the Animator panel on an animator for 3D (TODO 3.7)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
@@ -306,6 +307,7 @@ private:
     void debugAnimator(u64 frame);
     void debugAnimator3D(u64 frame);
     void debugNavigation(u64 frame);
+    void debugContext(u64 frame);
     void debugSliders(u64 frame);
     void debugPreferences(u64 frame);
     void debugPlacing(u64 frame);

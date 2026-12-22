@@ -49,19 +49,19 @@ struct UiCanvas {
     AYANA_FIELD(Tooltip = "The size the UI is designed at, in canvas units")
     math::vec2 resolution{1920.0f, 1080.0f};
     UiScaleMode scaleMode = UiScaleMode::ScaleWithScreen;
-    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "Scale with Screen: 0 follows the width, 1 the height")
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.05, Tooltip = "Scale with Screen: 0 follows the width, 1 the height")
     float match = 0.5f;
     AYANA_FIELD(Tooltip = "Canvases with a higher order draw over lower ones")
     i32 order = 0;
-    AYANA_FIELD(Tooltip = "Focused for the keyboard and gamepad when the canvas shows (a menu's first button)")
+    AYANA_FIELD(Advanced, Tooltip = "Focused for the keyboard and gamepad when the canvas shows (a menu's first button)")
     ecs::Entity firstSelected{};
     AYANA_FIELD(Tooltip = "World: in the scene at this object's place (health bars, signs), sorted with sprites by Order")
     UiRenderMode renderMode = UiRenderMode::Screen;
     AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "World: Project Settings lists the layers, from back to front; empty is Default")
     std::string sortingLayer; // a layer of the project's, by name (D-214)
-    AYANA_FIELD(Min = 0.01, Tooltip = "World: canvas units per world unit (16 matches 16-pixel art)")
+    AYANA_FIELD(Advanced, Min = 0.01, Tooltip = "World: canvas units per world unit (16 matches 16-pixel art)")
     float pixelsPerUnit = 16.0f;
-    AYANA_FIELD(Tooltip = "World: lit by the scene's 2D lights, like a sprite (off: always full brightness)")
+    AYANA_FIELD(Advanced, Tooltip = "World: lit by the scene's 2D lights, like a sprite (off: always full brightness)")
     bool lit = false;
 
     AYANA_FIELD(Hidden, Transient)
@@ -452,11 +452,11 @@ struct UiTextInput {
     bool password = false;
     AYANA_FIELD(Tooltip = "Several lines: Enter adds one, Cmd/Ctrl+Enter submits (polish 3.24)")
     bool multiline = false;
-    AYANA_FIELD(Color)
+    AYANA_FIELD(Advanced, Color)
     math::vec4 placeholderColor{1.0f, 1.0f, 1.0f, 0.45f};
-    AYANA_FIELD(Color)
+    AYANA_FIELD(Advanced, Color)
     math::vec4 caretColor{1.0f, 1.0f, 1.0f, 1.0f};
-    AYANA_FIELD(Color)
+    AYANA_FIELD(Advanced, Color)
     math::vec4 selectionColor{0.45f, 0.5f, 1.0f, 0.45f};
     AYANA_FIELD(Tooltip = "Called on the target's scripts as the user types")
     UiCall onValueChanged;
@@ -571,16 +571,18 @@ struct UiImage {
     UiImageMode mode = UiImageMode::Simple;
     AYANA_FIELD(Tooltip = "Sliced: the border widths in the image's pixels (left, top, right, bottom)")
     math::vec4 border{};
-    AYANA_FIELD(Min = 0.01, Step = 0.1, Tooltip = "Sliced and Tiled: image pixels per canvas unit is 1 / this")
+    AYANA_FIELD(Advanced, Min = 0.01, Step = 0.1, Tooltip = "Sliced and Tiled: image pixels per canvas unit is 1 / this")
     float pixelScale = 1.0f;
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "Filled: how much is shown")
     float fill = 1.0f;
     UiFillDirection fillDirection = UiFillDirection::LeftToRight;
-    AYANA_FIELD(Tooltip = "A sprite sheet's grid, and the cell shown (counted from the top-left)")
+    AYANA_FIELD(Advanced, Tooltip = "A sprite sheet's grid, and the cell shown (counted from the top-left)")
     i32 columns = 1;
+    AYANA_FIELD(Advanced)
     i32 rows = 1;
+    AYANA_FIELD(Advanced)
     i32 frame = 0;
-    AYANA_FIELD(Tooltip = "Smooth filtering; off keeps pixel art crisp")
+    AYANA_FIELD(Advanced, Tooltip = "Smooth filtering; off keeps pixel art crisp")
     bool smooth = false;
 };
 

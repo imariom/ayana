@@ -269,7 +269,7 @@ front of the sprites (lower lights from the side more), and the normal map turns
 without one are lit as before.
 * Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters
   work at once. In C#: `Light2D.Shadows`, `Entity.ShadowCaster2D`.
-* **In the editor:** the **Edit Shape** tool (the shield, last on the 2D tool strip) edits a caster's own shape like
+* **In the editor:** the **Edit Shape** tool (the shield, on the Scene view's tool strip while such an object is selected) edits a caster's own shape like
   a collider's. On a polygon, drag a point, double-click an edge to add one, and press Delete to remove the
   selected point (three stay). An object with both a collider and a caster of its own gets a Collider | Shadow
   switch. **View > Show > Shadow Casters** outlines every caster. Each change is one undo step. A sprite's `emissive` (0 to 1) keeps it bright in
