@@ -374,7 +374,7 @@ bool EditorApp::init() {
     m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.setViewSide = [this](SceneViewSide side) { setViewSide(side); };
     m_ctx.openAssistSettings = [this] { openPreferences(10); };
-    m_ctx.openProjectSettings = [this] { m_openProjectSettings = true; };
+    m_ctx.openProjectSettings = [this](ProjectPage page) { openProjectSettings(page); };
     m_ctx.runLua = [this](const std::string& source, std::string& out) {
         scripting::ScriptSystem& vm = m_ctx.playing ? m_scripts : m_consoleLua;
         if (!vm.initialized()) m_consoleLua.init(m_scene, nullptr, nullptr, scriptLoader());
@@ -1083,7 +1083,7 @@ void EditorApp::frame(f32 dt) {
             }
         log::info("debug-live: {} live edit(s)", m_ctx.liveEdits.size());
     }
-    if (m_options.projectSettings && m_timer.frameIndex() == 8) m_openProjectSettings = true; // after the startup tab focus
+    if (m_options.projectSettings && m_timer.frameIndex() == 8) m_projectUi.open = true; // after the startup tab focus
     // "Wait for debugger": nothing runs until one attaches (or the option is turned off).
     if (m_ctx.waitingForDebugger && (!m_ctx.waitForDebugger || debuggerAttached())) startHeldScripts();
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).

@@ -50,6 +50,9 @@ inline constexpr const char* kSceneViewSides[] = {"Perspective", "Top", "Bottom"
 
 class SourceControl;
 
+// Project Settings' pages, in their order (D-344).
+enum class ProjectPage : int { Game, Input, Physics, Materials, CollisionLayers, SortingLayers, Graphics, Ai };
+
 struct EditorContext {
     scene::Scene* scene = nullptr;
     // Selection (D-036). `selected` is the primary object (the Inspector, the
@@ -296,7 +299,7 @@ struct EditorContext {
     // Project and assets (null when no project is open).
     const assets::Project* project = nullptr;
     std::function<void()> openAssistSettings; // Preferences > AI
-    std::function<void()> openProjectSettings; // Project Settings (collision layers, ...)
+    std::function<void(ProjectPage)> openProjectSettings;
     assets::AssetDatabase* assets = nullptr;
     render::TextureCache* textures = nullptr;
     render::ModelCache* models = nullptr;

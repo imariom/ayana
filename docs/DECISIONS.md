@@ -4149,6 +4149,15 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-344 Project Settings is a window with pages (2026-12-23, the owner's request)
+
+* It was one long dialog that covered the editor. It's a floating window as Preferences (D-318): Game, Input, Physics, Physics
+  Materials, Collision Layers, Sorting Layers, Graphics and AI at the left, and a search that keeps the pages that have what's
+  typed. The editor can be used while it's open.
+* **Game** has what Build Game has (D-333): the version, icon and window size could only be set there.
+* "Edit Layers...", "Edit Materials..." and Assist's button open their own page.
+* A change is saved to project.ayana at once and is an undo step, as before.
+
 ## D-343 Assist has a composer (2026-12-23, the owner's request)
 
 * The input was one line with a button beside it and a note under it. It's one box now: it grows to six lines, Enter sends,

@@ -432,6 +432,9 @@ Appearance > Show every setting opens them all.
 `slider.track` after it) and a round 10px `slider.handle`; under the mouse or dragged, fill and handle are `brand` and the
 handle is 12px. Only for a range someone can hit a value in (`isSliderRange`); anything else stays a number box.
 
+**Project Settings (D-344).** As Preferences below: 800 × 560, at least 620 × 340, the pages in a 176px column, the search in
+the title. A page starts with its name (`font.ui` + 4, semibold) and a line in `text.muted`; its rows are the Inspector's.
+
 **Preferences (D-318).** `ui::beginFloatingWindow`: `bg.panel`, radius 6, 1px `border.control`, a shadow; 840 × 580, at least
 640 × 360. A 40px top with the title (600), a 230px search and a close button, over a 1px line. Pages at the left, 176px:
 rows as tall as the Hierarchy's, the shown one on `bg.selected`. At the right the page's name (16.5 / 600), one muted
@@ -488,7 +491,7 @@ for you as cards in Assist." in `text.primary`, and a **Disconnect** text button
 the Inspector, with how many changes at the right; a waiting one has an `accent` border and two equal buttons. Accept is disabled during
 Play (the tooltip says cards wait until Stop); after either button, the line says what happened ("Accepted. Applied as
 one undo step, …"). While agents are connected, Assist's first line adds them after the provider
-("Mock provider · Connected: Claude Code"). Project Settings has an **AI** section after Physics: the checkbox, an explanation in
+("Mock provider · Connected: Claude Code"). Project Settings has an **AI** page: the checkbox, an explanation in
 `text.muted`, "Listening on 127.0.0.1:<port> · N connected" in `status.ok`, and the allowed agents with Forget links.
 
 ---

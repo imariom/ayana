@@ -461,7 +461,13 @@ private:
     void showAbout(); // About.cpp
     void drawAbout();
     void drawProjectSettings(); // ProjectSettings.cpp
-    bool m_openProjectSettings = false;
+    void openProjectSettings(ProjectPage page);
+    struct ProjectUi {
+        bool open = false;
+        int page = 0; // a ProjectPage
+        char search[64] = {};
+        bool edited = false; // a drag or typing goes on
+    } m_projectUi;
     // Ayana MCP (Agents.cpp, M3-B0, D-164, D-167): outside AI agents, when Project Settings > AI allows them.
     std::filesystem::path agentSettingsFile() const; // <project>/Library/ai.ayana
     void startAgents();                              // after a project opens: listens if AI is on
@@ -650,6 +656,9 @@ private:
     } m_buildUi;
     void drawBuildGame();
     bool drawGameSettings();
+    bool drawGamePage();
+    bool drawPhysicsPage();
+    bool drawCollisionLayers();
     bool m_cppBuildQueued = false;
     bool m_cppFailed = false;
     // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is

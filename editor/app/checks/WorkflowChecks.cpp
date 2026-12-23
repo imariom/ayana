@@ -52,7 +52,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings"};
 
 } // namespace
 
@@ -409,6 +409,27 @@ void EditorApp::debugWorkflow() {
         });
         w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("next"); });
         w.then(4, [expect] { expect(ImGui::GetIO().WantTextInput, "and the next one can be typed at once"); });
+    }
+
+    if (name == "project-settings") {
+        const auto at = [this](ProjectPage page) { return m_projectUi.open && m_projectUi.page == static_cast<int>(page); };
+        w.then(1, [this] { openProjectSettings(ProjectPage::Game); });
+        w.then(8, [expect, at] { expect(at(ProjectPage::Game), "it opens on the page asked for"); });
+        for (const auto& [label, page] : {std::pair{"Input", ProjectPage::Input}, {"Physics", ProjectPage::Physics}, {"Collision Layers", ProjectPage::CollisionLayers},
+                                          {"Sorting Layers", ProjectPage::SortingLayers}, {"AI", ProjectPage::Ai}}) {
+            click(std::string("project.") + label);
+            w.then(5, [expect, at, page, label] { expect(at(page), std::format("a click shows {}", label)); });
+        }
+        w.then(1, [this] { std::snprintf(m_projectUi.search, sizeof(m_projectUi.search), "friction"); });
+        w.then(6, [expect, at] { expect(at(ProjectPage::Materials) && !w.find("project.Input"), "a search shows the page that has it, and only that"); });
+        const auto escape = [] {
+            w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true); });
+            w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false); });
+        };
+        escape();
+        w.then(2, [this, expect] { expect(m_projectUi.open && !m_projectUi.search[0], "Escape clears the search"); });
+        escape();
+        w.then(2, [this, expect] { expect(!m_projectUi.open, "and then closes the window"); });
     }
 
     if (name == "console-search") {

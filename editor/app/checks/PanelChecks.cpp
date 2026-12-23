@@ -980,7 +980,7 @@ void EditorApp::debugTopBar(u64 frame) {
              ImGui::ClosePopupToLevel(0, true);
          }},
         {"bar.project", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "topbar: the project button opens its menu"); }},
-        {"menu.Project Settings...", [&] { const ImGuiWindow* w = ImGui::FindWindowByName("Project Settings");
+        {"menu.Project Settings...", [&] { const ImGuiWindow* w = ImGui::FindWindowByName("###ProjectSettings");
                                              check(w && w->Active, "topbar: Project Settings opens from it"); }},
     };
     constexpr u64 kStart = 20, kStep = 14;

@@ -316,7 +316,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 }
             }
             ui::menuSeparator();
-            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings(ProjectPage::CollisionLayers);
             ui::endCombo();
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Collision layer: which objects collide is set in Project Settings");
