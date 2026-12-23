@@ -4149,6 +4149,19 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-350 Milestone 5 is the look (2026-12-23, the owner's request)
+
+* **Eighteen tasks in three stages,** 5.1 to 5.18 in TODO.md, in the order of
+  [milestones/look-plan.md](milestones/look-plan.md): a style of its own (2D first), surfaces and air (3D), and how it moves,
+  plays and sounds. The owner approved all of it, to be merged task by task as CI passes.
+* **2D first,** for the owner's lantern-and-shadow game: its look is painted and its idea is reading shadows as shapes, and
+  2D does both better. The pictures in its slice are drawn by a script until there's an artist.
+* **Not in it:** ray tracing in hardware, the node editor (it would write 5.3's materials), D3D12, VR, multiplayer and crowds.
+  They cost a lot and change little in how most games look.
+* **TODO.md has an index,** and one place for each feature: a backlog item that's planned moves into its milestone. Four
+  did; the three that Milestone 4 partly covered now say what's left.
+* Decisions from here use numbers from D-350, as editor work goes on beside this in another branch.
+
 ## D-345 Tabs that don't fit scroll sideways (2026-12-23, the owner's request)
 
 * ImGui made them narrower, down to 80 points, so titles ran under their close buttons and past the panel's edge. A tab now

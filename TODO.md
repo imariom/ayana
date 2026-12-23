@@ -9,6 +9,27 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 **What can be deferred:** none of the 2D must-haves in Milestone 1 block 3D. Tasks 0.1 to 0.10 are the ones 3D needs;
 0.11 to 0.18 are foundation work that can run alongside or after it.
 
+## Where everything is
+
+| Section | What's in it | Status |
+|---|---|---|
+| [Milestone 0](#milestone-0-foundation-fixes-and-blockers-before-3d) | Foundation fixes and blockers before 3D | Done |
+| [Milestone 1](#milestone-1-remaining-2d-must-haves) | 2D must-haves | Done |
+| [Milestone 2](#milestone-2-minimum-viable-3d) | Minimum viable 3D | Done |
+| [Milestone 3](#milestone-3-remaining-3d-must-haves) | 3D must-haves | Done |
+| [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.5 (Flow) and 4.8 (web export), left out by the owner |
+| [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | In progress |
+| [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | Waiting |
+
+**One feature, one task, one place.** A backlog item that gets planned moves into its milestone, and is removed from the
+backlog. Each task says:
+
+* **Why:** what it gives a game, and which kinds of game.
+* **Current state:** what exists today, with where in the code.
+* **Done when:** what can be checked.
+* **Depends on** and **Approach.**
+* **Docs:** once done, its decision (`D-nnn`), its sample, and its manual page and tutorial.
+
 ## Milestone 0: foundation fixes and blockers before 3D
 
 ### Needed before 3D
@@ -605,6 +626,149 @@ From 4.11's list, 3D first; the order and the rules for all of them are in [docs
   - Depends on: 3.6, 3.7
   - Approach: a 2D mesh per sprite, skinned with the 3D path's code; Spine import stays apart (its license)
 
+## Milestone 5: the look
+
+Started 2026-12-23, at the owner's request (D-350). The order, the rules and what each stage proves are in
+[docs/milestones/look-plan.md](docs/milestones/look-plan.md).
+
+### Stage 1: a style of its own (2D first)
+
+What the owner's lantern-and-shadow game needs, each useful to any 2D game.
+
+- [ ] **5.1 Light and shadow as gameplay** `[LOOK]` `[M]`
+  - Why: stealth, horror and light puzzles ask "is this lit?", and a shadow can be a bridge
+  - Current state: 2D shadows are worked out on the CPU as outlines and distances (`engine/scene/include/ayana/scene/Shadows2D.h`), for drawing only
+  - Done when: a script asks how lit a point is and by which lights; a light's shadow of a caster is a solid that chosen layers stand on; a character on it is carried as the light moves, neither dropped nor crushed
+  - Depends on: 4.7
+  - Approach: the shadow of each outline cast from the light, clipped to its radius, as a kinematic Box2D body; queries from the same outlines
+
+- [ ] **5.2 A finished picture in 2D and 3D** `[LOOK]` `[M]`
+  - Why: grading is most of what makes a scene look finished, in every game
+  - Current state: 3D has exposure, contrast, saturation and white balance (D-270); 2D has bloom only, and what's brighter than white clips (`engine/render/src/Renderer.cpp`, `Curve::None`)
+  - Done when: 2D scenes grade as 3D ones do, with a curve that keeps bright colors; both have lookup tables, vignette, grain and color fringes; a scene without them looks exactly as before
+  - Depends on: 3.4
+  - Approach: one last pass for both views, with a pipeline without any of it when nothing is asked for
+
+- [ ] **5.3 Custom materials** `[LOOK]` `[L]`
+  - Why: a game's own surfaces: water, holograms, force fields, a drawn style
+  - Current state: materials are settings, not code (D-238); sprites have no material; the shader compiler comes only with editors built from source (D-277)
+  - Done when: a `.shader` file in Assets makes a sprite's or a mesh's surface, with its settings in the Inspector and in scripts; saving it shows at once; mistakes show in the Console; a packaged game has it compiled, without the compiler
+  - Depends on: 0.9, 4.4
+  - Approach: a surface function in Slang put into the engine's own sprite and mesh shaders, so lights, shadows and fog go on working; compiled by the editor, and kept in the import cache
+
+- [ ] **5.4 Ready-made styles** `[LOOK]` `[M]`
+  - Why: outline, glow, dissolve and flash are asked for in most 2D games; toon and rim light give 3D a drawn look
+  - Current state: none. Was the backlog's "Sprite shader presets"
+  - Done when: each is chosen in the Inspector and changed from scripts, on sprites (outline, glow, dissolve, flash, palette swap) and on meshes (toon steps, rim light, outline)
+  - Depends on: 5.3
+  - Approach: materials that come with the engine, made as a game's own are
+
+- [ ] **5.5 2D atmosphere** `[LOOK]` `[M]`
+  - Why: depth and mood without painting them into each picture
+  - Current state: 2D lights are round (`Light2D`); 2D has no haze or beams
+  - Done when: a 2D light can be a cone or shine through a pattern; its beams show in the air and stop at walls; haze lies between layers, by sorting layer or by parallax
+  - Depends on: 4.7, 4.22
+  - Approach: shape and pattern in the light pass; beams from the light's own shadow row; haze as a color a sprite takes by its layer
+
+- [ ] **5.6 A playable slice: the lantern and the shadow** `[LOOK]` `[M]`
+  - Why: proves 5.1 to 5.5 together, in a game
+  - Current state: none
+  - Done when: a level with two characters, a lantern with oil, crates to push and shadows to walk on, winnable, with a test that plays it
+  - Depends on: 5.1 to 5.5
+  - Approach: a sample with pictures drawn by its generator, until the owner has art made
+
+### Stage 2: surfaces and air (3D)
+
+What separates a clean 3D scene from a convincing one.
+
+- [ ] **5.7 Reflections** `[LOOK]` `[L]`
+  - Why: wet streets, polished floors, metal: the largest gap in realism
+  - Current state: only the sky reflects (D-259)
+  - Done when: a room's own reflections show in its surfaces, by probes that are captured in the editor and by what's on the screen, sharper the smoother the surface
+  - Depends on: 3.1, 3.4
+  - Approach: boxes with a captured cube map each, blended; then a screen-space trace over the early depth, falling back to them
+
+- [ ] **5.8 Volumetric fog and light** `[LOOK]` `[L]`
+  - Why: beams from any lamp, mist that light falls through
+  - Current state: fog has no light in it but the sun's glow; shafts are the sun's only, in screen space (D-255)
+  - Done when: lamps and the sun light the fog, with their shadows in it, in under 2 ms at 1080p
+  - Depends on: 3.2, 3.11
+  - Approach: a grid over the view filled in compute from the lights' lists and shadow maps, smoothed over frames
+
+- [ ] **5.9 Decals** `[LOOK]` `[M]`
+  - Why: dirt, cracks, posters, blood and bullet holes break up clean surfaces
+  - Current state: none
+  - Done when: a box puts a picture, with its normals and roughness, onto what's inside it; scripts place them where something hit; a thousand are cheap
+  - Depends on: 3.11
+  - Approach: sorted into the lights' grid of the view, applied in the mesh shader before lighting
+
+- [ ] **5.10 Richer surfaces** `[LOOK]` `[M]`
+  - Why: skin, cloth, car paint and leaves stop looking like plastic
+  - Current state: base color, metal and roughness (`shaders/mesh_pbr.slang`)
+  - Done when: materials have clear coat, sheen and light that passes through (skin, leaves, wax), read from glTF where it has them, checked against a reference as D-244 does
+  - Depends on: 2.2
+  - Approach: extra lobes, each its own pipeline, so other materials cost the same
+
+- [ ] **5.11 Your own models as virtualized geometry** `[LOOK]` `[L]`
+  - Why: scanned and sculpted models without making simpler ones by hand
+  - Current state: only the built-in Rock is one (D-289)
+  - Done when: a model marked Virtual in its import settings is drawn as clusters, with its textures, and read level by level from disk
+  - Depends on: 4.14
+  - Approach: clusters made at import and kept in the cache; textures and normal maps in the cluster path
+
+- [ ] **5.12 Upscaling** `[LOOK]` `[L]`
+  - Why: pays for the rest of this stage on weaker machines
+  - Current state: temporal smoothing at full size only (D-271). Was half of the backlog's "Upscaling and ray tracing"
+  - Done when: 3D is drawn at 50 to 100% and brought to full size, sharp and steady, on both backends, faster than drawn in full
+  - Depends on: 3.4
+  - Approach: temporal upscaling after AMD's FSR (MIT), on the motion and depth there are
+
+### Stage 3: how it moves, plays and sounds
+
+
+
+- [ ] **5.13 3D joints and locked axes** `[LOOK]` `[M]`
+  - Why: doors, chains, hanging signs, wheels; and side-on games in 3D
+  - Current state: no joints in 3D (D-252); Jolt's axis locks are used for Fixed Rotation only (`engine/physics3d/src/PhysicsSystem3D.cpp`)
+  - Done when: a Joint 3D (fixed, ball, hinge, slider, distance, spring) with limits, motors and a breaking force; a body's axes can be locked one by one
+  - Depends on: 2.8
+  - Approach: Jolt's constraints, with the 2D joints' names and script functions
+
+- [ ] **5.14 Cinematic timeline** `[LOOK]` `[L]`
+  - Why: cutscenes, intros, scripted moments
+  - Current state: the timeline widget edits clips only. Was in the backlog
+  - Done when: cameras, animation, sounds, any component's field and events are arranged on tracks, scrubbed in the editor and played from a script
+  - Depends on: 1.11
+  - Approach: a `.timeline` asset, tracks through reflection, the editor's timeline widget
+
+- [ ] **5.15 Sound with space** `[LOOK]` `[M]`
+  - Why: a cave echoes, a door muffles
+  - Current state: volume and pan by distance (D-209, D-273)
+  - Done when: zones have an echo; what's behind a wall is muffled; both fade as one walks
+  - Depends on: 0.17
+  - Approach: reverb and a low-pass filter as nodes of miniaudio's graph, one ray per sound for walls
+
+- [ ] **5.16 Terrain** `[LOOK]` `[XL]`
+  - Why: outdoor levels
+  - Current state: a ground is a model or a cube. Was in the backlog's "Terrain, foliage, water, sky and weather", with the next two
+  - Done when: a landscape is raised, smoothed and painted with layers in the editor, drawn at the detail its distance needs, and collided with
+  - Depends on: 3.10
+  - Approach: a height field in chunks, simplified by distance; painted weights; Jolt's height field shape
+
+- [ ] **5.17 Foliage** `[LOOK]` `[L]`
+  - Why: meadows and forests that move
+  - Current state: Scatter places objects one by one (D-296)
+  - Done when: a hundred thousand plants sway in the wind and bend away from what walks through, painted on the terrain
+  - Depends on: 5.16, 3.11
+  - Approach: instances culled in compute; wind in the vertex shader
+
+- [ ] **5.18 Weather and time of day** `[LOOK]` `[M]`
+  - Why: rain, snow, storms, sunrise
+  - Current state: sky, clouds and fog are settings (D-255)
+  - Done when: one component goes through the day and between kinds of weather: sky, sun, fog, rain, snow and wet ground, from scripts too
+  - Depends on: 5.7, 5.8, 5.17
+  - Approach: drives what exists: Sky and Fog, the sun, 3D particles, and wetness in the materials
+
 ## Backlog: good-to-have features
 
 None of these has been planned in detail. Those without a "Current state" path don't exist yet.
@@ -625,24 +789,18 @@ None of these has been planned in detail. Those without a "Current state" path d
   - Done when: sample maps from both import with layers and collision, and reimport on save
   - Depends on: 1.7
   - Approach: both use documented JSON formats
-- [ ] **Sprite shader presets** `[GOOD]` `[M]`
-  - Why: outline, dissolve, flash and palette swap are common requests
-  - Current state: sprites have no custom materials
-  - Done when: each preset can be chosen in the Inspector and animated from scripts
-  - Depends on: 0.9
-  - Approach: sprite materials built on the material system
 - [ ] **Isometric and hexagonal grids** `[GOOD]` `[L]`
   - Why: supports more kinds of strategy and role-playing games
   - Current state: square grids only (`engine/scene/include/ayana/scene/Tilemap.h:69`)
   - Done when: painting, sorting, collision and pathfinding work on both
   - Depends on: 1.4, 1.7
   - Approach: put cell-to-world conversion behind a grid type
-- [ ] **Skeletal 2D animation and Spine import** `[GOOD]` `[XL]`
+- [ ] **Inverse kinematics for 2D bones, and Spine import** `[GOOD]` `[L]`
   - Why: smooth character animation with few images
-  - Current state: none
-  - Done when: a rigged sprite with inverse kinematics plays and blends
-  - Depends on: 1.11, 3.7
-  - Approach: build on 3D skinning. The Spine runtime has its own license and needs approval
+  - Current state: sprites have meshes, bones, weights and clips (4.24, D-299); no inverse kinematics
+  - Done when: a rigged sprite's hand or foot reaches a point, and a Spine file plays
+  - Depends on: 4.24
+  - Approach: 3D's solvers (3.8) on the sprite's rig. The Spine runtime has its own license and needs approval
 - [ ] **Spline terrain, vector shapes and SDF shapes** `[GOOD]` `[L]`
   - Why: organic 2D levels and sharp graphics at any size
   - Current state: none
@@ -651,16 +809,10 @@ None of these has been planned in detail. Those without a "Current state" path d
   - Approach: a shared path type with a triangulated mesh
 - [ ] **Procedural level generation** `[GOOD]` `[M]`
   - Why: useful for roguelikes
-  - Current state: scripts can edit tiles; no generators
+  - Current state: areas paint by rules (4.6) and Scatter places things in 3D (4.21); no level generators
   - Done when: noise, rooms-and-corridors and rule-based generators work from scripts with a seed
   - Depends on: 1.10
   - Approach: an engine library over the tile API
-- [ ] **Cinematic timeline** `[GOOD]` `[L]`
-  - Why: cutscenes
-  - Current state: none
-  - Done when: cameras, animation, sound and events can be arranged and played in game
-  - Depends on: 1.11
-  - Approach: extend the timeline widget with tracks
 - [ ] **Behavior trees and AI perception** `[GOOD]` `[L]`
   - Why: reusable enemy logic
   - Current state: none
@@ -699,22 +851,16 @@ None of these has been planned in detail. Those without a "Current state" path d
   - Approach: a third RHI backend. Console code stays in private repositories (D-001)
 - [ ] **Node-based material editor** `[GOOD]` `[XL]`
   - Why: lets artists make materials without code
-  - Current state: none
+  - Current state: none; its graph would write 5.3's materials
   - Done when: a graph produces readable Slang and previews live
-  - Depends on: 0.9, 4.4
+  - Depends on: 5.3, 4.5
   - Approach: share the node editor with Flow
-- [ ] **Terrain, foliage, water, sky and weather** `[GOOD]` `[XL]`
-  - Why: outdoor 3D games
-  - Current state: 2D water only
-  - Done when: each has its own task and an outdoor sample uses them
-  - Depends on: 3.1, 3.10
-  - Approach: terrain first, then foliage
-- [ ] **Upscaling and ray tracing** `[GOOD]` `[XL]`
+- [ ] **Ray tracing** `[GOOD]` `[XL]`
   - Why: higher image quality on strong hardware
-  - Current state: none
-  - Done when: one upscaler works on each backend
-  - Depends on: 3.4
-  - Approach: FSR (MIT) first; DLSS has its own license and needs approval
+  - Current state: none; global illumination and reflections trace in compute (4.15, 5.7). Upscaling is 5.12
+  - Done when: reflections or shadows are traced in hardware where there is any, and look alike where there isn't
+  - Depends on: 5.7, 5.12
+  - Approach: Metal's and Vulkan's ray tracing behind the RHI. DLSS has its own license and needs approval
 - [ ] **Crowds** `[GOOD]` `[L]`
   - Why: cities and large battles
   - Current state: none
