@@ -4149,6 +4149,14 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-345 Tabs that don't fit scroll sideways (2026-12-23, the owner's request)
+
+* ImGui made them narrower, down to 80 points, so titles ran under their close buttons and past the panel's edge. A tab now
+  keeps its width, and the strip scrolls: a trackpad sideways, or a mouse's wheel over it. It fades out where there are more.
+* What's shown is scrolled into sight: by a click on its tab, by a menu or a shortcut, or when the panel gets narrower.
+* The + after the Scene view's tabs stays where it is, and tabs scroll beside it: it's a trailing tab of ImGui's.
+* There are no arrow buttons: ImGui's select the next tab, which isn't scrolling, and take room from the tabs.
+
 ## D-344 Project Settings is a window with pages (2026-12-23, the owner's request)
 
 * It was one long dialog that covered the editor. It's a floating window as Preferences (D-318): Game, Input, Physics, Physics
