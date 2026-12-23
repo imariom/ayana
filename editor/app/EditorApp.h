@@ -9,6 +9,7 @@
 
 #include <imgui_internal.h>
 #include "ImGuiBackend.h"
+#include "SourceControl.h"
 #include "SystemInfo.h"
 
 #include <ayana/scene/Ui.h>
@@ -720,7 +721,10 @@ private:
     bool m_assignHiddenPanels = false;      // after a layout: closed panels of empty areas -> toggles
     bool m_searchActivated = false;  // for --debug-click-search
 
-    GitStatus m_git;
+    std::unique_ptr<SourceControl> m_git; // the project's repository (D-337)
+    u64 m_gitDone = 0;
+    std::filesystem::file_time_type m_sceneTime{}; // the open scene's file, before Git changed anything
+    void followGit();
     // Editor events (D-051) and the status bar's view of the last script reload.
     EventBus m_bus;
     EventBus::Subscription m_reloadSubscription;

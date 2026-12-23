@@ -4149,6 +4149,19 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-337 A Git panel (2026-12-23)
+
+* Git was a branch and a number in the status bar, of the folder the editor was started in. Now it's the project's own
+  repository, and the text opens the **Git** panel (also in Window, closed at first; beside the Inspector): the changed files with a check each,
+  what changed in the chosen one, a message and Commit; the branches, with New Branch; Pull and Push; and the last 100
+  commits, with what each changed. A project in a larger repository shows only its own files.
+* It uses the Git on the computer, with its settings and its keys: Ayana keeps no password, and asks for none. Git runs on its
+  own thread. Nothing is sent until Push is clicked, and pulling never merges (`--ff-only`): what needs that says so.
+* **Discard Changes** asks first. A new file goes the way of Delete, so Undo brings it back; a changed one goes back to the
+  last commit, which can't be undone. Unsaved changes in the scene are asked about before Git changes or commits files, and
+  the open scene is read again when its file has changed.
+* Not in it: staging parts of a file, merging, rebasing and stashes, which Git's own tools do better.
+
 ## D-336 The 3D Scene view can be unlit or a wireframe (2026-12-23)
 
 * The view's Lit menu, which only 2D had, is there in 3D too: Lit, Unlit (the materials' own colors, without light, shadows,

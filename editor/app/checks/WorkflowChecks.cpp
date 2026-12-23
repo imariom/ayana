@@ -4,15 +4,18 @@
 #include "../EditorApp.h"
 #include "../Widgets.h"
 
+#include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
+#include <thread>
 
 namespace ayana::editor {
 
@@ -47,7 +50,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git"};
 
 } // namespace
 
@@ -252,6 +255,61 @@ void EditorApp::debugWorkflow() {
             });
             w.then(1, [this, expect, i] { expect(m_scene.size() == before, std::format("and undo takes the {} away", all[i].label)); });
         }
+    }
+
+    if (name == "git") {
+        static bool has = false;
+        const auto git = [this](std::vector<std::string> args) {
+            args.insert(args.begin(), {"git", "-C", m_project->root.string()});
+            return m_platform->runProcess(args);
+        };
+        // Waits for Git, which runs beside the editor: at most ten seconds.
+        const auto until = [expect](std::string what, std::function<bool()> yes) {
+            for (int i = 0; i < 100; ++i)
+                w.then(1, [yes] { if (has && !yes()) std::this_thread::sleep_for(std::chrono::milliseconds(100)); });
+            w.then(1, [expect, what, yes] { if (has) expect(yes(), what); });
+        };
+        const auto write = [this](const char* file, const char* text) { std::ofstream(m_project->root / file) << text; };
+        w.then(1, [this, git, write] { // in a repository of its own, wherever the project is
+            has = git({"init", "-b", "main"}) == 0;
+            if (!has) return log::warn("git: not installed, or too old for this check");
+            for (const auto& [k, v] : {std::pair{"user.name", "Check"}, {"user.email", "check@example.com"}, {"commit.gpgsign", "false"}, {"core.autocrlf", "false"}}) git({"config", k, v});
+            write("notes.txt", "one\ntwo\n");
+            m_git->refresh();
+            showPanel("SourceControl");
+        });
+        until("the panel has the project's repository", [this] { return m_git->info()->branch == "main" && !m_git->info()->files.empty(); });
+        w.then(4, [this] { m_git->commit(m_git->info()->files, "The first one"); });
+        until("committing takes the files, and it's the newest commit", [this] { return m_git->info()->files.empty() && m_git->info()->commits.size() == 1 && m_git->error().empty(); });
+        w.then(1, [this, write] {
+            if (!has) return;
+            write("notes.txt", "one\nTWO\n");
+            write("a new [file].txt", "hello\n");
+            m_git->refresh();
+        });
+        until("changed and new files are listed", [this] { return m_git->info()->files.size() == 2 && m_git->info()->files[0].state == SourceControl::State::New && m_git->info()->files[1].state == SourceControl::State::Changed; });
+        w.then(4, [] {});
+        if (m_platform->runProcess({"git", "--version"}) == 0) {
+            click("git.file.notes.txt");
+            until("a click on a file shows what changed in it", [this] { return m_git->difference("notes.txt").find("+TWO") != std::string::npos; });
+            click("git.back");
+            click("git.in.a new [file].txt");
+            click("git.message");
+            w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("Louder"); });
+            w.then(4, [] {});
+            click("git.commit");
+            until("only the checked file is committed", [this] { return m_git->info()->commits.size() == 2 && m_git->info()->commits[0].title == "Louder" && m_git->info()->files.size() == 1; });
+        }
+        w.then(1, [this, write] {
+            if (!has) return;
+            write("notes.txt", "three\n");
+            m_git->discard({{"notes.txt", SourceControl::State::Changed, true}});
+            m_git->branchOff("other");
+            m_git->branchOff("not a..name");
+        });
+        until("discarding brings back the last commit's, a new branch is the current one, and a bad name is refused", [this] {
+            return m_git->done() >= 5 && readTextFile(m_project->root / "notes.txt").value_or("").starts_with("one") && m_git->info()->branch == "other" && !m_git->error().empty();
+        });
     }
 
     if (name == "shading") {

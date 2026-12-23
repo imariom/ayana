@@ -48,6 +48,8 @@ enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileEr
 enum class SceneViewSide : int { Perspective, Top, Bottom, Front, Back, Right, Left };
 inline constexpr const char* kSceneViewSides[] = {"Perspective", "Top", "Bottom", "Front", "Back", "Right", "Left"};
 
+class SourceControl;
+
 struct EditorContext {
     scene::Scene* scene = nullptr;
     // Selection (D-036). `selected` is the primary object (the Inspector, the
@@ -347,6 +349,10 @@ struct EditorContext {
         std::function<bool()> hasCSharpProject;
         std::function<void()> openCSharpProject;
     } assetOps;
+
+    SourceControl* git = nullptr; // the project's repository (D-337)
+    // Before Git changes files, or keeps them: asks about unsaved changes first, then goes on.
+    std::function<void(std::function<void()>)> beforeFilesChange;
 
     std::string projectName = "Untitled";
     std::string sceneFile = "Main.scene";

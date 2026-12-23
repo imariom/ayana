@@ -7,6 +7,7 @@
 #include "../panels/FileSystemPanel.h"
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
+#include "../panels/SourceControlPanel.h"
 #include "../panels/SceneGeometry.h"
 #include "../panels/ProfilerPanel.h"
 #include "../panels/SlicerPanel.h"
@@ -219,6 +220,7 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 }
 
 EditorApp::~EditorApp() {
+    m_git.reset(); // its thread runs programs through the platform, which goes last
     m_assist.reset();
     stopAgents("The editor closed");
     m_commands.purgeStaging([this](const std::string& p) { return m_platform && m_platform->moveToTrash(p); });
@@ -424,6 +426,15 @@ bool EditorApp::init() {
     m_fontPicker.defaultFontData = embedded::Inter_RegularCode();
     m_fontPicker.defaultFontLicense = embedded::Inter_OFLCode();
     m_ctx.revealFile = [this](const std::string& path) { m_platform->revealInFileManager(path); };
+    m_git = std::make_unique<SourceControl>(*m_platform);
+    m_ctx.git = m_git.get();
+    m_ctx.beforeFilesChange = [this](std::function<void()> run) {
+        confirmDiscard([this, run = std::move(run)] {
+            std::error_code ec;
+            m_sceneTime = std::filesystem::last_write_time(m_scenePath, ec);
+            run();
+        });
+    };
     m_ctx.events = &m_bus;
     m_ctx.compileCSharp = [this] { compileCSharp(true); };
     // Undo / redo restored a file: the project settings are re-read (D-052); prefabs and other assets
@@ -485,6 +496,8 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<ProfilerPanel>());
     m_panels.back()->open = false; // closed until Window > Profiler (D-208)
     m_panels.push_back(std::make_unique<HistoryPanel>());
+    m_panels.push_back(std::make_unique<SourceControlPanel>());
+    m_panels.back()->open = false; // closed until the status bar's Git or Window > Git (D-337)
     m_panels.push_back(std::make_unique<AssistPanel>());
     m_assistPanel = static_cast<AssistPanel*>(m_panels.back().get());
 
@@ -676,6 +689,19 @@ void EditorApp::openProject() {
         return;
     }
     if (!openProjectAt(dir)) m_showHub = true;
+}
+
+// The project's repository; and once Git has changed files, the open scene is read again if its file is another now.
+void EditorApp::followGit() {
+    m_git->open(m_project ? m_project->root : std::filesystem::path());
+    if (m_gitDone == m_git->done()) return;
+    m_gitDone = m_git->done();
+    if (!m_assets.isOpen()) return;
+    applyAssetChanges(m_assets.refresh());
+    if (m_ctx.playing || m_commands.dirty() || m_scenePath.empty()) return;
+    std::error_code ec;
+    const auto written = std::filesystem::last_write_time(m_scenePath, ec);
+    if (!ec && written != m_sceneTime) openScene(m_scenePath);
 }
 
 void EditorApp::pollAssets(f32 dt) {
@@ -984,6 +1010,7 @@ void EditorApp::frame(f32 dt) {
 
     {
         AYANA_PROFILE_SCOPE("Watch files");
+        followGit();
         pollAssets(dt);
     }
     updateRecovery(dt);
@@ -2085,10 +2112,9 @@ void EditorApp::drawStatusBar() {
             return ts.x;
         };
         // Right: git · fps · memory · version (1px dividers)
-        const GitStatus::Info gi = m_prefs.gitStatus ? m_git.info() : GitStatus::Info{};
-        std::string git = gi.branch.empty() ? "Git: none" : "Git: " + gi.branch;
-        if (!gi.branch.empty() && gi.changes >= 0)
-            git += gi.changes == 0 ? " · clean" : std::format(" · {} change{}", gi.changes, gi.changes == 1 ? "" : "s");
+        const std::shared_ptr<const SourceControl::Info> gi = m_git->info();
+        std::string git = gi->branch.empty() ? "Git: none" : "Git: " + gi->branch;
+        if (!gi->branch.empty()) git += gi->files.empty() ? " · clean" : std::format(" · {} change{}", gi->files.size(), gi->files.size() == 1 ? "" : "s");
         const std::string mem = std::format("Memory {:.0f} MB", static_cast<double>(processMemoryBytes()) / (1024.0 * 1024.0));
         const std::string ver = std::format("Ayana {}", versionString());
         // The editor's frame rate (moved here from the Scene view, D-074; Show > Stats has the details).
@@ -2113,7 +2139,18 @@ void EditorApp::drawStatusBar() {
             rightItem(mem, icons::kMemoryStick, true);
             rightItem(fps, icons::kActivity, true);
         }
-        if (m_prefs.gitStatus) rightItem(git, icons::kGitBranch, false);
+        if (m_prefs.gitStatus) {
+            const float right = rx;
+            rightItem(git, icons::kGitBranch, false);
+            const ImVec2 a{rx - 8.0f, o.y + 4.0f}, b{right + 8.0f, o.y + m.statusBarHeight - 4.0f};
+            ImGui::SetCursorScreenPos(a);
+            if (ImGui::InvisibleButton("##git", {b.x - a.x, b.y - a.y})) showPanel("SourceControl");
+            ui::debugRect("status.git");
+            if (ImGui::IsItemHovered()) {
+                dl->AddRectFilled(a, b, c.bgHover.withAlpha(0.5f).u32(), m.radiusButton);
+                ImGui::SetTooltip("Open the Git panel");
+            }
+        }
         drawStatusActivity(o.x + 22.0f, cy, rx - 36.0f);
     }
     ImGui::End();
@@ -2564,7 +2601,7 @@ void EditorApp::drawDockSpace() {
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
             if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "SpriteSlicer") &&
+                 id == "SpriteSlicer" || id == "SourceControl") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }

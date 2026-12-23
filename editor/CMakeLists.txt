@@ -131,6 +131,7 @@ add_executable(ayana-editor
     app/ProjectSettings.cpp
     app/SceneFiles.cpp
     app/TopBar.cpp
+    app/SourceControl.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
     app/Timeline.cpp
@@ -147,6 +148,7 @@ add_executable(ayana-editor
     panels/GamePanel.cpp
     panels/HierarchyPanel.cpp
     panels/HistoryPanel.cpp
+    panels/SourceControlPanel.cpp
     panels/ProfilerPanel.cpp
     panels/SlicerPanel.cpp
     panels/InspectorAsset.cpp

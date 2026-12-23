@@ -691,7 +691,7 @@ void EditorApp::drawPreferences() {
             &m_prefs.imageEditor, "e.g. open -a Aseprite {file}", "png aseprite photoshop krita");
 
     // Source Control
-    toggleRow(6, "Show Git status", "Branch and changed files in the status bar", &m_prefs.gitStatus, "git branch vcs");
+    toggleRow(6, "Show Git status", "Branch and changed files in the status bar; a click opens the Git panel", &m_prefs.gitStatus, "git branch vcs");
 
     // Platforms & SDKs
     {

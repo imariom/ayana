@@ -184,9 +184,9 @@ public:
     virtual bool revealInFileManager(std::string_view /*path*/) { return false; }
     // Starts a program and doesn't wait for it: `args` is the program, then its arguments. False if it can't start.
     virtual bool launchProcess(const std::vector<std::string>& /*args*/) { return false; }
-    // Runs a program and waits for it. Its output (stdout and stderr) goes to `output` when given. The exit code, or
+    // Runs a program and waits for it. Its output (stdout and, with `errors`, stderr) goes to `output` when given. The exit code, or
     // -1 if it can't start.
-    virtual int runProcess(const std::vector<std::string>& /*args*/, std::string* /*output*/ = nullptr) { return -1; }
+    virtual int runProcess(const std::vector<std::string>& /*args*/, std::string* /*output*/ = nullptr, bool /*errors*/ = true) { return -1; }
     // Moves a file or folder to the Trash / Recycle Bin. Returns false if it couldn't.
     virtual bool moveToTrash(std::string_view /*path*/) { return false; }
 };

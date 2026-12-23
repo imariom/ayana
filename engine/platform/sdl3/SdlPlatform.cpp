@@ -494,7 +494,7 @@ public:
         SDL_DestroyProcess(process); // only our handle: the program goes on
         return true;
     }
-    int runProcess(const std::vector<std::string>& args, std::string* output) override {
+    int runProcess(const std::vector<std::string>& args, std::string* output, bool errors) override {
         if (args.empty()) return -1;
         std::vector<const char*> argv;
         for (const std::string& a : args) argv.push_back(a.c_str());
@@ -503,7 +503,8 @@ public:
         SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
         SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
         SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
-        SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+        if (errors) SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+        else SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
         SDL_Process* process = SDL_CreateProcessWithProperties(props);
         SDL_DestroyProperties(props);
         if (!process) return -1;
