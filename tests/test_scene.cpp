@@ -830,7 +830,7 @@ TEST_CASE("the sky and fog of a 3D scene come from its first Sky and Fog, and go
     scene::Scene s;
     const scene::EntityId off = s.create("Off"), sky = s.create("Sky"), other = s.create("Other");
     s.set<scene::Environment3D>(off, {.enabled = false, .fogDensity = 0.9f});
-    s.set<scene::Environment3D>(sky, {.skyTop = {1.0f, 0.5f, 0.0f}, .clouds = 3.0f, .ambientSky = {1, 1, 1}, .ambientStrength = 2.0f, .fogDensity = 0.02f, .sunShafts = -1.0f, .fogLight = 3.0f, .fogLightRange = 0.0f, .fogPatches = 4.0f});
+    s.set<scene::Environment3D>(sky, {.skyTop = {1.0f, 0.5f, 0.0f}, .clouds = 3.0f, .ambientSky = {1, 1, 1}, .ambientStrength = 2.0f, .fogDensity = 0.02f, .fogLight = 3.0f, .fogLightRange = 0.0f, .fogPatches = 4.0f, .sunShafts = -1.0f});
     s.set<scene::Light>(s.create("Lamp"), {.kind = scene::Light::Kind::Point, .inFog = 2.5f});
     s.set<scene::Environment3D>(other, {.fogDensity = 0.5f});
     render::RenderWorld world;
