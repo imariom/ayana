@@ -25,7 +25,40 @@ void drawText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 color,
     dl->AddText(font, size, pos, color, text.data(), text.data() + text.size());
 }
 
+namespace {
+// A folder, solid (D-325). Lucide only has outlines, so it's drawn here, over the same 24 units and outline as its glyph.
+void drawFolder(ImDrawList* dl, ImVec2 center, float size, ImU32 color, bool open) {
+    const float s = size / 24.0f;
+    const ImVec2 o{IM_ROUND(center.x - size * 0.5f), IM_ROUND(center.y - size * 0.5f)};
+    struct Corner {
+        float x, y, radius;
+    };
+    const auto fill = [&](std::initializer_list<Corner> shape) {
+        const Corner* c = shape.begin();
+        const size_t n = shape.size();
+        for (size_t i = 0; i < n; ++i) {
+            const Corner &before = c[(i + n - 1) % n], &at = c[i], &after = c[(i + 1) % n];
+            const auto toward = [&](const Corner& to) { // where the rounding starts or ends
+                const float dx = to.x - at.x, dy = to.y - at.y, t = at.radius / std::sqrt(dx * dx + dy * dy);
+                return ImVec2{o.x + (at.x + dx * t) * s, o.y + (at.y + dy * t) * s};
+            };
+            dl->PathLineTo(toward(before));
+            dl->PathBezierQuadraticCurveTo({o.x + at.x * s, o.y + at.y * s}, toward(after), 6);
+        }
+        dl->PathFillConcave(color);
+    };
+    if (!open) {
+        fill({{1, 2, 3}, {9.2f, 2, 2}, {11.6f, 5, 1.5f}, {23, 5, 3}, {23, 21, 3}, {1, 21, 3}});
+        return;
+    }
+    fill({{1, 2, 3}, {8.8f, 2, 2}, {11.2f, 5, 1.5f}, {20.5f, 5, 2.5f}, {20.5f, 9, 0.5f}, {5.8f, 9, 2}, {1, 18.5f, 0.5f}}); // the back
+    fill({{7, 11, 1.8f}, {24, 11, 1.8f}, {20.2f, 21, 2.5f}, {2, 21, 1.5f}});                                               // the front, tipped
+}
+} // namespace
+
 void drawIcon(ImDrawList* dl, const char* glyph, ImVec2 center, float size, ImU32 color) {
+    const std::string_view name = glyph;
+    if (name == icons::kFolder || name == icons::kFolderOpen) return drawFolder(dl, center, size, color, name == icons::kFolderOpen);
     ImFont* f = fonts().icons;
     const ImVec2 ts = textSize(f, size, glyph);
     dl->AddText(f, size, {IM_ROUND(center.x - ts.x * 0.5f), IM_ROUND(center.y - ts.y * 0.5f)}, color, glyph);

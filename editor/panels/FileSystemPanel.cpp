@@ -224,7 +224,7 @@ void FileSystemPanel::drawRow(EditorContext& ctx, const fs::path& abs, const std
     const bool cache = rel == "Library" || rel.rfind("Library/", 0) == 0;
     const float iconX = x + 20.0f + m.iconSize * 0.5f;
     if (e.directory) {
-        ui::drawIcon(dl, rel.empty() ? icons::kFolderTree : expanded ? icons::kFolderOpen : icons::kFolder, {iconX, cy},
+        ui::drawIcon(dl, expanded ? icons::kFolderOpen : icons::kFolder, {iconX, cy},
                      m.iconSize, cache ? c.textFaint.u32() : c.iconFolder.u32());
     } else {
         const FileIcon fi = iconFor(e.name);
