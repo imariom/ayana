@@ -2413,8 +2413,10 @@ void EditorApp::debugPlatformer(u64 frame) {
         // Checked now: a few frames on, a slow build (the sanitizers) may already have sent it back to the start.
         check(playerX() > 20.0, std::format("platformer: the Player is by the slime ({:.1f})", playerX()));
         key(platform::Key::D, true);
-    } else if (frame == 236) {
-        log::info("platformer: right after walking into a slime: {}", lua(state));
+    } else if (frame > 230 && frame < 260) {
+        // Stops running once it's back: on a slow build, the frames that are left are time enough to run far again.
+        if (playerX() < 10.0) key(platform::Key::D, false);
+        if (frame == 236) log::info("platformer: right after walking into a slime: {}", lua(state));
     } else if (frame == 260) {
         key(platform::Key::D, false);
         check(playerX() < 10.0 && counts() == "score 5 coins 16 slimes 2",
