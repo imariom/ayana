@@ -35,6 +35,15 @@ TEST_CASE("materials: a file reads back as it was written") {
     m.opacity = 0.75f;
     m.cutoff = 0.2f;
     m.doubleSided = true;
+    m.clearCoat = 0.8f;
+    m.coatRoughness = 0.1f;
+    m.sheen = {0.5f, 0.25f, 1};
+    m.sheenRoughness = 0.3f;
+    m.lightThrough = 0.6f;
+    m.throughColor = {1, 0.4f, 0.3f};
+    m.throughDepth = 0.02f;
+    CHECK(m.rich());
+    CHECK_FALSE(MaterialAsset{}.rich());
     std::vector<std::string> errors;
     CHECK(render::parseMaterial(render::writeMaterial(m, nullptr), nullptr, errors) == m);
     CHECK(render::parseMaterial(render::writeMaterial({}, nullptr), nullptr, errors) == MaterialAsset{});

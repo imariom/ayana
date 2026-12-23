@@ -60,8 +60,9 @@ private:
         bool early = false;        // depth and motion, for Screen
         bool wire = false;         // only its edges
         bool shell = false;        // once more, inside out (D-355)
+        bool rich = false;         // a clear coat, sheen or light that passes through (D-361)
         u32 shader = 0;            // the project's that draws it (GpuShader::id, D-354); 0: the engine's
-        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u); }
+        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };

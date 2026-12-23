@@ -1,0 +1,5 @@
+# Ayana material
+base_color = 0.45 0.02 0.03
+roughness = 0.55
+clear_coat = 1
+coat_roughness = 0.03

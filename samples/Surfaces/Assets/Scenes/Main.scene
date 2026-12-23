@@ -1,0 +1,156 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_surfaces.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity f9bf43e5aac4274e1a8f9d63c5c5b031 {
+  EntityInfo { name "Table" }
+  Transform { position (0 -0.1 0) rotation (0 0 0 1) scale (9 0.2 3.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.13 0.09) roughness 0.5 } }
+}
+
+entity 40ebde1f35d72d5433d4d93380283d1a {
+  EntityInfo { name "Wall" }
+  Transform { position (0 2 -3.2) rotation (0 0 0 1) scale (16 6 0.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.17 0.2) roughness 0.9 } }
+}
+
+entity 9b3be6570954fc64c2c2037156f1ac7e {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -1.2 0) rotation (0 0 0 1) scale (30 0.2 30) }
+  MeshRenderer { mesh Cube material { baseColor (0.1 0.1 0.11) roughness 0.9 } }
+}
+
+entity 5f890fe498856c41af27e54e01129613 {
+  EntityInfo { name "Lacquer" }
+  Transform { position (-2.7 0.6 0) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/Lacquer.material" }
+}
+
+entity 93619cbb7e58c08940a62f53ebd1d83d {
+  EntityInfo { name "Plain Lacquer" }
+  Transform { position (-2.6 0.24 1.15) rotation (0 0 0 1) scale (0.48 0.48 0.48) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/PlainLacquer.material" }
+}
+
+entity 003808c6c88dc0375cce40d18e5daec3 {
+  EntityInfo { name "Velvet" }
+  Transform { position (-0.9 0.6 0) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/Velvet.material" }
+}
+
+entity 1079ed2344d4d3f7494e32c2d23fa569 {
+  EntityInfo { name "Plain Velvet" }
+  Transform { position (-0.8 0.24 1.15) rotation (0 0 0 1) scale (0.48 0.48 0.48) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/PlainVelvet.material" }
+}
+
+entity b23523bef7d640d0e04902d293190625 {
+  EntityInfo { name "Wax" }
+  Transform { position (0.9 0.6 0) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/Wax.material" }
+}
+
+entity c34f6e694282254235061913caf3a950 {
+  EntityInfo { name "Plain Wax" }
+  Transform { position (1 0.24 1.15) rotation (0 0 0 1) scale (0.48 0.48 0.48) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/PlainWax.material" }
+}
+
+entity 3a4658030b11707e06c063ce016152d5 {
+  EntityInfo { name "Pot" }
+  Transform { position (2.8 0.2 0) rotation (0 0 0 1) scale (0.5 0.4 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.5 0.22 0.12) roughness 0.9 } }
+}
+
+entity a3fe00c22978f577f827268037d1d15b {
+  EntityInfo { name "Stem" }
+  Transform { position (2.8 0.75 0) rotation (0 0 0 1) scale (0.05 0.8 0.05) }
+  MeshRenderer { mesh Cylinder materialAsset "Materials/PlainLeaf.material" }
+}
+
+entity 8b7067ef619a5777bfb9da785acb24ea {
+  EntityInfo { name "Leaf 0" }
+  Transform { position (3.131 0.8786 0) rotation (0 0 0.3256 0.9455) scale (0.85 0.02 0.36) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/PlainLeaf.material" }
+}
+
+entity 3dc85971f62532db001b86748c88dd63 {
+  EntityInfo { name "Leaf 1" }
+  Transform { position (2.5495 0.9569 -0.2296) rotation (0.288 0.8864 0.112 0.3447) scale (0.85 0.02 0.36) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/Leaf.material" }
+}
+
+entity 531cee7ea170c6086fad19b90209fac0 {
+  EntityInfo { name "Leaf 2" }
+  Transform { position (2.8303 1.0349 0.3469) rotation (0.1975 0.6461 -0.2156 -0.7051) scale (0.85 0.02 0.36) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/Leaf.material" }
+}
+
+entity ece1979a2ca07cde89a01e89c8b93f1e {
+  EntityInfo { name "Leaf 3" }
+  Transform { position (3.0168 1.1126 -0.2826) rotation (-0.1219 -0.4252 -0.2472 -0.8621) scale (0.85 0.02 0.36) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/PlainLeaf.material" }
+}
+
+entity 712cc25c50ffac2f40b4d0cae99a3e32 {
+  EntityInfo { name "Leaf 4" }
+  Transform { position (2.4418 1.19 0.0632) rotation (-0.2578 -0.9623 0.0226 0.0842) scale (0.85 0.02 0.36) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/Leaf.material" }
+}
+
+entity e693f8a321e2132d2357032f8f1d8f98 {
+  EntityInfo { name "Leaf 5" }
+  Transform { position (3.1128 1.2672 0.1993) rotation (-0.0677 -0.2715 0.2323 0.9315) scale (0.85 0.02 0.36) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/Leaf.material" }
+}
+
+entity a8a7d0b7e22eb298648fafc8fb94b21c {
+  EntityInfo { name "Leaf 6" }
+  Transform { position (2.7023 1.3441 -0.3646) rotation (0.1785 0.773 0.1369 0.5932) scale (0.85 0.02 0.36) }
+  MeshRenderer { mesh Sphere materialAsset "Materials/PlainLeaf.material" }
+}
+
+entity 88f8d9427d92953804562d5d52939df7 {
+  EntityInfo { name "Window Light" }
+  Transform { position (0 0 0) rotation (-0.2893 -0.3375 0 0.8957) scale (1 1 1) }
+  Light { color (0.75 0.85 1) intensity 0.9 shadowDistance 20 }
+}
+
+entity dc3f1312c12c3337036571de599b4d4a {
+  EntityInfo { name "Lamp" }
+  Transform { position (0.6 0.95 -1.7) rotation (0 0 0 1) scale (0.08 0.08 0.08) }
+  Light { kind Point color (1 0.78 0.5) intensity 24 range 9 }
+  Scripts { entries [ { id 7a1a04dccc7a19df367d3b94ac57e9ef language Lua path "Scripts/orbit.lua" className "" enabled true properties [ ] } ] }
+  MeshRenderer { mesh Sphere materialAsset "Materials/Bulb.material" castShadows false }
+}
+
+entity 27bae58f13d46a0b9a5c230c0740c53a {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.2 0.25 0.35) skyHorizon (0.35 0.36 0.4) ambientSky (0.4 0.45 0.55) ambientGround (0.2 0.17 0.15) ambientStrength 0.14 }
+}
+
+entity c6ca25cf1b87c2477c9782ca73c112e9 {
+  EntityInfo { name "Window 0" }
+  Transform { position (-4.2 3.6 6.5) rotation (0 0 0 1) scale (1.4 3.2 0.05) }
+  MeshRenderer { mesh Cube materialAsset "Materials/Window.material" castShadows false }
+}
+
+entity 8609356a5bb5b39323e854928120dd08 {
+  EntityInfo { name "Window 1" }
+  Transform { position (-2.5 3.6 6.5) rotation (0 0 0 1) scale (1.4 3.2 0.05) }
+  MeshRenderer { mesh Cube materialAsset "Materials/Window.material" castShadows false }
+}
+
+entity acc76afe5f1377a2daf86376b8a4a7ea {
+  EntityInfo { name "Reflections" }
+  Transform { position (0 2 1.2) rotation (0 0 0 1) scale (1 1 1) }
+  ReflectionProbe { size (16 7 14) always true }
+}
+
+entity 4640e29ee34447b76f8bef3232397f24 {
+  EntityInfo { name "Camera" }
+  Transform { position (0.15 1.9 7.2) rotation (-0.0785 0 0 0.9969) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 33 }
+}

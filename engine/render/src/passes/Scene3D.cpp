@@ -8,6 +8,7 @@
 #include <ayana/shaders/line.h>
 #include <ayana/shaders/mesh_motion.h>
 #include <ayana/shaders/mesh_pbr.h>
+#include <ayana/shaders/mesh_rich.h>
 #include <ayana/shaders/mesh_shadow.h>
 #include <ayana/shaders/sky.h>
 
@@ -60,6 +61,9 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
     o.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
     o.uvScale = vec4(m.tiling.x * part.x, m.tiling.y * part.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : plain);
+    o.coat = vec4(m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth);
+    o.sheen = vec4(m.sheen, m.sheenRoughness);
+    o.through = vec4(m.throughColor, 0.0f);
     return o;
 }
 } // namespace
@@ -1017,6 +1021,7 @@ Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
         key.textured = true; // it has its textures in any case
         if (s->asset.cutout && key.blend == MaterialBlend::Opaque) key.blend = MaterialBlend::Cutout;
     }
+    key.rich = !key.shader && m.asset.rich(); // D-361
     return key;
 }
 
@@ -1029,6 +1034,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     }
     AYANA_PROFILE_SCOPE_IN(Render, "Make a pipeline");
     const auto shader = [&](rhi::ShaderStage stage, std::string_view entry) {
+        if (key.rich) return m_ctx.shader(shaders::mesh_rich::metalCode(), shaders::mesh_rich::spirvCode(), stage, entry, entry);
         return m_ctx.shader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), stage, entry, entry);
     };
     const bool cutout = key.blend == MaterialBlend::Cutout;

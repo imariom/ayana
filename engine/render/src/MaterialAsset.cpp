@@ -34,6 +34,13 @@ template <typename F> void eachSetting(MaterialAsset& m, F&& f) {
     f("emissive", std::span<float>(&m.emissive.x, 3), 0.0f, 1000.0f);
     f("emissive_strength", std::span<float>(&m.emissiveStrength, 1), 0.0f, 100000.0f);
     f("emissive_texture", Texture{&m.emissiveTexture});
+    f("clear_coat", std::span<float>(&m.clearCoat, 1), 0.0f, 1.0f);
+    f("coat_roughness", std::span<float>(&m.coatRoughness, 1), 0.0f, 1.0f);
+    f("sheen", std::span<float>(&m.sheen.x, 3), 0.0f, 1.0f);
+    f("sheen_roughness", std::span<float>(&m.sheenRoughness, 1), 0.0f, 1.0f);
+    f("light_through", std::span<float>(&m.lightThrough, 1), 0.0f, 1.0f);
+    f("through_color", std::span<float>(&m.throughColor.x, 3), 0.0f, 1.0f);
+    f("through_depth", std::span<float>(&m.throughDepth, 1), 0.0f, 1000.0f);
     f("tiling", std::span<float>(&m.tiling.x, 2), -10000.0f, 10000.0f);
     f("blend", &m.blend);
     f("opacity", std::span<float>(&m.opacity, 1), 0.0f, 1.0f);
