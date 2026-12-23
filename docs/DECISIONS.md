@@ -4149,6 +4149,7 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+
 ## D-352 Barriers within a compute pass are for compute alone (2026-12-17, merged 2026-12-23)
 
 * **The bug:** on Intel's Gen11 graphics (UHD, driver 31.0.101.2145) The Lost Gate lost the GPU within 25 to 140 frames: Windows reset it, and every
@@ -4158,6 +4159,27 @@ tooltip could open as a separate window with a dark background, which made it un
 * **The fix:** between dispatches, Vulkan's barriers name the compute stage and shader reads and writes only, for images too. A compute pass still begins
   and ends with a full barrier, so what came before it and what comes after it wait as they did.
 * **No copies within a pass** (checked): they'd need more than these barriers. Nothing did that, and Metal couldn't.
+
+## D-350 Milestone 5 is the look (2026-12-23, the owner's request)
+
+* **Eighteen tasks in three stages,** 5.1 to 5.18 in TODO.md, in the order of
+  [milestones/look-plan.md](milestones/look-plan.md): a style of its own (2D first), surfaces and air (3D), and how it moves,
+  plays and sounds. The owner approved all of it, to be merged task by task as CI passes.
+* **2D first,** for the owner's lantern-and-shadow game: its look is painted and its idea is reading shadows as shapes, and
+  2D does both better. The pictures in its slice are drawn by a script until there's an artist.
+* **Not in it:** ray tracing in hardware, the node editor (it would write 5.3's materials), D3D12, VR, multiplayer and crowds.
+  They cost a lot and change little in how most games look.
+* **TODO.md has an index,** and one place for each feature: a backlog item that's planned moves into its milestone. Four
+  did; the three that Milestone 4 partly covered now say what's left.
+* Decisions from here use numbers from D-350, as editor work goes on beside this in another branch.
+
+## D-345 Tabs that don't fit scroll sideways (2026-12-23, the owner's request)
+
+* ImGui made them narrower, down to 80 points, so titles ran under their close buttons and past the panel's edge. A tab now
+  keeps its width, and the strip scrolls: a trackpad sideways, or a mouse's wheel over it. It fades out where there are more.
+* What's shown is scrolled into sight: by a click on its tab, by a menu or a shortcut, or when the panel gets narrower.
+* The + after the Scene view's tabs stays where it is, and tabs scroll beside it: it's a trailing tab of ImGui's.
+* There are no arrow buttons: ImGui's select the next tab, which isn't scrolling, and take room from the tabs.
 
 ## D-344 Project Settings is a window with pages (2026-12-23, the owner's request)
 
