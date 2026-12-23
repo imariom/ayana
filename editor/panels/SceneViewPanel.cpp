@@ -633,11 +633,12 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ui::openMenu("##projectionMenu");
         ui::debugRect("scene.projection");
     }
-    if (ctx.is2D()) {
-        ImGui::SameLine(0.0f, 6.0f);
-        if (pill("##lit", icons::kSun, ctx.sceneLighting2D ? "Lit" : "Unlit", true, false, "2D lights and bloom"))
-            ui::openMenu("##litMenu");
-    }
+    ImGui::SameLine(0.0f, 6.0f);
+    static constexpr const char* kShading[] = {"Lit", "Unlit", "Wireframe"};
+    const int shading = ctx.is2D() ? (ctx.sceneLighting2D ? 0 : 1) : static_cast<int>(ctx.shading3D);
+    if (pill("##lit", shading == 2 ? icons::kBox : icons::kSun, kShading[shading], true, false, ctx.is2D() ? "2D lights and bloom" : "How meshes are shown"))
+        ui::openMenu("##litMenu");
+    ui::debugRect("scene.shading");
     ImGui::SameLine(0.0f, 6.0f);
     if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ui::openMenu("##showMenu");
 
@@ -696,8 +697,13 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::endPopup();
     }
     if (ui::beginPopup("##litMenu")) {
-        if (ui::menuItem("Lit", nullptr, ctx.sceneLighting2D)) ctx.sceneLighting2D = true;
-        if (ui::menuItem("Unlit (full brightness)", nullptr, !ctx.sceneLighting2D)) ctx.sceneLighting2D = false;
+        for (int i = 0; i < (ctx.is2D() || !ctx.device->info().wireframe ? 2 : 3); ++i) {
+            if (ui::menuItem(kShading[i], nullptr, shading == i)) {
+                if (ctx.is2D()) ctx.sceneLighting2D = i == 0;
+                else ctx.shading3D = static_cast<render::Shading>(i);
+            }
+            ui::debugRect(std::format("scene.shading.{}", kShading[i]));
+        }
         ui::endPopup();
     }
     if (ui::beginPopup("##showMenu")) {

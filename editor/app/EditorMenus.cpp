@@ -164,6 +164,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
          item("Grid", "G", [this] { m_ctx.showGrid = !m_ctx.showGrid; }, notTyping(), [this] { return m_ctx.showGrid; }),
          item("Local Axes", "X", [this] { m_ctx.localAxes = !m_ctx.localAxes; }, [this] { return !m_ctx.is2D() && !m_ctx.playing && !ImGui::GetIO().WantTextInput; },
               [this] { return m_ctx.localAxes; }),
+         submenu("Shading", {shadingItem("Lit", render::Shading::Lit), shadingItem("Unlit", render::Shading::Unlit), shadingItem("Wireframe", render::Shading::Wireframe)}),
          item("Snap Settings...", {}, [this] { openPreferences(2); }), sep(),
          submenu("Layout", layoutMenu()),
          item("Left Panels", "Mod+1", [this] { togglePanelArea(0); }, {}, [this] { return panelAreaVisible(0); }),
@@ -358,6 +359,14 @@ std::vector<MenuItem> EditorApp::viewSideItems() {
         }, {}, [this, side] { return !m_ctx.is2D() && m_ctx.viewSide == side; }));
     }
     return out;
+}
+
+MenuItem EditorApp::shadingItem(const char* label, render::Shading shading) {
+    return item(label, {}, [this, shading] {
+        if (m_ctx.is2D()) m_ctx.sceneLighting2D = shading == render::Shading::Lit;
+        else m_ctx.shading3D = shading;
+    }, [this, shading] { return shading != render::Shading::Wireframe || (!m_ctx.is2D() && m_device->info().wireframe); },
+       [this, shading] { return m_ctx.is2D() ? m_ctx.sceneLighting2D == (shading == render::Shading::Lit) && shading != render::Shading::Wireframe : m_ctx.shading3D == shading; });
 }
 
 std::vector<MenuItem> EditorApp::layoutMenu() {

@@ -189,6 +189,7 @@ struct EditorContext {
     // Edit > Delete removes what's selected there instead of the object. Returns true when it handled the key.
     std::function<bool()> deleteInTool;
     bool particlesPaused = false;   // the edit-mode particle preview holds still (D-139)
+    render::Shading shading3D = render::Shading::Lit; // Scene view, 3D (D-336)
     bool sceneLighting2D = true;    // Scene view, 2D: lighting and bloom, or full brightness (D-088)
     bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
     bool snapSurface = false;       // 3D: the gizmo's middle puts things on what's under the mouse; Shift inverts while dragging (TODO 3.14)

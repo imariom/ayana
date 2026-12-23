@@ -53,7 +53,8 @@ private:
         bool colored = false;      // reads colors from the mesh
         bool posed = false;        // its vertices follow joints
         bool early = false;        // depth and motion, for Screen
-        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u); }
+        bool wire = false;         // only its edges
+        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };

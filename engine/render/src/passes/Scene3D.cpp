@@ -383,7 +383,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.cameraPos = vec4(camera.position, camera.orthoHeight > 0.0f ? 1.0f : 0.0f);
     fu.lightDir = vec4(normalize(world.sun.direction), world.sun.intensity);
     fu.lightColor = vec4(world.sun.color, 1.0f);
-    fu.skyColor = vec4(world.skyAmbient, 1.0f);
+    fu.skyColor = vec4(world.shading == Shading::Wireframe ? world.wireColor : world.skyAmbient, static_cast<float>(world.shading));
     fu.groundColor = vec4(world.groundAmbient, 1.0f);
     fu.params = vec4(world.time, width, height, 1.0f);
     const Environment& e = world.environment;
@@ -520,7 +520,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             const u32 firstSolid = writeObjects(m_solid, solid);
             drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         }
-        m_virtual.draw(cmd, frame, set, samples);
+        m_virtual.draw(cmd, frame, set, samples, world.shading == Shading::Wireframe);
         m_hair.draw(cmd, world, frame, samples); // D-295
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
                     samples);
@@ -998,6 +998,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
         .vertexBuffers = input.buffers,
         .setLayouts = std::span(layouts).first(key.posed ? 4 : 3),
         .cullMode = cull,
+        .wireframe = key.wire,
         .depth = {true, !key.blended(), rhi::CompareOp::Greater},
         .colorFormats = kHdrFormats,
         .depthFormat = kDepthFormat,
@@ -1043,7 +1044,8 @@ void Scene3D::releaseStaleTextureSets() {
     for (usize i = 0; i < m_textureSets.size(); ++i) m_textureSetAt.emplace(m_textureSets[i].first, static_cast<u32>(i));
 }
 
-void Scene3D::sortMeshes(const RenderWorld& /*world: m_draws*/, const Camera& camera, const Frustum& view, bool samples) {
+void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
+                         const Camera& camera, const Frustum& view, bool samples) {
     AYANA_PROFILE_SCOPE_IN(Render, "Sort the meshes");
     m_solid.clear();
     m_blended.clear();
@@ -1057,6 +1059,7 @@ void Scene3D::sortMeshes(const RenderWorld& /*world: m_draws*/, const Camera& ca
         }
         Drawn d{&item, gm, keyOf(item, *gm)};
         d.key.samples = samples;
+        d.key.wire = world.shading == Shading::Wireframe;
         if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial);
         d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;

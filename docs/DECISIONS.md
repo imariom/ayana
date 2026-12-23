@@ -4149,6 +4149,14 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-336 The 3D Scene view can be unlit or a wireframe (2026-12-23)
+
+* The view's Lit menu, which only 2D had, is there in 3D too: Lit, Unlit (the materials' own colors, without light, shadows,
+  fog and effects) and Wireframe (the triangles' edges, those behind others as well). Also in View > Shading; kept in the preferences.
+* `RenderWorld::shadeAs` turns off what only makes sense in the light, and the mesh shader returns early for the rest. The
+  edges are the graphics card's own (Metal's fill mode, Vulkan's `fillModeNonSolid`); where a driver can't, Wireframe isn't offered.
+* Only the Scene view has it: the Game view and games are always lit. Hair, fluids and 3D particles keep their look.
+
 ## D-335 The Console searches its messages (2026-12-23)
 
 * A field at the right of the filters keeps the messages with that text in them, or in their file's name. It works along

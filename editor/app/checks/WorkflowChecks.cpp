@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading"};
 
 } // namespace
 
@@ -252,6 +252,19 @@ void EditorApp::debugWorkflow() {
             });
             w.then(1, [this, expect, i] { expect(m_scene.size() == before, std::format("and undo takes the {} away", all[i].label)); });
         }
+    }
+
+    if (name == "shading") {
+        w.then(1, [this] { m_ctx.dimension = 0; m_ctx.shading3D = render::Shading::Lit; });
+        w.then(6, [] {});
+        for (const auto& [label, shading] : {std::pair{"Unlit", render::Shading::Unlit}, {"Wireframe", render::Shading::Wireframe}}) {
+            click("scene.shading");
+            w.then(6, [] {});
+            click(std::format("scene.shading.{}", label));
+            w.then(8, [this, expect, shading, label] { expect(m_ctx.shading3D == shading && m_world.shading == shading, std::format("the Lit menu of the 3D view has {}", label)); });
+        }
+        w.then(12, [this] { m_ctx.shading3D = render::Shading::Lit; });
+        w.then(4, [this, expect] { expect(m_world.shading == render::Shading::Lit && m_world.drawSky, "and Lit brings everything back"); });
     }
 
     if (name == "console-search") {

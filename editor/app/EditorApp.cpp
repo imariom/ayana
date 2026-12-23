@@ -698,6 +698,15 @@ void EditorApp::pollAssets(f32 dt) {
 }
 
 namespace {
+
+// A theme color for the renderer, which works in linear light.
+math::vec3 linearColor(const Color& c) {
+    const auto linear = [](std::uint8_t v) {
+        const float s = static_cast<float>(v) / 255.0f;
+        return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+    };
+    return {linear(c.r), linear(c.g), linear(c.b)};
+}
 bool isLuaPath(std::string_view path) { return path.ends_with(".lua") || path.ends_with(".luau"); }
 } // namespace
 
@@ -865,6 +874,7 @@ void EditorApp::loadSettings() {
     m_ctx.showGameColliders = m_prefs.showGameColliders;
     m_ctx.localAxes = m_prefs.localAxes;
     m_ctx.showStats = m_prefs.showStats;
+    m_ctx.shading3D = static_cast<render::Shading>(m_prefs.shading3D);
     m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
     m_ctx.showCellCoords = m_prefs.showCellCoords;
     m_ctx.snapMove = m_prefs.snapMove;
@@ -890,6 +900,7 @@ void EditorApp::saveSettings() const {
     p.showGameColliders = m_ctx.showGameColliders;
     p.localAxes = m_ctx.localAxes;
     p.showStats = m_ctx.showStats;
+    p.shading3D = static_cast<int>(m_ctx.shading3D);
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
     p.snapMove = m_ctx.snapMove;
@@ -1375,6 +1386,12 @@ void EditorApp::renderFrame() {
             m_renderer.render2D(*cmd, m_world, m_camera2D, m_ctx.viewportTexture, m_ctx.viewportWidth,
                                 m_ctx.viewportHeight, m_ctx.framebufferScale);
         } else {
+            m_world.drawSky = m_world.occlusion = true;
+            m_world.shadeAs(m_ctx.shading3D);
+            if (m_ctx.shading3D == render::Shading::Wireframe) {
+                m_world.clearColor = linearColor(colors().bgInput);
+                m_world.wireColor = linearColor(colors().textSecondary);
+            }
             m_renderer.render(*cmd, m_world, m_camera, m_ctx.viewportTexture, m_ctx.viewportWidth, m_ctx.viewportHeight);
         }
         const rhi::TextureBarrier b[] = {

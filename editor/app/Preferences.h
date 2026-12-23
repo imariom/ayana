@@ -47,6 +47,7 @@ struct Preferences {
     bool showGameColliders = false; // D-135
     bool localAxes = true;
     bool showStats = false;
+    int shading3D = 0; // render::Shading
     bool sceneLighting2D = true;
     bool showCellCoords = true;
     float snapMove = 0.5f;

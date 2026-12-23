@@ -88,6 +88,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "show_game_colliders") showGameColliders = flag(v);
         else if (k == "local_axes") localAxes = flag(v);
         else if (k == "show_stats") showStats = flag(v);
+        else if (k == "shading_3d") shading3D = v == "unlit" ? 1 : v == "wireframe" ? 2 : 0;
         else if (k == "scene_lighting_2d") sceneLighting2D = flag(v);
         else if (k == "show_cell") showCellCoords = flag(v);
         else if (k == "snap_move") snapMove = number(v, snapMove, 0.01f, 100.0f);
@@ -142,6 +143,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "show_game_colliders=" << showGameColliders << '\n'
       << "local_axes=" << localAxes << '\n'
       << "show_stats=" << showStats << '\n'
+      << "shading_3d=" << (shading3D == 1 ? "unlit" : shading3D == 2 ? "wireframe" : "lit") << '\n'
       << "scene_lighting_2d=" << sceneLighting2D << '\n'
       << "show_cell=" << showCellCoords << '\n'
       << "snap_move=" << snapMove << '\n'

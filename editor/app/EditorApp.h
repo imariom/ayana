@@ -451,6 +451,7 @@ private:
     // Shows a panel in a window of its own (also when it's docked), its top right corner at `topRight`.
     void openFloatingPanel(const std::string& id, ImVec2 topRight, ImVec2 size);
     std::vector<platform::MenuItem> viewSideItems();
+    platform::MenuItem shadingItem(const char* label, render::Shading shading);
     void rebuildMenus(); // after the list of saved layouts changes
     void installFileOps(); // FileOps.cpp
     void openAsset(const std::string& path);
