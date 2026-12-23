@@ -640,6 +640,7 @@ void EditorApp::debugSlicer(u64 frame) {
     }
     click("slicer/slice", 20);
     click("slicer/fit", 108);
+    click("slicer/name", 205);
     // The Inspector scrolled down first, as a user would: what's clicked is under the components.
     const auto scrollDown = [&](u64 at) {
         if (frame != at && frame != at + 1) return;
@@ -721,7 +722,17 @@ void EditorApp::debugSlicer(u64 frame) {
         for (int i = 0; i < 7; ++i) m_commands.redo(); // up to the moved corner, for the screenshot
     } else if (frame == 188) {
         check(saved().size() == sliced && saved().back().shape.size() == 4, "slicer: and redo brings it back");
-    } else if (frame == 198) {
+        panel()->mode = SlicerPanel::kFrames;
+        drag({40.0f, 8.0f}, {40.0f, 8.0f}); // picks one, to name it
+    } else if (frame == 212) {
+        io.AddInputCharactersUTF8("stone");
+    } else if (frame == 214) {
+        io.AddKeyEvent(ImGuiKey_Enter, true);
+    } else if (frame == 215) {
+        io.AddKeyEvent(ImGuiKey_Enter, false);
+    } else if (frame == 219) {
+        check(std::ranges::any_of(saved(), [](const assets::SpriteFrame& f) { return f.name == "stone"; }) && lastStep() == "Rename Sprite Frame",
+              std::format("slicer: a frame takes a name (\"{}\")", lastStep()));
         endCheck();
     }
 }

@@ -4149,6 +4149,14 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-340 The Sprite Slicer shows what it will do (2026-12-23, the owner's request)
+
+* What's edited (Frames or Shapes), the image and its zoom are on a line over it. Each frame has its number on it, and squares
+  show where the image is transparent.
+* The grid is drawn over the image as soon as its numbers change, before Slice replaces anything. A sheet without frames
+  shows it from the start.
+* A frame's name, place, size and pivot are fields to type in (they were only shown); each is one undo step.
+
 ## D-339 The Profiler: frames to step through, a tree to read (2026-12-23, the owner's request)
 
 * The legend carries the shown frame's times, with the average and the worst of the kept frames beside it. The frame has its
