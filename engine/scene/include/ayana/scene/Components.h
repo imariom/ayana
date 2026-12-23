@@ -872,10 +872,76 @@ struct RigidBody3D {
     AYANA_FIELD(Advanced, Min = 0, Step = 0.01, Tooltip = "Slows its turning, like Linear Damping slows its moving")
     float angularDamping = 0.05f;
     bool fixedRotation = false;
+    // One by one (D-364), along and about the world's axes.
+    AYANA_FIELD(Advanced, DisplayName = "Lock X", Tooltip = "It doesn't move along the world's X axis, whatever pushes it")
+    bool lockX = false;
+    AYANA_FIELD(Advanced, DisplayName = "Lock Y", Tooltip = "It doesn't move up or down: not by gravity either")
+    bool lockY = false;
+    AYANA_FIELD(Advanced, DisplayName = "Lock Z", Tooltip = "It doesn't move along the world's Z axis: for games seen from the side, with X and Y left")
+    bool lockZ = false;
+    AYANA_FIELD(Advanced, DisplayName = "Lock Turn X", Tooltip = "It doesn't turn about the world's X axis")
+    bool lockTurnX = false;
+    AYANA_FIELD(Advanced, DisplayName = "Lock Turn Y", Tooltip = "It doesn't turn about the world's Y axis")
+    bool lockTurnY = false;
+    AYANA_FIELD(Advanced, DisplayName = "Lock Turn Z", Tooltip = "It doesn't turn about the world's Z axis")
+    bool lockTurnZ = false;
     AYANA_FIELD(Advanced, Tooltip = "For small fast objects (bullets, arrows, balls): never passes through others. Costs more")
     bool continuous = false;
     AYANA_FIELD(Advanced, Tooltip = "Draw between physics steps, for smooth motion on fast screens")
     bool interpolate = true;
+};
+
+// Fixed: holds as if glued. Ball: turns every way about the anchor (a chain's link, a shoulder). Hinge: turns about an axis (a door, a wheel).
+// Slider: moves along an axis (a lift, a drawer). Distance: keeps a length (a rod). Spring: springs back to it. Rope: never further, slack when closer.
+AYANA_ENUM()
+enum class JointKind3D : u8 { Fixed, Ball, Hinge, Slider, Distance, Spring, Rope };
+
+// Joins this object's body to another's, or to a place in the world (TODO 5.13, D-364), as a Joint 2D does. Both need a Rigidbody 3D or a
+// Collider 3D, and at least one a Dynamic body.
+AYANA_COMPONENT(DisplayName = "Joint 3D", Category = "Physics 3D", Icon = "rotate-cw")
+struct Joint3D {
+    bool enabled = true;
+    JointKind3D kind = JointKind3D::Hinge;
+    AYANA_FIELD(DisplayName = "Connected To", Tooltip = "The object it's joined to; none: a place in the world")
+    ecs::Entity connected{};
+    AYANA_FIELD(Step = 0.05, Tooltip = "Where it holds this object, in the object's own space")
+    math::vec3 anchor{};
+    AYANA_FIELD(Step = 0.1, Tooltip = "Hinge: what it turns about. Slider: the way it moves. In the object's own space")
+    math::vec3 axis{0.0f, 1.0f, 0.0f};
+    AYANA_FIELD(DisplayName = "Auto Connect", Tooltip = "It holds the other object where the anchor is when the joint is made, so nothing jumps")
+    bool autoConnect = true;
+    AYANA_FIELD(DisplayName = "Connected Anchor", Step = 0.05, Tooltip = "Where it holds the other object, in its space; without one, how far from the anchor the place in the world is")
+    math::vec3 connectedAnchor{};
+    AYANA_FIELD(DisplayName = "Auto Length", Tooltip = "The anchors' distance when the joint is made")
+    bool autoLength = true;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Distance and Spring: the length it keeps; Rope: the longest it gets")
+    float length = 1.0f;
+    AYANA_FIELD(DisplayName = "Collide Connected", Tooltip = "The two objects also collide with each other")
+    bool collideConnected = false;
+    AYANA_FIELD(DisplayName = "Use Limits", Tooltip = "Hinge: between Lower and Upper Angle. Ball: leans up to Upper Angle from its Axis. Slider: between Lower and Upper Move. From where it started")
+    bool useLimits = false;
+    AYANA_FIELD(DisplayName = "Lower Angle", Min = -180, Max = 0, Step = 1, Tooltip = "Degrees")
+    float lowerAngle = -45.0f;
+    AYANA_FIELD(DisplayName = "Upper Angle", Min = 0, Max = 180, Step = 1, Tooltip = "Degrees")
+    float upperAngle = 45.0f;
+    AYANA_FIELD(DisplayName = "Lower Move", Max = 0, Step = 0.05, Tooltip = "World units along the axis")
+    float lowerMove = -1.0f;
+    AYANA_FIELD(DisplayName = "Upper Move", Min = 0, Step = 0.05, Tooltip = "World units along the axis")
+    float upperMove = 1.0f;
+    AYANA_FIELD(DisplayName = "Use Motor", Tooltip = "Hinge: turns by itself. Slider: moves by itself")
+    bool useMotor = false;
+    AYANA_FIELD(DisplayName = "Motor Speed", Step = 1, Tooltip = "Hinge: degrees a second. Slider: world units a second. Less than 0: the other way")
+    float motorSpeed = 90.0f;
+    AYANA_FIELD(DisplayName = "Max Motor Force", Min = 0, Tooltip = "How hard the motor pushes: newtons, or for a Hinge newton meters")
+    float maxMotorForce = 100.0f;
+    AYANA_FIELD(DisplayName = "Spring Back", Tooltip = "Hinge and Slider: goes back to where it started, as a swing door does. Not while a motor is on")
+    bool springBack = false;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "The spring's stiffness, in cycles a second")
+    float frequency = 2.0f;
+    AYANA_FIELD(DisplayName = "Damping Ratio", Min = 0, Max = 2, Step = 0.05, Tooltip = "0 bounces on, 1 settles without bouncing")
+    float dampingRatio = 0.5f;
+    AYANA_FIELD(DisplayName = "Break Force", Min = 0, Tooltip = "Newtons; a kilogram that hangs still pulls with about 10. Above it, the joint breaks and switches itself off. 0: never")
+    float breakForce = 0.0f;
 };
 
 AYANA_ENUM()

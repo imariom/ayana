@@ -66,6 +66,26 @@ bool collider3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
     return true;
 }
 
+bool joint3DFieldVisible(const reflect::FieldInfo& f, const void* object) { // D-364
+    const auto& j = *static_cast<const scene::Joint3D*>(object);
+    using Kind = scene::JointKind3D;
+    const bool length = j.kind == Kind::Distance || j.kind == Kind::Spring || j.kind == Kind::Rope, hinge = j.kind == Kind::Hinge, slider = j.kind == Kind::Slider;
+    if (f.name == "axis") return hinge || slider || (j.kind == Kind::Ball && j.useLimits);
+    if (f.name == "autoConnect") return !length;
+    if (f.name == "connectedAnchor") return length || !j.autoConnect;
+    if (f.name == "autoLength") return length;
+    if (f.name == "length") return length && !j.autoLength;
+    if (f.name == "useLimits") return hinge || slider || j.kind == Kind::Ball;
+    if (f.name == "lowerAngle") return hinge && j.useLimits;
+    if (f.name == "upperAngle") return (hinge || j.kind == Kind::Ball) && j.useLimits;
+    if (f.name == "lowerMove" || f.name == "upperMove") return slider && j.useLimits;
+    if (f.name == "useMotor") return hinge || slider;
+    if (f.name == "motorSpeed" || f.name == "maxMotorForce") return (hinge || slider) && j.useMotor;
+    if (f.name == "springBack") return (hinge || slider) && !j.useMotor;
+    if (f.name == "frequency" || f.name == "dampingRatio") return j.kind == Kind::Spring || ((hinge || slider) && j.springBack && !j.useMotor);
+    return true;
+}
+
 bool animator3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
     const auto& a = *static_cast<const scene::Animator3D*>(object);
     if (f.name == "clip" || f.name == "loop") return a.animator.empty(); // its states say them
@@ -555,6 +575,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 FieldFilter filter = nullptr;
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
+                if (t->id == reflect::typeId<scene::Joint3D>()) filter = joint3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
                 if (t->id == reflect::typeId<scene::Light2D>()) filter = light2DFieldVisible;
                 if (t->id == reflect::typeId<scene::Haze2D>()) filter = hazeFieldVisible;

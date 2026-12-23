@@ -4,7 +4,9 @@
 #include <ayana/scene/Physics3D.h>
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -489,4 +491,215 @@ TEST_CASE("3D physics: an animated figure puts its feet on steps and slopes") {
     w.scene.get<scene::FootPlacement>(man)->weight = 0.0f;
     settle();
     CHECK(joint("Foot Left").y == doctest::Approx(left.y).epsilon(0.01));
+}
+
+// --- Joints and locked axes (TODO 5.13, D-364) ---
+
+using scene::Joint3D;
+using scene::JointKind3D;
+
+TEST_CASE("3D joints: each kind lets a body go where it should, and nowhere else") {
+    World w;
+    REQUIRE(w.physics);
+    const scene::Collider3D cube{.size = {0.4f, 0.4f, 0.4f}};
+    const auto hang = [&](const char* name, float x, Joint3D joint) { // beside its anchor, one unit away along x
+        const EntityId e = w.add(name, {x, 5, 0}, cube, kDynamic);
+        w.scene.set(e, joint);
+        return e;
+    };
+    const EntityId fixed = hang("Fixed", 0, {.kind = JointKind3D::Fixed, .anchor = {-1, 0, 0}});
+    const EntityId ball = hang("Ball", 10, {.kind = JointKind3D::Ball, .anchor = {-1, 0, 0}});
+    const EntityId hinge = hang("Hinge", 20, {.kind = JointKind3D::Hinge, .anchor = {-1, 0, 0}, .axis = {0, 0, 1}});
+    const EntityId shut = hang("Shut", 30, {.kind = JointKind3D::Hinge, .anchor = {-1, 0, 0}, .axis = {0, 0, 1}, .useLimits = true, .lowerAngle = -30, .upperAngle = 10});
+    const EntityId slider = hang("Slider", 40, {.kind = JointKind3D::Slider, .axis = {0, 1, 0}, .useLimits = true, .lowerMove = -2, .upperMove = 1});
+    const EntityId rod = hang("Rod", 50, {.kind = JointKind3D::Distance, .connectedAnchor = {-1, 0, 0}});
+    const EntityId spring = hang("Spring", 60, {.kind = JointKind3D::Spring, .connectedAnchor = {0, 1, 0}, .frequency = 1.0f, .dampingRatio = 1.0f});
+    const EntityId rope = hang("Rope", 70, {.kind = JointKind3D::Rope, .connectedAnchor = {0, 1, 0}, .autoLength = false, .length = 2.0f});
+    const EntityId cone = hang("Cone", 80, {.kind = JointKind3D::Ball, .anchor = {-1, 0, 0}, .axis = {1, 0, 0}, .useLimits = true, .upperAngle = 25});
+    w.start();
+    float ballOff = 0, hingeOff = 0, rodOff = 0, lowest = 5;
+    for (int i = 0; i < 240; ++i) {
+        w.step();
+        ballOff = std::max(ballOff, std::abs(math::length(w.at(ball) - vec3{9, 5, 0}) - 1.0f));
+        hingeOff = std::max(hingeOff, std::abs(math::length(w.at(hinge) - vec3{19, 5, 0}) - 1.0f));
+        rodOff = std::max(rodOff, std::abs(math::length(w.at(rod) - vec3{49, 5, 0}) - 1.0f));
+        lowest = std::min(lowest, w.at(ball).y);
+    }
+    CHECK(math::length(w.at(fixed) - vec3{0, 5, 0}) < 0.02f);
+    CHECK(ballOff < 0.03f);
+    CHECK(hingeOff < 0.03f);
+    CHECK(rodOff < 0.03f);
+    CHECK(lowest < 4.1f); // it did swing
+    CHECK(math::degrees(w.physics->jointAngle(shut)) == doctest::Approx(-30).epsilon(0.05));
+    CHECK(w.at(shut).y == doctest::Approx(5 - std::sin(math::radians(30.0f))).epsilon(0.02));
+    CHECK(w.at(slider).y == doctest::Approx(3).epsilon(0.02));
+    CHECK(std::abs(w.at(slider).x - 40) < 0.01f);
+    CHECK(w.physics->jointLength(slider) == doctest::Approx(-2).epsilon(0.03));
+    CHECK(w.physics->jointLength(rod) == doctest::Approx(1).epsilon(0.03));
+    // A spring of one cycle a second gives g / (2 pi)^2 under its load.
+    CHECK(5 - w.at(spring).y == doctest::Approx(9.81f / (math::kTwoPi * math::kTwoPi)).epsilon(0.05));
+    CHECK(w.at(rope).y == doctest::Approx(4).epsilon(0.02)); // two below the place one above it
+    CHECK(5 - w.at(cone).y == doctest::Approx(std::sin(math::radians(25.0f))).epsilon(0.1));
+}
+
+TEST_CASE("3D joints: motors, springing back, and changes while it moves") {
+    World w;
+    REQUIRE(w.physics);
+    w.settings.gravity = {0, 0, 0};
+    const EntityId wheel = w.add("Wheel", {0, 0, 0}, {.size = {1, 1, 0.2f}}, kDynamic);
+    w.scene.set(wheel, Joint3D{.kind = JointKind3D::Hinge, .axis = {0, 0, 1}, .useMotor = true, .motorSpeed = 90});
+    const EntityId lift = w.add("Lift", {5, 0, 0}, {.size = {1, 0.2f, 1}}, kDynamic);
+    w.scene.set(lift, Joint3D{.kind = JointKind3D::Slider, .useLimits = true, .lowerMove = 0, .upperMove = 3, .useMotor = true, .motorSpeed = 1});
+    const EntityId door = w.add("Door", {10, 0, 0}, {.size = {1, 2, 0.1f}}, kDynamic);
+    w.scene.set(door, Joint3D{.kind = JointKind3D::Hinge, .anchor = {-0.5f, 0, 0}, .springBack = true, .frequency = 1.0f, .dampingRatio = 0.8f});
+    w.start();
+    w.step();
+    w.physics->applyImpulse(door, {0, 0, -0.4f});
+    float widest = 0;
+    for (int i = 0; i < 60; ++i) {
+        w.step();
+        widest = std::max(widest, std::abs(math::degrees(w.physics->jointAngle(door))));
+    }
+    CHECK(math::degrees(w.physics->jointAngle(wheel)) == doctest::Approx(90).epsilon(0.05)); // counterclockwise about +Z, as math has it
+    CHECK(w.at(lift).y == doctest::Approx(1).epsilon(0.06));
+    CHECK(widest > 10);
+    w.run(3);
+    CHECK(std::abs(math::degrees(w.physics->jointAngle(door))) < 2.0f); // it goes to sleep when it hardly moves
+    CHECK(w.at(lift).y == doctest::Approx(3).epsilon(0.02)); // held at its end
+    // Turned around while it's there: it goes on from where it is.
+    w.scene.get<Joint3D>(lift)->motorSpeed = -1;
+    w.run(1);
+    CHECK(w.at(lift).y == doctest::Approx(2).epsilon(0.05));
+    CHECK(w.physics->jointLength(lift) == doctest::Approx(2).epsilon(0.05));
+    // Gone with its component, and back.
+    w.scene.get<Joint3D>(lift)->enabled = false;
+    w.physics->setGravity({0, -10, 0});
+    w.run(1);
+    CHECK(w.at(lift).y < -1.0f);
+}
+
+TEST_CASE("3D joints: a chain between two bodies, that parts when it's pulled too hard") {
+    World w;
+    REQUIRE(w.physics);
+    const EntityId beam = w.add("Beam", {0, 10, 0}, {.size = {2, 0.2f, 2}});
+    std::vector<EntityId> links;
+    for (int i = 0; i < 6; ++i) {
+        links.push_back(w.add("Link", {0, 9.65f - 0.5f * static_cast<float>(i), 0}, {.shape = ColliderShape3D::Capsule, .radius = 0.1f, .height = 0.56f}, kDynamic));
+        w.scene.get<scene::RigidBody3D>(links.back())->mass = 1;
+        w.scene.set(links.back(), Joint3D{.kind = JointKind3D::Ball, .connected = i ? links[static_cast<usize>(i) - 1] : beam, .anchor = {0, 0.25f, 0}, .breakForce = 80});
+    }
+    w.start();
+    w.run(3);
+    CHECK(w.at(links.back()).y == doctest::Approx(7.15f).epsilon(0.02)); // six kilograms hold; links overlap, and don't push each other away
+    w.physics->applyForce(links.back(), {0, -300, 0});
+    w.step();
+    usize broken = 0;
+    for (const EntityId e : links) broken += !w.scene.get<Joint3D>(e)->enabled;
+    CHECK(broken >= 1);
+    w.run(2);
+    CHECK(w.at(links.back()).y < 0);
+}
+
+TEST_CASE("3D joints: joined bodies pass through each other, unless they shall collide") {
+    for (const bool collide : {false, true}) {
+        CAPTURE(collide);
+        World w;
+        REQUIRE(w.physics);
+        const EntityId post = w.add("Post", {0, 0, 0}, {.size = {1, 1, 1}});
+        const EntityId box = w.add("Box", {0, 3, 0}, {.size = {0.5f, 0.5f, 0.5f}}, kDynamic);
+        w.scene.set(box, Joint3D{.kind = JointKind3D::Rope, .connected = post, .autoLength = false, .length = 5, .collideConnected = collide});
+        w.start();
+        w.run(3);
+        if (collide) CHECK(w.at(box).y == doctest::Approx(0.75f).epsilon(0.05));
+        else CHECK(w.at(box).y == doctest::Approx(-5).epsilon(0.05));
+        w.scene.remove<Joint3D>(box);
+        w.scene.transform(box).position = {0, 2, 0};
+        w.run(2);
+        CHECK(w.at(box).y == doctest::Approx(0.75f).epsilon(0.05)); // apart again, they meet
+    }
+}
+
+TEST_CASE("3D joints: what they hang on can go, change or be nothing") {
+    World w;
+    REQUIRE(w.physics);
+    const EntityId hook = w.add("Hook", {0, 5, 0}, {.size = {0.2f, 0.2f, 0.2f}});
+    const EntityId box = w.add("Box", {0, 4, 0}, {.size = {0.5f, 0.5f, 0.5f}}, kDynamic);
+    w.scene.set(box, Joint3D{.kind = JointKind3D::Ball, .connected = hook, .anchor = {0, 1, 0}});
+    const EntityId bare = w.scene.create("Bare"); // no body, no collider
+    w.scene.set(bare, Joint3D{});
+    const EntityId still = w.add("Still", {9, 0, 0}, {}); // two that don't move
+    w.scene.set(still, Joint3D{.connected = hook});
+    const EntityId self = w.add("Self", {12, 0, 0}, {}, kKinematic);
+    w.scene.set(self, Joint3D{.connected = self});
+    w.start();
+    w.run(1);
+    CHECK(w.at(box).y == doctest::Approx(4).epsilon(0.01));
+    w.scene.get<scene::RigidBody3D>(box)->mass = 7; // its body is made again: the joint too
+    w.run(1);
+    CHECK(w.at(box).y == doctest::Approx(4).epsilon(0.01));
+    w.scene.transform(hook).position = {1, 5, 0}; // a static one that's moved takes it along
+    w.run(5);
+    CHECK(math::length(w.at(box) - vec3{1, 5, 0}) == doctest::Approx(1).epsilon(0.03));
+    w.scene.destroy(hook);
+    w.run(1);
+    CHECK(w.at(box).y < 1);
+    w.physics->stop(w.scene);
+    w.physics->start(w.scene, w.settings);
+    w.run(0.1f);
+}
+
+TEST_CASE("3D physics: a body's axes are locked one by one") {
+    World w;
+    REQUIRE(w.physics);
+    w.floor();
+    const auto pushed = [&](const char* name, float x, scene::RigidBody3D body) {
+        const EntityId e = w.add(name, {x, 0.5f, 0}, {.size = {1, 1, 1}, .friction = 0.0f}, kDynamic);
+        w.scene.set(e, body);
+        return e;
+    };
+    const EntityId side = pushed("Side", 0, {.lockZ = true, .lockTurnX = true, .lockTurnY = true});
+    const EntityId hover = pushed("Hover", 6, {.lockY = true});
+    w.scene.transform(hover).position.y = 3;
+    const EntityId stone = pushed("Stone", 12, {.fixedRotation = true, .lockX = true, .lockY = true, .lockZ = true});
+    w.scene.transform(stone).position.y = 3;
+    w.start();
+    for (const EntityId e : {side, hover, stone}) {
+        w.physics->applyImpulse(e, {1, 0, 1}, w.at(e) + vec3{0.2f, 0.3f, -0.1f});
+    }
+    w.run(1);
+    CHECK(w.at(side).x > 0.5f);
+    CHECK(w.at(side).z == doctest::Approx(0));
+    CHECK(std::abs(w.physics->angularVelocity(side).x) + std::abs(w.physics->angularVelocity(side).y) < 1e-4f);
+    CHECK(w.at(hover).y == doctest::Approx(3));
+    CHECK(w.at(hover).z > 0.5f);
+    CHECK(math::length(w.at(stone) - vec3{12, 3, 0}) < 1e-4f);
+    w.scene.get<scene::RigidBody3D>(hover)->lockY = false; // while it moves
+    w.run(2);
+    CHECK(w.at(hover).y < 1);
+}
+
+TEST_CASE("3D joints: cost" * doctest::skip()) { // on the reference Mac, in Release: --no-skip
+    for (const bool joined : {false, true}) {
+        World w;
+        REQUIRE(w.physics);
+        w.settings.gravity = {0, joined ? -9.81f : 0.0f, 0};
+        for (int c = 0; c < 100; ++c) {
+            EntityId above = w.add("Beam", {static_cast<float>(c), 10, 0}, {.size = {0.5f, 0.2f, 0.5f}});
+            for (int i = 0; i < 10; ++i) {
+                const EntityId link = w.add("Link", {static_cast<float>(c), 9.65f - 0.5f * static_cast<float>(i), 0}, {.shape = ColliderShape3D::Capsule, .radius = 0.1f, .height = 0.4f}, kDynamic);
+                if (joined) w.scene.set(link, Joint3D{.kind = JointKind3D::Ball, .connected = above, .anchor = {0, 0.25f, 0}});
+                above = link;
+            }
+        }
+        w.start();
+        double ms = 0;
+        for (int i = 0; i < 120; ++i) {
+            for (const EntityId e : w.scene.all())
+                if (w.physics->hasBody(e)) w.physics->applyForce(e, {0.2f, 0, 0}); // none falls asleep
+            const auto from = std::chrono::steady_clock::now();
+            w.step();
+            ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+        }
+        std::printf("a thousand bodies, %s: %.2f ms a step\n", joined ? "joined in chains" : "loose", ms / 120);
+    }
 }

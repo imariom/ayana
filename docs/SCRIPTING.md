@@ -1023,6 +1023,9 @@ if hit and input.mouse_pressed("left") then hit.entity:apply_impulse(ray.directi
   the anchors' distance when the joint is made. A Break Force above 0 breaks it when pulled harder: it switches
   itself off. Change its fields during Play and it's made again. `self:joint_angle()` (a hinge, degrees) and
   `self:joint_length()`.
+* **Joints in 3D** (D-364): the **Joint 3D** component, with the same names where it has the same settings, and the kinds *Fixed*, *Ball* and *Slider* besides.
+  Limits, motors, springs and lengths can change during Play and the joint goes on from where it is: `self.Joint3D.motorSpeed = -1` turns a lift around.
+  `self:joint_angle()` is a hinge's and `self:joint_length()` a slider's way or the anchors' distance. A joint that broke has `self.Joint3D.enabled` false.
 * **Shape casts:** `physics.cast_circle(from, to, radius, ignore?, layers?, triggers?)` and
   `physics.cast_box(from, to, size, angle?, ...)` return the first hit like `raycast` (`entity`, `point`, `normal`,
   `fraction`): a fat ray, for "does the player fit there".

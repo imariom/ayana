@@ -739,12 +739,13 @@ What separates a clean 3D scene from a convincing one.
 
 
 
-- [ ] **5.13 3D joints and locked axes** `[LOOK]` `[M]`
+- [x] **5.13 3D joints and locked axes** `[LOOK]` `[M]` (D-364)
   - Why: doors, chains, hanging signs, wheels; and side-on games in 3D
   - Current state: no joints in 3D (D-252); Jolt's axis locks are used for Fixed Rotation only (`engine/physics3d/src/PhysicsSystem3D.cpp`)
   - Done when: a Joint 3D (fixed, ball, hinge, slider, distance, spring) with limits, motors and a breaking force; a body's axes can be locked one by one
   - Depends on: 2.8
   - Approach: Jolt's constraints, with the 2D joints' names and script functions
+  - Docs: manual 3d/joints-3d, tutorial contraption, docs/samples/contraption
 
 - [ ] **5.14 Cinematic timeline** `[LOOK]` `[L]`
   - Why: cutscenes, intros, scripted moments

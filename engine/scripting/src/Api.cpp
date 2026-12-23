@@ -797,13 +797,17 @@ void entity_look_toward(Context& ctx, EntityId e, std::string_view joint, math::
 }
 
 float entity_joint_angle(Context& ctx, EntityId e) {
-    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
+    if (!alive(ctx, e)) return 0.0f;
+    if (ctx.physics3D && ctx.scene->has<scene::Joint3D>(e)) return math::degrees(ctx.physics3D->jointAngle(e)); // D-364
+    if (!ctx.physics || !ctx.physics->world()) return 0.0f;
     const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);
     return j ? math::degrees(ctx.physics->world()->hingeAngle(j->joint)) : 0.0f;
 }
 
 float entity_joint_length(Context& ctx, EntityId e) {
-    if (!alive(ctx, e) || !ctx.physics || !ctx.physics->world()) return 0.0f;
+    if (!alive(ctx, e)) return 0.0f;
+    if (ctx.physics3D && ctx.scene->has<scene::Joint3D>(e)) return ctx.physics3D->jointLength(e);
+    if (!ctx.physics || !ctx.physics->world()) return 0.0f;
     const scene::Joint2D* j = ctx.scene->get<scene::Joint2D>(e);
     return j ? ctx.physics->world()->jointLength(j->joint) : 0.0f;
 }

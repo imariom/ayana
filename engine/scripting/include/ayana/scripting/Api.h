@@ -642,11 +642,11 @@ void entity_reach_for(Context& ctx, EntityId e, std::string_view joint, math::ve
 AYANA_FUNCTION(Group = Entity, Method = look_toward)
 void entity_look_toward(Context& ctx, EntityId e, std::string_view joint, math::vec3 point, float weight = 1.0f, float limit = 70.0f);
 
-/// A Joint 2D hinge's angle now, degrees from where it started (0 for other joints).
+/// The angle of a Joint 2D or Joint 3D hinge now, degrees from where it started (0 for other joints).
 AYANA_FUNCTION(Group = Entity, Method = joint_angle)
 float entity_joint_angle(Context& ctx, EntityId e);
 
-/// A Joint 2D's length now: the distance between its anchors (0 for a hinge).
+/// The length of a Joint 2D or Joint 3D now: the distance between its anchors (0 for a hinge), or how far a 3D slider has moved.
 AYANA_FUNCTION(Group = Entity, Method = joint_length)
 float entity_joint_length(Context& ctx, EntityId e);
 

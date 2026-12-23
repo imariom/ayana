@@ -91,6 +91,37 @@ void SceneViewPanel::drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max) 
             lines.line(math::transformPoint(w, {0, 0, 1}), tip);
             for (const vec3 side : {vec3{0.12f, 0, -0.6f}, vec3{-0.12f, 0, -0.6f}, vec3{0, 0.12f, -0.6f}, vec3{0, -0.12f, -0.6f}}) lines.line(tip, math::transformPoint(w, side));
         }
+        if (const scene::Joint3D* j = s.get<scene::Joint3D>(e); j && j->enabled && selected) { // where it holds, and what it turns about or moves along (D-364)
+            using Kind = scene::JointKind3D;
+            const mat4 w = s.worldMatrix(e);
+            const vec3 held = math::transformPoint(w, j->anchor);
+            const bool length = j->kind == Kind::Distance || j->kind == Kind::Spring || j->kind == Kind::Rope;
+            const bool other = j->connected != ecs::Entity{} && s.exists(j->connected);
+            const float size = 0.03f * (ctx.camera->orthoHeight > 0.0f ? ctx.camera->orthoHeight : std::max(math::length(held - ctx.camera->position), 0.1f)); // about the same on the screen near and far
+            const auto knot = [&](vec3 at) {
+                lines.arc(at, vec3{size, 0, 0} * 0.35f, vec3{0, size, 0} * 0.35f, math::kTwoPi);
+                lines.arc(at, vec3{0, size, 0} * 0.35f, vec3{0, 0, size} * 0.35f, math::kTwoPi);
+                lines.arc(at, vec3{0, 0, size} * 0.35f, vec3{size, 0, 0} * 0.35f, math::kTwoPi);
+            };
+            lines.color = c.gizmoLight.u32();
+            lines.thick = 2.0f;
+            knot(held);
+            if (length || !j->autoConnect) {
+                const vec3 end = other ? math::transformPoint(s.worldMatrix(j->connected), j->connectedAnchor) : held + j->connectedAnchor;
+                lines.line(held, end);
+                knot(end);
+            } else if (other) {
+                lines.line(held, s.worldMatrix(j->connected).cols[3].xyz());
+            }
+            if (j->kind == Kind::Hinge || j->kind == Kind::Slider || (j->kind == Kind::Ball && j->useLimits)) {
+                const vec3 axis = math::length(j->axis) > 1e-6f ? math::normalize(math::rotate(s.worldRotation(e), j->axis)) : vec3{0, 1, 0};
+                const vec3 side = math::normalize(math::cross(axis, std::abs(axis.y) < 0.9f ? vec3{0, 1, 0} : vec3{1, 0, 0})), front = math::cross(axis, side);
+                const vec3 tip = held + axis * (size * 3.0f);
+                lines.line(held - axis * (size * 3.0f), tip);
+                for (const vec3 to : {side, -side}) lines.line(tip, tip - axis * (size * 0.8f) + to * (size * 0.4f));
+                if (j->kind == Kind::Hinge) lines.arc(held, side * (size * 1.5f), front * (size * 1.5f), math::kTwoPi);
+            }
+        }
         if (const scene::Collider3D* col = s.get<scene::Collider3D>(e); col && col->enabled && (selected || ctx.showColliders)) {
             lines.color = (col->sensor ? c.gizmoTrigger : c.axisY).withAlpha(selected ? 1.0f : 0.45f).u32(); // as the 2D ones
             lines.thick = selected ? 2.0f : 1.0f;
