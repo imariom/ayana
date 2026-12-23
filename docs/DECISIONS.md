@@ -4180,7 +4180,8 @@ tooltip could open as a separate window with a dark background, which made it un
   where `shell()` is true. The width is in the screen's pixels at any distance. The alternative, finding edges in the finished picture, would
   put lines on everything. A hard edge has two normals and so a gap: Corners grows it from the object's middle, right for boxes only.
 * **`//@ cutout`** draws an opaque material as Cutout, so Dissolve works without another setting.
-* **Packaged games have all seven compiled,** as a script can name any of them.
+* **A packaged game has the ones its project names,** in a script, a scene or a material, compiled. A script that puts the name together (`"engine:" .. name`)
+  gets all seven. Each is a whole mesh shader: all of them made every game 3 MB larger, also those that use none.
 * Tested on Metal and Vulkan: each compiles for what it says, and what it draws, by pixel.
 * **Measured** on an Apple M5, Release, 1920 x 1080. 500 sprites, 0.18 ms without: Outline 0.69, Glow 2.7 (it reads the picture 144 times a
   pixel), Dissolve 0.29, Flash 0.17, Palette Swap 0.15. 400 spheres, 1.9 ms without: Outline 3.1, Toon 3.1, Dissolve 3.3, Flash and Rim

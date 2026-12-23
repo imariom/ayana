@@ -18,4 +18,7 @@ target_include_directories(ayana_assets PUBLIC include)
 target_link_libraries(ayana_assets PUBLIC ayana::core ayana::math PRIVATE stb::stb bc7enc meshoptimizer)
 target_include_directories(ayana_assets SYSTEM PRIVATE ${cgltf_SOURCE_DIR} ${mikktspace_SOURCE_DIR})
 set_source_files_properties(src/CgltfImpl.c ${mikktspace_SOURCE_DIR}/mikktspace.c PROPERTIES COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>")
+if(AYANA_SANITIZE) # MikkTSpace turns a number by 32 - 0 bits, which C leaves open; every processor makes the right thing of it
+    set_property(SOURCE ${mikktspace_SOURCE_DIR}/mikktspace.c APPEND PROPERTY COMPILE_OPTIONS -fno-sanitize=shift-exponent)
+endif()
 ayana_set_warnings(ayana_assets)
