@@ -1,5 +1,8 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/Procedural.h"
+#include "ayana/scene/SceneFile.h"
+
 #include "ayana/scene/Navigation.h"
 #include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
@@ -26,6 +29,8 @@
 #include <lualib.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <future>
 #include <chrono>
 #include <cctype>
 #include <cmath>
@@ -209,6 +214,94 @@ struct ScriptSystem::Impl final : api::Host {
     std::unordered_map<u64, std::string> addedBy;  // a root object scene.load_additive made -> its scene
     std::unordered_set<u64> keptRoots;             // keep_on_load
 
+    // World streaming (TODO 4.13, D-288): each cell by its scene's path. One that's in came from a request like
+    // scene.load_additive's; one that went keeps how its objects were, for when it comes back.
+    const assets::AssetDatabase* assets = nullptr;
+    struct Cell {
+        enum class State : u8 { Out, Reading, In, Missing } state = State::Out;
+        std::future<std::optional<scene::Scene>> reading; // on a worker thread
+        std::optional<scene::Scene> kept;
+    };
+    std::unordered_map<std::string, Cell> cells;
+    StreamingStats streaming;
+
+    bool streamWorlds() { // whether a cell came in or went
+        if (!assets) return false;
+        bool merged = false; // one cell into the scene a frame, so no frame does much
+        bool changed = false;
+        scene->world().view<scene::WorldStreamer>().each([&](EntityId id, scene::WorldStreamer& w) {
+            if (!w.enabled || !(w.cellSize > 0.0f) || !scene->isActiveInHierarchy(id)) return;
+            // What it streams around: the object named, else the main camera, else itself.
+            EntityId around = kNoEntity;
+            if (!w.around.empty())
+                for (const EntityId e : scene->all())
+                    if (scene->name(e) == w.around) around = e;
+            if (around == kNoEntity) around = scene->mainCamera();
+            if (around == kNoEntity) around = id;
+            const math::vec3 c = scene->worldMatrix(around).cols[3].xyz();
+            const float load = std::max(w.loadDistance, 0.0f), unload = std::max(w.unloadDistance, load);
+            const auto away = [&](i32 x, i32 z) {
+                const float mx = (static_cast<float>(x) + 0.5f) * w.cellSize - c.x, mz = (static_cast<float>(z) + 0.5f) * w.cellSize - c.z;
+                return std::sqrt(mx * mx + mz * mz);
+            };
+            const std::string prefix = w.folder + "/cell_";
+            const auto cellPath = [&](i32 x, i32 z) { return std::format("{}{}_{}.scene", prefix, x, z); };
+            // The cells in reach come in.
+            const i32 x0 = static_cast<i32>(std::floor((c.x - load) / w.cellSize)), x1 = static_cast<i32>(std::floor((c.x + load) / w.cellSize));
+            const i32 z0 = static_cast<i32>(std::floor((c.z - load) / w.cellSize)), z1 = static_cast<i32>(std::floor((c.z + load) / w.cellSize));
+            for (i32 z = z0; z <= z1; ++z)
+                for (i32 x = x0; x <= x1; ++x) {
+                    if (away(x, z) > load) continue;
+                    const std::string path = cellPath(x, z);
+                    Cell& cell = cells[path];
+                    if (cell.state == Cell::State::Out && !cell.kept) {
+                        if (!assets->find(path)) {
+                            cell.state = Cell::State::Missing;
+                            continue;
+                        }
+                        cell.state = Cell::State::Reading;
+                        cell.reading = std::async(std::launch::async, [db = assets, file = assets->absolutePath(path)] {
+                            std::string error;
+                            return scene::loadSceneFile(file, &error, db);
+                        });
+                    }
+                    if (merged) continue;
+                    std::optional<scene::Scene> ready;
+                    if (cell.state == Cell::State::Out && cell.kept) {
+                        ready = std::move(cell.kept);
+                        cell.kept.reset();
+                    } else if (cell.state == Cell::State::Reading && cell.reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                        ready = cell.reading.get();
+                        if (!ready) log::warn("World: {} can't be read", path);
+                    } else {
+                        continue;
+                    }
+                    cell.state = ready ? Cell::State::In : Cell::State::Missing;
+                    if (!ready) continue;
+                    sceneRequests.push_back({SceneRequest::Kind::Additive, path, std::move(*ready)});
+                    ++streaming.loaded;
+                    merged = true;
+                }
+            // The cells out of reach go, keeping how their objects are.
+            for (auto& [path, cell] : cells) {
+                if (cell.state != Cell::State::In || !path.starts_with(prefix)) continue;
+                i32 x = 0, z = 0;
+                if (std::sscanf(path.c_str() + prefix.size(), "%d_%d", &x, &z) != 2 || away(x, z) <= unload) continue;
+                scene::Scene keep;
+                for (const auto& [root, from] : addedBy)
+                    if (from == path && scene->exists(EntityId::fromBits(root))) keep.instantiate(scene->subtree(EntityId::fromBits(root)), kNoEntity);
+                cell.kept = std::move(keep);
+                cell.state = Cell::State::Out;
+                sceneRequests.push_back({SceneRequest::Kind::Unload, path, scene::Scene()});
+                ++streaming.unloaded;
+                changed = true;
+            }
+        });
+        streaming.in = 0;
+        for (const auto& [path, cell] : cells) streaming.in += cell.state == Cell::State::In;
+        return changed || merged;
+    }
+
     EntityId rootOf(EntityId e) const {
         while (scene->parent(e) != kNoEntity) e = scene->parent(e);
         return e;
@@ -281,6 +374,7 @@ struct ScriptSystem::Impl final : api::Host {
                     if (!keptRoots.contains(root.bits())) destroy(root);
                 flushDestroyed();
                 addedBy.clear();
+                cells.clear(); // a world's cells went with the scene (D-288)
                 mainScene = r.path;
                 scene->setName(r.scene.name());
                 scene->cameraEffects().main = kNoEntity; // camera.set_main lasts until the scene changes
@@ -480,13 +574,17 @@ struct ScriptSystem::Impl final : api::Host {
     void applyPropertyOverrides(Instance& inst) {
         const scene::ScriptEntry* entry = entryOf(inst);
         if (!entry || entry->properties.empty()) return;
+        setProperties(inst, entry->properties);
+    }
+
+    void setProperties(Instance& inst, std::span<const scene::ScriptProperty> values) {
         lua_State* T = inst.thread;
         lua_getglobal(T, "properties");
         if (!lua_istable(T, -1)) {
             lua_pop(T, 1);
             return;
         }
-        for (const scene::ScriptProperty& p : entry->properties) {
+        for (const scene::ScriptProperty& p : values) {
             switch (p.type) {
             case scene::ScriptValueType::Number: lua_pushnumber(T, p.number); break;
             case scene::ScriptValueType::Bool: lua_pushboolean(T, p.flag); break;
@@ -1368,7 +1466,8 @@ struct ScriptSystem::Impl final : api::Host {
         audio::Placed p = audio::place(math::length(to), math::dot(to, right),
                                        {.inner = src.nearDistance, .outer = src.farDistance,
                                         .falloff = src.falloff == scene::SoundFalloff::Linear ? audio::Falloff::Linear
-                                                                                              : audio::Falloff::Natural});
+                                                                                              : audio::Falloff::Natural,
+                                        .panStrength = src.panStrength});
         p.gain *= src.volume;
         return p;
     }
@@ -2279,6 +2378,15 @@ int entityToString(lua_State* L) {
 }
 
 // vec(x, y, z): Luau's vector type (a Lua helper, not part of the API).
+// range(value, min, max, step?): the value. The rest is for the Inspector's slider, which reads it from the source (D-317).
+int luaRange(lua_State* L) {
+    luaL_checknumber(L, 1);
+    luaL_checknumber(L, 2);
+    luaL_checknumber(L, 3);
+    lua_settop(L, 1);
+    return 1;
+}
+
 int luaVec(lua_State* L) {
     lua_pushvector(L, static_cast<float>(luaL_optnumber(L, 1, 0.0)), static_cast<float>(luaL_optnumber(L, 2, 0.0)),
                    static_cast<float>(luaL_optnumber(L, 3, 0.0)));
@@ -2419,6 +2527,8 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     lua::registerApi(L); // the API's libraries and globals (generated from the manifest, D-054)
     lua_pushcfunction(L, luaVec, "vec");
     lua_setglobal(L, "vec");
+    lua_pushcfunction(L, luaRange, "range");
+    lua_setglobal(L, "range");
     // game.state: a table every script shares (score, flags, ...). It stays writable: only the library tables
     // themselves are frozen.
     lua_getglobal(L, "game");
@@ -2525,7 +2635,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     if (!initialized()) return dt;
     // Game time (D-175): the scale and pause asked for last frame apply to all of this one.
     api::Context& ctx = m->ctx;
-    ctx.frameScale = ctx.paused ? 0.0f : ctx.timeScale;
+    ctx.frameScale = ctx.paused ? 0.0f : ctx.realTime < ctx.hitStopUntil ? ctx.hitStopScale : ctx.timeScale; // hit-stop: D-279
     ctx.unscaledDelta = dt;
     ctx.realTime += dt;
     m->debug.expire(ctx.realTime); // last frame's shapes go, and the ones whose seconds are over
@@ -2533,6 +2643,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     ctx.gameTime += ctx.delta;
     ++ctx.frame;
     dt = ctx.delta;
+    if (!ctx.squashes.empty()) api::advanceSquashes(ctx); // D-279
     // One-shot effects that finished last frame (D-138): switched off, or removed like a script's destroy().
     for (const scene::EntityId id : m->scene->takeFinishedEffects()) {
         const scene::ParticleEmitter2D* e = m->scene->exists(id) ? m->scene->get<scene::ParticleEmitter2D>(id) : nullptr;
@@ -2551,6 +2662,12 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
     m->animationEvents(m->animators.update(*m->scene, dt));
     m->animationEvents(m->animators3D.update(*m->scene, dt));
+    // Procedural content (D-296): a Scatter or a Road whose rules a script changed is laid out again, on the colliders below.
+    if (m->ctx.physics3D)
+        scene::generateStale(*m->scene, [physics = m->ctx.physics3D](math::vec3 from, math::vec3 to) -> std::optional<scene::GroundHit> {
+            if (const auto hit = physics->raycast(from, to)) return scene::GroundHit{hit->point, hit->normal};
+            return std::nullopt;
+        });
     // Audio (D-185): the music's fades, and Audio Sources' volume, pitch and place as scripts and physics left them.
     api::updateMusic(m->ctx);
     if (m->audio) {
@@ -2568,7 +2685,12 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     m->scene->cameraEffects().zoom = m->ctx.cameraZoom;
     m->scene->cameraEffects().offset = api::cameraShakeOffset(m->ctx);
     if (dt > 0.0f) scene::updateCameraFollow(*m->scene, dt, m->ctx.screenSize, m->ctx.screenDensity);
+    api::recordRewinds(m->ctx); // D-285: where things ended up this frame
+    const auto streamStart = std::chrono::steady_clock::now();
+    const bool streamed = m->streamWorlds(); // D-288: cells come and go with the scene requests
     processRequests(); // may shut this system down: nothing after it
+    if (streamed && m)
+        m->streaming.longestMs = std::max(m->streaming.longestMs, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - streamStart).count());
     return dt;
 }
 
@@ -2712,8 +2834,11 @@ void ScriptSystem::setPreloader(scene::AssetPreloader* preloader) {
     if (m) m->preloader = preloader;
 }
 
+StreamingStats ScriptSystem::streamingStats() const { return m ? m->streaming : StreamingStats{}; }
+
 void ScriptSystem::setAssets(const assets::AssetDatabase* database) {
     if (!m) return;
+    m->assets = database;
     m->terrains.init(database);
     m->animators3D.setAssets(database);
     m->navigation.setAssets(database);
@@ -3020,6 +3145,60 @@ ScriptSystem::Result ScriptSystem::evaluateJson(std::string_view expression) {
     toJson(T, -1, json, 0);
     lua_settop(T, top);
     return {true, json};
+}
+
+void ScriptSystem::setScriptProperties(EntityId entity, const Guid& script, std::span<const scene::ScriptProperty> values) {
+    if (!initialized()) return;
+    for (Instance* inst : m->scriptsOn(entity)) {
+        if (inst->id != script || inst->gone) continue;
+        if (inst->backend) inst->backend->setScriptProperties(inst->handle, values);
+        else if (inst->thread) m->setProperties(*inst, values);
+    }
+}
+
+std::vector<scene::ScriptProperty> ScriptSystem::scriptProperties(EntityId entity, const Guid& script) {
+    if (!initialized()) return {};
+    for (Instance* inst : m->scriptsOn(entity)) {
+        if (inst->id != script || inst->gone) continue;
+        if (inst->backend) return inst->backend->scriptProperties(inst->handle, inst->source);
+        if (!inst->thread) return {};
+        std::vector<scene::ScriptProperty> out;
+        lua_State* T = inst->thread;
+        lua_getglobal(T, "properties");
+        if (lua_istable(T, -1)) {
+            lua_pushnil(T);
+            while (lua_next(T, -2)) {
+                scene::ScriptProperty p;
+                bool shown = lua_type(T, -2) == LUA_TSTRING;
+                switch (lua_type(T, -1)) {
+                case LUA_TNUMBER: p.number = lua_tonumber(T, -1); break;
+                case LUA_TBOOLEAN:
+                    p.type = scene::ScriptValueType::Bool;
+                    p.flag = lua_toboolean(T, -1) != 0;
+                    break;
+                case LUA_TSTRING:
+                    p.type = scene::ScriptValueType::String;
+                    p.text = lua_tostring(T, -1);
+                    break;
+                case LUA_TVECTOR: {
+                    const float* v = lua_tovector(T, -1);
+                    p.type = scene::ScriptValueType::Vector;
+                    p.vector = {v[0], v[1], v[2]};
+                    break;
+                }
+                default: shown = false;
+                }
+                if (shown) {
+                    p.name = lua_tostring(T, -2);
+                    out.push_back(std::move(p));
+                }
+                lua_pop(T, 1);
+            }
+        }
+        lua_pop(T, 1);
+        return out;
+    }
+    return {};
 }
 
 ScriptSystem::Result ScriptSystem::scriptVariableJson(EntityId entity, std::string_view variable) {

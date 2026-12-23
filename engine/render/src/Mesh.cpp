@@ -1,5 +1,8 @@
 #include "ayana/render/Mesh.h"
 
+#include "ayana/render/RenderWorld.h"
+#include "ayana/render/VirtualMesh.h"
+
 #include "ayana/core/Assert.h"
 
 #include <cmath>
@@ -32,6 +35,15 @@ MeshData makeCube(float h) {
     return m;
 }
 
+MeshData makeQuad() {
+    MeshData m;
+    m.vertices = {{{-0.5f, -0.5f, 0}, {0, 0, 1}, {0, 1}}, {{0.5f, -0.5f, 0}, {0, 0, 1}, {1, 1}},
+                  {{0.5f, 0.5f, 0}, {0, 0, 1}, {1, 0}},   {{-0.5f, 0.5f, 0}, {0, 0, 1}, {0, 0}}};
+    m.tangents.assign(4, math::vec4(1, 0, 0, 1));
+    m.indices = {0, 1, 2, 0, 2, 3};
+    return m;
+}
+
 MeshData makeSphere(float radius, u32 segments, u32 rings) {
     MeshData m;
     for (u32 r = 0; r <= rings; ++r) {
@@ -56,6 +68,91 @@ MeshData makeSphere(float radius, u32 segments, u32 rings) {
         }
     }
     return m;
+}
+
+MeshData makePlane() {
+    MeshData m;
+    m.vertices = {{{-0.5f, 0, 0.5f}, {0, 1, 0}, {0, 1}}, {{0.5f, 0, 0.5f}, {0, 1, 0}, {1, 1}},
+                  {{0.5f, 0, -0.5f}, {0, 1, 0}, {1, 0}}, {{-0.5f, 0, -0.5f}, {0, 1, 0}, {0, 0}}};
+    m.tangents.assign(4, math::vec4(1, 0, 0, 1));
+    m.indices = {0, 1, 2, 0, 2, 3};
+    return m;
+}
+
+namespace {
+
+struct ProfilePoint {
+    float radius, y;       // how far from the axis, and how high
+    float outward, upward; // its normal
+    float v = 0.0f;
+};
+
+// A surface turned around the Y axis. `strips`: profiles from top to bottom; points are shared within one, not between them,
+// so an edge between two is sharp. A flat strip (a cap) has its picture laid on it, not wrapped around.
+MeshData turned(const std::vector<std::vector<ProfilePoint>>& strips, u32 segments) {
+    MeshData m;
+    for (const std::vector<ProfilePoint>& strip : strips) {
+        const bool cap = strip.front().outward == 0.0f && strip.back().outward == 0.0f;
+        const auto base = static_cast<u32>(m.vertices.size());
+        for (const ProfilePoint& p : strip)
+            for (u32 i = 0; i <= segments; ++i) {
+                const float u = static_cast<float>(i) / static_cast<float>(segments), angle = u * math::kTwoPi;
+                const float x = std::cos(angle), z = -std::sin(angle);
+                const vec3 at{x * p.radius, p.y, z * p.radius};
+                m.vertices.push_back({at, {x * p.outward, p.upward, z * p.outward}, cap ? vec2{at.x + 0.5f, at.z * p.upward + 0.5f} : vec2{u, p.v}});
+                m.tangents.push_back(cap ? math::vec4(1, 0, 0, 1) : math::vec4(-std::sin(angle), 0.0f, -std::cos(angle), 1.0f));
+            }
+        const u32 stride = segments + 1;
+        for (u32 r = 0; r + 1 < strip.size(); ++r)
+            for (u32 i = 0; i < segments; ++i) {
+                const u32 a = base + r * stride + i, b = a + stride, c = a + 1, d = b + 1;
+                if (strip[r].radius > 0.0f)
+                    for (const u32 k : {a, b, c}) m.indices.push_back(static_cast<u16>(k));
+                if (strip[r + 1].radius > 0.0f)
+                    for (const u32 k : {c, b, d}) m.indices.push_back(static_cast<u16>(k));
+            }
+    }
+    return m;
+}
+
+} // namespace
+
+MeshData makeCylinder(u32 segments) {
+    return turned({{{0, 0.5f, 0, 1}, {0.5f, 0.5f, 0, 1}}, {{0.5f, 0.5f, 1, 0, 0}, {0.5f, -0.5f, 1, 0, 1}}, {{0.5f, -0.5f, 0, -1}, {0, -0.5f, 0, -1}}}, segments);
+}
+
+MeshData makeCapsule(u32 segments, u32 rings) {
+    std::vector<ProfilePoint> side;
+    for (const float middle : {0.5f, -0.5f})
+        for (u32 r = 0; r <= rings; ++r) {
+            const float phi = (static_cast<float>(r) / static_cast<float>(rings) + (middle < 0.0f ? 1.0f : 0.0f)) * math::kPi * 0.5f;
+            const float out = std::max(std::sin(phi), 0.0f), up = std::cos(phi);
+            const bool pole = (middle > 0.0f && r == 0) || (middle < 0.0f && r == rings);
+            side.push_back({pole ? 0.0f : out * 0.5f, middle + up * 0.5f, out, up, (1.0f - (middle + up * 0.5f)) * 0.5f});
+        }
+    return turned({side}, segments);
+}
+
+MeshData makeCone(u32 segments) {
+    const float out = 1.0f / std::sqrt(1.25f), up = 0.5f / std::sqrt(1.25f); // square to its side
+    return turned({{{0, 0.5f, out, up, 0}, {0.5f, -0.5f, out, up, 1}}, {{0.5f, -0.5f, 0, -1}, {0, -0.5f, 0, -1}}}, segments);
+}
+
+const MeshData& shapeOf(MeshId id) {
+    static const MeshData none, cube = makeCube(), sphere = makeSphere(), quad = makeQuad(), plane = makePlane(), cylinder = makeCylinder(), capsule = makeCapsule(),
+                              cone = makeCone();
+    switch (id) {
+    case MeshId::None: return none;
+    case MeshId::Cube: return cube;
+    case MeshId::Sphere: return sphere;
+    case MeshId::Quad: return quad;
+    case MeshId::Rock: return rockShape();
+    case MeshId::Plane: return plane;
+    case MeshId::Cylinder: return cylinder;
+    case MeshId::Capsule: return capsule;
+    case MeshId::Cone: return cone;
+    }
+    return none;
 }
 
 VertexInput vertexInput(VertexStreams streams) {

@@ -1,12 +1,12 @@
-// The editor's single 40 pt top bar (docs/design/mockups/topbar, STYLE.md section 5):
+// The editor's single 40 pt top bar (STYLE.md section 5, D-313):
 //
-//   [traffic lights | logo + menus] logo  Project / Scene ▾  [3D|2D]
-//                     [▶ Play] [❚❚] [▶|] │ [● macOS · Metal ▾] [hammer]
-//                                        [Search ⌘K] [◧][⬓][◨] (AY) [– □ ×]
+//   [traffic lights | logo + menus] Ayana  Project / Scene ▾
+//                          [▶][❚❚][▶|]
+//                                  [search] [AI] [history] [Layout ▾] [– □ ×]
 //
 // macOS keeps the native traffic lights (integrated title bar) and the menus in
 // the system menu bar; Windows / Linux use a borderless window with the menus
-// inline and our own window buttons. Also: layout presets and panel toggles.
+// inline and our own window buttons. Also: layouts and panel areas.
 
 #include "../panels/GamePanel.h"
 #include "../panels/Panel.h"
@@ -23,6 +23,9 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 namespace ayana::editor {
 
@@ -68,24 +71,32 @@ void EditorApp::drawTopBar() {
     // Responsive levels (STYLE.md section 5): the window width sets the minimum
     // level (< 1200: compact, < 900: narrow); the bar then steps further down
     // until its three groups fit.
-    //   0 full · 1 no scene name, short search · 2 menus behind ☰ · 3 search icon, target dot
-    const std::string target = m_ctx.targetLabel.empty() ? std::string("macOS · Metal") : m_ctx.targetLabel;
+    //   0 full · 1 no scene name, the Layout button is its icon · 2 menus behind ☰ · 3 the "A" instead of the logo
+    constexpr float kWordmarkH = 21.0f, kWordmarkW = kWordmarkH * 832.0f / 240.0f; // as in the Hub (D-309)
+    constexpr float kPlayW = 36.0f;                                                 // each of Play, Pause and Step
+    // As close to the window buttons as in the Hub (D-309).
+    const float inset = m_integratedTitle ? m_window->titleBarLeftInset() / m_imgui->scale() : 0.0f;
+    const float logoX = inset > 0.0f ? inset - 17.5f : 12.0f;
+    std::string layoutName = m_currentLayout;
+    if (const auto textW = [&](const std::string& t) { return ui::textSize(fonts().regular, fs, t).x; }; textW(layoutName) > 130.0f) {
+        while (!layoutName.empty() && textW(layoutName + "…") > 130.0f) {
+            while ((static_cast<unsigned char>(layoutName.back()) & 0xC0) == 0x80 && layoutName.size() > 1) layoutName.pop_back();
+            layoutName.pop_back(); // whole UTF-8 characters
+        }
+        layoutName += "…";
+    }
+    const auto layoutWidth = [&](int level) {
+        return 8.0f + 16.0f + (level >= 1 ? 0.0f : 8.0f + ui::textSize(fonts().regular, fs, layoutName).x) + 22.0f;
+    };
     auto groupWidths = [&](int level) {
-        const float inset = m_integratedTitle ? (m_window->titleBarLeftInset() / m_imgui->scale()) : 12.0f;
-        float left = inset + m.logoSize + 12.0f;
+        float left = logoX + (level >= 3 ? m.logoSize : kWordmarkW) + 14.0f;
         if (haveMenus) left += level >= 2 ? ctrlH + 16.0f : m_menusWidth + 24.0f;
-        const std::string sceneLabel = level >= 1 ? std::string() : " / " + m_ctx.sceneFile;
+        const std::string sceneLabel = level >= 1 ? std::string() : " / " + m_ctx.sceneFile + (m_ctx.sceneDirty ? " •" : "");
         left += 8.0f + ui::textSize(fonts().semibold, fs + 0.5f, m_ctx.projectName).x +
-                ui::textSize(fonts().regular, fs, sceneLabel).x + 28.0f + 4.0f;
-        left += m.segmentWidth * 2.0f + 6.0f;
-        const float targetW = level >= 3 ? ctrlH : 24.0f + ui::textSize(fonts().regular, fs, target).x + 8.0f;
-        const float playW = 34.0f + ui::textSize(fonts().regular, fs, "Stop").x;
-        // [save undo redo] │ [▶ Play ❚❚ ▶|] │ [● target ▾] │ [⚒]  (D-082)
-        const float center = 3.0f * ctrlH + 4.0f + 17.0f + playW + 2.0f * (ctrlH + 2.0f) + 17.0f + targetW;
-        const float search = level >= 3 ? ctrlH + 10.0f : (level >= 1 ? m.searchWidthCompact : m.searchWidth) + 12.0f;
-        const float right = (m_customChrome ? 3.0f * m.windowButtonWidth : 0.0f) + 12.0f + m.avatarSize + 10.0f +
-                            3.0f * ctrlH + 12.0f + search;
-        return std::array<float, 3>{left, center, right};
+                ui::textSize(fonts().regular, fs, sceneLabel).x + 28.0f;
+        const float right = (m_customChrome ? 3.0f * m.windowButtonWidth : 0.0f) + 12.0f + layoutWidth(level) + 6.0f +
+                            3.0f * (ctrlH + 2.0f);
+        return std::array<float, 3>{left, 3.0f * kPlayW, right};
     };
     int level = width < m.topBarNarrowWidth ? 3 : width < m.topBarCompactWidth ? 1 : 0;
     for (; level < 3; ++level) {
@@ -94,11 +105,12 @@ void EditorApp::drawTopBar() {
         if (w[0] + w[1] + w[2] + 32.0f <= width) break;
     }
     if (m_options.debugTopBarLevel >= 0) level = ImClamp(m_options.debugTopBarLevel, 0, 3);
-    const bool compact = level >= 1;                 // no scene name, shorter search
+    const bool compact = level >= 1;                 // no scene name, no layout name
     const bool menuButton = haveMenus && level >= 2; // menus behind the menu button
-    const bool narrow = level >= 3;                  // search icon, target dot only
+    const bool narrow = level >= 3;                  // the "A"
     const bool inlineMenus = haveMenus && !menuButton;
     const ImU32 barBg = m_ctx.playing && m_prefs.tintWhilePlaying ? c.playChrome.u32() : c.bgWindow.u32();
+    ui::setMenuMotion(hubMotionOn() && !m_prefs.reduceMotion);
 
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (barH - fs) * 0.5f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -126,13 +138,19 @@ void EditorApp::drawTopBar() {
     // the window's content: draw everything under a full-bar clip rect.
     ImGui::PushClipRect(o, {o.x + width, o.y + barH}, false);
 
-    // --- Left: [traffic lights] logo, [menus | menu button], project / scene, 3D|2D ---
-    float x = o.x + (m_integratedTitle ? (m_window->titleBarLeftInset() / m_imgui->scale()) : 12.0f);
-    drawLogo(dl, {x, IM_ROUND(cy - m.logoSize * 0.5f)}, m.logoSize);
-    x += m.logoSize + 12.0f;
+    // --- Left: [traffic lights] logo, [menus | menu button], project / scene ---
+    float x = o.x + logoX;
+    if (narrow) {
+        drawLogo(dl, {x, IM_ROUND(cy - m.logoSize * 0.5f)}, m.logoSize);
+        x += m.logoSize + 14.0f;
+    } else {
+        drawWordmark(dl, {x, IM_ROUND(cy - kWordmarkH * 0.5f)}, kWordmarkH);
+        x += kWordmarkW + 14.0f;
+    }
     if (inlineMenus && ImGui::BeginMenuBar()) {
         const float menusX = x - 6.0f;
         ImGui::SetCursorScreenPos({menusX, o.y});
+        ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset = IM_ROUND((barH - ImGui::GetFontSize()) * 0.5f); // in the bar's middle
         ImGui::PushStyleColor(ImGuiCol_Text, c.textPrimary.u32());
         drawImGuiMenus(false);
         ImGui::PopStyleColor();
@@ -158,6 +176,7 @@ void EditorApp::drawTopBar() {
     }
 
     // Project / scene switcher: "Sandbox / Main.scene ▾" (compact: "Sandbox ▾").
+    ImVec2 projectMenuPos, layoutMenuPos;
     {
         const std::string& proj = m_ctx.projectName;
         const std::string scene = compact ? std::string() : m_ctx.sceneFile + (m_ctx.sceneDirty ? " •" : "");
@@ -167,8 +186,10 @@ void EditorApp::drawTopBar() {
         ImGui::SetCursorScreenPos({x - 8.0f, ctrlY});
         if (ImGui::InvisibleButton("##project", {w, ctrlH})) ImGui::OpenPopup("##projectMenu");
         lastItem();
+        ui::debugRect("bar.project");
+        projectMenuPos = {x - 8.0f, o.y + barH + 4.0f};
         const bool hovered = ImGui::IsItemHovered();
-        if (hovered) dl->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), c.bgHover.u32(), m.radiusButton);
+        if (hovered || ImGui::IsPopupOpen("##projectMenu")) dl->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), c.bgHover.u32(), m.radiusButton);
         float tx = x;
         ui::drawText(dl, fonts().semibold, fs + 0.5f, {tx, IM_ROUND(cy - ps.y * 0.5f)}, c.textPrimary.u32(), proj);
         tx += ps.x;
@@ -179,20 +200,13 @@ void EditorApp::drawTopBar() {
             tx += ss.x;
         }
         ui::drawIcon(dl, icons::kChevronDown, {tx + 14.0f, cy}, 12.0f, c.textSecondary.u32());
-        x += w + 4.0f;
-        if (hovered) ImGui::SetTooltip("Project and scene");
-    }
-    // 3D | 2D
-    {
-        ImGui::SetCursorScreenPos({x, ctrlY});
-        static constexpr std::array<const char*, 2> dims = {"3D", "2D"};
-        ui::segmented("##dim", dims, m_ctx.dimension, ctrlH, m.segmentWidth, fs);
-        lastItem();
-        x = ImGui::GetItemRectMax().x;
+        x += w - 8.0f;
+        if (hovered && !ui::anyPopupOpen())
+            ImGui::SetTooltip("%s", m_project ? m_project->root.string().c_str() : "Project and scene");
     }
     const float leftEnd = x;
 
-    // --- Right (laid out first so the center can avoid it): window buttons, avatar, toggles, search ---
+    // --- Right (laid out first so the center can avoid it): window buttons, Layout, history, AI, search ---
     float right = o.x + width;
     if (m_customChrome) {
         drawWindowButtons({right, o.y}, controls);
@@ -200,186 +214,101 @@ void EditorApp::drawTopBar() {
     }
     right -= 12.0f;
     {
-        // Panel toggles: left, bottom, right areas.
-        static constexpr std::array<const char*, 3> toggleIcons = {icons::kPanelLeft, icons::kPanelBottom, icons::kPanelRight};
-        const std::array<std::string, 3> tips = {
-            "Toggle Left Panels (" + shortcut(mac, "⌘1", "Ctrl+1") + ")",
-            "Toggle Bottom Panels (" + shortcut(mac, "⌘2", "Ctrl+2") + ")",
-            "Toggle Right Panels (" + shortcut(mac, "⌘3", "Ctrl+3") + ")"};
-        const float gap = 0.0f;
-        float tx = right - 3.0f * ctrlH - 2.0f * gap;
-        for (int i = 0; i < 3; ++i) {
-            ImGui::SetCursorScreenPos({tx, ctrlY});
-            ImGui::PushID(i);
-            const bool visible = panelAreaVisible(i);
-            if (barIconButton("##area", toggleIcons[static_cast<usize>(i)], tips[static_cast<usize>(i)].c_str()))
-                togglePanelArea(i);
-            if (!visible) { // hidden area: muted icon with a strike-through cue
-                const ImVec2 a = ImGui::GetItemRectMin();
-                dl->AddRectFilled(a, ImGui::GetItemRectMax(), barBg);
-                ui::drawIcon(dl, toggleIcons[static_cast<usize>(i)], {a.x + ctrlH * 0.5f, a.y + ctrlH * 0.5f}, m.iconTopBar,
-                             c.textFaint.u32());
-            }
-            lastItem();
-            ImGui::PopID();
-            tx += ctrlH + gap;
+        // The current layout and its menu.
+        const float w = layoutWidth(level);
+        const ImVec2 p0{right - w, ctrlY}, p1{right, ctrlY + ctrlH};
+        ImGui::SetCursorScreenPos(p0);
+        if (ImGui::InvisibleButton("##layout", {w, ctrlH})) ImGui::OpenPopup("##layoutMenu");
+        lastItem();
+        ui::debugRect("bar.layout");
+        layoutMenuPos = {p1.x, o.y + barH + 4.0f};
+        const bool hovered = ImGui::IsItemHovered(), on = hovered || ImGui::IsPopupOpen("##layoutMenu");
+        dl->AddRectFilled(p0, p1, on ? c.bgHover.u32() : c.bgRaised.u32(), m.radiusButton);
+        dl->AddRect(p0, p1, c.borderControl.u32(), m.radiusButton);
+        ui::drawIcon(dl, icons::kLayoutTemplate, {p0.x + 16.0f, cy}, m.iconTopBar - 1.0f, c.textSecondary.u32());
+        if (!compact) {
+            const ImVec2 ts = ui::textSize(fonts().regular, fs, layoutName);
+            ui::drawText(dl, fonts().regular, fs, {p0.x + 32.0f, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), layoutName);
         }
-        right -= 3.0f * ctrlH + 2.0f * gap + 12.0f;
+        ui::drawIcon(dl, icons::kChevronDown, {p1.x - 13.0f, cy}, 12.0f, c.textSecondary.u32());
+        if (hovered && !ui::anyPopupOpen()) ImGui::SetTooltip("Layout: %s", m_currentLayout.c_str());
+        right = p0.x - 6.0f;
     }
     {
-        // Search (Cmd/Ctrl+K): a field, or an icon that opens one in a popup.
-        const char* keycap = mac ? "⌘K" : "Ctrl K";
-        if (narrow) {
-            ImGui::SetCursorScreenPos({right - ctrlH, ctrlY});
-            if (barIconButton("##searchIcon", icons::kSearch, mac ? "Search (⌘K)" : "Search (Ctrl+K)") || m_focusSearch)
-                openPalette();
+        const auto button = [&](const char* id, const char* icon, const char* tip, const char* rect) {
+            right -= ctrlH;
+            ImGui::SetCursorScreenPos({right, ctrlY});
+            const bool pressed = barIconButton(id, icon, tip);
             lastItem();
-            m_searchRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-            right -= ctrlH + 10.0f;
-        } else {
-            const float w = compact ? m.searchWidthCompact : m.searchWidth;
-            ImGui::SetCursorScreenPos({right - w, ctrlY});
-            ui::searchField("##globalsearch", m_search, sizeof(m_search), "Search", w, ctrlH, keycap);
-            lastItem();
-            m_searchRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-            if (GImGui->ActiveId == ImGui::GetID("##globalsearch")) m_searchActivated = true;
-            // The field opens the command palette (D-039); text typed before it opened carries over.
-            if (ImGui::IsItemActivated() || m_focusSearch) {
-                openPalette();
-                std::snprintf(m_palette.query, sizeof(m_palette.query), "%s", m_search);
-                m_search[0] = 0;
-                ImGui::ClearActiveID();
-            }
-            right -= w + 12.0f;
+            ui::debugRect(rect);
+            right -= 2.0f;
+            return pressed;
+        };
+        const float historyRight = right;
+        if (button("##history", icons::kHistory, "Undo History", "bar.history"))
+            openFloatingPanel("History", {historyRight, o.y + barH + 8.0f}, {300.0f, 420.0f});
+        if (button("##ai", icons::kSparkles, "Assist (AI)", "bar.ai")) showPanel("Assist");
+        const std::string searchTip = "Search (" + shortcut(mac, "⌘K", "Ctrl+K") + ")";
+        if (button("##search", icons::kSearch, searchTip.c_str(), "bar.search")) {
+            m_searchActivated = true;
+            openPalette(); // (D-039)
         }
-        m_focusSearch = false;
+        m_searchRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     }
     const float rightStart = right;
 
-    // --- Center, Visual Studio-like (D-082): flat icon groups split by hairlines:
-    //     [Save Undo Redo] │ [▶ Play  ❚❚  ▶|] │ ● target
+    // --- Center: Play, Pause and Step on one gray, as in Unity (D-313). The accent marks what's on: Play shows Stop on it
+    //     while playing, and Pause is on it while paused.
     {
-        const float sq = ctrlH;
-        const ImU32 green = c.statusOk.u32(), red = c.statusError.u32();
-        const char* playLabel = m_ctx.playing ? "Stop" : "Play";
-        const float playW = 34.0f + ui::textSize(fonts().regular, fs, "Stop").x; // fixed: Play and Stop the same width
-        const float targetW = narrow ? sq : 24.0f + ui::textSize(fonts().regular, fs, target).x + 8.0f;
-        const float sepW = 17.0f;
-        const float groupW = 3.0f * sq + 4.0f + sepW + playW + 2.0f * (sq + 2.0f) + sepW + targetW;
+        const float groupW = 3.0f * kPlayW;
         // Centered on the window; if that collides, centered in the free space between the sides.
         float gx = o.x + (width - groupW) * 0.5f;
         if (gx < leftEnd + 16.0f || gx + groupW > rightStart - 16.0f)
             gx = leftEnd + ImMax(16.0f, (rightStart - leftEnd - groupW) * 0.5f);
-        float cx = gx;
-        const auto separator = [&] {
-            const float x = IM_ROUND(cx + sepW * 0.5f) + 0.5f;
-            dl->AddLine({x, cy - 9.0f}, {x, cy + 9.0f}, c.borderPanel.u32());
-            cx += sepW;
-        };
-        const auto flatHover = [&](ImVec2 p0, float w, bool hovered) {
-            if (hovered) dl->AddRectFilled(p0, {p0.x + w, p0.y + ctrlH}, c.bgHover.u32(), m.radiusButton);
-        };
-        // File and history.
-        ImGui::SetCursorScreenPos({cx, ctrlY});
-        const std::string saveTip = "Save Scene (" + shortcut(mac, "⌘S", "Ctrl+S") + ")";
-        if (barIconButton("##save", icons::kSave, saveTip.c_str(), false, m_ctx.playing)) saveScene();
-        lastItem();
-        cx += sq + 2.0f;
-        ImGui::SetCursorScreenPos({cx, ctrlY});
-        const std::string undoTip = "Undo (" + shortcut(mac, "⌘Z", "Ctrl+Z") + ")";
-        if (barIconButton("##undo", icons::kUndo2, undoTip.c_str(), false, !m_commands.canUndo())) m_commands.undo();
-        lastItem();
-        cx += sq + 2.0f;
-        ImGui::SetCursorScreenPos({cx, ctrlY});
-        const std::string redoTip = "Redo (" + shortcut(mac, "⇧⌘Z", "Ctrl+Y") + ")";
-        if (barIconButton("##redo", icons::kRedo2, redoTip.c_str(), false, !m_commands.canRedo())) m_commands.redo();
-        lastItem();
-        cx += sq;
-        separator();
-        // Play / Stop: a filled green triangle or red square with its label, flat like Visual Studio's Start.
-        {
-            const ImVec2 p0{cx, ctrlY};
+        gx = IM_ROUND(gx);
+        dl->AddRectFilled({gx, ctrlY}, {gx + groupW, ctrlY + ctrlH}, c.playGroup.u32(), m.radiusButton);
+        // Draws one button's background and returns whether it was pressed; `icon` gets its color.
+        const auto button = [&](int i, const char* id, const char* rect, bool on, bool enabled, const std::string& tip, ImU32& icon) {
+            const ImVec2 p0{gx + kPlayW * static_cast<float>(i), ctrlY}, p1{p0.x + kPlayW, ctrlY + ctrlH};
             ImGui::SetCursorScreenPos(p0);
-            const bool pressed = ImGui::InvisibleButton("##play", {playW, ctrlH});
+            const bool pressed = ImGui::InvisibleButton(id, {kPlayW, ctrlH}) && enabled;
             const bool hovered = ImGui::IsItemHovered();
             lastItem();
-            flatHover(p0, playW, hovered);
-            const ImVec2 ic{p0.x + 15.0f, cy};
-            if (m_ctx.playing) {
-                dl->AddRectFilled({ic.x - 5.0f, ic.y - 5.0f}, {ic.x + 5.0f, ic.y + 5.0f}, red, 1.5f);
-            } else {
-                dl->AddTriangleFilled({ic.x - 5.0f, ic.y - 6.5f}, {ic.x - 5.0f, ic.y + 6.5f}, {ic.x + 6.5f, ic.y}, green);
-            }
-            const ImVec2 ts = ui::textSize(fonts().regular, fs, playLabel);
-            ui::drawText(dl, fonts().regular, fs, {p0.x + 27.0f, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), playLabel);
-            if (hovered && !ui::anyPopupOpen())
-                ImGui::SetTooltip("%s (%s)", m_ctx.playing ? "Stop" : "Play", mac ? "⌘P" : "Ctrl+P");
-            if (pressed) m_ctx.playing ? stop() : play();
-            cx += playW + 2.0f;
-        }
-        ImGui::SetCursorScreenPos({cx, ctrlY});
-        const std::string pauseTip = "Pause (" + shortcut(mac, "⇧⌘P", "Ctrl+Shift+P") + ")";
-        if (barIconButton("##pause", icons::kPause, pauseTip.c_str(), m_ctx.paused, !m_ctx.playing)) togglePause();
-        lastItem();
-        cx += sq + 2.0f;
-        ImGui::SetCursorScreenPos({cx, ctrlY});
-        const std::string stepTip = "Step Frame (" + shortcut(mac, "⌥⌘P", "Ctrl+Alt+P") + ")";
-        if (barIconButton("##step", icons::kStepForward, stepTip.c_str())) stepFrame();
-        lastItem();
-        cx += sq;
-        separator();
-        // What Play runs on: this machine. A label, until there is something else to choose (D-091).
-        {
-            const ImVec2 p0{cx, ctrlY};
-            ImGui::SetCursorScreenPos(p0);
-            ImGui::Dummy({targetW, ctrlH});
-            lastItem();
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("Play runs on this computer: %s", target.c_str());
-            const float dotX = narrow ? cx + sq * 0.5f : cx + 13.0f;
-            dl->AddCircleFilled({dotX, cy}, 3.5f, c.statusOk.u32(), 16);
-            if (!narrow) {
-                const ImVec2 ts = ui::textSize(fonts().regular, fs, target);
-                ui::drawText(dl, fonts().regular, fs, {cx + 24.0f, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), target);
-            }
+            ui::debugRect(rect);
+            const ImDrawFlags corners = i == 0 ? ImDrawFlags_RoundLeft : i == 2 ? ImDrawFlags_RoundRight : ImDrawFlags_RoundNone;
+            if (on) dl->AddRectFilled(p0, p1, c.brand.u32(), m.radiusButton, corners);
+            else if (hovered && enabled) dl->AddRectFilled(p0, p1, c.playGroupHover.u32(), m.radiusButton, corners);
+            icon = on ? c.playGroupOnIcon.u32() : c.playGroupIcon.withAlpha(enabled ? 1.0f : 0.45f).u32();
+            if (hovered && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip.c_str());
+            return pressed;
+        };
+        const auto middle = [&](int i) { return ImVec2{gx + kPlayW * (static_cast<float>(i) + 0.5f), cy}; };
+        ImU32 icon = 0;
+        const bool playing = m_ctx.playing;
+        if (button(0, "##play", "bar.play", playing, true, (playing ? "Stop (" : "Play (") + shortcut(mac, "⌘P", "Ctrl+P") + ")", icon))
+            playing ? stop() : play();
+        const ImVec2 ic = middle(0);
+        if (playing) dl->AddRectFilled({ic.x - 5.0f, ic.y - 5.0f}, {ic.x + 5.0f, ic.y + 5.0f}, icon, 1.0f);
+        else dl->AddTriangleFilled({ic.x - 4.5f, ic.y - 6.0f}, {ic.x - 4.5f, ic.y + 6.0f}, {ic.x + 6.0f, ic.y}, icon);
+        if (button(1, "##pause", "bar.pause", m_ctx.playing && m_ctx.paused, m_ctx.playing,
+                   (m_ctx.paused ? "Resume (" : "Pause (") + shortcut(mac, "⇧⌘P", "Ctrl+Shift+P") + ")", icon))
+            togglePause();
+        const ImVec2 pc = middle(1);
+        for (const float side : {-3.5f, 3.5f})
+            dl->AddRectFilled({pc.x + side - 1.5f, pc.y - 5.5f}, {pc.x + side + 1.5f, pc.y + 5.5f}, icon, 0.5f);
+        if (button(2, "##step", "bar.step", false, true, "Step Frame (" + shortcut(mac, "⌥⌘P", "Ctrl+Alt+P") + ")", icon)) stepFrame();
+        const ImVec2 sc = middle(2);
+        dl->AddTriangleFilled({sc.x - 5.5f, sc.y - 5.5f}, {sc.x - 5.5f, sc.y + 5.5f}, {sc.x + 3.0f, sc.y}, icon);
+        dl->AddRectFilled({sc.x + 3.5f, sc.y - 5.5f}, {sc.x + 6.0f, sc.y + 5.5f}, icon, 0.5f);
+        for (const float i : {1.0f, 2.0f}) {
+            const float lx = gx + kPlayW * i;
+            dl->AddLine({lx, ctrlY}, {lx, ctrlY + ctrlH}, barBg);
         }
     }
 
     // --- Popups ---
-    if (ui::beginPopup("##projectMenu")) {
-        ui::menuHeading("Project");
-        ui::menuItem((m_project ? m_project->root.string() : std::string("No project open")).c_str(), nullptr, false, false);
-        ui::menuSeparator();
-        ui::menuHeading("Scenes");
-        const std::string current = sceneAssetPath();
-        if (m_assets.isOpen())
-            for (const assets::AssetInfo* a : m_assets.all())
-                if (a->type == assets::AssetType::Scene && ui::menuItem(a->path.c_str(), nullptr, a->path == current))
-                    openScene(m_assets.absolutePath(a->path).string());
-        if (current.empty()) ui::menuItem((m_ctx.sceneFile + " (not saved)").c_str(), nullptr, true, false);
-        ui::menuSeparator();
-        if (ui::menuItem("New Scene", mac ? "⌘N" : "Ctrl+N")) newScene();
-        if (ui::menuItem("Open Scene...", mac ? "⌘O" : "Ctrl+O")) openSceneDialog();
-        if (ui::menuItem("Save", mac ? "⌘S" : "Ctrl+S", false, !m_ctx.playing)) saveScene();
-        ui::menuSeparator();
-        if (ui::menuItem("Open Project...")) openProjectDialog();
-        if (ui::menuItem("Project Hub")) showHub();
-        // The most recent other projects.
-        int shown = 0;
-        for (const assets::RecentProjects::Entry& e : m_recent.entries()) {
-            if (shown == 5) break;
-            if (m_project && e.path == m_project->root) continue;
-            if (shown++ == 0) {
-                ui::menuSeparator();
-                ui::menuHeading("Recent");
-            }
-            const std::string label = e.path.filename().string() + "##" + e.path.string();
-            if (ui::menuItem(label.c_str())) {
-                const std::filesystem::path dir = e.path;
-                confirmDiscard([this, dir] { openProjectFromHub(dir); });
-            }
-        }
-        ui::endPopup();
-    }
+    drawProjectMenu(projectMenuPos);
+    drawLayoutMenu(layoutMenuPos);
     // Bottom hairline.
     dl->AddLine({o.x, o.y + barH - 0.5f}, {o.x + width, o.y + barH - 0.5f}, c.borderPanel.u32());
 
@@ -397,6 +326,76 @@ void EditorApp::drawTopBar() {
     ImGui::PopClipRect();
     ImGui::PopFont();
     ImGui::End();
+}
+
+// The project / scene button's menu, with the look of the Hub's menus (D-313): the scene, the project, then other projects.
+void EditorApp::drawProjectMenu(ImVec2 pos) {
+    const bool mac = m_nativeMenus || m_integratedTitle;
+    ImGui::SetNextWindowPos(pos, ImGuiCond_Appearing);
+    if (!ui::beginPopup("##projectMenu", 240.0f)) return;
+    const std::string current = sceneAssetPath();
+    std::vector<std::string> scenes;
+    if (m_assets.isOpen())
+        for (const assets::AssetInfo* a : m_assets.all())
+            if (a->type == assets::AssetType::Scene) scenes.push_back(a->path);
+    if (ui::beginMenu("Switch Scene", !scenes.empty(), icons::kLayers)) {
+        for (const std::string& path : scenes)
+            if (ui::iconMenuItem(nullptr, path.c_str(), nullptr, path == current) && path != current)
+                openScene(m_assets.absolutePath(path).string());
+        ui::endMenu();
+    }
+    if (ui::iconMenuItem(icons::kPlus, "New Scene", shortcut(mac, "⌘N", "Ctrl+N").c_str())) newScene();
+    if (ui::iconMenuItem(icons::kFolderOpen, "Open Scene...", shortcut(mac, "⌘O", "Ctrl+O").c_str())) openSceneDialog();
+    if (ui::iconMenuItem(icons::kSave, "Save Scene", shortcut(mac, "⌘S", "Ctrl+S").c_str(), false, !m_ctx.playing)) saveScene();
+    if (ui::iconMenuItem(icons::kCopy, "Save Scene As...", shortcut(mac, "⇧⌘S", "Ctrl+Shift+S").c_str(), false, !m_ctx.playing)) saveSceneAs();
+    ui::menuSeparator();
+    if (ui::iconMenuItem(icons::kSettings, "Project Settings...", nullptr, false, m_project.has_value())) m_projectUi.open = true;
+    if (ui::iconMenuItem(icons::kHammer, "Build Game...", nullptr, false, m_project.has_value())) m_buildUi.open = true;
+    if (ui::iconMenuItem(icons::kFolder, ui::revealLabel(), nullptr, false, m_project.has_value()))
+        m_platform->revealInFileManager(m_project->root.string());
+    ui::menuSeparator();
+    if (ui::beginMenu("Switch Project", true, icons::kHistory)) { // the most recent others
+        int shown = 0;
+        for (const assets::RecentProjects::Entry& e : m_recent.entries()) {
+            if (shown == 8) break;
+            if (m_project && e.path == m_project->root) continue;
+            ++shown;
+            const std::string label = e.path.filename().string() + "##" + e.path.string();
+            if (ui::iconMenuItem(nullptr, label.c_str())) {
+                const std::filesystem::path dir = e.path;
+                confirmDiscard([this, dir] { openProjectFromHub(dir); });
+            }
+        }
+        if (shown) ui::menuSeparator();
+        if (ui::iconMenuItem(icons::kFolderOpen, "Open Project...")) openProjectDialog();
+        ui::endMenu();
+    }
+    if (ui::iconMenuItem(icons::kLayoutGrid, "Project Hub")) showHub();
+    ui::endPopup();
+}
+
+// The Layout button's menu (D-313): the layouts, the current one checked, and what can be done with them.
+void EditorApp::drawLayoutMenu(ImVec2 topRight) {
+    ImGui::SetNextWindowPos(topRight, ImGuiCond_Appearing, {1.0f, 0.0f});
+    if (!ui::beginPopup("##layoutMenu", 220.0f)) return;
+    const auto choice = [this](const std::string& name) {
+        if (ui::iconMenuItem(nullptr, name.c_str(), nullptr, name == m_currentLayout)) requestLayout(name);
+    };
+    for (const std::string& name : builtinLayoutNames()) choice(name);
+    const std::vector<std::string> user = m_layoutStore.userLayouts();
+    if (!user.empty()) ui::menuSeparator();
+    for (const std::string& name : user) choice(name);
+    ui::menuSeparator();
+    if (ui::iconMenuItem(icons::kSave, "Save Layout...")) m_openSaveLayout = true;
+    if (ui::iconMenuItem(icons::kUpload, "Save Layout to File...")) saveLayoutToFile();
+    if (ui::iconMenuItem(icons::kFolderOpen, "Load Layout from File...")) loadLayoutFromFile();
+    if (ui::beginMenu("Delete Layout", !user.empty(), icons::kTrash)) {
+        for (const std::string& name : user)
+            if (ui::iconMenuItem(nullptr, name.c_str())) m_deleteLayout = name;
+        ui::endMenu();
+    }
+    if (ui::iconMenuItem(icons::kRotateCw, "Reset All Layouts...")) m_resetAllLayouts = true;
+    ui::endPopup();
 }
 
 // Minimize / maximize-restore / close, flush with the top-right corner (Windows / Linux).
@@ -462,6 +461,76 @@ void EditorApp::saveCurrentLayoutAs(const std::string& name) {
     saveSettings();
     rebuildMenus();
     log::info("Saved layout '{}'", name);
+}
+
+void EditorApp::saveLayoutToFile() {
+    const std::string name = m_currentLayout + ".layout";
+    m_platform->showSaveFileDialog(m_window.get(), {{"Ayana layout", "layout"}}, name, [this](std::vector<std::string> paths) {
+        if (!paths.empty()) writeLayoutFile(paths.front());
+    });
+}
+
+void EditorApp::loadLayoutFromFile() {
+    m_platform->showOpenFileDialog(m_window.get(), {{"Ayana layout", "layout"}}, {}, false, [this](std::vector<std::string> paths) {
+        if (!paths.empty()) readLayoutFile(paths.front());
+    });
+}
+
+bool EditorApp::writeLayoutFile(std::filesystem::path file) {
+    if (file.extension() != ".layout") file += ".layout";
+    std::ofstream f(file);
+    f << serializeLayout(captureLayout(m_dockspace, panelIds(), closedPanelIds()));
+    f.close();
+    if (!f) {
+        log::error("Couldn't save the layout to {}", file.string());
+        return false;
+    }
+    log::info("Saved the layout to {}", file.string());
+    return true;
+}
+
+bool EditorApp::readLayoutFile(const std::filesystem::path& file) {
+    std::ifstream f(file);
+    std::ostringstream text;
+    text << f.rdbuf();
+    std::optional<Layout> layout = f ? parseLayout(text.str()) : std::nullopt;
+    if (!layout) {
+        log::error("{} isn't an Ayana layout", file.string());
+        return false;
+    }
+    // It joins the saved layouts under the file's name; one that's there already stays.
+    const std::string base = file.stem().string();
+    const std::vector<std::string> user = m_layoutStore.userLayouts();
+    const auto taken = [&](const std::string& n) {
+        return LayoutStore::isBuiltin(n) || std::find(user.begin(), user.end(), n) != user.end();
+    };
+    layout->name = base;
+    for (int i = 2; taken(layout->name); ++i) layout->name = base + " " + std::to_string(i);
+    if (!m_layoutStore.save(*layout)) {
+        log::error("Couldn't save layout '{}'", layout->name);
+        return false;
+    }
+    log::info("Loaded layout '{}'", layout->name);
+    requestLayout(layout->name);
+    rebuildMenus();
+    return true;
+}
+
+void EditorApp::deleteLayout(const std::string& name) {
+    if (!m_layoutStore.remove(name)) return;
+    if (m_currentLayout == name) m_currentLayout = "Default";
+    saveSettings();
+    rebuildMenus();
+    log::info("Deleted layout '{}'", name);
+}
+
+void EditorApp::resetAllLayouts() {
+    for (const std::string& name : m_layoutStore.userLayouts()) m_layoutStore.remove(name);
+    m_layoutBeforeUi.reset(); // the UI workspace's and what it goes back to, too
+    m_uiLayout.reset();
+    requestLayout("Default");
+    rebuildMenus();
+    log::info("All layouts reset");
 }
 
 int EditorApp::panelArea(const Panel& panel) const {
@@ -626,7 +695,8 @@ void EditorApp::updateUiWorkspace() {
         back.name = m_currentLayout;
         keepFloating(back, now);
         m_uiLayout = std::move(now);
-        selectCentralTab(back, m_gamePanel && m_gamePanel->tabSelected() ? "Game" : "Scene");
+        // (In "2 by 3" the Game view has a place of its own.)
+        if (!(m_gamePanel && m_gamePanel->tabSelected() && selectCentralTab(back, "Game"))) selectCentralTab(back, "Scene");
         m_pendingLayoutData = std::move(back);
     }
     m_uiWorkspace = designer;
@@ -667,7 +737,8 @@ void EditorApp::drawLayoutDialogs() {
         const bool valid = !name.empty() && !builtin && name.find_first_of("/\\:") == std::string::npos;
         if (builtin) ImGui::TextDisabled("Built-in layouts can't be overwritten.");
         ImGui::Dummy({0, 6.0f});
-        if (ui::secondaryButton("##cancel", nullptr, "Cancel", {80.0f, m.inputHeight})) ImGui::CloseCurrentPopup();
+        if (ui::secondaryButton("##cancel", nullptr, "Cancel", {80.0f, m.inputHeight}) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            ImGui::CloseCurrentPopup();
         ImGui::SameLine();
         if ((ui::primaryButton("##save", nullptr, "Save", {80.0f, m.inputHeight}) || enter) && valid) {
             saveCurrentLayoutAs(name);
@@ -675,10 +746,41 @@ void EditorApp::drawLayoutDialogs() {
         }
         ImGui::EndPopup();
     }
+    // Deleting asks first: a saved layout can't be brought back.
+    if (!m_deleteLayout.empty() || m_resetAllLayouts) {
+        if (!m_askingAboutLayouts) ImGui::OpenPopup("Delete Layouts");
+        m_askingAboutLayouts = true;
+        ImGui::SetNextWindowSize({380.0f, 0.0f});
+        if (ui::beginDialog("Delete Layouts", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
+            const usize saved = m_layoutStore.userLayouts().size();
+            const std::string text = !m_resetAllLayouts ? "Delete the layout \"" + m_deleteLayout + "\"? This can't be undone."
+                                     : saved == 0       ? std::string("Go back to the Default layout, as it was at first?")
+                                                        : "Delete your saved layouts (" + std::to_string(saved) +
+                                                              ") and go back to the Default layout? This can't be undone.";
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(text.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::Dummy({0, 6.0f});
+            const bool cancel = ui::secondaryButton("##cancel", nullptr, "Cancel", {80.0f, m.inputHeight}) || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+            ImGui::SameLine();
+            const bool yes = ui::primaryButton("##yes", nullptr, m_resetAllLayouts ? "Reset All" : "Delete", {90.0f, m.inputHeight});
+            if (yes && m_resetAllLayouts) resetAllLayouts();
+            else if (yes) deleteLayout(m_deleteLayout);
+            if (yes || cancel) {
+                m_deleteLayout.clear();
+                m_resetAllLayouts = m_askingAboutLayouts = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        } else if (!ImGui::IsPopupOpen("Delete Layouts")) { // Escape, or its close button
+            m_deleteLayout.clear();
+            m_resetAllLayouts = m_askingAboutLayouts = false;
+        }
+    }
     ImGui::SetNextWindowSize({420.0f, 0.0f});
     if (ui::beginDialog("Manage Layouts", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
         const std::vector<std::string> user = m_layoutStore.userLayouts();
-        if (user.empty()) ImGui::TextDisabled("No saved layouts. Use View > Layout > Save Layout As...");
+        if (user.empty()) ImGui::TextDisabled("No saved layouts. Use the Layout button > Save Layout...");
         bool changed = false;
         for (const std::string& name : user) {
             ImGui::PushID(name.c_str());

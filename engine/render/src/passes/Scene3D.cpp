@@ -23,15 +23,6 @@ namespace ayana::render {
 using namespace math;
 
 namespace {
-// Mirrors ObjectData in shaders/common.slang.
-struct alignas(16) ObjectInstance {
-    mat4 model, normalMatrix;
-    vec4 baseColor, material, emissive, uvScale;
-    u32 joints[4]{}; // where they start, and did in the last frame
-    mat4 before;     // the model matrix of the last frame
-};
-static_assert(sizeof(ObjectInstance) == 272);
-
 // Mirrors LocalLight in shaders/mesh_pbr.slang.
 struct alignas(16) LightInstance {
     vec4 position, color, direction, shadow;
@@ -54,6 +45,11 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
                      vec4(item.material.baseColor, 1.0f),
                      vec4(item.material.metallic, item.material.roughness, 0, side), {}, vec4(1, 1, 0, 0)};
     if (item.firstJoint >= 0) o.joints[0] = firstJoint + static_cast<u32>(item.firstJoint);
+    // A part of the texture (a lit sprite's frame, D-280): uv * size + where it starts.
+    o.joints[2] = std::bit_cast<u32>(item.uvRect.x);
+    o.joints[3] = std::bit_cast<u32>(item.uvRect.y);
+    const vec2 part{item.uvRect.z - item.uvRect.x, item.uvRect.w - item.uvRect.y};
+    o.uvScale = vec4(part.x, part.y, 0, 0);
     o.joints[1] = before.joints;
     o.before = before.model;
     if (!item.gpuMaterial) return o;
@@ -61,12 +57,12 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.baseColor = vec4(m.baseColor * item.tint, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
     o.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
-    o.uvScale = vec4(m.tiling.x, m.tiling.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : 0.0f);
+    o.uvScale = vec4(m.tiling.x * part.x, m.tiling.y * part.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : 0.0f);
     return o;
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -103,8 +99,11 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {5, DescriptorType::Sampler, ShaderStage::Fragment},
                                            {6, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {7, DescriptorType::StorageBuffer, ShaderStage::Fragment},
-                                           {8, DescriptorType::SampledTexture, ShaderStage::Fragment}};
+                                           {8, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {9, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {10, DescriptorType::StorageBuffer, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
+    m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
     m_lightCells = {.what = "light cells", .stride = sizeof(u32), .perFrame = 1u << 14, .maxPerFrame = 1u << 22};
     m_shadowViews = {.what = "shadow maps", .stride = sizeof(mat4), .perFrame = LocalShadows::kMaps * 4, .maxPerFrame = 1u << 12};
@@ -162,13 +161,17 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     m_jointLayout = ctx.device.createDescriptorSetLayout({posing});
     m_joints = {.what = "joints", .stride = sizeof(mat4), .perFrame = 1024, .maxPerFrame = 1u << 17};
     ctx.createRing(m_joints, m_joints.perFrame);
-    m_cube = uploadMesh(ctx.device, makeCube(0.5f), "Cube");
-    m_sphere = uploadMesh(ctx.device, makeSphere(0.5f), "Sphere");
+    for (const auto& [id, name] : kShapes) m_shapes[static_cast<usize>(id)] = uploadMesh(ctx.device, shapeOf(id), name);
+    using rhi::Filter, rhi::AddressMode;
+    m_spritePixelated = ctx.device.createSampler({.minFilter = Filter::Nearest, .magFilter = Filter::Nearest, .mipFilter = Filter::Nearest,
+                                                  .addressU = AddressMode::ClampToEdge, .addressV = AddressMode::ClampToEdge, .addressW = AddressMode::ClampToEdge});
+    m_spriteSmooth = ctx.device.createSampler({.addressU = AddressMode::ClampToEdge, .addressV = AddressMode::ClampToEdge, .addressW = AddressMode::ClampToEdge});
 }
 
 Scene3D::~Scene3D() {
-    destroyMesh(m_ctx.device, m_cube);
-    destroyMesh(m_ctx.device, m_sphere);
+    for (const auto& [id, name] : kShapes) destroyMesh(m_ctx.device, m_shapes[static_cast<usize>(id)]);
+    m_ctx.device.destroy(m_spritePixelated);
+    m_ctx.device.destroy(m_spriteSmooth);
     for (const auto& [key, set] : m_textureSets) m_ctx.device.destroy(set);
     destroyShadowMap(m_shadowMap);
     destroyShadowMap(m_noShadow);
@@ -181,6 +184,8 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_flat);
     m_ctx.device.destroy(m_mapSampler);
     m_ctx.device.destroy(m_mapsLayout);
+    for (auto& [id, m] : m_clothMeshes) dropClothMesh(m);
+    for (auto& [key, m] : m_shapeMeshes) destroyMesh(m_ctx.device, m.mesh);
     m_ctx.destroyRing(m_objects);
     m_ctx.destroyRing(m_joints);
     if (m_jointSet) m_ctx.device.destroy(m_jointSet);
@@ -192,15 +197,164 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_frameSet);
 }
 
-const GpuMesh* Scene3D::mesh(MeshId id) const {
-    switch (id) {
-    case MeshId::Cube: return &m_cube;
-    case MeshId::Sphere: return &m_sphere;
-    default: return nullptr;
+const GpuMesh* Scene3D::mesh(MeshId id) {
+    if (id == MeshId::Rock) return m_virtual.regular(id);
+    const auto i = static_cast<usize>(id);
+    return i < m_shapes.size() && m_shapes[i].vertexBuffer ? &m_shapes[i] : nullptr;
+}
+
+void Scene3D::dropClothMesh(ClothMesh& m) {
+    rhi::Device& d = m_ctx.device;
+    if (m.frames[0].indexBuffer) d.destroy(m.frames[0].indexBuffer);
+    for (GpuMesh& f : m.frames)
+        if (f.vertexBuffer) d.destroy(f.vertexBuffer);
+    m = {};
+}
+
+const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
+    if (c.columns < 2 || c.rows < 2 || c.points.size() != usize{c.columns} * c.rows) return nullptr;
+    rhi::Device& d = m_ctx.device;
+    ClothMesh& m = m_clothMeshes[c.id];
+    if (m.columns != c.columns || m.rows != c.rows) { // new, or another grid
+        dropClothMesh(m);
+        m.columns = c.columns;
+        m.rows = c.rows;
+        std::vector<u32> indices;
+        for (u32 j = 0; j + 1 < c.rows; ++j)
+            for (u32 i = 0; i + 1 < c.columns; ++i) {
+                const u32 a = j * c.columns + i, b = a + 1, e = a + c.columns, f = e + 1;
+                indices.insert(indices.end(), {a, e, b, b, e, f});
+            }
+        const rhi::BufferHandle ib = d.createBuffer({.size = indices.size() * sizeof(u32), .usage = rhi::BufferUsage::Index, .memory = rhi::MemoryType::GpuOnly,
+                                                     .initialData = indices.data(), .debugName = "ClothIndices"});
+        for (GpuMesh& f : m.frames) {
+            f.vertexBuffer = d.createBuffer({.size = c.points.size() * sizeof(Vertex), .usage = rhi::BufferUsage::Vertex, .memory = rhi::MemoryType::Upload,
+                                             .debugName = "ClothVertices"});
+            f.indexBuffer = ib;
+            f.indexCount = static_cast<u32>(indices.size());
+            f.indexType = rhi::IndexType::U32;
+        }
+        m.material.asset.doubleSided = true;
     }
+    m.material.asset.baseColor = c.material.baseColor;
+    m.material.asset.metallic = c.material.metallic;
+    m.material.asset.roughness = c.material.roughness;
+    m.material.asset.blend = c.opacity < 1.0f ? MaterialBlend::Transparent : MaterialBlend::Opaque; // water (D-294)
+    m.material.asset.opacity = std::clamp(c.opacity, 0.0f, 1.0f);
+    GpuMesh& now = m.frames[d.frameIndex()];
+    if (m.written != d.frameNumber()) { // once a frame, however many views
+        m.written = d.frameNumber();
+        auto* out = static_cast<Vertex*>(d.mappedPointer(now.vertexBuffer));
+        if (!out) return nullptr;
+        vec3 low{1e30f}, high{-1e30f};
+        const auto at = [&](i64 i, i64 j) {
+            i = std::clamp<i64>(i, 0, c.columns - 1);
+            j = std::clamp<i64>(j, 0, c.rows - 1);
+            return c.points[static_cast<usize>(j * c.columns + i)];
+        };
+        for (u32 j = 0; j < c.rows; ++j)
+            for (u32 i = 0; i < c.columns; ++i) {
+                const vec3 p = at(i, j);
+                // Its normal from the points around it: down the rows crossed with across the columns faces +Z at rest.
+                const vec3 across = at(i + 1, j) - at(i64{i} - 1, j), down = at(i, j + 1) - at(i, i64{j} - 1);
+                const vec3 n = math::cross(down, across);
+                const float length = math::length(n);
+                out[j * c.columns + i] = {p, length > 1e-8f ? n / length : vec3{0, 0, 1},
+                                          {static_cast<float>(i) / static_cast<float>(c.columns - 1), static_cast<float>(j) / static_cast<float>(c.rows - 1)}};
+                low = math::min(low, p);
+                high = math::max(high, p);
+            }
+        now.boundsMin = low;
+        now.boundsMax = high;
+    }
+    return &now;
+}
+
+void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
+    m_draws = world.draws;
+    // Cloths (D-292): meshes of their own, drawn as any other; those gone since let go of theirs.
+    for (auto it = m_clothMeshes.begin(); it != m_clothMeshes.end();) {
+        if (std::ranges::any_of(world.cloths, [&](const ClothDraw& c) { return c.id == it->first; })) {
+            ++it;
+            continue;
+        }
+        dropClothMesh(it->second);
+        it = m_clothMeshes.erase(it);
+    }
+    // Meshes made while the game runs (D-293): uploaded the first time they're seen.
+    if (std::ranges::any_of(world.draws, [](const DrawItem& d) { return d.shape && !d.gpuMesh; })) {
+        m_resolved.assign(world.draws.begin(), world.draws.end());
+        const u64 now = m_ctx.device.frameNumber();
+        for (DrawItem& d : m_resolved) {
+            if (!d.shape || d.gpuMesh) continue;
+            auto [it, isNew] = m_shapeMeshes.try_emplace(d.shapeKey);
+            if (isNew) it->second.mesh = uploadMesh(m_ctx.device, *d.shape, "Shape");
+            it->second.used = now;
+            d.gpuMesh = &it->second.mesh;
+        }
+        m_draws = m_resolved;
+    }
+    for (auto it = m_shapeMeshes.begin(); it != m_shapeMeshes.end();) {
+        if (m_ctx.device.frameNumber() - it->second.used < 120) {
+            ++it;
+            continue;
+        }
+        destroyMesh(m_ctx.device, it->second.mesh); // once the frames that drew it are done
+        it = m_shapeMeshes.erase(it);
+    }
+    if (!world.cloths.empty()) {
+        if (m_draws.data() != m_resolved.data()) m_resolved.assign(world.draws.begin(), world.draws.end());
+        for (const ClothDraw& c : world.cloths)
+            if (const GpuMesh* mesh = clothMesh(c)) {
+                DrawItem d;
+                d.gpuMesh = mesh;
+                d.material = c.material;
+                d.gpuMaterial = &m_clothMeshes[c.id].material;
+                d.castsShadow = c.castsShadow;
+                d.id = c.id;
+                d.thin = true;
+                m_resolved.push_back(d);
+            }
+        m_draws = m_resolved;
+    }
+    if (std::ranges::none_of(m_draws, [](const DrawItem& d) { return d.sprite.valid(); })) return;
+    const auto id = [](rhi::TextureHandle t) { return u64{t.index} << 32 | t.generation; };
+    // Materials whose textures are gone (a reloaded image) go first, so no draw is given one.
+    std::erase_if(m_spriteMaterials, [&](const auto& entry) {
+        const GpuMaterial& m = entry.second;
+        return !m_ctx.device.textureDesc(m.baseColor) || (m.normal && !m_ctx.device.textureDesc(m.normal));
+    });
+    // Upright toward the camera: turned about +y so that the quad's front (+z) points back along the view.
+    vec3 back = -camera.forward();
+    back.y = 0.0f;
+    const quat toCamera = quat::fromEuler({0.0f, length(back) > 1e-4f ? std::atan2(back.x, back.z) : 0.0f, 0.0f});
+    if (m_draws.data() != m_resolved.data()) m_resolved.assign(world.draws.begin(), world.draws.end());
+    for (DrawItem& d : m_resolved) {
+        if (!d.sprite) continue;
+        if (d.faceCamera)
+            for (int c = 0; c < 3; ++c) d.model.cols[c] = vec4(rotate(toCamera, d.model.cols[c].xyz()), 0.0f);
+        auto [it, isNew] = m_spriteMaterials.try_emplace(std::tuple{id(d.sprite), id(d.spriteNormal), d.pixelated});
+        GpuMaterial& m = it->second;
+        if (isNew) { // cut out where it's see-through, both sides, no shine: a picture standing in the light
+            m.asset.blend = MaterialBlend::Cutout;
+            m.asset.cutoff = 0.5f;
+            m.asset.doubleSided = true;
+            m.asset.baseColor = {1.0f, 1.0f, 1.0f};
+            m.asset.metallic = 0.0f;
+            m.asset.roughness = 1.0f;
+            m.baseColor = d.sprite;
+            m.normal = d.spriteNormal;
+            m.sampling = d.pixelated ? GpuMaterial::Sampling::SpritePixelated : GpuMaterial::Sampling::SpriteSmooth;
+        }
+        d.mesh = MeshId::Quad;
+        d.gpuMesh = nullptr;
+        d.gpuMaterial = &m;
+    }
+    m_draws = m_resolved;
 }
 
 void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom, Shafts& shafts) {
+    resolveDraws(world, camera);
     const auto width = static_cast<float>(scene.width), height = static_cast<float>(scene.height);
     FrameUniforms fu;
     fu.view = camera.view();
@@ -210,6 +364,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool history = m_temporal && m_screen.hasHistory();
     fu.before = history ? m_viewProjBefore : fu.steady;
     fu.post = vec4(world.post.occlusion, world.post.occlusionRadius, history ? 1.0f : 0.0f, 0.0f);
+    fu.focus = vec4(world.post.focusDistance, world.post.focusRange, world.post.blur * height / 100.0f, 0.0f); // D-281
     if (m_temporal) { // each frame from another place in the pixel: Halton's, which fill it evenly
         const auto halton = [](u32 i, u32 base) {
             float f = 1.0f, r = 0.0f;
@@ -228,7 +383,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.cameraPos = vec4(camera.position, camera.orthoHeight > 0.0f ? 1.0f : 0.0f);
     fu.lightDir = vec4(normalize(world.sun.direction), world.sun.intensity);
     fu.lightColor = vec4(world.sun.color, 1.0f);
-    fu.skyColor = vec4(world.skyAmbient, 1.0f);
+    fu.skyColor = vec4(world.shading == Shading::Wireframe ? world.wireColor : world.skyAmbient, static_cast<float>(world.shading));
     fu.groundColor = vec4(world.groundAmbient, 1.0f);
     fu.params = vec4(world.time, width, height, 1.0f);
     const Environment& e = world.environment;
@@ -266,9 +421,24 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     if (m_lamps) addLocalShadows(passes, world);
     const rhi::TextureHandle lampMaps = m_lamps ? m_localMaps.texture : m_noShadow.texture;
     const bool opens = world.post.occlusion > 0.0f;
-    if (opens || m_temporal) m_screen.prepare(scene.width, scene.height, opens, m_temporal);
+    const bool focuses = world.post.blur > 0.0f; // depth of field (D-281): it needs the early pass's depth too
+    const bool bounces = std::ranges::any_of(world.particles3D, [](const ParticleDraw3D& p) { return p.collide; }); // and particles (D-287)
+    const bool early = opens || m_temporal || focuses || bounces;
+    // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
+    const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
+    if (early) m_screen.prepare(scene.width, scene.height, opens, m_temporal, focuses);
+    m_gi.update(passes, world, m_draws, fu); // global illumination's probes (D-290), before the view set: it may make them again
     const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
+    // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
+    m_particles3D.forgetOthers(world);
+    m_particles3D.simulate(passes, world, depthBefore ? m_screen.depth() : rhi::TextureHandle{}, scene.width, scene.height, m_particleViewProj, frame);
+    m_fluid.simulate(passes, world); // D-294: once a frame, before anything draws them
+    m_hair.simulate(passes, world);  // D-295: the same
+    m_earlyBefore = early;
+    m_earlyWidth = scene.width;
+    m_earlyHeight = scene.height;
+    m_particleViewProj = fu.viewProj;
     FrameUniforms other = fu; // for what's see-through, which the occlusion of what's behind it has nothing to do with
     other.post.x = 0.0f;
     const u32 blendedFrame = opens ? m_ctx.uniforms(other) : frame;
@@ -276,6 +446,22 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     other.invViewProj = inverse(fu.steady);
     const u32 steadyFrame = m_temporal ? m_ctx.uniforms(other) : frame;
     sortMeshes(world, camera, Frustum(fu.viewProj), scene.hdrSamples.valid());
+    m_virtual.forget();
+    if (!m_virtualDraws.empty()) { // which of the rocks' clusters to draw (D-289)
+        std::vector<VirtualGeometry::Instance> instances;
+        instances.reserve(m_virtualDraws.size());
+        for (const Drawn& d : m_virtualDraws) instances.push_back({d.item->model, objectOf(*d.item, false, m_firstJoint, beforeOf(*d.item))});
+        const bool flat = camera.orthoHeight > 0.0f;
+        m_virtual.select(passes, MeshId::Rock, instances,
+                         {.frustum = Frustum(fu.viewProj), .eye = camera.position, .flat = flat,
+                          .pixelsPerError = flat ? height / camera.orthoHeight : height / (2.0f * std::tan(camera.fovY * 0.5f)), .allowed = world.detailPixels});
+        const VirtualGeometry::Drawn drawn = m_virtual.drawn();
+        m_ctx.stats.meshes += static_cast<u32>(m_virtualDraws.size());
+        m_ctx.stats.triangles += drawn.triangles;
+        m_ctx.stats.virtualClusters = drawn.clusters;
+        m_ctx.stats.virtualTriangles = drawn.triangles;
+    }
+    m_ctx.stats.virtualBuilding = m_virtual.building();
     m_view = m_viewsFrame == m_ctx.device.frameNumber() ? m_view + 1 : 0;
     m_viewsFrame = m_ctx.device.frameNumber();
     const Occlusion::Hidden hidden = m_occlusion.hidden(m_view);
@@ -284,18 +470,26 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     m_culled = world.occlusion && findOccluders(camera, scene.hdrSamples.valid());
     if (m_culled) addOcclusion(passes, fu.viewProj, scene, frame);
 
-    if (opens || m_temporal) {
+    if (early) {
         passes.add({.name = "Early",
                     .color = {.texture = m_screen.motion(), .clear = {0, 0, 0, 0}},
                     .depth = {.texture = m_screen.depth(), .store = rhi::StoreOp::Store},
                     .width = scene.width,
                     .height = scene.height,
                     .record = [this, frame](rhi::CommandList& cmd) {
+            if (!m_virtualDraws.empty()) { // as ordinary meshes, at their usual levels
+                u32 v = 0;
+                const u32 firstVirtual = writeObjects(m_virtualDraws, v);
+                drawMeshes(cmd, std::span(m_virtualDraws).first(v), firstVirtual, frame, {}, false, true);
+            }
             if (m_culled) return drawMeshes(cmd, m_solid, 0, frame, {}, true, true);
             u32 n = 0;
             const u32 first = writeObjects(m_solid, n);
             drawMeshes(cmd, std::span(m_solid).first(n), first, frame, {}, false, true);
         }});
+        // Particles that bounce read this depth next frame (D-287): it's left read, so they can say so.
+        if (bounces)
+            passes.add({.name = "ParticlesDepth", .reads = {m_screen.depth()}, .color = {}, .depth = {}, .compute = true, .record = [](rhi::CommandList&) {}});
         if (opens) m_screen.addOcclusion(passes, frame);
     }
 
@@ -304,6 +498,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool shines = world.environment.sunShafts > 0.0f && world.drawSky;
     const bool gridAfter = (blooms || samples || shines || m_temporal) && world.drawGrid; // the grid smooths its own lines
     const bool after = gridAfter || !world.lines.empty();          // what's drawn onto the finished scene, and hidden by it
+    const bool keepDepth = after || !world.fluids.empty();         // the fluids' surface is hidden by it too (D-294)
     passes.add({.name = "SceneHDR",
                 .reads = {shadows.texture, lampMaps}, // the occlusion is ready for it already
                 .color = {.texture = samples ? scene.hdrSamples : scene.hdr,
@@ -311,8 +506,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .clear = {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1},
                           .resolve = samples ? scene.hdr : rhi::TextureHandle{}},
                 .depth = {.texture = samples ? scene.depthSamples : scene.depth,
-                          .store = after && !samples ? rhi::StoreOp::Store : rhi::StoreOp::DontCare,
-                          .resolve = after && samples ? scene.depth : rhi::TextureHandle{}},
+                          .store = keepDepth && !samples ? rhi::StoreOp::Store : rhi::StoreOp::DontCare,
+                          .resolve = keepDepth && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
                 .record = [this, &world, &camera, &scene, frame, blendedFrame, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet](rhi::CommandList& cmd) {
@@ -325,10 +520,15 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             const u32 firstSolid = writeObjects(m_solid, solid);
             drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         }
-        drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set);
+        m_virtual.draw(cmd, frame, set, samples, world.shading == Shading::Wireframe);
+        m_hair.draw(cmd, world, frame, samples); // D-295
+        drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
+                    samples);
         if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
+    if (!world.fluids.empty()) m_fluid.draw(passes, world, scene, frame); // D-294: over the scene, before it's smoothed
     if (m_temporal) m_screen.addTemporal(passes, scene, frame); // before what spreads light, or that would flicker
+    if (focuses) m_screen.addDepthOfField(passes, scene, frame); // and bloom spreads the blurred light
     if (shines) shafts.add(passes, scene, world, camera);
     // Bloom comes before the grid, so editor lines don't glow. The scene still hides them.
     if (blooms) bloom.add(passes, scene, world.bloomStrength3D, world.bloomSpread3D);
@@ -362,7 +562,7 @@ ObjectBefore Scene3D::beforeOf(const DrawItem& item) const {
 // Once this view is recorded: the next one's last.
 void Scene3D::rememberObjects(const RenderWorld& world) {
     m_before.clear();
-    for (const DrawItem& item : world.draws)
+    for (const DrawItem& item : m_draws)
         if (item.id != 0) m_before.insert_or_assign(item.id, Before{item.model, item.firstJoint});
     m_jointsBefore = world.joints;
 }
@@ -387,9 +587,12 @@ void Scene3D::writeJoints(const RenderWorld& world) {
     m_ctx.device.updateDescriptorSet(m_jointSet, writes);
 }
 
-void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view) {
+void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view,
+                          bool samples) {
     const SpritePlanes planes(camera);
-    m_sprites3D.assign(world.sprites.begin(), world.sprites.end());
+    m_sprites3D.clear();
+    for (const SpriteDraw& s : world.sprites)
+        if (!s.only2D) m_sprites3D.push_back(s); // lit ones are meshes here (D-280)
     std::ranges::stable_sort(m_sprites3D, [&](const SpriteDraw& a, const SpriteDraw& b) {
         if (a.depth != b.depth) return planes.away(a.depth) > planes.away(b.depth);
         return a.order != b.order ? a.order < b.order : a.sortY < b.sortY;
@@ -419,14 +622,33 @@ void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const
 
     u32 count = 0;
     const u32 first = writeObjects(m_blended, count);
+    // Particle emitters (D-287) go among the see-through meshes by how far they are: before a mesh, those further than it.
+    std::vector<std::pair<float, const ParticleDraw3D*>> emitters;
+    for (const ParticleDraw3D& p : world.particles3D) emitters.push_back({length(p.model.cols[3].xyz() - camera.position), &p});
+    std::ranges::sort(emitters, std::greater<>{}, &std::pair<float, const ParticleDraw3D*>::first);
+    usize emitter = 0;
+    const auto emittersBeyond = [&](float away) {
+        for (; emitter < emitters.size() && emitters[emitter].first > away; ++emitter) m_particles3D.draw(cmd, *emitters[emitter].second, frame, samples);
+    };
+    const auto awayOf = [&](usize i) { return length(middle(m_blended[i]) - camera.position); };
+    const auto drawRange = [&](usize from, usize to) { // the meshes, with the emitters between them
+        for (usize k = from; k < to;) {
+            emittersBeyond(awayOf(k));
+            usize j = k + 1;
+            while (j < to && (emitter >= emitters.size() || awayOf(j) >= emitters[emitter].first)) ++j;
+            drawMeshes(cmd, std::span(m_blended).subspan(k, j - k), first + static_cast<u32>(k), frame, view);
+            k = j;
+        }
+    };
     usize mesh = 0, sprite = 0;
     for (const Step& step : steps) {
         const usize upTo = std::min<usize>(step.meshes, count);
-        if (upTo > mesh) drawMeshes(cmd, std::span(m_blended).subspan(mesh, upTo - mesh), first + static_cast<u32>(mesh), frame, view);
+        if (upTo > mesh) drawRange(mesh, upTo);
         if (step.sprites > sprite) m_sprites.draw(cmd, std::span(m_sprites3D).subspan(sprite, step.sprites - sprite), world.chunks, sprites);
         mesh = std::max(mesh, upTo);
         sprite = step.sprites;
     }
+    emittersBeyond(-1.0f); // the nearest, after everything
 }
 
 void Scene3D::drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame) {
@@ -471,7 +693,10 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
 }
 
 rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open) {
-    if (m.set && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer) return m.set;
+    if (m.set && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
+        m.giLight == m_gi.light())
+        return m.set;
+    m.giLight = m_gi.light();
     if (m.set) m_ctx.device.destroy(m.set);
     m.lights = m_lights.buffer;
     m.cells = m_lightCells.buffer;
@@ -489,7 +714,9 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
                                            {.binding = 5, .sampler = m_skySampler},
                                            {.binding = 6, .texture = m.local},
                                            {.binding = 7, .buffer = m.views, .range = bytes(m_shadowViews)},
-                                           {.binding = 8, .texture = m.open}};
+                                           {.binding = 8, .texture = m.open},
+                                           {.binding = 9, .buffer = m_gi.light(), .range = m_gi.lightBytes()},
+                                           {.binding = 10, .buffer = m_gi.moments(), .range = m_gi.momentBytes()}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
     return m.set;
 }
@@ -583,7 +810,7 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
         std::vector<Frustum> sides;
         for (u32 s = 0; s < lit.maps; ++s) sides.emplace_back(m_localShadows.viewProj(lit.first + s));
         const LocalLight& light = m_viewLights[i];
-        for (const DrawItem& item : world.draws) {
+        for (const DrawItem& item : m_draws) {
             const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
             if (!gm || !casts(item)) continue;
             const Box box = boxOf(item, *gm);
@@ -638,7 +865,7 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
     AYANA_PROFILE_SCOPE_IN(Render, "Fit the shadows");
     const vec3 toSun = normalize(world.sun.direction) * -1.0f;
     float reach = -std::numeric_limits<float>::infinity(); // the highest of them, as the sun sees it
-    for (const DrawItem& item : world.draws) {
+    for (const DrawItem& item : m_draws) {
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
         if (!gm || !casts(item)) continue;
         const Box box = boxOf(item, *gm);
@@ -663,11 +890,16 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
         std::vector<Drawn>& list = m_casters[i];
         list.clear();
         const Frustum view(cascades[i].viewProj);
-        for (const DrawItem& item : world.draws) {
+        for (const DrawItem& item : m_draws) {
             const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
             if (!gm || !casts(item)) continue;
             if (const Box box = boxOf(item, *gm); !view.sees(item.model, box.min, box.max)) continue;
             list.push_back(shadowOf(item, *gm));
+            // The rock (D-289): the view draws its clusters, not a level of this mesh, so its shadow needn't match one.
+            // Off by a texel of this map at most: no finer than the map can show.
+            if (item.mesh == MeshId::Rock && !item.gpuMesh)
+                if (const float scale = std::max({length(item.model.cols[0].xyz()), length(item.model.cols[1].xyz()), length(item.model.cols[2].xyz())}); scale > 0.0f)
+                    list.back().level = gm->levelFor(cascades[i].texel / scale);
         }
         std::ranges::stable_sort(list, {}, &Drawn::order);
         m_ctx.stats.shadowMeshes += static_cast<u32>(list.size());
@@ -766,6 +998,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
         .vertexBuffers = input.buffers,
         .setLayouts = std::span(layouts).first(key.posed ? 4 : 3),
         .cullMode = cull,
+        .wireframe = key.wire,
         .depth = {true, !key.blended(), rhi::CompareOp::Greater},
         .colorFormats = kHdrFormats,
         .depthFormat = kDepthFormat,
@@ -781,7 +1014,7 @@ u32 Scene3D::texturesOf(const GpuMaterial& m) {
     if (!isNew) return known->second;
     const auto or_ = [](rhi::TextureHandle t, rhi::TextureHandle other) { return t ? t : other; };
     const TextureSetKey key{or_(m.baseColor, m_ctx.white), or_(m.metallicRoughness, m_ctx.white), or_(m.normal, m_flat),
-                            or_(m.emissive, m_ctx.white), or_(m.occlusion, m_ctx.white)};
+                            or_(m.emissive, m_ctx.white), or_(m.occlusion, m_ctx.white), rhi::TextureHandle{static_cast<u32>(m.sampling), 0}};
     const auto [at, isNewSet] = m_textureSetAt.try_emplace(key, static_cast<u32>(m_textureSets.size()));
     known->second = at->second;
     if (!isNewSet) return at->second;
@@ -791,7 +1024,9 @@ u32 Scene3D::texturesOf(const GpuMaterial& m) {
                                            {.binding = 2, .texture = key[2]},
                                            {.binding = 3, .texture = key[3]},
                                            {.binding = 4, .texture = key[4]},
-                                           {.binding = 5, .sampler = m_mapSampler}};
+                                           {.binding = 5, .sampler = m.sampling == GpuMaterial::Sampling::SpritePixelated ? m_spritePixelated
+                                                                    : m.sampling == GpuMaterial::Sampling::SpriteSmooth  ? m_spriteSmooth
+                                                                                                                          : m_mapSampler}};
     m_ctx.device.updateDescriptorSet(set, writes);
     m_textureSets.emplace_back(key, set);
     return at->second;
@@ -809,11 +1044,13 @@ void Scene3D::releaseStaleTextureSets() {
     for (usize i = 0; i < m_textureSets.size(); ++i) m_textureSetAt.emplace(m_textureSets[i].first, static_cast<u32>(i));
 }
 
-void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const Frustum& view, bool samples) {
+void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
+                         const Camera& camera, const Frustum& view, bool samples) {
     AYANA_PROFILE_SCOPE_IN(Render, "Sort the meshes");
     m_solid.clear();
     m_blended.clear();
-    for (const DrawItem& item : world.draws) {
+    m_virtualDraws.clear();
+    for (const DrawItem& item : m_draws) {
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
         if (!gm) continue;
         if (const Box box = boxOf(item, *gm); !view.sees(item.model, box.min, box.max)) {
@@ -822,11 +1059,15 @@ void Scene3D::sortMeshes(const RenderWorld& world, const Camera& camera, const F
         }
         Drawn d{&item, gm, keyOf(item, *gm)};
         d.key.samples = samples;
+        d.key.wire = world.shading == Shading::Wireframe;
         if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial);
         d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
         d.distance = camera.orthoHeight > 0.0f ? dot(away, camera.forward()) : length(away);
-        (d.key.blended() ? m_blended : m_solid).push_back(d);
+        // Virtualized geometry draws the rock (D-289), with its material's factors: textures would split its one draw.
+        const bool virtualized = item.mesh == MeshId::Rock && !item.gpuMesh && !d.key.blended() && !d.key.textured && !d.key.posed &&
+                                 d.key.blend == MaterialBlend::Opaque && !d.key.doubleSided && !d.key.mirrored;
+        (virtualized ? m_virtualDraws : d.key.blended() ? m_blended : m_solid).push_back(d);
     }
     // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
     std::ranges::stable_sort(m_solid, {}, &Drawn::order);

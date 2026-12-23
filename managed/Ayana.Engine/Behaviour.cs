@@ -86,6 +86,19 @@ public abstract class Behaviour
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class ExposeAttribute : Attribute { }
 
+/// <summary>The range of a number the Inspector shows: a slider from Min to Max. It doesn't limit what code sets.
+/// A Step of 0 takes any value (whole numbers for an int).</summary>
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class RangeAttribute(double min, double max, double step = 0) : Attribute
+{
+    /// <summary>The value at the slider's left end.</summary>
+    public double Min { get; } = min;
+    /// <summary>The value at its right end.</summary>
+    public double Max { get; } = max;
+    /// <summary>The slider stops only at multiples of this from Min on; 0 for any value.</summary>
+    public double Step { get; } = step;
+}
+
 /// <summary>Keeps a public field out of the Inspector.</summary>
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class HideAttribute : Attribute { }

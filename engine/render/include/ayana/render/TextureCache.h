@@ -2,6 +2,7 @@
 
 #include "ayana/assets/AssetDatabase.h"
 #include "ayana/assets/Import.h"
+#include "ayana/render/Atlas.h"
 #include "ayana/render/BackgroundImports.h"
 #include "ayana/render/Sprite.h"
 #include "ayana/rhi/Device.h"
@@ -48,8 +49,10 @@ FrameView frameView(const CachedTexture& texture, i32 columns, i32 rows, i32 fra
 // reloaded when the asset database reports a change.
 class TextureCache {
 public:
-    // `previews`: make CachedTexture::preview too (the editor).
+    // `previews`: make CachedTexture::preview too (the editor). Without previews (a game), small textures packed when
+    // the game was built (D-274) come from their pages, found through the index in the database's import folder.
     void init(rhi::Device& device, const assets::AssetDatabase& database, bool previews = false);
+    bool builtAtlas() const { return !m_built.entries.empty(); }
     void shutdown();
 
     // Loads on demand. Returns nullptr if `path` is not a texture asset.
@@ -58,7 +61,7 @@ public:
     // Starts loading it on a worker thread, unless it's here or on its way (D-206). get() waits for it if it's needed
     // before it's ready.
     void preload(const std::string& path, JobSystem& jobs);
-    bool loading(const std::string& path) const { return m_imports.pending(path); }
+    bool loading(const std::string& path) const;
     // Once a frame, before anything is drawn: uploads what finished loading, about 8 MB at most (at least one texture),
     // and, once loading has been quiet for a while, packs the small textures it brought into a shared one.
     void update();
@@ -77,6 +80,10 @@ private:
     void release(CachedTexture& t);
     void releaseTexture(rhi::TextureHandle texture); // a shared one goes with the last image in it
     void packSmall();
+    // A texture packed when the game was built (D-274): its page, loaded once and shared.
+    const BuiltAtlas::Entry* builtEntry(std::string_view path) const;
+    void useBuiltPage(const BuiltAtlas::Entry& entry, const std::string& path, CachedTexture& out);
+    void makeBuiltPage(const std::string& page, Imports::Result result);
     void makePreview(const std::string& path, CachedTexture& out, const assets::ImageData& image);
 
     rhi::Device* m_device = nullptr;
@@ -87,6 +94,12 @@ private:
     std::unordered_map<std::string, assets::ImageData> m_small; // loaded, waiting to be packed
     std::vector<std::pair<rhi::TextureHandle, u32>> m_pages;    // the shared textures and how many images use each
     u32 m_quietFrames = 0;
+    BuiltAtlas m_built;                                               // packed when the game was built (D-274)
+    struct BuiltPage {
+        rhi::TextureHandle texture; // null: it couldn't be read
+        u32 width = 0, height = 0;
+    };
+    std::unordered_map<std::string, BuiltPage> m_builtPages; // by page file, while an image uses it
     bool m_previews = false;
 };
 

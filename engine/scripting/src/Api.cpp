@@ -8,7 +8,9 @@
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/Navigation.h"
+#include "ayana/scene/PaintAreas.h"
 #include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 #include "ayana/platform/InputActions.h"
@@ -282,6 +284,66 @@ void entity_look_at(Context& ctx, EntityId e, math::vec3 point, std::optional<ma
     syncBody(ctx, e);
 }
 
+bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> push) {
+    if (!alive(ctx, e) || !finite(ctx, "break_at", point) || (push && !finite(ctx, "break_at", *push))) return false;
+    if (!ctx.scene->has<scene::Breakable>(e)) {
+        ctx.fail(std::format("break_at: '{}' has no Breakable", ctx.scene->name(e)));
+        return false;
+    }
+    return ctx.physics3D && ctx.physics3D->running() && ctx.physics3D->breakAt(*ctx.scene, e, point, push.value_or(math::vec3{}));
+}
+
+i32 entity_paint_cells(Context& ctx, EntityId e, math::vec2 point, float radius, std::string_view material) {
+    if (!alive(ctx, e) || !std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(radius)) return 0;
+    scene::PixelWorld* w = ctx.scene->get<scene::PixelWorld>(e);
+    if (!w) {
+        ctx.fail(std::format("paint_cells: '{}' has no Pixel World", ctx.scene->name(e)));
+        return 0;
+    }
+    scene::PixelMaterial m{};
+    if (!scene::pixelMaterialNamed(material, m)) {
+        ctx.fail(std::format("paint_cells: no material called '{}' (empty, stone, sand, water, wood, fire or smoke)", material));
+        return 0;
+    }
+    scene::preparePixelWorld(*w);
+    return static_cast<i32>(scene::paintPixels(*w, ctx.scene->worldMatrix(e), point, radius, m));
+}
+
+std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point) {
+    if (!alive(ctx, e)) return {};
+    scene::PixelWorld* w = ctx.scene->get<scene::PixelWorld>(e);
+    if (!w) {
+        ctx.fail(std::format("pixel_at: '{}' has no Pixel World", ctx.scene->name(e)));
+        return {};
+    }
+    scene::preparePixelWorld(*w); // a script's first frame can come before the world's
+    const i64 cell = scene::pixelCellAt(*w, ctx.scene->worldMatrix(e), point);
+    return cell < 0 ? std::string{} : std::string(scene::pixelMaterialName(static_cast<scene::PixelMaterial>(w->cells[static_cast<usize>(cell)])));
+}
+
+bool entity_turn_bone(Context& ctx, EntityId e, std::string_view bone, float degrees) {
+    if (!alive(ctx, e) || !std::isfinite(degrees)) return false;
+    scene::SpriteSkin* skin = ctx.scene->get<scene::SpriteSkin>(e);
+    if (!skin) {
+        ctx.fail(std::format("turn_bone: '{}' has no Sprite Skin", ctx.scene->name(e)));
+        return false;
+    }
+    if (std::ranges::none_of(skin->bones, [&](const scene::SpriteBone& b) { return b.name == bone; })) {
+        ctx.fail(std::format("turn_bone: '{}' has no bone called '{}'", ctx.scene->name(e), bone));
+        return false;
+    }
+    auto& turns = skin->turns;
+    const auto it = std::ranges::find_if(turns, [&](const auto& t) { return t.first == bone; });
+    if (degrees == 0.0f) {
+        if (it != turns.end()) turns.erase(it);
+    } else if (it != turns.end()) {
+        it->second = degrees;
+    } else {
+        turns.emplace_back(std::string(bone), degrees);
+    }
+    return true;
+}
+
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at) {
     if (!finite(ctx, "apply_impulse", impulse) || (at && !finite(ctx, "apply_impulse", *at))) return;
     if (!alive(ctx, e)) return;
@@ -486,6 +548,40 @@ void fillTerrain(Context& ctx, EntityId e, const char* what, i32 x0, i32 y0, i32
     tilesChanged(ctx, e, *l);
 }
 } // namespace
+
+void entity_paint_area(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view area) {
+    if (!alive(ctx, e)) return;
+    scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
+    if (!map) return ctx.fail("paint_area: the object has no Tilemap");
+    static const std::vector<assets::TileArea> kNone;
+    const std::vector<assets::TileArea>& areas = ctx.terrains ? ctx.terrains->areas(map->tileset) : kNone;
+    i32 index = -1;
+    for (usize i = 0; i < areas.size() && index < 0; ++i)
+        if (areas[i].name == area) index = static_cast<i32>(i);
+    if (index < 0 && !area.empty()) return ctx.fail(std::format("paint_area: the tileset '{}' has no area '{}'", map->tileset, area));
+    constexpr i64 kMaxCells = 1 << 18; // a typo can't freeze the game
+    if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
+        return ctx.fail(std::format("paint_area: more than {} cells at once", kMaxCells));
+    std::vector<std::pair<i32, i32>> cells;
+    for (i32 y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
+        for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x) cells.push_back({x, y});
+    std::vector<std::string> errors;
+    const auto terrainsOf = [&](const std::string& tileset) -> const std::vector<assets::TileTerrain>& {
+        static const std::vector<assets::TileTerrain> kNoTerrains;
+        return ctx.terrains ? ctx.terrains->of(tileset) : kNoTerrains;
+    };
+    for (const usize l : scene::paintArea(*map, areas, terrainsOf, index, cells, &errors)) tilesChanged(ctx, e, map->layers[l]);
+    if (!errors.empty()) log::warn("paint_area: {}", errors.front());
+}
+
+std::string entity_area(Context& ctx, EntityId e, i32 x, i32 y) {
+    if (!alive(ctx, e)) return {};
+    const scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
+    if (!map || !ctx.terrains) return {};
+    const std::vector<assets::TileArea>& areas = ctx.terrains->areas(map->tileset);
+    const i32 i = scene::areaAt(*map, x, y);
+    return i >= 0 && i < static_cast<i32>(areas.size()) ? areas[static_cast<usize>(i)].name : std::string();
+}
 
 void entity_set_terrain(Context& ctx, EntityId e, i32 x, i32 y, std::string_view terrain, std::optional<std::string_view> layer) {
     fillTerrain(ctx, e, "set_terrain", x, y, x, y, terrain, layer);
@@ -795,8 +891,12 @@ bool entity_remove_script(Context& ctx, EntityId e, i64 script) {
 
 void entity_emit(Context& ctx, EntityId e, i32 count) {
     if (!alive(ctx, e)) return;
+    if (scene::ParticleEmitter3D* p3 = ctx.scene->get<scene::ParticleEmitter3D>(e)) { // D-293: next frame, on top of its rate
+        p3->pending = std::min<u32>(p3->pending + static_cast<u32>(std::clamp(count, 0, 1 << 16)), 1u << 20);
+        return;
+    }
     if (!ctx.scene->has<scene::ParticleEmitter2D>(e))
-        return ctx.fail(std::format("emit: '{}' has no Particle Emitter 2D", ctx.scene->name(e)));
+        return ctx.fail(std::format("emit: '{}' has no Particle Emitter 2D or 3D", ctx.scene->name(e)));
     ctx.scene->emitParticles(e, std::clamp(count, 0, 4096));
 }
 
@@ -1594,6 +1694,106 @@ void game_set_time_scale(Context& ctx, float scale) {
         return;
     }
     ctx.timeScale = scale;
+}
+
+void game_hit_stop(Context& ctx, float seconds, float scale) {
+    if (!(seconds >= 0.0f) || !(scale >= 0.0f) || !std::isfinite(seconds) || !std::isfinite(scale)) {
+        ctx.fail(std::format("game.hit_stop: seconds and scale must be 0 or more (got {} and {})", seconds, scale));
+        return;
+    }
+    ctx.hitStopUntil = ctx.realTime + static_cast<double>(seconds); // from the next frame, as set_time_scale (D-279)
+    ctx.hitStopScale = scale;
+}
+
+void entity_squash(Context& ctx, EntityId e, float amount, float seconds) {
+    if (!alive(ctx, e)) return;
+    if (!std::isfinite(amount) || !(amount > -0.9f) || !(amount < 9.0f) || !(seconds > 0.0f) || !std::isfinite(seconds)) {
+        ctx.fail(std::format("squash: the amount must be between -0.9 and 9, and seconds more than 0 (got {} and {})", amount, seconds));
+        return;
+    }
+    math::vec3 rest = ctx.scene->transform(e).scale;
+    const auto it = std::ranges::find_if(ctx.squashes, [e](const Context::Squash& s) { return s.entity == e; });
+    if (it != ctx.squashes.end()) { // from the scale the last one was going back to
+        rest = it->rest;
+        ctx.squashes.erase(it);
+    }
+    ctx.squashes.push_back({e, rest, amount, seconds, ctx.gameTime});
+    advanceSquashes(ctx); // squashed at once
+}
+
+void entity_record(Context& ctx, EntityId e, float seconds) {
+    if (!alive(ctx, e)) return;
+    if (!(seconds >= 0.0f) || !std::isfinite(seconds)) return ctx.fail(std::format("record: seconds must be 0 or more (got {})", seconds));
+    if (seconds == 0.0f) {
+        if (scene::Rewind* r = ctx.scene->get<scene::Rewind>(e)) {
+            r->seconds = 0.0f;
+            r->samples.clear();
+        }
+        return;
+    }
+    scene::Rewind* r = ctx.scene->get<scene::Rewind>(e);
+    if (!r) r = &ctx.scene->set<scene::Rewind>(e);
+    r->seconds = std::min(seconds, 600.0f); // ten minutes at most: a typo can't take the memory
+}
+
+namespace {
+bool hasBody(Context& ctx, EntityId e) { return body3D(ctx, e) || bodyOf(ctx, e); }
+} // namespace
+
+float entity_rewind(Context& ctx, EntityId e, float seconds) {
+    if (!alive(ctx, e)) return 0.0f;
+    if (!(seconds >= 0.0f) || !std::isfinite(seconds)) {
+        ctx.fail(std::format("rewind: seconds must be 0 or more (got {})", seconds));
+        return 0.0f;
+    }
+    scene::Rewind* r = ctx.scene->get<scene::Rewind>(e);
+    if (!r || r->samples.empty()) return 0.0f;
+    const double newest = r->samples.back().time, when = newest - seconds;
+    while (r->samples.size() > 1 && r->samples.back().time > when) r->samples.pop_back(); // the future is forgotten
+    const scene::RewindSample& s = r->samples.back();
+    entity_set_position(ctx, e, s.position);
+    ctx.scene->setWorldRotation(e, s.rotation);
+    ctx.scene->transform(e).scale = s.scale;
+    syncBody(ctx, e);
+    if (hasBody(ctx, e)) entity_set_velocity(ctx, e, s.velocity);
+    r->rewoundAt = ctx.frame; // not recorded again this frame
+    return static_cast<float>(newest - s.time);
+}
+
+void entity_ghosts(Context& ctx, EntityId e, i32 count, float every, float alpha) {
+    if (!alive(ctx, e)) return;
+    if (count < 0 || !(every > 0.0f) || !std::isfinite(every) || !std::isfinite(alpha))
+        return ctx.fail(std::format("ghosts: count must be 0 or more and every more than 0 (got {} and {})", count, every));
+    scene::Rewind* r = ctx.scene->get<scene::Rewind>(e);
+    if (!r) r = &ctx.scene->set<scene::Rewind>(e);
+    r->ghosts = std::min(count, 64);
+    r->ghostEvery = every;
+    r->ghostAlpha = std::clamp(alpha, 0.0f, 1.0f);
+}
+
+void recordRewinds(Context& ctx) {
+    if (ctx.frameScale <= 0.0f) return; // nothing moved: paused, or a hit-stop
+    ctx.scene->world().view<scene::Rewind>().each([&](EntityId e, scene::Rewind& r) {
+        if (r.seconds <= 0.0f || r.rewoundAt == ctx.frame) return;
+        r.samples.push_back({ctx.gameTime, entity_position(ctx, e), ctx.scene->worldRotation(e), ctx.scene->transform(e).scale,
+                             hasBody(ctx, e) ? entity_velocity(ctx, e) : math::vec3{}});
+        const double oldest = ctx.gameTime - r.seconds;
+        usize drop = 0;
+        while (drop + 1 < r.samples.size() && r.samples[drop + 1].time <= oldest) ++drop; // keep one at or before the start
+        r.samples.erase(r.samples.begin(), r.samples.begin() + static_cast<std::ptrdiff_t>(drop));
+    });
+}
+
+void advanceSquashes(Context& ctx) {
+    std::erase_if(ctx.squashes, [&](const Context::Squash& s) {
+        if (!ctx.scene->exists(s.entity)) return true;
+        const double t = std::clamp((ctx.gameTime - s.start) / static_cast<double>(s.seconds), 0.0, 1.0);
+        // From the whole amount to none, through a little of the other way: a damped spring that ends at rest.
+        const float k = static_cast<float>((1.0 - t) * (1.0 - t) * std::cos(2.5 * 3.14159265358979 * t));
+        const float wide = 1.0f + s.amount * k;
+        ctx.scene->transform(s.entity).scale = {s.rest.x * wide, s.rest.y / wide, s.rest.z};
+        return t >= 1.0;
+    });
 }
 
 void game_pause(Context& ctx) { ctx.paused = true; }

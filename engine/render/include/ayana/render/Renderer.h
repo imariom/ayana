@@ -22,6 +22,14 @@ struct RenderStats {
     // Left out on the GPU, as others hide them (D-269), some frames ago: that's when it's known. `meshes` and `triangles` count them as if they were drawn.
     u32 meshesHidden = 0, trianglesHidden = 0;
     u32 chunksUploaded = 0; // sprite chunks written to the GPU: new or changed ones only
+    // Virtualized geometry (D-289): the clusters and triangles the GPU chose, some frames ago (`triangles` counts them too),
+    // and whether a virtual mesh is still being made (it isn't drawn until it's ready).
+    u32 virtualClusters = 0, virtualTriangles = 0;
+    bool virtualBuilding = false;
+    // Fluid particles (D-294), as the GPU last told (some frames ago), of the first fluid: how many there are, how many are
+    // in its basin, and the highest and the lowest of them.
+    u32 fluidParticles = 0, fluidInside = 0;
+    float fluidTop = 0.0f, fluidBottom = 0.0f;
 };
 
 // Simple forward renderer. Each view is a list of passes (PassList.h), which are in src/passes, a file each:
@@ -42,6 +50,9 @@ public:
     // outputFormat: format of the textures passed to render() (UNORM, non-sRGB).
     bool init(rhi::Device& device, rhi::Format outputFormat);
     void shutdown();
+    // Makes every pipeline again from shaders::code(), for shaders compiled live (TODO 4.4, D-277). The new passes are
+    // kept only if all their pipelines are made; otherwise the old ones stay and it returns false. Waits for the GPU.
+    bool reloadShaders();
 
     // Records the frame into `cmd`. `target` must be `width` x `height` pixels.
     void render(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, rhi::TextureHandle target,

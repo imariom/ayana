@@ -53,16 +53,27 @@ struct TileTerrain {
     bool operator==(const TileTerrain&) const = default;
 };
 
+// A kind of area painted on a tilemap (TODO 4.6, D-283), such as a forest: its rules, a line each (scene/PaintAreas.h says
+// what they mean). Kept in the tileset's import settings, as terrains are.
+struct TileArea {
+    std::string name;
+    std::vector<std::string> rules;
+    bool operator==(const TileArea&) const = default;
+};
+
 struct TextureImport {
     bool smooth = false; // texture.filter smooth: sprites and tiles are sampled smoothly, not pixelated
     u32 maxSize = 0;     // texture.max_size: the longest side in memory, in pixels (0: as in the file)
     TextureQuality quality = TextureQuality::Normal; // texture.compression: how it's compressed for 3D materials; sprites never are
+    bool normalMap = false; // texture.kind normal_map: directions for 2D light, not colors (D-278): read as they are, never packed with others
     // texture.frame x y width height pivotX pivotY [name], a line each: its sprites, in order. They don't change the
     // image. texture.shape i x y x y ...: the collision shape of frame i. None: the whole image is one sprite, or the grid a Sprite Renderer gives.
     std::vector<SpriteFrame> frames;
     // texture.terrain name, a line each, and texture.terrain_tile i tile neighbors: a tile of terrain i. For a texture
     // used as a tileset (D-222).
     std::vector<TileTerrain> terrains;
+    // texture.area name, a line each, and texture.area_rule i rule: what painting an area does (D-283).
+    std::vector<TileArea> areas;
     bool operator==(const TextureImport&) const = default;
 
     static TextureImport from(const ImportSettings& settings);
@@ -82,6 +93,7 @@ struct ModelImport {
 struct ImportedTexture {
     ImageData image;                        // at most maxSize on its longest side
     u32 sourceWidth = 0, sourceHeight = 0;  // the file's: what sizes in the world are worked out from
+    std::vector<SpriteFrame> frames;        // an Aseprite file's own, with their pivots (D-282); else none
 };
 
 // The 128-bit hash (MurmurHash3) of some bytes, as 32 hex digits.

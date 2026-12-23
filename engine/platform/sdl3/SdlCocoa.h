@@ -19,6 +19,14 @@ bool snapshotChrome(SDL_Window* window, const std::string& path);
 void postMouse(SDL_Window* window, int phase, float x, float y); // 0 move, 1 down, 2 drag, 3 up
 // Lets a window show over the app's main one when that is fullscreen, instead of staying behind on the desktop.
 void joinFullscreen(SDL_Window* window);
+// Hides or shows the close, minimize and zoom buttons (the splash screen).
+void setWindowButtonsHidden(SDL_Window* window, bool hidden);
+// Hides the zoom button when the window can't be resized, shows it when it can (call after a resizable change).
+void syncZoomButton(SDL_Window* window);
+// System Settings > Accessibility > Display > Reduce motion.
+bool reduceMotion();
+// The window's rounded corners, in points (0 in fullscreen).
+float windowCornerRadius(SDL_Window* window);
 bool setMenuBar(const std::vector<MenuItem>& menus, const AppMenuInfo& app);
 bool revealInFinder(const std::string& path);
 bool moveToTrash(const std::string& path);

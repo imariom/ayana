@@ -7,6 +7,7 @@
 
 namespace ayana::render {
 struct GpuMesh;
+struct MeshData;
 struct GpuMaterial;
 struct GpuSky;
 }
@@ -19,7 +20,7 @@ struct GpuSky;
 namespace ayana::render {
 
 AYANA_ENUM()
-enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2 };
+enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2, Quad = 3, Rock = 4, Plane = 5, Cylinder = 6, Capsule = 7, Cone = 8 }; // Rock: 1.3 million triangles, as virtualized geometry (D-289)
 
 AYANA_STRUCT()
 struct Material {
@@ -45,6 +46,43 @@ struct DrawItem {
     u32 jointCount = 0;
     math::vec3 boxMin{}, boxMax{};
     u64 id = 0; // the same from frame to frame, and no other's: how it moved is known by it. 0: as if it stood still
+    // A lit sprite (TODO 4.1, D-280): a Quad with this texture's part `uvRect` (u0, v0, u1, v1; v down), cut out where
+    // it's see-through and seen from both sides, with its normal map. The renderer gives it a material; `tint` is its
+    // color. With `faceCamera` it's turned upright toward the camera that draws it, about its own up axis.
+    rhi::TextureHandle sprite, spriteNormal;
+    math::vec4 uvRect{0, 0, 1, 1};
+    bool pixelated = true;
+    bool faceCamera = false;
+    bool thin = false; // a sheet, a cloth (D-292): global illumination doesn't take it for a solid block
+    // A mesh made while the game runs (a broken object's piece, D-293), uploaded the first time it's seen and kept by
+    // `shapeKey` while it's drawn; it must stay as it is while it has that key. Used when there's no gpuMesh.
+    const MeshData* shape = nullptr;
+    u64 shapeKey = 0;
+};
+
+// A 3D particle emitter (TODO 4.12, D-287): the GPU keeps its particles by `id`, emits `spawn` new ones from slot `head` of
+// its ring each frame it's simulated, moves them all by `dt`, and draws them. Colors are linear.
+struct ParticleDraw3D {
+    u64 id = 0;
+    u32 generation = 0; // changed: its particles start afresh
+    math::mat4 model;   // where they're emitted from, and which way
+    u32 maxParticles = 1, spawn = 0, head = 0;
+    u64 emitted = 0; // how many came before: each particle's own random numbers
+    float dt = 0.0f;
+    u32 seed = 1;
+    u32 shape = 1; // 0 point, 1 sphere, 2 box
+    math::vec3 spawnSize{0.5f, 0.5f, 0.5f};
+    math::vec2 lifetime{1, 2}, speed{1, 3};
+    math::vec3 direction{0, 1, 0};
+    float spread = 30.0f; // degrees
+    math::vec3 gravity{0, -2, 0};
+    float drag = 0.0f;
+    math::vec4 startColor{1, 1, 1, 1}, endColor{1, 1, 1, 0};
+    float startSize = 0.08f, endSize = 0.02f;
+    SpriteBlend blend = SpriteBlend::Additive;
+    bool lit = false, collide = false;
+    float brightness = 1.0f, bounce = 0.3f;
+    rhi::TextureHandle texture; // none: a soft round dot
 };
 
 struct DirectionalLight {
@@ -91,6 +129,9 @@ struct PostProcess {
     float occlusion = 0.0f;       // ambient occlusion's strength (D-271); 0: none
     float occlusionRadius = 0.6f; // world units
     bool temporal = false;        // smooth edges from several frames, in place of RenderWorld::antiAlias
+    // Depth of field (TODO 4.1, D-281): sharp within focusRange around focusDistance (world units from the camera), more
+    // blurred further from it, up to `blur` times a hundredth of the picture's height. 0: none.
+    float blur = 0.0f, focusDistance = 10.0f, focusRange = 4.0f;
     bool grades() const {
         return exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
     }
@@ -110,6 +151,75 @@ struct LocalLight {
     u64 id = 0;                // the same from frame to frame, so it keeps its maps; 0: its place in the list
 };
 
+// A cloth (TODO 4.17, D-292): a grid of `columns` x `rows` points in the world, row by row from the top, drawn as a
+// sheet seen from both sides. The renderer works out its normals.
+struct ClothDraw {
+    u64 id = 0; // the same from frame to frame
+    u32 columns = 2, rows = 2;
+    std::vector<math::vec3> points;
+    Material material;
+    bool castsShadow = true;
+    float opacity = 1.0f; // below 1: see-through (water, D-294)
+};
+
+// Fluid particles (TODO 4.19, D-294): kept on the GPU by `id`, moved there; `emit` start this frame at the spout.
+struct FluidDraw {
+    u64 id = 0;
+    u32 generation = 0; // changed: it starts again, empty
+    math::vec3 low{}, high{}; // the basin's inside, in the world (open at the top: high.y only bounds the grid)
+    float rim = 0.0f;         // the height of the basin's top
+    math::vec3 spout{}, velocity{};
+    float spoutRadius = 0.08f;
+    u32 maxParticles = 0, active = 0, emit = 0;
+    float radius = 0.03f;
+    float dt = 0.0f;
+    math::vec3 color{0.2f, 0.45f, 0.65f};
+};
+
+// A simulated pixel world (TODO 4.23, D-298): its cells' colors, kept on the GPU by `id` as one texture, and the chunks
+// (kChunk x kChunk cells) whose pixels changed since the renderer last took them, by a count each. Drawn as a sprite.
+struct PixelWorldDraw {
+    static constexpr u32 kChunk = 64;
+    u64 id = 0;
+    u32 generation = 0; // changed: a new texture
+    u32 width = 0, height = 0;
+    const u32* pixels = nullptr; // RGBA8, row by row from the top; valid until the scene changes
+    const u32* chunkCounts = nullptr; // a count for each chunk, row by row from the bottom
+    math::vec2 center{}, size{};
+    i64 order = 0;
+};
+
+// 2D global illumination (TODO 4.22, D-297): emissive sprites light what's around them, and the walls (the shadow
+// casters) give back their color times the direct light on them, once.
+struct GlobalLight2D {
+    bool enabled = false;
+    float intensity = 1.0f; // of the light it adds
+    float bounce = 0.6f;    // how much of the light on them the walls give back
+};
+
+// Hair (TODO 4.20, D-295): kept on the GPU by `id`, moved there each frame by `dt`. Sizes in the scalp's own space,
+// which `model` puts in the world; colors linear.
+struct HairDraw {
+    u64 id = 0;
+    u32 generation = 0; // changed: the strands start again, as they grew
+    math::mat4 model;
+    u32 strands = 1, points = 16;
+    float length = 0.3f, scalpRadius = 0.12f, reach = -0.2f, stiffness = 0.35f, width = 0.003f, curl = 0.1f;
+    math::vec3 rootColor{0.05f, 0.02f, 0.01f}, tipColor{0.25f, 0.1f, 0.03f};
+    math::vec3 wind{};
+    float gusts = 0.3f;
+    u32 seed = 1;
+    float dt = 0.0f;
+};
+
+// Real-time global illumination (TODO 4.15, D-290): probes in a box, `spacing` apart, that light what's in it.
+struct GlobalLight {
+    bool enabled = false;
+    math::vec3 center{}, size{16.0f, 8.0f, 16.0f};
+    float spacing = 1.0f;
+    float intensity = 1.0f;
+};
+
 // A line in a 3D view, as wide on the screen however far away (debug drawing, TODO 2.11). Not lit.
 struct LineDraw {
     math::vec3 a, b;
@@ -127,6 +237,7 @@ struct Light2DDraw {
     i32 shadowRow = -1;             // its row in RenderWorld::shadowMap2D; -1 = no shadows (D-141)
     float softness = 0.4f;          // 0 = sharp; the edge widens with distance
     float shadowStrength = 1.0f;    // 1 = black
+    float height = 1.0f;            // how far in front of the sprites it stands: what normal maps are lit from (D-278)
 };
 
 // A 1D shadow map row (D-141): for each of kShadowDirections directions around a light, starting at angle 0 (the
@@ -167,12 +278,16 @@ struct UiQuad {
     SpriteFilter filter = SpriteFilter::Linear;
 };
 
+// How a 3D view shows its meshes (D-336): the editor's Scene view can leave the light out, or show only the triangles' edges.
+enum class Shading : u8 { Lit, Unlit, Wireframe };
+
 // Everything the renderer needs for one view, produced by the scene each
 // frame. The renderer never sees scene/entity types (render sits below scene).
 struct RenderWorld {
     std::vector<DrawItem> draws;
     std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
     std::vector<std::shared_ptr<const SpriteChunk>> chunks; // what SpriteDraw::chunk points into
+    std::vector<ParticleDraw3D> particles3D;                // 3D only (D-287)
     std::vector<math::mat4> joints; // what DrawItem::firstJoint points into
     DirectionalLight sun;
     std::vector<LineDraw> lines;    // 3D only
@@ -190,6 +305,12 @@ struct RenderWorld {
     float bloomSpread = 0.7f;               // 0..1: how far the halo reaches
     float bloomStrength3D = 0.0f;           // the same for the 3D view, whose camera has its own
     float bloomSpread3D = 0.7f;
+    // Whether a sprite in the world has a normal map: the 2D light is then worked out at full size (D-278).
+    bool normalMaps2D() const {
+        for (const SpriteDraw& s : sprites)
+            if (s.normalMap) return true;
+        return false;
+    }
     bool lit2D() const {
         return lighting2D && (!lights2D.empty() || ambient2D.x != 1.0f || ambient2D.y != 1.0f || ambient2D.z != 1.0f);
     }
@@ -197,8 +318,17 @@ struct RenderWorld {
     PostProcess post;        // 3D only
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
+    GlobalLight globalLight; // 3D only
+    std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
+    std::vector<FluidDraw> fluids; // 3D only
+    std::vector<HairDraw> hair;    // 3D only
+    GlobalLight2D globalLight2D;
+    std::vector<PixelWorldDraw> pixelWorlds; // 2D (D-298)
+    std::vector<math::vec2> occluders2D; // 2D: the shadow casters, as fans of triangles (three corners each), for it
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
+    Shading shading = Shading::Lit; // 3D; set with shadeAs
+    math::vec3 wireColor{0.5f, 0.5f, 0.5f}; // linear
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
     bool drawGrid = true;
     bool drawSky = true;
@@ -208,13 +338,34 @@ struct RenderWorld {
     float pixelGrid2D = 0.0f; // how strongly lines between the camera's art pixels show too: 0 = not, 1 = fully
     float time = 0.0f;
 
+    // After the scene filled it: without what only makes sense in the light.
+    void shadeAs(Shading how) {
+        shading = how;
+        if (how == Shading::Lit) return;
+        sun.shadows = false;
+        lights.clear();
+        globalLight.enabled = false;
+        environment.fogDensity = 0.0f;
+        environment.sunShafts = 0.0f;
+        bloomStrength3D = 0.0f;
+        post = {};
+        if (how == Shading::Wireframe) drawSky = occlusion = false; // nothing is behind anything else
+    }
+
     void clear() {
+        shading = Shading::Lit;
         draws.clear();
+        cloths.clear();
+        fluids.clear();
+        hair.clear();
+        occluders2D.clear();
+        pixelWorlds.clear();
         joints.clear();
         lights.clear();
         lines.clear();
         sprites.clear();
         chunks.clear();
+        particles3D.clear();
         lights2D.clear();
         shadowMap2D.clear();
         water2D.clear();

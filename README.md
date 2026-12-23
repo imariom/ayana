@@ -127,6 +127,13 @@ editor built with the .NET SDK, and it plays exactly like the Lua version (the `
 A low-poly autumn forest to explore, in C#: a third-person character, floating stones to ride, star shards to find, and a gate to open. It's the
 Project Hub's **3D Adventure** template. See [docs/samples/lost-gate.md](docs/samples/lost-gate.md).
 
+## HD-2D: Glade
+
+![Glade](docs/images/glade.png)
+
+Pixel-art sprites standing lit in a small 3D meadow at dusk: they face the camera, take the light, cast shadows and
+have normal maps, and depth of field blurs what's out of focus. See [docs/samples/glade.md](docs/samples/glade.md).
+
 ## The default sample: Emberwood
 
 ![Emberwood](docs/images/emberwood-village.png)
@@ -147,8 +154,10 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 * **Project Hub:** where the editor starts. Recent projects (search, sort, ⋮ for Show in Finder / Remove), **New
   Project** from a template (2D Platformer, 3D Adventure, 3D Showcase, or an empty 2D / 3D project) and **Open...**. File >
   Project Hub, or the project menu in the top bar, comes back to it.
-* **Top bar:** project / scene switcher, 3D | 2D, Play · Pause · Step, the machine Play runs on, search (⌘K), and
-  the left / bottom / right panel toggles (⌘1–3). On macOS the menus are in the system menu bar.
+* **Top bar:** project / scene menu, Play · Pause · Step, search (⌘K), Assist, Undo History and layouts. 2D / 3D is on the
+  Scene view's toolbar, and ⌘1–3 hide the left / bottom / right panels. On macOS the menus are in the system menu bar.
+* **Time travel:** while Play is paused, the Play banner's timeline goes back through the last 30 seconds: the scene
+  shows as it was, the selected object's path is drawn, and Resume goes on from now (D-284).
 * **Crash recovery:** the editor keeps a copy of unsaved work and offers to restore it after a crash or force
   quit. It never changes your scene files ([details](docs/SCRIPTING.md#the-recovery-copy-d-093)).
 * **Assist:** asks an AI model (OpenAI or Anthropic, with your own key) about the open project. It suggests changes
@@ -190,7 +199,7 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
   Inspector while playing get an amber outline; the banner's **Keep selected changes** keeps them on Stop.
 * **Project Settings** (File menu): the project name, start scene and **collision layers**: name up to 16
   layers and tick which ones collide. Objects pick their layer in the Inspector.
-* **Preferences** (⌘, / File > Preferences): theme (Dark, Dark Gray, Light, Match system), accent color,
+* **Preferences** (⌘, / File > Preferences): theme (Dark gray, Light gray, Match system), accent color,
   interface scale, density, code font size, startup, autosave, snapping, external editors, graphics backend and
   more, saved per user in `editor-settings.txt`. View > Theme switches themes too.
 
@@ -201,7 +210,7 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 | `--project <dir>` | Open another project folder (default: `samples/Sandbox`) |
 | `--scene <asset path>` | Open a scene instead of the project's start scene (editor and player) |
 | `--screenshot out.png --frames N` | Render N frames, save the window to a PNG and exit (editor and player; muted) |
-| `--theme dark\|gray\|light`, `--size 1440x900`, `--layout <name>` | Start-up theme, window size, layout |
+| `--theme dark-gray\|light-gray`, `--size 1440x900`, `--layout <name>` | Start-up theme, window size, layout |
 | `--pref key=value`, `--preferences <page>` | Override one preference (as in `editor-settings.txt`); open Preferences on a page (0–9) |
 | `--default-layout` | Ignore the saved layout |
 | `--chrome custom` | macOS: try the Windows / Linux top bar (borderless window, inline menus) |
@@ -211,7 +220,8 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 | `--upgrade-project` | Create missing `.meta` files and resave every scene in the current format (D-034), then exit |
 | `--debug-*` | Scripted checks, run by `ctest` (`--debug-platformer`, `--debug-edit`, `--debug-prefab`, ...; see [docs/STABILITY.md](docs/STABILITY.md)) |
 | `--settings-dir <dir>`, `--projects-dir <dir>` | Keep the editor's settings / new projects in another folder (a clean first run) |
-| `--frame-stats out.json` | Editor and player: write frame times and memory when the app exits (vsync off) |
+| `--frame-stats out.json` | Editor and player: write frame times, memory and startup time when the app exits (vsync off) |
+| `--shaders DIR` | Editor built from source: reload this folder's shaders live, not the engine's `shaders/` (D-277) |
 | `ayana-player --headless ...` | A deterministic playtest without a window or GPU, reported as JSON (below) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |
@@ -270,6 +280,19 @@ packaging/        making standalone games: the library and ayana-build
 shaders/          Slang shaders, compiled at build time
 samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
 samples/LostGate  a small 3D adventure in C# (docs/samples/lost-gate.md)
+samples/Glade     HD-2D: lit pixel-art sprites in 3D, with depth of field (docs/samples/glade.md)
+samples/Expanse   a world of 100 cells streamed in around a flying camera (docs/samples/expanse.md)
+samples/Boulders  900 rocks of 1.3 million triangles each, as virtualized geometry (docs/samples/boulders.md)
+samples/Atrium    a gallery lit by light that bounces, as the sun turns (docs/samples/atrium.md)
+samples/Stroll    the explorer steered by the stick, moved by motion matching (docs/samples/stroll.md)
+samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswept.md)
+samples/Rubble    a wall that breaks where a cannon hits it (docs/samples/rubble.md)
+samples/Waterside a lake that ripples and a basin poured full of 50,000 particles (docs/samples/waterside.md)
+samples/Breeze    the explorer with 20,000 strands of hair, walking in a breeze (docs/samples/breeze.md)
+samples/Countryside a forest painted onto hills, a meadow and a fenced road, placed by rules (docs/samples/countryside.md)
+samples/Cave      a dark 2D cave lit by its glowing crystals, light that bounces (docs/samples/cave.md)
+samples/Sandfall  1024 x 1024 cells of sand, water, fire and stone; crates that break the ground (docs/samples/sandfall.md)
+samples/Reef      kelp and fish that bend on their bones: Sprite Skins played by clips (docs/samples/reef.md)
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
 samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)

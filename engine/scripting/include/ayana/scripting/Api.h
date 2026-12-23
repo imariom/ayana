@@ -217,6 +217,18 @@ struct Context {
     float unscaledDelta = 0.0f; // this frame's real seconds
     double gameTime = 0.0;      // the scaled seconds played so far
     i64 frame = 0;              // frames since the game started (1 in the first on_update)
+    // Game feel (TODO 4.7, D-279): a hit-stop runs game time at hitStopScale until realTime reaches hitStopUntil;
+    // squashes spring objects back to their own scale.
+    double hitStopUntil = 0.0;
+    float hitStopScale = 0.0f;
+    struct Squash {
+        EntityId entity = scene::kNoEntity;
+        math::vec3 rest{1.0f, 1.0f, 1.0f}; // the scale it springs back to
+        float amount = 0.0f;
+        float seconds = 0.0f;
+        double start = 0.0; // game time
+    };
+    std::vector<Squash> squashes;
 
     std::string error; // the last failure, for the binding to raise
     void fail(std::string message) {
@@ -265,6 +277,11 @@ void tweenWrite(Context& ctx, EntityId e, std::string_view field, double number,
 void applyVolumes(Context& ctx);
 // Moves the music's fades on (ctx.realTime) and stops the tracks that faded out. Once a frame.
 void updateMusic(Context& ctx);
+
+// Squash and stretch (D-279): each object's scale this frame, from game time; once a frame, after it advances.
+void advanceSquashes(Context& ctx);
+// Gameplay rewind (D-285): what each recording object is like now, once a frame after physics.
+void recordRewinds(Context& ctx);
 
 // The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
 math::vec2 cameraShakeOffset(const Context& ctx);
@@ -383,6 +400,22 @@ void entity_look_at(Context& ctx, EntityId e, math::vec3 point, std::optional<ma
 /// center, it also turns it.
 AYANA_FUNCTION(Group = Entity, Method = apply_impulse)
 void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::optional<math::vec3> at = std::nullopt);
+/// Breaks its Breakable (D-293) at a point in the world, the pieces that come loose going off at `push` units a second.
+/// Broken already: the pieces still standing near the point come loose. False when it has no Breakable, or 3D physics
+/// isn't running.
+AYANA_FUNCTION(Group = Entity, Method = break_at)
+bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> push = std::nullopt);
+/// Makes every cell of its Pixel World (D-298) within `radius` of a point in the world into `material`: "empty", "stone",
+/// "sand", "water", "wood", "fire" or "smoke". Returns how many cells changed.
+AYANA_FUNCTION(Group = Entity, Method = paint_cells)
+i32 entity_paint_cells(Context& ctx, EntityId e, math::vec2 point, float radius, std::string_view material);
+/// What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world.
+AYANA_FUNCTION(Group = Entity, Method = pixel_at)
+std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point);
+/// Turns a bone of its Sprite Skin (D-299) by `degrees`, counter-clockwise, on top of what its clips do: to aim an arm or
+/// a head. It stays turned until it's set again; 0 lets the clips have it all. False when it has no such bone.
+AYANA_FUNCTION(Group = Entity, Method = turn_bone)
+bool entity_turn_bone(Context& ctx, EntityId e, std::string_view bone, float degrees);
 
 /// Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing.
 /// With a world point `at` off its center, it also turns it.
@@ -463,6 +496,15 @@ AYANA_FUNCTION(Group = Entity, Method = fill_terrain)
 void entity_fill_terrain(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view terrain,
                          std::optional<std::string_view> layer = std::nullopt);
 
+/// Makes the rectangle between two corner cells (inclusive, any order) an area of the tileset's, such as "Forest" ("" for
+/// none): its rules make the ground, the decorations and what's solid, there and around it (D-283).
+AYANA_FUNCTION(Group = Entity, Method = paint_area)
+void entity_paint_area(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view area);
+
+/// The area cell (x, y) was painted, by its name in the tileset, or "" for none.
+AYANA_FUNCTION(Group = Entity, Method = area)
+std::string entity_area(Context& ctx, EntityId e, i32 x, i32 y);
+
 /// Erases every tile of a layer.
 AYANA_FUNCTION(Group = Entity, Method = clear_tiles)
 void entity_clear_tiles(Context& ctx, EntityId e, std::optional<std::string_view> layer = std::nullopt);
@@ -495,6 +537,27 @@ math::vec3 path_point(Context& ctx, i32 index);
 /// Controller goes by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the last.
 AYANA_FUNCTION(Group = Entity, Method = walk_to)
 bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float speed, bool diagonal = true);
+
+/// Gameplay rewind (D-285): keeps the object's last `seconds` of game time (where it was, its turn, scale and velocity),
+/// to rewind it or show its ghosts. 0 stops and forgets. An error if negative.
+AYANA_FUNCTION(Group = Entity, Method = record)
+void entity_record(Context& ctx, EntityId e, float seconds);
+
+/// Puts the object back where it was `seconds` ago (as far as it's kept): its place, turn, scale and velocity; what came
+/// after is forgotten. Called each frame while a key is held, it plays the object backwards. How far it went back.
+AYANA_FUNCTION(Group = Entity, Method = rewind)
+float entity_rewind(Context& ctx, EntityId e, float seconds);
+
+/// Shows `count` fading copies of the object's sprite where it was, `every` seconds apart, behind it (0: none). They
+/// need it to be recorded (record) at least that far back.
+AYANA_FUNCTION(Group = Entity, Method = ghosts)
+void entity_ghosts(Context& ctx, EntityId e, i32 count, float every = 0.1f, float alpha = 0.5f);
+
+/// Squash and stretch: the object becomes (1 + amount) times as wide and 1 / (1 + amount) times as tall, so its area
+/// stays the same (0.3 squashes it flat, as on landing; -0.3 stretches it tall, as on a jump), and springs back to its
+/// own scale over `seconds` of game time, wobbling a little. A new one starts from the scale it was going back to.
+AYANA_FUNCTION(Group = Entity, Method = squash)
+void entity_squash(Context& ctx, EntityId e, float amount, float seconds = 0.25f);
 
 /// Whether the object is still walking (walk_to).
 AYANA_FUNCTION(Group = Entity, Method = walking)
@@ -860,7 +923,7 @@ AYANA_FUNCTION(Group = input, Name = cursor_visible)
 bool input_cursor_visible(Context& ctx);
 
 /// Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play
-/// mode the cursor stays free (so you can reach Stop).
+/// mode it's locked while the Game view has focus: Escape frees it, and a click on the Game view locks it again.
 AYANA_FUNCTION(Group = input, Name = set_cursor_locked)
 void input_set_cursor_locked(Context& ctx, bool locked);
 
@@ -1093,6 +1156,11 @@ float game_time_scale(Context& ctx);
 /// error if negative. The scale is kept while paused and goes back to 1 when the game restarts.
 AYANA_FUNCTION(Group = game, Name = set_time_scale)
 void game_set_time_scale(Context& ctx, float scale);
+
+/// Hit-stop: game time stops (or runs at `scale`) for `seconds` of real time, then goes on at its time scale, so a
+/// hit lands harder. A new one replaces one still running; 0 seconds ends it. An error if either is negative.
+AYANA_FUNCTION(Group = game, Name = hit_stop)
+void game_hit_stop(Context& ctx, float seconds, float scale = 0.0f);
 
 /// Pauses the game from the next frame: game time stops (physics, particles, animation, `dt` 0). Scripts' `on_update`
 /// still runs, so a script can resume on a key; game UI and sounds carry on.

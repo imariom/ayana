@@ -40,7 +40,7 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
@@ -50,6 +50,19 @@ if(TARGET ayana_render)
     add_test(NAME local_shadows COMMAND ayana_tests --source-file=*test_local_shadows.cpp)
     add_test(NAME animation3d COMMAND ayana_tests --source-file=*test_animation3d.cpp)
     add_test(NAME light_grid COMMAND ayana_tests --source-file=*test_light_grid.cpp)
+    add_test(NAME aseprite COMMAND ayana_tests --source-file=*test_aseprite.cpp) # TODO 4.3, D-282
+    add_test(NAME paint_areas COMMAND ayana_tests --source-file=*test_paint_areas.cpp) # TODO 4.6, D-283
+    add_test(NAME recorder COMMAND ayana_tests --source-file=*test_recorder.cpp) # TODO 4.2, D-284
+    add_test(NAME virtual_mesh COMMAND ayana_tests --source-file=*test_virtual_mesh.cpp) # TODO 4.14, D-289
+    add_test(NAME motion_matching COMMAND ayana_tests --source-file=*test_motion_matching.cpp) # TODO 4.16, D-291
+    add_test(NAME water COMMAND ayana_tests --source-file=*test_water.cpp) # TODO 4.19, D-294
+    add_test(NAME pixel_world COMMAND ayana_tests --source-file=*test_pixel_world.cpp) # TODO 4.23, D-298
+    add_test(NAME sprite_skin COMMAND ayana_tests --source-file=*test_sprite_skin.cpp) # TODO 4.24, D-299
+    add_test(NAME procedural COMMAND ayana_tests --source-file=*test_procedural.cpp) # TODO 4.21, D-296
+    if(AYANA_PHYSICS_3D)
+        add_test(NAME cloth COMMAND ayana_tests --source-file=*test_cloth.cpp) # TODO 4.17, D-292
+        add_test(NAME destruction COMMAND ayana_tests --source-file=*test_destruction.cpp) # TODO 4.18, D-293
+    endif()
     if(AYANA_PHYSICS_3D)
         add_test(NAME physics3d COMMAND ayana_tests --source-file=*test_physics3d.cpp)
     endif()
@@ -118,6 +131,47 @@ if(TARGET ayana-player)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/ui/test_ui_render.py
                 $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(ui_render PROPERTIES LABELS gpu TIMEOUT 120)
+    # The HD-2D sample (TODO 4.1, D-280): as its generator writes it, drawn without an error.
+    add_test(NAME sample_glade
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_glade.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_glade PROPERTIES LABELS "gpu;sample" TIMEOUT 180)
+    # The world-streaming sample (TODO 4.13, D-288): as its generator writes it, streaming when played. No GPU.
+    add_test(NAME sample_expanse
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_expanse.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_expanse PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_boulders
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_boulders.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_boulders PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_atrium
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_atrium.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_atrium PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_breeze
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_breeze.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_breeze PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_countryside
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_countryside.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_countryside PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_cave
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_cave.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_cave PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_sandfall
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_sandfall.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_sandfall PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_reef
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_reef.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_reef PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_stroll
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_stroll.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_stroll PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_windswept
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_windswept.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_windswept PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_rubble
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_rubble.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_rubble PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_waterside
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_waterside.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_waterside PROPERTIES LABELS sample TIMEOUT 240)
 endif()
 if(TARGET ayana-editor)
     add_test(NAME smoke_editor
@@ -145,6 +199,13 @@ if(TARGET ayana-editor)
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/perf/test_perf.py
                     $<TARGET_FILE:ayana-player> $<TARGET_FILE:ayana-editor> ${PROJECT_SOURCE_DIR})
         set_tests_properties(perf_budgets PROPERTIES LABELS "gpu;perf" TIMEOUT 1200 RUN_SERIAL TRUE)
+        # A packaged game's download size and startup time against their limits (TODO 4.9, D-276).
+        if(TARGET ayana-build)
+            add_test(NAME package_limits
+                COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/perf/measure_package.py
+                        ${CMAKE_BINARY_DIR} ${PROJECT_SOURCE_DIR})
+            set_tests_properties(package_limits PROPERTIES LABELS "gpu;perf" TIMEOUT 1200 RUN_SERIAL TRUE)
+        endif()
     endif()
 endif()
 
@@ -174,12 +235,16 @@ ayana_editor_check(windows ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 # The 2D editing checks (painting, lights, effects, colliders, shadow shapes, water) and the scene editing checks
 # (picking, gizmos, the clipboard and history, prefabs, saving, file changes that undo). The mouse-driven ones place
 # their drags in the window, so they all run at one size.
-foreach(_check paint terrain lighting effects colliders shadows water edit prefab scene-io file-undo import material lights view3d placing build sorting rulers)
+foreach(_check paint terrain time-travel lighting effects colliders shadows water edit prefab scene-io file-undo import material lights view3d placing build sorting rulers)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
-# The panel checks: the command palette, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
+# The panel checks: the command palette, the top bar, dock tabs and splitters, Inspector fields, context menus, the FileSystem and
 # Assets panels.
-foreach(_check palette tabs inspector menus filesystem assets animator animator3d navigation timeline profiler slicer)
+foreach(_check palette topbar tabs inspector context sliders preferences menus filesystem assets animator animator3d navigation timeline profiler slicer)
+    ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
+endforeach()
+# What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
+foreach(_check browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git graph assist-type project-settings)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
@@ -187,6 +252,9 @@ endforeach()
 foreach(_check play platformer console reload script-cards assist mcp fonts drag-splitter dock-sizes long-session)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
+# Scatters and Roads (D-296): placed on opening, again when their rules change, in one undo step.
+ayana_editor_check(procedural ${PROJECT_SOURCE_DIR}/samples/Countryside --size 1440x900)
+ayana_editor_check(skin ${PROJECT_SOURCE_DIR}/samples/Reef --size 1440x900)
 # The UI Designer and the UI Inspector's anchor presets, on the Sandbox with the UI overlay's canvas.
 ayana_editor_check(ui-designer ${PROJECT_SOURCE_DIR}/samples/Sandbox
     ARGS --append ${CMAKE_CURRENT_SOURCE_DIR}/ui/ui_overlay.scene.part Assets/Scenes/Main.scene --size 1440x900)
@@ -205,10 +273,10 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp gpu/test_shader_reload_gpu.cpp gpu/test_lit_sprites_gpu.cpp gpu/test_particles3d_gpu.cpp gpu/test_virtual_geometry_gpu.cpp gpu/test_global_illumination_gpu.cpp gpu/test_hair_gpu.cpp gpu/test_gi2d_gpu.cpp gpu/test_pixel_world_gpu.cpp gpu/test_cloth_gpu.cpp gpu/test_fluid_gpu.cpp gpu/test_sprite_mesh_gpu.cpp)
     ayana_add_shaders(ayana_gpu_tests SOURCES gpu/shaders/texture_kinds.slang gpu/shaders/shadow_map.slang gpu/shaders/vertex_streams.slang gpu/shaders/compute.slang gpu/shaders/compute_textures.slang gpu/shaders/compute_draws.slang)
     target_link_libraries(ayana_gpu_tests PRIVATE ayana::render ayana::scene ayana::assets doctest::doctest)
-    target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}" AYANA_SLANGC="${AYANA_SLANGC}")
     ayana_link_backends(ayana_gpu_tests)
     ayana_set_warnings(ayana_gpu_tests)
     add_test(NAME render2d_gpu COMMAND ayana_gpu_tests)
@@ -244,14 +312,18 @@ if(TARGET ayana-editor)
         editor/test_collider_edit.cpp
         editor/test_particle_presets.cpp
         editor/test_damaged_settings.cpp
+        editor/test_game_mouse.cpp
+        editor/test_shader_reload.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistApply.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/BuiltinAssets.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
-        ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp)
+        ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
-    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures")
+    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SLANGC="${AYANA_SLANGC}")
     target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)

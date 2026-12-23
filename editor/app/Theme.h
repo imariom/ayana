@@ -3,15 +3,16 @@
 #include <imgui.h>
 
 #include <cstdint>
+#include <string_view>
 
 // Editor theme: every color, size and radius from docs/design/STYLE.md as a
 // named token. Panels read tokens from here and never hard-code a value.
 
 namespace ayana::editor {
 
-// Dark (default), Light, and Dark Gray (charcoal surfaces; D-040).
-enum class ThemeMode : std::uint8_t { Dark, Light, DarkGray };
-inline bool isDarkMode(ThemeMode m) { return m != ThemeMode::Light; }
+// The editor's two themes: Dark gray (the default) and Light gray (D-301; they replace Dark, Dark Gray and Light).
+enum class ThemeMode : std::uint8_t { DarkGray, LightGray };
+inline bool isDarkMode(ThemeMode m) { return m == ThemeMode::DarkGray; }
 
 // Accent presets (Preferences > Appearance). Violet is STYLE.md's; the others
 // derive the link color and selection tint from their accent.
@@ -39,17 +40,26 @@ struct ThemeColors {
     Color textOnSelected;
     // Borders
     Color borderPanel, borderControl, borderDashed;
+    // The Inspector's sections (D-317): a component's header strip, its line on top, what's under it, and a quieter strip
+    // for a part of a component
+    Color sectionHeader, sectionHeaderHover, sectionLine, sectionBody, sectionPart;
+    // A slider's track, up to its handle and after it, and the handle
+    Color sliderFill, sliderTrack, sliderHandle;
     // Text & icons
     Color textPrimary, textSecondary, textMuted, textFaint, iconDefault, iconGrip;
     // Buttons / menus
     Color buttonStrong, buttonStrongText; // light: neutral filled button
-    Color menuHighlight, menuHighlightText;
+    Color button, buttonHover, buttonBorder; // a button in a panel or dialog: lighter than what's under it (D-319)
+    Color checkFill, checkBorder, checkMark; // a checkbox: a dark (light: white) box, on or off, and its check (D-319)
     // Accents
-    Color brand; // Ayana violet, used sparingly (D-086): logo, active tab (line and title), 3D|2D, checkboxes, focus, avatar
+    Color brand; // Ayana violet, used sparingly (D-086): logo, active tab (line and title), selected row's edge, 3D|2D, focus, avatar
     Color accent, accentText, onAccent;
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
     Color playTint, playBanner, playChrome;
+    // Play, Pause and Step in the top bar (D-313): a gray set apart from the bar, one icon color for all three, and the
+    // icon on the accent of the one that's on.
+    Color playGroup, playGroupHover, playGroupIcon, playGroupOnIcon;
     Color uiNavArrow; // the UI Designer's keyboard and gamepad navigation arrows (polish 3.16)
     // The UI Designer's selection, as design tools draw it (Figma-like blue): hover and selection outlines, the
     // handles' border, the distance guides and the size label; text on it, and the handles' fill.
@@ -61,16 +71,21 @@ struct ThemeColors {
     Color gizmoLight; // a selected 2D light's radius and a particle emitter's outline (D-088)
     Color gizmoShadow; // Shadow Caster 2D outlines and the Edit Shape tool's shadow handles (D-142)
     Color gizmoWater;  // a selected Water 2D: its rectangle, waterline and reflected band (D-143)
+    Color gizmoTrigger; // a trigger's outline: apart from solid colliders' green
     Color gizmoCamera; // a selected camera's dead zone and bounds (D-218)
     Color gizmoWalk;   // a selected Navigation Mesh: where one can walk (D-264)
     Color gizmoSound;  // a selected Audio Source's near and far distances (D-209)
+    Color gizmoBone;   // a selected Sprite Skin's bones (D-299)
+    Color gizmoMesh;   // and its mesh's lines
+    Color gizmoWeight; // and its selected bone, and how much each point follows it
     // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
     Color viewportBrushTint, viewportBrushOutline;
     Color onionBefore, onionAfter; // tints of the frames before and after the one shown, in the Animator (D-225)
     Color terrainMark; // the parts of a tile that are its terrain, in the Tile Palette (D-223)
     Color fieldX, fieldY, fieldZ;
-    // Object-type icon colors
-    Color iconCamera, iconLight, iconTerrain, iconFolder, iconFolderScene, iconEnemy, iconRocks;
+    // One color per kind of object, for its icon wherever it shows (ObjectKinds.h, D-322). Not the brand violet's hue.
+    Color kindCamera, kindLight, kindSprite, kindTilemap, kindMesh, kindEffect, kindAudio, kindUi;
+    Color iconFolder;
     Color iconCSharp, iconLua, iconCpp;
     // The Profiler's bars (D-208): the game's logic, physics, rendering, and the editor itself
     Color chartGame, chartPhysics, chartRender, chartOther;
@@ -83,7 +98,8 @@ struct ThemeColors {
 // keep these values in sync with STYLE.md sections 3–6.
 struct ThemeMetrics {
     // Typography
-    float fontUi = 12.5f;
+    float fontUi = 12.5f;    // every row, label, field and button; panels use the same (D-314)
+    float fontTitle = 13.5f; // an object's name, a panel's empty state
     float fontMenu = 13.0f;
     float fontCaption = 11.0f;
     float fontMono = 11.5f;
@@ -100,43 +116,42 @@ struct ThemeMetrics {
     float fontTab = 11.5f;     // tab titles
     float headerButton = 20.0f; // panel header actions and "+"
     float rowHeight = 26.0f;
-    float componentRow = 30.0f;
+    float componentRow = 24.0f;
     float inputHeight = 27.0f;
     float fieldHeight = 30.0f; // search and command fields, filter chips, header name field
     float iconButton = 26.0f;
-    float menuRow = 26.0f;
+    float menuRow = 24.0f;
     float chipHeight = 27.0f;
-    float checkboxSize = 16.0f;
+    float checkboxSize = 14.0f;
     float avatarSize = 24.0f;
     float logoSize = 18.0f;
     float assetTile = 84.0f;
     float toolStripButton = 34.0f; // Scene view tool strip (max)
     // Top bar widths and breakpoints
-    float segmentWidth = 36.0f;
     float playButtonWidth = 66.0f;
-    float searchWidth = 240.0f;
-    float searchWidthCompact = 168.0f;
     float windowButtonWidth = 46.0f;   // minimize / maximize / close (Windows, Linux)
-    float topBarCompactWidth = 1200.0f; // below: no scene name, shorter search
-    float topBarNarrowWidth = 900.0f;   // below: search icon, target status dot only
+    float topBarCompactWidth = 1200.0f; // below: no scene name, the Layout button is its icon
+    float topBarNarrowWidth = 900.0f;   // below: the "A" instead of the logo
     // Spacing
     float unit = 4.0f;
     float panelGap = 6.0f;
     float windowPadding = 6.0f;
     float treeIndent = 16.0f;
     float gripWidth = 11.0f;
-    // Radii (maximum 6 pt)
+    // Radii. Panels, dialogs and menus at most 6 pt; everything inside them at most 2 pt (D-312).
     float radiusPanel = 6.0f;
     float radiusTab = 2.0f; // D-069 (STYLE.md had 6)
-    float radiusButton = 6.0f;
-    float radiusInput = 5.0f;
-    float radiusChip = 4.0f;
-    float radiusSmall = 3.0f; // checkboxes, small hover backgrounds, progress bars
-    float radiusOverlayChip = 5.0f;
-    float radiusPill = 6.0f;
+    float radiusButton = 2.0f;
+    float radiusInput = 2.0f;
+    float radiusChip = 2.0f;
+    float radiusSmall = 2.0f; // checkboxes, small hover backgrounds, progress bars
+    float radiusCard = 2.0f;  // cards and blocks inside a panel or dialog
+    float radiusOverlayChip = 2.0f;
+    float radiusPill = 2.0f;
     float radiusDialog = 6.0f;
-    float radiusMenu = 6.0f;
-    float menuPadding = 5.0f;
+    float radiusMenu = 10.0f;   // menus and dropdown lists (D-315)
+    float radiusTooltip = 3.0f;
+    float radiusMenuRow = 5.0f; // the row under the mouse in one
     // Default dock sizes (section 5)
     float hierarchyWidth = 260.0f;
     float inspectorWidth = 320.0f;
@@ -147,12 +162,50 @@ struct ThemeMetrics {
 };
 
 struct Theme {
-    ThemeMode mode = ThemeMode::Dark;
+    ThemeMode mode = ThemeMode::DarkGray;
     AccentPreset accent = AccentPreset::Neutral;
     bool comfortable = false; // density: taller rows and fields
     ThemeColors colors;
     ThemeMetrics metrics;
 };
+
+// The Project Hub's own colors (the 2026-12 Hub mockups, docs/design/mockups/hub), in the theme's dark or light gray
+// (D-300).
+struct HubColors {
+    Color bg, line;                        // the window, and the lines under the title bar and over the status bar
+    Color field, fieldBorder;              // search, inputs, secondary buttons, the segmented control
+    Color segmentSelected;                 // the chosen tab
+    Color card, cardHeader, cardBorder;    // the recent-projects list and template cards
+    Color rowSelected, rowBar;             // a chosen row, and the bar at its left
+    Color selectedTint;                    // a chosen template or target: violet over the field
+    Color chip, imageEmpty;                // target and tag chips; the Empty project's picture
+    Color button, buttonHover;             // the row's ⋮ when it's shown
+    Color menu, menuGlass, menuBorder, menuHover, menuLine; // menuGlass: over what's blurred behind an open menu (D-315)
+    Color textPrimary, textSecondary, textMuted, textFaint;
+    Color accent, accentHover, onAccent, accentLine;
+    Color windowBorder;                    // the 1 px line around the Hub and the splash
+    Color splashText, splashVersion;       // the splash's tagline and version, on its picture (the same in both themes)
+    Color danger, ok;
+    Color dropBorder;
+    Color tileBg[6], tileText[6];          // a project without a picture: its initial on one of these
+};
+const HubColors& hubColors();
+
+// The Project Hub's motion (D-304): durations in seconds, distances in points. Everything eases out (cubic).
+struct HubMotion {
+    float page = 0.18f;      // a page sliding and fading in (Projects <-> Templates, New project, Open project)
+    float pageSlide = 28.0f; // how far it slides
+    float hubFadeIn = 0.25f; // the Hub after the splash
+    float splashOut = 0.20f; // the splash fading out, at its end
+    float segment = 0.16f;   // the chosen tab's background sliding to the new tab
+    float hover = 0.10f;     // hover and selection colors
+    float menu = 0.12f;      // menus and tooltips fading in
+    float menuScale = 0.96f; // and growing from this size
+    float stagger = 0.02f;   // the gap between list items coming in
+    float itemIn = 0.20f;    // one item's fade
+    float itemRise = 6.0f;   // and how far it rises
+};
+inline constexpr HubMotion kHubMotion{};
 
 const Theme& theme();
 const ThemeColors& colors();
@@ -187,5 +240,8 @@ Color accentSwatch(AccentPreset accent);
 void applyImGuiStyle(const Theme& t);
 
 const char* toString(ThemeMode mode);
+// "dark-gray" / "light-gray", and the names of the older themes (dark, gray: Dark gray; light: Light gray).
+ThemeMode themeModeFromString(std::string_view name);
+const char* displayName(ThemeMode mode); // "Dark gray", "Light gray"
 
 } // namespace ayana::editor

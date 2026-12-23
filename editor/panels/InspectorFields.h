@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,12 +22,19 @@ inline constexpr float kLabelWidth = 96.0f;
 void sectionDivider();
 
 // Collapsible component header: chevron, optional enable checkbox, icon, title,
-// badge, and a trailing menu with "Remove Component" (`removeLabel`) when `removeRequested` is set.
+// badge, and a menu with `menuItems` (the button at the right, or a right click on the header).
 // `onTitle` runs right after the title's click area, for drag and drop.
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
-                     const char* badge, ImU32 badgeColor, const char* trailingIcon, bool* removeRequested = nullptr,
-                     const std::function<void()>& extraMenuItems = {}, const char* removeLabel = "Remove Component",
+                     const char* badge, ImU32 badgeColor, const char* trailingIcon,
+                     const std::function<void()>& menuItems = {},
                      const std::function<void()>& onTitle = {});
+
+// After a component's header and what it shows: its background ends here (D-317).
+void endSection();
+// A quieter strip for a part of a component (Outline, Properties), with a switch when `enabled` is set. Its parts share
+// the component's background.
+// `note`: a few muted words at the right.
+bool partHeader(const char* title, bool& open, bool* enabled = nullptr, std::string_view note = {});
 
 // The left-hand label of a property row (and its tooltip on hover).
 void propertyLabel(const char* label, std::string_view tooltip = {});
@@ -46,6 +54,10 @@ inline bool vec3Row(const char* label, math::vec3& v, float speed, const char* f
 }
 // A sorting layer by name (D-214); true when another was picked. Goes after the row's propertyLabel.
 bool sortingLayerCombo(EditorContext& ctx, std::string& layer);
+// Whether a range is one to slide over: not 0 to 1000000, nor one so wide for its step that a slider can't hit a value.
+bool isSliderRange(double lo, double hi, double step);
+// A number, `width` wide: a slider with a small box beside it when its range is one for it, or else a box (D-317).
+bool numberField(float& v, float speed, double lo, double hi, double step, const char* fmt, float width);
 bool floatRow(const char* label, float& v, float speed, float lo, float hi, const char* fmt, std::string_view tooltip = {});
 bool colorRow(const char* label, math::vec3& col);
 void readonlyRow(const char* label, const char* glyph, const char* value);
@@ -56,6 +68,11 @@ bool modelPartField(EditorContext& ctx, const std::string& model, std::string& p
 // An asset reference: a combo of the project's assets of `type` plus a drop target. Returns true on change.
 bool assetField(EditorContext& ctx, const char* label, std::string& path, assets::AssetType type,
                 std::string_view tooltip = {});
+
+// A copy of a component's values, for the clipboard.
+std::shared_ptr<void> copyOf(const reflect::TypeInfo& type, const void* object);
+// Opens the row's menu (`items`) on a right click on its label. `row` is where the row started.
+void propertyMenu(ImVec2 row, const std::function<void()>& items);
 
 // --- Reflection-driven ---
 
@@ -71,9 +88,13 @@ using FieldMarked = std::function<bool(const reflect::FieldInfo& field)>;
 // Fields for which `live` returns true get an amber outline (edited during Play, mockup 06).
 // Draws some fields its own way: whether it changed, or nothing for the usual row.
 using FieldRow = std::function<std::optional<bool>(const reflect::FieldInfo& field, void* value, const char* label)>;
+// Fields marked Advanced come last, under a closed More (D-323); `extras` draws what a component has beside its fields,
+// before it.
 bool drawFields(EditorContext& ctx, const reflect::TypeInfo& type, void* object, FieldFilter filter = nullptr,
                 const FieldChanged& onChanged = {}, const FieldMarked& marked = {}, const FieldMarked& live = {},
-                const FieldRow& row = {});
+                const FieldRow& row = {}, const std::function<void()>& extras = {});
+// Whether every component starts with all its settings shown (Preferences), not only the ones without Advanced.
+void showMoreSettings(bool on);
 // One field; `value` points at the member. Returns true on change.
 bool drawField(EditorContext& ctx, const reflect::FieldInfo& field, const reflect::TypeDesc& type, void* value,
                const char* label);

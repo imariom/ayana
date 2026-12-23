@@ -4,6 +4,7 @@
 #include "ayana/reflect/Annotations.h"
 #include "ayana/rhi/Types.h"
 
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -16,6 +17,15 @@ AYANA_ENUM()
 enum class SpriteBlend : u8 {
     Alpha,    // covers what's underneath, by its alpha
     Additive, // adds its light to what's underneath: glows, flames, sparks
+};
+
+// A sprite bent by its bones (TODO 4.24, D-299): its triangles' corners in the world, three to a triangle, and where
+// each is in the texture.
+struct SpriteMesh {
+    std::vector<math::vec2> corners;
+    std::vector<math::vec2> uvs;
+    std::vector<float> turns; // radians: how far each corner's part of the picture is turned, for its normal map
+    bool flipped = false;      // flipX: normals across are the other way
 };
 
 // One textured quad. Sizes and positions in world units (2D: 1 unit = 1 tile).
@@ -32,11 +42,18 @@ struct SpriteDraw {
     SpriteFilter filter = SpriteFilter::Nearest;
     SpriteBlend blend = SpriteBlend::Alpha;
     float emissive = 0.0f; // 2D lighting: 0 takes the scene's light, 1 ignores it
+    // 2D lighting (TODO 4.7, D-278): which way each pixel faces, laid out as `texture` is (OpenGL's convention: green
+    // is up). Without one the sprite is lit as before.
+    rhi::TextureHandle normalMap;
+    bool only2D = false; // a lit sprite, drawn as a mesh in 3D (D-280)
     // Not a quad but a part of RenderWorld::chunks[chunk] (D-217): `count` of its sprites from `first` on, scaled by
     // `size` and moved to `center`. Texture, filter, blend, order and depth are this one's; color, uvRect and the rest
     // aren't used.
     i32 chunk = -1;
     u32 first = 0, count = 0;
+    // Not a quad but these triangles (D-299). Texture, filter, blend, order, depth, color, emissive and normal map are
+    // this one's; center, size and rotation stand for where it is, for whoever culls.
+    std::shared_ptr<const SpriteMesh> mesh;
 };
 
 // Sprites that stay the same from frame to frame, such as a block of tiles: the renderer keeps them on the GPU, by id,
@@ -57,9 +74,11 @@ struct SpriteBatch {
     rhi::TextureHandle texture;
     SpriteFilter filter = SpriteFilter::Nearest;
     SpriteBlend blend = SpriteBlend::Alpha;
+    rhi::TextureHandle normalMap;
     u32 first = 0; // index into the sorted order
     u32 count = 0;
     bool chunk = false; // one sprite, which stands for part of a chunk
+    bool mesh = false;  // one sprite, with a mesh of its own
 };
 
 // Sorts sprites by (order, sortY, depth) - stable, so equal sprites keep

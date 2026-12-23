@@ -1,0 +1,93 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_rubble.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity deb701bc5c90dd0fac0ae5ea1b3fe12a {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -0.5 0) rotation (0 0 0 1) scale (60 1 60) }
+  MeshRenderer { mesh Cube material { baseColor (0.5 0.48 0.42) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity b7515a73ae4e0723d06a302ba2a4e9d7 {
+  EntityInfo { name "Wall" }
+  Transform { position (0 1.75 0) rotation (0 0 0 1) scale (7 3.5 0.35) }
+  MeshRenderer { mesh Cube material { baseColor (0.72 0.62 0.5) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+  Breakable { pieces 64 seed 3 strength 5 reach 0.9 dust a1d78ab0f4b3a3857d86ae265bd138da dustAmount 220 }
+}
+
+entity 588e9d2692198a1b75c39ecf9d013f5c {
+  EntityInfo { name "Pillar" }
+  Transform { position (5.5 1.75 1.5) rotation (0 0 0 1) scale (0.8 3.5 0.8) }
+  MeshRenderer { mesh Cube material { baseColor (0.75 0.73 0.7) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+  Breakable { pieces 20 seed 4 strength 5 reach 0.8 dust a1d78ab0f4b3a3857d86ae265bd138da dustAmount 220 }
+}
+
+entity bc2871bb4b180d1eb1141e7c6c7c1a1b {
+  EntityInfo { name "Crate 0" }
+  Transform { position (-5.6 0.5 1.2) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { mesh Cube material { baseColor (0.6 0.42 0.24) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+  RigidBody3D { type Dynamic }
+  Breakable { pieces 10 seed 10 strength 6 reach 2 dust a1d78ab0f4b3a3857d86ae265bd138da dustAmount 220 }
+}
+
+entity 1899fac259144dc0bd272891d80d2ac6 {
+  EntityInfo { name "Crate 1" }
+  Transform { position (-4.5 0.5 1.2) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { mesh Cube material { baseColor (0.6 0.42 0.24) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+  RigidBody3D { type Dynamic }
+  Breakable { pieces 10 seed 11 strength 6 reach 2 dust a1d78ab0f4b3a3857d86ae265bd138da dustAmount 220 }
+}
+
+entity e97690b4edd1e8cb16a9d89fdeb1f4cb {
+  EntityInfo { name "Crate 2" }
+  Transform { position (-5.05 1.5 1.2) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { mesh Cube material { baseColor (0.6 0.42 0.24) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+  RigidBody3D { type Dynamic }
+  Breakable { pieces 10 seed 12 strength 6 reach 2 dust a1d78ab0f4b3a3857d86ae265bd138da dustAmount 220 }
+}
+
+entity a1d78ab0f4b3a3857d86ae265bd138da {
+  EntityInfo { name "Dust" }
+  Transform { position (0 1 0) rotation (0 0 0 1) scale (1 1 1) }
+  ParticleEmitter3D { rate 0 maxParticles 6000 lifetime (1.5 3) speed (0.3 1.4) direction (0 1 0) spread 75 gravity (0 0.25 0) drag 1.2 startColor (0.62 0.57 0.48 0.55) endColor (0.66 0.62 0.55 0) startSize 0.25 endSize 1.1 blend Alpha lit true }
+}
+
+entity 9af7bf9b2ee6321f349edf16439cfacd {
+  EntityInfo { name "Ball" active false }
+  Transform { position (0 1.5 -12) rotation (0 0 0 1) scale (0.5 0.5 0.5) }
+  MeshRenderer { mesh Sphere material { baseColor (0.15 0.15 0.17) metallic 0.6 roughness 0.4 } }
+  Collider3D { shape Sphere radius 0.5 }
+  RigidBody3D { type Dynamic }
+}
+
+entity 070f14a05527b8bbb6256c667816ad28 {
+  EntityInfo { name "Cannon" }
+  Transform { position (0 1.2 -12) rotation (0 0 0 1) scale (0.6 0.6 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.2 0.22) roughness 0.5 } }
+  Scripts { entries [ { id 0a9b789ac99360287b54371549c7b94e language Lua path @ebe9e0bbf6b3d5f91332765148b6c01b "Scripts/cannon.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 13d7d9e07eea841c3cdc54140f03259a {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.1275 -0.8715 -0.3571 0.3111) scale (1 1 1) }
+  Light { color (1 0.94 0.84) intensity 3 shadowDistance 40 }
+}
+
+entity 0725abe2552ca6e38cd3e9d026fd7d12 {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.32 0.5 0.8) skyHorizon (0.8 0.82 0.85) }
+}
+
+entity 826af43d63ea7ad400e5d84117ffd82a {
+  EntityInfo { name "Camera" }
+  Transform { position (-6.5 3.2 -9) rotation (-0.026 -0.9481 -0.0805 0.3066) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 55 farPlane 200 }
+}

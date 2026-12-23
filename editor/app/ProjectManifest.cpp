@@ -38,7 +38,7 @@ std::string jsonString(std::string_view s) {
     return out + "\"";
 }
 
-std::string propertyJson(const scene::ScriptProperty& p) {
+std::string propertyJson(const scripting::PropertyDecl& p) {
     using T = scene::ScriptValueType;
     std::string type, value;
     switch (p.type) {
@@ -47,7 +47,8 @@ std::string propertyJson(const scene::ScriptProperty& p) {
     case T::String: type = "string", value = jsonString(p.text); break;
     case T::Vector: type = "vector", value = std::format("[{}, {}, {}]", p.vector.x, p.vector.y, p.vector.z); break;
     }
-    return std::format("{{\"name\": {}, \"type\": \"{}\", \"default\": {}}}", jsonString(p.name), type, value);
+    const std::string range = p.hasRange() ? std::format(", \"min\": {}, \"max\": {}", p.min, p.max) : std::string();
+    return std::format("{{\"name\": {}, \"type\": \"{}\", \"default\": {}{}}}", jsonString(p.name), type, value, range);
 }
 
 } // namespace
@@ -64,7 +65,7 @@ std::string EditorApp::projectManifestJson() const {
     const auto add = [&scripts](const char* language, const std::vector<EditorContext::ScriptClassInfo>& classes) {
         for (const EditorContext::ScriptClassInfo& c : classes) {
             std::string props;
-            for (const scene::ScriptProperty& p : c.properties) props += (props.empty() ? "" : ", ") + propertyJson(p);
+            for (const scripting::PropertyDecl& p : c.properties) props += (props.empty() ? "" : ", ") + propertyJson(p);
             scripts += std::format("{}    {{\"language\": \"{}\", \"class\": {}, \"properties\": [{}]}}",
                                    scripts.empty() ? "" : ",\n", language, jsonString(c.name), props);
         }

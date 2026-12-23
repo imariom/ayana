@@ -6,6 +6,8 @@
 
 #include "Theme.h"
 
+#include "Shortcuts.h"
+
 #include <ayana/core/Types.h>
 
 #include <filesystem>
@@ -14,20 +16,22 @@
 namespace ayana::editor {
 
 struct Preferences {
-    enum class ThemeChoice : u8 { Dark, DarkGray, Light, System };
+    ShortcutMap shortcuts; // only the changed ones (D-334)
+    enum class ThemeChoice : u8 { DarkGray, LightGray, System }; // D-301
 
     // General
     bool startInHub = true;  // false: reopen the last project
     int autosaveMinutes = 0; // 0: off
     bool recoveryCopy = true; // keep unsaved work to restore after a crash (D-093)
     // Appearance
-    ThemeChoice theme = ThemeChoice::Dark;
+    ThemeChoice theme = ThemeChoice::DarkGray;
     AccentPreset accent = AccentPreset::Neutral;
     float uiScale = 1.0f; // 0.75 .. 2.0
     bool comfortable = false;
     float codeFontSize = 11.5f;
     bool tintWhilePlaying = true;
     bool reduceMotion = false;
+    bool allSettings = false; // the Inspector's More open at first (D-323)
     // Scene View (defaults for new sessions)
     bool showGrid = true;
     bool onionSkin = false;
@@ -43,6 +47,7 @@ struct Preferences {
     bool showGameColliders = false; // D-135
     bool localAxes = true;
     bool showStats = false;
+    int shading3D = 0; // render::Shading
     bool sceneLighting2D = true;
     bool showCellCoords = true;
     float snapMove = 0.5f;

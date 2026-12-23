@@ -6,7 +6,6 @@
 namespace ayana::audio {
 
 Placed place(float distance, float right, const Range& range) {
-    constexpr float kMostPan = 0.8f;
     Placed out;
     if (!std::isfinite(distance) || !std::isfinite(right)) return {.gain = 0.0f, .pan = 0.0f};
     const float inner = std::max(0.0f, range.inner);
@@ -22,7 +21,7 @@ Placed place(float distance, float right, const Range& range) {
         out.gain = range.falloff == Falloff::Linear ? 1.0f - t : from / (from + distance - inner) * (1.0f - t * t);
     }
     const float side = std::max({distance, inner, 0.001f});
-    out.pan = std::clamp(right / side, -1.0f, 1.0f) * kMostPan;
+    out.pan = std::clamp(right / side, -1.0f, 1.0f) * std::clamp(std::isfinite(range.panStrength) ? range.panStrength : 0.0f, 0.0f, 1.0f);
     return out;
 }
 

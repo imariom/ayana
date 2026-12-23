@@ -97,15 +97,15 @@ void uiAnchorRow(EditorContext& ctx, scene::UiRect& rect, const std::vector<scen
     if (hovered && !ui::anyPopupOpen()) ImGui::SetTooltip("Anchor presets");
     ImGui::SameLine(0.0f, 6.0f);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    if (ImGui::BeginCombo("##anchor", now ? now->name : "Custom")) {
+    if (ui::beginCombo("##anchor", now ? now->name : "Custom")) {
         for (const scene::AnchorPreset& pr : presets)
-            if (ImGui::Selectable(pr.name, &pr == now) && &pr != now) applyAnchorPreset(ctx, pr, targets, false, true);
-        ImGui::EndCombo();
+            if (ui::comboItem(pr.name, &pr == now) && &pr != now) applyAnchorPreset(ctx, pr, targets, false, true);
+        ui::endCombo();
     }
     // The popover.
     ImGui::SetNextWindowPos({p.x - 220.0f, p.y + h + 4.0f}, ImGuiCond_Appearing);
     if (ui::beginPopup("##anchorPresets")) {
-        ImGui::PushFont(fonts().semibold, m.fontUi + 0.5f);
+        ImGui::PushFont(fonts().semibold, m.fontUi);
         ImGui::TextUnformatted("Anchor preset");
         ImGui::PopFont();
         ImGui::Dummy({0, 4.0f});
@@ -136,9 +136,9 @@ void uiAnchorRow(EditorContext& ctx, scene::UiRect& rect, const std::vector<scen
                 }
             }
         ImGui::SetCursorScreenPos({o.x, o.y + 4.0f * (cell + gap)});
-        ui::text("Last row and column stretch.", fonts().regular, m.fontCaption + 0.5f, c.textMuted.u32());
-        ui::text("Alt: also move there", fonts().regular, m.fontCaption + 0.5f, c.textMuted.u32());
-        ui::text("Shift: also set the pivot", fonts().regular, m.fontCaption + 0.5f, c.textMuted.u32());
+        ui::text("Last row and column stretch.", fonts().regular, m.fontCaption, c.textMuted.u32());
+        ui::text("Alt: also move there", fonts().regular, m.fontCaption, c.textMuted.u32());
+        ui::text("Shift: also set the pivot", fonts().regular, m.fontCaption, c.textMuted.u32());
         ui::endPopup();
     }
 }
@@ -196,7 +196,7 @@ void uiImageBorders(EditorContext& ctx, scene::UiImage& image, const std::vector
     ImGui::SetNextWindowSize({440.0f, 0.0f}, ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal("##borderEditor", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize)) {
         const std::string title = std::format("9-slice borders \xc2\xb7 {}", image.texture.empty() ? "no image" : image.texture);
-        ImGui::PushFont(fonts().semibold, m.fontUi + 1.0f);
+        ImGui::PushFont(fonts().semibold, m.fontTitle);
         ImGui::TextUnformatted(title.c_str());
         ImGui::PopFont();
         ImGui::Dummy({0, 4.0f});
@@ -311,20 +311,14 @@ bool buttonsRow(const char* label, std::initializer_list<const char*> names, int
         ImGui::PopID();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const bool on = value == i;
-        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, on ? c.bgSelected.u32() : hov ? c.bgHover.u32() : c.bgInput.u32(),
-                          m.radiusInput);
-        if (on) dl->AddRect(p, {p.x + w, p.y + m.inputHeight}, c.accent.u32(), m.radiusInput);
+        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, (on ? c.brand : hov ? c.buttonHover : c.button).u32(), m.radiusButton);
+        if (!on) dl->AddRect(p, {p.x + w, p.y + m.inputHeight}, c.buttonBorder.u32(), m.radiusButton);
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, n);
         ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(p.x + (w - ts.x) * 0.5f), IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
-                     on ? c.textOnSelected.u32() : c.textPrimary.u32(), n);
+                     (on ? c.onAccent : c.textPrimary).u32(), n);
         ++i;
     }
     return changed;
-}
-
-// A sub-section header (Outline, Shadow): chevron, switch, title.
-bool subSection(const char* id, bool& open, bool* enabled, const char* glyph, const char* title) {
-    return componentHeader(id, open, enabled, glyph, colors().iconDefault.u32(), title, nullptr, 0, nullptr);
 }
 
 } // namespace
@@ -361,8 +355,8 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
         const std::string preview = "Aa  " + (fn.family.empty() ? shownFont : fn.family);
         const float buttonW = 78.0f;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - (openFonts ? buttonW + 6.0f : 0.0f));
-        if (ImGui::BeginCombo("##font", preview.c_str())) {
-            if (ImGui::Selectable("Default (Inter)", text.font.empty()) && !text.font.empty()) {
+        if (ui::beginCombo("##font", preview.c_str())) {
+            if (ui::comboItem("Default (Inter)", text.font.empty()) && !text.font.empty()) {
                 text.font.clear();
                 touched("font");
             }
@@ -375,11 +369,11 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
                     }
             std::sort(all.begin(), all.end());
             for (const auto& [name, asset] : all)
-                if (ImGui::Selectable(std::format("{}##{}", name, asset).c_str(), asset == text.font) && asset != text.font) {
+                if (ui::comboItem(std::format("{}##{}", name, asset).c_str(), asset == text.font) && asset != text.font) {
                     text.font = asset;
                     touched("font");
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
         if (openFonts) {
             ImGui::SameLine(0.0f, 6.0f);
@@ -401,13 +395,13 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
         propertyLabel("Style", "The weights and styles of this font's family in the project; Choose Font... adds more");
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
         ImGui::BeginDisabled(styles.size() < 2);
-        if (ImGui::BeginCombo("##style", now.style.empty() ? "Regular" : now.style.c_str())) {
+        if (ui::beginCombo("##style", now.style.empty() ? "Regular" : now.style.c_str())) {
             for (const auto& [style, asset] : styles)
-                if (ImGui::Selectable(style.c_str(), asset == current) && asset != current) {
+                if (ui::comboItem(style.c_str(), asset == current) && asset != current) {
                     text.font = asset;
                     touched("font");
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
         ImGui::EndDisabled();
     }
@@ -418,10 +412,10 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - boxW);
         {
             FieldStyle fs;
-            if (ImGui::DragFloat("##size", &text.size, 0.25f, 1.0f, 1000.0f, "%.1f")) touched("size");
+            if (ui::dragFloat("##size", &text.size, 0.25f, 1.0f, 1000.0f, "%.1f")) touched("size");
         }
         ImGui::SameLine(0.0f, 10.0f);
-        if (ui::checkbox("##autofit", text.autoFit)) touched("autoFit");
+        if (ui::checkboxField("##autofit", text.autoFit)) touched("autoFit");
         ImGui::SameLine(0.0f, 6.0f);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("Auto-fit");
@@ -441,20 +435,20 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
     // Wrap and Overflow on one row.
     {
         propertyLabel("Wrap", "Break lines to fit the width");
-        if (ui::checkbox("##wrap", text.wrap)) touched("wrap");
+        if (ui::checkboxField("##wrap", text.wrap)) touched("wrap");
         ImGui::SameLine(0.0f, 10.0f);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("Overflow");
         ImGui::SameLine(0.0f, 8.0f);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
         static constexpr const char* kOverflow[] = {"Visible", "Clip", "Ellipsis"};
-        if (ImGui::BeginCombo("##overflow", kOverflow[static_cast<int>(text.overflow)])) {
+        if (ui::beginCombo("##overflow", kOverflow[static_cast<int>(text.overflow)])) {
             for (int i = 0; i < 3; ++i)
-                if (ImGui::Selectable(kOverflow[i], static_cast<int>(text.overflow) == i)) {
+                if (ui::comboItem(kOverflow[i], static_cast<int>(text.overflow) == i)) {
                     text.overflow = static_cast<scene::UiTextOverflow>(i);
                     touched("overflow");
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
     }
     // Spacing: letter and line.
@@ -463,10 +457,10 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
         const float w = (ImGui::GetContentRegionAvail().x - 8.0f) * 0.5f;
         FieldStyle fs;
         ImGui::SetNextItemWidth(w);
-        if (ImGui::DragFloat("##letter", &text.letterSpacing, 0.05f, -50.0f, 200.0f, "Letter %.1f")) touched("letterSpacing");
+        if (ui::dragFloat("##letter", &text.letterSpacing, 0.05f, -50.0f, 200.0f, "Letter %.1f")) touched("letterSpacing");
         ImGui::SameLine(0.0f, 8.0f);
         ImGui::SetNextItemWidth(w);
-        if (ImGui::DragFloat("##line", &text.lineSpacing, 0.01f, 0.1f, 10.0f, "Line %.2f")) touched("lineSpacing");
+        if (ui::dragFloat("##line", &text.lineSpacing, 0.01f, 0.1f, 10.0f, "Line %.2f")) touched("lineSpacing");
     }
     field("smooth", "Smooth");
     ImGui::Dummy({0, 4.0f});
@@ -474,7 +468,7 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
     // Outline and Shadow: sections with switches (mockup 09).
     static bool outlineOpen = true, shadowOpen = true;
     const bool outlineBefore = text.outline;
-    if (subSection("##outline", outlineOpen, &text.outline, icons::kSquareDashed, "Outline")) {
+    if (partHeader("Outline", outlineOpen, &text.outline)) {
         ImGui::PushID("outline");
         field("outlineColor", "Color");
         field("outlineWidth", "Width");
@@ -483,7 +477,7 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
     if (text.outline != outlineBefore) touched("outline");
     bool shadowOn = text.shadow && text.shadowColor.w > 0.0f;
     const bool shadowBefore = shadowOn;
-    if (subSection("##shadow", shadowOpen, &shadowOn, icons::kLayers2, "Shadow")) {
+    if (partHeader("Shadow", shadowOpen, &shadowOn)) {
         ImGui::PushID("shadow");
         field("shadowColor", "Color");
         field("shadowOffset", "Offset");
@@ -533,25 +527,43 @@ void uiScriptAccess(EditorContext& ctx, scene::EntityId id) {
     const std::string code = "// C#\n" + cs + "\n\n-- Lua\n" + lua;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
-    const float lineH = m.fontUi + 4.0f;
-    int lines = 1;
-    for (const char ch : code) lines += ch == '\n';
-    const float h = static_cast<float>(lines) * lineH + 16.0f;
+    const float fs = m.fontMono, lineH = fs + 5.0f;
+    // Long lines wrap, indented: the panel is narrower than most code.
+    struct Line {
+        std::string_view text;
+        float x;
+        bool comment;
+    };
+    std::vector<Line> lines;
+    for (usize start = 0; start <= code.size();) {
+        const usize end = std::min(code.find('\n', start), code.size());
+        const std::string_view line(code.data() + start, end - start);
+        const bool comment = line.starts_with("//") || line.starts_with("--");
+        const char *at = line.data(), *stop = at + line.size();
+        float x = 0.0f;
+        do {
+            const char* to = fonts().mono->CalcWordWrapPosition(fs, at, stop, std::max(40.0f, w - 20.0f - x));
+            if (to == at && at < stop) ++to;
+            lines.push_back({{at, to}, x, comment});
+            at = to;
+            while (at < stop && *at == ' ') ++at;
+            x = 14.0f;
+        } while (at < stop);
+        start = end + 1;
+    }
+    const float h = static_cast<float>(lines.size()) * lineH + 16.0f;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, {p.x + w, p.y + h}, c.bgInput.u32(), m.radiusInput);
     dl->AddRect(p, {p.x + w, p.y + h}, c.borderControl.u32(), m.radiusInput);
     float y = p.y + 8.0f;
-    usize start = 0;
-    while (start <= code.size()) {
-        const usize end = std::min(code.find('\n', start), code.size());
-        const std::string_view line(code.data() + start, end - start);
-        const bool comment = line.starts_with("//") || line.starts_with("--");
-        ui::drawText(dl, fonts().mono, m.fontUi, {p.x + 10.0f, y}, comment ? c.textMuted.u32() : c.textPrimary.u32(), line);
+    dl->PushClipRect(p, {p.x + w, p.y + h}, true);
+    for (const Line& line : lines) {
+        ui::drawText(dl, fonts().mono, fs, {p.x + 10.0f + line.x, y}, line.comment ? c.textMuted.u32() : c.textPrimary.u32(), line.text);
         y += lineH;
-        start = end + 1;
     }
+    dl->PopClipRect();
     ImGui::SetCursorScreenPos({p.x + w - m.iconButton - 6.0f, p.y + 6.0f});
-    if (ui::iconButton("##copyCode", icons::kCopy, m.iconButton, "Copy")) ImGui::SetClipboardText(code.c_str());
+    if (ui::iconButton("##copyCode", icons::kCopy, m.iconButton, "Copy", false, true)) ImGui::SetClipboardText(code.c_str());
     ImGui::SetCursorScreenPos({p.x, p.y + h + 6.0f});
     ImGui::Dummy({0, 0});
 }
@@ -593,7 +605,7 @@ void uiButtonSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::U
         const float half = (ImGui::GetContentRegionAvail().x - 46.0f) * 0.5f;
         FieldStyle fs;
         ImGui::SetNextItemWidth(half);
-        if (ImGui::DragFloat("##scale", v, 0.005f, 0.1f, 4.0f, "%.2f")) {
+        if (ui::dragFloat("##scale", v, 0.005f, 0.1f, 4.0f, "%.2f")) {
             if (changed) changed(*f);
             ctx.commands->markEdit();
         }
@@ -602,7 +614,7 @@ void uiButtonSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::U
         ImGui::TextUnformatted("over");
         ImGui::SameLine(0.0f, 8.0f);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::DragFloat("##time", &button.scaleTime, 0.005f, 0.0f, 2.0f, "%.2f s")) {
+        if (ui::dragFloat("##time", &button.scaleTime, 0.005f, 0.0f, 2.0f, "%.2f s")) {
             if (const reflect::FieldInfo* t = type.field("scaleTime"); t && changed) changed(*t);
             ctx.commands->markEdit();
         }
@@ -624,9 +636,9 @@ void uiNavigationSection(EditorContext& ctx, scene::EntityId id) {
     static constexpr const char* kModes[] = {"Automatic", "Explicit", "Skip"};
     propertyLabel("Mode", "Automatic: the nearest element each way. Explicit: the ones named here. Skip: never focused");
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    if (ImGui::BeginCombo("##navMode", kModes[mode])) {
+    if (ui::beginCombo("##navMode", kModes[mode])) {
         for (int i = 0; i < 3; ++i)
-            if (ImGui::Selectable(kModes[i], mode == i) && i != mode) {
+            if (ui::comboItem(kModes[i], mode == i) && i != mode) {
                 if (i == 0) {
                     s.remove<scene::UiNavigation>(id);
                 } else {
@@ -637,7 +649,7 @@ void uiNavigationSection(EditorContext& ctx, scene::EntityId id) {
                 ctx.commands->markEdit("Navigation");
                 mode = i;
             }
-        ImGui::EndCombo();
+        ui::endCombo();
     }
     nav = s.get<scene::UiNavigation>(id);
     if (mode == 1 && nav && navType)
@@ -651,7 +663,7 @@ void uiNavigationSection(EditorContext& ctx, scene::EntityId id) {
     if (scene::UiCanvas* cv = canvas != scene::kNoEntity ? s.get<scene::UiCanvas>(canvas) : nullptr) {
         propertyLabel("First focus", "Focused for the keyboard and gamepad when the canvas shows (a menu's first button)");
         bool first = cv->firstSelected == id;
-        if (ui::checkbox("##firstFocus", first)) {
+        if (ui::checkboxField("##firstFocus", first)) {
             cv->firstSelected = first ? id : scene::kNoEntity;
             ctx.commands->markEdit("First Focus");
         }
@@ -682,7 +694,7 @@ void callRow(EditorContext& ctx, const char* label, scene::UiCall& call, scene::
                                  : std::format("{} \xc2\xb7 {}.{}", s.name(target), script, call.method);
     }
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - m.iconButton - 6.0f);
-    if (ImGui::BeginCombo("##call", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+    if (ui::beginCombo("##call", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
         static char filter[64] = {};
         if (ImGui::IsWindowAppearing()) {
             filter[0] = 0;
@@ -692,7 +704,7 @@ void callRow(EditorContext& ctx, const char* label, scene::UiCall& call, scene::
         ImGui::InputTextWithHint("##filter", "Filter methods", filter, sizeof(filter));
         std::string f = filter;
         std::transform(f.begin(), f.end(), f.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-        if (ImGui::Selectable("None", call.method.empty())) {
+        if (ui::comboItem("None", call.method.empty())) {
             call = {};
             ctx.commands->markEdit("Set Event");
         }
@@ -716,7 +728,7 @@ void callRow(EditorContext& ctx, const char* label, scene::UiCall& call, scene::
             for (const ScriptMethod& sm : methods) {
                 const std::string item = std::format("    {}.{}##{}", sm.script, sm.method, o.bits());
                 const bool on = target == o && call.method == sm.method;
-                if (ImGui::Selectable(item.c_str(), on)) {
+                if (ui::comboItem(item.c_str(), on)) {
                     call.target = o == element ? scene::kNoEntity : o;
                     call.method = sm.method;
                     ctx.commands->markEdit("Set Event");
@@ -729,7 +741,7 @@ void callRow(EditorContext& ctx, const char* label, scene::UiCall& call, scene::
                                "C#: public void Name(); C++: AYANA_METHOD), or type the name:");
             ImGui::PopStyleColor();
         }
-        ImGui::Separator();
+        ui::menuSeparator();
         static char typed[64] = {};
         ImGui::SetNextItemWidth(-1.0f);
         if (ImGui::InputTextWithHint("##typed", "Or type a method name and press Enter", typed, sizeof(typed),
@@ -740,10 +752,10 @@ void callRow(EditorContext& ctx, const char* label, scene::UiCall& call, scene::
             ctx.commands->markEdit("Set Event");
             ImGui::CloseCurrentPopup();
         }
-        ImGui::EndCombo();
+        ui::endCombo();
     }
     ImGui::SameLine(0.0f, 6.0f);
-    if (ui::iconButton("##remove", icons::kX, m.iconButton, "Remove")) remove = true;
+    if (ui::iconButton("##remove", icons::kX, m.iconButton, "Remove", false, true)) remove = true;
     ImGui::PopID();
     ImGui::PopID();
 }
@@ -803,7 +815,7 @@ void uiEventsSection(EditorContext& ctx, scene::EntityId id) {
     }
     // + Add event.
     ImGui::Dummy({0, 2.0f});
-    if (ui::secondaryButton("##addEvent", icons::kPlus, "Add event", {0.0f, m.inputHeight + 2.0f})) ImGui::OpenPopup("##eventKinds");
+    if (ui::secondaryButton("##addEvent", icons::kPlus, "Add event", {0.0f, m.inputHeight + 2.0f})) ui::openMenu("##eventKinds");
     if (ui::beginPopup("##eventKinds")) {
         std::vector<scene::UiEventKind> kinds{scene::UiEventKind::Click, scene::UiEventKind::Hover, scene::UiEventKind::Press,
                                               scene::UiEventKind::Release, scene::UiEventKind::Focus};

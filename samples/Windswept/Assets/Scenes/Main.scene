@@ -1,0 +1,241 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_windswept.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity ada2ebbf1d2569e2ebf0af611c3685e6 {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -0.5 0) rotation (0 0 0 1) scale (120 1 120) }
+  MeshRenderer { mesh Cube material { baseColor (0.46 0.52 0.38) roughness 1 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity ce48a8f6c0840cd56c49c8546f4c87d1 {
+  EntityInfo { name "Stone 0 0" }
+  Transform { position (6 0.3 0) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 981507cdb3dfacccd6349421c951e2d4 {
+  EntityInfo { name "Stone 0 1" }
+  Transform { position (4.2426 0.3 4.2426) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 18ffcf93b927d2df01b33c3a5dfde49a {
+  EntityInfo { name "Stone 0 2" }
+  Transform { position (0 0.3 6) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 9d6f21fcf269abd2b2df77f53451fd96 {
+  EntityInfo { name "Stone 0 3" }
+  Transform { position (-4.2426 0.3 4.2426) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity ca41a378980a692778dccde3ba1b0199 {
+  EntityInfo { name "Stone 0 4" }
+  Transform { position (-6 0.3 0) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 4c670991d836dc510d368d3cae992cb7 {
+  EntityInfo { name "Stone 0 5" }
+  Transform { position (-4.2426 0.3 -4.2426) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 39a517c49ff925536076675ef200e35b {
+  EntityInfo { name "Stone 0 6" }
+  Transform { position (0 0.3 -6) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 924864a2de47e9ec459124002e1d2c54 {
+  EntityInfo { name "Stone 0 7" }
+  Transform { position (4.2426 0.3 -4.2426) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 50fbc6ceb7f27dd6f123054adcb1b970 {
+  EntityInfo { name "Stone 1 0" }
+  Transform { position (13.7209 0.3 2.7814) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 1c4eedf419c29dcb01dee0c12d42f371 {
+  EntityInfo { name "Stone 1 1" }
+  Transform { position (11.6121 0.3 7.8204) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity f349066009e723de927b20aa54371568 {
+  EntityInfo { name "Stone 1 2" }
+  Transform { position (7.7354 0.3 11.6689) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity b22fd3db6badaefdc4e839a66e9f77d7 {
+  EntityInfo { name "Stone 1 3" }
+  Transform { position (2.6811 0.3 13.7409) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity fd6223fc306be19a405dd607416932ac {
+  EntityInfo { name "Stone 1 4" }
+  Transform { position (-2.7814 0.3 13.7209) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 77d05bc6872642e41202bdc948c37b67 {
+  EntityInfo { name "Stone 1 5" }
+  Transform { position (-7.8204 0.3 11.6121) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 51fdc47c058f2c1d0f69e505236f829c {
+  EntityInfo { name "Stone 1 6" }
+  Transform { position (-11.6689 0.3 7.7354) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 825ebb5a57ff17509dcd239763bbc770 {
+  EntityInfo { name "Stone 1 7" }
+  Transform { position (-13.7409 0.3 2.6811) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity c2cd5fddde8413a6118affc5cdc72781 {
+  EntityInfo { name "Stone 1 8" }
+  Transform { position (-13.7209 0.3 -2.7814) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity a10555193006f0c7b58108791e482e3f {
+  EntityInfo { name "Stone 1 9" }
+  Transform { position (-11.6121 0.3 -7.8204) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 87b5f6a0f9652e381117e437d3f0d8c8 {
+  EntityInfo { name "Stone 1 10" }
+  Transform { position (-7.7354 0.3 -11.6689) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity cce78a8db8db86d2faa7642b5f7dcf94 {
+  EntityInfo { name "Stone 1 11" }
+  Transform { position (-2.6811 0.3 -13.7409) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 65c6f613f4f9e4d83f92824b09680de3 {
+  EntityInfo { name "Stone 1 12" }
+  Transform { position (2.7814 0.3 -13.7209) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity acd416fd567432fc79409abf570aef5a {
+  EntityInfo { name "Stone 1 13" }
+  Transform { position (7.8204 0.3 -11.6121) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity eadebcf37c12ab87d6f87fd7c85b605a {
+  EntityInfo { name "Stone 1 14" }
+  Transform { position (11.6689 0.3 -7.7354) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity fc9a39b7ecfb4c000d27605b1975878f {
+  EntityInfo { name "Stone 1 15" }
+  Transform { position (13.7409 0.3 -2.6811) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 0d2dc5e7b577366eb47c4a79b99b9c4d {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.38 0.2 0.08 0.9) scale (1 1 1) }
+  Light { color (1 0.94 0.82) intensity 3 shadowDistance 30 }
+}
+
+entity 700bb9a3813115e007e13aed3ed5d945 {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.3 0.5 0.85) skyHorizon (0.78 0.84 0.9) }
+}
+
+entity 8c0679f43f62515f6dd22202e0cdfb8e {
+  EntityInfo { name "Explorer" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { model @15d570c8d924b7405e44bb9633b8797f "Models/explorer.glb" material { baseColor (1 1 1) } }
+  Animator3D { clip "Idle" }
+  MotionMatcher { walkSpeed 1.2 runSpeed 3 librarySeconds 3600 responsiveness 0.2 }
+  FootPlacement { leftFoot "Foot Left" rightFoot "Foot Right" }
+  Scripts { entries [ { id cf04a75c3009fa2b2237a28308f78da0 language Lua path @bd3823e1dfba7eb820f490956e45f9e7 "Scripts/steer.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 536268d8b093b650ae934ec43f2a97f0 {
+  parent 8c0679f43f62515f6dd22202e0cdfb8e
+  EntityInfo { name "Cape" }
+  Transform { position (0 0 0) }
+  JointFollower { joint "Spine" offset (0 0.3 -0.13) }
+  Cloth { size (0.46 0.62) columns 9 rows 12 material { baseColor (0.55 0.08 0.07) roughness 0.9 } stiffness 0.5 wind (0.6 0 -0.4) gusts 0.5 thickness 0.015 }
+}
+
+entity 5942579f1329ddfbe49010e63aea55b8 {
+  parent 8c0679f43f62515f6dd22202e0cdfb8e
+  EntityInfo { name "Back" }
+  Transform { position (0 0 0) }
+  JointFollower { joint "Spine" offset (0 0.1 0) }
+  Collider3D { shape Capsule radius 0.16 height 0.62 }
+  RigidBody3D { type Kinematic }
+}
+
+entity a9569396ed93f7ca3fa1c772c7df935f {
+  EntityInfo { name "Pole" }
+  Transform { position (-4 2 -4) rotation (0 0 0 1) scale (0.12 4 0.12) }
+  MeshRenderer { mesh Cube material { baseColor (0.35 0.3 0.25) roughness 0.8 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 7428d4f712c92142d46ee27384a7b0de {
+  EntityInfo { name "Flag" }
+  Transform { position (-3.94 3.9 -4) rotation (0 0 0 1) scale (1 1 1) }
+  Cloth { size (1.5 0.9) columns 14 rows 9 pin LeftEdge material { baseColor (0.15 0.3 0.75) roughness 0.8 } stiffness 0.4 wind (4 0 1.2) gusts 0.6 }
+}
+
+entity b09c96264073bd35f44c9402a49ae927 {
+  EntityInfo { name "Gate Left" }
+  Transform { position (3 1.4 -5) rotation (0 0 0 1) scale (0.4 2.8 0.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 6b28e256424377dae14005df6dfd04e9 {
+  EntityInfo { name "Gate Right" }
+  Transform { position (5 1.4 -5) rotation (0 0 0 1) scale (0.4 2.8 0.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 506e2172acec478b980b0cf7b5396524 {
+  EntityInfo { name "Lintel" }
+  Transform { position (4 2.95 -5) rotation (0 0 0 1) scale (2.4 0.3 0.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 45f63b9c3e71da84e59c565c450a89af {
+  EntityInfo { name "Curtain" }
+  Transform { position (4 2.78 -5) rotation (0 0 0 1) scale (1 1 1) }
+  Cloth { size (1.6 2.4) columns 12 rows 16 pin TopCorners material { baseColor (0.85 0.75 0.45) roughness 0.95 } stiffness 0.3 wind (0.5 0 1.5) gusts 0.7 }
+}
+
+entity 00b09fffeed1c58953abf04bdb9a12b0 {
+  EntityInfo { name "Camera" }
+  Transform { position (0 3 5) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 50 farPlane 200 }
+  Scripts { entries [ { id e2f949954acda3ebd7d2f6169ee54629 language Lua path @2e219a6db6df8c7bcf6fb6000e6d9bee "Scripts/follow.lua" className "" enabled true properties [ ] } ] }
+}

@@ -7,7 +7,7 @@ import common;
 
 struct LightFrame {
     float4x4 viewProj;
-    float4 params; // y = index of the first light in `lights`
+    float4 params; // x = 1 with a normal buffer, y = index of the first light in `lights`
 };
 
 struct LightData {
@@ -17,7 +17,7 @@ struct LightData {
     float4 color;
     float2 rotDepth; // x = falloff
     float emissive;
-    float pad;
+    float height; // in front of the sprites, in world units: for normal maps (D-278)
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<LightFrame> frame;
@@ -25,6 +25,9 @@ struct LightData {
 // 1D shadow maps, a row per light: kDirections distances (fractions of the radius) going counterclockwise from +x.
 [[vk::binding(0, 1)]] Texture2D<float> shadowMap;
 [[vk::binding(1, 1)]] SamplerState shadowSampler;
+// Which way each pixel faces (the normal pass, D-278), the size of the light buffer; alpha 0 where nothing says.
+[[vk::binding(0, 2)]] Texture2D normalBuffer;
+[[vk::binding(1, 2)]] SamplerState normalSampler;
 
 static const int kDirections = 720;
 
@@ -34,6 +37,7 @@ struct VSOut {
     float3 color : COLOR;
     nointerpolation float falloff : TEXCOORD1;
     nointerpolation float3 shadow : TEXCOORD2; // row, softness, strength
+    nointerpolation float2 reach : TEXCOORD3;  // radius, height
 };
 
 [shader("vertex")]
@@ -47,6 +51,7 @@ VSOut vsMain(uint vid : SV_VertexID, uint iid : SV_InstanceID) {
     o.color = light.color.rgb;
     o.falloff = light.rotDepth.x;
     o.shadow = light.uvRect.xyz;
+    o.reach = float2(light.size.x * 0.5, light.height);
     return o;
 }
 
@@ -73,5 +78,12 @@ float4 fsMain(VSOut i) : SV_Target {
         }
         lit = 1.0 - saturate(i.shadow.z) * (1.0 - sum / 5.0);
     }
-    return float4(i.color * a * lit, 1.0);
+    // Normal maps (D-278): as much as the surface faces the light, which stands `height` in front of the sprites.
+    float facing = 1.0;
+    if (frame.params.x > 0.5) {
+        const float4 n = normalBuffer.Load(int3(int2(i.position.xy), 0));
+        if (n.a > 0.5)
+            facing = saturate(dot(normalize(n.xyz * 2.0 - 1.0), normalize(float3(-i.offset * i.reach.x, i.reach.y))));
+    }
+    return float4(i.color * a * lit * facing, 1.0);
 }

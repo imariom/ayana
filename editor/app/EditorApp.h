@@ -4,12 +4,17 @@
 #include "EditorContext.h"
 #include "FontPicker.h"
 #include "EditorEvents.h"
+#include "GameMouse.h"
+#include "ShaderReload.h"
 
 #include <imgui_internal.h>
 #include "ImGuiBackend.h"
+#include "SourceControl.h"
 #include "SystemInfo.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/scene/DebugDraw.h>
+#include <ayana/scene/Recorder.h>
 #include <ayana/core/FrameStats.h>
 #include <ayana/render/FontCache.h>
 #include <ayana/platform/InputState.h>
@@ -52,7 +57,10 @@
 #include <array>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <chrono>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -67,16 +75,19 @@ struct EditorOptions {
     std::string screenshotPath;          // --screenshot <file.png>
     u64 maxFrames = 0;                   // --frames <n>
     std::string frameStatsPath;          // --frame-stats <file.json>: frame times and memory, no vsync (polish 6.5)
-    std::optional<ThemeMode> theme;      // --theme dark|light
+    std::optional<ThemeMode> theme;      // --theme dark-gray|light-gray (D-301)
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
+    bool noSplash = false;               // --no-splash: straight to the Project Hub (checks and screenshots skip it anyway)
+    bool hubMotion = false;              // --hub-motion: the Hub's animations even in checks and screenshots (D-304)
     bool panelWindows = false;           // --panel-windows: a scripted run with undocked panels in windows of their own
     bool debugWindows = false;           // --debug-windows: a panel leaves the window and comes back (D-241)
     bool debugFloating = false;          // --debug-floating: undock panels to check floating chrome
     std::string debugChromePath;         // --debug-chrome <png>: snapshot the native title bar
-    bool debugClickSearch = false;       // --debug-click-search: post a click on the search field
+    bool debugClickSearch = false;       // --debug-click-search: post a click on the search button
     bool nativeMenus = true;             // --no-native-menus: draw menus in the window (as on Windows/Linux)
     std::string projectPath;             // --project <dir> (default: samples/Sandbox)
+    std::string shaderFolder;            // --shaders <dir>: reload these live, not the engine's shaders/ (TODO 4.4)
     std::string settingsDir;             // --settings-dir <dir>, AYANA_SETTINGS_DIR: settings, layouts, recent projects
     std::string projectsDir;             // --projects-dir <dir>, AYANA_PROJECTS_DIR: new projects (~/Ayana Projects)
     std::string assetsFolder;            // --assets-folder <path>: folder the Assets panel opens
@@ -85,6 +96,7 @@ struct EditorOptions {
     bool debugDragSplitter = false;      // --debug-drag-splitter: drag the Hierarchy splitter past its limit
     bool debugDockSizes = false;         // --debug-dock-sizes: stress the panel limits, log sizes at exit
     bool debugPlay = false;              // --debug-play: Play, let crates fall, Stop, log positions
+    bool debugTimeTravel = false;        // --debug-time-travel: Play, pause, look back, come back (D-284)
     bool play = false;                   // --play: enter Play mode on startup (for screenshots)
     bool debugLive = false;              // --debug-live: Play, edit Player's sprite FPS as if in the Inspector (screenshots)
     bool projectSettings = false;        // --project-settings: open File > Project Settings (screenshots)
@@ -135,6 +147,8 @@ struct EditorOptions {
     bool debugResize = false;            // --debug-resize: the window from below its minimum up to 4K; panels stay in
     std::string debugResizeShots;        // --debug-resize-shots <dir>: a picture of each size
     bool debugLongSession = false;       // --debug-long-session: 600 edits, undo / redo, play / stop; memory levels off
+    bool debugSkin = false;              // --debug-skin: a Sprite Skin's mesh, bones and weights edited, undone (D-299)
+    bool debugProcedural = false;        // --debug-procedural: Scatters and Roads placed again with their rules, undone (D-296)
     bool debugConsole = false;           // --debug-console: clickable diagnostics in the Console (M3 step 1)
     bool debugPalette = false;           // --debug-palette: searches, runs a command, stays open (screenshots)
     bool debugTimeline = false;          // --debug-timeline: a clip edited on the Animator panel's timeline (D-224)
@@ -144,11 +158,16 @@ struct EditorOptions {
     bool debugLights = false;            // --debug-lights: 3D lights made from the menu, their handles dragged, undone (TODO 2.4)
     bool debugMaterial = false;          // --debug-material: a material file made, edited, undone and shown (D-239)
     bool debugSorting = false;           // --debug-sorting: sorting layers: picking, Project Settings, undo (D-214)
+    bool debugTopBar = false;            // --debug-topbar: Play, Layout, History and the project menu (D-313)
     bool debugSlicer = false;            // --debug-slicer: slicing, dragging frames, pivots and shapes; undo (D-213)
     bool debugProfiler = false;          // --debug-profiler: CPU scopes, GPU passes and memory during Play; picking a frame
     bool debugAnimator = false;          // --debug-animator: a clip and an animator on the Player, edited, undone, played
     bool debugPlacing = false;           // --debug-placing: plane handles, surface and vertex snapping, flat views (TODO 3.14)
     bool debugNavigation = false;        // --debug-navigation: the Inspector's Build of a Navigation Mesh (TODO 3.9)
+    bool debugPreferences = false;       // --debug-preferences: the Preferences window (D-318)
+    std::string workflow;                // --debug-browse, -files, ...: the checks in checks/WorkflowChecks.cpp (D-326)
+    bool debugContext = false;           // --debug-context: what follows the selection: icon colors, More, the Scene tools (D-322 to D-324)
+    bool debugSliders = false;           // --debug-sliders: sliders on components and scripts, while playing too (D-317)
     bool debugAnimator3D = false;        // --debug-animator3d: the Animator panel on an animator for 3D (TODO 3.7)
     bool debugPrefab = false;            // --debug-prefab: apply, revert, create, instantiate (use a project copy)
     bool debugSceneIo = false;           // --debug-scene-io: edit, save to a temp file, reopen, compare
@@ -164,6 +183,7 @@ struct EditorOptions {
 
 class EditorApp {
 public:
+    static bool isWorkflowCheck(std::string_view name); // one of checks/WorkflowChecks.cpp's
     explicit EditorApp(EditorOptions options);
     ~EditorApp();
     EditorApp(const EditorApp&) = delete;
@@ -206,18 +226,35 @@ private:
     void togglePause();
     void stepFrame();
     void drawPlayBanner();
+    // Time travel (TODO 4.2, D-284): the paused game's past, in the Play banner, and the selected object's trail.
+    void drawTimeTravel(ImVec2 from, ImVec2 to);
+    void backToPresent();
+    void updateTrail();
     void drawPlayFrame();
     void openProject(); // at startup: --project, the default project, or the Hub
     // Command palette (CommandPalette.cpp, D-039).
     void openPalette(int filter = 0);
     void drawPalette();
     std::vector<PaletteEntry> paletteEntries(std::string_view query, int filter);
-    // Project Hub (ProjectHub.cpp, D-038).
+    // Project Hub (ProjectHub.cpp, D-038, D-300): a fixed 920 x 600 window.
+    static constexpr float kHubWindowW = 920.0f, kHubWindowH = 600.0f;
+    void syncHubWindow(); // the Hub's size when it's shown, the editor's own again when a project opens
     void drawHub();
-    void drawHubNewProject(const std::vector<HubTemplate>& templates);
+    void drawHubProjects(ImVec2 pos, float width, float bottom);
+    void drawHubTemplates(const std::vector<HubTemplate>& templates, ImVec2 pos, float width, float bottom);
+    void drawHubThemeMenu(ImVec2 anchor);
+    void hubFileDropped(const std::string& path);
+    bool hubRunProject(const std::filesystem::path& dir);
+    bool hubDuplicateProject(const std::filesystem::path& dir);
+    void hubRenameProject(const std::filesystem::path& dir, const std::string& name);
+    void drawHubNewProject(const std::vector<HubTemplate>& templates); // the New project page
+    void drawHubOpenProject();                                         // the Open project page
     std::vector<HubTemplate> hubTemplates() const;
+    int hubNewTemplateIndex(const std::vector<HubTemplate>& templates) const;
     const HubState::Thumb* hubThumbnail(const std::filesystem::path& png);
-    void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar, Project Hub; D-232)
+    void drawLogo(ImDrawList* dl, ImVec2 pos, float size); // the Ayana "A" (top bar; D-232)
+    // The official wordmark, the "A" and "yana" (D-302), `height` points tall: light text on Dark gray, dark on Light gray.
+    void drawWordmark(ImDrawList* dl, ImVec2 pos, float height, float alpha = 1.0f, bool onDark = false);
     bool openProjectAt(const std::filesystem::path& dir); // closes the current project first
     void openProjectFromHub(const std::filesystem::path& dir);
     void openProjectDialog();
@@ -227,7 +264,9 @@ private:
     bool m_openSampleOnStart = false;
     std::filesystem::path projectsFolder() const;
     std::string createProject(const HubTemplate& tmpl, bool empty3D, const std::string& name,
-                              const std::filesystem::path& location);
+                              const std::filesystem::path& location, bool git = false,
+                              const std::string& remote = {});
+    void initGitRepository(const std::filesystem::path& dir, const std::string& remote); // D-308
     void pollAssets(f32 dt);
     void applyAssetChanges(const std::vector<assets::AssetChange>& changes); // reload caches, scripts, audio
     // Lua files that changed: reloaded in Play mode, syntax-checked otherwise; publishes ScriptReloadEvents.
@@ -245,6 +284,7 @@ private:
     bool compileCpp(bool force = false);
     void startCppBuild();
     void pollCppBuild();
+    void pollShaders(); // live shader reload (TODO 4.4, D-277)
     bool applyCppBuild(const scripting::BuildResult& result, std::unique_ptr<scripting::NativeModule::Prepared> prepared = {},
                        const std::string& prepareError = {});
     bool loadCppModule();
@@ -265,12 +305,18 @@ private:
     void checkDockSizes();
     void debugDragSplitter(u64 frame);
     void debugPlay(u64 frame);
+    void debugTimeTravel(u64 frame);
     void debugEdit(u64 frame);
     void debugPrefab(u64 frame);
     void debugPalette(u64 frame);
     void debugAnimator(u64 frame);
     void debugAnimator3D(u64 frame);
     void debugNavigation(u64 frame);
+
+    void debugWorkflow();
+    void debugContext(u64 frame);
+    void debugSliders(u64 frame);
+    void debugPreferences(u64 frame);
     void debugPlacing(u64 frame);
     void setViewSide(SceneViewSide side);
     void debugProfiler(u64 frame);
@@ -294,12 +340,15 @@ private:
     void buildGame();
     void pollGameBuild();
     void debugLongSession(u64 frame);
+    void debugProcedural(u64 frame);
+    void debugSkin(u64 frame);
     void debugResize(u64 frame);
     void debugCSharp(u64 frame);
     void debugDebugger(u64 frame);
     void debugFileSystem(u64 frame);
     void debugMenus(u64 frame);
     void debugTabs(u64 frame);
+    void debugTopBar(u64 frame);
     void debugInspector(u64 frame);
     void debugScriptCards(u64 frame);
     void debugFonts(u64 frame);
@@ -385,14 +434,40 @@ private:
     std::string m_recoveryText;                 // what the copy holds
     bool m_recoveryFailed = false;
     void updateWindowTitle();
+    bool m_sceneJustOpened = false; // until the next frame: what Scatters and Roads place then is part of opening it (D-296)
     std::string sceneAssetPath() const; // "Scenes/Main.scene" when the file is in the Assets folder
     std::vector<platform::MenuItem> createMenuItems(bool asChildOfSelection);
     std::vector<platform::MenuItem> layoutMenu();
+    void drawProjectMenu(ImVec2 pos);     // the top bar's project / scene menu
+    void drawLayoutMenu(ImVec2 topRight); // and its Layout menu (D-313)
+    void saveLayoutToFile();
+    void loadLayoutFromFile();
+    bool writeLayoutFile(std::filesystem::path file); // the current layout, as a .layout file
+    bool readLayoutFile(const std::filesystem::path& file); // adds it to the saved layouts and switches to it
+    void deleteLayout(const std::string& name);
+    void resetAllLayouts(); // deletes the saved ones; back to Default
+    std::string m_deleteLayout;     // asked for: the dialog confirms it
+    bool m_resetAllLayouts = false; // likewise
+    bool m_askingAboutLayouts = false; // that dialog is open
+    // Shows a panel in a window of its own (also when it's docked), its top right corner at `topRight`.
+    void openFloatingPanel(const std::string& id, ImVec2 topRight, ImVec2 size);
     std::vector<platform::MenuItem> viewSideItems();
+    platform::MenuItem shadingItem(const char* label, render::Shading shading);
     void rebuildMenus(); // after the list of saved layouts changes
-    void showAbout();
+    void installFileOps(); // FileOps.cpp
+    void openAsset(const std::string& path);
+    void playPreview(const std::string& path);
+    audio::Voice m_previewVoice;
+    void showAbout(); // About.cpp
+    void drawAbout();
     void drawProjectSettings(); // ProjectSettings.cpp
-    bool m_openProjectSettings = false;
+    void openProjectSettings(ProjectPage page);
+    struct ProjectUi {
+        bool open = false;
+        int page = 0; // a ProjectPage
+        char search[64] = {};
+        bool edited = false; // a drag or typing goes on
+    } m_projectUi;
     // Ayana MCP (Agents.cpp, M3-B0, D-164, D-167): outside AI agents, when Project Settings > AI allows them.
     std::filesystem::path agentSettingsFile() const; // <project>/Library/ai.ayana
     void startAgents();                              // after a project opens: listens if AI is on
@@ -466,6 +541,14 @@ private:
     std::unique_ptr<ImGuiBackend> m_imgui;
     std::optional<assets::Project> m_project;
     bool m_showHub = false;
+    enum class WindowMode : u8 { Unset, Editor, Splash, Hub };
+    WindowMode m_windowMode = WindowMode::Unset; // what the window's size and chrome are set for (syncHubWindow)
+    std::chrono::steady_clock::time_point m_splashStart;
+    static constexpr float kSplashSeconds = 1.6f, kSplashW = 644.0f, kSplashH = 420.0f;
+    void drawSplash();
+    bool hubMotionOn() const; // the Hub animates: not with Reduce motion, nor in checks and screenshots
+    bool m_editorWindowSaved = false;  // and the editor's size, to give back, is in these
+    i32 m_editorWindowW = 0, m_editorWindowH = 0;
     PaletteState m_palette;
     HubState m_hub;
     std::unordered_map<u32, rhi::TextureHandle> m_logos; // by size in pixels
@@ -474,7 +557,19 @@ private:
         bool open = false;
         int page = 1; // Appearance
         char search[128] = {};
+        std::string capture;      // the command whose new keys are waited for
+        std::string shortcutNote; // what the last change took away
     } m_prefsUi;
+    std::map<std::string, std::string> m_defaultKeys; // every command, with the keys it has at first
+    void applyShortcuts(std::vector<platform::MenuItem>& menus);
+    void setShortcut(const std::string& command, const std::string& keys);
+    std::string shortcutOf(const std::string& command) const;
+    void drawShortcuts(float width, std::string_view query);
+    struct AboutUi {
+        bool open = false;
+        bool licenses = false;
+        std::string text; // the licenses, read when they're shown
+    } m_about;
     bool m_systemDark = true; // the OS appearance, for Match system
     bool m_windowFocused = true;
     f32 m_autosaveTimer = 0.0f;
@@ -498,7 +593,11 @@ private:
     math::vec2 m_gamePointer{};    // over the Game view, in its pixels; kept while there's no pointer
     bool m_uiMouseWasDown = false; // the left button last frame, for game UI clicks (on release)
     bool m_uiTyping = false;       // a game text input is being edited: the window's text input is on (D-111)
-    bool m_cursorLockNoted = false; // input.set_cursor_locked was logged as not applied this Play (D-181)
+    bool m_cursorLockNoted = false; // how to free a captured mouse was logged this Play (D-272)
+    GameMouse m_gameMouse;          // whether a game that locks the cursor has the mouse (D-272)
+    scene::Recorder m_recorder;     // Play, frame by frame, to look back at while paused (D-284)
+    scene::DebugDraw m_trail;       // the selected object's path over it
+    ShaderReload m_shaderReload;    // development builds: saved shaders compile and apply live (TODO 4.4)
     u32 m_displaySeen = 0;          // the last display request noted this Play (D-191)
     scene::UiPadMemory m_uiPad;    // the gamepad last frame (UI navigation, D-108)
     class UiDesignerPanel* m_uiDesigner = nullptr;
@@ -544,6 +643,22 @@ private:
     };
     std::future<CppBuildJob> m_cppBuild;
     std::future<packaging::Result> m_gameBuild;
+    struct BuildSteps { // written by the build's thread
+        std::mutex mutex;
+        std::vector<std::string> names;
+    };
+    struct BuildUi {
+        bool open = false;
+        std::shared_ptr<BuildSteps> steps;
+        double started = 0.0;
+        std::optional<packaging::Result> result; // of the last build
+        bool sizeEdited = false;                 // the window's size is being dragged or typed
+    } m_buildUi;
+    void drawBuildGame();
+    bool drawGameSettings();
+    bool drawGamePage();
+    bool drawPhysicsPage();
+    bool drawCollisionLayers();
     bool m_cppBuildQueued = false;
     bool m_cppFailed = false;
     // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is
@@ -585,7 +700,6 @@ private:
     bool m_nativeMenus = false;      // menus live in the OS menu bar (macOS)
     bool m_integratedTitle = false;  // content extends under a transparent title bar (macOS)
     bool m_customChrome = false;     // borderless window, the editor draws the window buttons
-    bool m_focusSearch = false;      // Cmd/Ctrl+K
     ImRect m_searchRect;
     float m_menusWidth = 520.0f;     // inline menus, measured each frame (custom chrome)
     ImGuiID m_dockspace = 0;
@@ -616,7 +730,10 @@ private:
     bool m_assignHiddenPanels = false;      // after a layout: closed panels of empty areas -> toggles
     bool m_searchActivated = false;  // for --debug-click-search
 
-    GitStatus m_git;
+    std::unique_ptr<SourceControl> m_git; // the project's repository (D-337)
+    u64 m_gitDone = 0;
+    std::filesystem::file_time_type m_sceneTime{}; // the open scene's file, before Git changed anything
+    void followGit();
     // Editor events (D-051) and the status bar's view of the last script reload.
     EventBus m_bus;
     EventBus::Subscription m_reloadSubscription;
@@ -655,7 +772,6 @@ private:
     void dockPanel(const std::string& id);
     void drawTabMenu();
     i32 m_minWindowW = 0, m_minWindowH = 0; // frames left to select default tabs after a layout reset
-    char m_search[128] = {};
 };
 
 } // namespace ayana::editor

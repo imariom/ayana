@@ -1,5 +1,6 @@
 #include "SlicerPanel.h"
 
+#include "AnimatorFields.h"
 #include "ColliderEdit.h"
 #include "InspectorFields.h"
 
@@ -89,6 +90,7 @@ void SlicerPanel::slice(EditorContext& ctx) {
     else m_frames = assets::sliceGaps(*image, static_cast<i32>(m_smallest), pivot);
     m_frame = m_frames.empty() ? -1 : 0;
     m_point = -1;
+    m_cuts = false;
     apply(ctx, "Slice Sprites");
 }
 
@@ -133,8 +135,6 @@ int SlicerPanel::frameAt(vec2 p) const {
 }
 
 void SlicerPanel::draw(EditorContext& ctx) {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
     if (const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(ctx.selectedAsset) : nullptr;
         a && a->type == assets::AssetType::Texture && a->path != m_path) {
         m_path = a->path;
@@ -144,17 +144,18 @@ void SlicerPanel::draw(EditorContext& ctx) {
         m_part = kNothing;
         m_zoom = 0.0f;
         m_pan = {};
+        m_editing = false;
+        m_cuts = m_frames.empty(); // a new sheet shows where it would be cut
     }
     const assets::AssetInfo* asset = ctx.assets ? ctx.assets->find(m_path) : nullptr;
     const render::CachedTexture* texture = asset && ctx.textures ? ctx.textures->get(m_path) : nullptr;
     if (!texture || texture->failed) {
-        ImGui::Dummy({0.0f, 6.0f});
-        ui::text("Pick an image in the Assets panel to cut it into sprites.", fonts().regular, m.fontUi, c.textMuted.u32());
+        ui::emptyState(icon(), "No image open", "Pick one in Assets to cut it into sprites.");
         return;
     }
     m_width = static_cast<i32>(texture->width);
     m_height = static_cast<i32>(texture->height);
-    if (m_part == kNothing && asset->settings != m_settings) { // changed here, in the Inspector, or by undo
+    if (m_part == kNothing && !m_editing && asset->settings != m_settings) { // changed here, in the Inspector, or by undo
         m_settings = asset->settings;
         m_frames = assets::TextureImport::from(m_settings).frames;
         if (!selected()) m_frame = m_point = -1;
@@ -165,6 +166,7 @@ void SlicerPanel::draw(EditorContext& ctx) {
         ctx.deleteInTool = [this, &ctx] { return deleteSelected(ctx); };
     }
 
+    drawToolbar();
     const ImVec2 room = ImGui::GetContentRegionAvail();
     drawCanvas(ctx, {std::max(80.0f, room.x - kSideWidth - 10.0f), room.y});
     ImGui::SameLine(0.0f, 10.0f);
@@ -175,18 +177,95 @@ void SlicerPanel::draw(EditorContext& ctx) {
     ImGui::EndChild();
 }
 
+// What's edited, the image, and how large it's shown.
+void SlicerPanel::drawToolbar() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const float h = m.inputHeight, w = ImGui::GetContentRegionAvail().x;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    static constexpr const char* kModes[] = {"Frames", "Shapes"};
+    if (ui::segmented("##mode", kModes, mode, h, 72.0f, m.fontCaption)) m_point = -1;
+    const float left = ImGui::GetItemRectMax().x + 12.0f;
+    // At the right: smaller, how large (a click shows the whole image), larger.
+    const float label = 52.0f, right = p.x + w - (2.0f * h + label + 8.0f);
+    const auto zoom = [&](float by) {
+        m_zoom = std::clamp(m_scale * by, 0.05f, 64.0f);
+        m_pan = m_pan * (m_zoom / m_scale); // around the middle
+    };
+    ImGui::SetCursorScreenPos({right, p.y});
+    if (ui::iconButton("##smaller", icons::kMinus, h, "Smaller")) zoom(1.0f / 1.5f);
+    ImGui::SetCursorScreenPos({right + h + 4.0f, p.y});
+    if (ui::secondaryButton("##fitView", nullptr, std::format("{:.0f}%", m_scale * 100.0f), {label, h})) {
+        m_zoom = 0.0f;
+        m_pan = {};
+    }
+    if (ImGui::IsItemHovered() && !ui::anyPopupOpen()) ImGui::SetTooltip("Show the whole image");
+    ui::debugRect("slicer/fit-view");
+    ImGui::SetCursorScreenPos({right + h + label + 8.0f, p.y});
+    if (ui::iconButton("##larger", icons::kPlus, h, "Larger")) zoom(1.5f);
+    ui::debugRect("slicer/larger");
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const std::string name = m_path.substr(m_path.find_last_of('/') + 1);
+    const std::string info = std::format("{} \xc3\x97 {}  \xc2\xb7  {} frame{}", m_width, m_height, m_frames.size(), m_frames.size() == 1 ? "" : "s");
+    const ImVec2 ns = ui::textSize(fonts().semibold, m.fontUi, name), is = ui::textSize(fonts().regular, m.fontCaption, info);
+    dl->PushClipRect({left, p.y}, {right - 12.0f, p.y + h}, true);
+    ui::drawText(dl, fonts().semibold, m.fontUi, {left, IM_ROUND(p.y + (h - ns.y) * 0.5f)}, c.textPrimary.u32(), name);
+    ui::drawText(dl, fonts().regular, m.fontCaption, {left + ns.x + 10.0f, IM_ROUND(p.y + (h - is.y) * 0.5f)}, c.textMuted.u32(), info);
+    dl->PopClipRect();
+    ImGui::SetCursorScreenPos(p);
+    ImGui::Dummy({w, h});
+}
+
+// The selected frame's values. A drag or typing is one undo step, when it's done.
+void SlicerPanel::drawFrameFields(EditorContext& ctx, assets::SpriteFrame& f) {
+    const float wide = ImGui::GetContentRegionAvail().x;
+    propertyLabel("Name", "Scripts and animations can use it");
+    const std::string name = f.name;
+    const char* what = nullptr;
+    textField("##frameName", f.name, ImGui::GetContentRegionAvail().x, "None");
+    if (f.name != name) what = "Rename Sprite Frame";
+    ui::debugRect("slicer/name");
+    const auto whole = [](float v, i32 lo, i32 hi) { return std::clamp(static_cast<i32>(std::lround(std::clamp(v, 0.0f, 1.0e6f))), lo, std::max(lo, hi)); };
+    vec2 pos = corner(f), size{static_cast<float>(f.width), static_cast<float>(f.height)};
+    if (vectorRow("Position", &pos.x, 2, 1.0f, "%.0f", "In pixels, from the image's top left corner")) {
+        f.x = whole(pos.x, 0, m_width - f.width);
+        f.y = whole(pos.y, 0, m_height - f.height);
+        what = "Move Sprite Frame";
+    }
+    if (vectorRow("Size", &size.x, 2, 1.0f, "%.0f", "Width and height in pixels")) {
+        f.width = whole(size.x, 1, m_width - f.x);
+        f.height = whole(size.y, 1, m_height - f.y);
+        what = "Resize Sprite Frame";
+    }
+    ui::debugRect("slicer/size");
+    if (vectorRow("Pivot", &f.pivot.x, 2, 0.01f, "%.2f", "The point placed at the object, and turned around: 0, 0 is the bottom left"))
+        what = "Move Sprite Pivot";
+    if (what) {
+        m_editing = true;
+        m_change = what;
+    }
+    if (m_editing && !ImGui::IsAnyItemActive()) {
+        m_editing = false;
+        apply(ctx, std::exchange(m_change, nullptr));
+    }
+    ImGui::Dummy({0.0f, 2.0f});
+    if (ui::secondaryButton("##delete", icons::kTrash, "Delete Frame", {wide, metrics().inputHeight})) {
+        m_frames.erase(m_frames.begin() + m_frame);
+        m_frame = -1;
+        apply(ctx, "Delete Sprite Frame");
+    }
+}
+
 void SlicerPanel::drawSettings(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const auto wide = [&] { return ImGui::GetContentRegionAvail().x; };
-    ui::text(m_path.substr(m_path.find_last_of('/') + 1), fonts().semibold, m.fontUi + 1.0f, c.textPrimary.u32());
-    ui::text(std::format("{} \xc3\x97 {}  \xc2\xb7  {} frames", m_width, m_height, m_frames.size()), fonts().regular, m.fontCaption, c.textMuted.u32());
-    ImGui::Dummy({0.0f, 4.0f});
-    static constexpr const char* kModes[] = {"Frames", "Shapes"};
-    if (ui::segmented("##mode", kModes, mode, m.inputHeight, 84.0f, m.fontCaption)) m_point = -1;
-
     if (mode == kFrames) {
-        heading("Slice");
+        ui::text("Slice", fonts().semibold, m.fontUi, c.textPrimary.u32());
+        ImGui::Dummy({0.0f, 2.0f});
+        const int by = m_by;
+        const vec2 cell = m_cell;
+        const float margin = m_margin, spacing = m_spacing;
         choiceRow("By", m_by, {"Grid", "Gaps"});
         const auto whole = [](float& v, float lo) { v = std::round(std::clamp(v, lo, 16384.0f)); };
         if (m_by == 0) {
@@ -199,43 +278,36 @@ void SlicerPanel::drawSettings(EditorContext& ctx) {
         } else if (floatRow("Smallest", m_smallest, 1.0f, 1.0f, 1024.0f, "%.0f", "Leaves out specks smaller than this, in pixels")) {
             whole(m_smallest, 1.0f);
         }
+        if (by != m_by || cell != m_cell || margin != m_margin || spacing != m_spacing) m_cuts = true;
         choiceRow("Pivot", m_pivot, {"Center", "Bottom", "Top left", "Bottom left"});
         ImGui::Dummy({0.0f, 2.0f});
         if (ui::secondaryButton("##slice", icons::kGrid, m_frames.empty() ? "Slice" : "Slice Again", {wide(), m.inputHeight})) slice(ctx);
         ui::debugRect("slicer/slice");
         if (!m_frames.empty()) hint("Replaces every frame and its shape.");
     }
-    heading(mode == kFrames ? "Frame" : "Collision shape");
-    const assets::SpriteFrame* f = selected();
+    assets::SpriteFrame* f = selected();
+    const std::string title = f ? std::format("Frame {}", m_frame) : std::string("Frame");
+    if (mode == kFrames) heading(title.c_str());
+    else ui::text("Collision shape", fonts().semibold, m.fontUi, c.textPrimary.u32());
     if (!f) {
         hint(mode == kFrames ? "Click a frame to change it, or drag over the image to make one." : "Click a frame to see its shape.");
+    } else if (mode == kFrames) {
+        drawFrameFields(ctx, *f);
     } else {
         readonlyRow("Frame", nullptr, std::format("{}{}", m_frame, f->name.empty() ? "" : "  " + f->name).c_str());
-        readonlyRow("Size", nullptr, std::format("{} \xc3\x97 {}", f->width, f->height).c_str());
-        readonlyRow("Pivot", nullptr, std::format("{:.2f}, {:.2f}", f->pivot.x, f->pivot.y).c_str());
-        if (mode == kShape) {
-            readonlyRow("Corners", nullptr, f->shape.empty() ? "None" : std::to_string(f->shape.size()).c_str());
-            if (!f->shape.empty() && physics::convexPieces(f->shape).empty()) {
-                ImGui::PushStyleColor(ImGuiCol_Text, c.statusError.vec4());
-                ImGui::TextWrapped("Its edges cross, so it can't collide.");
-                ImGui::PopStyleColor();
-            }
+        readonlyRow("Corners", nullptr, f->shape.empty() ? "None" : std::to_string(f->shape.size()).c_str());
+        if (!f->shape.empty() && physics::convexPieces(f->shape).empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, c.statusError.vec4());
+            ImGui::TextWrapped("Its edges cross, so it can't collide.");
+            ImGui::PopStyleColor();
         }
         ImGui::Dummy({0.0f, 2.0f});
-        if (mode == kFrames) {
-            if (ui::secondaryButton("##delete", icons::kTrash, "Delete Frame", {wide(), m.inputHeight})) {
-                m_frames.erase(m_frames.begin() + m_frame);
-                m_frame = -1;
-                apply(ctx, "Delete Sprite Frame");
-            }
-        } else {
-            if (ui::secondaryButton("##fit", icons::kShield, "Fit to Image", {wide(), m.inputHeight})) fitShapes(ctx, false);
-            ui::debugRect("slicer/fit");
-            if (ui::secondaryButton("##clear", icons::kTrash, "Clear Shape", {wide(), m.inputHeight}, f->shape.empty())) {
-                m_frames[static_cast<usize>(m_frame)].shape.clear();
-                m_point = -1;
-                apply(ctx, "Clear Sprite Shape");
-            }
+        if (ui::secondaryButton("##fit", icons::kShield, "Fit to Image", {wide(), m.inputHeight})) fitShapes(ctx, false);
+        ui::debugRect("slicer/fit");
+        if (ui::secondaryButton("##clear", icons::kTrash, "Clear Shape", {wide(), m.inputHeight}, f->shape.empty())) {
+            f->shape.clear();
+            m_point = -1;
+            apply(ctx, "Clear Sprite Shape");
         }
     }
     if (mode == kShape) {
@@ -295,21 +367,21 @@ void SlicerPanel::drawCanvas(EditorContext& ctx, ImVec2 size) {
     dl->PushClipRect(min, max, true);
     dl->AddRectFilled(min, max, c.bgInput.u32(), m.radiusInput);
     const ImVec2 a = toScreen({0.0f, 0.0f}), b = toScreen({w, h});
+    // Squares behind it, where it's transparent; only those in sight.
+    constexpr float kSquare = 10.0f;
+    const ImVec2 from{std::max(a.x, min.x), std::max(a.y, min.y)}, to{std::min(b.x, max.x), std::min(b.y, max.y)};
+    for (int row = static_cast<int>((from.y - a.y) / kSquare); a.y + static_cast<float>(row) * kSquare < to.y; ++row)
+        for (int col = static_cast<int>((from.x - a.x) / kSquare); a.x + static_cast<float>(col) * kSquare < to.x; ++col)
+            if ((row + col) % 2) {
+                const ImVec2 q{a.x + static_cast<float>(col) * kSquare, a.y + static_cast<float>(row) * kSquare};
+                dl->AddRectFilled(q, {std::min(q.x + kSquare, b.x), std::min(q.y + kSquare, b.y)}, c.bgRaised.u32());
+            }
     if (const render::CachedTexture* t = ctx.textures->get(m_path); t && t->preview) dl->AddImage(ui::texture(t->preview), a, b);
     dl->AddRect({a.x - 1.0f, a.y - 1.0f}, {b.x + 1.0f, b.y + 1.0f}, c.borderControl.u32());
     drawFrames(dl);
+    if (mode == kFrames && m_cuts && m_by == 0 && !ctx.playing) drawCuts(dl);
     dl->PopClipRect();
     dl->AddRect(min, max, c.borderControl.u32(), m.radiusInput);
-    // Back to the whole image.
-    if (m_zoom > 0.0f) {
-        ImGui::SetCursorScreenPos({min.x + 8.0f, max.y - m.inputHeight - 8.0f});
-        if (ui::secondaryButton("##fitView", icons::kMaximize, std::format("{:.0f}%", m_scale * 100.0f), {84.0f, m.inputHeight})) {
-            m_zoom = 0.0f;
-            m_pan = {};
-        }
-        ImGui::SetCursorScreenPos(min);
-        ImGui::Dummy(size); // what follows goes beside the canvas
-    }
 }
 
 void SlicerPanel::editFrames(bool hovered, vec2 mouse) {
@@ -443,6 +515,20 @@ void SlicerPanel::editShape(bool hovered, vec2 mouse) {
     else if (edge >= 0) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 }
 
+// Where Slice would cut, until it's pressed.
+void SlicerPanel::drawCuts(ImDrawList* dl) const {
+    const i32 w = std::max(1, static_cast<i32>(m_cell.x)), h = std::max(1, static_cast<i32>(m_cell.y));
+    const i32 margin = static_cast<i32>(m_margin), spacing = static_cast<i32>(m_spacing);
+    if (static_cast<float>(std::min(w, h)) * m_scale < 4.0f) return; // nothing to see
+    const ImU32 color = colors().uiSelection.u32();
+    const ImVec2 lo = dl->GetClipRectMin(), hi = dl->GetClipRectMax();
+    for (i32 y = margin; y + h <= m_height - margin; y += h + spacing)
+        for (i32 x = margin; x + w <= m_width - margin; x += w + spacing) {
+            const ImVec2 a = toScreen({static_cast<float>(x), static_cast<float>(y)}), b = toScreen({static_cast<float>(x + w), static_cast<float>(y + h)});
+            if (b.x >= lo.x && b.y >= lo.y && a.x <= hi.x && a.y <= hi.y) dl->AddRect(a, b, color);
+        }
+}
+
 void SlicerPanel::drawFrames(ImDrawList* dl) const {
     const ThemeColors& c = colors();
     const auto outline = [&](const assets::SpriteFrame& f, ImU32 color, float thick) {
@@ -454,6 +540,13 @@ void SlicerPanel::drawFrames(ImDrawList* dl) const {
         const assets::SpriteFrame& f = m_frames[static_cast<usize>(i)];
         const ImVec2 a = toScreen(corner(f)), b = toScreen(corner(f) + vec2{static_cast<float>(f.width), static_cast<float>(f.height)});
         if (i != m_frame) dl->AddRect(a, b, c.gizmoCenter.withAlpha(0.6f).u32());
+        // Its number, as scripts and animations count them, when there's room.
+        const std::string number = std::to_string(i);
+        const ImVec2 ts = ui::textSize(fonts().mono, metrics().fontCaption, number);
+        if (i != m_frame && b.x - a.x > ts.x * 2.5f && b.y - a.y > ts.y * 2.5f) {
+            dl->AddRectFilled({a.x + 1.0f, a.y + 1.0f}, {a.x + ts.x + 7.0f, a.y + ts.y + 3.0f}, c.bgWindow.withAlpha(0.75f).u32());
+            ui::drawText(dl, fonts().mono, metrics().fontCaption, {a.x + 4.0f, a.y + 2.0f}, c.textPrimary.u32(), number);
+        }
         if (mode == kShape && i != m_frame) outline(f, c.axisY.withAlpha(0.6f).u32(), 1.0f);
     }
     if (m_frame < 0 || m_frame >= static_cast<int>(m_frames.size())) return;

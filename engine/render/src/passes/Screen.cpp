@@ -3,6 +3,7 @@
 #include "Post.h"
 
 #include <ayana/shaders/ambient_occlusion.h>
+#include <ayana/shaders/depth_of_field.h>
 #include <ayana/shaders/temporal.h>
 
 #include <algorithm>
@@ -34,6 +35,9 @@ Screen::Screen(Context& ctx) : m_ctx(ctx) {
     desc.fragmentShader = shader(ShaderStage::Fragment, "fsCopy");
     desc.debugName = "TemporalCopy";
     m_copy = ctx.pipeline(desc);
+    desc.fragmentShader = ctx.shader(shaders::depth_of_field::metalCode(), shaders::depth_of_field::spirvCode(), ShaderStage::Fragment, "fsMain", "depth_of_field.fs");
+    desc.debugName = "DepthOfField";
+    m_focus = ctx.pipeline(desc);
 }
 
 void Screen::drop(rhi::TextureHandle& t) {
@@ -46,13 +50,13 @@ void Screen::drop(rhi::DescriptorSetHandle& s) {
 }
 
 Screen::~Screen() {
-    for (rhi::TextureHandle* t : {&m_depth, &m_motion, &m_rough, &m_smooth, &m_history[0], &m_history[1]}) drop(*t);
-    for (rhi::DescriptorSetHandle* s : {&m_roughSet, &m_smoothSet, &m_temporalSets[0], &m_temporalSets[1], &m_copySets[0], &m_copySets[1]}) drop(*s);
+    for (rhi::TextureHandle* t : {&m_depth, &m_motion, &m_rough, &m_smooth, &m_history[0], &m_history[1], &m_focused}) drop(*t);
+    for (rhi::DescriptorSetHandle* s : {&m_roughSet, &m_smoothSet, &m_temporalSets[0], &m_temporalSets[1], &m_copySets[0], &m_copySets[1], &m_focusSet, &m_focusCopySet}) drop(*s);
     m_ctx.device.destroy(m_openLayout);
     m_ctx.device.destroy(m_temporalLayout);
 }
 
-void Screen::prepare(u32 width, u32 height, bool occlusion, bool temporal) {
+void Screen::prepare(u32 width, u32 height, bool occlusion, bool temporal, bool focus) {
     rhi::Device& d = m_ctx.device;
     using Usage = rhi::TextureUsage;
     const bool fresh = width != m_width || height != m_height;
@@ -90,6 +94,42 @@ void Screen::prepare(u32 width, u32 height, bool occlusion, bool temporal) {
         m_historyFrame = 0;
         m_temporalFor = {};
     }
+    if (fresh || focus != m_focused.valid()) {
+        drop(m_focused);
+        drop(m_focusSet);
+        drop(m_focusCopySet);
+        m_focusFor = {};
+        if (focus) m_focused = d.createTexture({.width = width, .height = height, .format = kHdrFormat, .usage = Usage::RenderTarget | Usage::Sampled, .debugName = "DepthOfField"});
+    }
+}
+
+void Screen::addDepthOfField(PassList& passes, const SceneTarget& scene, u32 frame) {
+    rhi::Device& d = m_ctx.device;
+    if (m_focusFor != scene.hdr) { // the temporal layout: the picture, (unused), the motion, the depth, a sampler
+        m_focusFor = scene.hdr;
+        drop(m_focusSet);
+        drop(m_focusCopySet);
+        const auto set = [&](rhi::TextureHandle from) {
+            const rhi::DescriptorSetHandle s = d.createDescriptorSet(m_temporalLayout);
+            const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(FrameUniforms)), {.binding = 1, .texture = from}, {.binding = 2, .texture = m_ctx.white},
+                                                   {.binding = 3, .texture = m_motion}, {.binding = 4, .texture = m_depth}, {.binding = 5, .sampler = m_ctx.linearClamp}};
+            d.updateDescriptorSet(s, writes);
+            return s;
+        };
+        m_focusSet = set(scene.hdr);
+        m_focusCopySet = set(m_focused);
+    }
+    const auto pass = [&](const char* name, rhi::PipelineHandle pipeline, rhi::DescriptorSetHandle set, std::vector<rhi::TextureHandle> reads, rhi::TextureHandle target) {
+        passes.add({.name = name, .reads = std::move(reads), .color = {target, rhi::LoadOp::DontCare}, .width = scene.width, .height = scene.height, .record = [this, pipeline, set, frame](rhi::CommandList& cmd) {
+            const u32 offsets[] = {frame};
+            cmd.setPipeline(pipeline);
+            cmd.bindDescriptorSet(0, set, offsets);
+            cmd.draw(3);
+            ++m_ctx.stats.drawCalls;
+        }});
+    };
+    pass("DepthOfField", m_focus, m_focusSet, {scene.hdr, m_depth, m_motion}, m_focused);
+    pass("DepthOfFieldCopy", m_copy, m_focusCopySet, {m_focused}, scene.hdr);
 }
 
 void Screen::addOcclusion(PassList& passes, u32 frame) {

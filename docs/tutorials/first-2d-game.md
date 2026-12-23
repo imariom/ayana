@@ -318,7 +318,7 @@ it's already gone). For now the coin just disappears; the next chapter counts it
 **Now make it reusable.** You want many coins, and if you change one later, all of them should change. That's
 what a **prefab** is for:
 
-1. Right-click **Coin** in the Hierarchy > **Create Prefab**. It's saved as `Prefabs/Coin.prefab`, and the coin in
+1. Right-click **Coin** in the Hierarchy > **Prefab > Create Prefab**. It's saved as `Prefabs/Coin.prefab`, and the coin in
    the scene becomes an instance of it.
 2. Drag `Coin.prefab` from Assets into the scene as many times as you like, or select a coin and press **⌘D**
    (Ctrl+D) to duplicate it, then move it. Place coins along the level.

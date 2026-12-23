@@ -87,8 +87,8 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
         for (const char* l : labels) w += ui::textSize(fonts().regular, m.fontUi, l).x + 24.0f;
         const float h = m.chipHeight - 3.0f;
         ImVec2 p{IM_ROUND((min.x + max.x - w) * 0.5f), max.y - 14.0f - h};
-        dl->AddRectFilled(p, {p.x + w, p.y + h}, c.bgWindow.withAlpha(0.85f).u32(), h * 0.5f);
-        dl->AddRect(p, {p.x + w, p.y + h}, c.borderControl.u32(), h * 0.5f);
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, c.bgWindow.withAlpha(0.85f).u32(), metrics().radiusOverlayChip);
+        dl->AddRect(p, {p.x + w, p.y + h}, c.borderControl.u32(), metrics().radiusOverlayChip);
         for (int i = 0; i < 2; ++i) {
             const float lw = ui::textSize(fonts().regular, m.fontUi, labels[i]).x + 24.0f;
             ImGui::SetCursorScreenPos(p);

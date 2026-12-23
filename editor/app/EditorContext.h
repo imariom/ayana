@@ -18,13 +18,17 @@
 #include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/Terrain.h>
+#include <ayana/scripting/ScriptProperties.h>
 
 #include <algorithm>
 #include <functional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+struct ImFont;
 
 namespace ayana::editor {
 
@@ -33,6 +37,7 @@ struct ProfilerData;
 
 // Drag and drop payload types.
 inline constexpr const char* kPayloadEntity = "AYANA_ENTITY"; // scene::EntityId
+inline constexpr const char* kPayloadFile = "AYANA_FILE";     // other files: EditorContext::draggedFiles
 inline constexpr const char* kPayloadAsset = "AYANA_ASSET";   // asset path (chars, no terminator)
 
 // The 2D tool strip: Select, the tile tools, and Edit Collider (D-135).
@@ -42,6 +47,11 @@ enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileEr
 // How the 3D Scene view looks at the level (TODO 3.14): from anywhere, or flat along an axis. Front looks along -Z, with X to the right, as in 2D.
 enum class SceneViewSide : int { Perspective, Top, Bottom, Front, Back, Right, Left };
 inline constexpr const char* kSceneViewSides[] = {"Perspective", "Top", "Bottom", "Front", "Back", "Right", "Left"};
+
+class SourceControl;
+
+// Project Settings' pages, in their order (D-344).
+enum class ProjectPage : int { Game, Input, Physics, Materials, CollisionLayers, SortingLayers, Graphics, Ai };
 
 struct EditorContext {
     scene::Scene* scene = nullptr;
@@ -154,6 +164,8 @@ struct EditorContext {
     math::vec2 gameViewPos{};   // the Game view's top-left, in screen points (game UI input, D-107)
     bool gameHovered = false;   // the mouse is over the Game view
     bool gameHidesCursor = false; // a script hid the cursor (input.set_cursor_visible): hidden over the Game view
+    bool gameLocksCursor = false; // a script locked the cursor (input.set_cursor_locked)
+    bool gameCaptured = false;    // ...and has the mouse now: hidden and held (D-272)
     bool gameVisible = false;   // reset every frame; set while the Game tab is shown
     bool gameHasCamera = false;
     // The UI Designer (D-105): the canvas it shows, rendered by EditorApp at `uiPreview` (pixels) into uiTexture.
@@ -166,6 +178,7 @@ struct EditorContext {
     bool flying = false;
     bool playing = false;   // Play mode: scene copied, physics running; Stop restores the copy
     bool paused = false;
+    bool timeTraveling = false; // a paused game shows its past (D-284): edits are off
     bool simulating = false; // Play without scripts (Run > Simulate Physics)
     bool waitForDebugger = false;    // Run > Wait for Debugger: Play holds OnStart until one attaches (D-064)
     bool waitingForDebugger = false; // Play started and is holding OnStart
@@ -181,6 +194,7 @@ struct EditorContext {
     // Edit > Delete removes what's selected there instead of the object. Returns true when it handled the key.
     std::function<bool()> deleteInTool;
     bool particlesPaused = false;   // the edit-mode particle preview holds still (D-139)
+    render::Shading shading3D = render::Shading::Lit; // Scene view, 3D (D-336)
     bool sceneLighting2D = true;    // Scene view, 2D: lighting and bloom, or full brightness (D-088)
     bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
     bool snapSurface = false;       // 3D: the gizmo's middle puts things on what's under the mouse; Shift inverts while dragging (TODO 3.14)
@@ -196,6 +210,17 @@ struct EditorContext {
     float snapScale = 0.1f;
     int activeTool = 0; // 3D: Select, Move, Rotate, Scale, Rect
     int tileTool = 0;   // 2D: Select, Brush, Rect, Fill, Eraser, Picker (see TileTool)
+    bool scatterPaint = false; // 3D: dragging in the Scene view paints the selected Scatter's cells (D-296); Alt erases
+    float scatterBrush = 2.0f; // and how far, in world units
+    // 2D: a Sprite Skin's tools in the Scene view (D-299). Bones: drag on the picture to add one (from the selected bone's
+    // end, hanging from it), drag a bone's end to turn and stretch it, its start to move it. Weights: drag to paint the
+    // selected bone's weight onto the points; Alt takes it away.
+    enum class SkinTool : u8 { None, Bones, Weights };
+    SkinTool skinTool = SkinTool::None;
+    i32 skinBone = -1;         // the selected bone, by its place in the list
+    float skinBrush = 0.3f;    // the weights brush's radius, in the sprite's units
+    float skinStrength = 0.5f; // how much a drag across a point adds, 0 to 1
+    int skinPreviewFrame = -10; // the last ImGui frame the Animator panel posed a skin; after it, skins rest again
     i32 brushTile = 0;  // tile index the brush, rect and fill tools paint
     scene::TileStamp brushStamp; // or this block of them, when it's more than one tile (D-221)
     bool stamping() const { return brushStamp.tiles.size() > 1; }
@@ -203,6 +228,7 @@ struct EditorContext {
         brushStamp = std::move(stamp);
         if (!stamping() && !brushStamp.tiles.empty()) brushTile = brushStamp.tiles.front();
         brushTerrain = {};
+        brushArea = {};
     }
     // Or one of a tileset's terrains, which picks the tiles (D-223).
     struct TerrainBrush {
@@ -212,6 +238,21 @@ struct EditorContext {
     void setTerrainBrush(const std::string& tileset, i32 index) {
         brushStamp = {};
         brushTerrain = {tileset, index};
+        brushArea = {};
+    }
+    // Or one of the map's tileset's areas, whose rules paint every layer they name (D-283).
+    struct AreaBrush {
+        std::string tileset;
+        i32 index = -1;
+    } brushArea;
+    void setAreaBrush(const std::string& tileset, i32 index) {
+        brushStamp = {};
+        brushTerrain = {};
+        brushArea = {tileset, index};
+    }
+    const std::vector<assets::TileArea>& areasOf(const std::string& tileset) { return terrains.areas(tileset); }
+    i32 areaBrush(const std::string& tileset) {
+        return brushArea.tileset == tileset && brushArea.index < static_cast<i32>(areasOf(tileset).size()) ? brushArea.index : -1;
     }
     // A tileset's terrains, and which of them the tile tools paint (-1: plain tiles).
     const std::vector<assets::TileTerrain>& terrainsOf(const std::string& tileset) { return terrains.of(tileset); }
@@ -219,12 +260,12 @@ struct EditorContext {
         return brushTerrain.tileset == tileset && brushTerrain.index < static_cast<i32>(terrainsOf(tileset).size()) ? brushTerrain.index : -1;
     }
     scene::TerrainLibrary terrains; // reads `assets`
+    std::array<std::string, 5> toolKeys{"Q", "W", "E", "R", "T"}; // Select, Move, Rotate, Scale, Rect (D-334)
     int dimension = 0;  // 0 = 3D, 1 = 2D
     bool is2D() const { return dimension == 1; }
 
     // Asset thumbnails rendered once at startup (see EditorApp::renderThumbnails).
-    rhi::TextureHandle thumbnailCube;
-    rhi::TextureHandle thumbnailSphere;
+    std::array<rhi::TextureHandle, 9> thumbnailShapes; // the built-in meshes, by MeshId
     rhi::TextureHandle thumbnailMaterial;
     // Model assets: rendered on demand (the Assets panel asks, EditorApp renders a few per frame).
     struct ModelThumbnail {
@@ -246,7 +287,7 @@ struct EditorContext {
     // C# game code (D-057): the classes of the last successful build, for the Inspector's C# Script picker.
     struct ScriptClassInfo {
         std::string name;
-        std::vector<scene::ScriptProperty> properties; // with their default values
+        std::vector<scripting::PropertyDecl> properties; // with their default values
     };
     std::vector<ScriptClassInfo> csharpClasses;
     std::string csharpStatus; // why there are no classes ("" when there are)
@@ -257,7 +298,8 @@ struct EditorContext {
 
     // Project and assets (null when no project is open).
     const assets::Project* project = nullptr;
-    std::function<void()> openProjectSettings; // Project Settings (collision layers, ...)
+    std::function<void()> openAssistSettings; // Preferences > AI
+    std::function<void(ProjectPage)> openProjectSettings;
     assets::AssetDatabase* assets = nullptr;
     render::TextureCache* textures = nullptr;
     render::ModelCache* models = nullptr;
@@ -267,6 +309,24 @@ struct EditorContext {
     std::string selectedAsset;       // the Assets panel's selection (asset path), for the Assets menu
     std::string currentAssetFolder;  // the folder the Assets panel shows ("" = root)
 
+    // Any files of the project, by absolute path (FileOps.cpp, D-330). Each is one undo step; they return an error or "".
+    struct FileOps {
+        std::function<bool(const std::filesystem::path&)> fixed; // can't be renamed, moved or deleted
+        std::function<std::string(const std::filesystem::path& file, const std::string& name)> rename;
+        std::function<std::string(const std::vector<std::filesystem::path>&)> remove;
+        std::function<std::string(const std::vector<std::filesystem::path>&, const std::filesystem::path& folder)> move;
+        // A folder, or an empty file when the name has an extension. Where it is, or empty.
+        std::function<std::filesystem::path(const std::filesystem::path& folder, const std::string& name)> create;
+        std::function<void(const std::vector<std::filesystem::path>& from, const std::filesystem::path& folder)> import;
+    } files;
+    std::vector<std::filesystem::path> draggedFiles; // the ones dragged now, or last
+    // What Delete, Rename and Select All do while a panel of files has the focus, instead of the scene's objects. The panel
+    // sets them each frame.
+    struct PanelCommands {
+        std::function<void()> remove, rename, selectAll;
+    } panelCommands;
+    std::vector<std::filesystem::path> droppedFiles; // dropped on the window from Finder or Explorer; the panel under the mouse takes them
+
     // Asset file operations (EditorApp, AssetOps.cpp). Paths are asset paths
     // relative to the Assets folder; functions return an error message or "".
     struct AssetOps {
@@ -274,7 +334,7 @@ struct EditorContext {
         std::function<void(const std::string& path)> reveal;        // Finder / Explorer
         std::function<void(const std::string& path)> openExternally;
         std::function<std::string(const std::string& path, const std::string& newName)> rename;
-        std::function<std::string(const std::string& path)> remove;  // Trash where available
+        std::function<std::string(const std::string& path)> remove;  // to the Trash once the project closes
         std::function<std::string(const std::string& folder)> newFolder;
         std::function<std::string(const std::string& folder)> newScene;
         std::function<std::string(const std::string& folder)> newUi; // a UI document (D-104)
@@ -290,7 +350,13 @@ struct EditorContext {
         std::function<std::string(const std::string& path, const std::string& text, const std::string& name)> writeText;
         std::function<void(const std::string& path)> reimport;      // "" = everything
         std::function<void()> refresh;
+        std::function<bool()> hasCSharpProject;
+        std::function<void()> openCSharpProject;
     } assetOps;
+
+    SourceControl* git = nullptr; // the project's repository (D-337)
+    // Before Git changes files, or keeps them: asks about unsaved changes first, then goes on.
+    std::function<void(std::function<void()>)> beforeFilesChange;
 
     std::string projectName = "Untitled";
     std::string sceneFile = "Main.scene";
@@ -302,9 +368,29 @@ struct EditorContext {
     std::function<std::vector<platform::MenuItem>(bool asChild)> createMenu;
 
     std::function<void()> frameSelected;
+    // What the Inspector's menus copied (D-315): a component, one property of one, a script, or a script's property.
+    struct ComponentClip {
+        const reflect::TypeInfo* type = nullptr;
+        const reflect::FieldInfo* field = nullptr; // one property: `value` is its component
+        std::shared_ptr<void> value;
+    };
+    ComponentClip componentClip, fieldClip;
+    std::optional<scene::ScriptEntry> scriptClip;
+    std::optional<scene::ScriptProperty> scriptValueClip;
+    // While playing: a running script's properties as they are now, and changing them in it (D-317).
+    std::function<std::vector<scene::ScriptProperty>(scene::EntityId, const Guid&)> liveScriptProperties;
+    std::function<void(scene::EntityId, const Guid&, std::span<const scene::ScriptProperty>)> setLiveScriptProperties;
+    bool addComponentRequest = false; // the Inspector opens its Add Component menu (then clears it)
+    bool inspectorRequest = false;    // the Inspector comes to the front (then cleared)
+    bool rightDragged = false;        // the mouse moved since its right button went down: it turned the view, and opens no menu
     SceneViewSide viewSide = SceneViewSide::Perspective; // change it with setViewSide
     std::function<void(SceneViewSide)> setViewSide;
     std::function<void(const std::string& assetPath)> openSceneAsset;
+    std::function<void(const std::string& id)> showPanel; // opens a panel where it was, and brings it to the front
+    std::function<void(const std::string& assetPath)> openAsset;   // what a double click does (D-326); not for folders
+    std::function<void(const std::string& assetPath)> playPreview; // plays a sound, or stops it if it's playing
+    std::string previewing;                                        // the sound that's playing so; empty: none
+    std::function<ImFont*(const std::string& assetPath)> fontPreview; // null until it's loaded, or if it can't be shown
     std::function<void()> openSlicer; // the Sprite Slicer, on the selected texture (D-213)
     // Any file in the project, by absolute path (the FileSystem panel): scenes and prefabs open in the editor,
     // code and text in the script editor (Preferences > External Tools), the rest in the system's default app.

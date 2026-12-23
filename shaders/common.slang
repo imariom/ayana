@@ -14,7 +14,7 @@ public struct FrameData {
     public float4 cameraPos;     // xyz, w = 1 for an orthographic one
     public float4 lightDir;      // xyz = direction the light travels (normalized), w = intensity
     public float4 lightColor;    // rgb
-    public float4 skyColor;      // rgb, hemispheric ambient (up)
+    public float4 skyColor;      // rgb, hemispheric ambient (up), w = render::Shading: 1 without light, 2 only edges, in this color
     public float4 groundColor;   // rgb, hemispheric ambient (down)
     public float4 params;        // x = time, y = viewport width, z = viewport height, w = exposure
     public float4x4 cascades[4];  // the sun's shadow maps: world to their picture (0 to 1, down) and depth
@@ -34,6 +34,10 @@ public struct FrameData {
     public float4x4 steady;       // viewProj without temporal smoothing's jitter
     public float4x4 before;       // and the last picture's
     public float4 post;           // x = ambient occlusion's strength, y = its radius, z = 1 when there's a last picture
+    public float4 focus;          // depth of field (D-281): x = the focus distance, y = its range, z = the largest blur in pixels
+    public float4 giLow;          // global illumination's probes (D-290): the first's place, w = their brightness (0: none)
+    public float4 giSpacing;      // how far apart they are
+    public uint4 giCounts;        // how many along each side, w = all
 };
 
 public struct ObjectData {
@@ -43,7 +47,7 @@ public struct ObjectData {
     public float4 material;       // x = metallic, y = roughness, z = the normal map's strength, w = 1 for a mirrored object
     public float4 emissive;       // rgb, a = the cutoff
     public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength, w = 1 for one whose color is added
-    public uint4 joints;          // x = where its joints start, for a posed one, y = where they did in the last picture
+    public uint4 joints;          // x = where its joints start, for a posed one, y = where they did in the last picture; zw = where its uv start (floats, D-280)
     public float4x4 before;       // its model matrix in the last picture
 };
 

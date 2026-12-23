@@ -31,7 +31,7 @@ VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     VSOut o;
     o.position = mul(frame.viewProj, mul(object.model, float4(i.position, 1.0)));
-    o.uv = i.uv * object.uvScale.xy;
+    o.uv = i.uv * object.uvScale.xy + asfloat(object.joints.zw); // a part of it: a lit sprite's frame (D-280)
     o.opacity = float2(object.baseColor.a, object.emissive.a);
     return o;
 }
@@ -49,7 +49,7 @@ VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
     VSOut o;
     float4 at = mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.position, 1.0));
     o.position = mul(frame.viewProj, mul(object.model, float4(at.xyz, 1.0)));
-    o.uv = i.uv * object.uvScale.xy;
+    o.uv = i.uv * object.uvScale.xy + asfloat(object.joints.zw); // a part of it: a lit sprite's frame (D-280)
     o.opacity = float2(object.baseColor.a, object.emissive.a);
     return o;
 }

@@ -32,7 +32,7 @@ bool InspectorPanel::showsAsset(EditorContext& ctx) {
     if (ctx.selectedAsset != m_lastAsset) {
         m_lastAsset = ctx.selectedAsset;
         const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(m_lastAsset) : nullptr;
-        m_showAsset = a && (a->type == assets::AssetType::Texture || a->type == assets::AssetType::Model || a->type == assets::AssetType::Material);
+        m_showAsset = a && a->type != assets::AssetType::Folder;
         m_scaleEdit = 0.0f;
         m_editingFrames = false;
         m_frame = 0;
@@ -178,7 +178,7 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
     }
     const assets::AssetInfo asset = *found; // applying a change refreshes the database
     ImGui::PushID(asset.path.c_str());
-    ui::text(asset.name + "." + asset.extension, fonts().semibold, m.fontUi + 1.0f, c.textPrimary.u32());
+    ui::text(asset.name + "." + asset.extension, fonts().semibold, m.fontTitle, c.textPrimary.u32());
     ui::text(asset.path, fonts().regular, m.fontCaption, c.textMuted.u32());
     ImGui::Dummy({0.0f, 6.0f});
     sectionDivider();
@@ -210,6 +210,12 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             t.quality = static_cast<assets::TextureQuality>(quality);
             apply(t, "Compression");
         }
+        int kind = t.normalMap ? 1 : 0;
+        if (choiceRow("Holds", kind, {"Colors", "Normal map"},
+                      "Normal map: which way each pixel faces, for a Sprite Renderer's Normal Map and 2D light. Read as it is, not as colors")) {
+            t.normalMap = kind == 1;
+            apply(t, "Texture kind");
+        }
         if (const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(asset.path) : nullptr; tex && !tex->failed) {
             readonlyRow("Size", nullptr, std::format("{} x {}", tex->width, tex->height).c_str());
             const char* what = "Sprite frames";
@@ -218,6 +224,10 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
         }
     } else if (asset.type == assets::AssetType::Material) {
         drawMaterial(ctx, asset.path);
+    } else if (asset.type != assets::AssetType::Model) {
+        ImGui::EndDisabled(); // it only shows and opens
+        drawAssetInfo(ctx, asset);
+        ImGui::BeginDisabled(false);
     } else {
         assets::ModelImport model = assets::ModelImport::from(asset.settings);
         if (m_scaleEdit <= 0.0f) m_scaleEdit = model.scale;

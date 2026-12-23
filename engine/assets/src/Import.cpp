@@ -1,7 +1,10 @@
 #include "ayana/assets/Import.h"
 
+#include "ayana/assets/Aseprite.h"
+
 #include "ayana/core/Files.h"
 #include <algorithm>
+#include <charconv>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -42,6 +45,7 @@ void setValue(ImportSettings& settings, std::string_view key, std::string value)
 
 constexpr std::string_view kFrameKey = "texture.frame", kShapeKey = "texture.shape";
 constexpr std::string_view kTerrainKey = "texture.terrain", kTerrainTileKey = "texture.terrain_tile";
+constexpr std::string_view kAreaKey = "texture.area", kAreaRuleKey = "texture.area_rule";
 
 std::optional<SpriteFrame> parseFrame(const std::string& text) {
     std::istringstream in(text);
@@ -356,6 +360,7 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
     t.smooth = valueOf(settings, "texture.filter") == "smooth";
     t.maxSize = number<u32>(valueOf(settings, "texture.max_size"), 0);
     t.quality = textureQuality(valueOf(settings, "texture.compression"));
+    t.normalMap = valueOf(settings, "texture.kind") == "normal_map";
     for (const auto& [key, value] : settings)
         if (key == kFrameKey)
             if (std::optional<SpriteFrame> f = parseFrame(value)) t.frames.push_back(std::move(*f));
@@ -365,6 +370,15 @@ TextureImport TextureImport::from(const ImportSettings& settings) {
         if (key == kTerrainKey) t.terrains.push_back({value, {}});
     for (const auto& [key, value] : settings)
         if (key == kTerrainTileKey) parseTerrainTile(value, t.terrains);
+    for (const auto& [key, value] : settings)
+        if (key == kAreaKey) t.areas.push_back({value, {}});
+    for (const auto& [key, value] : settings) {
+        if (key != kAreaRuleKey) continue;
+        const usize space = value.find(' ');
+        usize index = 0;
+        const auto [end, ec] = std::from_chars(value.data(), value.data() + std::min(space, value.size()), index);
+        if (ec == std::errc{} && space != std::string::npos && index < t.areas.size()) t.areas[index].rules.push_back(value.substr(space + 1));
+    }
     return t;
 }
 
@@ -372,8 +386,10 @@ void TextureImport::store(ImportSettings& settings) const {
     setValue(settings, "texture.filter", smooth ? "smooth" : "");
     setValue(settings, "texture.max_size", maxSize ? std::to_string(maxSize) : "");
     setValue(settings, "texture.compression", quality == TextureQuality::Normal ? "" : toString(quality));
+    setValue(settings, "texture.kind", normalMap ? "normal_map" : "");
     std::erase_if(settings, [](const auto& s) {
-        return s.first == kFrameKey || s.first == kShapeKey || s.first == kTerrainKey || s.first == kTerrainTileKey;
+        return s.first == kFrameKey || s.first == kShapeKey || s.first == kTerrainKey || s.first == kTerrainTileKey || s.first == kAreaKey ||
+               s.first == kAreaRuleKey;
     });
     for (const SpriteFrame& f : frames) settings.emplace_back(kFrameKey, frameText(f));
     for (usize i = 0; i < frames.size(); ++i) {
@@ -386,6 +402,10 @@ void TextureImport::store(ImportSettings& settings) const {
     for (usize i = 0; i < terrains.size(); ++i)
         for (const TerrainTile& t : terrains[i].tiles)
             settings.emplace_back(kTerrainTileKey, std::format("{} {} {}", i, t.tile, static_cast<int>(t.neighbors)));
+    for (const TileArea& a : areas) settings.emplace_back(kAreaKey, a.name.empty() ? "Area" : oneLine(a.name));
+    for (usize i = 0; i < areas.size(); ++i)
+        for (const std::string& r : areas[i].rules)
+            if (!oneLine(r).empty()) settings.emplace_back(kAreaRuleKey, std::format("{} {}", i, oneLine(r)));
 }
 
 ModelImport ModelImport::from(const ImportSettings& settings) {
@@ -519,6 +539,50 @@ std::optional<ImportedTexture> importImage(const std::string& key, u32 maxSize, 
 
 } // namespace
 
+namespace {
+// An Aseprite file (D-282): its frames as a sheet, with where each is. Not made smaller: its frames are in its pixels.
+std::optional<ImportedTexture> importAseprite(std::span<const u8> bytes, const fs::path& cache, std::string* error) {
+    // Raise the number when importing changes what it makes.
+    const std::string key = keyOf(bytes, "aseprite 1");
+    if (const auto kept = readResult(cache, key)) {
+        Reader r(*kept);
+        ImportedTexture t;
+        t.image.width = t.sourceWidth = r.value<u32>();
+        t.image.height = t.sourceHeight = r.value<u32>();
+        t.image.rgba = r.array<u8>();
+        const std::vector<i32> places = r.array<i32>();
+        const std::vector<float> pivots = r.array<float>();
+        if (r.ok() && t.image.rgba.size() == usize{t.image.width} * t.image.height * 4 && places.size() == pivots.size() * 2) {
+            for (usize i = 0; i < pivots.size() / 2; ++i)
+                t.frames.push_back({places[i * 4], places[i * 4 + 1], places[i * 4 + 2], places[i * 4 + 3], {pivots[i * 2], pivots[i * 2 + 1]}, std::to_string(i), {}});
+            return t;
+        }
+    }
+    const std::optional<AsepriteFile> file = readAseprite(bytes, error);
+    if (!file) return std::nullopt;
+    AsepriteSheet sheet = asepriteSheet(*file);
+    ImportedTexture t;
+    t.sourceWidth = sheet.image.width;
+    t.sourceHeight = sheet.image.height;
+    t.image = std::move(sheet.image);
+    t.frames = std::move(sheet.frames);
+    std::vector<i32> places;
+    std::vector<float> pivots;
+    for (const SpriteFrame& f : t.frames) {
+        places.insert(places.end(), {f.x, f.y, f.width, f.height});
+        pivots.insert(pivots.end(), {f.pivot.x, f.pivot.y});
+    }
+    Writer w;
+    w.value(t.image.width);
+    w.value(t.image.height);
+    w.array(std::span<const u8>(t.image.rgba));
+    w.array(std::span<const i32>(places));
+    w.array(std::span<const float>(pivots));
+    writeResult(cache, key, w.bytes());
+    return t;
+}
+} // namespace
+
 std::optional<ImportedTexture> importTexture(const fs::path& source, const TextureImport& settings, const fs::path& cache,
                                              std::string* error) {
     std::optional<std::vector<u8>> bytes = readFile(source);
@@ -526,6 +590,7 @@ std::optional<ImportedTexture> importTexture(const fs::path& source, const Textu
         fail(error, "the file can't be read");
         return std::nullopt;
     }
+    if (isAseprite(*bytes)) return importAseprite(*bytes, cache, error);
     // Raise the number when importing changes what it makes.
     const std::string key = keyOf(*bytes, std::format("texture 1 max {}", settings.maxSize));
     return importImage(key, settings.maxSize, cache, error, [&] { return std::move(bytes); });

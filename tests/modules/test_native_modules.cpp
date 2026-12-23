@@ -56,7 +56,7 @@ struct Spinner : Behaviour {
         if (++updates == 3) entity.set_tag("spun");
     }
 };
-AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner, loud), AYANA_PROPERTY(Spinner, label),
+AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY_RANGE(Spinner, speed, 0, 360), AYANA_PROPERTY(Spinner, loud), AYANA_PROPERTY(Spinner, label),
                 AYANA_PROPERTY(Spinner, offset));
 )";
 
@@ -148,6 +148,8 @@ TEST_CASE("C++ modules: build, describe, run, spawn, destroy, errors") {
     CHECK(rt.classes().size() == 5);
     REQUIRE(spinner->properties.size() == 4);
     CHECK(spinner->find("speed")->number == 90.0);
+    CHECK(spinner->find("speed")->max == 360.0);
+    CHECK_FALSE(spinner->find("offset")->hasRange());
     CHECK((spinner->find("loud")->type == scene::ScriptValueType::Bool));
     CHECK(spinner->find("label")->text == "spin");
     CHECK(spinner->find("offset")->vector.y == 2.0f);
@@ -182,6 +184,16 @@ TEST_CASE("C++ modules: build, describe, run, spawn, destroy, errors") {
     for (int i = 0; i < 3; ++i) lua.update(0.5f);
     CHECK(s.info(wheel).tag == "spun");
     CHECK(std::abs(scripting::api::entity_rotation(lua.context(), wheel) - (270.0f - 360.0f)) < 0.01f);
+    // The Inspector's side of a running script (D-317).
+    const auto live = [&](std::string_view name) {
+        for (const scene::ScriptProperty& p : lua.scriptProperties(wheel, s.get<scene::Scripts>(wheel)->entries[0].id))
+            if (p.name == name) return p.number;
+        return -1.0;
+    };
+    CHECK(live("speed") == 180.0);
+    speed.number = 45.0;
+    lua.setScriptProperties(wheel, s.get<scene::Scripts>(wheel)->entries[0].id, std::span(&speed, 1));
+    CHECK(live("speed") == 45.0);
     CHECK(rt.instanceCount() == 4); // the copy destroyed itself
     CHECK(s.size() == 5);
     // Each failing script reported once, then paused.

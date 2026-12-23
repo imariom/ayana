@@ -403,6 +403,54 @@ TEST_CASE("game time: scale, pause, frames and quit (D-175)") {
     CHECK(restarts == 0);
 }
 
+TEST_CASE("game feel: hit-stop and squash and stretch are one call each (TODO 4.7, D-279)") {
+    Files fs;
+    fs.files["a.lua"] = "function on_update(self, dt) end";
+    Scene s;
+    const EntityId a = scripted(s, "A", "a.lua");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    lua.startScripts();
+    lua.runFrame(0.1f, physics);
+    lua.execute("game.set_time_scale(0.5)");
+
+    // Game time stops for 0.25 real seconds from the next frame, then goes on at the time scale it had.
+    CHECK(lua.execute("game.hit_stop(0.25)").ok);
+    CHECK(lua.runFrame(0.1f, physics) == 0.0f);
+    CHECK(lua.runFrame(0.1f, physics) == 0.0f);
+    CHECK(lua.runFrame(0.1f, physics) == 0.0f);
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.05f));
+    CHECK(lua.execute("game.time_scale()").text == "0.5");
+    // At a scale instead: slow motion for a moment.
+    lua.execute("game.hit_stop(0.1, 0.2)");
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.02f));
+    CHECK(lua.runFrame(0.1f, physics) == doctest::Approx(0.05f));
+    CHECK_FALSE(lua.execute("game.hit_stop(-1)").ok);
+    lua.execute("game.set_time_scale(1)");
+
+    // Squashed flat at once, the area kept, then back to its own scale, through a little stretch.
+    s.transform(a).scale = {2.0f, 1.0f, 1.0f};
+    CHECK(lua.execute("local a = scene.find('A') a:squash(0.5, 0.4)").ok);
+    CHECK(s.transform(a).scale.x == doctest::Approx(3.0f));
+    CHECK(s.transform(a).scale.y == doctest::Approx(1.0f / 1.5f));
+    bool stretched = false;
+    for (int i = 0; i < 4; ++i) {
+        lua.runFrame(0.1f, physics);
+        stretched |= s.transform(a).scale.y > 1.0f; // taller than it was, for a moment
+    }
+    CHECK(stretched);
+    CHECK(s.transform(a).scale.x == doctest::Approx(2.0f));
+    CHECK(s.transform(a).scale.y == doctest::Approx(1.0f));
+    // A second one during the first goes back to the scale before both.
+    lua.execute("local a = scene.find('A') a:squash(-0.3) a:squash(0.4)");
+    for (int i = 0; i < 4; ++i) lua.runFrame(0.1f, physics);
+    CHECK(s.transform(a).scale.x == doctest::Approx(2.0f));
+    CHECK(s.transform(a).scale.y == doctest::Approx(1.0f));
+    CHECK_FALSE(lua.execute("scene.find('A'):squash(-1)").ok);
+}
+
 TEST_CASE("timers and events in Lua: errors, the Console, nesting, a failing handler (D-176)") {
     Files fs;
     fs.files["a.lua"] = "count = 0\n"
@@ -754,6 +802,50 @@ TEST_CASE("script properties are read from the source without running it") {
     problems.clear();
     CHECK(scripting::parseScriptProperties("properties = { a = ", &problems).empty());
     CHECK(problems.size() == 1); // the syntax error
+}
+
+TEST_CASE("script properties: range() gives a number its slider, and is the number when the script runs (D-317)") {
+    std::vector<std::string> problems;
+    const auto props = scripting::parseScriptProperties(
+        "properties = { speed = range(6, 0, 20), lives = range(3, 1, 9, 1), low = range(-1, -5, 5), plain = 2, bad = range(1, 2) }", &problems);
+    REQUIRE(props.size() == 4);
+    CHECK(props[0].number == 6.0);
+    CHECK(props[0].hasRange());
+    CHECK(props[0].max == 20.0);
+    CHECK(props[0].step == 0.0);
+    CHECK(props[1].step == 1.0);
+    CHECK(props[2].min == -5.0);
+    CHECK_FALSE(props[3].hasRange());
+    CHECK(problems.size() == 1);
+}
+
+TEST_CASE("script properties: set in a running script, and read back from it (D-317)") {
+    Files fs;
+    fs.files["live.lua"] = "properties = { speed = range(1, 0, 10), label = 'a', on = false, at = vec(1, 2, 3) }\n"
+                           "function on_update(self, dt) self.name = properties.label .. properties.speed; properties.speed += 1 end";
+    Scene s;
+    const EntityId a = scripted(s, "A", "live.lua"), b = scripted(s, "B", "live.lua");
+    const Guid id = s.get<Scripts>(a)->entries[0].id;
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, fs.loader());
+    lua.startScripts();
+    const auto speed = [&](EntityId e) {
+        for (const ScriptProperty& p : lua.scriptProperties(e, s.get<Scripts>(e)->entries[0].id))
+            if (p.name == "speed") return p.number;
+        return -1.0;
+    };
+    CHECK(lua.scriptProperties(a, id).size() == 4);
+    CHECK(speed(a) == 1.0);
+    lua.update(0.1f);
+    CHECK(speed(a) == 2.0); // what the script made of it
+    const ScriptProperty set[] = {{.name = "speed", .type = ScriptValueType::Number, .number = 7},
+                                  {.name = "label", .type = ScriptValueType::String, .text = "b"}};
+    lua.setScriptProperties(a, id, set);
+    lua.update(0.1f);
+    CHECK(s.name(a) == "b7");
+    CHECK(speed(a) == 8.0);
+    CHECK(speed(b) == 3.0); // only the one it was for
+    CHECK(lua.scriptProperties(a, Guid{}).empty());
 }
 
 TEST_CASE("an entity's property overrides replace the script's defaults before on_start") {
@@ -1282,4 +1374,139 @@ TEST_CASE("localization: string files, fallbacks, and the language put back when
     lua.shutdown(); // the editor's Stop: the language Play started with
     CHECK(loc.language() == "en");
     loc = saved;
+}
+
+TEST_CASE("gameplay rewind: an object records its past, goes back to it, and shows ghosts (TODO 4.10, D-285)") {
+    Files fs;
+    fs.files["a.lua"] = R"(
+function on_start(self) self:record(1) self:ghosts(3, 0.2, 0.6) end
+function on_update(self, dt) self.position = self.position + vec(1, 0, 0) end
+)";
+    Scene s;
+    const EntityId a = scripted(s, "A", "a.lua");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs.loader());
+    lua.startScripts();
+    for (int i = 0; i < 10; ++i) lua.runFrame(0.1f, physics); // x 1 to 10, a sample after each frame
+    REQUIRE(s.get<scene::Rewind>(a));
+    CHECK(s.transform(a).position.x == doctest::Approx(10.0f));
+
+    // Ghosts: 0.2 s apart back from the newest, fading.
+    const std::vector<scene::RewindGhost> ghosts = scene::rewindGhosts(*s.get<scene::Rewind>(a), s.transform(a).position);
+    REQUIRE(ghosts.size() == 3);
+    CHECK(ghosts[0].offset.x == doctest::Approx(-2.0f));
+    CHECK(ghosts[2].offset.x == doctest::Approx(-6.0f));
+    CHECK(ghosts[0].alpha == doctest::Approx(0.6f));
+    CHECK(ghosts[2].alpha < ghosts[1].alpha);
+
+    // Rewinding 0.2 s: back two frames; what came after is forgotten, so twice goes further back.
+    lua.execute("game.state.back = scene.find('A'):rewind(0.2)");
+    CHECK(lua.execute("game.state.back").text.starts_with("0.2"));
+    CHECK(s.transform(a).position.x == doctest::Approx(8.0f));
+    lua.execute("scene.find('A'):rewind(0.2)");
+    CHECK(s.transform(a).position.x == doctest::Approx(6.0f));
+    // Not further than it's kept (one second, from x 0 when it started).
+    lua.execute("scene.find('A'):rewind(100)");
+    CHECK(s.transform(a).position.x <= 1.0f + 1e-4f);
+    CHECK_FALSE(lua.execute("scene.find('A'):record(-1)").ok);
+    CHECK_FALSE(lua.execute("scene.find('A'):ghosts(2, 0)").ok);
+    lua.execute("scene.find('A'):record(0)"); // stops and forgets
+    CHECK(s.get<scene::Rewind>(a)->samples.empty());
+}
+
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/scene/SceneFile.h>
+
+#include <chrono>
+#include <filesystem>
+#include <random>
+#include <thread>
+
+TEST_CASE("world streaming: cells come in around the camera, go past the unload distance, and keep their state (TODO 4.13, D-288)") {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("ayana-world-" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir / "World");
+    for (int x = 0; x < 5; ++x) { // five cells along x, ten units each, a thing in each
+        Scene cell("Cell");
+        const EntityId t = cell.create(std::format("Thing {}", x));
+        cell.transform(t).position = {static_cast<float>(x) * 10.0f + 5.0f, 0.0f, 5.0f};
+        REQUIRE(scene::saveSceneFile(cell, dir / "World" / std::format("cell_{}_0.scene", x)));
+    }
+    assets::AssetDatabase db;
+    REQUIRE(db.open(dir));
+
+    Files fs2;
+    Scene s;
+    const EntityId world = s.create("World");
+    scene::WorldStreamer streamer;
+    streamer.cellSize = 10.0f;
+    streamer.loadDistance = 15.0f;
+    streamer.unloadDistance = 25.0f;
+    streamer.around = "Eye";
+    s.set(world, streamer);
+    const EntityId eye = s.create("Eye");
+    PhysicsSystem2D physics;
+    physics.start(s);
+    scripting::ScriptSystem lua;
+    lua.init(s, &physics, nullptr, fs2.loader());
+    lua.setAssets(&db);
+    lua.startScripts();
+    const auto find = [&](const char* name) {
+        for (const EntityId e : s.all())
+            if (s.name(e) == name) return e;
+        return scene::kNoEntity;
+    };
+    const auto settle = [&] { // read on worker threads: frames until nothing more comes in
+        for (int i = 0; i < 400; ++i) {
+            const auto before = lua.streamingStats();
+            lua.runFrame(1.0f / 60.0f, physics);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            const auto after = lua.streamingStats();
+            if (i > 20 && after.loaded == before.loaded && after.unloaded == before.unloaded) return;
+        }
+    };
+
+    s.transform(eye).position = {5.0f, 0.0f, 5.0f}; // over cell 0: it and cell 1 are within 15
+    settle();
+    CHECK(find("Thing 0") != scene::kNoEntity);
+    CHECK(find("Thing 1") != scene::kNoEntity);
+    CHECK(find("Thing 2") == scene::kNoEntity);
+    CHECK(lua.streamingStats().in == 2);
+    s.transform(find("Thing 0")).position.y = 7.0f; // something happened to it in the game
+
+    s.transform(eye).position = {45.0f, 0.0f, 5.0f}; // over cell 4: 0 and 1 are past 25, 3 and 4 come in
+    settle();
+    CHECK(find("Thing 0") == scene::kNoEntity);
+    CHECK(find("Thing 4") != scene::kNoEntity);
+    CHECK(lua.streamingStats().unloaded >= 2);
+
+    s.transform(eye).position = {5.0f, 0.0f, 5.0f}; // back: cell 0 as it was when it went, not as in its file
+    settle();
+    REQUIRE(find("Thing 0") != scene::kNoEntity);
+    CHECK(s.transform(find("Thing 0")).position.y == doctest::Approx(7.0f));
+    CHECK(find("Thing 4") == scene::kNoEntity);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+TEST_CASE("sprite skins: scripts turn bones on top of the clips (D-299)") {
+    Scene s;
+    const EntityId e = s.create("Arm");
+    SpriteSkin skin;
+    skin.bones = {{"Upper", -1, {0, 0}, 90.0f, 1.0f}, {"Lower", 0, {0, 1}, 90.0f, 1.0f}};
+    s.set<SpriteSkin>(e, skin);
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    CHECK(lua.execute("scene.find('Arm'):turn_bone('Lower', 30)").text == "true");
+    REQUIRE(s.get<SpriteSkin>(e)->turns.size() == 1);
+    CHECK(s.get<SpriteSkin>(e)->turns[0].second == doctest::Approx(30.0f));
+    CHECK(lua.execute("scene.find('Arm'):turn_bone('Lower', 45)").text == "true");
+    CHECK(s.get<SpriteSkin>(e)->turns[0].second == doctest::Approx(45.0f)); // set again, not added
+    const auto missing = lua.execute("scene.find('Arm'):turn_bone('Tail', 10)");
+    CHECK_FALSE(missing.ok); // an error naming the bone
+    CHECK(missing.text.find("no bone called 'Tail'") != std::string::npos);
+    CHECK(lua.execute("scene.find('Arm'):turn_bone('Lower', 0)").text == "true");
+    CHECK(s.get<SpriteSkin>(e)->turns.empty()); // 0: the clips have it all again
 }

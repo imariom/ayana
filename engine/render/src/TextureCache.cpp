@@ -1,6 +1,7 @@
 #include "ayana/render/TextureCache.h"
 
 #include "ayana/assets/Import.h"
+#include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 #include "ayana/render/Atlas.h"
 
@@ -13,6 +14,20 @@ namespace {
 constexpr u32 kSmallSide = 256;  // images at most this large share a texture
 constexpr u32 kPageSide = 1024;  // 4 MB: made in one frame without a hitch
 constexpr u32 kQuietFrames = 30; // loading is over: what a scene needs arrives within a few frames
+constexpr std::string_view kPageKey = "#atlas:"; // a page loading in the background, among the textures
+
+std::optional<assets::ImportedTexture> readPage(const std::filesystem::path& file, std::string& error) {
+    const auto bytes = readFile(file);
+    std::optional<assets::ImageData> image = bytes ? assets::decodeImage(*bytes) : std::nullopt;
+    if (!image) {
+        error = "can't read " + file.string();
+        return std::nullopt;
+    }
+    assets::ImportedTexture t{.image = std::move(*image)};
+    t.sourceWidth = t.image.width;
+    t.sourceHeight = t.image.height;
+    return t;
+}
 
 } // namespace
 
@@ -47,6 +62,67 @@ void TextureCache::init(rhi::Device& device, const assets::AssetDatabase& databa
     m_previews = previews;
     m_device = &device;
     m_database = &database;
+    m_built = {};
+    if (!previews) // a game: the editor packs while it runs, so changed files show at once (D-274)
+        if (const auto text = readTextFile(database.cacheFolder() / kBuiltAtlasIndex)) {
+            if (auto atlas = parseBuiltAtlasIndex(*text)) m_built = std::move(*atlas);
+            else log::warn("{} is damaged: small textures are packed while the game runs", kBuiltAtlasIndex);
+        }
+}
+
+const BuiltAtlas::Entry* TextureCache::builtEntry(std::string_view path) const {
+    const auto it = m_built.entries.find(std::string(path));
+    return it == m_built.entries.end() ? nullptr : &it->second;
+}
+
+void TextureCache::makeBuiltPage(const std::string& page, Imports::Result result) {
+    if (m_builtPages.contains(page)) return;
+    if (!result.value) {
+        log::error("Texture page {}: {}", page, result.error);
+        m_builtPages[page] = {};
+        return;
+    }
+    const assets::ImageData& image = result.value->image;
+    m_builtPages[page] = {m_device->createTexture({.width = image.width,
+                                                  .height = image.height,
+                                                  .format = rhi::Format::RGBA8UnormSrgb,
+                                                  .usage = rhi::TextureUsage::Sampled,
+                                                  .initialData = image.rgba.data(),
+                                                  .debugName = page}),
+                          image.width, image.height};
+}
+
+bool TextureCache::loading(const std::string& path) const {
+    if (const BuiltAtlas::Entry* e = builtEntry(path)) return m_imports.pending(std::string(kPageKey) + e->page);
+    return m_imports.pending(path);
+}
+
+void TextureCache::useBuiltPage(const BuiltAtlas::Entry& e, const std::string& path, CachedTexture& out) {
+    release(out);
+    const std::string key = std::string(kPageKey) + e.page;
+    if (!m_builtPages.contains(e.page)) {
+        Imports::Result r;
+        if (m_imports.pending(key)) r = m_imports.take(key); // preloaded: wait for it
+        else r.value = readPage(m_database->cacheFolder() / e.page, r.error);
+        makeBuiltPage(e.page, std::move(r));
+    }
+    const BuiltPage built = m_builtPages.at(e.page);
+    const rhi::TextureHandle page = built.texture;
+    assets::TextureImport settings = settingsOf(path);
+    out.width = e.sourceWidth;
+    out.height = e.sourceHeight;
+    out.frames = std::move(settings.frames);
+    out.filter = settings.smooth ? SpriteFilter::Linear : SpriteFilter::Nearest;
+    ++out.revision;
+    out.failed = !page;
+    if (out.failed) return;
+    const float w = static_cast<float>(built.width), h = static_cast<float>(built.height);
+    out.texture = page;
+    out.region = {static_cast<float>(e.x) / w, static_cast<float>(e.y) / h, static_cast<float>(e.x + e.width) / w,
+                  static_cast<float>(e.y + e.height) / h};
+    const auto counted = std::ranges::find_if(m_pages, [&](const auto& p) { return p.first == page; });
+    if (counted != m_pages.end()) ++counted->second;
+    else m_pages.emplace_back(page, 1u);
 }
 
 void TextureCache::shutdown() {
@@ -55,6 +131,9 @@ void TextureCache::shutdown() {
     m_textures.clear();
     m_small.clear();
     m_pages.clear();
+    for (auto& [file, page] : m_builtPages) // pages no image used: the others went with their images
+        if (page.texture) m_device->destroy(page.texture);
+    m_builtPages.clear();
     if (m_device) release(m_white);
     m_white = {};
     m_device = nullptr;
@@ -72,6 +151,7 @@ void TextureCache::releaseTexture(rhi::TextureHandle texture) {
     if (page != m_pages.end()) {
         if (--page->second > 0) return;
         m_pages.erase(page);
+        std::erase_if(m_builtPages, [&](const auto& p) { return p.second.texture == texture; });
     }
     m_device->destroy(texture);
 }
@@ -116,6 +196,7 @@ assets::TextureImport TextureCache::settingsOf(std::string_view path) const {
 }
 
 void TextureCache::load(const std::string& path, CachedTexture& out) {
+    if (const BuiltAtlas::Entry* e = builtEntry(path)) return useBuiltPage(*e, path, out);
     Imports::Result r;
     r.value = assets::importTexture(m_database->absolutePath(path), settingsOf(path), m_database->cacheFolder(), &r.error);
     finish(path, out, std::move(r));
@@ -123,6 +204,12 @@ void TextureCache::load(const std::string& path, CachedTexture& out) {
 
 void TextureCache::preload(const std::string& path, JobSystem& jobs) {
     if (!m_device || !m_database || m_textures.contains(path)) return;
+    if (const BuiltAtlas::Entry* e = builtEntry(path)) { // its page, once for all the images in it
+        if (!m_builtPages.contains(e->page))
+            m_imports.start(std::string(kPageKey) + e->page, jobs,
+                            [file = m_database->cacheFolder() / e->page](std::string& error) { return readPage(file, error); });
+        return;
+    }
     m_imports.start(path, jobs,
                     [source = m_database->absolutePath(path), settings = settingsOf(path),
                      cache = m_database->cacheFolder()](std::string& error) {
@@ -136,7 +223,8 @@ void TextureCache::update() {
         if (uploaded >= usize{8} * 1024 * 1024) return; // the rest next frame
         Imports::Result r = m_imports.take(path);
         if (r.value) uploaded += r.value->image.rgba.size();
-        finish(path, m_textures[path], std::move(r));
+        if (path.starts_with(kPageKey)) makeBuiltPage(path.substr(kPageKey.size()), std::move(r));
+        else finish(path, m_textures[path], std::move(r));
     }
     if (m_small.size() > 1 && ++m_quietFrames > kQuietFrames) packSmall();
 }
@@ -154,7 +242,8 @@ void TextureCache::finish(const std::string& path, CachedTexture& out, Imports::
     out.width = imported->sourceWidth;
     out.height = imported->sourceHeight;
     assets::TextureImport settings = settingsOf(path);
-    out.frames = std::move(settings.frames);
+    // Frames set up in its import settings, else the file's own (an Aseprite file's, D-282).
+    out.frames = settings.frames.empty() ? std::move(imported->frames) : std::move(settings.frames);
     for (assets::SpriteFrame& f : out.frames) { // the image may have become smaller since they were made
         f.x = std::min(f.x, static_cast<i32>(out.width) - 1);
         f.y = std::min(f.y, static_cast<i32>(out.height) - 1);
@@ -162,16 +251,17 @@ void TextureCache::finish(const std::string& path, CachedTexture& out, Imports::
         f.height = std::min(f.height, static_cast<i32>(out.height) - f.y);
     }
     out.filter = settings.smooth ? SpriteFilter::Linear : SpriteFilter::Nearest;
+    // A normal map's values are directions, not colors, so they're read as they are (D-278).
     out.texture = m_device->createTexture({.width = image->width,
                                            .height = image->height,
-                                           .format = rhi::Format::RGBA8UnormSrgb,
+                                           .format = settings.normalMap ? rhi::Format::RGBA8Unorm : rhi::Format::RGBA8UnormSrgb,
                                            .usage = rhi::TextureUsage::Sampled,
                                            .initialData = image->rgba.data(),
                                            .debugName = path});
     out.failed = !out.texture;
     ++out.revision;
     if (m_previews) makePreview(path, out, *image);
-    if (!out.failed && image->width <= kSmallSide && image->height <= kSmallSide) {
+    if (!out.failed && !settings.normalMap && image->width <= kSmallSide && image->height <= kSmallSide) { // pages are colors
         m_small.insert_or_assign(path, std::move(imported->image));
         m_quietFrames = 0;
     }
@@ -200,7 +290,7 @@ const CachedTexture* TextureCache::get(std::string_view path) {
     if (it == m_textures.end()) {
         it = m_textures.emplace(std::string(path), CachedTexture{}).first;
         if (m_imports.pending(it->first)) finish(it->first, it->second, m_imports.take(it->first));
-        else load(it->first, it->second);
+        else load(it->first, it->second); // a built page too, waiting for it if it's still loading
     }
     return &it->second;
 }

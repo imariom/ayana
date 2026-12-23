@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <format>
 #include <string_view>
+#include <utility>
 
 namespace ayana::editor {
 namespace fs = std::filesystem;
@@ -89,19 +91,19 @@ FileSystemPanel::FileIcon FileSystemPanel::iconFor(const std::string& name) {
     if (ext == "h" || ext == "hpp" || ext == "hh" || ext == "hxx" || ext == "inl") return {nullptr, "H", c.iconCpp.u32()};
     if (ext == "lua" || ext == "luau") return {nullptr, "Lua", c.iconLua.u32()};
     // Ayana's own formats, matching the Assets panel.
-    if (ext == "scene") return {icons::kCuboid, nullptr, c.iconFolderScene.u32()};
+    if (ext == "scene") return {icons::kCuboid, nullptr, c.accentText.u32()};
     if (ext == "prefab") return {icons::kPackage, nullptr, c.accentText.u32()};
-    if (ext == "ui") return {icons::kLayoutTemplate, nullptr, c.accentText.u32()};
-    if (ext == "ttf" || ext == "otf" || ext == "ttc") return {icons::kType, nullptr, c.iconDefault.u32()};
+    if (ext == "ui") return {icons::kLayoutTemplate, nullptr, c.kindUi.u32()};
+    if (ext == "ttf" || ext == "otf" || ext == "ttc") return {icons::kType, nullptr, c.kindUi.u32()};
     if (ext == "ayana") return {icons::kCog, nullptr, c.accentText.u32()};
     if (ext == "slang" || ext == "hlsl" || ext == "glsl" || ext == "metal" || ext == "wgsl")
         return {icons::kSparkles, nullptr, c.iconCpp.u32()};
     // Media.
     if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "tga" || ext == "bmp" || ext == "psd" || ext == "gif" ||
         ext == "webp" || ext == "hdr" || ext == "ktx2" || ext == "svg")
-        return {icons::kImage, nullptr, c.iconCamera.u32()};
-    if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return {icons::kVolume, nullptr, c.iconLight.u32()};
-    if (ext == "gltf" || ext == "glb" || ext == "obj" || ext == "fbx") return {icons::kBox, nullptr, c.iconTerrain.u32()};
+        return {icons::kImage, nullptr, c.kindSprite.u32()};
+    if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return {icons::kVolume, nullptr, c.kindAudio.u32()};
+    if (ext == "gltf" || ext == "glb" || ext == "obj" || ext == "fbx") return {icons::kBox, nullptr, c.kindMesh.u32()};
     if (ext == "ttf" || ext == "otf") return {icons::kFileText, nullptr, c.textSecondary.u32()};
     // Build and project files.
     if (lname == "cmakelists.txt" || ext == "cmake") return {icons::kHammer, nullptr, c.iconCpp.u32()};
@@ -143,12 +145,69 @@ void FileSystemPanel::reveal(const fs::path& root, const std::string& absolutePa
     m_filter[0] = 0;
 }
 
+void FileSystemPanel::click(const std::string& rel) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const auto from = std::ranges::find(m_lastRows, m_selected), to = std::ranges::find(m_lastRows, rel);
+    if (io.KeyShift && !m_selected.empty() && from != m_lastRows.end() && to != m_lastRows.end()) { // all between
+        m_selection = {std::min(from, to), std::max(from, to) + 1};
+        std::erase(m_selection, ""); // not the project itself
+        return;
+    }
+    if (io.KeyCtrl && !m_selection.empty()) { // Cmd on macOS
+        if (const auto it = std::ranges::find(m_selection, rel); it == m_selection.end()) {
+            m_selection.push_back(rel);
+            m_selected = rel;
+        } else {
+            m_selection.erase(it);
+            if (m_selected == rel) m_selected = m_selection.empty() ? std::string() : m_selection.back();
+        }
+        return;
+    }
+    m_selected = rel;
+    m_selection = {rel};
+}
+
+std::vector<fs::path> FileSystemPanel::selectedFiles(const std::string& with) const {
+    std::vector<fs::path> out;
+    if (!with.empty()) out.push_back(m_root / fs::path(with));
+    if (with.empty() || std::ranges::find(m_selection, with) != m_selection.end())
+        for (const std::string& rel : m_selection)
+            if (rel != with) out.push_back(m_root / fs::path(rel));
+    return out;
+}
+
+// Makes it, shows it, and asks for its name.
+void FileSystemPanel::create(EditorContext& ctx, const fs::path& folder, const char* name) {
+    const fs::path made = ctx.files.create(folder, name);
+    if (made.empty()) return;
+    reveal(m_root, made.string());
+    m_dialogs.rename(made);
+}
+
+void FileSystemPanel::panelCommands(EditorContext& ctx) {
+    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) return;
+    ctx.panelCommands.selectAll = [this] { // what's in the folder of the one that's selected
+        const std::string folder = m_selected.substr(0, m_selected.find_last_of('/') == std::string::npos ? 0 : m_selected.find_last_of('/'));
+        m_selection.clear();
+        for (const std::string& rel : m_lastRows)
+            if (!rel.empty() && fs::path(rel).parent_path().generic_string() == folder) m_selection.push_back(rel);
+        if (!m_selection.empty() && std::ranges::find(m_selection, m_selected) == m_selection.end()) m_selected = m_selection.front();
+    };
+    std::vector<fs::path> files = selectedFiles({});
+    std::erase_if(files, [&](const fs::path& f) { return ctx.files.fixed(f); });
+    if (files.empty()) { // nothing to delete, but not the scene's object either
+        ctx.panelCommands.remove = [] {};
+        return;
+    }
+    ctx.panelCommands.remove = [this, files] { m_dialogs.remove(files); };
+    if (files.size() == 1) ctx.panelCommands.rename = [this, file = files[0]] { m_dialogs.rename(file); };
+}
+
 void FileSystemPanel::draw(EditorContext& ctx) {
-    const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    m_visible.clear();
+    m_lastRows = std::exchange(m_visible, {});
     if (!ctx.project) {
-        ui::text("Open a project to see its files.", fonts().regular, m.fontUi, c.textMuted.u32());
+        ui::emptyState(icons::kFolderTree, "No project open", "Open a project to see its files.");
         return;
     }
     const fs::path root = ctx.project->root;
@@ -157,6 +216,15 @@ void FileSystemPanel::draw(EditorContext& ctx) {
         m_folders.clear();
         m_expanded = {""};
         m_selected.clear();
+        m_selection.clear();
+    }
+    if (!m_selected.empty() && std::ranges::find(m_selection, m_selected) == m_selection.end()) m_selection = {m_selected}; // revealed
+    panelCommands(ctx);
+    if (!ctx.droppedFiles.empty() && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) { // from Finder or Explorer
+        std::error_code ec;
+        fs::path into = m_selected.empty() ? root : root / fs::path(m_selected);
+        if (!fs::is_directory(into, ec)) into = into.parent_path();
+        m_later = [&ctx, files = std::exchange(ctx.droppedFiles, {}), into] { ctx.files.import(files, into); };
     }
     if (!ctx.fileSystemReveal.empty()) {
         reveal(root, ctx.fileSystemReveal);
@@ -180,7 +248,14 @@ void FileSystemPanel::draw(EditorContext& ctx) {
         if (m_expanded.contains("")) drawTree(ctx, root, "", 1);
     }
     ImGui::PopStyleVar();
+    scrollWhileDragging();
     ImGui::EndChild();
+    if (const std::function<void()> run = std::exchange(m_later, nullptr)) {
+        run();
+        m_folders.clear(); // read again at once
+        m_matchesAt = -1.0;
+    }
+    m_dialogs.draw(ctx);
 }
 
 void FileSystemPanel::drawTree(EditorContext& ctx, const fs::path& dir, const std::string& rel, int depth) {
@@ -200,7 +275,7 @@ void FileSystemPanel::drawRow(EditorContext& ctx, const fs::path& abs, const std
     m_visible.push_back(rel);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImMax(ImGui::GetContentRegionAvail().x, 1.0f);
-    const float rh = m.rowHeight - 3.0f;
+    const float rh = m.rowHeight;
     ImGui::PushID(rel.empty() ? "<root>" : rel.c_str());
     const bool clicked = ImGui::InvisibleButton("##row", {w, rh});
     const bool hovered = ImGui::IsItemHovered();
@@ -209,48 +284,49 @@ void FileSystemPanel::drawRow(EditorContext& ctx, const fs::path& abs, const std
         ImGui::SetScrollHereY(0.5f);
         m_scrollTo.clear();
     }
+    ui::debugRect("file." + rel);
+    if (!ctx.files.fixed(abs)) dragFiles(ctx, selectedFiles(rel));
+    if (e.directory && rel != "Library" && !rel.starts_with("Library/")) dropFilesInto(ctx, abs, m_later);
     contextMenu(ctx, abs, rel, e.directory);
     ImGui::PopID();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const bool selected = m_selected == rel && !rel.empty();
-    if (selected) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
-    else if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
-    const float x = p.x + 6.0f + static_cast<float>(depth) * 14.0f;
+    const bool selected = !rel.empty() && std::ranges::find(m_selection, rel) != m_selection.end();
+    ui::rowBackground(dl, p, {p.x + w, p.y + rh}, selected, hovered);
+    const float x = p.x + 8.0f + static_cast<float>(depth) * m.treeIndent; // as the Hierarchy's rows
     const float cy = p.y + rh * 0.5f;
     const bool expanded = e.directory && m_expanded.contains(rel);
     const bool onChevron = e.directory && ImGui::GetIO().MousePos.x < x + 14.0f;
     if (e.directory)
-        ui::drawIcon(dl, expanded ? icons::kChevronDown : icons::kChevronRight, {x + 5.0f, cy}, 11.0f,
-                     c.textSecondary.u32());
+        ui::rowChevron(dl, {x + 6.0f, cy}, expanded);
     // Library/ is the editor's per-machine cache: shown, but faint.
     const bool cache = rel == "Library" || rel.rfind("Library/", 0) == 0;
-    const float iconX = x + 22.0f;
+    const float iconX = x + 20.0f + m.iconSize * 0.5f;
     if (e.directory) {
-        ui::drawIcon(dl, rel.empty() ? icons::kFolderTree : expanded ? icons::kFolderOpen : icons::kFolder, {iconX, cy},
-                     m.iconSize - 1.0f, cache ? c.textFaint.u32() : c.iconFolder.u32());
+        ui::drawIcon(dl, expanded ? icons::kFolderOpen : icons::kFolder, {iconX, cy},
+                     m.iconSize, cache ? c.textFaint.u32() : c.iconFolder.u32());
     } else {
         const FileIcon fi = iconFor(e.name);
         if (fi.label) {
             ImFont* mono = fonts().monoMedium;
-            const float fs = m.fontCaption - 0.5f;
+            const float fs = m.fontCaption;
             const ImVec2 ts = ui::textSize(mono, fs, fi.label);
             ui::drawText(dl, mono, fs, {IM_ROUND(iconX - ts.x * 0.5f), IM_ROUND(cy - ts.y * 0.5f)}, fi.color, fi.label);
         } else {
-            ui::drawIcon(dl, fi.icon, {iconX, cy}, m.iconSize - 1.0f, fi.color);
+            ui::drawIcon(dl, fi.icon, {iconX, cy}, m.iconSize, fi.color);
         }
     }
-    const float fsz = m.fontUi + 0.5f;
+    const float fsz = m.fontUi;
     const ImVec2 ts = ui::textSize(fonts().regular, fsz, e.name);
     const ImU32 textColor = selected ? c.textOnSelected.u32() : cache || hiddenName(e.name) ? c.textMuted.u32()
                                                                                           : c.textPrimary.u32();
-    ui::drawText(dl, rel.empty() ? fonts().medium : fonts().regular, fsz, {x + 36.0f, IM_ROUND(cy - ts.y * 0.5f)},
+    ui::drawText(dl, rel.empty() ? fonts().medium : fonts().regular, fsz, {x + 28.0f + m.iconSize, IM_ROUND(cy - ts.y * 0.5f)},
                  textColor, e.name);
     if (hovered && cache && rel == "Library" && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("The editor's cache for this machine: builds, generated files (not version-controlled)");
 
     if (clicked) {
-        if (!rel.empty()) m_selected = rel;
+        if (!rel.empty() && !onChevron) click(rel);
         if (onChevron) {
             if (expanded) m_expanded.erase(rel);
             else m_expanded.insert(rel);
@@ -293,8 +369,7 @@ void FileSystemPanel::drawFiltered(EditorContext& ctx, const fs::path& root) {
         m_matchesAt = now;
     }
     if (m_matches.empty()) {
-        ImGui::Dummy({0.0f, 4.0f});
-        ui::text("No files match.", fonts().regular, m.fontUi, c.textMuted.u32());
+        ui::emptyState(icons::kSearch, "No files match", "Try fewer letters. Library isn't searched.");
         return;
     }
     for (const auto& [rel, dir] : m_matches) {
@@ -307,18 +382,38 @@ void FileSystemPanel::drawFiltered(EditorContext& ctx, const fs::path& root) {
 
 void FileSystemPanel::contextMenu(EditorContext& ctx, const fs::path& abs, const std::string& rel, bool directory) {
     if (!ui::beginPopupContextItem("##fsctx")) return;
+    if (!rel.empty() && std::ranges::find(m_selection, rel) == m_selection.end()) m_selection = {rel};
     if (!rel.empty()) m_selected = rel;
+    const bool several = m_selection.size() > 1, fixed = ctx.files.fixed(abs), cache = rel == "Library" || rel.starts_with("Library/");
+    if (!cache && ui::beginMenu("Create")) { // beside a file, or in a folder
+        const fs::path folder = directory ? abs : abs.parent_path();
+        const auto make = [&](const char* label, const char* name) {
+            if (ui::menuItem(label)) m_later = [this, &ctx, folder, name] { create(ctx, folder, name); };
+        };
+        make("Folder", "New Folder");
+        ui::menuSeparator();
+        make("Text File", "New Text.txt");
+        make("Markdown File", "New Document.md");
+        make("Empty Lua Script", "new_script.lua");
+        make("Empty C++ Header", "NewHeader.h");
+        make("Empty C++ Source", "NewSource.cpp");
+        ui::endMenu();
+    }
+    if (ui::menuItem(ui::revealLabel()) && ctx.revealFile) ctx.revealFile(abs.string());
     if (!directory && ui::menuItem("Open") && ctx.openFile) ctx.openFile(abs.string());
     if (directory && ui::menuItem(m_expanded.contains(rel) ? "Collapse" : "Expand")) {
         if (m_expanded.contains(rel)) m_expanded.erase(rel);
         else m_expanded.insert(rel);
     }
-#if defined(__APPLE__)
-    const char* revealLabel = "Show in Finder";
-#else
-    const char* revealLabel = "Show in Explorer";
-#endif
-    if (ui::menuItem(revealLabel) && ctx.revealFile) ctx.revealFile(abs.string());
+    if (!fixed) {
+        ui::menuSeparator();
+        if (ui::menuItem(several ? std::format("Delete {} Files", m_selection.size()).c_str() : "Delete", "Del")) {
+            std::vector<fs::path> files = selectedFiles(rel);
+            std::erase_if(files, [&](const fs::path& f) { return ctx.files.fixed(f); });
+            m_dialogs.remove(std::move(files));
+        }
+        if (ui::menuItem("Rename", "F2", false, !several)) m_dialogs.rename(abs);
+    }
     ui::menuSeparator();
     if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(abs.string().c_str());
     if (ui::menuItem("Copy Relative Path")) ImGui::SetClipboardText((rel.empty() ? "." : rel).c_str());

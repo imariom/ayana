@@ -1,11 +1,14 @@
 #include "ayana/packaging/Package.h"
 
+#include "Icon.h"
+
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Project.h>
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Paths.h>
 #include <ayana/assets/Import.h>
+#include <ayana/render/Atlas.h>
 #include <ayana/render/MaterialCache.h>
 #include <ayana/scripting/NativeModule.h>
 #if AYANA_HAS_DOTNET
@@ -63,7 +66,7 @@ std::string xml(std::string_view text) {
     return out;
 }
 
-[[maybe_unused]] std::string infoPlist(const std::string& name, const std::string& executable) {
+[[maybe_unused]] std::string infoPlist(const std::string& name, const std::string& executable, const std::string& version, bool icon) {
     std::string id;
     for (const char c : name)
         if (std::isalnum(static_cast<unsigned char>(c))) id += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -80,9 +83,9 @@ std::string xml(std::string_view text) {
     <key>CFBundleIdentifier</key>
     <string>game.ayana.{2}</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
+    <string>{3}</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>{3}</string>{4}
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>LSMinimumSystemVersion</key>
@@ -94,7 +97,8 @@ std::string xml(std::string_view text) {
 </dict>
 </plist>
 )",
-                       xml(name), xml(executable), id.empty() ? "untitled" : id);
+                       xml(name), xml(executable), id.empty() ? "untitled" : id, xml(version.empty() ? "1.0" : version),
+                       icon ? "\n    <key>CFBundleIconFile</key>\n    <string>icon.icns</string>" : "");
 }
 
 // Where the pack file is in a package.
@@ -215,6 +219,8 @@ const char* hostSystem() {
 #endif
 }
 
+fs::path programOf(const fs::path& game) { return kMac ? game : game / (game.filename().string() + kExe); }
+
 Result packageGame(const Options& options) {
     const auto started = std::chrono::steady_clock::now();
     Result result;
@@ -268,6 +274,13 @@ Result packageGame(const Options& options) {
         ++result.assets;
     }
     for (PackSource& texture : compressedTextures(database, project->cacheDir(), step)) files.push_back(std::move(texture));
+    // Small textures packed together now, as other engines do, not while the game runs (D-274).
+    step("Packing small textures together");
+    const Staging atlases{output / ("." + name + ".atlases")};
+    fs::remove_all(atlases.folder, ec);
+    std::vector<std::string> atlasFiles;
+    if (!render::buildAtlases(database, project->cacheDir(), atlases.folder, atlasFiles, error)) return fail(error);
+    for (const std::string& file : atlasFiles) files.push_back({"Imported/" + file, atlases.folder / file});
     step(std::format("Packing {} assets", result.assets));
     if (!writePack(packIn(staging.folder), std::move(files), error)) return fail(error);
 
@@ -284,8 +297,20 @@ Result packageGame(const Options& options) {
     if (!copy(resourceRoot(AYANA_SOURCE_DIR) / "THIRD_PARTY_NOTICES.md", resources / "THIRD_PARTY_NOTICES.md"))
         return fail(error);
 
+    std::optional<assets::ImageData> icon;
+    if (!project->icon.empty()) {
+        if (const assets::AssetInfo* a = database.find(project->icon)) icon = assets::loadImage(database.absolutePath(a->path));
+        if (!icon) return fail("the game's icon " + project->icon + " can't be read (Build Game, Icon)");
+        icon = squareIcon(*icon);
+        if constexpr (kMac) {
+            const std::vector<u8> file = icnsFile(*icon);
+            std::ofstream(resources / "icon.icns", std::ios::binary).write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+        }
+        if (const std::string why = setProgramIcon(programs / (name + kExe), *icon); !why.empty()) return fail(why);
+    }
+
     if constexpr (kMac) {
-        std::ofstream(staging.folder / "Contents" / "Info.plist", std::ios::binary) << infoPlist(project->name, name);
+        std::ofstream(staging.folder / "Contents" / "Info.plist", std::ios::binary) << infoPlist(project->name, name, project->gameVersion, icon.has_value());
         // An ad-hoc signature over the whole bundle: without a valid one, macOS won't start it on Apple silicon.
         // Distribution needs the developer's own certificate and notarization.
         step("Signing");

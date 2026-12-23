@@ -16,7 +16,7 @@ Lights2D::Lights2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprit
                                     .dstColor = rhi::BlendFactor::One,
                                     .srcAlpha = rhi::BlendFactor::Zero,
                                     .dstAlpha = rhi::BlendFactor::One}};
-    const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.ringLayout, ctx.textureLayout};
+    const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.ringLayout, ctx.textureLayout, ctx.textureLayout};
     m_pipeline = ctx.pipeline({.vertexShader = vs,
                                .fragmentShader = fs,
                                .setLayouts = layouts,
@@ -40,8 +40,9 @@ void Lights2D::destroyTarget(Target& t) {
     t = {};
 }
 
-void Lights2D::add(PassList& passes, const RenderWorld& world, const mat4& viewProj, Target& target, u32 width, u32 height) {
-    const u32 w = std::max(1u, width / 2), h = std::max(1u, height / 2);
+void Lights2D::add(PassList& passes, const RenderWorld& world, const mat4& viewProj, Target& target, u32 width, u32 height,
+                   const Target* normals) {
+    const u32 w = normals ? width : std::max(1u, width / 2), h = normals ? height : std::max(1u, height / 2);
     if (w != target.width || h != target.height || !target.texture) {
         destroyTarget(target);
         target.width = w;
@@ -49,17 +50,21 @@ void Lights2D::add(PassList& passes, const RenderWorld& world, const mat4& viewP
         target.texture = m_ctx.device.createTexture({.width = w,
                                                      .height = h,
                                                      .format = kHdrFormat,
-                                                     .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
+                                                     // Storage: 2D global illumination adds its light in compute (D-297)
+                                                     .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled | rhi::TextureUsage::Storage,
                                                      .debugName = "Light2D"});
         target.set = m_ctx.textureSet(target.texture, m_ctx.linearClamp);
     }
     const vec3 a = world.ambient2D;
+    std::vector<rhi::TextureHandle> reads{m_shadowMap};
+    if (normals) reads.push_back(normals->texture);
+    const rhi::DescriptorSetHandle normalSet = normals ? normals->set : m_ctx.whiteSet;
     passes.add({.name = "Lights2D",
-                .reads = {m_shadowMap},
+                .reads = std::move(reads),
                 .color = {target.texture, rhi::LoadOp::Clear, rhi::StoreOp::Store, {a.x, a.y, a.z, 1}},
                 .width = w,
                 .height = h,
-                .record = [this, &world, viewProj](rhi::CommandList& cmd) {
+                .record = [this, &world, viewProj, normalSet, useNormals = normals != nullptr](rhi::CommandList& cmd) {
         auto count = static_cast<u32>(world.lights2D.size());
         if (count == 0) return;
         void* cpu = nullptr;
@@ -74,12 +79,13 @@ void Lights2D::add(PassList& passes, const RenderWorld& world, const mat4& viewP
                       {l.color.x, l.color.y, l.color.z, 1.0f},
                       {l.falloff, 0.0f},
                       0.0f,
-                      0.0f};
+                      l.height}; // D-278
         }
-        const u32 offsets[1] = {m_ctx.uniforms(SpriteFrameUniforms{viewProj, {0.0f, static_cast<float>(first), 0.0f, 0.0f}})};
+        const u32 offsets[1] = {m_ctx.uniforms(SpriteFrameUniforms{viewProj, {useNormals ? 1.0f : 0.0f, static_cast<float>(first), 0.0f, 0.0f}})};
         cmd.setPipeline(m_pipeline);
         cmd.bindDescriptorSet(0, m_sprites.ring.set, offsets);
         cmd.bindDescriptorSet(1, m_shadowSet);
+        cmd.bindDescriptorSet(2, normalSet);
         cmd.draw(6, count, 0, 0);
         ++m_ctx.stats.drawCalls;
         m_ctx.stats.triangles += 2 * count;

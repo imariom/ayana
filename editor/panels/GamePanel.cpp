@@ -43,7 +43,7 @@ void GamePanel::draw(EditorContext& ctx) {
     ctx.gameViewPos = {min.x, min.y};
     ImGui::InvisibleButton("##game", avail);
     ctx.gameHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
-    if (ctx.gameHovered && ctx.playing && ctx.gameHidesCursor) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+    if ((ctx.gameHovered && ctx.playing && ctx.gameHidesCursor) || ctx.gameCaptured) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{min.x + avail.x, min.y + avail.y};
     if (const ImTextureID tex = ui::texture(ctx.gameTexture))
@@ -56,22 +56,27 @@ void GamePanel::draw(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     auto centerText = [&](const char* text, float dy, ImU32 color) {
-        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, text);
-        ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {IM_ROUND((min.x + max.x - ts.x) * 0.5f), IM_ROUND((min.y + max.y) * 0.5f + dy)},
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, text);
+        ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND((min.x + max.x - ts.x) * 0.5f), IM_ROUND((min.y + max.y) * 0.5f + dy)},
                      color, text);
     };
-    if (!ctx.gameHasCamera) {
-        dl->AddRectFilled(min, max, c.bgPanel.u32(), metrics().radiusPanel - 1.0f);
-        centerText("No camera in the scene.", -18.0f, c.textSecondary.u32());
-        centerText("Add a Camera component (2D or Perspective) to see the game here.", 4.0f, c.textMuted.u32());
-    } else if (!ctx.playing) {
-        // A hint chip while editing: this is what the game camera sees.
-        const char* hint = "Game camera · press Play to run";
+    // A hint chip at the bottom left.
+    auto chip = [&](const char* hint) {
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, hint);
         const ImVec2 p0{min.x + 12.0f, max.y - 12.0f - m.chipHeight};
         dl->AddRectFilled(p0, {p0.x + ts.x + 24.0f, max.y - 12.0f}, c.bgWindow.withAlpha(0.85f).u32(), m.radiusOverlayChip);
         ui::drawText(dl, fonts().regular, m.fontUi, {p0.x + 12.0f, IM_ROUND(p0.y + (m.chipHeight - ts.y) * 0.5f)},
                      c.textPrimary.u32(), hint);
+    };
+    if (!ctx.gameHasCamera) {
+        dl->AddRectFilled(min, max, c.bgPanel.u32(), metrics().radiusPanel - 1.0f);
+        centerText("No camera in the scene.", -18.0f, c.textSecondary.u32());
+        centerText("Add a Camera component (2D or Perspective) to see the game here.", 4.0f, c.textMuted.u32());
+    } else if (ctx.playing && ctx.gameLocksCursor && !ctx.gameCaptured && !ctx.paused) {
+        // The game wants the mouse but doesn't have it (D-272): say how to give it.
+        chip("Click to give the game the mouse · Esc frees it");
+    } else if (!ctx.playing) {
+        chip("Game camera · press Play to run"); // while editing: this is what the game camera sees
     }
 }
 

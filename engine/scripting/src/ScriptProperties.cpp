@@ -20,8 +20,8 @@ std::optional<double> number(Luau::AstExpr* e) {
 }
 
 // A literal property value, or nullopt.
-std::optional<scene::ScriptProperty> literal(Luau::AstExpr* e) {
-    scene::ScriptProperty p;
+std::optional<PropertyDecl> literal(Luau::AstExpr* e) {
+    PropertyDecl p;
     if (const auto n = number(e)) {
         p.type = scene::ScriptValueType::Number;
         p.number = *n;
@@ -37,8 +37,22 @@ std::optional<scene::ScriptProperty> literal(Luau::AstExpr* e) {
         p.text.assign(s->value.data, s->value.size);
         return p;
     }
-    if (auto* c = e->as<Luau::AstExprCall>()) { // vec(x, y, z)
+    if (auto* c = e->as<Luau::AstExprCall>()) { // vec(x, y, z), range(value, min, max, step)
         auto* fn = c->func->as<Luau::AstExprGlobal>();
+        if (fn && std::string_view(fn->name.value) == "range" && (c->args.size == 3 || c->args.size == 4)) {
+            double v[4] = {0, 0, 0, 0};
+            for (size_t i = 0; i < c->args.size; ++i) {
+                const auto n = number(c->args.data[i]);
+                if (!n) return std::nullopt;
+                v[i] = *n;
+            }
+            p.type = scene::ScriptValueType::Number;
+            p.number = v[0];
+            p.min = v[1];
+            p.max = v[2];
+            p.step = v[3];
+            return p;
+        }
         if (!fn || std::string_view(fn->name.value) != "vec" || c->args.size > 3) return std::nullopt;
         float v[3] = {0, 0, 0};
         for (size_t i = 0; i < c->args.size; ++i) {
@@ -55,8 +69,8 @@ std::optional<scene::ScriptProperty> literal(Luau::AstExpr* e) {
 
 } // namespace
 
-std::vector<scene::ScriptProperty> parseScriptProperties(std::string_view source, std::vector<std::string>* problems) {
-    std::vector<scene::ScriptProperty> out;
+std::vector<PropertyDecl> parseScriptProperties(std::string_view source, std::vector<std::string>* problems) {
+    std::vector<PropertyDecl> out;
     Luau::Allocator allocator;
     Luau::AstNameTable names(allocator);
     const Luau::ParseResult result = Luau::Parser::parse(source.data(), source.size(), names, allocator);
@@ -92,7 +106,7 @@ std::vector<scene::ScriptProperty> parseScriptProperties(std::string_view source
             out.push_back(std::move(*p));
         } else if (problems) {
             problems->push_back(std::format("line {}: property '{}' isn't a literal (number, boolean, string or "
-                                            "vec(x, y, z)); it isn't shown in the Inspector",
+                                            "vec(x, y, z), range(value, min, max)); it isn't shown in the Inspector",
                                             item.value->location.begin.line + 1, name));
         }
     }

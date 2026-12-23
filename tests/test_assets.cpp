@@ -404,6 +404,31 @@ TEST_CASE("projects: settings round trip, template copy, version compare") {
     CHECK(compareVersions("1.2", "1.2.0") == 0);
 }
 
+TEST_CASE("projects: the game's version, icon and window (D-333)") {
+    TempDir dir;
+    fs::create_directories(dir.path / "Assets");
+    Project p;
+    p.name = "Hop";
+    p.root = dir.path;
+    REQUIRE(saveProject(p));
+    std::ifstream plain(dir.path / "project.ayana");
+    const std::string text(std::istreambuf_iterator<char>(plain), {});
+    CHECK(text.find("window") == std::string::npos); // the usual ones aren't written
+    p.gameVersion = "2.1";
+    p.icon = "Textures/icon.png";
+    p.windowWidth = 800;
+    p.windowHeight = 600;
+    p.startFullscreen = true;
+    REQUIRE(saveProject(p));
+    const auto back = openProject(dir.path);
+    REQUIRE(back);
+    CHECK(back->gameVersion == "2.1");
+    CHECK(back->icon == "Textures/icon.png");
+    CHECK(back->windowWidth == 800);
+    CHECK(back->windowHeight == 600);
+    CHECK(back->startFullscreen);
+}
+
 TEST_CASE("recent projects: most recent first, no duplicates, persisted") {
     TempDir dir;
     const fs::path file = dir.path / "recent.txt";

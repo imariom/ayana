@@ -38,4 +38,7 @@ const char* hostSystem();
 // be compiled.
 Result packageGame(const Options& options);
 
+// What to open to play it: the .app itself on macOS, or else the program in its folder.
+std::filesystem::path programOf(const std::filesystem::path& game);
+
 } // namespace ayana::packaging

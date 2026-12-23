@@ -1,5 +1,7 @@
 #include "EditorCommands.h"
 
+#include "BuiltinAssets.h"
+
 #include <ayana/scene/Ui.h>
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/SceneFile.h>
@@ -137,9 +139,10 @@ EntityId EditorCommands::addScrollbar(scene::Scene& s, EntityId view, scene::UiS
 }
 
 EntityId EditorCommands::createEffect(ParticlePreset preset, EntityId parent) {
-    const EntityId id = create(Create::ParticleEmitter, parent);
+    const EntityId id = create(m_ctx.is2D() ? Create::ParticleEmitter : Create::ParticleEmitter3D, parent); // the view's kind (D-287)
     scene::Scene& s = *m_ctx.scene;
     if (scene::ParticleEmitter2D* e = s.get<scene::ParticleEmitter2D>(id)) applyParticlePreset(*e, preset);
+    if (scene::ParticleEmitter3D* e = s.get<scene::ParticleEmitter3D>(id)) applyParticlePreset(*e, preset);
     s.info(id).name = s.uniqueName(particlePresetName(preset), s.parent(id));
     markEdit(std::string("Create ") + particlePresetName(preset));
     return id;
@@ -148,9 +151,37 @@ EntityId EditorCommands::createEffect(ParticlePreset preset, EntityId parent) {
 void EditorCommands::applyEffectPreset(EntityId id, ParticlePreset preset) {
     scene::Scene& s = *m_ctx.scene;
     scene::ParticleEmitter2D* e = s.exists(id) ? s.get<scene::ParticleEmitter2D>(id) : nullptr;
-    if (!e) return;
+    scene::ParticleEmitter3D* e3 = s.exists(id) ? s.get<scene::ParticleEmitter3D>(id) : nullptr;
+    if (!e && !e3) return;
     beginCommand(std::string("Start From ") + particlePresetName(preset));
-    applyParticlePreset(*e, preset);
+    if (e) applyParticlePreset(*e, preset);
+    if (e3) applyParticlePreset(*e3, preset);
+}
+
+static constexpr std::pair<EditorCommands::Create, render::MeshId> kMeshes[] = {
+    {EditorCommands::Create::Plane, render::MeshId::Plane},       {EditorCommands::Create::Cube, render::MeshId::Cube},
+    {EditorCommands::Create::Sphere, render::MeshId::Sphere},     {EditorCommands::Create::Capsule, render::MeshId::Capsule},
+    {EditorCommands::Create::Cylinder, render::MeshId::Cylinder}, {EditorCommands::Create::Cone, render::MeshId::Cone},
+    {EditorCommands::Create::Rock, render::MeshId::Rock},
+};
+
+EntityId EditorCommands::createBuiltin(std::string_view name, EntityId parent, std::optional<math::vec3> at) {
+    const BuiltinAsset* b = findBuiltin(name);
+    if (!b || b->kind != BuiltinAsset::Kind::Mesh) return kNoEntity;
+    for (const auto& [what, mesh] : kMeshes)
+        if (mesh == b->mesh) return create(what, parent, at);
+    return kNoEntity;
+}
+
+bool EditorCommands::setMaterial(EntityId id, const std::string& materialPath) {
+    scene::Scene& s = *m_ctx.scene;
+    scene::MeshRenderer* mesh = s.exists(id) ? s.get<scene::MeshRenderer>(id) : nullptr;
+    if (!mesh) return false;
+    beginCommand(std::format("Set Material of {}", s.name(id)));
+    mesh->materialAsset = materialPath;
+    if (materialPath.empty()) mesh->material = {};
+    select(id);
+    return true;
 }
 
 EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math::vec3> at) {
@@ -158,8 +189,28 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     const char* base = "GameObject";
     switch (what) {
     case Create::Empty: base = "GameObject"; break;
+    case Create::Plane: base = "Plane"; break;
     case Create::Cube: base = "Cube"; break;
+    case Create::Capsule: base = "Capsule"; break;
+    case Create::Cylinder: base = "Cylinder"; break;
+    case Create::Cone: base = "Cone"; break;
+    case Create::Water: base = "Water"; break;
+    case Create::Fluid: base = "Fluid"; break;
+    case Create::Cloth: base = "Cloth"; break;
+    case Create::Hair: base = "Hair"; break;
+    case Create::Road: base = "Road"; break;
+    case Create::Scatter: base = "Scatter"; break;
+    case Create::NavigationMesh: base = "Navigation Mesh"; break;
+    case Create::WorldStreamer: base = "World Streamer"; break;
+    case Create::GlobalIllumination: base = "Global Illumination"; break;
+    case Create::PhysicsCube: base = "Physics Cube"; break;
+    case Create::Character: base = "Character"; break;
+    case Create::BreakableWall: base = "Breakable Wall"; break;
+    case Create::Water2D: base = "Water 2D"; break;
+    case Create::PixelWorld: base = "Pixel World"; break;
+    case Create::GlobalIllumination2D: base = "Global Illumination 2D"; break;
     case Create::Sphere: base = "Sphere"; break;
+    case Create::Rock: base = "Rock"; break;
     case Create::Sprite: base = "Sprite"; break;
     case Create::Tilemap: base = "Tilemap"; break;
     case Create::DirectionalLight: base = "Directional Light"; break;
@@ -171,6 +222,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::AudioSource: base = "Audio Source"; break;
     case Create::Light2D: base = "Light 2D"; break;
     case Create::ParticleEmitter: base = "Particles"; break;
+    case Create::ParticleEmitter3D: base = "Particles 3D"; break;
     case Create::UiCanvas: base = "Canvas"; break;
     case Create::UiPanel: base = "Panel"; break;
     case Create::UiImage: base = "Image"; break;
@@ -214,13 +266,52 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     s.transform(e).position = math::transformPoint(math::inverse(parentWorld), world);
     switch (what) {
     case Create::Empty: break;
+    case Create::Plane:
     case Create::Cube:
-    case Create::Sphere: {
+    case Create::Sphere:
+    case Create::Capsule:
+    case Create::Cylinder:
+    case Create::Cone:
+    case Create::Rock: {
         scene::MeshRenderer mr;
-        mr.mesh = what == Create::Cube ? render::MeshId::Cube : render::MeshId::Sphere;
+        for (const auto& [kind, mesh] : kMeshes)
+            if (kind == what) mr.mesh = mesh;
         s.set(e, mr);
+        if (what == Create::Plane) s.transform(e).scale = {10.0f, 1.0f, 10.0f}; // a floor to stand things on
         break;
     }
+    case Create::Water: s.set<scene::Water3D>(e); break;
+    case Create::Fluid: s.set<scene::Fluid>(e); break;
+    case Create::Cloth: s.set<scene::Cloth>(e); break;
+    case Create::Hair: s.set<scene::Hair>(e); break;
+    case Create::Road: s.set<scene::Road>(e); break;
+    case Create::Scatter: s.set<scene::Scatter>(e); break;
+    case Create::NavigationMesh: s.set<scene::NavigationMesh>(e); break;
+    case Create::WorldStreamer: s.set<scene::WorldStreamer>(e); break;
+    case Create::GlobalIllumination: s.set<scene::GlobalIllumination>(e); break;
+    case Create::PhysicsCube:
+        s.set<scene::MeshRenderer>(e);
+        s.set<scene::Collider3D>(e);
+        s.set<scene::RigidBody3D>(e);
+        break;
+    case Create::Character: { // ready to be moved by a script
+        s.set<scene::MeshRenderer>(e, {.mesh = render::MeshId::Capsule});
+        scene::Collider3D body;
+        body.shape = scene::ColliderShape3D::Capsule;
+        s.set(e, body);
+        s.set<scene::CharacterController3D>(e);
+        break;
+    }
+    case Create::BreakableWall: {
+        s.set<scene::MeshRenderer>(e);
+        s.set<scene::Collider3D>(e);
+        s.set<scene::Breakable>(e);
+        s.transform(e).scale = {3.0f, 2.0f, 0.3f};
+        break;
+    }
+    case Create::Water2D: s.set<scene::Water2D>(e); break;
+    case Create::PixelWorld: s.set<scene::PixelWorld>(e); break;
+    case Create::GlobalIllumination2D: s.set<scene::GlobalIllumination2D>(e); break;
     case Create::Sprite: {
         scene::SpriteRenderer sr;
         sr.texture = findTexture(m_ctx, "player");
@@ -271,6 +362,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         s.set(e, std::move(emitter));
         break;
     }
+    case Create::ParticleEmitter3D: s.set<scene::ParticleEmitter3D>(e); break; // warm sparks rising (D-287)
     case Create::UiCanvas: s.set<scene::UiCanvas>(e); break;
     case Create::UiPanel: {
         scene::UiRect r;
@@ -655,6 +747,101 @@ void EditorCommands::duplicateSelected() {
     std::vector<EntityId> copies;
     for (const EntityId e : roots) copies.push_back(m_ctx.scene->duplicate(e));
     m_ctx.setSelection(copies, copies.back());
+}
+
+void EditorCommands::selectAll() {
+    const std::vector<EntityId> all = m_ctx.scene->all();
+    m_ctx.setSelection(all, all.empty() ? kNoEntity : all.back());
+}
+
+void EditorCommands::deselectAll() { m_ctx.selectOnly(kNoEntity); }
+
+void EditorCommands::invertSelection() {
+    std::vector<EntityId> others;
+    for (const EntityId e : m_ctx.scene->all())
+        if (!m_ctx.isSelected(e)) others.push_back(e);
+    const EntityId last = others.empty() ? kNoEntity : others.back();
+    m_ctx.setSelection(std::move(others), last);
+}
+
+void EditorCommands::selectChildren() {
+    const std::vector<EntityId> parents = m_ctx.selectedEntities();
+    std::vector<EntityId> below;
+    for (const EntityId e : m_ctx.scene->all())
+        if (std::ranges::any_of(parents, [&](EntityId p) { return p != e && m_ctx.scene->isDescendantOf(e, p); })) below.push_back(e);
+    if (below.empty()) return;
+    const EntityId last = below.back();
+    m_ctx.setSelection(std::move(below), last);
+}
+
+EntityId EditorCommands::createEmptyParent() {
+    const std::vector<EntityId> roots = m_ctx.selectedRoots();
+    if (roots.empty()) return kNoEntity;
+    scene::Scene& s = *m_ctx.scene;
+    beginCommand("Create Empty Parent");
+    const EntityId above = s.parent(roots.front());
+    const math::vec3 at = s.worldMatrix(roots.front()).cols[3].xyz();
+    const EntityId made = s.create(s.uniqueName("GameObject", above), above);
+    s.setParent(made, above, roots.front()); // in the first one's place
+    placeAt(made, at);
+    for (const EntityId e : roots) s.setParent(e, made);
+    select(made);
+    return made;
+}
+
+bool EditorCommands::canPlaceSelection() const {
+    const std::vector<EntityId> roots = m_ctx.selectedRoots();
+    return !roots.empty() && std::ranges::none_of(roots, [&](EntityId e) { return m_ctx.scene->kind(e) == scene::EntityKind::Ui; });
+}
+
+// In the world; its rotation and scale stay.
+void EditorCommands::placeAt(EntityId id, math::vec3 at) {
+    scene::Scene& s = *m_ctx.scene;
+    scene::Transform* t = s.get<scene::Transform>(id);
+    if (!t) return;
+    const EntityId parent = s.parent(id);
+    t->position = s.exists(parent) ? math::transformPoint(math::inverse(s.worldMatrix(parent)), at) : at;
+}
+
+void EditorCommands::moveToView() {
+    if (!canPlaceSelection()) return;
+    beginCommand("Move to View");
+    math::vec3 to = spawnPoint();
+    const math::vec3 from = m_ctx.scene->worldMatrix(m_ctx.selected).cols[3].xyz();
+    if (m_ctx.is2D()) to.z = from.z; // its depth is its own
+    for (const EntityId e : m_ctx.selectedRoots()) placeAt(e, m_ctx.scene->worldMatrix(e).cols[3].xyz() + to - from);
+}
+
+void EditorCommands::alignWithView() {
+    if (!canPlaceSelection() || m_ctx.is2D()) return;
+    beginCommand("Align with View");
+    for (const EntityId e : m_ctx.selectedRoots()) {
+        placeAt(e, m_ctx.camera->position);
+        m_ctx.scene->setWorldRotation(e, m_ctx.camera->rotation);
+    }
+}
+
+void EditorCommands::moveToGrid() {
+    if (!canPlaceSelection() || m_ctx.snapMove <= 0.0f) return;
+    beginCommand("Move to Grid");
+    for (const EntityId e : m_ctx.selectedRoots()) {
+        math::vec3 p = m_ctx.scene->worldMatrix(e).cols[3].xyz();
+        for (int i = 0; i < (m_ctx.is2D() ? 2 : 3); ++i) p[i] = std::round(p[i] / m_ctx.snapMove) * m_ctx.snapMove;
+        placeAt(e, p);
+    }
+}
+
+void EditorCommands::resetTransform(ResetPart part) {
+    if (!canPlaceSelection()) return;
+    static constexpr const char* kNames[] = {"Reset Position", "Reset Rotation", "Reset Scale", "Reset Transform"};
+    beginCommand(kNames[static_cast<int>(part)]);
+    for (const EntityId e : m_ctx.selectedEntities())
+        if (scene::Transform* t = m_ctx.scene->get<scene::Transform>(e)) {
+            const scene::Transform fresh;
+            if (part == ResetPart::Position || part == ResetPart::All) t->position = fresh.position;
+            if (part == ResetPart::Rotation || part == ResetPart::All) t->rotation = fresh.rotation;
+            if (part == ResetPart::Scale || part == ResetPart::All) t->scale = fresh.scale;
+        }
 }
 
 void EditorCommands::copySelected() {

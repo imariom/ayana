@@ -1,5 +1,7 @@
 #include "ayana/scene/Sprites.h"
 
+#include <algorithm>
+
 #include <cmath>
 
 namespace ayana::scene {
@@ -53,6 +55,31 @@ SpritePlacement placeSprite(const SpriteRenderer& sprite, const render::CachedTe
         p.center = {p.center.x + o.x * c - o.y * s, p.center.y + o.x * s + o.y * c};
     }
     return p;
+}
+
+std::vector<RewindGhost> rewindGhosts(const Rewind& rewind, vec3 now) {
+    std::vector<RewindGhost> out;
+    if (rewind.ghosts <= 0 || rewind.samples.empty() || !(rewind.ghostEvery > 0.0f)) return out;
+    const double newest = rewind.samples.back().time;
+    usize at = rewind.samples.size() - 1;
+    for (i32 k = 1; k <= rewind.ghosts; ++k) {
+        const double when = newest - static_cast<double>(rewind.ghostEvery) * k;
+        while (at > 0 && rewind.samples[at].time > when) --at; // the last sample at or before then
+        if (rewind.samples[at].time > when) break;             // not kept that far back
+        const RewindSample& s = rewind.samples[at];
+        const vec3 x = math::rotate(s.rotation, {1.0f, 0.0f, 0.0f});
+        const float fade = 1.0f - static_cast<float>(k - 1) / static_cast<float>(rewind.ghosts);
+        out.push_back({s.position - now, std::atan2(x.y, x.x), std::clamp(rewind.ghostAlpha, 0.0f, 1.0f) * fade});
+    }
+    return out;
+}
+
+mat4 spriteModel3D(const SpriteRenderer& sprite, const render::CachedTexture& texture, const mat4& world, bool upright) {
+    const SpriteRect r = rectOf(sprite, frameOf(sprite, texture));
+    const mat4 local = math::translation({r.offset.x, r.offset.y, 0.0f}) * math::scaling({r.size.x * (sprite.flipX ? -1.0f : 1.0f), r.size.y, 1.0f});
+    if (!upright) return world * local;
+    const vec3 scale{length(world.cols[0].xyz()), length(world.cols[1].xyz()), length(world.cols[2].xyz())};
+    return math::translation(world.cols[3].xyz()) * math::scaling(scale) * local;
 }
 
 DrawOrder drawOrder(std::span<const assets::SortingLayer> layers, std::string_view layer, i32 order, float y) {

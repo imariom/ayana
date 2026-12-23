@@ -1,6 +1,9 @@
 // Loading textures and models in the background (D-206), with a real device.
 #include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/Image.h>
+#include <ayana/core/Files.h>
 #include <ayana/core/JobSystem.h>
+#include <ayana/render/Atlas.h>
 #include <ayana/render/ModelCache.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
@@ -10,6 +13,7 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -141,4 +145,58 @@ TEST_CASE("preload: a file that changes or can't be read while it loads") {
     fresh.init(*rig.device, rig.db);
     CHECK(t->width == fresh.get("t0.png")->width); // the new file's
     fresh.shutdown();
+}
+
+TEST_CASE("preload: a game uses the small textures packed when it was built (D-274)") {
+    Rig rig(0);
+    fs::create_directories(rig.dir / "Sprites");
+    fs::create_directories(rig.dir / "Alone");
+    for (const char* name : {"coin.png", "slime.png", "player.png"}) fs::copy_file(kSandbox / "Textures" / name, rig.dir / "Sprites" / name);
+    fs::copy_file(kSandbox / "Textures/sky.png", rig.dir / "Alone/sky.png"); // alone in its folder: not packed
+    REQUIRE(rig.db.open(rig.dir));
+    std::vector<std::string> written;
+    std::string error;
+    const fs::path imported = rig.dir / "imported";
+    REQUIRE_MESSAGE(render::buildAtlases(rig.db, rig.dir / "cache", imported, written, error), error);
+    CHECK(written == std::vector<std::string>{"Atlases/0.png", "Atlases/atlases.txt"});
+    const auto index = render::parseBuiltAtlasIndex(readTextFile(imported / render::kBuiltAtlasIndex).value_or(""));
+    REQUIRE(index);
+    CHECK(index->entries.size() == 3);
+    CHECK_FALSE(index->entries.contains("Alone/sky.png"));
+    std::vector<std::string> again; // the same project packs the same way
+    const fs::path second = rig.dir / "imported2";
+    REQUIRE(render::buildAtlases(rig.db, rig.dir / "cache", second, again, error));
+    CHECK(readFile(imported / "Atlases/0.png") == readFile(second / "Atlases/0.png"));
+
+    rig.db.setCacheFolder(imported); // as in a packaged game, where it's the pack's Imported/
+    rig.textures.init(*rig.device, rig.db);
+    rig.models.init(*rig.device, rig.db);
+    rig.preloader.init(rig.db, rig.jobs, &rig.textures, &rig.models);
+    CHECK(rig.textures.builtAtlas());
+    REQUIRE(rig.preloader.start("Sprites/coin.png", error));
+    REQUIRE(rig.finish("Sprites/coin.png"));
+    const render::CachedTexture* coin = rig.textures.get("Sprites/coin.png");
+    const render::CachedTexture* slime = rig.textures.get("Sprites/slime.png");
+    const render::CachedTexture* sky = rig.textures.get("Alone/sky.png");
+    REQUIRE((coin && slime && sky));
+    CHECK_FALSE(coin->failed);
+    CHECK(coin->texture == slime->texture); // one page from the start, no packing while running
+    CHECK(sky->texture != coin->texture);
+    CHECK((coin->width == 64 && coin->height == 16));
+    const render::BuiltAtlas::Entry& e = index->entries.at("Sprites/coin.png");
+    const auto page = assets::loadImage(imported / e.page);
+    REQUIRE(page);
+    CHECK(coin->region.x == doctest::Approx(static_cast<float>(e.x) / static_cast<float>(page->width)));
+    CHECK(coin->region.w == doctest::Approx(static_cast<float>(e.y + e.height) / static_cast<float>(page->height)));
+    // The page holds the coin's pixels where the region says.
+    const auto file = assets::loadImage(rig.dir / "Sprites/coin.png");
+    REQUIRE(file);
+    usize wrong = 0;
+    for (u32 y = 0; y < file->height; ++y)
+        for (u32 x = 0; x < file->width; ++x)
+            wrong += std::memcmp(file->rgba.data() + (usize{y} * file->width + x) * 4,
+                                 page->rgba.data() + (usize{e.y + y} * page->width + e.x + x) * 4, 4) != 0;
+    CHECK(wrong == 0);
+    rig.textures.update();
+    CHECK(coin->texture == rig.textures.get("Sprites/coin.png")->texture); // nothing packs it again
 }

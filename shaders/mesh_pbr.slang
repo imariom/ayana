@@ -3,6 +3,7 @@
 // textures with a normal map; the Cutout ones leave holes.
 
 import common;
+import probes;
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
 // Every object of the frame. A draw's instance number is its object's place here: SV_VulkanInstanceID is SPIR-V's raw
@@ -32,9 +33,23 @@ struct LocalLight {
 [[vk::binding(6, 2)]] Texture2DArray localShadows; // depths seen from point and spot lights
 [[vk::binding(7, 2)]] StructuredBuffer<float4x4> shadowViews; // for each of them: world to its picture (0 to 1, down) and depth
 [[vk::binding(8, 2)]] Texture2D<float> openness; // ambient occlusion, for each pixel
+[[vk::binding(9, 2)]] StructuredBuffer<float4> giLight;    // global illumination's probes (D-290): their light
+[[vk::binding(10, 2)]] StructuredBuffer<float2> giMoments; // and how far they see
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
+
+// Virtualized geometry (D-289), in place of the joints: a mesh's vertices (two float4 each: position and normal.x, then
+// normal.yz and uv), its clusters' indices, the clusters, and those a view draws with their objects (virtual_geometry.slang).
+struct VirtualCluster {
+    float4 group, refined, bounds, errors;
+    uint firstIndex, triangles, level, pad;
+};
+[[vk::binding(1, 3)]] StructuredBuffer<float4> virtualVertices;
+[[vk::binding(2, 3)]] StructuredBuffer<uint> virtualIndices;
+[[vk::binding(3, 3)]] StructuredBuffer<VirtualCluster> virtualClusters;
+[[vk::binding(4, 3)]] StructuredBuffer<uint2> virtualVisible;
+[[vk::binding(5, 3)]] StructuredBuffer<ObjectData> virtualObjects; // the same as `objects`, for the fragment shader
 
 struct VSIn {
     float3 position : POSITION;
@@ -61,7 +76,7 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
     o.worldPos = world.xyz;
     o.position = mul(frame.viewProj, world);
     o.normal = mul(object.normalMatrix, float4(i.normal, 0.0)).xyz;
-    o.uv = i.uv * object.uvScale.xy;
+    o.uv = i.uv * object.uvScale.xy + asfloat(object.joints.zw); // a part of it: a lit sprite's frame (D-280)
     o.baseColor = object.baseColor;
     o.material = object.material;
     o.emissive = object.emissive;
@@ -72,6 +87,32 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
 [shader("vertex")]
 VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
     return transform(i, float4(1.0), objects[instance]);
+}
+
+// A cluster of a virtual mesh for each instance, its corners by number: 384 of them, as many as the largest has. Little
+// goes on to the fragments, which are many and small: the object's material is read there, by its number.
+struct VSOutVirtual {
+    float4 position : SV_Position;
+    float3 worldPos : POSITION1;
+    float3 normal : NORMAL;
+    nointerpolation uint object : TEXCOORD1;
+};
+
+[shader("vertex")]
+VSOutVirtual vsVirtual(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
+    uint2 seen = virtualVisible[instance];
+    VirtualCluster c = virtualClusters[seen.x];
+    bool there = corner / 3 < c.triangles;
+    uint v = virtualIndices[c.firstIndex + (there ? corner : 0)];
+    float4 a = virtualVertices[v * 2], b = virtualVertices[v * 2 + 1];
+    ObjectData object = objects[seen.y];
+    VSOutVirtual o;
+    float4 world = mul(object.model, float4(a.xyz, 1.0));
+    o.worldPos = world.xyz;
+    o.position = there ? mul(frame.viewProj, world) : float4(0.0, 0.0, 0.0, 1.0); // one it doesn't have: all in one place
+    o.normal = mul(object.normalMatrix, float4(a.w, b.xy, 0.0)).xyz;
+    o.object = seen.y;
+    return o;
 }
 
 struct VSInColored {
@@ -303,12 +344,13 @@ float3 localLight(float2 pixel, float3 worldPos, float3 face, float3 N, float3 V
 }
 
 // What a surface gives back of the sky picture's light: from all sides for its own color, and from where it mirrors.
-float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0) {
+float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0, float3 bounced, float seen) {
     float3 n = inPicture(frame, N);
     float3 light = frame.around[0].rgb * 0.282095 + frame.around[1].rgb * (0.488603 * n.y) + frame.around[2].rgb * (0.488603 * n.z) +
                    frame.around[3].rgb * (0.488603 * n.x) + frame.around[4].rgb * (1.092548 * n.x * n.y) + frame.around[5].rgb * (1.092548 * n.y * n.z) +
                    frame.around[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0)) + frame.around[7].rgb * (1.092548 * n.x * n.z) +
                    frame.around[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y));
+    light = lerp(light, bounced / max(frame.picture.w, 1e-4), seen); // the probes', where they know
     float3 mirrored = skyPicture.SampleLevel(skySampler, inPicture(frame, reflect(-V, N)), roughness * frame.picture.y).rgb;
     // How much of it microscopic mirrors send to the eye: Brian Karis's fit of the table that others look up.
     float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
@@ -319,8 +361,18 @@ float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metalli
     return max(light, 0.0) * albedo * ((1.0 - back) * (1.0 - metallic)) + mirrored * back;
 }
 
+[shader("fragment")]
+float4 fsVirtual(VSOutVirtual i, bool front : SV_IsFrontFace) : SV_Target {
+    ObjectData o = virtualObjects[i.object];
+    float3 N = normalize(i.normal);
+    N = front != (o.material.w > 0.5) ? N : -N;
+    float3 color = shade(i.position.xy, i.worldPos, N, N, o.baseColor.rgb, o.material.x, o.material.y, sunlight(i.worldPos, N)) + o.emissive.rgb;
+    return float4(throughFog(color, i.worldPos, o.uvScale.w), 1.0);
+}
+
 // `face`: the surface's own normal; `N`: with its normal map. `open`: how much of the light from around gets here; `sun`: how much of the sun's.
 float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
+    if (frame.skyColor.w > 0.5) return albedo; // the view is unlit (D-336)
     if (frame.post.x > 0.0) open *= openness.Load(int3(int2(pixel), 0));
     float3 V = toEye(frame, worldPos);
     roughness = clamp(roughness, 0.04, 1.0);
@@ -329,15 +381,22 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
     float3 direct = reflected(N, V, normalize(-frame.lightDir.xyz), albedo, metallic, roughness, F0) * frame.lightColor.rgb * (frame.lightDir.w * sun) +
                     localLight(pixel, worldPos, face, N, V, albedo, metallic, roughness, F0);
 
-    if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0) * (frame.picture.w * open);
+    // The light from around, as global illumination's probes have it (D-290); `seen`: how much they could say.
+    float seen = 0.0;
+    float3 bounced = float3(0.0);
+    if (frame.giLow.w > 0.0) {
+        ProbeGrid grid = { frame.giLow, frame.giSpacing, frame.giCounts };
+        bounced = probeLight(grid, giLight, giMoments, worldPos, face, seen);
+    }
+    if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0, bounced, seen) * (frame.picture.w * open);
 
     // Hemispheric ambient (diffuse) plus a cheap specular ambient term.
     float hemi = N.y * 0.5 + 0.5;
-    float3 ambient = lerp(frame.groundColor.rgb, frame.skyColor.rgb, hemi);
+    float3 ambient = lerp(lerp(frame.groundColor.rgb, frame.skyColor.rgb, hemi), bounced, seen);
     float3 Fa = fresnelSchlick(NdotV, F0);
     float3 ambientDiffuse = ambient * albedo * (1.0 - Fa) * (1.0 - metallic);
     float3 R = reflect(-V, N);
-    float3 envSpec = lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5);
+    float3 envSpec = lerp(lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5), bounced, seen);
     float3 ambientSpec = envSpec * Fa * (1.0 - roughness * 0.7);
 
     return direct + (ambientDiffuse + ambientSpec) * open;
@@ -345,6 +404,7 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
 
 // A surface's color as seen through the fog before it. What's added to the picture only gets fainter: the fog is there already.
 float3 throughFog(float3 color, float3 worldPos, float added) {
+    if (frame.skyColor.w > 1.5) return frame.skyColor.rgb; // edges
     if (frame.fogColor.w <= 0.0) return color;
     float3 from = worldPos - frame.cameraPos.xyz;
     float away = frame.cameraPos.w > 0.5 ? dot(from, -frame.view[2].xyz) : length(from);

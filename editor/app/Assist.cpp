@@ -55,7 +55,7 @@ void EditorApp::rebuildAssist() {
         if (!m_agentSettings.assistMaySend(cloud->id)) {
             blocked = std::format("Assist is set to use {}. It needs your OK to send this project's data there.", name);
             button = "Open Project Settings";
-            fix = [this] { m_openProjectSettings = true; };
+            fix = [this] { openProjectSettings(ProjectPage::Ai); };
         } else if (assist::ApiKey key = assist::findApiKey(*cloud); key.value.empty()) {
             blocked = std::format("Assist is set to use {0}. Add your {0} API key in Preferences > AI.", name);
             button = "Open Preferences";

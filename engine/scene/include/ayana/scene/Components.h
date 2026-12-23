@@ -12,12 +12,16 @@
 #include "ayana/scene/ParticleState.h"
 #include "ayana/scene/Tilemap.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ayana::scene {
+
+struct Fracture; // Fracture.h: a Breakable's pieces
+
 
 // Every entity has these three.
 
@@ -99,18 +103,32 @@ struct Light {
     float range = 8.0f;
     AYANA_FIELD(Min = 1, Max = 179, Step = 1, Tooltip = "Spot: how wide the cone is, in degrees")
     float spotAngle = 50.0f;
-    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "Spot: how much of the cone fades towards its edge")
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "Spot: how much of the cone fades towards its edge")
     float spotSoftness = 0.3f;
-    AYANA_FIELD(Tooltip = "Whether meshes cast shadows in its light. For Point and Spot: in that of the lights nearest to the camera, as there's a fixed number of shadow maps")
+    AYANA_FIELD(Category = "Shadows", Tooltip = "Whether meshes cast shadows in its light. For Point and Spot: in that of the lights nearest to the camera, as there's a fixed number of shadow maps")
     bool shadows = true;
-    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How dark the shadows are")
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "How dark the shadows are")
     float shadowStrength = 1.0f;
-    AYANA_FIELD(Min = 0.01, Max = 100, Step = 0.01, Tooltip = "Point and Spot: what's nearer to the light than this casts no shadow, such as its own lamp")
+    AYANA_FIELD(Advanced, Min = 0.01, Max = 100, Step = 0.01, Tooltip = "Point and Spot: what's nearer to the light than this casts no shadow, such as its own lamp")
     float shadowStart = 0.1f;
-    AYANA_FIELD(Min = 1, Max = 1000, Step = 1, Tooltip = "Directional: how far from the camera there are shadows. Less makes them sharper")
+    AYANA_FIELD(Advanced, Min = 1, Max = 1000, Step = 1, Tooltip = "Directional: how far from the camera there are shadows. Less makes them sharper")
     float shadowDistance = 60.0f;
-    AYANA_FIELD(Min = 1, Max = 4, Tooltip = "Shadow maps, from near to far. More are sharper, and take longer")
+    AYANA_FIELD(Advanced, Min = 1, Max = 4, Tooltip = "Shadow maps, from near to far. More are sharper, and take longer")
     i32 shadowCascades = 3;
+};
+
+// Light that bounces (D-290): a box of probes around the entity that learn, as the game runs, the light reaching them
+// from every side, sun and lamps and what those light, and light everything in it with that in place of the flat ambient.
+// The first one counts.
+AYANA_COMPONENT(DisplayName = "Global Illumination", Category = "Rendering", Icon = "sun")
+struct GlobalIllumination {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "How far the probes reach, along each side, around the entity (its scale too)")
+    math::vec3 size{16.0f, 8.0f, 16.0f};
+    AYANA_FIELD(Min = 0.25, Max = 8, Step = 0.05, Tooltip = "How far apart the probes are. Nearer: finer light, more to update")
+    float spacing = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 4, Step = 0.01, Tooltip = "How bright the bounced light is")
+    float intensity = 1.0f;
 };
 
 // What's around a 3D scene (D-255): the sky's colors and clouds, the light that comes from everywhere, and fog. The first one
@@ -120,9 +138,9 @@ struct Environment3D {
     bool enabled = true;
     AYANA_FIELD(DisplayName = "Sky Picture", Asset = Sky, Tooltip = "A .hdr picture of all that's around, in place of the sky's colors and clouds. It lights the scene too, times Ambient Strength")
     std::string skyPicture;
-    AYANA_FIELD(DisplayName = "Picture Turn", Step = 1, Tooltip = "Degrees to the left")
+    AYANA_FIELD(Advanced, DisplayName = "Picture Turn", Step = 1, Tooltip = "Degrees to the left")
     float pictureTurn = 0.0f;
-    AYANA_FIELD(DisplayName = "Picture Strength", Min = 0, Max = 100, Step = 0.05, Tooltip = "How bright the picture looks")
+    AYANA_FIELD(Advanced, DisplayName = "Picture Strength", Min = 0, Max = 100, Step = 0.05, Tooltip = "How bright the picture looks")
     float pictureStrength = 1.0f;
     AYANA_FIELD(Color)
     math::vec3 skyTop{0.24f, 0.46f, 0.78f}; // sRGB, as all its colors
@@ -132,13 +150,13 @@ struct Environment3D {
     math::vec3 skyGround{0.36f, 0.37f, 0.38f};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of the sky they cover")
     float clouds = 0.35f;
-    AYANA_FIELD(Color)
+    AYANA_FIELD(Advanced, Color)
     math::vec3 cloudColor{1.0f, 1.0f, 1.0f};
-    AYANA_FIELD(Step = 0.05)
+    AYANA_FIELD(Advanced, Step = 0.05)
     float cloudSpeed = 1.0f;
-    AYANA_FIELD(Color, Tooltip = "The light from above, also in the sun's shadow")
+    AYANA_FIELD(Advanced, Color, Tooltip = "The light from above, also in the sun's shadow")
     math::vec3 ambientSky{0.51f, 0.57f, 0.65f};
-    AYANA_FIELD(Color, Tooltip = "The light from below")
+    AYANA_FIELD(Advanced, Color, Tooltip = "The light from below")
     math::vec3 ambientGround{0.35f, 0.33f, 0.31f};
     AYANA_FIELD(Min = 0, Max = 10, Step = 0.05, Tooltip = "How bright those two are")
     float ambientStrength = 1.0f;
@@ -146,13 +164,13 @@ struct Environment3D {
     math::vec3 fogColor{0.74f, 0.81f, 0.87f};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.001, Tooltip = "0: no fog. At 0.02, what's 50 units away is two thirds hidden")
     float fogDensity = 0.004f;
-    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "How far around the camera there is none")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.5, Tooltip = "How far around the camera there is none")
     float fogStart = 0.0f;
-    AYANA_FIELD(Step = 0.1, Tooltip = "The height where the fog is as dense as set")
+    AYANA_FIELD(Advanced, Step = 0.1, Tooltip = "The height where the fog is as dense as set")
     float fogFloor = 0.0f;
-    AYANA_FIELD(Min = 0, Max = 10, Step = 0.01, Tooltip = "How fast it thins above that, for mist that lies low. 0: the same at every height")
+    AYANA_FIELD(Advanced, Min = 0, Max = 10, Step = 0.01, Tooltip = "How fast it thins above that, for mist that lies low. 0: the same at every height")
     float fogFalloff = 0.0f;
-    AYANA_FIELD(DisplayName = "Sun Glow", Min = 0, Max = 4, Step = 0.05, Tooltip = "How much of the sun's color the fog takes when looking towards it")
+    AYANA_FIELD(Advanced, DisplayName = "Sun Glow", Min = 0, Max = 4, Step = 0.05, Tooltip = "How much of the sun's color the fog takes when looking towards it")
     float sunGlow = 0.5f;
     AYANA_FIELD(DisplayName = "Sun Shafts", Min = 0, Max = 4, Step = 0.05, Tooltip = "Rays of sunlight between what stands before the sun")
     float sunShafts = 0.0f;
@@ -166,26 +184,32 @@ struct PostProcessing3D {
     float exposure = 0.0f;
     AYANA_FIELD(DisplayName = "Auto Exposure", Tooltip = "The exposure follows how bright the picture is, as eyes do. Exposure is then added to that")
     bool autoExposure = false;
-    AYANA_FIELD(DisplayName = "Auto Range", Min = 0, Max = 10, Step = 0.1, Tooltip = "Stops: the most it goes up or down by itself")
+    AYANA_FIELD(Advanced, DisplayName = "Auto Range", Min = 0, Max = 10, Step = 0.1, Tooltip = "Stops: the most it goes up or down by itself")
     float autoRange = 2.0f;
-    AYANA_FIELD(DisplayName = "Auto Speed", Min = 0, Max = 20, Step = 0.1, Tooltip = "How fast it gets used to new light. 0: at once")
+    AYANA_FIELD(Advanced, DisplayName = "Auto Speed", Min = 0, Max = 20, Step = 0.1, Tooltip = "How fast it gets used to new light. 0: at once")
     float autoSpeed = 1.5f;
-    AYANA_FIELD(Min = 0, Max = 2, Step = 0.01, Tooltip = "1: as it is. Middle gray stays where it is")
+    AYANA_FIELD(Category = "Color", Min = 0, Max = 2, Step = 0.01, Tooltip = "1: as it is. Middle gray stays where it is")
     float contrast = 1.0f;
     AYANA_FIELD(Min = 0, Max = 2, Step = 0.01, Tooltip = "0: gray. 1: as it is")
     float saturation = 1.0f;
-    AYANA_FIELD(Min = -1, Max = 1, Step = 0.01, Tooltip = "Colder, bluer below 0; warmer, yellower above")
+    AYANA_FIELD(Advanced, Min = -1, Max = 1, Step = 0.01, Tooltip = "Colder, bluer below 0; warmer, yellower above")
     float temperature = 0.0f;
-    AYANA_FIELD(Min = -1, Max = 1, Step = 0.01, Tooltip = "Greener below 0, pinker above")
+    AYANA_FIELD(Advanced, Min = -1, Max = 1, Step = 0.01, Tooltip = "Greener below 0, pinker above")
     float tint = 0.0f;
     AYANA_FIELD(Color, Tooltip = "Times the whole picture")
     math::vec3 filter{1.0f, 1.0f, 1.0f}; // sRGB
-    AYANA_FIELD(DisplayName = "Ambient Occlusion", Min = 0, Max = 4, Step = 0.05, Tooltip = "Darker corners, and where things touch, in the light from around. 0: off")
+    AYANA_FIELD(Category = "Occlusion", DisplayName = "Ambient Occlusion", Min = 0, Max = 4, Step = 0.05, Tooltip = "Darker corners, and where things touch, in the light from around. 0: off")
     float ambientOcclusion = 0.0f;
-    AYANA_FIELD(DisplayName = "Occlusion Radius", Min = 0.01, Max = 20, Step = 0.05, Tooltip = "World units: how far away something still takes light")
+    AYANA_FIELD(Advanced, DisplayName = "Occlusion Radius", Min = 0.01, Max = 20, Step = 0.05, Tooltip = "World units: how far away something still takes light")
     float occlusionRadius = 0.6f;
-    AYANA_FIELD(DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
+    AYANA_FIELD(Category = "Smoothing", DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
     bool temporalSmoothing = false;
+    AYANA_FIELD(Category = "Focus", DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")
+    float depthOfField = 0.0f; // D-281
+    AYANA_FIELD(DisplayName = "Focus Distance", Min = 0, Step = 0.1, Tooltip = "World units from the camera to what's sharpest")
+    float focusDistance = 10.0f;
+    AYANA_FIELD(DisplayName = "Focus Range", Min = 0, Step = 0.1, Tooltip = "World units around the focus distance that stay sharp")
+    float focusRange = 4.0f;
 };
 
 // A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras
@@ -200,19 +224,21 @@ struct CameraComponent {
     Mode mode = Mode::Perspective;
     AYANA_FIELD(Min = 0.5, Tooltip = "Orthographic: world units visible vertically")
     float viewHeight = 11.0f;
-    AYANA_FIELD(Min = 1, Tooltip = "2D: art pixels per world unit")
+    AYANA_FIELD(Advanced, Min = 1, Tooltip = "2D: art pixels per world unit")
     float pixelsPerUnit = 16.0f;
+    AYANA_FIELD(Advanced)
     bool pixelPerfect = true; // 2D
     AYANA_FIELD(DisplayName = "Field of View", Min = 1, Max = 179)
     float fovYDegrees = 60.0f;
-    AYANA_FIELD(Min = 0.001)
+    AYANA_FIELD(Advanced, Min = 0.001)
     float nearPlane = 0.05f;
+    AYANA_FIELD(Advanced)
     float farPlane = 500.0f;
     AYANA_FIELD(Color, Tooltip = "2D: the light everywhere without a Light 2D; white = unlit")
     math::vec3 ambientColor{1.0f, 1.0f, 1.0f}; // sRGB
-    AYANA_FIELD(Min = 0, Max = 4, Step = 0.05, Tooltip = "A halo around what's brighter than white; 0 = off")
+    AYANA_FIELD(Advanced, Min = 0, Max = 4, Step = 0.05, Tooltip = "A halo around what's brighter than white; 0 = off")
     float bloomStrength = 0.0f;
-    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How far the halo reaches")
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "How far the halo reaches")
     float bloomSpread = 0.7f;
 };
 
@@ -267,14 +293,16 @@ struct Light2D {
     float intensity = 1.0f;
     AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "World units")
     float radius = 4.0f;
-    AYANA_FIELD(Min = 0.25, Max = 8, Step = 0.05, Tooltip = "1 is broad; higher keeps the light near the center")
+    AYANA_FIELD(Advanced, Min = 0.25, Max = 8, Step = 0.05, Tooltip = "1 is broad; higher keeps the light near the center")
     float falloff = 2.0f;
     AYANA_FIELD(Tooltip = "Shadow Caster 2D objects and tile layers that cast shadows block this light")
     bool shadows = false; // D-141
-    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "0 is sharp; the edge softens with distance from the caster")
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "0 is sharp; the edge softens with distance from the caster")
     float softness = 0.4f;
-    AYANA_FIELD(DisplayName = "Shadow Strength", Min = 0, Max = 1, Step = 0.01, Tooltip = "1 is black; less lets some light through")
+    AYANA_FIELD(Advanced, DisplayName = "Shadow Strength", Min = 0, Max = 1, Step = 0.01, Tooltip = "1 is black; less lets some light through")
     float shadowStrength = 1.0f;
+    AYANA_FIELD(Advanced, Min = 0.01, Step = 0.05, Tooltip = "World units in front of the sprites: how sprites with a normal map are lit. Lower lights them more from the side")
+    float height = 1.0f; // D-278
 };
 
 // A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and
@@ -295,19 +323,19 @@ struct Water2D {
     math::vec4 tint{0.55f, 0.75f, 0.95f, 1.0f};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How clear the reflection is at the waterline")
     float strength = 0.6f;
-    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How quickly the reflection thins with depth, per world unit (0: not at all)")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "How quickly the reflection thins with depth, per world unit (0: not at all)")
     float fade = 0.4f;
     AYANA_FIELD(DisplayName = "Ripple Size", Min = 0, Step = 0.005, Tooltip = "World units of sideways movement")
     float rippleAmplitude = 0.03f;
-    AYANA_FIELD(DisplayName = "Ripple Length", Min = 0.01, Step = 0.05, Tooltip = "World units between ripples")
+    AYANA_FIELD(Advanced, DisplayName = "Ripple Length", Min = 0.01, Step = 0.05, Tooltip = "World units between ripples")
     float rippleWavelength = 0.4f;
-    AYANA_FIELD(DisplayName = "Ripple Speed", Step = 0.05, Tooltip = "Ripples per second")
+    AYANA_FIELD(Advanced, DisplayName = "Ripple Speed", Step = 0.05, Tooltip = "Ripples per second")
     float rippleSpeed = 0.5f;
-    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
+    AYANA_FIELD(Advanced, SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
     std::string sortingLayer; // a layer of the project's, by name (D-214)
-    AYANA_FIELD(Tooltip = "Drawn over sprites with this order or lower, under the rest")
+    AYANA_FIELD(Advanced, Tooltip = "Drawn over sprites with this order or lower, under the rest")
     i32 order = 0;
-    AYANA_FIELD(DisplayName = "Reflect From Order",
+    AYANA_FIELD(Advanced, DisplayName = "Reflect From Order",
                 Tooltip = "Only sprites with this order or higher are reflected: raise it to leave out the ground under a top-down pond")
     i32 reflectFromOrder = -1000;
 };
@@ -337,41 +365,131 @@ struct ShadowCaster2D {
 // columns x rows equal cells; `frameCount` cells starting at `firstFrame`
 // (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the
 // texture's import settings, when it has any (D-210).
+// Gameplay rewind (TODO 4.10, D-285): an object's recent past, kept while its scripts ask (record), to go back to (rewind)
+// and to show as fading copies of its sprite behind it (ghosts). Runtime only: scripts add it; it isn't in the Inspector.
+struct RewindSample {
+    double time = 0.0;      // game seconds
+    math::vec3 position{};  // in the world
+    math::quat rotation{};
+    math::vec3 scale{1.0f, 1.0f, 1.0f};
+    math::vec3 velocity{};
+};
+AYANA_COMPONENT(Hidden, NoScript)
+struct Rewind {
+    float seconds = 0.0f;    // kept; 0: not recording
+    i32 ghosts = 0;          // copies shown behind it
+    float ghostEvery = 0.1f; // seconds between them
+    float ghostAlpha = 0.5f; // the nearest's; each further one fades more
+    AYANA_IGNORE()
+    std::vector<RewindSample> samples; // oldest first
+    AYANA_IGNORE()
+    i64 rewoundAt = -1; // the frame it was last rewound in: not recorded then
+};
+// Where an object's ghosts go, from the newest sample back: each sample `every` seconds apart, how far it is from where
+// the object is now, its turn about z, and how see-through.
+struct RewindGhost {
+    math::vec3 offset;
+    float angle = 0.0f; // radians
+    float alpha = 1.0f;
+};
+std::vector<RewindGhost> rewindGhosts(const Rewind& rewind, math::vec3 now);
+
+// How a sprite stands in a 3D scene (D-280): as a flat picture that ignores the light, or lit (it takes the light and
+// casts shadows, cut out where it's see-through) as placed or turned upright toward the camera.
+AYANA_ENUM()
+enum class Sprite3D : u8 { Unlit, Lit, FacingCamera };
 AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "square")
 struct SpriteRenderer {
     bool enabled = true;
     AYANA_FIELD(Asset = Texture)
     std::string texture; // asset path, e.g. "Textures/player.png"
-    AYANA_FIELD(Min = 1)
+    AYANA_FIELD(Advanced, Category = "Animation", Min = 1)
     i32 columns = 1;
-    AYANA_FIELD(Min = 1)
+    AYANA_FIELD(Advanced, Min = 1)
     i32 rows = 1;
-    AYANA_FIELD(Min = 0, Tooltip = "A cell of the grid; with 1 column and 1 row, a frame set up in the texture's import settings")
+    AYANA_FIELD(Advanced, Min = 0, Tooltip = "A cell of the grid; with 1 column and 1 row, a frame set up in the texture's import settings")
     i32 firstFrame = 0;
-    AYANA_FIELD(Min = 1)
+    AYANA_FIELD(Advanced, Min = 1)
     i32 frameCount = 1;
-    AYANA_FIELD(DisplayName = "FPS", Min = 0, Max = 60, Step = 0.1)
+    AYANA_FIELD(Advanced, DisplayName = "FPS", Min = 0, Max = 60, Step = 0.1)
     float fps = 0.0f;
     AYANA_FIELD(Hidden, Transient)
     float time = 0.0f; // animation clock (advanced by Scene::update)
-    AYANA_FIELD(Color)
+    AYANA_FIELD(Category = "Look", Color)
     math::vec4 color{1, 1, 1, 1}; // sRGB tint, alpha
     AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
     std::string sortingLayer; // a layer of the project's, by name (D-214)
     i32 order = 0; // draw order within the layer: lower first
-    AYANA_FIELD(DisplayName = "Y Sort Offset", Step = 0.05, Tooltip = "In a sorting layer sorted by Y: where its feet are, up or down from the object")
+    AYANA_FIELD(Advanced, DisplayName = "Y Sort Offset", Step = 0.05, Tooltip = "In a sorting layer sorted by Y: where its feet are, up or down from the object")
     float ySortOffset = 0.0f;
     bool flipX = false;
-    AYANA_FIELD(Tooltip = "Additive adds light to what's underneath: glows, flames")
+    AYANA_FIELD(Advanced, Tooltip = "Additive adds light to what's underneath: glows, flames")
     render::SpriteBlend blend = render::SpriteBlend::Alpha;
-    AYANA_FIELD(Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
     float emissive = 0.0f;
-    AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
+    AYANA_FIELD(Advanced, Asset = Texture, DisplayName = "Normal Map", Tooltip = "2D lighting: which way each pixel faces, laid out as the texture is. Its import settings say it holds a normal map")
+    std::string normalMap; // D-278
+    AYANA_FIELD(Advanced, DisplayName = "In 3D", Tooltip = "Lit: it takes the 3D light and casts shadows, cut out where it's see-through. Facing Camera: lit, and turned upright toward the camera, as characters in HD-2D games")
+    Sprite3D in3D = Sprite3D::Unlit; // D-280
+    AYANA_FIELD(Advanced, Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
     float brightness = 1.0f;
-    AYANA_FIELD(DisplayName = "Pixels/Unit", Min = 1, Step = 0.5)
+    AYANA_FIELD(Advanced, DisplayName = "Pixels/Unit", Min = 1, Step = 0.5)
     float pixelsPerUnit = 16.0f; // art pixels per world unit
 
     i32 currentFrame(i32 frames) const; // of `frames` there are (render::frameCount)
+};
+
+// A bone of a Sprite Skin, as it lies at rest on the picture: in the sprite's own units (its pixels over Pixels/Unit),
+// from the sprite's middle, +Y up.
+AYANA_STRUCT()
+struct SpriteBone {
+    std::string name = "Bone";
+    AYANA_FIELD(Min = -1, Tooltip = "The bone it hangs from, by its place in this list, counted from 0; it comes before this one. -1: none")
+    i32 parent = -1;
+    AYANA_FIELD(Step = 0.01, Tooltip = "Where it starts, from the sprite's middle")
+    math::vec2 start{};
+    AYANA_FIELD(Step = 1, Tooltip = "Which way it points, degrees from +X, counter-clockwise")
+    float angle = 90.0f;
+    AYANA_FIELD(Min = 0.01, Step = 0.01)
+    float length = 0.5f;
+};
+
+struct SpriteRig; // SpriteSkin.h: the bones as a 3D skeleton, for posing
+
+// Sprite mesh deformation (TODO 4.24, D-299): a mesh made from the outline of the object's Sprite Renderer picture, and
+// bones that bend it, each point following up to four of them. Make Mesh, Auto Weights and the Scene view's bone and
+// weight tools are in the Inspector; the Animator 2D plays clips whose bone tracks pose it, and scripts turn bones.
+AYANA_COMPONENT(DisplayName = "Sprite Skin", Category = "Rendering", Icon = "user")
+struct SpriteSkin {
+    bool enabled = true;
+    AYANA_FIELD(Min = 2, Max = 64, Step = 1, Tooltip = "Pixels between the mesh's points when it's made: smaller bends more smoothly, with more triangles")
+    float detail = 8.0f;
+    AYANA_FIELD(DisplayName = "Outline Alpha", Min = 0, Max = 1, Step = 0.05, Tooltip = "Pixels more opaque than this are inside the outline")
+    float outlineAlpha = 0.1f;
+    // Edited in the Scene view and in the Inspector's own list, which keeps the weights with their bones.
+    AYANA_FIELD(Hidden)
+    std::vector<SpriteBone> bones;
+    // The mesh, at rest, in the bones' units; three points to a triangle.
+    AYANA_FIELD(Hidden)
+    std::vector<math::vec2> points;
+    AYANA_FIELD(Hidden)
+    std::vector<i32> triangles;
+    // Four for each point: the bones it follows (by their place in `bones`), and how much, adding up to 1.
+    AYANA_FIELD(Hidden)
+    std::vector<u8> influences;
+    AYANA_FIELD(Hidden)
+    std::vector<float> weights;
+    // Whether weights were painted. Until they are, they follow the bones as they're placed (autoWeights).
+    AYANA_FIELD(Hidden)
+    bool painted = false;
+    // The pose (runtime): what moves each bone, from where it rests, in the sprite's units. Empty: at rest. Set by the
+    // Animator 2D and by scripts' turns, in degrees, on top of its clips.
+    AYANA_IGNORE()
+    std::vector<math::mat4> pose;
+    AYANA_IGNORE()
+    std::vector<std::pair<std::string, float>> turns;
+    AYANA_IGNORE()
+    std::shared_ptr<const SpriteRig> rig;
 };
 
 // CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual only. Scripts can emit
@@ -408,30 +526,31 @@ struct ParticleEmitter2D {
     float rate = 10.0f;
     AYANA_FIELD(Min = 0, Max = 4096, Tooltip = "Particles emitted at once when it starts")
     i32 burst = 0;
-    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Seconds between repeats of the burst; 0 = only at the start")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "Seconds between repeats of the burst; 0 = only at the start")
     float burstInterval = 0.0f;
-    AYANA_FIELD(DisplayName = "Max Particles", Min = 0, Max = 4096)
+    AYANA_FIELD(Advanced, DisplayName = "Max Particles", Min = 0, Max = 4096)
     i32 maxParticles = 64;
+    AYANA_FIELD(Advanced)
     i32 seed = 1;
-    AYANA_FIELD(Tooltip = "Start as if it had been running (looping emitters)")
+    AYANA_FIELD(Advanced, Tooltip = "Start as if it had been running (looping emitters)")
     bool prewarm = false;
     AYANA_FIELD(Tooltip = "Off: emit for Duration seconds, then stop (a one-shot effect)")
     bool loop = true;
-    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Seconds of emitting, when Loop is off")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "Seconds of emitting, when Loop is off")
     float duration = 1.0f;
-    AYANA_FIELD(DisplayName = "When Done", Tooltip = "When Loop is off: what happens once the last particle is gone (in Play)")
+    AYANA_FIELD(Advanced, DisplayName = "When Done", Tooltip = "When Loop is off: what happens once the last particle is gone (in Play)")
     ParticleDone whenDone = ParticleDone::Nothing;
-    AYANA_FIELD(Tooltip = "Local: particles move, turn and scale with the object. World: they stay where they are")
+    AYANA_FIELD(Advanced, Tooltip = "Local: particles move, turn and scale with the object. World: they stay where they are")
     ParticleSpace space = ParticleSpace::Local;
-    AYANA_FIELD(DisplayName = "Spawn Shape")
+    AYANA_FIELD(Category = "Spawning", DisplayName = "Spawn Shape")
     ParticleShape shape = ParticleShape::Box;
     AYANA_FIELD(DisplayName = "Spawn Area", Step = 0.05, Tooltip = "Box: width and height of the box particles start in")
     math::vec2 spawnArea{0.0f, 0.0f};
     AYANA_FIELD(DisplayName = "Spawn Radius", Min = 0, Step = 0.05, Tooltip = "Circle and Ring: world units")
     float spawnRadius = 0.5f;
-    AYANA_FIELD(Tooltip = "Leave away from the middle of the spawn shape, instead of along Direction")
+    AYANA_FIELD(Advanced, Tooltip = "Leave away from the middle of the spawn shape, instead of along Direction")
     bool outward = false;
-    AYANA_FIELD(Step = 0.05, Tooltip = "Seconds: shortest and longest")
+    AYANA_FIELD(Category = "Motion", Step = 0.05, Tooltip = "Seconds: shortest and longest")
     math::vec2 lifetime{0.6f, 1.2f};
     AYANA_FIELD(Step = 0.05, Tooltip = "World units per second: slowest and fastest")
     math::vec2 speed{0.5f, 1.0f};
@@ -441,20 +560,21 @@ struct ParticleEmitter2D {
     float spread = 30.0f;
     AYANA_FIELD(Step = 0.05)
     math::vec2 gravity{0.0f, 0.0f};
-    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Slows particles down")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "Slows particles down")
     float drag = 0.0f;
-    AYANA_FIELD(DisplayName = "Start Angle", Step = 1, Tooltip = "Degrees: smallest and largest")
+    AYANA_FIELD(Advanced, DisplayName = "Start Angle", Step = 1, Tooltip = "Degrees: smallest and largest")
     math::vec2 startAngle{0.0f, 0.0f};
-    AYANA_FIELD(Step = 1, Tooltip = "Degrees per second: slowest and fastest (negative turns clockwise)")
+    AYANA_FIELD(Advanced, Step = 1, Tooltip = "Degrees per second: slowest and fastest (negative turns clockwise)")
     math::vec2 spin{0.0f, 0.0f};
-    AYANA_FIELD(DisplayName = "Align to Direction", Tooltip = "The particle's top points where it's going (rain, sparks)")
+    AYANA_FIELD(Advanced, DisplayName = "Align to Direction", Tooltip = "The particle's top points where it's going (rain, sparks)")
     bool alignToDirection = false;
-    AYANA_FIELD(Asset = Texture, Tooltip = "Empty: a plain square")
+    AYANA_FIELD(Category = "Look", Asset = Texture, Tooltip = "Empty: a plain square")
     std::string texture;
-    AYANA_FIELD(Min = 1)
+    AYANA_FIELD(Advanced, Min = 1)
     i32 columns = 1;
-    AYANA_FIELD(Min = 1)
+    AYANA_FIELD(Advanced, Min = 1)
     i32 rows = 1;
+    AYANA_FIELD(Advanced)
     ParticleFrames frames = ParticleFrames::OverLife;
     AYANA_FIELD(DisplayName = "Start Color", Color)
     math::vec4 startColor{1.0f, 1.0f, 1.0f, 1.0f}; // sRGB, alpha
@@ -464,27 +584,129 @@ struct ParticleEmitter2D {
     float startSize = 0.125f;
     AYANA_FIELD(DisplayName = "End Size", Min = 0, Step = 0.01)
     float endSize = 0.0625f;
-    AYANA_FIELD(DisplayName = "Use Middle", Tooltip = "Color and size go start, middle, end (fade in, glow, fade out)")
+    AYANA_FIELD(Advanced, DisplayName = "Use Middle", Tooltip = "Color and size go start, middle, end (fade in, glow, fade out)")
     bool useMiddle = false;
-    AYANA_FIELD(DisplayName = "Middle At", Min = 0, Max = 1, Step = 0.01, Tooltip = "Where the middle is: 0 is birth, 1 is death")
+    AYANA_FIELD(Advanced, DisplayName = "Middle At", Min = 0, Max = 1, Step = 0.01, Tooltip = "Where the middle is: 0 is birth, 1 is death")
     float middleAt = 0.5f;
-    AYANA_FIELD(DisplayName = "Middle Color", Color)
+    AYANA_FIELD(Advanced, DisplayName = "Middle Color", Color)
     math::vec4 middleColor{1.0f, 1.0f, 1.0f, 1.0f};
-    AYANA_FIELD(DisplayName = "Middle Size", Min = 0, Step = 0.01)
+    AYANA_FIELD(Advanced, DisplayName = "Middle Size", Min = 0, Step = 0.01)
     float middleSize = 0.125f;
+    AYANA_FIELD(Advanced)
     render::SpriteBlend blend = render::SpriteBlend::Alpha;
-    AYANA_FIELD(Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
     float emissive = 1.0f;
-    AYANA_FIELD(Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
+    AYANA_FIELD(Advanced, Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
     float brightness = 1.0f;
-    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
+    AYANA_FIELD(Advanced, SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Project Settings lists the layers, from back to front; empty is Default")
     std::string sortingLayer; // a layer of the project's, by name (D-214)
+    AYANA_FIELD(Advanced)
     i32 order = 0; // draw order, like a sprite's
-    AYANA_FIELD(DisplayName = "Y Sort Offset", Step = 0.05, Tooltip = "In a sorting layer sorted by Y: where its feet are, up or down from the object")
+    AYANA_FIELD(Advanced, DisplayName = "Y Sort Offset", Step = 0.05, Tooltip = "In a sorting layer sorted by Y: where its feet are, up or down from the object")
     float ySortOffset = 0.0f;
     AYANA_IGNORE()
     ParticleState state; // runtime
 };
+
+// World streaming (TODO 4.13, D-288): a world too large to load whole, in square cells, each a scene of its own in
+// `folder` named cell_X_Z.scene (X and Z count cells from the origin, along x and z), placed in world coordinates.
+// While the game runs, the cells within Load Distance of what it streams around come in, read on worker threads, and
+// those past Unload Distance go, keeping how their objects were for when they come back.
+AYANA_COMPONENT(DisplayName = "World Streamer", Category = "Scene", Icon = "map")
+struct WorldStreamer {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The folder of its cells: scenes named cell_X_Z.scene")
+    std::string folder = "World";
+    AYANA_FIELD(DisplayName = "Cell Size", Min = 1, Step = 1, Tooltip = "World units, along x and z")
+    float cellSize = 64.0f;
+    AYANA_FIELD(DisplayName = "Load Distance", Min = 0, Step = 1, Tooltip = "Cells whose middle is nearer come in")
+    float loadDistance = 150.0f;
+    AYANA_FIELD(DisplayName = "Unload Distance", Min = 0, Step = 1, Tooltip = "Cells further go; more than Load Distance, so one at the edge doesn't come and go")
+    float unloadDistance = 200.0f;
+    AYANA_FIELD(Tooltip = "The object it streams around, by name; empty: the main camera")
+    std::string around;
+};
+
+// GPU particles in 3D (TODO 4.12, D-287): sparks, embers, smoke and dust by the hundred thousand, simulated on the GPU,
+// lit by the sun and the sky, colliding with what the camera sees. The 2D emitter's presets make them too.
+AYANA_COMPONENT(DisplayName = "Particle Emitter 3D", Category = "Rendering", Icon = "sparkles")
+struct ParticleEmitter3D {
+    AYANA_ENUM()
+    enum class Shape : u8 { Point, Sphere, Box };
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Emit by the rate and bursts; off still lets live particles finish")
+    bool emitting = true;
+    AYANA_FIELD(Min = 0, Max = 1000000, Step = 10, Tooltip = "Particles per second")
+    float rate = 500.0f;
+    AYANA_FIELD(Min = 0, Max = 1000000, Tooltip = "Particles emitted at once when it starts")
+    i32 burst = 0;
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "Seconds between repeats of the burst; 0 = only at the start")
+    float burstInterval = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Max Particles", Min = 1, Max = 1048576, Tooltip = "Alive at once; the oldest make room for new ones")
+    i32 maxParticles = 20000;
+    AYANA_FIELD(Tooltip = "Off: emit for Duration seconds, then stop (a one-shot effect)")
+    bool loop = true;
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05)
+    float duration = 1.0f;
+    AYANA_FIELD(Category = "Spawning", DisplayName = "Spawn Shape")
+    Shape shape = Shape::Sphere;
+    AYANA_FIELD(DisplayName = "Spawn Size", Step = 0.05, Tooltip = "Box: its size. Sphere: its radius is the x")
+    math::vec3 spawnSize{0.5f, 0.5f, 0.5f};
+    AYANA_FIELD(Category = "Motion", Step = 0.05, Tooltip = "Seconds: shortest and longest")
+    math::vec2 lifetime{1.0f, 2.0f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "World units per second: slowest and fastest")
+    math::vec2 speed{1.0f, 3.0f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "Where they leave toward, in the object's space")
+    math::vec3 direction{0.0f, 1.0f, 0.0f};
+    AYANA_FIELD(Min = 0, Max = 180, Tooltip = "Degrees around the direction: 180 is every way")
+    float spread = 30.0f;
+    AYANA_FIELD(Step = 0.05)
+    math::vec3 gravity{0.0f, -2.0f, 0.0f};
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "Slows particles down")
+    float drag = 0.0f;
+    AYANA_FIELD(Category = "Look", Asset = Texture, Tooltip = "Empty: a soft round dot")
+    std::string texture;
+    AYANA_FIELD(DisplayName = "Start Color", Color)
+    math::vec4 startColor{1.0f, 0.9f, 0.6f, 1.0f};
+    AYANA_FIELD(DisplayName = "End Color", Color)
+    math::vec4 endColor{1.0f, 0.3f, 0.1f, 0.0f};
+    AYANA_FIELD(DisplayName = "Start Size", Min = 0, Step = 0.01, Tooltip = "World units")
+    float startSize = 0.08f;
+    AYANA_FIELD(DisplayName = "End Size", Min = 0, Step = 0.01)
+    float endSize = 0.02f;
+    AYANA_FIELD(Advanced, Tooltip = "Additive adds light: fire, sparks, magic. Alpha covers: smoke, dust")
+    render::SpriteBlend blend = render::SpriteBlend::Additive;
+    AYANA_FIELD(Advanced, Tooltip = "Lit by the sun and the sky; off shows their own color (glowing things)")
+    bool lit = false;
+    AYANA_FIELD(Advanced, Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 glows with bloom")
+    float brightness = 1.0f;
+    AYANA_FIELD(Advanced, Category = "Collision", Tooltip = "Bounce off what the camera sees (its depth): floors, walls")
+    bool collide = false;
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.05, Tooltip = "How much speed a bounce keeps")
+    float bounce = 0.3f;
+    AYANA_FIELD(Advanced, Tooltip = "Same seed, same particles")
+    u32 seed = 1;
+    // Runtime: what the GPU is told each frame. The particles themselves live on the GPU.
+    AYANA_IGNORE()
+    u32 pending = 0; // asked for at once (emit(), a Breakable's dust): emitted next frame, whatever the rate
+    AYANA_IGNORE()
+    u32 spawn = 0; // to emit this frame
+    AYANA_IGNORE()
+    u32 head = 0; // where the next goes in the ring of maxParticles
+    AYANA_IGNORE()
+    u64 emitted = 0; // since it started: each one's own random numbers
+    AYANA_IGNORE()
+    float time = 0.0f, carry = 0.0f, nextBurst = 0.0f, dt = 0.0f;
+    AYANA_IGNORE()
+    u32 nextHead = 0;
+    AYANA_IGNORE()
+    u64 nextEmitted = 0;
+    AYANA_IGNORE()
+    u32 generation = 0; // a new one empties the GPU's particles (it started again)
+    AYANA_IGNORE()
+    bool started = false;
+};
+
 
 // 3D physics body (TODO 2.8). Entities with a Collider3D but no RigidBody3D are static.
 AYANA_COMPONENT(DisplayName = "Rigidbody 3D", Category = "Physics 3D", Icon = "activity")
@@ -496,14 +718,14 @@ struct RigidBody3D {
     float mass = 0.0f;
     AYANA_FIELD(Step = 0.02)
     float gravityScale = 1.0f;
-    AYANA_FIELD(Min = 0, Step = 0.01)
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.01)
     float linearDamping = 0.05f;
-    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Slows its turning, like Linear Damping slows its moving")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.01, Tooltip = "Slows its turning, like Linear Damping slows its moving")
     float angularDamping = 0.05f;
     bool fixedRotation = false;
-    AYANA_FIELD(Tooltip = "For small fast objects (bullets, arrows, balls): never passes through others. Costs more")
+    AYANA_FIELD(Advanced, Tooltip = "For small fast objects (bullets, arrows, balls): never passes through others. Costs more")
     bool continuous = false;
-    AYANA_FIELD(Tooltip = "Draw between physics steps, for smooth motion on fast screens")
+    AYANA_FIELD(Advanced, Tooltip = "Draw between physics steps, for smooth motion on fast screens")
     bool interpolate = true;
 };
 
@@ -528,11 +750,11 @@ struct Collider3D {
     std::string model;
     AYANA_FIELD(Tooltip = "One part of the model, by its name. Empty: all of it")
     std::string part;
-    AYANA_FIELD(Min = 0)
+    AYANA_FIELD(Advanced, Min = 0)
     float friction = 0.6f;
-    AYANA_FIELD(DisplayName = "Bounciness", Min = 0, Max = 1)
+    AYANA_FIELD(Advanced, DisplayName = "Bounciness", Min = 0, Max = 1)
     float restitution = 0.0f;
-    AYANA_FIELD(Min = 0, Tooltip = "Kilograms for a cube of one unit")
+    AYANA_FIELD(Advanced, Min = 0, Tooltip = "Kilograms for a cube of one unit")
     float density = 1.0f;
     AYANA_FIELD(DisplayName = "Is Trigger", Tooltip = "Trigger: reports overlaps, doesn't collide")
     bool sensor = false;
@@ -549,11 +771,11 @@ struct CharacterController3D {
     math::vec3 velocity{};
     AYANA_FIELD(DisplayName = "Gravity Scale", Step = 0.05, Tooltip = "Times the project's 3D gravity. 0: it flies")
     float gravityScale = 1.0f;
-    AYANA_FIELD(DisplayName = "Max Slope", Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: it can't stand on or climb steeper ground")
+    AYANA_FIELD(Advanced, DisplayName = "Max Slope", Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: it can't stand on or climb steeper ground")
     float maxSlope = 50.0f;
-    AYANA_FIELD(DisplayName = "Step Height", Min = 0, Step = 0.01, Tooltip = "World units: climbs ledges up to this, and stays on the ground going down them")
+    AYANA_FIELD(Advanced, DisplayName = "Step Height", Min = 0, Step = 0.01, Tooltip = "World units: climbs ledges up to this, and stays on the ground going down them")
     float stepHeight = 0.35f;
-    AYANA_FIELD(DisplayName = "Push Force", Min = 0, Step = 1, Tooltip = "How hard it can push Dynamic bodies it walks into; 0: not at all")
+    AYANA_FIELD(Advanced, DisplayName = "Push Force", Min = 0, Step = 1, Tooltip = "How hard it can push Dynamic bodies it walks into; 0: not at all")
     float pushForce = 100.0f;
     AYANA_FIELD(DisplayName = "On Ground", ReadOnly)
     bool onGround = false; // as of the last physics step, like the rest
@@ -575,14 +797,14 @@ struct RigidBody2D {
     physics::BodyType type = physics::BodyType::Dynamic;
     AYANA_FIELD(Step = 0.02)
     float gravityScale = 1.0f;
-    AYANA_FIELD(Min = 0)
+    AYANA_FIELD(Advanced, Min = 0)
     float linearDamping = 0.0f;
-    AYANA_FIELD(Min = 0, Tooltip = "Slows its turning, like Linear Damping slows its moving")
+    AYANA_FIELD(Advanced, Min = 0, Tooltip = "Slows its turning, like Linear Damping slows its moving")
     float angularDamping = 0.0f; // M3-G step 15
     bool fixedRotation = true;
-    AYANA_FIELD(Tooltip = "For small fast objects (bullets, arrows, balls): never passes through moving objects. Costs more")
+    AYANA_FIELD(Advanced, Tooltip = "For small fast objects (bullets, arrows, balls): never passes through moving objects. Costs more")
     bool continuous = false; // D-134
-    AYANA_FIELD(Tooltip = "Draw between physics steps, for smooth motion on fast screens. Off: exact step positions (pixel-art snapping)")
+    AYANA_FIELD(Advanced, Tooltip = "Draw between physics steps, for smooth motion on fast screens. Off: exact step positions (pixel-art snapping)")
     bool interpolate = true; // D-133
     AYANA_IGNORE()
     physics::BodyId body; // runtime handle while physics runs
@@ -604,11 +826,11 @@ struct Collider2D {
     math::vec2 offset{};
     AYANA_FIELD(Tooltip = "Polygon: its corners, in order; it may be concave, but its edges can't cross (edit them with the Edit Shape tool)")
     std::vector<math::vec2> points; // D-212
-    AYANA_FIELD(Min = 0)
+    AYANA_FIELD(Advanced, Min = 0)
     float friction = 0.6f;
-    AYANA_FIELD(DisplayName = "Bounciness", Min = 0, Max = 1)
+    AYANA_FIELD(Advanced, DisplayName = "Bounciness", Min = 0, Max = 1)
     float restitution = 0.0f;
-    AYANA_FIELD(Min = 0)
+    AYANA_FIELD(Advanced, Min = 0)
     float density = 1.0f;
     AYANA_FIELD(DisplayName = "Is Trigger", Tooltip = "Trigger: reports overlaps, doesn't collide")
     bool sensor = false;
@@ -669,11 +891,11 @@ struct CharacterController2D {
     math::vec2 velocity{};
     AYANA_FIELD(DisplayName = "Gravity Scale", Step = 0.05, Tooltip = "Times the project's gravity. 0: no ground or falling, for top-down games")
     float gravityScale = 1.0f;
-    AYANA_FIELD(DisplayName = "Max Slope", Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: steeper ground is a wall")
+    AYANA_FIELD(Advanced, DisplayName = "Max Slope", Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: steeper ground is a wall")
     float maxSlope = 50.0f;
-    AYANA_FIELD(DisplayName = "Step Height", Min = 0, Step = 0.01, Tooltip = "World units: climbs ledges up to this, and stays on the ground going down them")
+    AYANA_FIELD(Advanced, DisplayName = "Step Height", Min = 0, Step = 0.01, Tooltip = "World units: climbs ledges up to this, and stays on the ground going down them")
     float stepHeight = 0.25f;
-    AYANA_FIELD(DisplayName = "Push Force", Min = 0, Step = 1, Tooltip = "How hard it can push Dynamic bodies it walks into; 0: not at all")
+    AYANA_FIELD(Advanced, DisplayName = "Push Force", Min = 0, Step = 1, Tooltip = "How hard it can push Dynamic bodies it walks into; 0: not at all")
     float pushForce = 20.0f;
     AYANA_FIELD(DisplayName = "Fall Through", Tooltip = "While on, One Way platforms don't hold it")
     bool fallThrough = false;
@@ -711,6 +933,13 @@ struct Animator2D {
     std::vector<std::pair<std::string, float>> params;
     AYANA_IGNORE()
     std::string loaded;
+    // A Sprite Skin's bones fade from the state before (D-299): it, its seconds in, and the seconds of fading left.
+    AYANA_IGNORE()
+    std::string fadeFrom;
+    AYANA_IGNORE()
+    float fadeTime = 0.0f;
+    AYANA_IGNORE()
+    float fadeLeft = 0.0f;
 };
 
 // Where one can walk in a 3D level (TODO 3.9, D-264): made from the 3D colliders that stand still, for walkers of one size, with Build in the
@@ -724,11 +953,11 @@ struct NavigationMesh {
     float agentRadius = 0.4f;
     AYANA_FIELD(Min = 0.1, Step = 0.05, Tooltip = "How high they are: it doesn't go where the ceiling is lower")
     float agentHeight = 1.8f;
-    AYANA_FIELD(Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: the steepest ground they walk on")
+    AYANA_FIELD(Advanced, Min = 0, Max = 89, Step = 1, Tooltip = "Degrees: the steepest ground they walk on")
     float maxSlope = 45.0f;
-    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "The highest step they climb")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "The highest step they climb")
     float stepHeight = 0.4f;
-    AYANA_FIELD(Min = 0.02, Step = 0.01, Tooltip = "How finely the level is looked at. Smaller follows it closer, and takes longer")
+    AYANA_FIELD(Advanced, Min = 0.02, Step = 0.01, Tooltip = "How finely the level is looked at. Smaller follows it closer, and takes longer")
     float cellSize = 0.15f;
     AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "A box around this object to keep to. 0: the whole level")
     math::vec3 area{};
@@ -744,11 +973,11 @@ struct NavigationAgent {
     float height = 1.8f;
     AYANA_FIELD(Min = 0.1, Step = 0.5, Tooltip = "How fast it gets to its speed and turns")
     float acceleration = 16.0f;
-    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "It has arrived when it's this close")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "It has arrived when it's this close")
     float stopDistance = 0.15f;
-    AYANA_FIELD(Tooltip = "Whether it walks around the others")
+    AYANA_FIELD(Advanced, Tooltip = "Whether it walks around the others")
     bool avoid = true;
-    AYANA_FIELD(Tooltip = "Whether it faces where it's going")
+    AYANA_FIELD(Advanced, Tooltip = "Whether it faces where it's going")
     bool turns = true;
 };
 
@@ -808,6 +1037,381 @@ struct Animator3D {
     std::vector<math::mat4> nodes;  // where the model's nodes are in its own space
     AYANA_IGNORE()
     math::vec3 boxMin{}, boxMax{};  // around it
+};
+
+// Motion matching (TODO 4.16, D-291), next to an Animator 3D: the character moves by picking, every tenth of a second,
+// the moment of a library of motion that best matches its pose and where Desired Velocity asks it to go. The library is
+// made from its model's idle, walk and run clips (an hour of starts, stops and turns, by default); it moves the object.
+AYANA_COMPONENT(DisplayName = "Motion Matching", Category = "Rendering", Icon = "user")
+struct MotionMatcher {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Where to go, in units a second, in the world (up and down don't count). Scripts set it, from the gamepad say")
+    math::vec3 desiredVelocity{};
+    AYANA_FIELD(ModelClip, Tooltip = "The model's clip of standing still")
+    std::string idleClip = "Idle";
+    AYANA_FIELD(ModelClip, Tooltip = "Its walk, in place: a whole number of steps")
+    std::string walkClip = "Walk";
+    AYANA_FIELD(ModelClip, Tooltip = "Its run, in place")
+    std::string runClip = "Run";
+    AYANA_FIELD(Min = 0.1, Step = 0.05, Tooltip = "How fast the walk goes, in units a second")
+    float walkSpeed = 1.4f;
+    AYANA_FIELD(Min = 0.2, Step = 0.05, Tooltip = "How fast the run goes")
+    float runSpeed = 3.6f;
+    AYANA_FIELD(Advanced, ModelJoint)
+    std::string hips = "Hips";
+    AYANA_FIELD(Advanced, ModelJoint)
+    std::string leftFoot = "Foot Left";
+    AYANA_FIELD(Advanced, ModelJoint)
+    std::string rightFoot = "Foot Right";
+    AYANA_FIELD(Advanced, Min = 10, Max = 7200, Step = 10, Tooltip = "Seconds of motion made from the clips, to choose from")
+    float librarySeconds = 3600.0f;
+    AYANA_FIELD(Advanced, Min = 0.05, Max = 1, Step = 0.01, Tooltip = "Seconds it takes to go halfway to a new Desired Velocity")
+    float responsiveness = 0.2f;
+    // What it's doing (runtime): the library's frame, the one it's fading from, and the path it expects.
+    AYANA_IGNORE()
+    float frame = -1.0f;
+    AYANA_IGNORE()
+    float before = -1.0f;
+    AYANA_IGNORE()
+    float fade = 1.0f;
+    AYANA_IGNORE()
+    float untilSearch = 0.0f;
+    AYANA_IGNORE()
+    math::vec3 velocity{}; // where it's heading, as it eases toward Desired Velocity
+    AYANA_IGNORE()
+    math::vec3 asked{};    // Desired Velocity at the last search
+    AYANA_IGNORE()
+    float searchMs = 0.0f; // the last search's cost, and how many frames it compared
+    AYANA_IGNORE()
+    u32 compared = 0;
+    AYANA_IGNORE()
+    u32 searches = 0, jumps = 0;
+};
+
+// A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, at its height, whose waves spread,
+// reflect from its edges and die down. What has a Collider 3D and moves through it pushes the water: it rings out
+// where a ball drops in, and wakes follow what crosses it.
+AYANA_COMPONENT(DisplayName = "Water 3D", Category = "Rendering", Icon = "waves")
+struct Water3D {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Its width (X) and depth (Z), in units")
+    math::vec2 size{16.0f, 16.0f};
+    AYANA_FIELD(Min = 8, Max = 256, Tooltip = "Points along each side: finer waves, more to work out")
+    u32 resolution = 96;
+    AYANA_FIELD(Min = 0.1, Max = 20, Step = 0.1, Tooltip = "How fast waves cross it, in units a second")
+    float waveSpeed = 3.0f;
+    AYANA_FIELD(Min = 0, Max = 5, Step = 0.01, Tooltip = "How soon waves die down")
+    float damping = 0.5f;
+    AYANA_FIELD(Min = 0, Max = 4, Step = 0.05, Tooltip = "How much what moves through it pushes the water")
+    float push = 1.0f;
+    render::Material material{.baseColor = {0.08f, 0.24f, 0.3f}, .metallic = 0.0f, .roughness = 0.06f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of what's under it it hides")
+    float opacity = 0.8f;
+    // Its surface (runtime): each point's height and how fast it moves, and how deep things were in it at each.
+    AYANA_IGNORE()
+    std::vector<float> heights, speeds, sunk;
+    AYANA_IGNORE()
+    u32 grid = 0; // points along a side that those are for
+};
+
+// Fluid particles (TODO 4.19, D-294): water poured from a spout into a basin, tens of thousands of particles moved on the
+// GPU (position-based fluids) and drawn as one smooth surface. The basin is a box open at the top, its floor at the
+// entity, across its X and Z.
+AYANA_COMPONENT(DisplayName = "Fluid", Category = "Rendering", Icon = "waves")
+struct Fluid {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The basin's inside: width, height and depth, in units")
+    math::vec3 basin{2.0f, 1.2f, 2.0f};
+    AYANA_FIELD(Advanced, Min = 64, Max = 200000, Tooltip = "Particles at most: it stops pouring then")
+    u32 maxParticles = 50000;
+    AYANA_FIELD(Advanced, Min = 0.005, Max = 0.2, Step = 0.005, Tooltip = "How big a particle is: smaller, a finer surface from more of them")
+    float particleSize = 0.018f;
+    AYANA_FIELD(Min = 0, Step = 100, Tooltip = "Particles a second from the spout. They start apart as water at rest is: a faster stream, or a wider spout, carries more")
+    float pourRate = 8000.0f;
+    AYANA_FIELD(Step = 0.05, Tooltip = "Where it pours from, from the entity")
+    math::vec3 spout{0.0f, 1.8f, 0.0f};
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.01, Tooltip = "How wide the stream is")
+    float spoutRadius = 0.18f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "How fast, and which way, it leaves the spout")
+    math::vec3 pourVelocity{0.0f, -3.0f, 0.0f};
+    AYANA_FIELD(Color)
+    math::vec3 color{0.2f, 0.45f, 0.65f};
+    // While it runs (runtime): how many there are, how many start this frame, and a new generation when it starts again.
+    AYANA_IGNORE()
+    u32 active = 0, emit = 0, generation = 0;
+    AYANA_IGNORE()
+    float carry = 0.0f, dt = 0.0f;
+    AYANA_IGNORE()
+    bool started = false;
+};
+
+// Destruction (TODO 4.18, D-293): an object with a Collider 3D that breaks into pieces where it's hit hard enough, or
+// where a script breaks it. It's cut into Voronoi pieces when 3D physics starts; until it breaks it's one body as usual.
+// A body that stands still (a wall) keeps standing but for the pieces near the hit, which fall; each later hard hit
+// breaks more. One that moves (a crate) comes apart whole.
+AYANA_COMPONENT(DisplayName = "Breakable", Category = "Physics", Icon = "hexagon")
+struct Breakable {
+    bool enabled = true;
+    AYANA_FIELD(Min = 2, Max = 128, Tooltip = "How many pieces it breaks into")
+    u32 pieces = 16;
+    AYANA_FIELD(Tooltip = "Another number cuts it another way")
+    u32 seed = 1;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "How fast something must hit it to break it, in units a second")
+    float strength = 5.0f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How far around a hit pieces come loose, in units")
+    float reach = 0.8f;
+    AYANA_FIELD(Tooltip = "An object with a Particle Emitter 3D that puffs where it breaks: dust. None: no dust")
+    ecs::Entity dust{};
+    AYANA_FIELD(Min = 0, Tooltip = "How many particles each break puffs")
+    u32 dustAmount = 150;
+    // While 3D physics runs: whether it broke, and where each piece is (its place takes the object's own space, scaled,
+    // to the world), where it was when it broke, and whether it came loose.
+    struct Piece {
+        math::mat4 place;
+        math::vec3 origin{};
+        bool loose = false;
+    };
+    AYANA_IGNORE()
+    bool broken = false;
+    AYANA_IGNORE()
+    std::vector<Piece> state;
+    AYANA_IGNORE()
+    std::shared_ptr<const Fracture> fracture; // its pieces' shapes
+};
+
+// Cloth (TODO 4.17, D-292): a sheet that hangs from its object, a cape, a flag or a curtain, moved by 3D physics while
+// the game runs: it falls, swings, catches on colliders and on characters, and blows in the wind. It hangs from the object
+// down its -Y, across its X; its top edge (or its top corners, or its left edge, for a flag) stays where the object puts
+// it. Under a Joint Follower on an animated model, that's where the joint is: the cloth follows the animation.
+AYANA_COMPONENT(DisplayName = "Cloth", Category = "Physics", Icon = "waves")
+struct Cloth {
+    AYANA_ENUM()
+    enum class Pin : u8 { TopEdge, TopCorners, LeftEdge };
+
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Width (along the object's X) and length (down its -Y), in units")
+    math::vec2 size{1.0f, 1.2f};
+    AYANA_FIELD(Advanced, Min = 2, Max = 48, Tooltip = "Points across. More bend more finely, and cost more")
+    u32 columns = 10;
+    AYANA_FIELD(Advanced, Min = 2, Max = 48, Tooltip = "Points down")
+    u32 rows = 12;
+    AYANA_FIELD(DisplayName = "Pinned", Tooltip = "What stays on the object: the top edge (a cape), its two corners (a curtain on hooks), or the left edge (a flag on a pole)")
+    Pin pin = Pin::TopEdge;
+    render::Material material{.baseColor = {0.7f, 0.12f, 0.1f}, .metallic = 0.0f, .roughness = 0.9f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much it keeps its shape: 0 hangs like silk, 1 like canvas")
+    float stiffness = 0.6f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "The wind's velocity in the world, in units a second")
+    math::vec3 wind{};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much the wind comes and goes")
+    float gusts = 0.4f;
+    AYANA_FIELD(Advanced, Min = 0.001, Max = 0.2, Step = 0.005, Tooltip = "How far from colliders it stays")
+    float thickness = 0.02f;
+    // Where each point is in the world, row by row from the top, while physics moves it (runtime).
+    AYANA_IGNORE()
+    std::vector<math::vec3> points;
+};
+
+// --- Simulated pixel worlds (TODO 4.23, D-298) ---
+
+AYANA_ENUM()
+enum class PixelMaterial : u8 { Empty, Stone, Sand, Water, Wood, Fire, Smoke };
+AYANA_ENUM()
+enum class PixelTerrain : u8 {
+    Hills, // stone hills under dunes of sand, a lake, and trees of wood
+    Empty, // nothing: for scripts to paint
+};
+
+// A world where every cell is sand, water, fire, wood, stone or smoke, and behaves like it (PixelWorld.h). Its bottom-left
+// corner is where the object is; it's Width x Height cells of Cell Size each. Bodies with 2D physics collide with its
+// stone, wood and sand, and one that hits them faster than Break Speed breaks them. Scripts paint cells
+// (paint_cells) and read them (cell_at).
+AYANA_COMPONENT(DisplayName = "Pixel World", Category = "2D", Icon = "box")
+struct PixelWorld {
+    bool enabled = true;
+    AYANA_FIELD(Min = 64, Max = 4096, Tooltip = "Cells across")
+    u32 width = 1024;
+    AYANA_FIELD(Min = 64, Max = 4096, Tooltip = "Cells up")
+    u32 height = 1024;
+    AYANA_FIELD(Min = 0.005, Step = 0.005, Tooltip = "How large a cell is, in world units")
+    float cellSize = 0.0625f;
+    PixelTerrain terrain = PixelTerrain::Hills;
+    u32 seed = 1;
+    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "How fast a body must hit stone or wood to break it, units a second")
+    float breakSpeed = 8.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How likely fire is to catch on wood next to it, each step")
+    float fireSpread = 0.06f;
+    AYANA_FIELD(Tooltip = "Its order among the sprites: higher is drawn over lower")
+    i32 order = 0;
+    // Runtime: the cells and what's going on in them.
+    AYANA_IGNORE()
+    std::vector<u8> cells; // PixelMaterial, row by row from the bottom
+    AYANA_IGNORE()
+    std::vector<u8> life; // fire's and smoke's steps left
+    AYANA_IGNORE()
+    std::vector<u8> stamps; // the step each cell last moved in: a cell moves once a step
+    AYANA_IGNORE()
+    std::vector<u32> pixels; // their colors, RGBA8, row by row from the top: as drawn
+    AYANA_IGNORE()
+    std::vector<u32> drawn; // for each chunk: how many times its pixels changed (the renderer uploads those that did)
+    AYANA_IGNORE()
+    std::vector<u32> solids; // and its solid cells (physics remakes their colliders)
+    AYANA_IGNORE()
+    std::vector<u8> awake; // and whether something in it may move this step
+    AYANA_IGNORE()
+    u32 tick = 0;
+    AYANA_IGNORE()
+    u32 generation = 0; // changed: made afresh
+    AYANA_IGNORE()
+    u64 madeFor = 0; // the settings it was made from
+    AYANA_IGNORE()
+    float carry = 0.0f; // time not yet stepped
+};
+
+// Light that spreads and bounces in 2D (D-297): emissive sprites light what's around them, through the open space and not
+// through walls (the Shadow Casters 2D, tiles' and objects'), and the walls give back some of the direct light that falls
+// on them, in their own color. On top of the 2D lights; the first one counts.
+AYANA_COMPONENT(DisplayName = "Global Illumination 2D", Category = "Rendering", Icon = "sun")
+struct GlobalIllumination2D {
+    bool enabled = true;
+    AYANA_FIELD(Min = 0, Max = 8, Step = 0.05, Tooltip = "How bright the light it adds is")
+    float intensity = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of the direct light on them the walls give back")
+    float bounce = 0.6f;
+};
+
+// --- Procedural content (TODO 4.21, D-296): rules that place objects, evaluated into ordinary objects under their owner ---
+
+// One kind of thing a Scatter places: a model, or a built-in mesh in a color; how many to a square unit; where it may
+// stand (the ground's slope and height); how far from the others; how large; and whether it leans with the ground.
+AYANA_STRUCT()
+struct ScatterRule {
+    AYANA_FIELD(Tooltip = "What it places, by a name for it in the Hierarchy")
+    std::string name = "Tree";
+    AYANA_FIELD(Asset = Model, Tooltip = "A model to place. None: Mesh, in Color")
+    std::string model;
+    render::MeshId mesh = render::MeshId::Cube;
+    AYANA_FIELD(Color)
+    math::vec3 color{0.35f, 0.55f, 0.3f};
+    AYANA_FIELD(Min = 0, Max = 10, Step = 0.01, Tooltip = "How many to a square unit, before the other rules leave some out")
+    float density = 0.05f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How near another placed thing it may be, at least")
+    float spacing = 1.5f;
+    AYANA_FIELD(Min = 0, Max = 90, Tooltip = "Degrees: it stands only where the ground is at least this steep")
+    float minSlope = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 90, Tooltip = "Degrees: and no steeper than this")
+    float maxSlope = 30.0f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "It stands only where the ground is at least this high")
+    float minHeight = -1000.0f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "And no higher")
+    float maxHeight = 1000.0f;
+    AYANA_FIELD(Step = 0.05, Tooltip = "Its size, before Scale")
+    math::vec3 size{1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Step = 0.05, Tooltip = "Each is made larger by between these two, at random")
+    math::vec2 scale{0.8f, 1.2f};
+    AYANA_FIELD(Tooltip = "It leans with the ground, as grass does, rather than standing upright, as trees do")
+    bool alignToSlope = false;
+    AYANA_FIELD(Step = 0.01, Tooltip = "How far into the ground it stands")
+    float sink = 0.0f;
+};
+
+// Places things over the ground in a box about the object (Size, across its X and Z), by its rules, in order: where
+// there's ground below (any mesh), where it's painted (when Painted Only is on: paint with the Scene view's Scatter
+// brush), and as each rule allows. The same rules and seed always place the same things. What it placed is ordinary
+// objects under it, made again whenever its rules change (one undo step with the change), and in a game when a script
+// changes them.
+AYANA_COMPONENT(DisplayName = "Scatter", Category = "Level", Icon = "box")
+struct Scatter {
+    bool enabled = true;
+    AYANA_FIELD(Step = 0.5, Tooltip = "The box it places things in, across the object's X and Z")
+    math::vec2 size{30.0f, 30.0f};
+    u32 seed = 1;
+    std::vector<ScatterRule> rules;
+    AYANA_FIELD(Tooltip = "Only in the cells painted with the Scene view's Scatter brush")
+    bool paintedOnly = false;
+    AYANA_FIELD(Min = 0.25, Step = 0.25, Tooltip = "How large a painted cell is")
+    float cell = 1.0f;
+    AYANA_FIELD(Hidden)
+    std::vector<u8> painted; // a cell each, row by row across the box from its -X, -Z corner: 1 painted
+    AYANA_FIELD(Hidden)
+    u64 built = 0; // what its rules were when it last placed things (rulesHash)
+};
+
+// A road along a curve through Points (in the object's space), laid on the ground as it goes, with fences along it.
+// What it makes is ordinary objects under it, made again whenever it changes, as a Scatter's are.
+AYANA_COMPONENT(DisplayName = "Road", Category = "Level", Icon = "box")
+struct Road {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Where it goes, in order, in the object's own space: a smooth curve through them")
+    std::vector<math::vec3> points{{-10, 0, 0}, {0, 0, 4}, {10, 0, 0}};
+    AYANA_FIELD(Min = 0.2, Step = 0.1)
+    float width = 3.0f;
+    AYANA_FIELD(Advanced, Min = 0.01, Step = 0.01)
+    float thickness = 0.1f;
+    AYANA_FIELD(Color)
+    math::vec3 color{0.42f, 0.38f, 0.33f};
+    AYANA_FIELD(Advanced, Min = 0.2, Step = 0.1, Tooltip = "How long each piece of it is: shorter follows the curve and the ground more closely")
+    float step = 1.0f;
+    AYANA_FIELD(Tooltip = "Fences along both sides")
+    bool fences = true;
+    AYANA_FIELD(Advanced, Min = 0.5, Step = 0.1, Tooltip = "How far apart the fence posts are")
+    float fenceSpacing = 2.5f;
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "How far from the road's edge the fences stand")
+    float fenceOffset = 0.4f;
+    AYANA_FIELD(Advanced, Min = 0.1, Step = 0.05)
+    float fenceHeight = 1.0f;
+    AYANA_FIELD(Color)
+    math::vec3 fenceColor{0.45f, 0.32f, 0.2f};
+    AYANA_FIELD(Asset = Model, Tooltip = "A model for each post. None: a post of the fence's color")
+    std::string post;
+    AYANA_FIELD(Hidden)
+    u64 built = 0;
+};
+
+// Marks an object that a Scatter or a Road made: it's made again with them, and isn't ground for them.
+AYANA_COMPONENT(Hidden)
+struct Generated {
+    u32 index = 0; // its place among what its owner made
+};
+
+// Hair (TODO 4.20, D-295): strands that grow from a cap on the object, the top of a ball of Scalp Radius about it (+Y up),
+// moved on the GPU as the game runs: they hang, swing as the object moves, blow in the wind and stay off the scalp; and
+// they're lit along their length. Put it on what follows the head (a Joint Follower) to give a character hair.
+AYANA_COMPONENT(DisplayName = "Hair", Category = "Rendering", Icon = "user")
+struct Hair {
+    bool enabled = true;
+    AYANA_FIELD(Min = 1, Max = 100000, Tooltip = "How many strands")
+    u32 strands = 20000;
+    AYANA_FIELD(Min = 3, Max = 32, Tooltip = "Points along each strand: more bend more smoothly, and cost more")
+    u32 points = 16;
+    AYANA_FIELD(Min = 0.01, Step = 0.01, Tooltip = "How long the strands are")
+    float length = 0.3f;
+    AYANA_FIELD(Advanced, Min = 0.01, Step = 0.005, Tooltip = "The ball the strands grow from and stay out of")
+    float scalpRadius = 0.12f;
+    AYANA_FIELD(Advanced, Min = -1, Max = 1, Step = 0.05, Tooltip = "How far down the scalp they grow: 1 only at the top, 0 down to its middle, -1 all of it")
+    float coverage = -0.2f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much a strand keeps the shape it grew in")
+    float stiffness = 0.35f;
+    AYANA_FIELD(Min = 0.0002, Max = 0.05, Step = 0.0005, Tooltip = "How wide a strand is at its root")
+    float width = 0.003f;
+    AYANA_FIELD(Color)
+    math::vec3 rootColor{0.24f, 0.14f, 0.08f};
+    AYANA_FIELD(Color)
+    math::vec3 tipColor{0.55f, 0.36f, 0.2f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How wavy the strands are")
+    float curl = 0.1f;
+    AYANA_FIELD(Advanced, Step = 0.1, Tooltip = "The wind's velocity in the world, in units a second")
+    math::vec3 wind{};
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "How much the wind comes and goes")
+    float gusts = 0.3f;
+    AYANA_FIELD(Advanced)
+    u32 seed = 1;
+    // Runtime: the step of this frame, and a number that changes when the strands start again.
+    AYANA_IGNORE()
+    float dt = 0.0f;
+    AYANA_IGNORE()
+    u32 generation = 0;
+    AYANA_IGNORE()
+    bool started = false;
 };
 
 // Puts the feet of an animated model on the ground there is: on steps and slopes, with the knees bending (TODO 3.8, D-263). Next to an Animator 3D.
@@ -872,7 +1476,7 @@ struct AudioSource {
     std::string clip; // asset path, e.g. "Audio/music.wav"
     AYANA_FIELD(Min = 0, Max = 1)
     float volume = 1.0f;
-    AYANA_FIELD(Min = 0.1, Max = 4)
+    AYANA_FIELD(Advanced, Min = 0.1, Max = 4)
     float pitch = 1.0f;
     bool loop = false;
     bool playOnStart = true;
@@ -880,14 +1484,16 @@ struct AudioSource {
     SoundGroup group = SoundGroup::Effects;
     AYANA_FIELD(Tooltip = "Everywhere: always the same. Position 2D / 3D: by where the object is from the Audio Listener, or the camera without one")
     SoundSpace space = SoundSpace::Everywhere;
-    AYANA_FIELD(Min = -1, Max = 1, Step = 0.01, Tooltip = "Everywhere: -1 is left, 1 is right")
+    AYANA_FIELD(Advanced, Min = -1, Max = 1, Step = 0.01, Tooltip = "Everywhere: -1 is left, 1 is right")
     float pan = 0.0f;
-    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "2D / 3D: full volume up to this distance, in world units")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.1, Tooltip = "2D / 3D: full volume up to this distance, in world units")
     float nearDistance = 2.0f;
-    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "2D / 3D: silent from this distance on, in world units")
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.1, Tooltip = "2D / 3D: silent from this distance on, in world units")
     float farDistance = 20.0f;
-    AYANA_FIELD(Tooltip = "2D / 3D: how it gets quieter in between")
+    AYANA_FIELD(Advanced, Tooltip = "2D / 3D: how it gets quieter in between")
     SoundFalloff falloff = SoundFalloff::Natural;
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.05, Tooltip = "2D / 3D: how far to one side a sound right beside the listener goes. 1 is one ear only, 0 always the middle")
+    float panStrength = 0.8f;
     AYANA_FIELD(Hidden, Transient)
     u32 voice = 0; // runtime: playing voice id (0 = none)
 };

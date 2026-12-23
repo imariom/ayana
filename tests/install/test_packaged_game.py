@@ -56,6 +56,10 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
             program = os.path.join(game, "Contents", "MacOS", name) if mac else os.path.join(game, name + exe)
             if mac:
                 run(["/usr/bin/codesign", "--verify", "--deep", "--strict", game])
+            # Its small textures were packed together when it was built, not while it runs (D-274).
+            with open(os.path.join(game, "Contents", "Resources", "game.pak") if mac else os.path.join(game, "game.pak"), "rb") as f:
+                if b"Imported/Atlases/atlases.txt" not in f.read():
+                    raise SystemExit(f"FAILED: {language}: no texture pages in the pack")
             mine = ["--save-dir", os.path.join(tmp, "save"), "--crash-dir", os.path.join(tmp, "crashes")]
             r = run([*prefix, program, "--headless", "--max-seconds", "2", "--report", "json", *mine], cwd=tmp)
             report = json.loads(r.stdout)

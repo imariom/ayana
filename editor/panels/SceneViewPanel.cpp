@@ -1,9 +1,17 @@
 #include "SceneViewPanel.h"
 
+#include <ayana/scene/Procedural.h>
+
+#include <ayana/scene/PaintAreas.h>
+
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/MenuModel.h"
 #include "../app/Widgets.h"
+#include "HierarchyPanel.h"
+#include "SceneGeometry.h"
+#include "SpriteSkinEdit.h"
 #include "TilePalettePanel.h"
 
 #include <ayana/core/Log.h>
@@ -41,6 +49,57 @@ void SceneViewPanel::ensureTarget(EditorContext& ctx, u32 width, u32 height) {
     ctx.viewportHeight = height;
 }
 
+namespace {
+
+// A tool for what's selected: a tilemap's brushes, a collider's Edit Shape (D-324). None of its three: the transform tools.
+struct TaskTool {
+    const char* name = "";
+    const char* icon = nullptr;
+    const char* tip = nullptr;
+    int tile = kTileSelect;
+    EditorContext::SkinTool skin = EditorContext::SkinTool::None;
+    bool scatter = false;
+    bool usable = true;
+    bool on = false;
+};
+
+std::vector<TaskTool> taskTools(const EditorContext& ctx) {
+    std::vector<TaskTool> tools;
+    const scene::Scene& s = *ctx.scene;
+    const scene::EntityId e = ctx.selected;
+    if (!s.exists(e)) return tools;
+    if (!ctx.is2D()) {
+        if (s.has<scene::Scatter>(e) && !ctx.playing) tools.push_back({.name = "scatter", .icon = icons::kPaintbrush, .tip = "Paint where it scatters (Alt erases)", .scatter = true});
+    } else {
+        if (s.has<scene::Tilemap>(e)) {
+            tools.push_back({.name = "brush", .icon = icons::kPaintbrush, .tip = "Brush (Alt+click picks)", .tile = kTileBrush});
+            tools.push_back({.name = "rect", .icon = icons::kSquare, .tip = "Rectangle fill", .tile = kTileRect});
+            tools.push_back({.name = "fill", .icon = icons::kPaintBucket, .tip = "Bucket fill", .tile = kTileFill});
+            tools.push_back({.name = "erase", .icon = icons::kEraser, .tip = "Eraser", .tile = kTileErase});
+            tools.push_back({.name = "pick", .icon = icons::kPipette, .tip = "Pick tile", .tile = kTilePick});
+        }
+        if (s.has<scene::Collider2D>(e) || s.has<scene::ShadowCaster2D>(e))
+            tools.push_back({.name = "shape", .icon = icons::kShield, .tip = "Edit shape: a collider's or shadow caster's edges, radius, middle or points", .tile = kEditCollider});
+        if (const auto* skin = s.get<scene::SpriteSkin>(e); skin && !ctx.playing) {
+            using Skin = EditorContext::SkinTool;
+            tools.push_back({.name = "bones", .icon = icons::kGitBranch, .tip = "Bones: drag on the picture to add one", .skin = Skin::Bones});
+            tools.push_back({.name = "weights", .icon = icons::kPaintbrush, .tip = "Weights: paint how much points follow the selected bone (Alt takes it away)",
+                             .skin = Skin::Weights, .usable = !skin->points.empty() && !skin->bones.empty()});
+        }
+    }
+    for (TaskTool& t : tools)
+        t.on = t.scatter ? ctx.scatterPaint : t.skin != EditorContext::SkinTool::None ? ctx.skinTool == t.skin : ctx.tileTool == t.tile;
+    return tools;
+}
+
+void pickTask(EditorContext& ctx, const TaskTool& t) {
+    ctx.tileTool = t.tile;
+    ctx.skinTool = t.skin;
+    ctx.scatterPaint = t.scatter;
+}
+
+} // namespace
+
 void SceneViewPanel::draw(EditorContext& ctx) {
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
@@ -70,6 +129,10 @@ void SceneViewPanel::draw(EditorContext& ctx) {
         dl->AddImageRounded(id, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE, metrics().radiusPanel - 1.0f,
                             (ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight));
     }
+    // A tool that isn't for what's selected now is put away. With nothing selected it waits: a tile can be picked first.
+    if (ctx.is2D() && ctx.tileTool != kTileSelect && ctx.scene->exists(ctx.selected) &&
+        std::ranges::none_of(taskTools(ctx), [&](const TaskTool& t) { return t.tile == ctx.tileTool; }))
+        ctx.tileTool = kTileSelect;
     if (ctx.is2D()) {
         drawColliders(ctx, min, max);
         drawEffectGizmos(ctx, min, max);
@@ -83,9 +146,109 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     bool gizmoHot = lightHot || drawTransformGizmo(ctx, min, max);
     ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
+    if (!ctx.is2D() && ctx.scatterPaint) gizmoHot = handleScatterBrush(ctx, min, max) || gizmoHot;
+    if (ctx.is2D()) gizmoHot = handleSkinTool(ctx, min, max) || gizmoHot; // a selected Sprite Skin's bones, and its tools (D-299)
     handlePicking(ctx, min, max, gizmoHot);
     drawRulers(ctx, min, max);
     drawOverlays(ctx, min, max);
+    contextMenu(ctx, min, max);
+}
+
+// A right click that didn't turn the view: the menu of what's under the mouse, or of the selection (D-315).
+void SceneViewPanel::contextMenu(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const ImGuiIO& io = ImGui::GetIO();
+    constexpr float kClick = 0.35f; // seconds: held longer, it's for flying
+    if (ctx.viewportHovered && GImGui->HoveredId == m_viewportId && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !ctx.rightDragged &&
+        io.MouseDownDurationPrev[ImGuiMouseButton_Right] < kClick && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] < 16.0f) {
+        const scene::EntityId under = pick(ctx, min, max, io.MousePos);
+        if (under != scene::kNoEntity && !ctx.isSelected(under)) ctx.selectOnly(under);
+        ImGui::OpenPopup("##sceneMenu");
+    }
+    if (!ui::beginPopup("##sceneMenu", 220.0f)) return;
+    EditorCommands& cmd = *ctx.commands;
+    const bool any = cmd.hasSelection(), can = cmd.canPlaceSelection();
+    editItems(ctx, [](const std::function<void()>& run) { run(); });
+    if (ui::menuItem("Duplicate", "Mod+D", false, any)) cmd.duplicateSelected();
+    if (ui::menuItem("Delete", "Del", false, any)) cmd.deleteSelected();
+    ui::menuSeparator();
+    placeItems(ctx);
+    if (ui::menuItem("Move to Closest Grid Point", nullptr, false, can)) cmd.moveToGrid();
+    ui::menuSeparator();
+    if (ui::beginMenu("Create")) {
+        drawMenuItems(ctx.createMenu(false));
+        ui::endMenu();
+    }
+    if (ui::beginMenu("Grid")) {
+        ui::menuItem("Show Grid", "G", &ctx.showGrid);
+        ui::menuItem("Snap Moves", nullptr, &ctx.snapEnabled);
+        ui::menuItem("Snap Rotations", nullptr, &ctx.snapRotateEnabled);
+        ui::menuItem("Snap Scales", nullptr, &ctx.snapScaleEnabled);
+        ui::endMenu();
+    }
+    ui::menuSeparator();
+    if (ui::menuItem("Add Component...", nullptr, false, any)) ctx.addComponentRequest = ctx.inspectorRequest = true;
+    if (ui::menuItem("Properties...", nullptr, false, any)) ctx.inspectorRequest = true;
+    ui::menuSeparator();
+    if (ui::beginMenu("Transform", can)) {
+        using Part = EditorCommands::ResetPart;
+        if (ui::menuItem("Reset Position")) cmd.resetTransform(Part::Position);
+        if (ui::menuItem("Reset Rotation")) cmd.resetTransform(Part::Rotation);
+        if (ui::menuItem("Reset Scale")) cmd.resetTransform(Part::Scale);
+        ui::menuSeparator();
+        if (ui::menuItem("Reset All")) cmd.resetTransform(Part::All);
+        ui::endMenu();
+    }
+    ui::endPopup();
+}
+
+// The Scatter brush (D-296): where the mouse meets a surface, the selected Scatter's cells within the brush are painted
+// (Alt: unpainted) while the left button is held; its circle shows where. The Scatter then places things again.
+bool SceneViewPanel::handleScatterBrush(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    scene::Scatter* sc = ctx.scene->exists(ctx.selected) ? ctx.scene->get<scene::Scatter>(ctx.selected) : nullptr;
+    if (!sc || ctx.playing) {
+        ctx.scatterPaint = false;
+        return false;
+    }
+    if (!ctx.viewportHovered) return false;
+    const ViewInfo v = makeView(ctx, min, max);
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const std::optional<SurfaceHit> hit = hitSurface(ctx, mouseRay(ctx, v, mouse));
+    if (!hit) return ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    // The brush's circle, on the ground, as the camera sees it.
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool erase = ImGui::GetIO().KeyAlt;
+    const ImU32 ink = (erase ? colors().statusError : colors().accent).u32();
+    std::vector<ImVec2> ring;
+    for (int k = 0; k < 40; ++k) {
+        const float a = static_cast<float>(k) / 40.0f * math::kTwoPi;
+        const math::vec3 p = hit->point + math::vec3{std::cos(a), 0.0f, std::sin(a)} * ctx.scatterBrush;
+        if (ImVec2 s; v.toScreen(p, s)) ring.push_back(s);
+    }
+    if (ring.size() > 2) dl->AddPolyline(ring.data(), static_cast<int>(ring.size()), ink, 2.0f, ImDrawFlags_Closed);
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) return false;
+    const math::mat4 world = ctx.scene->worldMatrix(ctx.selected);
+    const auto [nx, nz] = scene::scatterCells(*sc);
+    if (sc->painted.size() != static_cast<usize>(nx * nz)) sc->painted.assign(static_cast<usize>(nx * nz), 0);
+    const float cell = std::max(sc->cell, 0.25f);
+    bool changed = false;
+    for (i32 z = 0; z < nz; ++z)
+        for (i32 x = 0; x < nx; ++x) {
+            const math::vec3 local{-sc->size.x * 0.5f + (static_cast<float>(x) + 0.5f) * cell, 0.0f, -sc->size.y * 0.5f + (static_cast<float>(z) + 0.5f) * cell};
+            const math::vec3 at = math::transformPoint(world, local);
+            const float dx = at.x - hit->point.x, dz = at.z - hit->point.z;
+            if (dx * dx + dz * dz > ctx.scatterBrush * ctx.scatterBrush) continue;
+            u8& c = sc->painted[static_cast<usize>(z * nx + x)];
+            const u8 want = erase ? 0 : 1;
+            if (c != want) {
+                c = want;
+                changed = true;
+            }
+        }
+    if (changed) {
+        sc->paintedOnly = true;
+        ctx.commands->markEdit("Paint Scatter");
+    }
+    return true;
 }
 
 void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max) {
@@ -221,6 +384,17 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     const scene::TileStamp stamp = ctx.stamping() ? ctx.brushStamp : scene::TileStamp{1, 1, {ctx.brushTile}};
     const std::vector<assets::TileTerrain>& terrains = ctx.terrainsOf(tiles.texture);
     const i32 terrain = ctx.terrainBrush(tiles.texture); // picks the tiles, and fits the ones around them again (D-223)
+    // Or an area of the map's tileset, whose rules paint every layer they name (D-283). It may add layers, so `layer` is
+    // found again after it.
+    const i32 area = ctx.areaBrush(tilemap->tileset);
+    const auto paintArea = [&](i32 which, std::span<const std::pair<i32, i32>> cells) {
+        std::vector<std::string> errors;
+        const auto terrainsOf = [&](const std::string& set) -> const std::vector<assets::TileTerrain>& { return ctx.terrainsOf(set); };
+        scene::paintArea(*tilemap, ctx.areasOf(tilemap->tileset), terrainsOf, which, cells, &errors);
+        for (const std::string& e : errors) log::warn("Area: {}", e);
+        layer = tilemap->active();
+        ctx.commands->markEdit();
+    };
     const render::Camera2D& cam = *ctx.camera2D;
     const math::vec2 view{max.x - min.x, max.y - min.y};
     const float fb = ctx.framebufferScale;
@@ -260,7 +434,17 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
         m_rectStart[0] = cx;
         m_rectStart[1] = cy;
         m_lastCell[0] = INT32_MIN;
-        if (tool == kTileFill) {
+        if (tool == kTileFill && area >= 0) { // the cells of the same area that touch
+            const i32 was = scene::areaAt(*tilemap, cx, cy);
+            std::vector<std::pair<i32, i32>> cells;
+            const scene::TileLayer* areas = nullptr;
+            for (const scene::TileLayer& l : tilemap->layers)
+                if (l.name == scene::kAreasLayer) areas = &l;
+            if (areas) cells = areas->connected(cx, cy, 2, [&](i32 v) { return v == was; });
+            else cells = layer->connected(cx, cy, 2, [&](i32) { return true; });
+            paintArea(area, cells);
+            m_painting = false;
+        } else if (tool == kTileFill) {
             if (terrain >= 0) { // a terrain's cells go together, whatever tiles they have
                 const i32 target = layer->get(cx, cy), kind = scene::terrainOf(terrains, target);
                 const auto cells = layer->connected(cx, cy, 2, [&](i32 tile) {
@@ -276,7 +460,12 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     }
     if (m_painting && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
         if ((tool == kTileBrush || tool == kTileErase) && (cx != m_lastCell[0] || cy != m_lastCell[1])) {
-            if (terrain >= 0) {
+            if (area >= 0) {
+                const std::pair<i32, i32> cell{cx, cy};
+                paintArea(tool == kTileErase ? -1 : area, {&cell, 1});
+                m_lastCell[0] = cx;
+                m_lastCell[1] = cy;
+            } else if (terrain >= 0) {
                 const std::pair<i32, i32> cell{cx, cy};
                 scene::paintTerrain(*layer, terrains, tool == kTileErase ? -1 : terrain, {&cell, 1});
             } else if (tool == kTileErase) {
@@ -292,7 +481,12 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     if (m_painting && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
         if (tool == kTileRect) {
             const i32 x0 = std::min(m_rectStart[0], cx), y0 = std::min(m_rectStart[1], cy);
-            if (terrain >= 0) {
+            if (area >= 0) {
+                std::vector<std::pair<i32, i32>> cells;
+                for (i32 y = y0; y <= std::max(m_rectStart[1], cy); ++y)
+                    for (i32 x = x0; x <= std::max(m_rectStart[0], cx); ++x) cells.push_back({x, y});
+                paintArea(area, cells);
+            } else if (terrain >= 0) {
                 std::vector<std::pair<i32, i32>> cells;
                 for (i32 y = y0; y <= std::max(m_rectStart[1], cy); ++y)
                     for (i32 x = x0; x <= std::max(m_rectStart[0], cx); ++x) cells.push_back({x, y});
@@ -357,7 +551,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const float pad = 12.0f;
     const float h = m.chipHeight - 3.0f; // the toolbar's pills
 
-    // --- Toolbar (D-074, Unreal-like): [☰] [Projection ▾] [Lit ▾] [Show ▾] ......... [move] [rotate] [scale] snap ---
+    // --- Toolbar (D-074, Unreal-like): [☰] [2D] [Projection ▾] [Lit ▾] [Show ▾] ......... [move] [rotate] [scale] snap ---
     render::Camera2D& cam2 = *ctx.camera2D;
     const ImVec2 ruler = rulerSize(ctx);
     const float y0 = min.y + ruler.y + pad;
@@ -374,8 +568,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const bool pressed = ImGui::InvisibleButton(id, {w, h});
         const bool hovered = ImGui::IsItemHovered();
         const ImU32 bg = on ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : chipBg;
-        dl->AddRectFilled(p, {p.x + w, p.y + h}, bg, h * 0.5f);
-        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, h * 0.5f);
+        dl->AddRectFilled(p, {p.x + w, p.y + h}, bg, metrics().radiusOverlayChip);
+        dl->AddRect(p, {p.x + w, p.y + h}, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, metrics().radiusOverlayChip);
         float x = p.x + 10.0f;
         const float cy = p.y + h * 0.5f;
         if (icon) {
@@ -406,11 +600,11 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const bool opened = ImGui::InvisibleButton("##value", {valueW, h});
         const bool hoverValue = ImGui::IsItemHovered();
         const ImVec2 q{p.x + iconW + valueW, p.y + h};
-        dl->AddRectFilled(p, q, chipBg, h * 0.5f);
-        if (on) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgSelected.u32(), h * 0.5f, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
-        if (hoverIcon) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgHover.u32(), h * 0.5f, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
-        if (hoverValue) dl->AddRectFilled({p.x + iconW, p.y}, q, c.bgHover.u32(), h * 0.5f, (ImDrawFlags_RoundTopRight | ImDrawFlags_RoundBottomRight));
-        dl->AddRect(p, q, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, h * 0.5f);
+        dl->AddRectFilled(p, q, chipBg, metrics().radiusOverlayChip);
+        if (on) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgSelected.u32(), metrics().radiusOverlayChip, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
+        if (hoverIcon) dl->AddRectFilled(p, {p.x + iconW, q.y}, c.bgHover.u32(), metrics().radiusOverlayChip, (ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundBottomLeft));
+        if (hoverValue) dl->AddRectFilled({p.x + iconW, p.y}, q, c.bgHover.u32(), metrics().radiusOverlayChip, (ImDrawFlags_RoundTopRight | ImDrawFlags_RoundBottomRight));
+        dl->AddRect(p, q, on ? c.accent.withAlpha(0.6f).u32() : chipBorder, metrics().radiusOverlayChip);
         dl->AddLine({p.x + iconW + 0.5f, p.y + 5.0f}, {p.x + iconW + 0.5f, q.y - 5.0f}, chipBorder);
         ui::drawIcon(dl, icon, {p.x + iconW * 0.5f + 1.0f, p.y + h * 0.5f}, m.iconSize, on ? c.accentText.u32() : c.textMuted.u32());
         const ImVec2 ts = ui::textSize(font, fs, value);
@@ -421,25 +615,32 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if ((hoverIcon || hoverValue) && !ui::anyPopupOpen())
             ImGui::SetTooltip("%s %s (Ctrl inverts while dragging)", tip, on ? "on" : "off");
         ImGui::PopID();
-        if (opened) ImGui::OpenPopup(menu);
+        if (opened) ui::openMenu(menu);
         return q.x;
     };
 
     // Left group.
     ImGui::SetCursorScreenPos({min.x + ruler.x + pad, y0});
-    if (pill("##viewMenu", icons::kMenu, {}, false, false, "View options")) ImGui::OpenPopup("##viewOptions");
+    if (pill("##viewMenu", icons::kMenu, {}, false, false, "View options")) ui::openMenu("##viewOptions");
     ImGui::SameLine(0.0f, 6.0f);
-    if (pill("##projection", ctx.is2D() ? icons::kSquare : icons::kCuboid, ctx.is2D() ? "2D" : kSceneViewSides[static_cast<int>(ctx.viewSide)],
-             true, false, "Projection"))
-        ImGui::OpenPopup("##projectionMenu");
-    ui::debugRect("scene.projection");
-    if (ctx.is2D()) {
+    // 2D or 3D, on the view itself as in Unity (D-313; it was in the top bar).
+    if (pill("##2d", nullptr, "2D", false, ctx.is2D(), ctx.is2D() ? "Back to the 3D view (2)" : "2D view (2)"))
+        ctx.dimension = ctx.is2D() ? 0 : 1;
+    ui::debugRect("scene.2d");
+    if (!ctx.is2D()) {
         ImGui::SameLine(0.0f, 6.0f);
-        if (pill("##lit", icons::kSun, ctx.sceneLighting2D ? "Lit" : "Unlit", true, false, "2D lights and bloom"))
-            ImGui::OpenPopup("##litMenu");
+        if (pill("##projection", icons::kCuboid, kSceneViewSides[static_cast<int>(ctx.viewSide)], true, false, "Projection"))
+            ui::openMenu("##projectionMenu");
+        ui::debugRect("scene.projection");
     }
     ImGui::SameLine(0.0f, 6.0f);
-    if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ImGui::OpenPopup("##showMenu");
+    static constexpr const char* kShading[] = {"Lit", "Unlit", "Wireframe"};
+    const int shading = ctx.is2D() ? (ctx.sceneLighting2D ? 0 : 1) : static_cast<int>(ctx.shading3D);
+    if (pill("##lit", shading == 2 ? icons::kBox : icons::kSun, kShading[shading], true, false, ctx.is2D() ? "2D lights and bloom" : "How meshes are shown"))
+        ui::openMenu("##litMenu");
+    ui::debugRect("scene.shading");
+    ImGui::SameLine(0.0f, 6.0f);
+    if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ui::openMenu("##showMenu");
 
     // Right group: snapping per transform.
     {
@@ -451,7 +652,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (!ctx.is2D()) { // putting things on what's there
             ImGui::SetCursorScreenPos({max.x - pad - total - 6.0f - (m.iconSize + 36.0f), y0});
             if (pill("##snapSurface", icons::kMagnet, {}, true, ctx.snapSurface, "Surface snapping: drag the middle of the Move gizmo (Shift inverts). Hold V to snap a corner to another"))
-                ImGui::OpenPopup("##snapSurfaceMenu");
+                ui::openMenu("##snapSurfaceMenu");
             ui::debugRect("scene.surface");
         }
         ImGui::SetCursorScreenPos({max.x - pad - total, y0});
@@ -483,7 +684,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::endPopup();
     }
     if (ui::beginPopup("##projectionMenu")) {
-        // Perspective and the flat views are the 3D view's (TODO 3.14); picking one of the other kind switches (also "2").
+        // Perspective and the flat views are the 3D view's (TODO 3.14).
         static constexpr const char* kKeys[] = {"Num 5", "Num 7", "Ctrl+Num 7", "Num 1", "Ctrl+Num 1", "Num 3", "Ctrl+Num 3"};
         for (int i = 0; i < 7; ++i) {
             if (i == 1) ui::menuSeparator();
@@ -493,13 +694,16 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             }
             ui::debugRect(std::format("scene.view.{}", kSceneViewSides[i]));
         }
-        ui::menuSeparator();
-        if (ui::menuItem("2D", "2", ctx.is2D()) && !ctx.is2D()) ctx.dimension = 1;
         ui::endPopup();
     }
     if (ui::beginPopup("##litMenu")) {
-        if (ui::menuItem("Lit", nullptr, ctx.sceneLighting2D)) ctx.sceneLighting2D = true;
-        if (ui::menuItem("Unlit (full brightness)", nullptr, !ctx.sceneLighting2D)) ctx.sceneLighting2D = false;
+        for (int i = 0; i < (ctx.is2D() || !ctx.device->info().wireframe ? 2 : 3); ++i) {
+            if (ui::menuItem(kShading[i], nullptr, shading == i)) {
+                if (ctx.is2D()) ctx.sceneLighting2D = i == 0;
+                else ctx.shading3D = static_cast<render::Shading>(i);
+            }
+            ui::debugRect(std::format("scene.shading.{}", kShading[i]));
+        }
         ui::endPopup();
     }
     if (ui::beginPopup("##showMenu")) {
@@ -560,6 +764,9 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             label(std::format("{:.0f} fps · {:.1f} ms · {} draws", ctx.timer->framesPerSecond(), ctx.timer->smoothedMilliseconds(),
                               st.drawCalls));
             if (!ctx.is2D()) label(std::format("{} meshes · {} hidden · {} outside the view", st.meshes - std::min(st.meshes, st.meshesHidden), st.meshesHidden, st.meshesOutside));
+            if (!ctx.is2D() && (st.virtualTriangles > 0 || st.virtualBuilding)) // virtualized geometry (D-289)
+                label(st.virtualBuilding ? std::string("Making the rock's clusters...")
+                                         : std::format("{} clusters · {} triangles virtualized", st.virtualClusters, st.virtualTriangles));
         }
         // The hovered cell, while a tile tool (not Select) is active.
         if (ctx.is2D() && ctx.showCellCoords && ctx.tileTool != 0 && ctx.viewportHovered) {
@@ -579,43 +786,37 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (!ctx.is2D()) drawAxisGizmo(ctx, {max.x - pad - 38.0f, y + 40.0f}, 28.0f);
     }
 
-    // --- Left tool strip (3D: transform tools + LOC; 2D: tile tools, mockup 05) ---
+    // --- Left tool strip: the transform tools, then the ones for what's selected (D-324) ---
     {
         const bool flat = ctx.is2D();
-        const int count = flat ? 7 : 5;
-        const int rows = flat ? 7 : 6; // 2D: seven tools; 3D: five tools plus the LOC label
+        const std::vector<TaskTool> tasks = taskTools(ctx);
+        const bool working = std::ranges::any_of(tasks, &TaskTool::on);
         const float stripTop = min.y + ruler.y + pad + h + 10.0f;
-        const float stripRoom = (max.y - pad) - stripTop;
-        const float bw = ImClamp((stripRoom - 12.0f) / static_cast<float>(rows), 22.0f, m.toolStripButton);
-        static constexpr std::array<const char*, 7> tools3D = {icons::kPointer, icons::kMove, icons::kRotate,
-                                                               icons::kScale, icons::kSquareDashed, nullptr, nullptr};
-        static constexpr std::array<const char*, 7> tips3D = {"Select (Q)", "Move (W)", "Rotate (E)", "Scale (R)",
-                                                              "Rect (T)", nullptr, nullptr};
-        static constexpr std::array<const char*, 7> tools2D = {icons::kPointer, icons::kPaintbrush, icons::kSquare,
-                                                               icons::kPaintBucket, icons::kEraser, icons::kPipette,
-                                                               icons::kShield};
-        static constexpr std::array<const char*, 7> tips2D = {"Select", "Brush (Alt+click picks)", "Rectangle fill",
-                                                              "Bucket fill", "Eraser", "Pick tile",
-                                                              "Edit shape: a collider's or shadow caster's edges, "
-                                                              "radius, middle or points"};
+        const float rule = tasks.empty() ? 0.0f : 9.0f; // the line between the two groups
+        const int rows = 5 + (flat ? 0 : 1) + static_cast<int>(tasks.size()); // 3D: the LOC label too
+        const float bw = ImClamp((max.y - pad - stripTop - 12.0f - rule) / static_cast<float>(rows), 22.0f, m.toolStripButton);
+        static constexpr std::array kTools = {std::pair{icons::kPointer, "Select"}, std::pair{icons::kMove, "Move"}, std::pair{icons::kRotate, "Rotate"},
+                                              std::pair{icons::kScale, "Scale"}, std::pair{icons::kSquareDashed, "Rect"}};
         const ImVec2 p0{min.x + ruler.x + pad, stripTop};
-        const float stripH = 6.0f + bw * static_cast<float>(rows) + 6.0f;
+        const float stripH = 12.0f + rule + bw * static_cast<float>(rows);
         dl->AddRectFilled(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBg, m.radiusButton);
         dl->AddRect(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBorder, m.radiusButton);
-        int& current = flat ? ctx.tileTool : ctx.activeTool;
-        for (int i = 0; i < count; ++i) {
-            ImGui::SetCursorScreenPos({p0.x + 4.0f, p0.y + 6.0f + bw * static_cast<float>(i)});
+        ImVec2 at{p0.x + 4.0f, p0.y + 6.0f};
+        for (int i = 0; i < static_cast<int>(kTools.size()); ++i) {
+            ImGui::SetCursorScreenPos(at);
             ImGui::PushID(i);
-            const auto idx = static_cast<std::size_t>(i);
-            if (ui::iconButton("##tool", flat ? tools2D[idx] : tools3D[idx], bw, flat ? tips2D[idx] : tips3D[idx],
-                                      current == i)) {
-                current = i;
+            const auto& [glyph, tip] = kTools[static_cast<usize>(i)];
+            const std::string& keys = ctx.toolKeys[static_cast<usize>(i)];
+            if (ui::iconButton("##tool", glyph, bw, keys.empty() ? tip : std::format("{} ({})", tip, ui::menuShortcut("=" + keys)).c_str(), !working && ctx.activeTool == i)) {
+                ctx.activeTool = i;
+                pickTask(ctx, {});
             }
             ui::debugRect(std::format("scene.tool.{}", i));
             ImGui::PopID();
+            at.y += bw;
         }
         if (!flat) {
-            const ImVec2 lp{p0.x + 4.0f, p0.y + 6.0f + bw * 5.0f};
+            const ImVec2 lp = at;
             const char* label = ctx.localAxes ? "LOC" : "WLD";
             const ImVec2 ts = ui::textSize(fonts().semibold, m.fontCaption, label);
             ImGui::SetCursorScreenPos(lp);
@@ -623,11 +824,26 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ui::debugRect("scene.axes", lp, {lp.x + bw, lp.y + bw});
             if (ImGui::IsItemHovered()) {
                 dl->AddRectFilled(lp, {lp.x + bw, lp.y + bw}, c.bgHover.u32(), m.radiusButton);
-                ImGui::SetTooltip("%s (X)", ctx.localAxes ? "Local: the gizmo turns with the object" : "World: the gizmo stays along the world's axes");
+                const std::string keys = ui::menuShortcut("X");
+                ImGui::SetTooltip("%s%s", ctx.localAxes ? "Local: the gizmo turns with the object" : "World: the gizmo stays along the world's axes",
+                                  keys.empty() ? "" : std::format(" ({})", keys).c_str());
             }
             ui::drawText(dl, fonts().semibold, m.fontCaption,
                          {IM_ROUND(lp.x + (bw - ts.x) * 0.5f), IM_ROUND(lp.y + (bw - ts.y) * 0.5f)}, c.textPrimary.u32(),
                          label);
+            at.y += bw;
+        }
+        if (!tasks.empty()) dl->AddLine({at.x + 3.0f, at.y + 4.5f}, {at.x + bw - 3.0f, at.y + 4.5f}, c.borderDashed.u32());
+        at.y += rule;
+        for (const TaskTool& t : tasks) {
+            ImGui::SetCursorScreenPos(at);
+            ImGui::PushID(t.name);
+            ImGui::BeginDisabled(!t.usable);
+            if (ui::iconButton("##task", t.icon, bw, t.tip, t.on)) pickTask(ctx, t.on ? TaskTool{} : t); // again: done with it
+            ImGui::EndDisabled();
+            ui::debugRect(std::format("scene.task.{}", t.name));
+            ImGui::PopID();
+            at.y += bw;
         }
     }
 
@@ -643,8 +859,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const int buttons = ctx.playing ? 1 : 2;
         const float w = 12.0f + ts.x + 8.0f + (h + 2.0f) * static_cast<float>(buttons) + 4.0f;
         const ImVec2 p0{max.x - pad - w, max.y - pad - h};
-        dl->AddRectFilled(p0, {p0.x + w, p0.y + h}, chipBg, h * 0.5f);
-        dl->AddRect(p0, {p0.x + w, p0.y + h}, chipBorder, h * 0.5f);
+        dl->AddRectFilled(p0, {p0.x + w, p0.y + h}, chipBg, metrics().radiusOverlayChip);
+        dl->AddRect(p0, {p0.x + w, p0.y + h}, chipBorder, metrics().radiusOverlayChip);
         ui::drawText(dl, font, m.fontMono, {p0.x + 12.0f, IM_ROUND(p0.y + (h - ts.y) * 0.5f)}, c.textSecondary.u32(),
                      count);
         ImGui::SetCursorScreenPos({p0.x + 12.0f + ts.x + 8.0f, p0.y + 1.0f});

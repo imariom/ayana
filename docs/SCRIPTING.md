@@ -183,11 +183,12 @@ functions and properties, wrong argument types, read-only properties like `id`).
 | `parent` | entity or nil | get |
 | `e:look_at(point, up?)` | | turns it so `forward` points at a world position, its top toward `up` (Y if left out) |
 | `e:apply_impulse(v)` | | needs a Rigidbody 2D |
+| `e:break_at(point, push?)` | bool | breaks its Breakable there (D-293); its loose pieces go off at `push` units a second |
 | `e:play(first, count, fps)` | | sprite animation: frames `first .. first+count-1`; restarts only when it changes |
 | `e:find_child(name)` | entity or nil | |
 | `e:play_sound()` / `e:stop_sound()` | | plays / stops the object's Audio Source (restarts if playing) |
 | `e:destroy()` | | removed (with children) at the end of the current update |
-| `e:emit(count)` | | emits particles now from its Particle Emitter 2D (default 1) |
+| `e:emit(count)` | | emits particles now from its Particle Emitter 2D, or next frame from its Particle Emitter 3D (default 1) |
 | `e:restart_particles()` | | starts its Particle Emitter 2D again from nothing: the burst, and a one-shot's duration |
 | `e:particle_count()` | number | the live particles of its Particle Emitter 2D |
 
@@ -260,9 +261,15 @@ of the two, like a circle collider). A 3D camera has `bloomStrength` too: bright
 * A light inside a caster, such as a lamp inside a house, lights around it.
 * The light's `softness` (0 is sharp) widens the edge with distance from the caster. `shadowStrength` below 1 lets
   some light through.
+
+**Normal maps** (D-278): a Sprite Renderer's **Normal Map** is a picture laid out as its texture, saying which way
+each pixel faces (OpenGL's convention: green is up; Laigter and SpriteIlluminator make them). Set the picture's
+import settings to **Holds: Normal map**. Its pixels then turn toward the lights, which stand their **Height** in
+front of the sprites (lower lights from the side more), and the normal map turns and flips with the sprite. Sprites
+without one are lit as before.
 * Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters
   work at once. In C#: `Light2D.Shadows`, `Entity.ShadowCaster2D`.
-* **In the editor:** the **Edit Shape** tool (the shield, last on the 2D tool strip) edits a caster's own shape like
+* **In the editor:** the **Edit Shape** tool (the shield, on the Scene view's tool strip while such an object is selected) edits a caster's own shape like
   a collider's. On a polygon, drag a point, double-click an edge to add one, and press Delete to remove the
   selected point (three stay). An object with both a collider and a caster of its own gets a Collider | Shadow
   switch. **View > Show > Shadow Casters** outlines every caster. Each change is one undo step. A sprite's `emissive` (0 to 1) keeps it bright in
@@ -388,6 +395,8 @@ properties = {
     can_double_jump = true, -- boolean
     greeting = "hi",        -- string
     spawn_offset = vec(0, 1, 0),
+    volume = range(0.8, 0, 1),  -- a number from 0 to 1: a slider
+    lives = range(3, 1, 9, 1),  -- in steps of 1
 }
 
 function on_update(self, dt)
@@ -396,11 +405,17 @@ end
 ```
 
 * The editor reads the table **without running the script**, so the values must be literals (numbers,
-  booleans, strings, `vec(x, y, z)`); anything else stays usable at run time but isn't shown.
+  booleans, strings, `vec(x, y, z)`, `range(value, min, max, step)`); anything else stays usable at run time but isn't shown.
 * Each object's overrides are saved in the scene, and only those: changing a default in the script changes
   every object that didn't override it.
 * In Play, the overrides replace the defaults in `properties` right after the script loads, before
   `on_start` (and again after a hot reload).
+* **Sliders:** `range(value, min, max)` shows a slider with a number box beside it. When the script runs it's just the
+  value: it doesn't limit what the script sets. In C# it's `[Range(min, max)]` on a field, in C++ `AYANA_PROPERTY_RANGE`.
+  A range that's very wide for a slider (over 720, or over 20 with steps below 1) stays a box.
+* **While playing,** the Inspector shows each property as the script has it now, and changing one there changes it in the
+  running script at once, in Lua, C# and C++. As with every change made in Play, Stop brings the scene's values back,
+  unless **Keep Scripts' Values After Play** is on.
 
 ### Libraries
 
@@ -467,6 +482,29 @@ end
   | `game.delta()` / `game.unscaled_delta()` | `Game.Delta()` / `Game.UnscaledDelta()` | `game::delta()` / `game::unscaled_delta()` |
   | `game.time()` / `game.frame()` | `Game.Time()` / `Game.Frame()` | `game::time()` / `game::frame()` |
   | `game.quit()` | `Game.Quit()` | `game::quit()` |
+
+* **Game feel (D-279).** `game.hit_stop(seconds, scale?)` stops game time (or runs it at `scale`) for `seconds` of
+  real time, then goes on at the time scale: a hit lands harder for a tenth of a second of it. `obj:squash(amount,
+  seconds?)` squashes an object (0.3: wider and flatter, as on landing; -0.3: taller and thinner, as on a jump),
+  keeping its area, and springs it back to its own scale over `seconds` (0.25), wobbling a little. With
+  `camera.shake`, that's most of what makes a hit feel like one:
+
+  | Lua | C# | C++ |
+  |---|---|---|
+  | `game.hit_stop(0.08)` | `Game.HitStop(0.08f)` | `game::hit_stop(0.08f)` |
+  | `self:squash(0.3)` | `Entity.Squash(0.3f)` | `self().squash(0.3f)` |
+
+* **Rewind and ghosts (D-285).** `obj:record(seconds)` keeps an object's last seconds of game time: where it was, its
+  turn, scale and velocity (`0` stops). `obj:rewind(seconds)` puts it back as it was then and forgets what came after;
+  called every frame while a key is held, it plays the object backwards, and it says how far it went. `obj:ghosts(count,
+  every?, alpha?)` shows fading copies of its sprite where it was, `every` seconds apart (0.1), behind it:
+
+  ```lua
+  function on_start(self) self:record(5) self:ghosts(4, 0.15) end
+  function on_update(self, dt)
+      if input.down("r") then self:rewind(dt * 2) end -- back at twice the speed
+  end
+  ```
 
   ```lua
   function on_update(self, dt)
@@ -731,9 +769,11 @@ The same functions in every language (C# `Input.Down`, `Input.MouseWorld`, ...; 
   already taken out (0 inside it, then rising smoothly to 1). `input.rumble(low, high, seconds, pad?)` shakes a pad
   (every pad without `pad`) with the low- and high-frequency motors from 0 to 1; false if none can.
 * **Cursor:** `input.set_cursor_visible(bool)` and `input.set_cursor_locked(bool)` (hidden and held in the window,
-  for mouse-look; `mouse_delta` still reports motion), with `input.cursor_visible()` / `cursor_locked()`. In the
-  editor the cursor is hidden only over the Game view and is never locked, so the editor stays usable; the player
-  applies both. A new run starts visible and unlocked.
+  for mouse-look; `mouse_delta` still reports motion), with `input.cursor_visible()` / `cursor_locked()`. The
+  player applies both. In the editor, as in Unity, a hidden cursor is hidden over the Game view, and a locked one is
+  locked while the Game view has focus: Play gives it focus, **Escape** frees the mouse (the game sees the key too),
+  and a click on the Game view gives it back. Pause and switching to another app free it as well (D-272). A new run
+  starts visible and unlocked.
 
 ```lua
 function on_update(self, dt)
@@ -1045,6 +1085,14 @@ Methods on an object with a **Tilemap**, for destructible and generated levels (
 * `map:set_terrain(x, y, name, layer?)` and `map:fill_terrain(x0, y0, x1, y1, name, layer?)` paint with one of the
   tileset's **terrains** (TODO 1.10, D-222): each cell gets the edge, corner or middle tile that fits, and so do the cells
   around it. `""` erases the same way. `map:terrain(x, y, layer?)` is the name at a cell, or `""`.
+* **Areas** (D-283): `map:paint_area(x0, y0, x1, y1, name)` makes a rectangle an area of the tileset's, such as "Forest"
+  ("" for none), and its rules paint every layer they name; `map:area(x, y)` says which one a cell is. An area's rules
+  are set up in the Tile Palette (its pine button), a line each: `terrain Ground Grass` (that terrain on that layer),
+  `scatter Decor 12 13 chance 0.3 spacing 1 inside 1` (tiles inside it, apart), `edge Decor 30 chance 0.5` (on its edge),
+  `top Decor 16 17 chance 0.5 spacing 1` (on the cell above it: flowers on the ground, seen from the side) and
+  `solid Decor` (that layer collides). The same cells always give the same level.
+* **World streaming** (D-288) needs no script: a World Streamer brings a folder of cell scenes in and out around an
+  object or the camera, and cells' scripts start and stop with them, as with `scene.load_additive`.
 * `map:cell_at(point)` is the cell a world point is in; `map:cell_center(x, y)` the world point at a cell's middle.
   Both follow the map's position, rotation and scale.
 * A layer with Collision: its colliders follow the changes before the next physics step (made again once a frame
@@ -1103,6 +1151,10 @@ In 3D (D-264) the same functions take the object that has a **Navigation Mesh** 
   plays a clip at a speed; one is the start) and **transitions** between them with conditions, all needed:
   `speed > 0.1`, `grounded`, `!grounded`, `jump` (a trigger: used up when the transition is taken), `end` (the
   clip has played through). From `Any` means from every state.
+* **Aseprite files** (`.aseprite`, `.ase`, D-282) are textures: their frames, each with its visible layers flattened,
+  side by side, with a pivot from a slice that has one (named `pivot`, or the first). A tag is a clip of its own:
+  `state = Run 1 Art/hero.aseprite#run`, with the frames' own times and the tag's direction and repeats. Saving the
+  file in Aseprite changes them in the running game.
 * The **Animator 2D** component plays an animator on the object's Sprite Renderer during Play. Edit animators and
   clips in the **Animator** panel (Window > Animator): it shows the one selected in Assets, or the selected object's,
   with the frame preview; during Play it marks the state the selected object is in. Every edit is one undo step.
@@ -1347,7 +1399,8 @@ public class Spinner : Behaviour
 
   An engine error throws a `ScriptException`.
 * **Properties:** public fields of type `float`, `double`, `int`, `bool`, `string`, `Vector2` and
-  `Vector3`. The Inspector shows them and stores only what an object changes.
+  `Vector3`. The Inspector shows them and stores only what an object changes. `[Range(0, 20)] public float Speed = 6;`
+  shows a slider (an `int` moves in whole numbers; `[Range(0, 20, 0.5)]` sets the step).
 * **Errors:** an exception is logged at its file and line (click it in the Console), and that script pauses.
   Compile errors appear in the Console and the status bar, and Play doesn't start until they're fixed.
 * **Building:** the editor builds `Assets/**/*.cs` into `Library/ScriptAssemblies/Game.dll` when the
@@ -1414,6 +1467,7 @@ struct Spinner : Behaviour {
 AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner, label));
 ```
 
+* **Sliders:** `AYANA_PROPERTY_RANGE(Spinner, speed, 0, 360)` instead of `AYANA_PROPERTY` shows a slider.
 * **Callbacks:** `onEnable`, `onStart`, `onUpdate`, `onFixedUpdate`, `onLateUpdate`, `onDisable`, `onDestroy`,
   and the trigger and collision ones, as in [Lifecycle](#lifecycle).
 * **The API** is generated from the same manifest as Lua's and C#'s:

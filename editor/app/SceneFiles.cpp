@@ -1,6 +1,7 @@
 // Scene files in the editor: New / Open / Save / Save As, the start scene,
 // and the "Save changes?" prompt before anything that would drop edits.
 
+#include "../panels/SceneGeometry.h"
 #include "EditorApp.h"
 #include "Widgets.h"
 
@@ -34,7 +35,10 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
     m_scene = std::move(scene);
     m_scenePath = std::move(absolutePath);
     m_ctx.selected = scene::kNoEntity;
+    // Scatters and Roads written without what they place (a sample's generator) place it now (D-296): not an edit.
+    if (m_ctx.scene == &m_scene && scene::anyStale(m_scene)) scene::generateStale(m_scene, editorGround(m_ctx));
     m_commands.clearHistory(); // also clean
+    m_sceneJustOpened = true;
     if (m_consoleLua.initialized()) m_consoleLua.shutdown();
     // The first camera sets the editor's 3D view; a 2D game camera opens the Scene view in 2D.
     m_scene.applyMainCamera(m_camera);
@@ -54,7 +58,7 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
 
 void EditorApp::loadStartScene() {
     // Debug scripts were written against the built-in demo scene.
-    if (m_options.debugEdit || m_options.debugPaint || m_options.debugTerrain || m_options.debugPlay) {
+    if (m_options.debugEdit || m_options.debugPaint || m_options.debugTerrain || m_options.debugPlay || m_options.debugTimeTravel) {
         setScene(scene::Scene::makeDefault(), {});
         return;
     }

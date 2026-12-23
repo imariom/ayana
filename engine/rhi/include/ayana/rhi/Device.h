@@ -41,6 +41,7 @@ struct DeviceInfo {
     Backend backend = Backend::Metal;
     std::string adapterName;
     ShaderCodeFormat shaderFormat = ShaderCodeFormat::MetalSource; // what createShader() consumes
+    bool wireframe = true;        // GraphicsPipelineDesc::wireframe works; else such a pipeline fills its triangles
     bool resolvesFurthest = true; // DepthAttachment::resolveFurthest works: not every Vulkan driver has to
 };
 

@@ -66,7 +66,13 @@ struct Project {
     std::vector<InputActionSetting> inputActions; // in the order they're listed
     std::vector<PhysicsMaterialSetting> physicsMaterials;
     std::vector<SortingLayer> sortingLayers{{"Default"}}; // back to front; always has Default
+    std::string scripting; // the scripting language chosen at New project: "csharp", "cpp" or "lua" ("": not set; D-300)
     std::string language; // the default language's code (its Localization/<code>.strings), M3-G step 19
+    // The game that Build Game makes, and the player's window (D-333).
+    std::string gameVersion = "1.0";
+    std::string icon; // a texture's asset path; empty: none
+    u32 windowWidth = 1280, windowHeight = 720; // in points
+    bool startFullscreen = false;
     std::filesystem::path root;
 
     std::filesystem::path assetsDir() const { return root / "Assets"; }

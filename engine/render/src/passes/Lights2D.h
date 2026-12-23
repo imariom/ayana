@@ -19,8 +19,10 @@ public:
 
     // Copies the world's shadow rows to the GPU; once, before the views that use them.
     void addShadows(PassList& passes, const RenderWorld& world);
-    // Fills `target`, resized to half of width x height, with the light in a view.
-    void add(PassList& passes, const RenderWorld& world, const math::mat4& viewProj, Target& target, u32 width, u32 height);
+    // Fills `target`, resized to half of width x height, with the light in a view. With `normals` (a normal buffer of
+    // width x height, D-278) it's full size, and normal maps turn the light.
+    void add(PassList& passes, const RenderWorld& world, const math::mat4& viewProj, Target& target, u32 width, u32 height,
+             const Target* normals = nullptr);
     void destroyTarget(Target& target);
 
 private:

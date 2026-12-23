@@ -51,6 +51,7 @@ protected:
 
 private:
     void ensureTarget(EditorContext& ctx, u32 width, u32 height);
+    void contextMenu(EditorContext& ctx, ImVec2 min, ImVec2 max);
     void drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // World units along the top and left edges of the 2D view, as wide and high as rulerSize (0 when they're off).
     void drawRulers(EditorContext& ctx, ImVec2 min, ImVec2 max);
@@ -83,6 +84,7 @@ private:
     // The Edit Collider tool (D-135): handles on the selected object's Collider 2D. True while one is hovered or
     // dragged (picking stays off).
     bool handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    bool handleScatterBrush(EditorContext& ctx, ImVec2 min, ImVec2 max); // D-296: true while it paints
 
     // A selected light's radius, and a selected emitter's spawn area and direction (2D view).
     void drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max);

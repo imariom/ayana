@@ -16,6 +16,9 @@ public:
     // isn't; it never says no to one that is.
     bool sees(const math::mat4& model, math::vec3 boxMin, math::vec3 boxMax) const;
 
+    // Its planes, scaled so that dot(plane, point) is the distance inside: for spheres.
+    std::array<math::vec4, 6> normalizedPlanes() const;
+
 private:
     std::array<math::vec4, 6> m_planes; // dot(plane, point) >= 0 inside
 };

@@ -1,5 +1,6 @@
 // --debug-layouts (D-153): hiding and showing panel areas, saving and loading a layout, Focus Mode and
 // Fullscreen Panel, each giving the layout back.
+#include "../TabLayout.h"
 #include "../../panels/Panel.h"
 #include "../EditorApp.h"
 #include "../Widgets.h"
@@ -453,9 +454,22 @@ void EditorApp::debugWindows(u64 frame) {
     }
     case 222:
         check(windowOf("History")->DockNode == windowOf("Inspector")->DockNode, "windows: with the others after it");
+        // Its close button, a margin in from the right edge, takes the click where it's drawn.
+        if (const ui::DebugRect* r = rect("title.Assist")) {
+            from = {r->max.x - tabs::kLeftPad - tabs::closeSize() * 0.5f, (r->min.y + r->max.y) * 0.5f};
+            check(r->max.x - from.x >= tabs::kLeftPad + 4.0f, "windows: the close button keeps a margin from the right edge");
+            io.AddMousePosEvent(from.x, from.y);
+        }
+        break;
+    case 224: button(0, true); break;
+    case 225: button(0, false); break;
+    case 232: {
+        const auto assist = std::ranges::find(m_panels, std::string_view("Assist"), [](const auto& p) { return std::string_view(p->id()); });
+        check(assist != m_panels.end() && !(*assist)->open, "windows: a click on the close button closes the panel");
         ui::collectDebugRects(nullptr);
         endCheck();
         break;
+    }
     default: break;
     }
     rects.clear(); // only this frame's

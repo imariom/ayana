@@ -57,6 +57,10 @@ private:
         math::vec4 rect;
     };
     void toolbar(EditorContext& ctx, scene::EntityId canvas);
+    void zoomTo(float shown);
+    std::vector<scene::EntityId> movable(const EditorContext& ctx) const;
+    void align(EditorContext& ctx, int axis, int side);
+    void alignStrip(EditorContext& ctx, ImVec2 topRight);
     void canvasView(EditorContext& ctx, scene::EntityId canvas, ImVec2 min, ImVec2 size);
     void statusLine(EditorContext& ctx, ImVec2 min, float width);
     void drag(EditorContext& ctx);
@@ -69,6 +73,8 @@ private:
 
     int m_preset = 0; // 0: the canvas's own resolution
     float m_zoom = 0.0f; // 0: fit
+    math::vec2 m_pan{};  // from the middle of the view, in points
+    bool m_panning = false;
     math::vec2 m_preview{1920.0f, 1080.0f};
     // Where the canvas texture is on screen, and its scale (points per texture pixel; canvas units per pixel).
     ImVec2 m_origin{};

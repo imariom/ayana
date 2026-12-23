@@ -1,10 +1,15 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/SpriteSkin.h"
+
+#include "ayana/scene/ClothShape.h"
+#include "ayana/scene/Fracture.h"
 #include "ayana/scene/Animation3D.h"
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Sprites.h"
 #include "ayana/scene/Parallax.h"
 #include "ayana/scene/Particles.h"
+#include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/Shadows2D.h"
 #include "ayana/core/Profile.h"
 
@@ -12,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <limits>
 #include <unordered_map>
 
@@ -483,11 +489,183 @@ void Scene::update(float dt, bool simulate, bool particles) {
         if (simulate && e.state.finished && !wasFinished && e.whenDone != ParticleEmitter2D::ParticleDone::Nothing)
             m_finishedEffects.push_back(id);
     });
+    // 3D particles (D-287): how many each emitter starts this frame and where; the GPU does the rest.
+    m_world.view<ParticleEmitter3D>().each([&](EntityId id, ParticleEmitter3D& e) {
+        e.spawn = 0;
+        e.dt = 0.0f;
+        if (!e.enabled || !isActiveInHierarchy(id)) {
+            if (e.started) ++e.generation;
+            e.started = false;
+            return;
+        }
+        if (!e.started) { // afresh: the GPU drops what it had
+            e.started = true;
+            e.time = e.carry = e.nextBurst = 0.0f;
+            e.nextHead = 0;
+            e.nextEmitted = 0;
+            ++e.generation;
+        }
+        const u32 max = static_cast<u32>(std::clamp(e.maxParticles, 1, 1 << 20));
+        e.head = e.nextHead % max;
+        e.emitted = e.nextEmitted;
+        const float step = particles ? std::max(dt, 0.0f) : 0.0f;
+        e.dt = step;
+        if (step <= 0.0f) return;
+        u64 n = 0;
+        if (e.emitting && (e.loop || e.time < e.duration)) {
+            e.carry += std::max(e.rate, 0.0f) * step;
+            const float whole = std::floor(e.carry);
+            n = static_cast<u64>(whole);
+            e.carry -= whole;
+            if (e.burst > 0 && e.time >= e.nextBurst) {
+                n += static_cast<u64>(e.burst);
+                e.nextBurst = e.burstInterval > 0.0f ? e.nextBurst + e.burstInterval : std::numeric_limits<float>::infinity();
+            }
+        }
+        n += std::exchange(e.pending, 0u);
+        e.time += step;
+        e.spawn = static_cast<u32>(std::min<u64>(n, max));
+        e.nextHead = (e.head + e.spawn) % max;
+        e.nextEmitted = e.emitted + e.spawn;
+    });
+    // Pixel worlds (D-298): made from their settings (also in the editor, to show), stepped 60 times a second while the
+    // game runs, at most twice a frame.
+    m_world.view<PixelWorld>().each([&](EntityId id, PixelWorld& w) {
+        if (!w.enabled || !isActiveInHierarchy(id)) return;
+        preparePixelWorld(w);
+        if (!particles || !(dt > 0.0f)) return;
+        w.carry = std::min(w.carry + dt, 2.0f / 60.0f);
+        while (w.carry >= 1.0f / 60.0f) {
+            w.carry -= 1.0f / 60.0f;
+            stepPixelWorld(w);
+        }
+    });
+    // Hair (D-295): the step its strands take this frame; on starting again, they're placed as they grew.
+    m_world.view<Hair>().each([&](EntityId id, Hair& h) {
+        h.dt = 0.0f;
+        if (!h.enabled || !isActiveInHierarchy(id)) {
+            if (h.started) ++h.generation;
+            h.started = false;
+            return;
+        }
+        if (!h.started) {
+            h.started = true;
+            ++h.generation;
+        }
+        h.dt = particles ? std::max(dt, 0.0f) : 0.0f;
+    });
+    // Fluid particles (D-294): how many start this frame, as particles do.
+    m_world.view<Fluid>().each([&](EntityId id, Fluid& f) {
+        f.emit = 0;
+        f.dt = 0.0f;
+        if (!f.enabled || !isActiveInHierarchy(id)) {
+            if (f.started) ++f.generation;
+            f.started = false;
+            return;
+        }
+        if (!f.started) {
+            f.started = true;
+            f.active = 0;
+            f.carry = 0.0f;
+            ++f.generation;
+        }
+        const float step = particles ? std::max(dt, 0.0f) : 0.0f;
+        f.dt = step;
+        if (step <= 0.0f) return;
+        f.carry += std::max(f.pourRate, 0.0f) * step;
+        const float whole = std::floor(f.carry);
+        f.carry -= whole;
+        const u32 room = std::clamp<u32>(f.maxParticles, 64u, 200000u) - std::min(f.active, std::clamp<u32>(f.maxParticles, 64u, 200000u));
+        f.emit = std::min(static_cast<u32>(whole), room);
+        f.active += f.emit;
+    });
     if (!simulate) return;
+    updateWater(dt);
     m_world.view<Rotator, Transform>().each([&](EntityId id, Rotator& r, Transform& t) {
         if (!r.enabled || !isActiveInHierarchy(id)) return;
         const quat delta = quat::fromAxisAngle(r.axis, radians(r.degreesPerSecond) * dt);
         t.rotation = normalize(delta * t.rotation);
+    });
+}
+
+// A lake's waves (D-294): the wave equation on its grid, waves reflected at its edges; what moves through it pushes
+// the water by how much deeper, or shallower, it's in it than it was.
+void Scene::updateWater(float dt) {
+    if (m_world.count<Water3D>() == 0 || dt <= 0.0f) return;
+    m_world.view<Water3D>().each([&](EntityId id, Water3D& w) {
+        if (!w.enabled || !isActiveInHierarchy(id)) return;
+        const u32 n = std::clamp(w.resolution, 8u, 256u);
+        const bool fresh = w.grid != n || w.heights.size() != usize{n} * n;
+        if (fresh) {
+            w.grid = n;
+            w.heights.assign(usize{n} * n, 0.0f);
+            w.speeds.assign(usize{n} * n, 0.0f);
+            w.sunk.assign(usize{n} * n, 0.0f);
+        }
+        const mat4 world = worldMatrix(id);
+        const vec3 middle = world.cols[3].xyz();
+        const vec2 size{std::max(w.size.x, 0.1f), std::max(w.size.y, 0.1f)};
+        const float dx = size.x / static_cast<float>(n - 1), dz = size.y / static_cast<float>(n - 1);
+        const vec3 corner{middle.x - size.x * 0.5f, middle.y, middle.z - size.y * 0.5f};
+        // How deep what has a Collider 3D is in it now, at each point.
+        std::vector<float> sunk(usize{n} * n, 0.0f);
+        m_world.view<Collider3D>().each([&](EntityId other, Collider3D& c) {
+            if (!c.enabled || other == id || !isActiveInHierarchy(other)) return;
+            const mat4 m = worldMatrix(other);
+            const vec3 scale{length(m.cols[0].xyz()), length(m.cols[1].xyz()), length(m.cols[2].xyz())};
+            const vec3 at = transformPoint(m, c.offset);
+            const bool ball = c.shape == ColliderShape3D::Sphere, box = c.shape != ColliderShape3D::Sphere && c.shape != ColliderShape3D::Capsule;
+            // A box by its footprint in its own space (turned as it is); a ball or a capsule round.
+            const vec3 corners = box ? vec3(c.size.x * scale.x, c.size.y * scale.y, c.size.z * scale.z) * 0.5f : vec3{};
+            const float reach = ball ? c.radius * std::max({scale.x, scale.y, scale.z})
+                              : c.shape == ColliderShape3D::Capsule ? c.radius * std::max(scale.x, scale.z)
+                                                                     : std::sqrt(corners.x * corners.x + corners.z * corners.z);
+            const float half = ball ? reach : c.shape == ColliderShape3D::Capsule ? 0.5f * c.height * scale.y : corners.y;
+            const mat4 toBox = box ? math::inverse(m) : mat4::identity();
+            if (at.y - half > corner.y + 1.0f || at.y + half < corner.y - 4.0f || reach <= 0.0f) return; // far above or below
+            const i32 i0 = std::max(0, static_cast<i32>(std::floor((at.x - reach - corner.x) / dx))), i1 = std::min(static_cast<i32>(n) - 1, static_cast<i32>(std::ceil((at.x + reach - corner.x) / dx)));
+            const i32 j0 = std::max(0, static_cast<i32>(std::floor((at.z - reach - corner.z) / dz))), j1 = std::min(static_cast<i32>(n) - 1, static_cast<i32>(std::ceil((at.z + reach - corner.z) / dz)));
+            for (i32 j = j0; j <= j1; ++j)
+                for (i32 i = i0; i <= i1; ++i) {
+                    const float px = corner.x + static_cast<float>(i) * dx - at.x, pz = corner.z + static_cast<float>(j) * dz - at.z;
+                    const float r2 = px * px + pz * pz;
+                    if (r2 > reach * reach) continue;
+                    if (box) {
+                        const vec3 inside = transformPoint(toBox, {corner.x + static_cast<float>(i) * dx, at.y, corner.z + static_cast<float>(j) * dz}) - c.offset;
+                        if (std::abs(inside.x) > 0.5f * c.size.x || std::abs(inside.z) > 0.5f * c.size.z) continue;
+                    }
+                    const float down = ball ? std::sqrt(reach * reach - r2) : half; // how far its bottom is below its middle there
+                    const float bottom = at.y - down, top = at.y + down;
+                    sunk[static_cast<usize>(j) * n + static_cast<usize>(i)] += std::max(0.0f, std::min(corner.y, top) - bottom);
+                }
+        });
+        // Steps short enough for the waves to cross no more than half a point each.
+        const float c = std::max(w.waveSpeed, 0.01f), spacing = std::min(dx, dz);
+        const int steps = std::clamp(static_cast<int>(std::ceil(c * dt / (0.5f * spacing))), 1, 16);
+        const float h = dt / static_cast<float>(steps), keep = std::exp(-std::max(w.damping, 0.0f) * h);
+        // What was in it from the start (its bed, its banks) pushes nothing: only what goes in or out, by at most a
+        // quarter of a unit a frame.
+        if (!fresh)
+            for (usize k = 0; k < sunk.size(); ++k) w.heights[k] -= std::clamp((sunk[k] - w.sunk[k]) * std::max(w.push, 0.0f) * 0.5f, -0.25f, 0.25f);
+        w.sunk = std::move(sunk);
+        const auto at = [&](i32 i, i32 j) { return w.heights[static_cast<usize>(std::clamp(j, 0, static_cast<i32>(n) - 1)) * n + static_cast<usize>(std::clamp(i, 0, static_cast<i32>(n) - 1))]; };
+        for (int step = 0; step < steps; ++step) {
+            for (i32 j = 0; j < static_cast<i32>(n); ++j)
+                for (i32 i = 0; i < static_cast<i32>(n); ++i) {
+                    const float here = at(i, j);
+                    const float bend = (at(i - 1, j) + at(i + 1, j) - 2.0f * here) / (dx * dx) + (at(i, j - 1) + at(i, j + 1) - 2.0f * here) / (dz * dz);
+                    float& v = w.speeds[static_cast<usize>(j) * n + static_cast<usize>(i)];
+                    v = (v + c * c * bend * h) * keep;
+                }
+            // A little smoothing of how they move, so what pushes one point doesn't ring at the grid's own size.
+            std::vector<float> smooth(w.speeds.size());
+            const auto speed = [&](i32 i, i32 j) { return w.speeds[static_cast<usize>(std::clamp(j, 0, static_cast<i32>(n) - 1)) * n + static_cast<usize>(std::clamp(i, 0, static_cast<i32>(n) - 1))]; };
+            for (i32 j = 0; j < static_cast<i32>(n); ++j)
+                for (i32 i = 0; i < static_cast<i32>(n); ++i)
+                    smooth[static_cast<usize>(j) * n + static_cast<usize>(i)] = speed(i, j) * 0.8f + (speed(i - 1, j) + speed(i + 1, j) + speed(i, j - 1) + speed(i, j + 1)) * 0.05f;
+            w.speeds = std::move(smooth);
+            for (usize k = 0; k < w.heights.size(); ++k) w.heights[k] += w.speeds[k] * h;
+        }
     });
 }
 
@@ -511,6 +689,7 @@ std::vector<EntityId> Scene::takeFinishedEffects() {
 
 void Scene::resetParticles() {
     m_world.view<ParticleEmitter2D>().each([](ParticleEmitter2D& e) { e.state = {}; });
+    m_world.view<ParticleEmitter3D>().each([](ParticleEmitter3D& e) { e.started = false; }); // a new generation when it next runs
 }
 
 void Scene::emitParticles(EntityId id, i32 count) {
@@ -589,6 +768,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (sprite && sprite->enabled && textures) {
             const SpriteRenderer& s = *sprite;
             const render::CachedTexture* tex = textures->get(s.texture);
+            const SpriteSkin* skin = get<SpriteSkin>(id);
+            if (skin && !skin->enabled) skin = nullptr;
             if (tex && !tex->failed) {
                 const mat4 w = moved(worldMatrix(id), layered.shift);
                 const SpritePlacement at = placeSprite(s, *tex, w);
@@ -613,8 +794,44 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.sortY = drawn.sortY;
                     d.blend = s.blend;
                     d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
+                    if (!s.normalMap.empty()) // D-278: laid out as the texture is
+                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture;
+                    d.only2D = s.in3D != Sprite3D::Unlit;
+                    // Bent by its bones (D-299): its mesh's triangles, where they are now.
+                    if (skin && skinReady(*skin)) {
+                        const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+                        const vec2 frame{scale.x > 0.0f ? at.size.x / scale.x : 0.0f, scale.y > 0.0f ? at.size.y / scale.y : 0.0f};
+                        d.mesh = std::make_shared<render::SpriteMesh>(spriteMeshDraw(*skin, d.center, scale, s.flipX, at.rotation, d.uvRect, frame));
+                    }
+                    // Ghosts (D-285): where it was, fading, drawn first so they're behind it.
+                    if (const Rewind* rw = get<Rewind>(id); rw && rw->ghosts > 0)
+                        for (const RewindGhost& g : rewindGhosts(*rw, w.cols[3].xyz())) {
+                            render::SpriteDraw ghost = d;
+                            ghost.mesh = nullptr; // as it rests
+                            ghost.center += vec2{g.offset.x, g.offset.y};
+                            ghost.rotation = g.angle;
+                            ghost.color.w *= g.alpha;
+                            out.sprites.push_back(ghost);
+                        }
                     out.sprites.push_back(d);
                 });
+                if (s.in3D != Sprite3D::Unlit) { // in 3D, a quad in the light (D-280)
+                    render::DrawItem q;
+                    q.mesh = render::MeshId::Quad;
+                    q.model = spriteModel3D(s, *tex, w, s.in3D == Sprite3D::FacingCamera);
+                    q.sprite = tex->texture;
+                    if (!s.normalMap.empty())
+                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) q.spriteNormal = n->texture;
+                    q.uvRect = tex->inTexture(at.uv);
+                    q.pixelated = tex->filter == render::SpriteFilter::Nearest;
+                    q.faceCamera = s.in3D == Sprite3D::FacingCamera;
+                    const float k = std::max(0.0f, s.brightness);
+                    q.tint = vec3{srgbToLinear(s.color.x), srgbToLinear(s.color.y), srgbToLinear(s.color.z)} * k;
+                    q.boxMin = {-0.5f, -0.5f, 0.0f};
+                    q.boxMax = {0.5f, 0.5f, 0.0f};
+                    q.id = drawId(id, 0xFFFFu); // apart from a mesh on the same object
+                    out.draws.push_back(q);
+                }
             }
         }
         if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
@@ -624,7 +841,16 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
             const render::GpuMaterial* shared = materials && !mr->materialAsset.empty() ? materials->get(mr->materialAsset) : nullptr;
-            if (mr->model.empty()) {
+            const Breakable* broken = get<Breakable>(id);
+            if (broken && broken->broken && broken->fracture && broken->state.size() == broken->fracture->pieces.size()) { // its pieces (D-293)
+                for (usize k = 0; k < broken->state.size(); ++k) {
+                    render::DrawItem d{render::MeshId::None, nullptr, broken->state[k].place, mr->material, shared, vec3{1, 1, 1}, mr->castShadows};
+                    d.shape = &broken->fracture->pieces[k].mesh;
+                    d.shapeKey = reinterpret_cast<u64>(broken->fracture.get()) * 131u + k;
+                    d.id = drawId(id, static_cast<u32>(k + 1));
+                    out.draws.push_back(d);
+                }
+            } else if (mr->model.empty()) {
                 out.draws.push_back({mr->mesh, nullptr, worldMatrix(id), mr->material, shared, vec3{1, 1, 1}, mr->castShadows});
                 out.draws.back().id = drawId(id, 0);
             } else if (models) {
@@ -691,6 +917,132 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             out.bloomSpread3D = cam->bloomSpread;
             haveCamera3D = true;
         }
+        if (const ParticleEmitter3D* e = get<ParticleEmitter3D>(id); e && e->enabled && e->started) { // D-287
+            render::ParticleDraw3D p;
+            p.id = id.bits();
+            p.generation = e->generation;
+            p.model = worldMatrix(id);
+            p.maxParticles = static_cast<u32>(std::clamp(e->maxParticles, 1, 1 << 20));
+            p.spawn = e->spawn;
+            p.head = e->head;
+            p.emitted = e->emitted;
+            p.dt = e->dt;
+            p.seed = e->seed;
+            p.shape = static_cast<u32>(e->shape);
+            p.spawnSize = e->spawnSize;
+            p.lifetime = {std::max(0.01f, std::min(e->lifetime.x, e->lifetime.y)), std::max(0.01f, std::max(e->lifetime.x, e->lifetime.y))};
+            p.speed = e->speed;
+            p.direction = e->direction;
+            p.spread = std::clamp(e->spread, 0.0f, 180.0f);
+            p.gravity = e->gravity;
+            p.drag = std::max(e->drag, 0.0f);
+            const auto linear = [](math::vec4 c) { return math::vec4{srgbToLinear(c.x), srgbToLinear(c.y), srgbToLinear(c.z), c.w}; };
+            p.startColor = linear(e->startColor);
+            p.endColor = linear(e->endColor);
+            p.startSize = std::max(e->startSize, 0.0f);
+            p.endSize = std::max(e->endSize, 0.0f);
+            p.blend = e->blend;
+            p.lit = e->lit;
+            p.brightness = std::max(e->brightness, 0.0f);
+            p.collide = e->collide;
+            p.bounce = std::clamp(e->bounce, 0.0f, 1.0f);
+            if (!e->texture.empty() && textures)
+                if (const render::CachedTexture* t = textures->get(e->texture); t && !t->failed) p.texture = t->texture;
+            out.particles3D.push_back(p);
+        }
+        if (const Cloth* c = get<Cloth>(id); c && c->enabled && clothFits(*c)) { // D-292: as physics left it, or at rest
+            render::ClothDraw d;
+            d.id = id.bits();
+            d.columns = c->columns;
+            d.rows = c->rows;
+            d.material = c->material;
+            if (c->points.size() == usize{c->columns} * c->rows) {
+                d.points = c->points;
+            } else {
+                const mat4 w = worldMatrix(id);
+                d.points.reserve(usize{c->columns} * c->rows);
+                for (u32 j = 0; j < c->rows; ++j)
+                    for (u32 i = 0; i < c->columns; ++i) d.points.push_back(math::transformPoint(w, clothRestPoint(*c, i, j)));
+            }
+            out.cloths.push_back(std::move(d));
+        }
+        if (const Water3D* w = get<Water3D>(id); w && w->enabled) { // D-294: its surface, at rest until it's moved
+            const u32 n = std::clamp(w->resolution, 8u, 256u);
+            const bool moving = w->grid == n && w->heights.size() == usize{n} * n;
+            const vec3 middle = worldMatrix(id).cols[3].xyz();
+            const vec2 size{std::max(w->size.x, 0.1f), std::max(w->size.y, 0.1f)};
+            render::ClothDraw d;
+            d.id = id.bits() ^ 0x5741u;
+            d.columns = n;
+            d.rows = n;
+            d.material = w->material;
+            d.castsShadow = false;
+            d.opacity = std::clamp(w->opacity, 0.0f, 1.0f);
+            d.points.reserve(usize{n} * n);
+            // Rows from the far side (-Z) to the near, as a cloth's from its top: its front faces up.
+            for (u32 j = 0; j < n; ++j)
+                for (u32 i = 0; i < n; ++i)
+                    d.points.push_back({middle.x + (static_cast<float>(i) / static_cast<float>(n - 1) - 0.5f) * size.x,
+                                        middle.y + (moving ? w->heights[usize{j} * n + i] : 0.0f),
+                                        middle.z + (static_cast<float>(j) / static_cast<float>(n - 1) - 0.5f) * size.y});
+            out.cloths.push_back(std::move(d));
+        }
+        if (const Fluid* f = get<Fluid>(id); f && f->enabled && f->started) { // D-294
+            const mat4 w = worldMatrix(id);
+            const vec3 at = w.cols[3].xyz();
+            render::FluidDraw d;
+            d.id = id.bits();
+            d.generation = f->generation;
+            d.low = {at.x - f->basin.x * 0.5f, at.y, at.z - f->basin.z * 0.5f};
+            d.high = {at.x + f->basin.x * 0.5f, at.y + std::max(f->basin.y, f->spout.y + 0.2f), at.z + f->basin.z * 0.5f};
+            d.rim = at.y + f->basin.y;
+            d.spout = transformPoint(w, f->spout);
+            d.velocity = transformDir(w, f->pourVelocity);
+            d.spoutRadius = std::max(f->spoutRadius, 0.0f);
+            d.maxParticles = std::clamp<u32>(f->maxParticles, 64u, 200000u);
+            d.active = f->active;
+            d.emit = f->emit;
+            d.radius = std::clamp(f->particleSize, 0.005f, 0.2f);
+            d.dt = f->dt;
+            d.color = {srgbToLinear(f->color.x), srgbToLinear(f->color.y), srgbToLinear(f->color.z)};
+            out.fluids.push_back(d);
+        }
+        if (const PixelWorld* p = get<PixelWorld>(id); p && p->enabled && !p->cells.empty()) {
+            const mat4 w = worldMatrix(id);
+            render::PixelWorldDraw d;
+            d.id = id.bits();
+            d.generation = p->generation;
+            d.width = p->width;
+            d.height = p->height;
+            d.pixels = p->pixels.data();
+            d.chunkCounts = p->drawn.data();
+            d.size = {static_cast<float>(p->width) * p->cellSize * length(w.cols[0].xyz()), static_cast<float>(p->height) * p->cellSize * length(w.cols[1].xyz())};
+            d.center = vec2{w.cols[3].x, w.cols[3].y} + d.size * 0.5f;
+            d.order = drawOrder(out.sortingLayers, {}, p->order, 0.0f).order; // the default sorting layer
+            out.pixelWorlds.push_back(d);
+        }
+        if (const Hair* h = get<Hair>(id); h && h->enabled && h->strands > 0) {
+            const auto linear = [](vec3 c) { return vec3{srgbToLinear(c.x), srgbToLinear(c.y), srgbToLinear(c.z)}; };
+            render::HairDraw d;
+            d.id = id.bits();
+            d.generation = h->generation;
+            d.model = worldMatrix(id);
+            d.strands = std::clamp<u32>(h->strands, 1u, 100000u);
+            d.points = std::clamp<u32>(h->points, 3u, 32u);
+            d.length = std::max(h->length, 0.001f);
+            d.scalpRadius = std::max(h->scalpRadius, 0.001f);
+            d.reach = clamp(h->coverage, -1.0f, 1.0f);
+            d.stiffness = clamp(h->stiffness, 0.0f, 1.0f);
+            d.width = std::max(h->width, 0.0001f);
+            d.curl = clamp(h->curl, 0.0f, 1.0f);
+            d.rootColor = linear(h->rootColor);
+            d.tipColor = linear(h->tipColor);
+            d.wind = h->wind;
+            d.gusts = clamp(h->gusts, 0.0f, 1.0f);
+            d.seed = h->seed;
+            d.dt = h->dt;
+            out.hair.push_back(d);
+        }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
             const mat4 w = moved(worldMatrix(id), layered.shift);
             const vec3 color{srgbToLinear(l->color.x), srgbToLinear(l->color.y), srgbToLinear(l->color.z)};
@@ -699,6 +1051,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             render::Light2DDraw draw{{w.cols[3].x, w.cols[3].y}, l->radius * scale, l->falloff, color * l->intensity};
             draw.softness = std::clamp(l->softness, 0.0f, 1.0f);
             draw.shadowStrength = std::clamp(l->shadowStrength, 0.0f, 1.0f);
+            draw.height = std::max(0.01f, l->height) * scale; // D-278
             // Shadows only for lights that can reach the view (D-141): a row costs CPU time.
             const bool reaches = !tileView || (draw.center.x + draw.radius >= tileView->x &&
                                                draw.center.x - draw.radius <= tileView->z &&
@@ -757,6 +1110,17 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         break;
     }
 
+    out.globalLight = {};
+    for (const EntityId id : all()) {
+        const GlobalIllumination* g = get<GlobalIllumination>(id);
+        if (!g || !g->enabled || !isActiveInHierarchy(id)) continue;
+        const mat4 w = worldMatrix(id);
+        const vec3 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz()), length(w.cols[2].xyz())};
+        out.globalLight = {.enabled = true, .center = w.cols[3].xyz(), .size = max(g->size * scale, vec3(0.1f)), .spacing = clamp(g->spacing, 0.25f, 8.0f),
+                           .intensity = std::max(g->intensity, 0.0f)};
+        break;
+    }
+
     out.post = {};
     for (const EntityId id : all()) {
         const PostProcessing3D* p = get<PostProcessing3D>(id);
@@ -764,9 +1128,23 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         out.post = {.exposure = clamp(p->exposure, -10.0f, 10.0f), .autoExposure = p->autoExposure, .autoRange = clamp(p->autoRange, 0.0f, 10.0f), .autoSpeed = std::max(p->autoSpeed, 0.0f),
                     .contrast = clamp(p->contrast, 0.0f, 2.0f), .saturation = clamp(p->saturation, 0.0f, 2.0f), .temperature = clamp(p->temperature, -1.0f, 1.0f),
                     .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)},
-                    .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .temporal = p->temporalSmoothing};
+                    .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .temporal = p->temporalSmoothing,
+                    .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f)};
         break;
     }
+
+    // 2D global illumination (D-297): its settings, and the shadow casters as fans of triangles, which the renderer
+    // fills by counting (odd: inside), so that any outline, however hollow, comes out right.
+    out.globalLight2D = {};
+    for (const EntityId id : all()) {
+        const GlobalIllumination2D* g = get<GlobalIllumination2D>(id);
+        if (!g || !g->enabled || !isActiveInHierarchy(id)) continue;
+        out.globalLight2D = {.enabled = true, .intensity = std::max(g->intensity, 0.0f), .bounce = clamp(g->bounce, 0.0f, 1.0f)};
+        break;
+    }
+    if (out.globalLight2D.enabled)
+        for (const ShadowOutline& o : gatherShadowCasters(*this))
+            for (usize i = 1; i + 1 < o.points.size(); ++i) out.occluders2D.insert(out.occluders2D.end(), {o.points[0], o.points[i], o.points[i + 1]});
 
     // 2D shadows (D-141): one row per light that has them, from every caster in the scene.
     if (std::any_of(out.lights2D.begin(), out.lights2D.end(), [](const auto& l) { return l.shadowRow >= 0; })) {

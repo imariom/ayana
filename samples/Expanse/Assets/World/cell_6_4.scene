@@ -1,0 +1,161 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_expanse.py: change it there.
+ayana-scene 2
+name "Cell 6, 4"
+
+entity 1b1204708a366545a5e48593838b3247 {
+  EntityInfo { name "Ground 6 4" }
+  Transform { position (208 -0.5 144) rotation (0 0 0 1) scale (32 1 32) }
+  MeshRenderer { mesh Cube material { baseColor (0.4444 0.3533 0.1522) roughness 1 } }
+}
+
+entity cf063a138ad2528d58ff5644036f948a {
+  EntityInfo { name "Trunk 6 4 0" }
+  Transform { position (208.1223 3.0967 137.4353) rotation (0 0 0 1) scale (0.5 6.1934 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity cc606cd0ea6bd2be76e09a8e390097f4 {
+  EntityInfo { name "Crown 6 4 0" }
+  Transform { position (208.1223 7.3934 137.4353) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.4747 0.3667 0.15) roughness 0.8 } }
+}
+
+entity 8fa3592ef87f98402768ac8819855bae {
+  EntityInfo { name "Trunk 6 4 1" }
+  Transform { position (217.5054 2.3249 139.265) rotation (0 0 0 1) scale (0.5 4.6498 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity 453c3d341790247f0cc18a99d4a5fa76 {
+  EntityInfo { name "Crown 6 4 1" }
+  Transform { position (217.5054 5.8498 139.265) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.4336 0.3667 0.15) roughness 0.8 } }
+}
+
+entity 79663fbfd64569fb46189717c5f19574 {
+  EntityInfo { name "Trunk 6 4 2" }
+  Transform { position (213.5447 3.0949 137.0339) rotation (0 0 0 1) scale (0.5 6.1899 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity 4e419ef44cd139c91089e381c2d61e65 {
+  EntityInfo { name "Crown 6 4 2" }
+  Transform { position (213.5447 7.3899 137.0339) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.4547 0.3667 0.15) roughness 0.8 } }
+}
+
+entity cd8cc2191814f23b128ee7b36b16c4fa {
+  EntityInfo { name "Trunk 6 4 3" }
+  Transform { position (220.3797 3.1984 157.262) rotation (0 0 0 1) scale (0.5 6.3968 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity b02ae97e8901222edb871ffda77098b0 {
+  EntityInfo { name "Crown 6 4 3" }
+  Transform { position (220.3797 7.5968 157.262) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.527 0.3667 0.15) roughness 0.8 } }
+}
+
+entity 9e72c9dab701e2c471acc13d16dd0f3e {
+  EntityInfo { name "Trunk 6 4 4" }
+  Transform { position (198.6996 2.8068 143.4389) rotation (0 0 0 1) scale (0.5 5.6135 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity b1300b2be19fd5c8b85a92edfdea2ce5 {
+  EntityInfo { name "Crown 6 4 4" }
+  Transform { position (198.6996 6.8135 143.4389) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.5191 0.3667 0.15) roughness 0.8 } }
+}
+
+entity 86ee5447c71274bf7edc34bf52dcbd74 {
+  EntityInfo { name "Trunk 6 4 5" }
+  Transform { position (202.0425 2.3786 154.0256) rotation (0 0 0 1) scale (0.5 4.7571 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity 7947aa929ce7d4de43fdd7b1829bd1be {
+  EntityInfo { name "Crown 6 4 5" }
+  Transform { position (202.0425 5.9571 154.0256) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.4752 0.3667 0.15) roughness 0.8 } }
+}
+
+entity f1703d51aa34e69d3ce3e017de2764e4 {
+  EntityInfo { name "Trunk 6 4 6" }
+  Transform { position (208.0922 2.2262 147.006) rotation (0 0 0 1) scale (0.5 4.4525 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity ef908325f5c3c7876cd7b60b3102748e {
+  EntityInfo { name "Crown 6 4 6" }
+  Transform { position (208.0922 5.6525 147.006) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.4402 0.3667 0.15) roughness 0.8 } }
+}
+
+entity 8ee5099bdaca38f147225f5421f740a0 {
+  EntityInfo { name "Trunk 6 4 7" }
+  Transform { position (206.1878 1.6083 145.5616) rotation (0 0 0 1) scale (0.5 3.2166 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity ef348f2fd3b6bc1a4772b470529992a6 {
+  EntityInfo { name "Crown 6 4 7" }
+  Transform { position (206.1878 4.4166 145.5616) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.5054 0.3667 0.15) roughness 0.8 } }
+}
+
+entity 93636be0a9977e9d3d168dec3eeb060f {
+  EntityInfo { name "Trunk 6 4 8" }
+  Transform { position (210.5303 2.8646 134.3703) rotation (0 0 0 1) scale (0.5 5.7292 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity cfeccb3f873dfce26b7de1e6853a3f09 {
+  EntityInfo { name "Crown 6 4 8" }
+  Transform { position (210.5303 6.9292 134.3703) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.4592 0.3667 0.15) roughness 0.8 } }
+}
+
+entity cb30e4fbce553ca80b2e0060face5a08 {
+  EntityInfo { name "Trunk 6 4 9" }
+  Transform { position (218.6935 1.7848 141.8187) rotation (0 0 0 1) scale (0.5 3.5696 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.32 0.22 0.14) roughness 0.9 } }
+}
+
+entity ed0859cb92a59af934c3157682c8d8e3 {
+  EntityInfo { name "Crown 6 4 9" }
+  Transform { position (218.6935 4.7696 141.8187) rotation (0 0 0 1) scale (3.2 3.2 3.2) }
+  MeshRenderer { mesh Sphere material { baseColor (0.4892 0.3667 0.15) roughness 0.8 } }
+}
+
+entity a5fcbe9b971a5f2a6f48899107905354 {
+  EntityInfo { name "Rock 6 4 0" }
+  Transform { position (221.948 1.071 135.1183) rotation (0 0 0 1) scale (2.142 1.4994 2.5704) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.44 0.46) roughness 0.9 } }
+}
+
+entity 394514f08bf32d9feb90ab2110f5a7fb {
+  EntityInfo { name "Rock 6 4 1" }
+  Transform { position (218.6072 0.901 147.7737) rotation (0 0 0 1) scale (1.8019 1.2613 2.1623) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.44 0.46) roughness 0.9 } }
+}
+
+entity 1a9a92dde4a52aaefa1c623252a3af0f {
+  EntityInfo { name "Rock 6 4 2" }
+  Transform { position (195.5279 1.2221 153.5426) rotation (0 0 0 1) scale (2.4441 1.7109 2.933) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.44 0.46) roughness 0.9 } }
+}
+
+entity a85229c4bb01b2887c3f373d80a150ad {
+  EntityInfo { name "Rock 6 4 3" }
+  Transform { position (207.3445 0.5224 143.0274) rotation (0 0 0 1) scale (1.0448 0.7313 1.2537) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.44 0.46) roughness 0.9 } }
+}
+
+entity be793a612638ac524acb36e60c6f88da {
+  EntityInfo { name "Marker 6 4" }
+  Transform { position (208 2 144) rotation (0 0 0 1) scale (1.2 3 0.3) }
+  MeshRenderer { mesh Cube material { baseColor (0.9 0.75 0.2) roughness 0.4 } }
+  Rotator { degreesPerSecond 45 }
+}

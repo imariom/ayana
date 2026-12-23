@@ -16,7 +16,6 @@ namespace ayana::editor {
 
 namespace {
 
-constexpr float kConsoleBarHeight = 20.0f; // filter pills (D-075)
 constexpr float kInputHeight = 24.0f;      // the command line
 
 ImU32 levelColor(LogLevel l) {
@@ -63,7 +62,7 @@ std::string timeOfDay(std::chrono::system_clock::time_point tp) {
 void filterChip(const char* id, const char* glyph, Color iconCol, int count, const char* what, bool& on) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float h = kConsoleBarHeight;
+    const float h = m.fieldHeight; // the panels' first line
     ImFont* font = fonts().medium;
     const float fs = m.fontCaption;
     const std::string label = std::to_string(count);
@@ -88,7 +87,7 @@ void filterChip(const char* id, const char* glyph, Color iconCol, int count, con
 bool textChip(const char* id, const char* label, const char* tip) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float h = kConsoleBarHeight;
+    const float h = m.fieldHeight; // the panels' first line
     const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, label);
     const float w = ts.x + 16.0f;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -100,6 +99,12 @@ bool textChip(const char* id, const char* label, const char* tip) {
                  hovered ? c.textPrimary.u32() : c.textMuted.u32(), label);
     if (hovered && tip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip);
     return pressed;
+}
+
+// Whether `text` has `part` in it, however they're written: capitals or not.
+bool containsText(std::string_view text, std::string_view part) {
+    const auto lower = [](char ch) { return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch + 32) : ch; };
+    return !std::ranges::search(text, part, {}, lower, lower).empty();
 }
 
 } // namespace
@@ -129,13 +134,13 @@ void ConsolePanel::clear() {
 void ConsolePanel::execute(EditorContext& ctx, const std::string& cmd) {
     log::info("> {}", cmd);
     if (cmd == "help") {
-        log::info("Commands: help, clear, theme dark|gray|light, grid on|off, select <name>, quit");
+        log::info("Commands: help, clear, theme dark-gray|light-gray, grid on|off, select <name>, quit");
         log::info("Anything else runs as Lua (Play mode: the running game), e.g. scene.find('Cube').position");
     } else if (cmd == "clear") {
         clear();
-    } else if (cmd == "theme dark" || cmd == "theme gray" || cmd == "theme light") {
-        if (ctx.setTheme)
-            ctx.setTheme(cmd == "theme light" ? ThemeMode::Light : cmd == "theme gray" ? ThemeMode::DarkGray : ThemeMode::Dark);
+    } else if (cmd == "theme dark-gray" || cmd == "theme light-gray" || cmd == "theme dark" || cmd == "theme gray" ||
+               cmd == "theme light") {
+        if (ctx.setTheme) ctx.setTheme(themeModeFromString(cmd.substr(6)));
     } else if (cmd == "grid on" || cmd == "grid off") {
         ctx.showGrid = cmd == "grid on";
     } else if (cmd.rfind("select ", 0) == 0) {
@@ -167,7 +172,7 @@ void ConsolePanel::draw(EditorContext& ctx) {
     }
 
     // --- Filter pills + Clear: one compact row (D-075) ---
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.0f, 0.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {6.0f, 0.0f});
     filterChip("##err", icons::kCircleAlert, c.statusError, errors, "errors", m_showErrors);
     ImGui::SameLine();
     filterChip("##warn", icons::kTriangleAlert, c.statusWarning, warnings, "warnings", m_showWarnings);
@@ -175,6 +180,17 @@ void ConsolePanel::draw(EditorContext& ctx) {
     filterChip("##info", icons::kInfo, c.statusInfo, infos, "info messages", m_showInfo);
     ImGui::SameLine(0.0f, 8.0f);
     if (textChip("##clear", "Clear", "Clear the Console")) clear();
+    { // on the right: only the messages with this text in them (D-335)
+        const float left = ImGui::GetItemRectMax().x + 12.0f, right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const float width = std::min(right - left, 240.0f), height = ImGui::GetItemRectSize().y;
+        if (width >= 80.0f) {
+            ImGui::SetCursorScreenPos({right - width, ImGui::GetItemRectMin().y});
+            if (ui::searchField("##search", m_search, sizeof(m_search), "Search", width, height)) m_scrollToBottom = true;
+            ui::debugRect("console.search");
+        } else {
+            m_search[0] = 0; // nothing hides behind a search that isn't there
+        }
+    }
     ImGui::PopStyleVar();
 
     // --- Log rows ---
@@ -193,10 +209,13 @@ void ConsolePanel::draw(EditorContext& ctx) {
     const float fs = m.fontMono;
     const float rowH = std::round(fs + 5.0f); // ~17px: a compact log, like VS Code's output
     m_linkRows.clear();
+    int rows = 0;
     for (const LogEntry& e : m_entries) {
         if (e.level == LogLevel::Error && !m_showErrors) continue;
         if (e.level == LogLevel::Warn && !m_showWarnings) continue;
         if (e.level <= LogLevel::Info && !m_showInfo) continue;
+        if (m_search[0] && !containsText(e.message, m_search) && !(e.diagnostic && containsText(locationLabel(*e.diagnostic), m_search))) continue;
+        ++rows;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
         // Rows with a diagnostic open its file at the line (M3-B readiness item e).
@@ -247,7 +266,7 @@ void ConsolePanel::draw(EditorContext& ctx) {
             const ImVec2 cs = ui::textSize(mono, fs, count);
             const float pillW = std::max(cs.x + 10.0f, rowH);
             const ImVec2 at{msgMax + 8.0f - pillW, p.y + 1.0f};
-            dl->AddRectFilled(at, {at.x + pillW, p.y + rowH - 1.0f}, c.bgBadge.u32(), (rowH - 2.0f) * 0.5f);
+            dl->AddRectFilled(at, {at.x + pillW, p.y + rowH - 1.0f}, c.bgBadge.u32(), metrics().radiusChip);
             ui::drawText(dl, mono, fs, {IM_ROUND(at.x + (pillW - cs.x) * 0.5f), IM_ROUND(cy - cs.y * 0.5f)},
                          c.textSecondary.u32(), count);
             msgMax = at.x - 10.0f;
@@ -275,15 +294,20 @@ void ConsolePanel::draw(EditorContext& ctx) {
             compact = e.diagnostic->code.empty() ? e.diagnostic->message
                                                  : std::format("{}: {}", e.diagnostic->code, e.diagnostic->message);
         const std::string& shown = compact.empty() ? e.message : compact;
-        dl->PushClipRect({msgX, p.y}, {msgMax, p.y + rowH}, true);
+        const float msgW = ui::textSize(mono, fs, shown).x, dots = ui::textSize(mono, fs, "…").x;
+        const bool cut = msgX + msgW > msgMax;
+        dl->PushClipRect({msgX, p.y}, {cut ? msgMax - dots : msgMax, p.y + rowH}, true);
         ui::drawText(dl, mono, fs, {msgX, IM_ROUND(cy - ls.y * 0.5f)}, msgCol, shown);
         dl->PopClipRect();
-        // Fade long messages into an ellipsis-like gradient edge.
-        const float msgW = ui::textSize(mono, fs, shown).x;
-        if (msgX + msgW > msgMax)
-            ui::drawText(dl, mono, fs, {msgMax - ui::textSize(mono, fs, "…").x, IM_ROUND(cy - ls.y * 0.5f)}, msgCol, "…");
+        if (cut)
+            ui::drawText(dl, mono, fs, {msgMax - dots, IM_ROUND(cy - ls.y * 0.5f)}, msgCol, "…");
         ui::drawText(dl, mono, fs, {p.x + w - tss.x - 4.0f, IM_ROUND(cy - tss.y * 0.5f)}, c.textFaint.u32(), ts);
     }
+    if (!rows && m_search[0]) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 4.0f, p.y + 4.0f}, c.textMuted.u32(), std::format("No message has \"{}\".", m_search));
+    }
+    ui::debugRect(std::format("console.shown.{}", rows), ImGui::GetWindowPos(), {ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), ImGui::GetWindowPos().y + ImGui::GetWindowHeight()});
     if (m_scrollToBottom) {
         ImGui::SetScrollHereY(1.0f);
         m_scrollToBottom = false;

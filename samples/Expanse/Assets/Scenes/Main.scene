@@ -1,0 +1,29 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_expanse.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity d458d64778eb414b8347b6644340ceef {
+  EntityInfo { name "World" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  WorldStreamer { folder "World" cellSize 32 loadDistance 90 unloadDistance 120 }
+}
+
+entity 46cc7a74215fce8fdd2ce321f79139c0 {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.3007 0 0 0.9537) scale (1 1 1) }
+  Light { color (1 0.9 0.75) intensity 3 shadowDistance 80 }
+}
+
+entity 424dc4af8ffdc16b3014c6445038743c {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.2 0.4 0.75) skyHorizon (0.75 0.8 0.85) fogColor (0.7 0.75 0.82) fogDensity 0.008 fogStart 40 }
+}
+
+entity c2ec971b1c09e65a5b2fd6e7e8c24e7a {
+  EntityInfo { name "Camera" }
+  Transform { position (16 18 16) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 55 farPlane 400 }
+  Scripts { entries [ { id 6578706e730000000000000000000001 language Lua path @350a2300ab5496101dc2ca25b79f8aed "Scripts/fly.lua" className "" enabled true properties [ ] } ] }
+}

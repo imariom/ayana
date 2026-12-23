@@ -31,7 +31,20 @@ struct alignas(16) FrameUniforms {
     math::vec4 around[9]; // GpuSky::around
     math::mat4 steady, before; // viewProj without the jitter, and the last frame's
     math::vec4 post;           // ambient occlusion's strength and radius, and 1 when there's a last frame
+    math::vec4 focus;          // depth of field (D-281): the focus distance, its range, the largest blur in pixels
+    // Global illumination's probes (D-290): where the first is (w: their brightness, 0: none), how far apart, how many.
+    math::vec4 giLow, giSpacing;
+    u32 giCounts[4]{};
 };
+
+// Mirrors ObjectData in shaders/common.slang: a mesh's, for its draw.
+struct alignas(16) ObjectInstance {
+    math::mat4 model, normalMatrix;
+    math::vec4 baseColor, material, emissive, uvScale;
+    u32 joints[4]{}; // where they start, and did in the last frame
+    math::mat4 before; // the model matrix of the last frame
+};
+static_assert(sizeof(ObjectInstance) == 272);
 
 // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and
 // doubles when a frame needs more (D-140, D-227), up to `maxPerFrame`.

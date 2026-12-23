@@ -286,6 +286,7 @@ struct GraphicsPipelineDesc {
     PrimitiveTopology topology = PrimitiveTopology::TriangleList;
     CullMode cullMode = CullMode::Back;
     FrontFace frontFace = FrontFace::CounterClockwise;
+    bool wireframe = false; // only the triangles' edges, where DeviceInfo::wireframe
     DepthState depth;
     std::span<const Format> colorFormats;
     std::span<const BlendState> blend; // one per color format, or empty (blending off)

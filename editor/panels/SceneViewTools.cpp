@@ -4,7 +4,9 @@
 #include "SceneViewPanel.h"
 
 #include "../app/EditorCommands.h"
+#include "../app/BuiltinAssets.h"
 #include "../app/Fonts.h"
+#include "../app/Shortcuts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 #include "ColliderEdit.h"
@@ -134,7 +136,7 @@ bool hasIcon(const scene::Scene& s, scene::EntityId e) { return s.has<scene::Cam
 
 void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantTextInput || ctx.flying || io.KeyAlt || ctx.playing) return; // keys belong to the game while playing
+    if (io.WantTextInput || ctx.flying || ctx.playing) return; // keys belong to the game while playing
     if (!ctx.is2D() && ctx.setViewSide) { // the number pad looks from the sides, with Ctrl from the other ones
         const bool other = io.KeyCtrl || io.KeySuper;
         using Side = SceneViewSide;
@@ -143,15 +145,15 @@ void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
         for (const auto& [key, side, opposite] : pad)
             if (ImGui::IsKeyPressed(key, false)) ctx.setViewSide(other ? opposite : side);
     }
-    if (io.KeyCtrl || io.KeySuper) return;
     if (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle)) return;
-    const std::pair<ImGuiKey, int> keys[] = {
-        {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}, {ImGuiKey_T, kRect}};
-    for (auto [key, tool] : keys) {
-        if (!ImGui::IsKeyPressed(key, false)) continue;
-        ctx.activeTool = tool;
+    constexpr int kTools[] = {kSelect, kMove, kRotate, kScale, kRect};
+    for (usize i = 0; i < ctx.toolKeys.size(); ++i) {
+        const ImGuiKeyChord chord = parseShortcut(ctx.toolKeys[i]);
+        if (chord == ImGuiKey_None || !ImGui::IsKeyChordPressed(chord)) continue;
+        ctx.activeTool = kTools[i];
         if (ctx.is2D()) ctx.tileTool = kTileSelect; // the gizmo shows with the 2D Select tool
     }
+    if (io.KeyCtrl || io.KeySuper) return;
     if (ctx.viewportHovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ctx.selectOnly(scene::kNoEntity);
 }
 
@@ -894,10 +896,14 @@ void SceneViewPanel::drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max) 
 // --- Drop -------------------------------------------------------------------------
 
 void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    ui::debugRect("scene.view", min, max);
     if (!ImGui::BeginDragDropTarget()) return;
-    if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset)) {
-        const std::string path(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
-        const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
+    const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset);
+    const ImGuiPayload* engine = p ? nullptr : ImGui::AcceptDragDropPayload(kPayloadBuiltin);
+    if (p || engine) {
+        const ImGuiPayload* dropped = p ? p : engine;
+        const std::string path(static_cast<const char*>(dropped->Data), static_cast<usize>(dropped->DataSize));
+        const assets::AssetInfo* a = p && ctx.assets ? ctx.assets->find(path) : nullptr;
         // Drop point: the cursor in 2D, the ground plane under it in 3D.
         const ViewInfo v = makeView(ctx, min, max);
         const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -909,16 +915,30 @@ void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             const Ray r = mouseRay(ctx, v, mouse);
             if (const auto t = rayPlane(r, {0, 0, 0}, {0, 1, 0}); t && *t < 200.0f) at = r.origin + r.dir * *t;
         }
-        if (a && a->type == assets::AssetType::Texture) {
-            ctx.commands->createSprite(path, scene::kNoEntity, at);
-        } else if (a && a->type == assets::AssetType::Audio) {
-            ctx.commands->createAudioSource(path);
-        } else if (a && a->type == assets::AssetType::Model) {
-            ctx.commands->createModel(path, scene::kNoEntity, at);
-        } else if (a && assets::isPrefabLike(a->type)) {
-            ctx.commands->instantiatePrefab(path, scene::kNoEntity, at);
-        } else if (a) {
-            log::info("{} files can't be placed in a scene", assets::toString(a->type));
+        if (engine || (a && a->type == assets::AssetType::Material)) { // a mesh is placed; a material goes on what's under the mouse
+            if (!(engine && ctx.commands->createBuiltin(path, scene::kNoEntity, at) != scene::kNoEntity) &&
+                !ctx.commands->setMaterial(pick(ctx, min, max, mouse), engine ? std::string() : path))
+                log::info("Drop a material on an object that shows a mesh");
+        } else if (a) { // every file that was dragged, beside each other
+            std::vector<std::string> paths;
+            for (const std::filesystem::path& f : ctx.draggedFiles) paths.push_back(f.lexically_relative(ctx.assets->root()).generic_string());
+            if (std::ranges::find(paths, path) == paths.end()) paths = {path};
+            if (paths.size() > 1) ctx.commands->beginStep(std::format("Place {} assets", paths.size()));
+            for (const std::string& each : paths) {
+                const assets::AssetInfo* asset = ctx.assets->find(each);
+                if (!asset) continue;
+                const vec3 where = at;
+                at.x += 1.5f;
+                switch (asset->type) {
+                case assets::AssetType::Texture: ctx.commands->createSprite(each, scene::kNoEntity, where); break;
+                case assets::AssetType::Audio: ctx.commands->createAudioSource(each); break;
+                case assets::AssetType::Model: ctx.commands->createModel(each, scene::kNoEntity, where); break;
+                case assets::AssetType::Prefab:
+                case assets::AssetType::Ui: ctx.commands->instantiatePrefab(each, scene::kNoEntity, where); break;
+                default: log::info("{} can't be placed in a scene", each);
+                }
+            }
+            if (paths.size() > 1) ctx.commands->endStep();
         }
     }
     ImGui::EndDragDropTarget();

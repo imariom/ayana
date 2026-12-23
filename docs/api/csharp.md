@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [FootPlacement](#footplacement), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Rotator](#rotator), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -43,12 +43,16 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `void OnAnimationEvent(string name)` | The object's Animator 2D reached a clip's event (M3-G step 18): `name` as the clip names it. |
 | `string Name` | The object's name (a shortcut for Entity.Name). |
 | `Vector3 Position` | The object's position in world space (a shortcut for Entity.Position). |
+| `double Min` | The value at the slider's left end. |
+| `double Max` | The value at its right end. |
+| `double Step` | The slider stops only at multiples of this from Min on; 0 for any value. |
 
 ### Attributes
 
 | Attribute | Description |
 |---|---|
 | `[Expose]` | Makes a private field a script property (public fields are already). |
+| `[Range(double]` | The range of a number the Inspector shows: a slider from Min to Max. It doesn't limit what code sets. A Step of 0 takes any value (whole numbers for an int). |
 | `[Hide]` | Keeps a public field out of the Inspector. |
 
 ## Entity
@@ -95,6 +99,8 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `ApplyImpulse(Vector3 impulse, Vector3? at = null)` | `void` | Pushes the Rigidbody 2D or 3D (an instant change of velocity scaled by its mass). With a world point `at` off its center, it also turns it. |
 | `ApplyTorque(float torque)` | `void` | Turns the Rigidbody 2D with a torque over the next physics step (counter-clockwise when positive). |
 | `ApplyTorque3d(Vector3 torque)` | `void` | Turns the Rigidbody 3D around the axis `torque` points along, for this step: call it in on_fixed_update. |
+| `Area(int x, int y)` | `string` | The area cell (x, y) was painted, by its name in the tileset, or "" for none. |
+| `BreakAt(Vector3 point, Vector3? push = null)` | `bool` | Breaks its Breakable (D-293) at a point in the world, the pieces that come loose going off at `push` units a second. Broken already: the pieces still standing near the point come loose. False when it has no Breakable, or 3D physics isn't running. |
 | `CellAt(Vector3 point)` | `Vector2` | The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object). |
 | `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
 | `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
@@ -109,32 +115,40 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `FillTiles(int x0, int y0, int x1, int y1, int tile, string? layer = null)` | `void` | Sets every cell of the rectangle between two corner cells (inclusive, any order) to `tile` (-1 erases). |
 | `FindChild(string name)` | `Entity?` | The direct child with this name, or nothing. |
 | `FloodFill(int x, int y, int tile, string? layer = null)` | `int` | Replaces the region of touching cells (up, down, left, right) that have the same tile as cell (x, y) with `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed. |
+| `Ghosts(int count, float every = 0.1f, float alpha = 0.5f)` | `void` | Shows `count` fading copies of the object's sprite where it was, `every` seconds apart, behind it (0: none). They need it to be recorded (record) at least that far back. |
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
 | `JointAngle()` | `float` | A Joint 2D hinge's angle now, degrees from where it started (0 for other joints). |
 | `JointLength()` | `float` | A Joint 2D's length now: the distance between its anchors (0 for a hinge). |
 | `JointPosition(string joint)` | `Vector3?` | Where a joint of the object's animated model is in the world, or nothing without an Animator 3D or a joint by that name. |
 | `LookAt(Vector3 point, Vector3? up = null)` | `void` | Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left out). At its own position, it stays as it is. |
 | `LookToward(string joint, Vector3 point, float weight = 1.0f, float limit = 70.0f)` | `void` | Turns a joint of the object's animated model, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for. |
+| `PaintArea(int x0, int y0, int x1, int y1, string area)` | `void` | Makes the rectangle between two corner cells (inclusive, any order) an area of the tileset's, such as "Forest" ("" for none): its rules make the ground, the decorations and what's solid, there and around it (D-283). |
+| `PaintCells(Vector2 point, float radius, string material)` | `int` | Makes every cell of its Pixel World (D-298) within `radius` of a point in the world into `material`: "empty", "stone", "sand", "water", "wood", "fire" or "smoke". Returns how many cells changed. |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
+| `PixelAt(Vector2 point)` | `string` | What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip; an Animator 3D fades to it. |
 | `PlayClip(string clip, float? fade = null)` | `void` | Fades the object's Animator 3D to one of its model's animations, from its start, over `fade` seconds (default: the component's). An error if the model has none by that name. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `ReachFor(string joint, Vector3 point, float weight = 1.0f, Vector3? pole = null)` | `void` | Bends a limb of the object's animated model so that a joint, a hand or a foot, is at a point in the world, or as near as it reaches. The two joints above it turn. For this frame, over what the animations do: call it in on_update for as long as it should hold. `weight`: how much of it shows, 0 to 1. `pole`: a point that the elbow or the knee turns to (default: it bends the way it does in the clip). |
+| `Record(float seconds)` | `void` | Gameplay rewind (D-285): keeps the object's last `seconds` of game time (where it was, its turn, scale and velocity), to rewind it or show its ghosts. 0 stops and forgets. An error if negative. |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
+| `Rewind(float seconds)` | `float` | Puts the object back where it was `seconds` ago (as far as it's kept): its place, turn, scale and velocity; what came after is forgotten. Called each frame while a key is held, it plays the object backwards. How far it went back. |
 | `SetAnimBool(string param, bool value)` | `void` | Sets a bool parameter of the object's Animator 2D or 3D. |
 | `SetAnimFloat(string param, float value)` | `void` | Sets a float or int parameter of the object's Animator 2D or 3D (an int is rounded). |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
 | `SetTerrain(int x, int y, string terrain, string? layer = null)` | `void` | Makes cell (x, y) a terrain of the tileset's ("" erases it): picks the tile that fits, and fits the cells around it. |
 | `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
 | `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
+| `Squash(float amount, float seconds = 0.25f)` | `void` | Squash and stretch: the object becomes (1 + amount) times as wide and 1 / (1 + amount) times as tall, so its area stays the same (0.3 squashes it flat, as on landing; -0.3 stretches it tall, as on a jump), and springs back to its own scale over `seconds` of game time, wobbling a little. A new one starts from the scale it was going back to. |
 | `StopSound()` | `void` | Stops the object's Audio Source. |
 | `StopWalking()` | `void` | Stops the object's walk where it is. |
 | `Terrain(int x, int y, string? layer = null)` | `string` | The terrain of the tile at cell (x, y), by the name it has in the tileset, or "" for none. |
 | `Tile(int x, int y, string? layer = null)` | `int` | The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1 for none. `layer`: a layer's name; the first layer without one. |
 | `TileCount(string? layer = null)` | `int` | How many cells of a layer have a tile. |
 | `TriggerAnim(string param)` | `void` | Sets a trigger parameter of the object's Animator 2D or 3D: on until a transition that reads it is taken. |
+| `TurnBone(string bone, float degrees)` | `bool` | Turns a bone of its Sprite Skin (D-299) by `degrees`, counter-clockwise, on top of what its clips do: to aim an arm or a head. It stays turned until it's set again; 0 lets the clips have it all. False when it has no such bone. |
 | `WalkTo(Entity map, Vector3 to, float speed, bool diagonal = true)` | `bool` | Walks the object to `to` across `map` at `speed` units a second. `map` has a Tilemap (around its solid tiles; `diagonal`: corners too) or, in 3D, a Navigation Mesh (around walls, and around others that walk; a Navigation Agent says how). A Rigidbody or Character Controller goes by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the last. |
 | `Walking()` | `bool` | Whether the object is still walking (walk_to). |
 
@@ -155,7 +169,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `FootPlacement?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Rotator?`, `ShadowCaster2D?`, `SpriteRenderer?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
 
 ## Assets
 
@@ -233,6 +247,7 @@ Each component is a property of the same name, `null` when the object has none:
 |---|---|---|
 | `Delta()` | `float` | This frame's seconds of game time: the real seconds times the time scale, 0 while paused. Physics, particles, sprite animation and the `dt` of `on_update` follow it. |
 | `Frame()` | `long` | Frames since the game started: 0 in `on_start`, 1 in the first `on_update`. |
+| `HitStop(float seconds, float scale = 0.0f)` | `void` | Hit-stop: game time stops (or runs at `scale`) for `seconds` of real time, then goes on at its time scale, so a hit lands harder. A new one replaces one still running; 0 seconds ends it. An error if either is negative. |
 | `Pause()` | `void` | Pauses the game from the next frame: game time stops (physics, particles, animation, `dt` 0). Scripts' `on_update` still runs, so a script can resume on a key; game UI and sounds carry on. |
 | `Paused()` | `bool` | True while the game is paused (game.pause()). |
 | `Quit()` | `void` | Ends the game after the current update: the player exits; in the editor, Play stops. |
@@ -282,7 +297,7 @@ Each component is a property of the same name, `null` when the object has none:
 | `Released(string key)` | `bool` | Whether a key went up this frame. |
 | `ResetBindings(string? action = null)` | `void` | Puts an input action's bindings (or every action's) back as the project defines them. |
 | `Rumble(float low, float high, float seconds, int? pad = null)` | `bool` | Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds` (0 stops it). False if no pad could rumble. |
-| `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode the cursor stays free (so you can reach Stop). |
+| `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode it's locked while the Game view has focus: Escape frees it, and a click on the Game view locks it again. |
 | `SetCursorVisible(bool visible)` | `void` | Shows or hides the mouse cursor over the game. |
 | `Wheel()` | `Vector2` | The mouse wheel's turn this frame: y up / away from you, x right (trackpads and tilting wheels). |
 
@@ -536,6 +551,21 @@ Plays a sound asset (engine/audio). Started by the script system on Play when `p
 | `NearDistance` | `float` | get, set |  |
 | `FarDistance` | `float` | get, set |  |
 | `Falloff` | `SoundFalloff` | get, set |  |
+| `PanStrength` | `float` | get, set |  |
+
+### Breakable
+
+Destruction (TODO 4.18, D-293): an object with a Collider 3D that breaks into pieces where it's hit hard enough, or where a script breaks it. It's cut into Voronoi pieces when 3D physics starts; until it breaks it's one body as usual. A body that stands still (a wall) keeps standing but for the pieces near the hit, which fall; each later hard hit breaks more. One that moves (a crate) comes apart whole.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Pieces` | `uint` | get, set |  |
+| `Seed` | `uint` | get, set |  |
+| `Strength` | `float` | get, set |  |
+| `Reach` | `float` | get, set |  |
+| `Dust` | `Entity` | get, set |  |
+| `DustAmount` | `uint` | get, set |  |
 
 ### CameraComponent
 
@@ -606,6 +636,22 @@ A character that scripts move in 3D (TODO 2.9), as the Character Controller 2D: 
 | `OnWall` | `bool` | get | something steep stopped it |
 | `GroundNormal` | `Vector3` | get | away from the ground: straight up when it's level |
 | `Ground` | `Entity` | get | what it stands on |
+
+### Cloth
+
+Cloth (TODO 4.17, D-292): a sheet that hangs from its object, a cape, a flag or a curtain, moved by 3D physics while the game runs: it falls, swings, catches on colliders and on characters, and blows in the wind. It hangs from the object down its -Y, across its X; its top edge (or its top corners, or its left edge, for a flag) stays where the object puts it. Under a Joint Follower on an animated model, that's where the joint is: the cloth follows the animation.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Columns` | `uint` | get, set |  |
+| `Rows` | `uint` | get, set |  |
+| `Pin` | `Pin` | get, set |  |
+| `Stiffness` | `float` | get, set |  |
+| `Wind` | `Vector3` | get, set |  |
+| `Gusts` | `float` | get, set |  |
+| `Thickness` | `float` | get, set |  |
 
 ### Collider2D
 
@@ -683,6 +729,22 @@ What's around a 3D scene (D-255): the sky's colors and clouds, the light that co
 | `SunGlow` | `float` | get, set |  |
 | `SunShafts` | `float` | get, set |  |
 
+### Fluid
+
+Fluid particles (TODO 4.19, D-294): water poured from a spout into a basin, tens of thousands of particles moved on the GPU (position-based fluids) and drawn as one smooth surface. The basin is a box open at the top, its floor at the entity, across its X and Z.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Basin` | `Vector3` | get, set |  |
+| `MaxParticles` | `uint` | get, set |  |
+| `ParticleSize` | `float` | get, set |  |
+| `PourRate` | `float` | get, set |  |
+| `Spout` | `Vector3` | get, set |  |
+| `SpoutRadius` | `float` | get, set |  |
+| `PourVelocity` | `Vector3` | get, set |  |
+| `Color` | `Vector3` | get, set |  |
+
 ### FootPlacement
 
 Puts the feet of an animated model on the ground there is: on steps and slopes, with the knees bending (TODO 3.8, D-263). Next to an Animator 3D. It looks for 3D colliders under each foot, and takes the object's own height as the ground its clips were made on.
@@ -696,6 +758,56 @@ Puts the feet of an animated model on the ground there is: on steps and slopes, 
 | `Weight` | `float` | get, set |  |
 | `Speed` | `float` | get, set |  |
 | `TurnFeet` | `bool` | get, set |  |
+
+### Generated
+
+Marks an object that a Scatter or a Road made: it's made again with them, and isn't ground for them.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Index` | `uint` | get, set | its place among what its owner made |
+
+### GlobalIllumination
+
+Light that bounces (D-290): a box of probes around the entity that learn, as the game runs, the light reaching them from every side, sun and lamps and what those light, and light everything in it with that in place of the flat ambient. The first one counts.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Size` | `Vector3` | get, set |  |
+| `Spacing` | `float` | get, set |  |
+| `Intensity` | `float` | get, set |  |
+
+### GlobalIllumination2D
+
+Light that spreads and bounces in 2D (D-297): emissive sprites light what's around them, through the open space and not through walls (the Shadow Casters 2D, tiles' and objects'), and the walls give back some of the direct light that falls on them, in their own color. On top of the 2D lights; the first one counts.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Intensity` | `float` | get, set |  |
+| `Bounce` | `float` | get, set |  |
+
+### Hair
+
+Hair (TODO 4.20, D-295): strands that grow from a cap on the object, the top of a ball of Scalp Radius about it (+Y up), moved on the GPU as the game runs: they hang, swing as the object moves, blow in the wind and stay off the scalp; and they're lit along their length. Put it on what follows the head (a Joint Follower) to give a character hair.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Strands` | `uint` | get, set |  |
+| `Points` | `uint` | get, set |  |
+| `Length` | `float` | get, set |  |
+| `ScalpRadius` | `float` | get, set |  |
+| `Coverage` | `float` | get, set |  |
+| `Stiffness` | `float` | get, set |  |
+| `Width` | `float` | get, set |  |
+| `RootColor` | `Vector3` | get, set |  |
+| `TipColor` | `Vector3` | get, set |  |
+| `Curl` | `float` | get, set |  |
+| `Wind` | `Vector3` | get, set |  |
+| `Gusts` | `float` | get, set |  |
+| `Seed` | `uint` | get, set |  |
 
 ### Joint2D
 
@@ -766,6 +878,7 @@ A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive s
 | `Shadows` | `bool` | get, set | D-141 |
 | `Softness` | `float` | get, set |  |
 | `ShadowStrength` | `float` | get, set |  |
+| `Height` | `float` | get, set | D-278 |
 
 ### MeshRenderer
 
@@ -779,6 +892,25 @@ A built-in mesh, or a model asset when `model` is set. For models the imported m
 | `Part` | `string` | get, set | one node of the model, by name; empty: all of it (D-243) |
 | `MaterialAsset` | `string` | get, set | asset path, e.g. "Materials/bricks.material" (D-238) |
 | `CastShadows` | `bool` | get, set |  |
+
+### MotionMatcher
+
+Motion matching (TODO 4.16, D-291), next to an Animator 3D: the character moves by picking, every tenth of a second, the moment of a library of motion that best matches its pose and where Desired Velocity asks it to go. The library is made from its model's idle, walk and run clips (an hour of starts, stops and turns, by default); it moves the object.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `DesiredVelocity` | `Vector3` | get, set |  |
+| `IdleClip` | `string` | get, set |  |
+| `WalkClip` | `string` | get, set |  |
+| `RunClip` | `string` | get, set |  |
+| `WalkSpeed` | `float` | get, set |  |
+| `RunSpeed` | `float` | get, set |  |
+| `Hips` | `string` | get, set |  |
+| `LeftFoot` | `string` | get, set |  |
+| `RightFoot` | `string` | get, set |  |
+| `LibrarySeconds` | `float` | get, set |  |
+| `Responsiveness` | `float` | get, set |  |
 
 ### NavigationAgent
 
@@ -871,6 +1003,56 @@ CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual o
 | `Order` | `int` | get, set | draw order, like a sprite's |
 | `YSortOffset` | `float` | get, set |  |
 
+### ParticleEmitter3D
+
+GPU particles in 3D (TODO 4.12, D-287): sparks, embers, smoke and dust by the hundred thousand, simulated on the GPU, lit by the sun and the sky, colliding with what the camera sees. The 2D emitter's presets make them too.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Emitting` | `bool` | get, set |  |
+| `Rate` | `float` | get, set |  |
+| `Burst` | `int` | get, set |  |
+| `BurstInterval` | `float` | get, set |  |
+| `MaxParticles` | `int` | get, set |  |
+| `Loop` | `bool` | get, set |  |
+| `Duration` | `float` | get, set |  |
+| `Shape` | `Shape` | get, set |  |
+| `SpawnSize` | `Vector3` | get, set |  |
+| `Lifetime` | `Vector2` | get, set |  |
+| `Speed` | `Vector2` | get, set |  |
+| `Direction` | `Vector3` | get, set |  |
+| `Spread` | `float` | get, set |  |
+| `Gravity` | `Vector3` | get, set |  |
+| `Drag` | `float` | get, set |  |
+| `Texture` | `string` | get, set |  |
+| `StartColor` | `Vector4` | get, set |  |
+| `EndColor` | `Vector4` | get, set |  |
+| `StartSize` | `float` | get, set |  |
+| `EndSize` | `float` | get, set |  |
+| `Blend` | `SpriteBlend` | get, set |  |
+| `Lit` | `bool` | get, set |  |
+| `Brightness` | `float` | get, set |  |
+| `Collide` | `bool` | get, set |  |
+| `Bounce` | `float` | get, set |  |
+| `Seed` | `uint` | get, set |  |
+
+### PixelWorld
+
+A world where every cell is sand, water, fire, wood, stone or smoke, and behaves like it (PixelWorld.h). Its bottom-left corner is where the object is; it's Width x Height cells of Cell Size each. Bodies with 2D physics collide with its stone, wood and sand, and one that hits them faster than Break Speed breaks them. Scripts paint cells (paint_cells) and read them (cell_at).
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Width` | `uint` | get, set |  |
+| `Height` | `uint` | get, set |  |
+| `CellSize` | `float` | get, set |  |
+| `Terrain` | `PixelTerrain` | get, set |  |
+| `Seed` | `uint` | get, set |  |
+| `BreakSpeed` | `float` | get, set |  |
+| `FireSpread` | `float` | get, set |  |
+| `Order` | `int` | get, set |  |
+
 ### PostProcessing3D
 
 What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first one counts; without any, nothing is.
@@ -890,6 +1072,9 @@ What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first o
 | `AmbientOcclusion` | `float` | get, set |  |
 | `OcclusionRadius` | `float` | get, set |  |
 | `TemporalSmoothing` | `bool` | get, set |  |
+| `DepthOfField` | `float` | get, set | D-281 |
+| `FocusDistance` | `float` | get, set |  |
+| `FocusRange` | `float` | get, set |  |
 
 ### RigidBody2D
 
@@ -922,6 +1107,25 @@ What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first o
 | `Continuous` | `bool` | get, set |  |
 | `Interpolate` | `bool` | get, set |  |
 
+### Road
+
+A road along a curve through Points (in the object's space), laid on the ground as it goes, with fences along it. What it makes is ordinary objects under it, made again whenever it changes, as a Scatter's are.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Width` | `float` | get, set |  |
+| `Thickness` | `float` | get, set |  |
+| `Color` | `Vector3` | get, set |  |
+| `Step` | `float` | get, set |  |
+| `Fences` | `bool` | get, set |  |
+| `FenceSpacing` | `float` | get, set |  |
+| `FenceOffset` | `float` | get, set |  |
+| `FenceHeight` | `float` | get, set |  |
+| `FenceColor` | `Vector3` | get, set |  |
+| `Post` | `string` | get, set |  |
+| `Built` | `ulong` | get, set |  |
+
 ### Rotator
 
 Spins the entity around `axis` (placeholder for scripting).
@@ -931,6 +1135,19 @@ Spins the entity around `axis` (placeholder for scripting).
 | `Enabled` | `bool` | get, set |  |
 | `Axis` | `Vector3` | get, set |  |
 | `DegreesPerSecond` | `float` | get, set |  |
+
+### Scatter
+
+Places things over the ground in a box about the object (Size, across its X and Z), by its rules, in order: where there's ground below (any mesh), where it's painted (when Painted Only is on: paint with the Scene view's Scatter brush), and as each rule allows. The same rules and seed always place the same things. What it placed is ordinary objects under it, made again whenever its rules change (one undo step with the change), and in a game when a script changes them.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Seed` | `uint` | get, set |  |
+| `PaintedOnly` | `bool` | get, set |  |
+| `Cell` | `float` | get, set |  |
+| `Built` | `ulong` | get, set | what its rules were when it last placed things (rulesHash) |
 
 ### ShadowCaster2D
 
@@ -946,8 +1163,6 @@ Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's 
 | `Offset` | `Vector2` | get, set |  |
 
 ### SpriteRenderer
-
-A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns x rows equal cells; `frameCount` cells starting at `firstFrame` (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the texture's import settings, when it has any (D-210).
 
 | Property | Type | Access | Description |
 |---|---|---|---|
@@ -965,8 +1180,21 @@ A 2D sprite drawn from a texture asset. The texture is a sprite sheet of columns
 | `FlipX` | `bool` | get, set |  |
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Emissive` | `float` | get, set |  |
+| `NormalMap` | `string` | get, set | D-278 |
+| `In3D` | `Sprite3D` | get, set | D-280 |
 | `Brightness` | `float` | get, set |  |
 | `PixelsPerUnit` | `float` | get, set | art pixels per world unit |
+
+### SpriteSkin
+
+Sprite mesh deformation (TODO 4.24, D-299): a mesh made from the outline of the object's Sprite Renderer picture, and bones that bend it, each point following up to four of them. Make Mesh, Auto Weights and the Scene view's bone and weight tools are in the Inspector; the Animator 2D plays clips whose bone tracks pose it, and scripts turn bones.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Detail` | `float` | get, set |  |
+| `OutlineAlpha` | `float` | get, set |  |
+| `Painted` | `bool` | get, set | Whether weights were painted. Until they are, they follow the bones as they're placed (autoWeights). |
 
 ### Tilemap
 
@@ -1252,6 +1480,33 @@ Animates an element and everything on it (polish 3.25): moves, scales, fades and
 | `Order` | `int` | get, set |  |
 | `ReflectFromOrder` | `int` | get, set |  |
 
+### Water3D
+
+A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, at its height, whose waves spread, reflect from its edges and die down. What has a Collider 3D and moves through it pushes the water: it rings out where a ball drops in, and wakes follow what crosses it.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Resolution` | `uint` | get, set |  |
+| `WaveSpeed` | `float` | get, set |  |
+| `Damping` | `float` | get, set |  |
+| `Push` | `float` | get, set |  |
+| `Opacity` | `float` | get, set |  |
+
+### WorldStreamer
+
+World streaming (TODO 4.13, D-288): a world too large to load whole, in square cells, each a scene of its own in `folder` named cell_X_Z.scene (X and Z count cells from the origin, along x and z), placed in world coordinates. While the game runs, the cells within Load Distance of what it streams around come in, read on worker threads, and those past Unload Distance go, keeping how their objects were for when they come back.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Folder` | `string` | get, set |  |
+| `CellSize` | `float` | get, set |  |
+| `LoadDistance` | `float` | get, set |  |
+| `UnloadDistance` | `float` | get, set |  |
+| `Around` | `string` | get, set |  |
+
 ## Structs and enums
 
 ### ScreenRay
@@ -1308,7 +1563,9 @@ Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Sp
 
 ### MeshId
 
-`None`, `Cube`, `Sphere`
+Rock: 1.3 million triangles, as virtualized geometry (D-289)
+
+`None`, `Cube`, `Sphere`, `Quad`, `Rock`, `Plane`, `Cylinder`, `Capsule`, `Cone`
 
 ### Mode
 
@@ -1330,9 +1587,21 @@ Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Sp
 
 `Local`, `World`
 
+### Pin
+
+`TopEdge`, `TopCorners`, `LeftEdge`
+
+### PixelTerrain
+
+`Hills`, `Empty`
+
 ### ShadowShape2D
 
 `Box`, `Circle`, `Capsule`, `Polygon`
+
+### Shape
+
+`Point`, `Sphere`, `Box`
 
 ### SoundFalloff
 
@@ -1351,6 +1620,12 @@ The volume group a sound plays in (M3-G step 13, D-185): a settings menu sets ea
 Where an Audio Source is heard from (D-209): the same everywhere, or from its object, flat (2D games: depth doesn't count) or in all three dimensions.
 
 `Everywhere`, `Position2D`, `Position3D`
+
+### Sprite3D
+
+How a sprite stands in a 3D scene (D-280): as a flat picture that ignores the light, or lit (it takes the light and casts shadows, cut out where it's see-through) as placed or turned upright toward the camera.
+
+`Unlit`, `Lit`, `FacingCamera`
 
 ### SpriteBlend
 

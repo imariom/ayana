@@ -66,6 +66,13 @@ TEST_CASE("import: settings round-trip, defaults aren't written and unknown keys
     for (const char* bad : {"0", "-1", "nan", "abc", ""})
         CHECK(ModelImport::from({{"model.scale", bad}}).scale == 1.0f);
     CHECK(TextureImport::from({{"texture.max_size", "big"}}).maxSize == 0);
+    // A normal map (D-278): one key, gone again when it holds colors.
+    TextureImport{.normalMap = true}.store(s);
+    CHECK(TextureImport::from(s).normalMap);
+    CHECK(s.size() == 3); // with the unknown key and the model's scale
+    TextureImport{}.store(s);
+    CHECK_FALSE(TextureImport::from(s).normalMap);
+    CHECK(s.size() == 2);
 }
 
 TEST_CASE("import: a texture's sprite frames round-trip in order, and broken ones are left out") {

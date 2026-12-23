@@ -567,7 +567,7 @@ void EditorApp::debugSorting(u64 frame) {
     } else if (frame == 46) {
         check(picked() == "In front", "sorting: a layer further to the front wins over the order ('" + picked() + "')");
         before = m_commands.undoCount();
-        m_openProjectSettings = true;
+        openProjectSettings(ProjectPage::SortingLayers);
     } else if (frame == 54) {
         const ui::DebugRect* r = addButton();
         check(r != nullptr, "sorting: Project Settings shows Add Layer");

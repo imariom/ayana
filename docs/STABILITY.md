@@ -37,7 +37,7 @@ it observes, prints every failure and exits with an error code when something is
   operations.
 * **3D view:** picking by triangle, framing, turning around the selection, local and world axes, the tool strip, and lights.
 * **2D tools:** tile painting, lights, particle effects, colliders, shadow shapes and water.
-* **Panels:** the Inspector, menus, the Assets and FileSystem panels, the command palette, tabs, the UI Designer
+* **Panels:** the Inspector, what follows the selection (icon colors, More, the Scene view's tools), menus, the Assets and FileSystem panels, the command palette, tabs, the UI Designer
   and its Inspector, Assist, fonts, the Profiler.
 * **AI agents (Ayana MCP):** an agent connecting over the real socket, the allow prompt, a Proposal's card, Accept as
   one undo step named after the agent, undo, Reject, and the run tools (`--debug-mcp`). `mcp_relay` drives the same
@@ -88,6 +88,19 @@ Timing depends on the machine, so the budgets run only in a Release build config
 cmake --preset macos-release && cmake --build --preset macos-release
 ctest --preset macos-release -L perf
 ```
+
+## Download size and startup
+
+`tools/perf/measure_package.py` packages Meadow Dash (Lua, 2D) and The Lost Gate (C#, 3D) from a Release build and
+measures each game's size, on disk and zipped as it's downloaded, and its startup: from the system creating the process
+to the end of the first frame, for the first launch after packaging and the later ones (D-276). CI's macOS job runs it
+after its Release build and puts the table in the job summary; it fails over the limits in
+`tools/perf/package_limits.json`. Locally it's `package_limits` in `ctest -L perf`.
+
+| Game | Download | On disk | Startup, first launch | Startup, later launches |
+|---|---|---|---|---|
+| Meadow Dash (CI's macOS runner) | 5.5 MB (limit 7) | 15.3 MB (limit 18) | 2.5 s (limit 5) | 0.8 s (limit 1.5) |
+| The Lost Gate (CI's macOS runner) | 10.6 MB (limit 13) | 27.1 MB (limit 32) | 3.8 s (limit 8) | 1.7 s (limit 3.5) |
 
 ## Known limits
 

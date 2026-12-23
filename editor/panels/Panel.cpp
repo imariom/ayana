@@ -66,13 +66,19 @@ bool Panel::begin(bool ownWindow) {
     }
 
     pushDockChromeStyle();
+    // A floating window draws its own title (below): ImGui's close button, which takes the clicks, keeps the same
+    // margin from the right edge as the icon has from the left.
+    const bool ownTitle = floating && !existing->DockIsActive;
+    if (ownTitle) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {tabs::kLeftPad, ImGui::GetStyle().FramePadding.y});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, windowPadding());
     // Docked: the card background is drawn by DockChrome. Floating: a plain card.
     ImGui::PushStyleColor(ImGuiCol_WindowBg, floating ? c.bgPanel.u32() : 0);
     ImGui::PushStyleColor(ImGuiCol_TitleBg, c.bgTabstrip.u32());
     ImGui::PushStyleColor(ImGuiCol_TitleBgActive, c.bgTabstrip.u32());
     ImGui::PushStyleColor(ImGuiCol_TitleBgCollapsed, c.bgTabstrip.u32());
-    ImGui::SetNextWindowSize({380.0f, 460.0f}, ImGuiCond_FirstUseEver); // when floating
+    // When floating, unless it's being undocked at a size (m_undock), which this would replace.
+    if (!(GImGui->NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSize))
+        ImGui::SetNextWindowSize({380.0f, 460.0f}, ImGuiCond_FirstUseEver);
     if (floating) {
         const SizeLimits l = sizeLimits();
         ImGui::SetNextWindowSizeConstraints(l.min, l.max);
@@ -84,7 +90,7 @@ bool Panel::begin(bool ownWindow) {
     }
     const bool visible = ImGui::Begin(windowName().c_str(), &open, windowFlags());
     ImGui::PopStyleColor(4);
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(ownTitle ? 2 : 1);
     popDockChromeStyle();
 
     // Floating (undocked) window: draw the tab-style title like a docked tab.
@@ -101,7 +107,7 @@ bool Panel::begin(bool ownWindow) {
         x += tabs::tabIconSize() + tabs::kIconGap;
         const ImVec2 ts = ui::textSize(fonts().semibold, m.fontTab, m_title);
         ui::drawText(dl, fonts().semibold, m.fontTab, {x, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), m_title);
-        const ImVec2 xc{title.Max.x - tabs::closeCenterFromRight(), cy};
+        const ImVec2 xc{title.Max.x - tabs::kLeftPad - tabs::closeSize() * 0.5f, cy}; // ImGui's close button
         // Not clipped: the title is outside the area for the window's contents.
         const auto over = [&](ImVec2 min, ImVec2 max) { return GImGui->HoveredWindow == w && ImGui::IsMouseHoveringRect(min, max, false); };
         const bool hot = over({xc.x - 10, xc.y - 10}, {xc.x + 10, xc.y + 10});
@@ -126,6 +132,8 @@ float Panel::actionsWidth() const {
     return size * static_cast<float>(n) + 2.0f * static_cast<float>(n - 1);
 }
 
+void Panel::openActionMenu(const char* id) { ui::openMenu(id, m_actionMin, m_actionMax); }
+
 void Panel::drawActions(EditorContext& ctx) {
     const std::vector<HeaderAction> actions = headerActions();
     const ThemeColors& c = colors();
@@ -142,12 +150,16 @@ void Panel::drawActions(EditorContext& ctx) {
         const bool over = ImGui::IsItemHovered();
         const bool hover = over && !a.disabled;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (a.active) dl->AddRectFilled(p, {p.x + size, p.y + size}, c.bgSelected.u32(), size * 0.5f);
-        else if (hover) dl->AddRectFilled(p, {p.x + size, p.y + size}, c.bgHover.u32(), size * 0.5f);
+        if (a.active) dl->AddRectFilled(p, {p.x + size, p.y + size}, c.bgSelected.u32(), metrics().radiusSmall);
+        else if (hover) dl->AddRectFilled(p, {p.x + size, p.y + size}, c.bgHover.u32(), metrics().radiusSmall);
         ui::drawIcon(dl, a.icon, {p.x + size * 0.5f, p.y + size * 0.5f}, m.iconSize,
                      a.disabled ? c.textFaint.u32() : a.active ? c.accentText.u32() : hover ? c.textPrimary.u32() : c.iconDefault.u32());
         if (over && a.tooltip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", a.tooltip);
-        if (pressed && !a.disabled) onHeaderAction(ctx, static_cast<int>(i));
+        if (pressed && !a.disabled) {
+            m_actionMin = p;
+            m_actionMax = {p.x + size, p.y + size};
+            onHeaderAction(ctx, static_cast<int>(i));
+        }
         ImGui::PopID();
     }
     ImGui::PopID();

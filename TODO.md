@@ -422,25 +422,27 @@ Goal: a small 3D scene you can play, with textured models, shadows, physics and 
 
 ## Milestone 4: WOW features
 
+Started 2026-12-18. The order and the rules for the whole milestone are in [docs/milestones/wow-plan.md](docs/milestones/wow-plan.md).
+
 ### Recommended
 
 These three build on what Ayana already does well, and each is easy to show.
 
-- [ ] **4.1 HD-2D: lit pixel sprites in 3D scenes** `[WOW]` `[L]`
+- [x] **4.1 HD-2D: lit pixel sprites in 3D scenes** `[WOW]` `[L]`
   - Why: it joins the engine's strongest area (2D lighting and pixel-perfect art) to its next one, giving Ayana a distinct look instead of a smaller copy of larger engines
   - Current state: sprites draw in 3D scenes but are unlit and always face one way (`engine/render/src/Renderer.cpp:504`)
   - Done when: a sample shows camera-facing sprites that receive light, cast shadows and use normal maps in a 3D scene with depth of field
   - Depends on: 2.3, 2.4, 3.3, 3.4
   - Approach: a lit sprite material with alpha cutout shadows, and a depth of field pass
 
-- [ ] **4.2 Time-travel debugging** `[WOW]` `[L]`
+- [x] **4.2 Time-travel debugging** `[WOW]` `[L]`
   - Why: scenes can already be copied and headless runs repeat exactly, so much of the hard groundwork is done. It also gives the AI assistant exact evidence for finding bugs
   - Current state: no recording; repeatable runs in `runtime/Headless.cpp:192`
   - Done when: while paused, you can scrub back 30 seconds, inspect any object at any point, and see its path as a ghost trail, within a set memory budget
   - Depends on: 0.15
   - Approach: record changed components through reflection. Start with viewing only; resuming play from the past also needs script and physics state
 
-- [ ] **4.3 Live Aseprite import** `[WOW]` `[M]`
+- [x] **4.3 Live Aseprite import** `[WOW]` `[M]`
   - Why: the cheapest of the three and useful daily to pixel artists; images already reload while the game runs
   - Current state: image files reload live (`editor/app/EditorApp.cpp:620`); no Aseprite support
   - Done when: saving an `.aseprite` file updates frames, tags, timing and pivots in the running game without restarting
@@ -449,7 +451,7 @@ These three build on what Ayana already does well, and each is easy to show.
 
 ### Candidates
 
-- [ ] **4.4 Reload shaders live** `[WOW]` `[M]`
+- [x] **4.4 Reload shaders live** `[WOW]` `[M]`
   - Why: completes hot reload and speeds up all rendering work, so it is worth doing early
   - Current state: shaders are compiled into the binary (`cmake/Shaders.cmake:1`)
   - Done when: saving a shader updates the editor in about a second, and errors keep the old version
@@ -463,14 +465,14 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: none
   - Approach: generate readable Luau from the existing manifest, as already planned
 
-- [ ] **4.6 Rule-based level painting** `[WOW]` `[L]`
+- [x] **4.6 Rule-based level painting** `[WOW]` `[L]`
   - Why: a natural next step after autotiling
   - Current state: none
   - Done when: painting an area such as "forest" places matching tiles, decorations and collision
   - Depends on: 1.10
   - Approach: extend the autotile solver with layered rules
 
-- [ ] **4.7 Complete 2D lighting and game feel** `[WOW]` `[M]`
+- [x] **4.7 Complete 2D lighting and game feel** `[WOW]` `[M]`
   - Why: small additions to features that mostly exist
   - Current state: soft shadows, bloom, shake, tweens and time scale exist
   - Done when: sprites support normal maps, and hit-stop and squash and stretch are single script calls
@@ -484,21 +486,21 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 0.14
   - Approach: a WebGPU backend and Emscripten; Lua games first
 
-- [ ] **4.9 Measure and reduce startup time and download size** `[WOW]` `[S]`
+- [x] **4.9 Measure and reduce startup time and download size** `[WOW]` `[S]`
   - Why: the audit couldn't judge this
   - Current state: no release package exists
   - Done when: CI records both, and each has an agreed limit
   - Depends on: 0.14
   - Approach: measure packaged builds, then remove the largest costs
 
-- [ ] **4.10 Gameplay rewind with ghost trails** `[WOW]` `[M]`
+- [x] **4.10 Gameplay rewind with ghost trails** `[WOW]` `[M]`
   - Why: turns the recorder from 4.2 into a game mechanic
   - Current state: none
   - Done when: a script can rewind chosen objects and show their trails
   - Depends on: 4.2
   - Approach: expose recording for selected objects
 
-- [ ] **4.11 Larger WOW features** `[WOW]` `[XL]`
+- [x] **4.11 Larger WOW features** `[WOW]` `[XL]` (each is its own task now: 4.12 to 4.24)
   - Why: kept so that nothing from the checklist is lost; each needs its own plan
   - Current state: none exist
   - Done when: each chosen feature has its own task
@@ -508,9 +510,114 @@ These three build on what Ayana already does well, and each is easy to show.
     - 2D: global illumination, simulated pixel worlds, sprite mesh deformation
     - 3D: real-time global illumination, virtualized geometry, world streaming, GPU particles, motion matching, destruction, cloth, fluids, hair, procedural content tools
 
+### Larger WOW features (planned 2026-12-18)
+
+From 4.11's list, 3D first; the order and the rules for all of them are in [docs/milestones/wow-large-plan.md](docs/milestones/wow-large-plan.md).
+
+- [x] **4.12 GPU particles in 3D** `[WOW]` `[M]`
+  - Why: thousands of sparks, embers and dust in 3D; destruction's debris and fluids' rendering build on it
+  - Current state: particles are 2D and simulated on the CPU (Particle Emitter 2D)
+  - Done when: a Particle Emitter 3D simulates 100,000 particles on the GPU at 60 fps on the reference Mac, lit and sorted with see-through meshes, colliding with the depth buffer, with the 2D emitter's presets
+  - Depends on: 3.11
+  - Approach: emit, simulate and compact in compute; draw with indirect arguments; collide against the early pass's depth
+
+- [x] **4.13 World streaming** `[WOW]` `[L]`
+  - Why: worlds larger than memory, without loading screens
+  - Current state: a scene loads whole; assets load in the background (0.12)
+  - Done when: a sample world of a hundred cells streams in and out around the camera with no hitch over 2 ms, objects keep their state across a round trip, and the editor edits it cell by cell
+  - Depends on: 0.11, 0.12, 3.10
+  - Approach: a grid of cells, each a scene file; loaded on jobs by distance, with the far ones as their lowest detail level
+
+- [x] **4.14 Virtualized geometry** `[WOW]` `[XL]` (D-289)
+  - Why: film-quality models with millions of triangles, drawn at the detail the pixels need
+  - Current state: whole-mesh levels of detail (3.10), GPU culling and indirect drawing (3.11, 3.12)
+  - Done when: a scene of a billion source triangles draws at 60 fps on the reference Mac, with no visible popping, from clusters streamed in as they're needed
+  - Depends on: 3.10, 3.11, 3.12, 4.13
+  - Approach: clusters of 128 triangles in a hierarchy of simplified groups at import (meshoptimizer), chosen and culled per cluster in compute, drawn with indirect draws (no mesh shaders); software rasterizing of tiny triangles later
+
+- [x] **4.15 Real-time global illumination** `[WOW]` `[XL]` (D-290)
+  - Why: light that bounces, so rooms are lit by their windows and a red wall tints the floor, without baking
+  - Current state: direct light, image-based light from the sky, ambient occlusion
+  - Done when: moving the sun or a lamp changes the bounced light within a second, at under 3 ms a frame on the reference Mac, with light leaking through walls no thicker than 0.2 units
+  - Depends on: 3.1, 3.11, 4.14 for its simple copy of the scene
+  - Approach: a grid of irradiance probes (as DDGI) updated by rays marched in compute through a signed-distance copy of the scene; no hardware ray tracing
+
+- [x] **4.16 Motion matching** `[WOW]` `[L]` (D-291)
+  - Why: characters that move like people from a library of motion, without hand-made state machines
+  - Current state: clips, blending, state machines, root motion and IK (3.6 to 3.8)
+  - Done when: a character steered by a gamepad picks its motion from an hour of capture, turns, starts and stops naturally, and costs under 0.5 ms a frame
+  - Depends on: 3.6, 3.7, 3.8
+  - Approach: features of pose and trajectory from clips at import, a search for the nearest each few frames, blended in; a database tool in the Animator panel
+
+- [x] **4.17 Cloth** `[WOW]` `[M]` (D-292)
+  - Why: capes, flags and curtains that move with the wind and the body
+  - Current state: Jolt has soft bodies; nothing uses them
+  - Done when: a cloth on a skinned character follows its animation, collides with its body and with the world, and responds to wind, in a sample
+  - Depends on: 2.8, 3.6
+  - Approach: Jolt soft bodies from a mesh's vertices, pinned to the skeleton where painted
+
+- [x] **4.18 Destruction** `[WOW]` `[L]` (D-293)
+  - Why: walls, crates and pillars that break where they're hit
+  - Current state: rigid bodies only
+  - Done when: a wall in a sample breaks into pieces where it's hit, the pieces fall and settle, and dust rises, with the pieces made when the model is imported
+  - Depends on: 2.8, 4.12
+  - Approach: Voronoi fracture at import, a body per piece once broken, joints with a strength until then
+
+- [x] **4.19 Fluids** `[WOW]` `[XL]` (D-294)
+  - Why: water that pours, splashes and fills
+  - Current state: 2D water surfaces (D-143); no 3D water
+  - Done when: a height-field lake reacts to what moves through it; and a pour of 50,000 particles fills a basin at 60 fps on the reference Mac, drawn as a surface
+  - Depends on: 4.12
+  - Approach: shallow-water height fields first; then position-based fluids in compute, drawn as a screen-space surface
+
+- [x] **4.20 Hair** `[WOW]` `[L]` (D-295)
+  - Why: hair and fur that look like strands, not cards
+  - Current state: none
+  - Done when: a character's hair of 20,000 strands moves with its head and the wind and is lit with a strand model, at under 2 ms a frame
+  - Depends on: 3.6, 4.17
+  - Approach: strands simulated in compute (as TressFX) and drawn as thin lines with a Kajiya-Kay or Marschner model
+
+- [x] **4.21 Procedural content tools** `[WOW]` `[L]` (D-296)
+  - Why: build large 3D places by rules, as 4.6 does for tilemaps
+  - Current state: hand placement, snapping and surface placement (D-265); 2D areas (4.6)
+  - Done when: painting "forest" on terrain scatters trees, rocks and grass by slope and height, a spline lays a road with its fences, and both update when their rules change, with undo
+  - Depends on: 4.6, 4.13
+  - Approach: scatter rules and splines as components, evaluated in the editor into placed objects; the same rules from scripts
+
+- [x] **4.22 2D global illumination** `[WOW]` `[L]` (D-297)
+  - Why: light that bounces between sprites: a glowing crystal tints the cave around it
+  - Current state: direct 2D light with soft shadows and normal maps
+  - Done when: emissive sprites light what's around them and light bounces once off lit walls, at under 2 ms at 1080p, in a sample cave
+  - Depends on: 4.7
+  - Approach: radiance cascades over the light buffer, with occluders from shadow casters and tiles
+
+- [x] **4.23 Simulated pixel worlds** `[WOW]` `[XL]` (D-298)
+  - Why: worlds where every pixel is sand, water, fire or stone and behaves like it
+  - Current state: none
+  - Done when: a sample of 1024 x 1024 cells runs at 60 fps: sand falls, water flows, fire spreads, and Box2D bodies collide with the solid cells and can break them
+  - Depends on: none
+  - Approach: cells in 64 x 64 chunks updated on jobs where something moves; outlines of solid cells to Box2D shapes; drawn as a texture
+
+- [x] **4.24 Sprite mesh deformation** `[WOW]` `[L]` (D-299)
+  - Why: sprites that bend: breathing, swaying, limbs that move, without drawing every frame
+  - Current state: sprites are quads; 3D skinning exists (3.6)
+  - Done when: a sprite gets a mesh from its outline, bones are placed and weights painted in the editor, and it animates with clips in the Animator, as the backlog's skeletal 2D asks
+  - Depends on: 3.6, 3.7
+  - Approach: a 2D mesh per sprite, skinned with the 3D path's code; Spine import stays apart (its license)
+
 ## Backlog: good-to-have features
 
 None of these has been planned in detail. Those without a "Current state" path don't exist yet.
+
+- [ ] **Signing and notarization on macOS** `[MUST before sharing]` `[S]`
+  - Why: a Mac app or game that others download is blocked by Gatekeeper unless it's signed with a developer's
+    certificate and notarized by Apple
+  - Current state: `Ayana.app` and packaged games are signed ad hoc, enough for the Mac they're made on (D-207,
+    D-234; `packaging/src/Package.cpp`)
+  - Waits on: the owner's Apple Developer certificate (the owner will get it later, 2026-12-18)
+  - Done when: a downloaded `Ayana.app` and a game made with Build Game open on another Mac without a warning
+  - Approach: sign with the Developer ID certificate and the hardened runtime, notarize with `notarytool` and staple
+    the ticket, in `packaging/` and the Ayana.app build; the certificate is the user's setting, never in the repo
 
 - [ ] **LDtk and Tiled import** `[GOOD]` `[M]`
   - Why: many 2D teams already use these editors

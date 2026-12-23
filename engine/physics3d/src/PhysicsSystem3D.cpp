@@ -20,15 +20,22 @@
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/SoftBody/SoftBodyCreationSettings.h>
+#include <Jolt/Physics/SoftBody/SoftBodyMotionProperties.h>
+#include <Jolt/Physics/SoftBody/SoftBodySharedSettings.h>
 #include <Jolt/RegisterTypes.h>
 
 #include "ayana/assets/Import.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
 #include "ayana/render/Mesh.h"
+#include "ayana/render/VirtualMesh.h"
+#include "ayana/scene/ClothShape.h"
+#include "ayana/scene/Fracture.h"
 #include "ayana/scene/Physics3D.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -46,6 +53,10 @@ using math::quat;
 using math::vec3;
 
 JPH::Vec3 jolt(vec3 v) { return {v.x, v.y, v.z}; }
+JPH::Mat44 jolt(const mat4& m) {
+    const auto c = [&](int i) { return JPH::Vec4(m.cols[i].x, m.cols[i].y, m.cols[i].z, m.cols[i].w); };
+    return {c(0), c(1), c(2), c(3)};
+}
 JPH::Quat jolt(quat q) { return {q.x, q.y, q.z, q.w}; }
 vec3 ours(JPH::Vec3Arg v) { return {v.GetX(), v.GetY(), v.GetZ()}; }
 quat ours(JPH::QuatArg q) { return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()}; }
@@ -126,6 +137,13 @@ public:
     std::map<Key, Pair> pairs; // sorted: the events' order is the same on every run
     std::vector<PhysicsEvent> events;
     std::vector<PhysicsEvent> between; // what happened since the last frame's steps: reported with the next ones
+    // Hard hits (D-293): the bodies, where, how fast they met along the normal, and each one's velocity there.
+    struct Hit {
+        JPH::BodyID a, b;
+        vec3 point{}, va{}, vb{};
+        float speed = 0.0f;
+    };
+    std::vector<Hit> hits;
 
     void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& m, JPH::ContactSettings&) override {
         const auto [it, isNew] = pairs.try_emplace(keyOf(a.GetID(), b.GetID()));
@@ -140,6 +158,10 @@ public:
         p.resting = false;
         ++p.places;
         place(p, m);
+        const JPH::RVec3 at = m.GetWorldSpaceContactPointOn1(0);
+        const vec3 va = ours(a.GetPointVelocity(at)), vb = ours(b.GetPointVelocity(at));
+        if (const float speed = std::abs(math::dot(va - vb, ours(m.mWorldSpaceNormal))); speed > 1.0f && hits.size() < 256)
+            hits.push_back({a.GetID(), b.GetID(), ours(JPH::Vec3(at)), va, vb, speed});
     }
     void OnContactPersisted(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& m, JPH::ContactSettings&) override {
         if (const auto it = pairs.find(keyOf(a.GetID(), b.GetID())); it != pairs.end()) place(it->second, m);
@@ -291,11 +313,24 @@ public:
     const PhysicsSettings3D& settings() const override { return m_settings; }
     bool running() const override { return m_running; }
 
-    void stop(Scene&) override {
+    void stop(Scene& scene) override {
         resetClock();
-        if (m_world)
+        for (const EntityId id : scene.all()) // cloths hang as they're made again
+            if (Cloth* c = scene.get<Cloth>(id)) c->points.clear();
+        if (m_world) {
             for (const auto& [id, b] : m_bodies) destroy(b.body);
+            for (const auto& [id, c] : m_cloths) destroy(c.body);
+            for (const auto& [id, pieces] : m_pieces)
+                for (const JPH::BodyID body : pieces) destroy(body);
+        }
+        m_pieces.clear();
+        for (const EntityId id : scene.all()) // whole again, as it was made
+            if (Breakable* br = scene.get<Breakable>(id)) {
+                br->broken = false;
+                br->state.clear();
+            }
         m_bodies.clear();
+        m_cloths.clear();
         m_shapes.clear();
         m_targets.clear();
         m_moving.clear();
@@ -611,7 +646,7 @@ private:
                 triangles.push_back({base + static_cast<JPH::uint32>(indices[i]), base + static_cast<JPH::uint32>(indices[i + 1]), base + static_cast<JPH::uint32>(indices[i + 2]), 0});
         };
         if (s.primitive != render::MeshId::None) {
-            const render::MeshData data = s.primitive == render::MeshId::Cube ? render::makeCube() : render::makeSphere(0.5f, 16, 8);
+            const render::MeshData data = s.primitive == render::MeshId::Sphere ? render::makeSphere(0.5f, 16, 8) : render::shapeOf(s.primitive);
             add(data.vertices, data.indices, mat4::identity());
         } else if (!s.model.empty() && m_settings.assets) {
             std::string error = "it isn't in the project";
@@ -720,6 +755,7 @@ private:
     // --- Bodies ---
 
     void build(Scene& scene, EntityId id) {
+        if (const Breakable* broken = scene.get<Breakable>(id); broken && broken->broken) return; // its pieces are bodies of their own (D-293)
         Built b = describe(scene, id);
         if (!b.hasBody && !b.shape.there) return;
         b.previous = b.pose;
@@ -896,6 +932,7 @@ private:
             if (b.moves() && !b.body.IsInvalid()) b.previous = poseOf(b.body); // before the fixed update: a teleport in it has no blend
     }
     void stepOnce(Scene& scene) override {
+        if (!m_world && scene.world().count<Cloth>() > 0) ensureWorld(); // a cloth is a body of its own (D-292)
         if (!m_world) return;
         AYANA_PROFILE_SCOPE_IN(Physics, "Physics 3D");
         for (const EntityId id : m_gliding) // last frame's that weren't moved again stop
@@ -910,10 +947,14 @@ private:
         }
         m_targets.clear();
         moveCharacters(scene); // after the platforms know where they're going
+        moveCloths(scene);
         --m_stepsLeft;
         m_world->Update(kFixedStep, 1, m_memory.get(), m_jobs.get());
         m_contacts->settle(bodies());
         writePoses(scene);
+        readCloths(scene);
+        breakFromHits(scene);
+        readPieces(scene);
     }
     void endFrame(Scene& scene, float fraction) override {
         if (!m_world) return;
@@ -988,6 +1029,273 @@ private:
     std::map<EntityId, Pose, decltype([](EntityId a, EntityId b) { return a.bits() < b.bits(); })> m_targets; // kinematic bodies on their way
     std::vector<EntityId> m_moving, m_gliding;
     int m_stepsLeft = 0;
+
+    // --- Destruction (TODO 4.18, D-293): a Breakable's pieces, each a body of its own once it's broken ---
+    std::map<EntityId, std::vector<JPH::BodyID>, decltype([](EntityId a, EntityId b) { return a.bits() < b.bits(); })> m_pieces;
+    std::map<std::string, std::shared_ptr<const Fracture>> m_fractures; // by what was cut, its scale, and how
+
+    // The points of what the object shows, in its own space at its scale: what's cut.
+    std::vector<vec3> pointsOf(Scene& scene, EntityId id, vec3 scale) {
+        std::vector<vec3> out;
+        const MeshRenderer* mr = scene.get<MeshRenderer>(id);
+        const auto add = [&](const auto& vertices) {
+            for (const auto& v : vertices) out.push_back(v.position * scale);
+        };
+        if (!mr || mr->model.empty()) {
+            const render::MeshId mesh = mr ? mr->mesh : render::MeshId::Cube;
+            const render::MeshData data = mesh == render::MeshId::Sphere ? render::makeSphere(0.5f, 16, 8) : render::shapeOf(mesh == render::MeshId::None ? render::MeshId::Cube : mesh);
+            add(data.vertices);
+        } else if (m_settings.assets) {
+            std::string error = "it isn't in the project";
+            const assets::AssetInfo* a = m_settings.assets->find(mr->model);
+            const std::optional<assets::ModelData> model =
+                a ? assets::importModel(m_settings.assets->absolutePath(a->path), assets::ModelImport::from(a->settings), m_settings.assets->cacheFolder(), &error, assets::ModelForm::Whole)
+                  : std::nullopt;
+            if (!model) log::warn("3D physics: '{}' can't be broken: its model {} can't be read: {}", scene.name(id), mr->model, error);
+            else
+                for (const assets::ModelMesh& m : model->meshes) add(m.vertices);
+        }
+        return out;
+    }
+
+    std::shared_ptr<const Fracture> fractureOf(Scene& scene, EntityId id, const Breakable& br, vec3 scale) {
+        const MeshRenderer* mr = scene.get<MeshRenderer>(id);
+        const std::string key = std::format("{}|{}|{}|{}|{}|{}|{}", mr ? mr->model : "", mr ? static_cast<int>(mr->mesh) : 1, scale.x, scale.y, scale.z, br.pieces, br.seed);
+        if (const auto it = m_fractures.find(key); it != m_fractures.end()) return it->second;
+        const std::vector<vec3> points = pointsOf(scene, id, scale);
+        auto made = std::make_shared<Fracture>(fracture(points, std::clamp(br.pieces, 2u, 128u), br.seed));
+        if (made->pieces.empty()) log::warn("3D physics: '{}' can't be broken: what it shows has no volume", scene.name(id));
+        return m_fractures[key] = std::move(made);
+    }
+
+    bool breakAt(Scene& scene, EntityId id, vec3 point, vec3 push) override {
+        Breakable* br = scene.exists(id) ? scene.get<Breakable>(id) : nullptr;
+        if (!br || !br->enabled || !m_world) return false;
+        if (br->broken) {
+            loosen(scene, id, point, push);
+            return true;
+        }
+        Built* whole = built(id);
+        if (!whole || whole->body.IsInvalid() || whole->isCharacter) return false;
+        Pose pose;
+        vec3 scale;
+        split(scene.worldMatrix(id), pose, scale);
+        const std::shared_ptr<const Fracture> cut = fractureOf(scene, id, *br, scale);
+        if (!cut || cut->pieces.empty()) return false;
+        const bool moves = whole->moves();
+        const vec3 carried = moves ? ours(bodies().GetLinearVelocity(whole->body)) : vec3{};
+        const Material material = materialOf(*whole);
+        const i32 layer = whole->layer;
+        destroy(whole->body);
+        m_bodies.erase(id);
+        br->broken = true;
+        br->fracture = cut;
+        br->state.assign(cut->pieces.size(), {});
+        std::vector<JPH::BodyID>& bodiesOf = m_pieces[id];
+        const mat4 place = math::trs(pose.position, pose.rotation, {1, 1, 1});
+        for (usize k = 0; k < cut->pieces.size(); ++k) {
+            const FracturePiece& piece = cut->pieces[k];
+            // A little smaller than its cell: pieces cut to fit exactly would start pressed into their neighbours, and
+            // the standing ones would hold a loose one fast.
+            JPH::Array<JPH::Vec3> cloud;
+            for (const vec3 c : piece.points) cloud.push_back(jolt(piece.center + (c - piece.center) * 0.97f));
+            const auto made = JPH::ConvexHullShapeSettings(cloud, 0.002f).Create();
+            Breakable::Piece& state = br->state[k];
+            state.place = place;
+            state.origin = math::transformPoint(place, piece.center);
+            state.loose = moves || math::length(state.origin - point) <= br->reach;
+            if (!made.IsValid()) {
+                bodiesOf.emplace_back();
+                continue;
+            }
+            JPH::BodyCreationSettings def(made.Get(), jolt(pose.position), jolt(pose.rotation), state.loose ? JPH::EMotionType::Dynamic : JPH::EMotionType::Static,
+                                          objectLayer(layer, state.loose));
+            def.mUserData = id.bits();
+            def.mFriction = material.friction;
+            def.mRestitution = material.bounciness;
+            def.mAllowDynamicOrKinematic = true; // it can come loose later
+            if (state.loose) {
+                const vec3 out = state.origin - point;
+                def.mLinearVelocity = jolt(carried + push + (math::length(out) > 1e-4f ? math::normalize(out) * 1.5f : vec3{}));
+            }
+            bodiesOf.push_back(bodies().CreateAndAddBody(def, state.loose ? JPH::EActivation::Activate : JPH::EActivation::DontActivate));
+        }
+        puff(scene, *br, point);
+        return true;
+    }
+
+    // Standing pieces of a broken one near a point come loose.
+    void loosen(Scene& scene, EntityId id, vec3 point, vec3 push) {
+        Breakable* br = scene.get<Breakable>(id);
+        const auto it = m_pieces.find(id);
+        if (!br || it == m_pieces.end()) return;
+        bool any = false;
+        for (usize k = 0; k < it->second.size() && k < br->state.size(); ++k) {
+            Breakable::Piece& state = br->state[k];
+            const JPH::BodyID body = it->second[k];
+            if (state.loose || body.IsInvalid() || math::length(state.origin - point) > br->reach) continue;
+            state.loose = any = true;
+            bodies().SetObjectLayer(body, static_cast<JPH::ObjectLayer>(bodies().GetObjectLayer(body) | kMoving));
+            bodies().SetMotionType(body, JPH::EMotionType::Dynamic, JPH::EActivation::Activate);
+            const vec3 out = state.origin - point;
+            bodies().SetLinearVelocity(body, jolt(push + (math::length(out) > 1e-4f ? math::normalize(out) * 1.5f : vec3{})));
+        }
+        if (any) puff(scene, *br, point);
+    }
+
+    // Dust where it broke: its emitter goes there and puffs.
+    static void puff(Scene& scene, const Breakable& br, vec3 point) {
+        if (!scene.exists(br.dust) || br.dustAmount == 0) return;
+        ParticleEmitter3D* e = scene.get<ParticleEmitter3D>(br.dust);
+        if (!e) return;
+        const EntityId above = scene.parent(br.dust);
+        scene.transform(br.dust).position = above == kNoEntity ? point : math::transformPoint(math::inverse(scene.worldMatrix(above)), point);
+        e->pending = std::min(e->pending + br.dustAmount, 1u << 20);
+    }
+
+    // After a step: what hit a Breakable hard enough breaks it there.
+    void breakFromHits(Scene& scene) {
+        const std::vector<Contacts::Hit> hits = std::exchange(m_contacts->hits, {});
+        for (const Contacts::Hit& h : hits)
+            for (const bool first : {true, false}) {
+                const JPH::BodyID body = first ? h.a : h.b;
+                if (!bodies().IsAdded(body)) continue;
+                const EntityId id = entityOf(body);
+                const Breakable* br = scene.exists(id) ? scene.get<Breakable>(id) : nullptr;
+                if (!br || !br->enabled || h.speed < br->strength) continue;
+                const vec3 other = first ? h.vb : h.va; // what hit it: its pieces go its way
+                breakAt(scene, id, h.point, other * 0.3f);
+            }
+    }
+
+    // After a step: where each piece is.
+    void readPieces(Scene& scene) {
+        for (const auto& [id, pieces] : m_pieces) {
+            Breakable* br = scene.get<Breakable>(id);
+            if (!br) continue;
+            for (usize k = 0; k < pieces.size() && k < br->state.size(); ++k)
+                if (br->state[k].loose && !pieces[k].IsInvalid()) {
+                    const Pose p = poseOf(pieces[k]);
+                    br->state[k].place = math::trs(p.position, p.rotation, {1, 1, 1});
+                }
+        }
+    }
+
+    // --- Cloth (TODO 4.17, D-292): a Jolt soft body for each, its pinned points skinned to its object ---
+    struct ClothBody {
+        JPH::BodyID body;
+        Cloth made; // the settings it was made with: others, and it's made again
+        u32 count = 0;
+    };
+    std::map<EntityId, ClothBody, decltype([](EntityId a, EntityId b) { return a.bits() < b.bits(); })> m_cloths;
+    float m_clothTime = 0.0f;
+
+    static bool sameMaking(const Cloth& a, const Cloth& b) {
+        return a.size == b.size && a.columns == b.columns && a.rows == b.rows && a.pin == b.pin && a.stiffness == b.stiffness && a.thickness == b.thickness;
+    }
+    JPH::BodyID makeCloth(const Scene& scene, EntityId id, const Cloth& c) {
+        ensureWorld();
+        const mat4 w = scene.worldMatrix(id);
+        const vec3 at = w.cols[3].xyz();
+        JPH::Ref<JPH::SoftBodySharedSettings> shared = new JPH::SoftBodySharedSettings;
+        for (u32 j = 0; j < c.rows; ++j)
+            for (u32 i = 0; i < c.columns; ++i) {
+                const vec3 p = math::transformPoint(w, clothRestPoint(c, i, j)) - at;
+                shared->mVertices.push_back(JPH::SoftBodySharedSettings::Vertex(JPH::Float3(p.x, p.y, p.z), JPH::Float3(0, 0, 0), clothPinned(c, i, j) ? 0.0f : 1.0f));
+            }
+        for (u32 j = 0; j + 1 < c.rows; ++j)
+            for (u32 i = 0; i + 1 < c.columns; ++i) {
+                const u32 a = j * c.columns + i, b = a + 1, d = a + c.columns, e = d + 1;
+                shared->AddFace(JPH::SoftBodySharedSettings::Face(a, d, b));
+                shared->AddFace(JPH::SoftBodySharedSettings::Face(b, d, e));
+            }
+        // Stiffer: less give in its edges, and bending resisted.
+        const float give = 1e-4f * (1.0f - std::clamp(c.stiffness, 0.0f, 1.0f)) * 50.0f;
+        const float soft = 1.0f - std::clamp(c.stiffness, 0.0f, 0.999f);
+        const float bend = c.stiffness <= 0.0f ? FLT_MAX : 4.0f * soft * soft;
+        const JPH::SoftBodySharedSettings::VertexAttributes attributes(give, give, bend, JPH::SoftBodySharedSettings::ELRAType::EuclideanDistance, 1.02f);
+        shared->CreateConstraints(&attributes, 1, JPH::SoftBodySharedSettings::EBendType::Distance);
+        // The pinned points follow the object: one joint, the object as it stands now in the body's space.
+        shared->mInvBindMatrices.push_back(JPH::SoftBodySharedSettings::InvBind(0, jolt(math::inverse(math::translation(-at) * w))));
+        for (u32 j = 0; j < c.rows; ++j)
+            for (u32 i = 0; i < c.columns; ++i)
+                if (clothPinned(c, i, j)) {
+                    JPH::SoftBodySharedSettings::Skinned skin(j * c.columns + i, 0.0f, FLT_MAX, 40.0f);
+                    skin.mWeights[0] = JPH::SoftBodySharedSettings::SkinWeight(0, 1.0f);
+                    shared->mSkinnedConstraints.push_back(skin);
+                }
+        shared->CalculateSkinnedConstraintNormals();
+        shared->Optimize();
+        JPH::SoftBodyCreationSettings def(shared, jolt(at), JPH::Quat::sIdentity(), objectLayer(0, true));
+        def.mUserData = id.bits();
+        def.mVertexRadius = std::max(c.thickness, 0.001f);
+        def.mNumIterations = 8;
+        def.mLinearDamping = 1.0f; // the air: cloth stops swinging soon
+        def.mAllowSleeping = false;
+        def.mFacesDoubleSided = true;
+        def.mFriction = 0.4f;
+        const JPH::BodyID body = bodies().CreateAndAddSoftBody(def, JPH::EActivation::Activate);
+        if (body.IsInvalid()) log::warn("3D physics: too many bodies; the cloth of '{}' has none", scene.name(id));
+        return body;
+    }
+
+    // Before a step: cloths made, made again, or gone; their pinned points where their objects are; the wind.
+    void moveCloths(Scene& scene) {
+        if (m_cloths.empty() && scene.world().count<Cloth>() == 0) return;
+        m_clothTime += kFixedStep;
+        for (auto it = m_cloths.begin(); it != m_cloths.end();) {
+            const Cloth* c = scene.exists(it->first) ? scene.get<Cloth>(it->first) : nullptr;
+            if (c && c->enabled && scene.isActiveInHierarchy(it->first) && sameMaking(*c, it->second.made)) {
+                ++it;
+                continue;
+            }
+            destroy(it->second.body);
+            it = m_cloths.erase(it);
+        }
+        for (const EntityId id : scene.all()) {
+            Cloth* c = scene.get<Cloth>(id);
+            if (!c || !c->enabled || !scene.isActiveInHierarchy(id) || !clothFits(*c)) continue;
+            auto [it, isNew] = m_cloths.try_emplace(id);
+            if (isNew) {
+                it->second.made = *c;
+                it->second.made.points.clear();
+                it->second.body = makeCloth(scene, id, *c);
+                it->second.count = c->columns * c->rows;
+            }
+            if (it->second.body.IsInvalid()) continue;
+            JPH::BodyLockWrite lock(m_world->GetBodyLockInterface(), it->second.body);
+            if (!lock.Succeeded()) continue;
+            JPH::Body& body = lock.GetBody();
+            auto* motion = static_cast<JPH::SoftBodyMotionProperties*>(body.GetMotionProperties());
+            const JPH::RMat44 com = body.GetCenterOfMassTransform();
+            const JPH::Mat44 joint = com.Inversed() * jolt(scene.worldMatrix(id));
+            motion->SkinVertices(com, &joint, 1, isNew, *m_memory);
+            // The wind: each point drawn toward its velocity, the more the more the cloth faces it; gusts come and go.
+            const vec3 wind = c->wind;
+            if (math::length(wind) <= 1e-4f) continue;
+            const float gust = 1.0f + std::clamp(c->gusts, 0.0f, 1.0f) * (std::sin(m_clothTime * 1.7f) * 0.6f + std::sin(m_clothTime * 4.3f + 1.0f) * 0.4f);
+            const JPH::Vec3 blow = jolt(wind * gust);
+            for (JPH::SoftBodyVertex& v : motion->GetVertices()) {
+                if (v.mInvMass <= 0.0f) continue;
+                v.mVelocity += (blow - v.mVelocity) * std::min(1.0f, 1.5f * kFixedStep);
+            }
+        }
+    }
+
+    // After a step: where each cloth's points are, for drawing.
+    void readCloths(Scene& scene) {
+        for (auto& [id, cb] : m_cloths) {
+            Cloth* c = scene.get<Cloth>(id);
+            if (!c || cb.body.IsInvalid()) continue;
+            const JPH::BodyLockRead lock(m_world->GetBodyLockInterface(), cb.body);
+            if (!lock.Succeeded()) continue;
+            const JPH::Body& body = lock.GetBody();
+            const auto* motion = static_cast<const JPH::SoftBodyMotionProperties*>(body.GetMotionProperties());
+            const JPH::RMat44 com = body.GetCenterOfMassTransform();
+            c->points.resize(motion->GetVertices().size());
+            for (usize i = 0; i < c->points.size(); ++i) c->points[i] = ours(JPH::Vec3(com * motion->GetVertex(static_cast<JPH::uint>(i)).mPosition));
+        }
+    }
 };
 
 } // namespace

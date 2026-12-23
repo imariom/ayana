@@ -56,4 +56,15 @@ bool ScreenshotCapture::writePng(rhi::Device& device, const std::string& path) {
     return ok;
 }
 
+std::vector<u8> encodePng(const assets::ImageData& image) {
+    std::vector<u8> out;
+    const auto append = [](void* to, void* data, int size) {
+        auto& bytes = *static_cast<std::vector<u8>*>(to);
+        bytes.insert(bytes.end(), static_cast<u8*>(data), static_cast<u8*>(data) + size);
+    };
+    if (image.width == 0 || image.height == 0) return out;
+    stbi_write_png_to_func(append, &out, static_cast<int>(image.width), static_cast<int>(image.height), 4, image.rgba.data(), static_cast<int>(image.width * 4));
+    return out;
+}
+
 } // namespace ayana::render

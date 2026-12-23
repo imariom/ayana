@@ -17,6 +17,7 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
 
     using rhi::ShaderStage;
     const auto vs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
+    const auto meshVs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMesh", "spriteMesh.vs");
     const auto fs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.ringLayout, ctx.textureLayout, ctx.textureLayout};
     const rhi::BlendState alphaBlend[] = {{.enable = true}};
@@ -26,6 +27,12 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
                                               .dstColor = rhi::BlendFactor::One,
                                               .srcAlpha = rhi::BlendFactor::Zero,
                                               .dstAlpha = rhi::BlendFactor::One}};
+    // Each blend's pipeline, for quads and for meshes (D-299).
+    const auto make = [&](SpritePipelines& set, usize blend, rhi::GraphicsPipelineDesc desc) {
+        set[blend] = ctx.pipeline(desc);
+        desc.vertexShader = meshVs;
+        set[2 + blend] = ctx.pipeline(desc);
+    };
     rhi::GraphicsPipelineDesc desc{.vertexShader = vs,
                                    .fragmentShader = fs,
                                    .setLayouts = layouts,
@@ -35,21 +42,39 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
                                    .blend = alphaBlend,
                                    .depthFormat = kDepthFormat,
                                    .debugName = "Sprites3D"};
-    in3D[0] = ctx.pipeline(desc);
+    make(in3D, 0, desc);
     desc.sampleCount = 4;
-    in3DSamples[0] = ctx.pipeline(desc);
+    make(in3DSamples, 0, desc);
     desc.blend = additiveBlend;
     desc.depth = {true, false, rhi::CompareOp::GreaterEqual}; // glows don't hide what's behind them
     desc.debugName = "Sprites3DAdditive";
-    in3DSamples[1] = ctx.pipeline(desc);
+    make(in3DSamples, 1, desc);
     desc.sampleCount = 1;
-    in3D[1] = ctx.pipeline(desc);
+    make(in3D, 1, desc);
     desc.depth = {false, false, rhi::CompareOp::Always};
     desc.debugName = "Sprites2DAdditive";
-    in2D[1] = ctx.pipeline(desc);
+    make(in2D, 1, desc);
     desc.blend = alphaBlend;
     desc.debugName = "Sprites2D";
-    in2D[0] = ctx.pipeline(desc);
+    make(in2D, 0, desc);
+    desc.depthFormat = rhi::Format::Unknown;
+    desc.debugName = "Sprites2DFlat";
+    make(flat2D, 0, desc);
+    desc.blend = additiveBlend;
+    desc.debugName = "Sprites2DFlatAdditive";
+    make(flat2D, 1, desc);
+
+    // The normal pass (D-278): written as they are, no depth, onto RGBA8.
+    const auto normalFs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsNormal", "normal.fs");
+    const rhi::Format normalFormats[] = {kNormalFormat};
+    make(normals2D, 0, {.vertexShader = vs,
+                        .fragmentShader = normalFs,
+                        .setLayouts = layouts,
+                        .cullMode = rhi::CullMode::None,
+                        .colorFormats = normalFormats,
+                        .debugName = "SpriteNormals2D"});
+    normals2D[1] = normals2D[0];
+    normals2D[3] = normals2D[2];
 
     // Game UI: the sprite shader onto the output format, alpha-blended, no depth (D-102).
     const auto uiFs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsUi", "ui.fs");
@@ -97,22 +122,45 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     if (batches.empty()) return;
     releaseStaleSets();
 
-    auto count = static_cast<u32>(m_order.size());
+    // A record for each sprite, and one for each corner of a mesh (D-299).
+    m_slots.resize(m_order.size());
+    u32 records = 0;
+    for (usize i = 0; i < m_order.size(); ++i) {
+        m_slots[i] = records;
+        const SpriteDraw& s = sprites[m_order[i]];
+        records += s.mesh ? static_cast<u32>(s.mesh->corners.size()) : 1u;
+    }
+    u32 count = records;
     void* cpu = nullptr;
     const u32 regionFirst = m_ctx.allocFrom(ring, count, cpu);
-    if (count < m_order.size()) log::warn("Sprite budget exceeded: drawing {} of {}", count, m_order.size());
+    if (count < records) log::warn("Sprite budget exceeded: drawing {} of {} sprites and corners", count, records);
     if (count == 0) return;
 
     auto* out = static_cast<SpriteInstance*>(cpu);
-    for (u32 i = 0; i < count; ++i) {
+    for (usize i = 0; i < m_order.size(); ++i) {
         const SpriteDraw& s = sprites[m_order[i]];
-        out[i] = {{s.center.x, s.center.y},
-                  {s.size.x, s.size.y},
-                  {s.uvRect.x, s.uvRect.y, s.uvRect.z, s.uvRect.w},
-                  {s.color.x, s.color.y, s.color.z, s.color.w},
-                  {s.rotation, s.depth},
-                  s.emissive,
-                  0.0f};
+        const u32 at = m_slots[i];
+        if (!s.mesh) {
+            if (at >= count) break;
+            out[at] = {{s.center.x, s.center.y},
+                       {s.size.x, s.size.y},
+                       {s.uvRect.x, s.uvRect.y, s.uvRect.z, s.uvRect.w},
+                       {s.color.x, s.color.y, s.color.z, s.color.w},
+                       {s.rotation, s.depth},
+                       s.emissive,
+                       s.normalMap ? 1.0f : 0.0f};
+            continue;
+        }
+        const SpriteMesh& mesh = *s.mesh;
+        if (at + mesh.corners.size() > count) break;
+        for (usize k = 0; k < mesh.corners.size(); ++k)
+            out[at + k] = {{mesh.corners[k].x, mesh.corners[k].y},
+                           {mesh.flipped ? -1.0f : 1.0f, 1.0f},
+                           {mesh.uvs[k].x, mesh.uvs[k].y, 0.0f, 0.0f},
+                           {s.color.x, s.color.y, s.color.z, s.color.w},
+                           {k < mesh.turns.size() ? mesh.turns[k] : 0.0f, s.depth},
+                           s.emissive,
+                           s.normalMap ? 1.0f : 0.0f};
     }
     // One uniform block for the pass; each batch starts at its first sprite's first vertex (D-146), so a scene with
     // many textures doesn't run the uniform ring out.
@@ -136,14 +184,23 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
         return places.back().offset;
     };
     for (const SpriteBatch& b : batches) {
-        if (b.first >= count) break;
-        const rhi::PipelineHandle pipeline = view.pipelines[static_cast<usize>(b.blend)];
+        if (view.normals && b.blend == SpriteBlend::Additive) continue; // a glow doesn't hide which way things face
+        const rhi::PipelineHandle pipeline = view.pipelines[static_cast<usize>(b.blend) + (b.mesh ? 2u : 0u)];
         if (pipeline != bound) {
             cmd.setPipeline(pipeline);
             bound = pipeline;
         }
-        u32 n = std::min(b.count, count - b.first), first = regionFirst + b.first;
-        if (b.chunk) {
+        const u32 slot = m_slots[b.first];
+        if (slot >= count) break;
+        // Quads: six vertices each, from the batch's first. A mesh: a vertex a corner.
+        u32 n = 0, first = regionFirst + slot, vertices = 6;
+        if (b.mesh) {
+            const SpriteDraw& s = sprites[m_order[b.first]];
+            n = static_cast<u32>(s.mesh->corners.size());
+            if (slot + n > count) break;
+            vertices = 1;
+            cmd.bindDescriptorSet(0, ring.set, offsets);
+        } else if (b.chunk) {
             const SpriteDraw& s = sprites[m_order[b.first]];
             const std::optional<u32> at = chunkOnGpu(*chunks[static_cast<usize>(s.chunk)]);
             if (!at) continue;
@@ -152,13 +209,15 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
             first = *at + s.first;
             cmd.bindDescriptorSet(0, m_chunkSet, place);
         } else {
+            // Sprites in a batch are consecutive records: none of them is a mesh.
+            n = std::min(b.count, count - slot);
             cmd.bindDescriptorSet(0, ring.set, offsets);
         }
         cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
-        cmd.bindDescriptorSet(2, view.light);
-        cmd.draw(6 * n, 1, 6 * first, 0);
+        cmd.bindDescriptorSet(2, !view.normals ? view.light : b.normalMap ? textureSet(b.normalMap, b.filter) : m_ctx.whiteSet);
+        cmd.draw(vertices * n, 1, vertices * first, 0);
         ++m_ctx.stats.drawCalls;
-        m_ctx.stats.triangles += 2 * n;
+        m_ctx.stats.triangles += vertices == 1 ? n / 3 : 2 * n;
     }
 }
 

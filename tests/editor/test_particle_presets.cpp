@@ -3,6 +3,7 @@
 #include "ParticlePresets.h"
 
 #include <ayana/scene/Particles.h>
+#include <ayana/render/Camera2D.h>
 #include <doctest/doctest.h>
 
 #include <string>
@@ -69,6 +70,9 @@ TEST_CASE("effects: Create > Effects and Start From are one named undo step each
     ctx.scene = &scene;
     ctx.camera = &camera;
     ctx.commands = &commands;
+    render::Camera2D camera2D;
+    ctx.camera2D = &camera2D; // new objects go where the 2D view looks
+    ctx.dimension = 1; // the 2D view: a 2D emitter (the 3D view makes a 3D one, below)
     commands.endFrame();
 
     const scene::EntityId fire = commands.createEffect(ParticlePreset::Fire);
@@ -107,4 +111,30 @@ TEST_CASE("effects: the paused preview holds particles; Restart replays a burst"
     CHECK(state.particles.empty());
     scene.restartParticles(boom); // E5: the burst plays again
     CHECK(state.particles.size() == 60);
+}
+
+TEST_CASE("effects: in the 3D view, Create > Effects makes a 3D emitter from the same preset (D-287)") {
+    scene::Scene scene{"Test"};
+    render::Camera camera;
+    EditorContext ctx;
+    EditorCommands commands{ctx};
+    ctx.scene = &scene;
+    ctx.camera = &camera;
+    ctx.commands = &commands;
+    ctx.dimension = 0;
+    commands.endFrame();
+    const scene::EntityId sparks = commands.createEffect(ParticlePreset::Sparks);
+    commands.endFrame();
+    REQUIRE(scene.exists(sparks));
+    const scene::ParticleEmitter3D* e = scene.get<scene::ParticleEmitter3D>(sparks);
+    REQUIRE(e);
+    CHECK_FALSE(scene.has<scene::ParticleEmitter2D>(sparks));
+    CHECK(e->collide); // sparks bounce
+    CHECK(e->gravity.y < 0.0f);
+    CHECK(e->rate > 100.0f); // the GPU's many more
+    CHECK(commands.undoName(0) == "Create Sparks");
+    commands.applyEffectPreset(sparks, ParticlePreset::Smoke);
+    commands.endFrame();
+    CHECK(scene.get<scene::ParticleEmitter3D>(sparks)->lit); // smoke takes the light
+    CHECK(commands.undoName(1) == "Start From Smoke");
 }

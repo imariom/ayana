@@ -2,6 +2,8 @@
 // copy of the Sandbox (paint on the built-in demo scene) and quits on its own; with --screenshot it runs to its
 // frame count instead, for the picture its comment names.
 #include "../EditorApp.h"
+
+#include <ayana/scene/PaintAreas.h>
 #include "../EditorContext.h"
 #include "../ParticlePresets.h"
 #include "../Widgets.h"
@@ -278,8 +280,8 @@ void EditorApp::debugTerrain(u64 frame) {
         break;
     case 59: expect("3 0 0 4 / 1 1 1 1 / 1 1 1 1", "undo takes it all back"); break;
     // A new one, set up in the palette.
-    case 60: over("TilePalette.action0"); break;
-    case 61: over("TilePalette.action0"); down(); break;
+    case 60: over("palette.Terrains"); break;
+    case 61: over("palette.Terrains"); down(); break;
     case 62: up(); break;
     case 66: before = m_commands.undoCount(); over("terrain-add"); break;
     case 67: over("terrain-add"); down(); break;
@@ -344,7 +346,89 @@ void EditorApp::debugTerrain(u64 frame) {
         steps("that");
         m_commands.undo();
         break;
-    case 122: check(terrains().size() == 2, "terrain: and undo brings it back"); endCheck(); break;
+    case 122: check(terrains().size() == 2, "terrain: and undo brings it back"); break;
+    // An area (D-283): its own edit mode, added in the palette, its rules typed, then painted.
+    case 125: over("palette.Areas"); down(); break;
+    case 126: up(); break;
+    case 128: before = m_commands.undoCount(); over("area-add"); break;
+    case 129: over("area-add"); down(); break;
+    case 130: up(); break;
+    case 134:
+        check(m_ctx.areasOf(kSet).size() == 1 && m_ctx.areaBrush(kSet) == 0, "area: Add Area adds one and picks it");
+        over("area-text"); // first as text
+        break;
+    case 135: over("area-text"); down(); break;
+    case 136: up(); break;
+    case 137: over("area-rules"); down(); break;
+    case 138: up(); break;
+    case 139: io.AddInputCharactersUTF8("terrain Ground Ground\ntop Decor 16 chance 1 spacing 1"); break;
+    case 141: before = m_commands.undoCount(); over("area-name"); break; // leaving the box saves it
+    case 142: over("area-name"); down(); break;
+    case 143: up(); break;
+    case 146: {
+        const auto& areas = m_ctx.areasOf(kSet);
+        check(areas.size() == 1 && areas[0].rules.size() == 2, std::format("area: its rules are saved, a line each ({})", areas.empty() ? 0 : areas[0].rules.size()));
+        steps("editing the rules");
+        over("area.Area"); // the brush again, as a user picks it before painting
+        break;
+    }
+    case 147: over("area.Area"); down(); break;
+    case 148: up(); break;
+    case 150:
+        m_ctx.tileTool = kTileRect;
+        before = m_commands.undoCount();
+        at(2, 12);
+        break;
+    case 151: at(2, 12); down(); break;
+    case 153: at(5, 13); break;
+    case 155: up(); break;
+    case 159: {
+        const scene::Tilemap& map = *m_scene.get<scene::Tilemap>(level);
+        const scene::TileLayer* decor = nullptr;
+        for (const scene::TileLayer& l : map.layers)
+            if (l.name == "Decor") decor = &l;
+        i32 flowers = 0;
+        for (i32 x = 2; x <= 5; ++x) flowers += decor && decor->get(x, 14) == 16;
+        check(ground().get(3, 13) >= 0 && scene::areaAt(map, 3, 13) == 0, "area: a rectangle of it paints its terrain");
+        check(flowers >= 1 && flowers <= 2, std::format("area: and puts flowers on top, apart ({})", flowers));
+        steps("painting it");
+        m_commands.undo();
+        break;
+    }
+    case 161:
+        check(ground().get(3, 13) < 0 && scene::areaAt(*m_scene.get<scene::Tilemap>(level), 3, 13) < 0, "area: undo takes it back");
+        over("area-text"); // then as rows
+        break;
+    case 162: over("area-text"); down(); break;
+    case 163: up(); break;
+    case 165: before = m_commands.undoCount(); over("area-rule-add"); break;
+    case 166: over("area-rule-add"); down(); break;
+    case 167: up(); break;
+    case 172: over("area-kind.Scatter"); break;
+    case 173: over("area-kind.Scatter"); down(); break;
+    case 174: up(); break;
+    case 178: {
+        std::string error;
+        const auto& rules = m_ctx.areasOf(kSet)[0].rules;
+        const auto r = scene::parseAreaRule(rules.back(), error);
+        check(rules.size() == 3 && r && r->kind == scene::AreaRule::Kind::Scatter && r->tiles.size() == 1, "area: + adds a rule that works (" + rules.back() + ")");
+        steps("adding it");
+        before = m_commands.undoCount();
+        over("area-rule-add"); // to scroll to the tiles, which are under the rules
+        break;
+    }
+    case 180: io.AddMouseWheelEvent(0.0f, -4.0f); break;
+    case 184: over("tile.18"); break;
+    case 185: over("tile.18"); down(); break;
+    case 186: up(); break;
+    case 190: {
+        std::string error;
+        const auto r = scene::parseAreaRule(m_ctx.areasOf(kSet)[0].rules.back(), error);
+        check(r && r->tiles.size() == 2 && r->tiles[1] == 18, "area: a click on a tile puts it in the rule (" + m_ctx.areasOf(kSet)[0].rules.back() + ")");
+        steps("that");
+        endCheck();
+        break;
+    }
     default: break;
     }
     rects.clear();

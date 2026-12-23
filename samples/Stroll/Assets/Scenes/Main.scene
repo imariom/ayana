@@ -1,0 +1,183 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_stroll.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 177f21a342e7e473546a0396f1be1d44 {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -0.5 0) rotation (0 0 0 1) scale (120 1 120) }
+  MeshRenderer { mesh Cube material { baseColor (0.46 0.52 0.38) roughness 1 } }
+}
+
+entity 0b929a431a5a6e5aa0e14bb8589de751 {
+  EntityInfo { name "Stone 0 0" }
+  Transform { position (6 0.3 0) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity dc06864e80c811e68f4c3c04c41290a6 {
+  EntityInfo { name "Stone 0 1" }
+  Transform { position (4.2426 0.3 4.2426) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity b08271a39cbee64a6ca820590a695e78 {
+  EntityInfo { name "Stone 0 2" }
+  Transform { position (0 0.3 6) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 3cb876336dce9f62d3a4d4cf5e9736be {
+  EntityInfo { name "Stone 0 3" }
+  Transform { position (-4.2426 0.3 4.2426) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 9c29d8bd45af913a5a11df7e7875c9b3 {
+  EntityInfo { name "Stone 0 4" }
+  Transform { position (-6 0.3 0) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity e8c4e16a138c16e59e2dd0891ec210d5 {
+  EntityInfo { name "Stone 0 5" }
+  Transform { position (-4.2426 0.3 -4.2426) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity df2876cf2d37c56440cc93794409316b {
+  EntityInfo { name "Stone 0 6" }
+  Transform { position (0 0.3 -6) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity c58ce0bfbe88ebd127ff8e23a1a0884f {
+  EntityInfo { name "Stone 0 7" }
+  Transform { position (4.2426 0.3 -4.2426) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity e0fe9077e877631f1feedb60627a84e6 {
+  EntityInfo { name "Stone 1 0" }
+  Transform { position (13.7209 0.3 2.7814) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 5d47c1cefe05a249582a20b024c43412 {
+  EntityInfo { name "Stone 1 1" }
+  Transform { position (11.6121 0.3 7.8204) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity aeb7f5a02503a2e113ee5634983bd86a {
+  EntityInfo { name "Stone 1 2" }
+  Transform { position (7.7354 0.3 11.6689) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 3c00c3bc27f1bedbbd0dbf3436516a6f {
+  EntityInfo { name "Stone 1 3" }
+  Transform { position (2.6811 0.3 13.7409) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity b4c914bbd48067b115f991bb5c41dde5 {
+  EntityInfo { name "Stone 1 4" }
+  Transform { position (-2.7814 0.3 13.7209) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 892a1931ed602582eb7cde25351a6dba {
+  EntityInfo { name "Stone 1 5" }
+  Transform { position (-7.8204 0.3 11.6121) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 282016f2ca18cd7511c4ef360bbde018 {
+  EntityInfo { name "Stone 1 6" }
+  Transform { position (-11.6689 0.3 7.7354) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 816c5977f37072ede91e311804ff9fce {
+  EntityInfo { name "Stone 1 7" }
+  Transform { position (-13.7409 0.3 2.6811) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity ec0e8f47549811698ad1353b3ce61600 {
+  EntityInfo { name "Stone 1 8" }
+  Transform { position (-13.7209 0.3 -2.7814) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 32c6864362ccb22fca566e0c6a3078b0 {
+  EntityInfo { name "Stone 1 9" }
+  Transform { position (-11.6121 0.3 -7.8204) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 406114a1416c489cbb5ad23e481a3d43 {
+  EntityInfo { name "Stone 1 10" }
+  Transform { position (-7.7354 0.3 -11.6689) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity a1e5ef0df86069860971db5ee7c9cb67 {
+  EntityInfo { name "Stone 1 11" }
+  Transform { position (-2.6811 0.3 -13.7409) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 461348bb59c67461c1236386eb4684a9 {
+  EntityInfo { name "Stone 1 12" }
+  Transform { position (2.7814 0.3 -13.7209) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 3802a01008b1c7ffdf4dc9b24b49fedb {
+  EntityInfo { name "Stone 1 13" }
+  Transform { position (7.8204 0.3 -11.6121) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 5228a2777fbb66872b4668bd9479a588 {
+  EntityInfo { name "Stone 1 14" }
+  Transform { position (11.6689 0.3 -7.7354) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity a166d62d1e1bed347465097084dd335f {
+  EntityInfo { name "Stone 1 15" }
+  Transform { position (13.7409 0.3 -2.6811) rotation (0 0 0 1) scale (0.5 0.6 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.9 } }
+}
+
+entity 34112907ed99f2d12f3fef8ee9c57240 {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.38 0.2 0.08 0.9) scale (1 1 1) }
+  Light { color (1 0.94 0.82) intensity 3 shadowDistance 30 }
+}
+
+entity 40aec8529b182152d86286b66fa46d5b {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.3 0.5 0.85) skyHorizon (0.78 0.84 0.9) }
+}
+
+entity 7900cb663ba23683ba7c632938a9da40 {
+  EntityInfo { name "Explorer" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { model @93793a8d63b32b92ef077ebfbe1758f8 "Models/explorer.glb" material { baseColor (1 1 1) } }
+  Animator3D { clip "Idle" }
+  MotionMatcher { walkSpeed 1.2 runSpeed 3 librarySeconds 3600 responsiveness 0.2 }
+  FootPlacement { leftFoot "Foot Left" rightFoot "Foot Right" }
+  Scripts { entries [ { id 09ff5f273170664dc502cf593de0f28c language Lua path @cdabb8169f6183da2dc9c51998ae01da "Scripts/steer.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 7d2f361aecf1bc71ed6b1d0e34668384 {
+  EntityInfo { name "Camera" }
+  Transform { position (0 3 5) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 50 farPlane 200 }
+  Scripts { entries [ { id 6ac428d0362b1e0405c1713ada80ade0 language Lua path @267e9e7be8cdb13272dc8bc34e3a9221 "Scripts/follow.lua" className "" enabled true properties [ ] } ] }
+}

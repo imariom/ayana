@@ -29,7 +29,9 @@ struct EditorContext;
 class EditorCommands {
 public:
     enum class Create {
-        Empty, Cube, Sphere, Sprite, Tilemap, DirectionalLight, PointLight, SpotLight, Environment, PostProcessing, Camera, AudioSource, Light2D, ParticleEmitter,
+        Empty, Plane, Cube, Sphere, Capsule, Cylinder, Cone, Rock, Water, Fluid, Cloth, Hair,
+        Road, Scatter, NavigationMesh, WorldStreamer, GlobalIllumination, PhysicsCube, Character, BreakableWall,
+        Water2D, PixelWorld, GlobalIllumination2D, Sprite, Tilemap, DirectionalLight, PointLight, SpotLight, Environment, PostProcessing, Camera, AudioSource, Light2D, ParticleEmitter, ParticleEmitter3D,
         UiCanvas, UiPanel, UiImage, UiText, UiRow, UiColumn, UiGrid, UiButton, UiToggle, UiSlider, UiProgressBar, UiScrollView, UiTextInput, UiScrollbar, UiKeyboard
     };
 
@@ -48,6 +50,11 @@ public:
                                 std::optional<math::vec3> at = std::nullopt);
     scene::EntityId createAudioSource(const std::string& clipPath, scene::EntityId parent = scene::kNoEntity,
                                       std::optional<math::vec3> at = std::nullopt);
+    // One of the engine's own meshes (BuiltinAssets.h), by name. kNoEntity for what isn't a mesh.
+    scene::EntityId createBuiltin(std::string_view name, scene::EntityId parent = scene::kNoEntity,
+                                  std::optional<math::vec3> at = std::nullopt);
+    // Gives an object that shows a mesh a material file; "": the default look. False when it shows none.
+    bool setMaterial(scene::EntityId id, const std::string& materialPath);
     math::vec3 spawnPoint() const;
 
     // --- Selection-based edits ---
@@ -58,6 +65,21 @@ public:
     void paste(scene::EntityId parent);
     bool canPaste() const { return m_clipboard && !m_clipboard->roots().empty(); }
     bool hasSelection() const;
+    void selectAll();
+    void deselectAll();
+    void invertSelection();
+    void selectChildren(); // the selected objects' children, and theirs
+    // An empty object where the selected ones are, with them in it.
+    scene::EntityId createEmptyParent();
+
+    // --- Placing the selection (the Scene view's and the Hierarchy's menus, D-315) ---
+    // Several objects keep their places around the main one. Not for UI elements: their canvas places them.
+    bool canPlaceSelection() const;
+    void moveToView();    // where a new object would go
+    void alignWithView(); // 3D: at the Scene view's camera, looking the way it does
+    void moveToGrid();    // onto the nearest point of the move snap's grid
+    enum class ResetPart { Position, Rotation, Scale, All };
+    void resetTransform(ResetPart part);
 
     // --- Prefabs (D-037) ---
     // An instance of the prefab at `path` (selected). `at`: world position, as for create().
@@ -141,6 +163,7 @@ public:
     void renameAssetReferences(std::string_view from, std::string_view to);
 
 private:
+    void placeAt(scene::EntityId id, math::vec3 at);
     struct FileOp {
         enum class Kind : u8 { Move, Write } kind = Kind::Move;
         std::filesystem::path from, to; // Move: redo moves from -> to, undo to -> from

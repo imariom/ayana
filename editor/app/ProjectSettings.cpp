@@ -1,11 +1,13 @@
-// File > Project Settings: name, start scene, gravity (D-132), input actions (D-182), the collision layers (D-041)
-// and AI agents (D-167).
+// File > Project Settings: the game, input actions (D-182), gravity (D-132), the collision layers (D-041), AI agents
+// (D-167) and the rest, a page each.
 // Saved to project.ayana as soon as something changes.
 
 #include "EditorApp.h"
 #include "Fonts.h"
 #include "Icons.h"
 #include "Widgets.h"
+
+#include "../panels/InspectorFields.h"
 
 #include <ayana/core/Log.h>
 #include <ayana/platform/InputActions.h>
@@ -24,147 +26,193 @@
 
 namespace ayana::editor {
 
+namespace {
+
+struct Page {
+    const char* name;
+    const char* about;
+    const char* words; // what else a search finds it by
+};
+constexpr Page kPages[] = {
+    {"Game", "What the game is called, and how its window opens.", "name version icon start scene window size full screen language engine"},
+    {"Input", "Actions that scripts read and players can rebind.", "actions keys mouse gamepad bindings axis vector button controls"},
+    {"Physics", "How strongly things fall.", "gravity 2d 3d"},
+    {"Physics Materials", "Friction, bounciness and density that a Collider 2D can pick. Changes apply on the next Play.", "friction bounciness density collider"},
+    {"Collision Layers", "What an object can touch. It picks its layer in the Inspector; changes apply on the next Play.", "layers matrix collide touch names"},
+    {"Sorting Layers", "What's drawn in front in 2D, from back to front.", "sprites order y 2d draw"},
+    {"Graphics", "How 3D scenes are drawn.", "anti-aliasing smooth edges msaa samples"},
+    {"AI", "AI agents, and what Assist may send. Kept on this computer only.", "agents mcp assist claude codex openai anthropic consent"},
+};
+
+} // namespace
+
+void EditorApp::openProjectSettings(ProjectPage page) {
+    m_projectUi.open = true;
+    m_projectUi.page = static_cast<int>(page);
+    m_projectUi.search[0] = 0;
+}
+
+// The window (D-344), as Preferences: pages at the left, one at the right.
 void EditorApp::drawProjectSettings() {
-    if (m_openProjectSettings) {
-        ImGui::OpenPopup("Project Settings");
-        m_openProjectSettings = false;
-    }
-    if (!m_project) return;
+    if (!m_projectUi.open || !m_project) return;
+    const ScopedMetrics compact(compactMetrics());
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowSize({std::min(760.0f, vp->Size.x - 40.0f), std::min(640.0f, vp->Size.y - 80.0f)}, ImGuiCond_Appearing);
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {20.0f, 16.0f});
-    const bool open = ui::beginDialog("Project Settings", nullptr, ImGuiWindowFlags_NoSavedSettings);
-    ImGui::PopStyleVar();
-    if (!open) return;
-    assets::Project& p = *m_project;
-    bool changed = false;
-    auto heading = [&](const char* text) {
-        ImGui::Dummy({0.0f, 4.0f});
-        ui::text(text, fonts().semibold, m.fontUi + 2.0f, c.textPrimary.u32());
-        ImGui::Dummy({0.0f, 2.0f});
-    };
-    auto label = [&](const char* text) {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(c.textSecondary.vec4(), "%s", text);
-        ImGui::SameLine(140.0f);
-    };
+    ui::beginFloatingWindow("###ProjectSettings", {800.0f, 560.0f}, {620.0f, 340.0f});
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    if (ImGui::IsWindowAppearing()) ImGui::BringWindowToDisplayFront(window);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    const bool searching = m_projectUi.search[0] != 0;
+    bool close = ui::floatingTitle("Project Settings");
+    if (close && escape && searching) { // the first Escape only clears the search
+        close = false;
+        m_projectUi.search[0] = 0;
+    }
+    const ImVec2 o = window->Pos;
+    const float W = window->Size.x, H = window->Size.y;
+    constexpr float kHeader = 40.0f, kSide = 176.0f, kSearch = 200.0f;
+    ImGui::SetCursorScreenPos({o.x + W - 44.0f - kSearch, o.y + (kHeader - m.fieldHeight) * 0.5f});
+    ui::searchField("##projectSearch", m_projectUi.search, sizeof(m_projectUi.search), "Search settings", kSearch, m.fieldHeight);
 
-    heading("General");
-    {
-        char name[128];
-        std::snprintf(name, sizeof(name), "%s", p.name.c_str());
-        label("Name");
-        ImGui::SetNextItemWidth(320.0f);
-        if (ImGui::InputText("##projName", name, sizeof(name)) && name[0]) {
-            p.name = name;
-            m_ctx.projectName = p.name;
+    // The pages; while searching, those that have what's searched for.
+    const std::string_view query = m_projectUi.search;
+    dl->AddLine({o.x + kSide, o.y + kHeader}, {o.x + kSide, o.y + H - 1.0f}, c.borderPanel.u32());
+    const auto has = [&](const Page& page) { // each word typed begins one of the page's
+        const std::string text = std::string(page.name) + " " + page.words;
+        const auto lower = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
+        for (usize at = 0; at < query.size();) {
+            const usize end = std::min(query.find(' ', at), query.size());
+            const std::string_view word = query.substr(at, end - at);
+            if (std::search(text.begin(), text.end(), word.begin(), word.end(), lower) == text.end()) return false;
+            at = end + 1;
         }
-        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-        label("Start scene");
-        ImGui::SetNextItemWidth(320.0f);
-        if (ImGui::BeginCombo("##startScene", p.startScene.empty() ? "(none)" : p.startScene.c_str())) {
-            for (const assets::AssetInfo* a : m_assets.all())
-                if (a->type == assets::AssetType::Scene && ImGui::Selectable(a->path.c_str(), a->path == p.startScene)) {
-                    p.startScene = a->path;
-                    changed = true;
-                }
-            ImGui::EndCombo();
-        }
-        // The default language (D-191): strings fall back to it, and the game starts in it.
-        label("Language");
-        ImGui::SetNextItemWidth(320.0f);
-        const std::vector<std::string> langs = scene::strings().languages();
-        const std::string shown = !p.language.empty() ? p.language
-                                  : !scene::strings().defaultLanguage().empty() ? scene::strings().defaultLanguage() + " (first found)"
-                                                                                 : "(no Localization/*.strings)";
-        if (ImGui::BeginCombo("##language", shown.c_str())) {
+        return true;
+    };
+    int first = -1;
+    bool shown = false;
+    float y = o.y + kHeader + 8.0f;
+    for (int i = 0; i < static_cast<int>(std::size(kPages)); ++i) {
+        if (!has(kPages[i])) continue;
+        if (first < 0) first = i;
+        shown |= i == m_projectUi.page;
+        const ImVec2 p{o.x + 8.0f, y}, q{o.x + kSide - 8.0f, y + m.rowHeight};
+        ImGui::SetCursorScreenPos(p);
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##page", {q.x - p.x, q.y - p.y})) m_projectUi.page = i;
+        ImGui::PopID();
+        ui::debugRect(std::string("project.") + kPages[i].name);
+        const bool active = m_projectUi.page == i;
+        ui::rowBackground(dl, p, q, active, ImGui::IsItemHovered());
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, kPages[i].name);
+        ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 8.0f, IM_ROUND((p.y + q.y - ts.y) * 0.5f)}, (active ? c.textOnSelected : c.textPrimary).u32(), kPages[i].name);
+        y += m.rowHeight + 1.0f;
+    }
+    if (!shown && first >= 0) m_projectUi.page = first;
+    if (first < 0) ui::drawText(dl, fonts().regular, m.fontUi, {o.x + 16.0f, y + 4.0f}, c.textMuted.u32(), "No settings match.");
+
+    ImGui::SetCursorScreenPos({o.x + kSide + 17.0f, o.y + kHeader + 1.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - m.fontUi) * 0.5f}); // fields as tall as their rows
+    ImGui::BeginChild(std::format("##page{}", m_projectUi.page).c_str(), {W - kSide - 26.0f, H - kHeader - 2.0f});
+    ImGui::BeginChild("##content", {ImGui::GetContentRegionAvail().x - 12.0f, 0.0f}, ImGuiChildFlags_AutoResizeY); // clear of the scrollbar
+    ImGui::Dummy({0.0f, 4.0f});
+    const Page& page = kPages[m_projectUi.page];
+    ui::text(page.name, fonts().semibold, m.fontUi + 4.0f, c.textPrimary.u32());
+    ui::text(page.about, fonts().regular, m.fontUi, c.textMuted.u32());
+    ImGui::Dummy({0.0f, 6.0f});
+    bool changed = false;
+    switch (static_cast<ProjectPage>(m_projectUi.page)) {
+    case ProjectPage::Game: changed = drawGamePage(); break;
+    case ProjectPage::Input: changed = drawInputSettings(); break;
+    case ProjectPage::Physics: changed = drawPhysicsPage(); break;
+    case ProjectPage::Materials: changed = drawPhysicsMaterials(); break;
+    case ProjectPage::CollisionLayers: changed = drawCollisionLayers(); break;
+    case ProjectPage::SortingLayers: changed = drawSortingLayers(); break;
+    case ProjectPage::Graphics:
+        inspector::propertyLabel("Anti-aliasing", "Smooth edges in 3D scenes. Takes 4 samples for each pixel: more graphics memory, and more time on slower computers.");
+        changed = ui::checkboxField("##antiAlias", m_project->antiAlias);
+        break;
+    case ProjectPage::Ai: drawAgentSettings(); break;
+    }
+    ImGui::Dummy({0.0f, 16.0f});
+    ImGui::EndChild();
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+
+    ImGui::End();
+    if (changed) saveProjectSettings();
+    if (close) m_projectUi.open = false;
+}
+
+bool EditorApp::drawGamePage() {
+    assets::Project& p = *m_project;
+    bool changed = drawGameSettings();
+    // The default language (D-191): strings fall back to it, and the game starts in it.
+    const std::vector<std::string> langs = scene::strings().languages();
+    inspector::propertyLabel("Language", "The game starts in it, and texts without a translation use it");
+    if (langs.empty()) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(colors().textMuted.vec4(), "None yet: a language is a file in Localization, such as en.strings.");
+    } else {
+        const std::string now = p.language.empty() ? scene::strings().defaultLanguage() + " (the first found)" : p.language;
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        if (ui::beginCombo("##language", now.c_str())) {
             for (const std::string& code : langs)
-                if (ImGui::Selectable(code.c_str(), code == p.language) && code != p.language) {
+                if (ui::comboItem(code.c_str(), code == p.language) && code != p.language) {
                     p.language = code;
                     scene::loadStrings(m_assets, p.language);
                     changed = true;
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
-        label("Engine version");
-        ImGui::TextColored(c.textMuted.vec4(), "%s", p.engineVersion.c_str());
     }
+    inspector::readonlyRow("Made with", nullptr, ("Ayana " + p.engineVersion).c_str());
+    return changed;
+}
 
-    ImGui::Dummy({0.0f, 6.0f});
-    heading("Physics");
-    {
-        label("Gravity");
-        bool edited = false;
-        ImGui::SetNextItemWidth(100.0f);
-        edited |= ui::dragFloat("##gravityX", &p.gravity.x, 0.1f, -1000.0f, 1000.0f, "X  %.2f");
-        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::SetNextItemWidth(100.0f);
-        edited |= ui::dragFloat("##gravityY", &p.gravity.y, 0.1f, -1000.0f, 1000.0f, "Y  %.2f");
-        if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-        ImGui::SameLine(0.0f, 10.0f);
-        ImGui::BeginDisabled(p.gravity.x == 0.0f && p.gravity.y == -20.0f);
-        if (ui::secondaryButton("##gravityReset", nullptr, "Default", {72.0f, m.inputHeight})) {
-            p.gravity = {0.0f, -20.0f};
-            edited = changed = true;
-        }
-        ImGui::EndDisabled();
-        if (edited && m_ctx.playing) m_physics.setGravity(p.gravity); // felt right away
-        ImGui::TextColored(c.textMuted.vec4(), "World units per second squared. Scripts can change it during Play with physics.set_gravity.");
-        label("Gravity 3D");
-        edited = false;
-        for (const auto& [id, axis, value] : {std::tuple{"##gravity3X", "X  %.2f", &p.gravity3D.x}, {"##gravity3Y", "Y  %.2f", &p.gravity3D.y}, {"##gravity3Z", "Z  %.2f", &p.gravity3D.z}}) {
-            ImGui::SetNextItemWidth(100.0f);
-            edited |= ui::dragFloat(id, value, 0.1f, -1000.0f, 1000.0f, axis);
-            if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
-            ImGui::SameLine(0.0f, 6.0f);
-        }
-        ImGui::NewLine();
-        if (edited && m_ctx.playing && m_physics3D) m_physics3D->setGravity(p.gravity3D);
-        ImGui::Dummy({0.0f, 6.0f});
-        ui::text("Materials", fonts().semibold, m.fontUi + 0.5f, c.textPrimary.u32());
-        changed |= drawPhysicsMaterials();
+bool EditorApp::drawPhysicsPage() {
+    assets::Project& p = *m_project;
+    constexpr const char* kTip = "World units per second squared. Scripts can change it during Play with physics.set_gravity.";
+    const math::vec2 was = p.gravity;
+    const math::vec3 was3 = p.gravity3D;
+    bool edited = inspector::vectorRow("Gravity 2D", &p.gravity.x, 2, 0.1f, "%.2f", kTip);
+    edited |= inspector::vectorRow("Gravity 3D", &p.gravity3D.x, 3, 0.1f, "%.2f", kTip);
+    for (float* v : {&p.gravity.x, &p.gravity.y, &p.gravity3D.x, &p.gravity3D.y, &p.gravity3D.z}) *v = std::clamp(*v, -1000.0f, 1000.0f);
+    const assets::Project usual;
+    bool reset = false;
+    inspector::propertyLabel("");
+    if (ui::secondaryButton("##gravityReset", nullptr, "Use Defaults", {110.0f, metrics().inputHeight}, p.gravity == usual.gravity && p.gravity3D == usual.gravity3D)) {
+        p.gravity = usual.gravity;
+        p.gravity3D = usual.gravity3D;
+        reset = true;
     }
-
-    ImGui::Dummy({0.0f, 6.0f});
-    heading("Sorting Layers");
-    changed |= drawSortingLayers();
-
-    ImGui::Dummy({0.0f, 6.0f});
-    heading("Graphics");
-    {
-        label("Anti-aliasing");
-        changed |= ui::checkbox("##antiAlias", p.antiAlias);
-        ImGui::SameLine(0.0f, 8.0f);
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(c.textPrimary.vec4(), "Smooth edges in 3D scenes");
-        ImGui::TextColored(c.textMuted.vec4(), "Takes 4 samples for each pixel. It needs more graphics memory, and more time on slower computers.");
+    if (m_ctx.playing) { // felt right away
+        if (p.gravity != was) m_physics.setGravity(p.gravity);
+        if (p.gravity3D != was3 && m_physics3D) m_physics3D->setGravity(p.gravity3D);
     }
+    if (edited) m_projectUi.edited = true;
+    const bool done = m_projectUi.edited && !ImGui::IsAnyItemActive(); // the drag or the typing is one step
+    if (done) m_projectUi.edited = false;
+    return done || reset;
+}
 
-    ImGui::Dummy({0.0f, 6.0f});
-    heading("Input");
-    changed |= drawInputSettings();
-
-    ImGui::Dummy({0.0f, 6.0f});
-    heading("AI");
-    drawAgentSettings();
-
-    ImGui::Dummy({0.0f, 6.0f});
-    heading("Collision Layers");
-    ImGui::TextColored(c.textMuted.vec4(), "Objects pick a layer in the Inspector. Name a layer to use it; changes apply on the next Play.");
-    ImGui::Dummy({0.0f, 4.0f});
+// Their names, and which of them touch (D-041).
+bool EditorApp::drawCollisionLayers() {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    assets::Project& p = *m_project;
+    bool changed = false;
     // Names: four columns of four.
     if (ImGui::BeginTable("##layerNames", 4, ImGuiTableFlags_SizingStretchSame)) {
         for (int row = 0; row < 4; ++row) {
             for (int col = 0; col < 4; ++col) {
                 ImGui::TableNextColumn();
                 const int l = row + col * 4;
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(c.textFaint.vec4(), "%2d", l);
-                ImGui::SameLine(0.0f, 6.0f);
+                const std::string number = std::to_string(l);
+                const ImVec2 at = ImGui::GetCursorScreenPos(), ts = ui::textSize(fonts().regular, m.fontUi, number);
+                ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi, {at.x + 16.0f - ts.x, IM_ROUND(at.y + (m.inputHeight - ts.y) * 0.5f)}, c.textMuted.u32(), number);
+                ImGui::SetCursorScreenPos({at.x + 22.0f, at.y});
                 ImGui::SetNextItemWidth(-12.0f);
                 char buf[64];
                 std::snprintf(buf, sizeof(buf), "%s", p.layerNames[static_cast<usize>(l)].c_str());
@@ -219,13 +267,7 @@ void EditorApp::drawProjectSettings() {
         ImGui::Dummy({nameW + cell * static_cast<float>(used.size()), 4.0f});
     }
 
-    ImGui::Dummy({0.0f, 8.0f});
-    if (ui::secondaryButton("##psClose", nullptr, "Close", {90.0f, m.inputHeight}) ||
-        (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::IsAnyItemActive()))
-        ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-
-    if (changed) saveProjectSettings();
+    return changed;
 }
 
 // Input actions (M3-G step 10, D-182): a row per action (name, kind, bindings separated by commas), each checked as
@@ -256,13 +298,13 @@ bool EditorApp::drawInputSettings() {
         if (ImGui::IsItemDeactivatedAfterEdit()) changed = true;
         ImGui::SameLine(0.0f, 6.0f);
         ImGui::SetNextItemWidth(90.0f);
-        if (ImGui::BeginCombo("##kind", a.kind.c_str())) {
+        if (ui::beginCombo("##kind", a.kind.c_str())) {
             for (const char* k : kKinds)
-                if (ImGui::Selectable(k, a.kind == k)) {
+                if (ui::comboItem(k, a.kind == k)) {
                     a.kind = k;
                     changed = true;
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
         ImGui::SameLine(0.0f, 6.0f);
         std::string joined;
@@ -324,8 +366,7 @@ bool EditorApp::drawSortingLayers() {
     bool changed = false;
     ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
     ImGui::TextColored(c.textMuted.vec4(),
-                       "Sprites, tile layers, particles, water and world canvases pick a layer; the first one listed is drawn at the "
-                       "back. Sort by Y draws what's lower on the screen in front, for top-down games. Renaming a layer doesn't "
+                       "The first one listed is drawn at the back. Sort by Y draws what's lower on the screen in front, for top-down games. Renaming a layer doesn't "
                        "change the objects that name it.");
     ImGui::PopTextWrapPos();
     ImGui::Dummy({0.0f, 4.0f});
@@ -393,7 +434,6 @@ bool EditorApp::drawPhysicsMaterials() {
     const ThemeMetrics& m = metrics();
     std::vector<assets::PhysicsMaterialSetting>& mats = m_project->physicsMaterials;
     bool changed = false;
-    ImGui::TextColored(c.textMuted.vec4(), "A Collider 2D that picks a material takes its values. Changes apply on the next Play.");
     if (!mats.empty() && ImGui::BeginTable("##physMats", 5, ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
         ImGui::TableSetupColumn("Friction", ImGuiTableColumnFlags_WidthStretch, 1.0f);

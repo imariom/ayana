@@ -1,9 +1,14 @@
 #include "InspectorPanel.h"
+#include "SpriteSkinEdit.h"
 #include "app/NavigationMeshes.h"
+#include <ayana/scene/ScriptList.h>
+#include <ayana/scene/Procedural.h>
+#include <ayana/scene/SceneFile.h>
 
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/ObjectKinds.h"
 #include "../app/ParticlePresets.h"
 #include "../app/Widgets.h"
 #include "HierarchyPanel.h"
@@ -21,6 +26,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <set>
 #include <cctype>
 #include <array>
 #include <cmath>
@@ -62,6 +68,13 @@ bool animator3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
     const auto& a = *static_cast<const scene::Animator3D*>(object);
     if (f.name == "clip" || f.name == "loop") return a.animator.empty(); // its states say them
     if (f.name == "rootJoint") return a.rootMotion;
+    return true;
+}
+
+bool cameraFieldVisible(const reflect::FieldInfo& f, const void* object) {
+    const bool flat = static_cast<const scene::CameraComponent*>(object)->mode == scene::CameraComponent::Mode::Orthographic2D;
+    if (f.name == "viewHeight" || f.name == "pixelsPerUnit" || f.name == "pixelPerfect") return flat;
+    if (f.name == "fovYDegrees") return !flat;
     return true;
 }
 
@@ -152,14 +165,6 @@ void copyChangedAxes(const reflect::FieldInfo& f, void* to, void* from, const Ax
     else std::memcpy(f.get(to), value.data(), (f.type->kind == Kind::Vec2 ? 2 : f.type->kind == Kind::Vec3 ? 3 : 4) * sizeof(float));
 }
 
-ImU32 componentIconColor(const reflect::TypeInfo& t) {
-    const ThemeColors& c = colors();
-    if (t.id == reflect::typeId<scene::Light>()) return c.iconLight.u32();
-    if (t.id == reflect::typeId<scene::CameraComponent>()) return c.iconCamera.u32();
-    if (t.id == reflect::typeId<scene::Tilemap>()) return c.iconTerrain.u32();
-    return c.iconDefault.u32();
-}
-
 } // namespace
 
 InspectorPanel::InspectorPanel() : Panel("Inspector", "Inspector", icons::kBox) {}
@@ -176,6 +181,13 @@ void InspectorPanel::onHeaderAction(EditorContext& ctx, int index) {
 }
 
 void InspectorPanel::draw(EditorContext& ctx) {
+    // Looking at the past of a paused game (D-284): read only, as it goes when the game resumes.
+    ImGui::BeginDisabled(ctx.timeTraveling);
+    drawInspector(ctx);
+    ImGui::EndDisabled();
+}
+
+void InspectorPanel::drawInspector(EditorContext& ctx) {
     finishMaterial(ctx); // whatever is shown now
     if (showsAsset(ctx)) {
         drawAsset(ctx);
@@ -186,9 +198,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
     const scene::EntityId id = m_locked ? m_lockedEntity : ctx.selected;
     scene::Scene& scn = *ctx.scene;
     if (!scn.exists(id)) {
-        const char* msg = "Select an object in the Hierarchy to inspect it.";
-        ImGui::Dummy({0, 12.0f});
-        ui::text(msg, fonts().regular, m.fontUi, c.textMuted.u32());
+        ui::emptyState(icons::kPointer, "Nothing selected", "Select an object or an asset to edit it.");
         return;
     }
     if (id != m_lastEntity) m_modelPicked = false; // "Model" chosen but no file picked yet: per selection
@@ -215,8 +225,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
         char name[128];
         std::snprintf(name, sizeof(name), "%s", scn.info(id).name.c_str());
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 40.0f - actionsWidth() - 4.0f - (uiBadge ? badgeW + 8.0f : 0.0f));
-        ImGui::PushFont(fonts().semibold, m.fontUi + 1.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (h - m.fontUi - 1.0f) * 0.5f});
+        ImGui::PushFont(fonts().semibold, m.fontTitle);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (h - m.fontTitle) * 0.5f});
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusButton);
         ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
         if (ImGui::InputText("##name", name, sizeof(name))) scn.info(id).name = name;
@@ -228,15 +238,15 @@ void InspectorPanel::draw(EditorContext& ctx) {
         if (uiBadge) { // mockup 09: "Text", "Button"
             const ImVec2 bp{ImGui::GetCursorScreenPos().x, start.y + (h - 20.0f) * 0.5f};
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddRectFilled(bp, {bp.x + badgeW, bp.y + 20.0f}, c.bgBadge.u32(), 4.0f);
+            dl->AddRectFilled(bp, {bp.x + badgeW, bp.y + 20.0f}, c.bgBadge.u32(), m.radiusChip);
             const ImVec2 bs = ui::textSize(fonts().medium, m.fontCaption, uiBadge);
             ui::drawText(dl, fonts().medium, m.fontCaption, {bp.x + 9.0f, IM_ROUND(bp.y + (20.0f - bs.y) * 0.5f)},
                          c.textSecondary.u32(), uiBadge);
             ImGui::Dummy({badgeW, h});
             ImGui::SameLine(0.0f, 8.0f);
         }
-        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y + 2.0f});
-        if (ui::iconButton("##copy", icons::kCopy, m.iconButton + 2.0f, "Copy name")) ImGui::SetClipboardText(scn.info(id).name.c_str());
+        ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y});
+        if (ui::iconButton("##copy", icons::kCopy, h, "Copy name", false, true)) ImGui::SetClipboardText(scn.info(id).name.c_str());
         ImGui::SameLine(0.0f, 4.0f);
         ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x, start.y});
         drawActions(ctx); // the lock (D-080)
@@ -247,8 +257,8 @@ void InspectorPanel::draw(EditorContext& ctx) {
     if (!uiElement) {
         const float avail = ImGui::GetContentRegionAvail().x;
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, "Tag");
-        ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi + 0.5f,
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, "Tag");
+        ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi,
                      {p.x, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)}, c.textSecondary.u32(), "Tag");
         ImGui::SetCursorScreenPos({p.x + 40.0f, p.y});
         const float fieldW = (avail - 40.0f - 52.0f - 8.0f) * 0.5f;
@@ -256,16 +266,25 @@ void InspectorPanel::draw(EditorContext& ctx) {
         {
             char tag[64];
             std::snprintf(tag, sizeof(tag), "%s", scn.info(id).tag.c_str());
-            ImGui::SetNextItemWidth(fieldW - 24.0f);
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.0f, (m.inputHeight - m.fontUi) * 0.5f});
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput + 1.0f);
-            ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
+            // One field with a chevron at its right, as the dropdowns: typed in, or picked.
+            constexpr float kPick = 22.0f;
+            const ImVec2 field = ImGui::GetCursorScreenPos();
+            ImGui::SetNextItemWidth(fieldW - kPick);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - m.fontUi) * 0.5f});
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
+            ImGui::PushStyleColor(ImGuiCol_Border, 0);
             if (ImGui::InputTextWithHint("##tag", "Untagged", tag, sizeof(tag)))
                 for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).tag = tag;
-            ImGui::SameLine(0.0f, 2.0f);
-            if (ImGui::ArrowButton("##tags", ImGuiDir_Down)) ImGui::OpenPopup("##tagMenu");
             ImGui::PopStyleColor();
             ImGui::PopStyleVar(2);
+            ImGui::SameLine(0.0f, 0.0f);
+            const ImVec2 end{field.x + fieldW, field.y + m.inputHeight};
+            if (ImGui::InvisibleButton("##tags", {kPick, m.inputHeight})) ui::openMenu("##tagMenu", field, end);
+            const bool over = ImGui::IsItemHovered();
+            ImDrawList* tdl = ImGui::GetWindowDrawList();
+            tdl->AddRectFilled({end.x - kPick - 2.0f, field.y}, end, c.bgInput.u32(), m.radiusInput);
+            tdl->AddRect(field, end, (over ? c.borderDashed : c.borderControl).u32(), m.radiusInput);
+            ui::drawIcon(tdl, icons::kChevronDown, {end.x - 12.0f, (field.y + end.y) * 0.5f}, 12.0f, (over ? c.textPrimary : c.textSecondary).u32());
             if (ui::beginPopup("##tagMenu")) {
                 for (const char* t : {"", "Player", "Enemy", "Collectible", "Ground", "Hazard", "Goal", "MainCamera"})
                     if (ui::menuItem(*t ? t : "Untagged", nullptr, scn.info(id).tag == t) && scn.info(id).tag != t) {
@@ -277,7 +296,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         }
         ImGui::SameLine(0.0f, 10.0f);
         const ImVec2 lp = ImGui::GetCursorScreenPos();
-        ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi + 0.5f,
+        ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi,
                      {lp.x, IM_ROUND(lp.y + (m.inputHeight - ts.y) * 0.5f)}, c.textSecondary.u32(), "Layer");
         ImGui::SetCursorScreenPos({lp.x + 44.0f, lp.y});
         // Layer: the project's collision layers (D-041); unnamed slots stay hidden.
@@ -287,23 +306,22 @@ void InspectorPanel::draw(EditorContext& ctx) {
         };
         const i32 current = scn.info(id).layer;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::BeginCombo("##layer", layerName(current).c_str())) {
+        if (ui::beginCombo("##layer", layerName(current).c_str())) {
             for (i32 l = 0; l < 16; ++l) {
                 const bool named = l == 0 || (ctx.project && !ctx.project->layerNames[static_cast<usize>(l)].empty());
                 if (!named && l != current) continue;
-                if (ImGui::Selectable(std::format("{}  {}", l, layerName(l)).c_str(), l == current) && l != current) {
+                if (ui::comboItem(std::format("{}  {}", l, layerName(l)).c_str(), l == current) && l != current) {
                     for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).layer = l;
                     ctx.commands->markEdit();
                 }
             }
-            ImGui::Separator();
-            if (ImGui::Selectable("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings();
-            ImGui::EndCombo();
+            ui::menuSeparator();
+            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings(ProjectPage::CollisionLayers);
+            ui::endCombo();
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Collision layer: which objects collide is set in Project Settings");
     }
-    ImGui::Dummy({0, 6.0f});
-    sectionDivider();
+    ImGui::Dummy({0, 4.0f}); // each section brings its own line
 
     // Prefab instance (D-037): the prefab, and Open / Select / Apply / Revert.
     const scene::EntityId prefabRoot = scene::instanceRoot(scn, id);
@@ -315,24 +333,24 @@ void InspectorPanel::draw(EditorContext& ctx) {
         const float w = ImGui::GetContentRegionAvail().x;
         const float bw = m.inputHeight + 4.0f;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p, {p.x + w - 4.0f * bw - 4.0f, p.y + m.inputHeight}, c.bgSelected.u32(), m.radiusInput + 1.0f);
+        dl->AddRectFilled(p, {p.x + w - 4.0f * bw - 4.0f, p.y + m.inputHeight}, c.bgSelected.u32(), m.radiusInput);
         ui::drawIcon(dl, icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accentText.u32());
         const std::string label = path.substr(path.find_last_of('/') + 1) + (prefab ? "" : "  (missing)") +
                                   (prefabRoot != id ? "  · part" : "");
-        const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi + 0.5f, label);
-        ui::drawText(dl, fonts().medium, m.fontUi + 0.5f, {p.x + 28.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
+        const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi, label);
+        ui::drawText(dl, fonts().medium, m.fontUi, {p.x + 28.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
                      c.textOnSelected.u32(), label);
         ImGui::SetCursorScreenPos({p.x + w - 4.0f * bw, p.y});
-        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, "Open Prefab") && ctx.openSceneAsset)
+        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, "Open Prefab", false, true) && ctx.openSceneAsset)
             ctx.openSceneAsset(path);
         ImGui::SameLine(0.0f, 4.0f);
-        if (ui::iconButton("##selectprefab", icons::kSearch, m.inputHeight, "Select the prefab asset")) ctx.selectedAsset = path;
+        if (ui::iconButton("##selectprefab", icons::kSearch, m.inputHeight, "Select the prefab asset", false, true)) ctx.selectedAsset = path;
         ImGui::SameLine(0.0f, 4.0f);
         ImGui::BeginDisabled(ctx.playing || !prefab);
-        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, "Apply: write this instance to the prefab"))
+        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, "Apply: write this instance to the prefab", false, true))
             if (const std::string error = ctx.commands->applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
         ImGui::SameLine(0.0f, 4.0f);
-        if (ui::iconButton("##revertprefab", icons::kRotateCw, m.inputHeight, "Revert to the prefab's values"))
+        if (ui::iconButton("##revertprefab", icons::kRotateCw, m.inputHeight, "Revert to the prefab's values", false, true))
             ctx.commands->revertPrefab(id);
         ImGui::EndDisabled();
         ImGui::SetCursorScreenPos({p.x, p.y + m.inputHeight + 8.0f});
@@ -355,7 +373,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float w = ImGui::GetContentRegionAvail().x;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, c.bgRaised.u32(), m.radiusInput + 1.0f);
+        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, c.bgRaised.u32(), m.radiusInput);
         ui::drawIcon(dl, icons::kLock, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.textSecondary.u32());
         const char* note = uiLockedSelf(scn, id) ? "Locked" : "Locked by a parent";
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, note);
@@ -374,6 +392,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
     const ThemeColors& tc = colors();
     ecs::World& world = scn.world();
     const reflect::TypeInfo* removeType = nullptr;
+    bool paste = false;
     for (const reflect::TypeInfo* t : reflect::registry().components()) {
         if (t->attributes.flag("Hidden")) continue; // EntityInfo, Hierarchy
         void* comp = t->component->get(world, id);
@@ -400,7 +419,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
             badgeColor = tc.iconCpp.u32();
         }
         bool& expanded = m_expanded.try_emplace(t->id, true).first->second;
-        bool remove = false;
+        bool remove = false, pasteNew = false;
         const std::string headerId(t->name);
         // Play mode: "Keep Values After Play" copies this component back to the scene on Stop.
         const bool kept = ctx.playing && ctx.keepsOnStop(id, t->id);
@@ -417,13 +436,13 @@ void InspectorPanel::draw(EditorContext& ctx) {
             if (!std::ranges::all_of(all, [&](scene::EntityId o) { return showsFlat(ctx, o); })) m_fullFor = id;
             flat = !m_allAxes && m_fullFor != id;
         }
-        const std::function<void()> keepItem = [&] {
+        const std::function<void()> menuItems = [&] {
             if (isTransform && std::ranges::all_of(all, [&](scene::EntityId o) { return is2DObject(ctx, o); })) {
                 if (ui::menuItem("Show All Axes", nullptr, m_allAxes)) m_allAxes = !m_allAxes;
                 ui::debugRect("menu.Show All Axes");
                 ui::menuSeparator();
             }
-            if (t->id == reflect::typeId<scene::ParticleEmitter2D>() && !ctx.playing) { // starting points (D-139)
+            if ((t->id == reflect::typeId<scene::ParticleEmitter2D>() || t->id == reflect::typeId<scene::ParticleEmitter3D>()) && !ctx.playing) { // starting points (D-139, D-287)
                 if (ui::beginMenu("Start From")) {
                     for (const ParticlePreset p : particlePresets())
                         if (ui::menuItem(particlePresetName(p))) ctx.commands->applyEffectPreset(id, p);
@@ -431,7 +450,31 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 }
                 ui::menuSeparator();
             }
+            // Every selected object's; what the Inspector doesn't show keeps its value.
+            const auto setValues = [&](const void* from, const char* what) {
+                for (const scene::EntityId o : all)
+                    if (void* to = t->component->get(world, o))
+                        for (const reflect::FieldInfo& f : t->fields)
+                            if (!f.attributes.flag("Hidden") && !f.attributes.flag("ReadOnly")) reflect::copyValue(*f.type, f.get(to), f.get(from));
+                ctx.commands->markEdit(std::format("{} {}", what, t->displayName));
+            };
+            if (ui::menuItem("Reset")) {
+                const std::shared_ptr<void> fresh = copyOf(*t, comp);
+                t->destruct(fresh.get());
+                t->construct(fresh.get());
+                setValues(fresh.get(), "Reset");
+            }
+            ui::menuSeparator();
+            if (ui::menuItem("Remove Component", nullptr, false, !isTransform)) remove = true;
+            ui::menuSeparator();
+            if (ui::menuItem("Copy Component")) {
+                ctx.componentClip = {t, nullptr, copyOf(*t, comp)};
+                ctx.scriptClip.reset();
+            }
+            pasteNew = pasteAsNewItem(ctx, id);
+            if (ui::menuItem("Paste Component Values", nullptr, false, ctx.componentClip.type == t)) setValues(ctx.componentClip.value.get(), "Paste");
             if (!ctx.playing) return;
+            ui::menuSeparator();
             if (ui::menuItem("Keep Values After Play", nullptr, kept)) {
                 for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow) {
                     if (!t->component->has(world, o)) continue;
@@ -441,11 +484,9 @@ void InspectorPanel::draw(EditorContext& ctx) {
                         ctx.keepOnStop.push_back(key);
                 }
             }
-            ui::menuSeparator();
         };
-        if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), componentIconColor(*t),
-                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, isTransform ? nullptr : &remove,
-                            keepItem)) {
+        if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), kindColor(componentKind(*t)).u32(),
+                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, menuItems)) {
             ImGui::PushID(headerId.c_str());
             if (t->id == reflect::typeId<scene::MeshRenderer>()) {
                 drawMeshRenderer(ctx, *static_cast<scene::MeshRenderer*>(comp));
@@ -502,6 +543,7 @@ void InspectorPanel::draw(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
+                if (t->id == reflect::typeId<scene::CameraComponent>()) filter = cameraFieldVisible;
                 if (t->id == reflect::typeId<scene::PostProcessing3D>()) filter = postFieldVisible;
                 if (t->id == reflect::typeId<scene::Animator3D>()) filter = animator3DFieldVisible;
                 if (t->id == reflect::typeId<scene::UiRect>()) filter = uiRectFieldVisible;
@@ -526,49 +568,55 @@ void InspectorPanel::draw(EditorContext& ctx) {
                                            });
                     }
                 };
+                const auto extras = [&] { // what it has beside its fields
+                    if (t->id == reflect::typeId<scene::Collider2D>())
+                        if (std::vector<math::vec2> shape = spriteShapeOf(ctx, id); !shape.empty()) { // D-213
+                            auto& collider = *static_cast<scene::Collider2D*>(comp);
+                            const bool same = collider.shape == scene::ColliderShape2D::Polygon && collider.points == shape && collider.offset == math::vec2{};
+                            if (ui::secondaryButton("##spriteShape", icons::kImage, "Use Sprite's Shape",
+                                                    {ImGui::GetContentRegionAvail().x, metrics().inputHeight}, same)) {
+                                collider.shape = scene::ColliderShape2D::Polygon;
+                                collider.points = std::move(shape);
+                                collider.offset = {};
+                                ctx.commands->markEdit("Use Sprite's Shape");
+                            }
+                            ui::debugRect("sprite-shape");
+                        }
+                    if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
+                    if (ctx.playing) {
+                        std::string names;
+                        int count = 0;
+                        for (const reflect::FieldInfo& f : t->fields)
+                            if (ctx.editedLive(id, t->id, f.name)) {
+                                names += (names.empty() ? "" : ", ") + std::string(f.displayName);
+                                ++count;
+                            }
+                        if (count) {
+                            ImGui::Dummy({0.0f, 2.0f});
+                            ui::text(std::format("{} changed in play mode{}", names, kept ? " (kept on Stop)" : ""), fonts().regular,
+                                     m.fontUi, tc.playTint.u32());
+                        }
+                    }
+                    if (t->id == reflect::typeId<scene::AudioSource>())
+                        drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
+                    if (t->id == reflect::typeId<scene::NavigationMesh>())
+                        drawNavigationExtras(ctx, id, *static_cast<scene::NavigationMesh*>(comp));
+                    if (t->id == reflect::typeId<scene::WorldStreamer>())
+                        drawWorldStreamerExtras(ctx, *static_cast<scene::WorldStreamer*>(comp));
+                    if (t->id == reflect::typeId<scene::Scatter>()) drawScatterExtras(ctx, id, *static_cast<scene::Scatter*>(comp));
+                    if (t->id == reflect::typeId<scene::SpriteSkin>()) drawSkinExtras(ctx, id, *static_cast<scene::SpriteSkin*>(comp));
+                    if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
+                        drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
+                };
                 if (t->id == reflect::typeId<scene::UiText>())
-                    uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, openFonts);
+                    uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, openFonts), extras();
                 else if (t->id == reflect::typeId<scene::UiButton>())
-                    uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed);
+                    uiButtonSection(ctx, *t, *static_cast<scene::UiButton*>(comp), changed), extras();
                 else
-                    drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live, flat ? FieldRow(transformRow2D) : FieldRow{});
-                if (t->id == reflect::typeId<scene::Collider2D>())
-                    if (std::vector<math::vec2> shape = spriteShapeOf(ctx, id); !shape.empty()) { // D-213
-                        auto& collider = *static_cast<scene::Collider2D*>(comp);
-                        const bool same = collider.shape == scene::ColliderShape2D::Polygon && collider.points == shape && collider.offset == math::vec2{};
-                        if (ui::secondaryButton("##spriteShape", icons::kImage, "Use Sprite's Shape",
-                                                {ImGui::GetContentRegionAvail().x, metrics().inputHeight}, same)) {
-                            collider.shape = scene::ColliderShape2D::Polygon;
-                            collider.points = std::move(shape);
-                            collider.offset = {};
-                            ctx.commands->markEdit("Use Sprite's Shape");
-                        }
-                        ui::debugRect("sprite-shape");
-                    }
-                if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
-                if (ctx.playing) {
-                    std::string names;
-                    int count = 0;
-                    for (const reflect::FieldInfo& f : t->fields)
-                        if (ctx.editedLive(id, t->id, f.name)) {
-                            names += (names.empty() ? "" : ", ") + std::string(f.displayName);
-                            ++count;
-                        }
-                    if (count) {
-                        ImGui::Dummy({0.0f, 2.0f});
-                        ui::text(std::format("{} changed in play mode{}", names, kept ? " (kept on Stop)" : ""), fonts().regular,
-                                 m.fontUi + 0.5f, tc.playTint.u32());
-                    }
-                }
-                if (t->id == reflect::typeId<scene::AudioSource>())
-                    drawAudioSourceExtras(ctx, *static_cast<scene::AudioSource*>(comp));
-                if (t->id == reflect::typeId<scene::NavigationMesh>())
-                    drawNavigationExtras(ctx, id, *static_cast<scene::NavigationMesh*>(comp));
-                if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
-                    drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
+                    drawFields(ctx, *t, comp, filter, changed, prefab ? overridden : FieldMarked{}, live, flat ? FieldRow(transformRow2D) : FieldRow{}, extras);
             }
             ImGui::PopID();
-            ImGui::Dummy({0, 4.0f});
+            ImGui::Dummy({0, 2.0f});
         }
         if (enabled && *enabled != enabledBefore) { // the header's enable checkbox: to every selected object
             for (const scene::EntityId o : selectedNow)
@@ -576,18 +624,19 @@ void InspectorPanel::draw(EditorContext& ctx) {
                     if (void* other = t->component->get(world, o)) *static_cast<bool*>(t->field("enabled")->get(other)) = *enabled;
             ctx.commands->markEdit();
         }
-        sectionDivider();
+        endSection();
         if (remove) removeType = t;
+        if (pasteNew) paste = true;
     }
     if (uiElement && scn.has<scene::UiButton>(id)) { // keyboard and gamepad, then events (mockup 11)
         uiNavigationSection(ctx, id);
-        sectionDivider();
+        endSection();
         uiEventsSection(ctx, id);
-        sectionDivider();
+        endSection();
     }
     if (uiElement) { // how scripts reach it (mockup 09)
         uiScriptAccess(ctx, id);
-        sectionDivider();
+        endSection();
     }
     if (removeType) { // after the loop: removing invalidates the pool being drawn
         for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
@@ -595,21 +644,49 @@ void InspectorPanel::draw(EditorContext& ctx) {
         ctx.commands->markEdit();
     }
 
+    if (paste) pasteAsNew(ctx, id); // after it too: adding can move what's drawn
+
     drawScripts(ctx, id, prefab);
 
-    ImGui::Dummy({0, 6.0f});
+    ImGui::Dummy({0, 10.0f});
     addComponentMenu(ctx, id);
     ImGui::EndDisabled();
     ImGui::PopID();
 }
 
+// Paste Component as New: what was copied, on the objects that don't have one. True when it was chosen.
+bool InspectorPanel::pasteAsNewItem(EditorContext& ctx, scene::EntityId id) {
+    const reflect::TypeInfo* t = ctx.componentClip.type;
+    return ui::menuItem("Paste Component as New", nullptr, false, ctx.scriptClip || (t && !t->component->has(ctx.scene->world(), id)));
+}
+
+void InspectorPanel::pasteAsNew(EditorContext& ctx, scene::EntityId id) {
+    std::vector<scene::EntityId> targets = ctx.selectedEntities();
+    if (targets.empty()) targets.push_back(id);
+    if (ctx.scriptClip) {
+        scene::ScriptEntry entry = *ctx.scriptClip;
+        entry.id = scene::makeScript(entry.language, scene::scriptSource(entry)).id; // its own
+        for (const scene::EntityId o : targets) scene::addScript(*ctx.scene, o, entry);
+        ctx.commands->markEdit("Paste Script");
+        return;
+    }
+    const reflect::TypeInfo& t = *ctx.componentClip.type;
+    ecs::World& world = ctx.scene->world();
+    for (const scene::EntityId o : targets)
+        if (!t.component->has(world, o)) t.copy(t.component->add(world, o), ctx.componentClip.value.get());
+    ctx.commands->markEdit(std::format("Paste {}", t.displayName));
+}
+
 void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
     const ThemeMetrics& m = metrics();
     if (ui::dashedButton("##addcomp", icons::kPlus, "Add Component", m.fieldHeight + 10.0f))
-        ImGui::OpenPopup("##addComponent");
+        ui::openMenu("##addComponent");
     ui::debugRect("add");
-    ImGui::SetNextWindowSizeConstraints({ImGui::GetItemRectSize().x, 0.0f}, {FLT_MAX, FLT_MAX});
-    if (!ImGui::BeginPopup("##addComponent")) return;
+    if (std::exchange(ctx.addComponentRequest, false)) { // from another panel's menu: at the top, wherever the button is
+        const ImGuiWindow* w = ImGui::GetCurrentWindow();
+        ui::openMenu("##addComponent", {ImGui::GetItemRectMin().x, w->Pos.y}, {ImGui::GetItemRectMax().x, w->Pos.y + 40.0f});
+    }
+    if (!ui::beginPopup("##addComponent", ImGui::GetItemRectSize().x)) return;
     // Typing finds a component or script by name; the list alone is longer than some windows.
     if (ImGui::IsWindowAppearing()) {
         m_addSearch[0] = '\0';
@@ -637,9 +714,8 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                        matches(t->displayName);
             }))
             continue;
-        ImGui::Separator();
-        const std::string cat(categories[i].empty() ? "Other" : categories[i]);
-        ImGui::TextDisabled("%s", cat.c_str());
+        ui::menuSeparator();
+        ui::menuHeading(categories[i].empty() ? "Other" : categories[i]);
         for (const reflect::TypeInfo* t : all) {
             if (t->attributes.flag("Hidden") || t->id == reflect::typeId<scene::Transform>() ||
                 t->attributes.text("Category") != categories[i] || !matches(t->displayName))
@@ -722,19 +798,23 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
         ctx.commands->markEdit();
     }
     addScriptMenu(ctx, id);
-    ImGui::EndPopup();
+    ui::endPopup();
 }
 
 void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& mr) {
     const bool isModel = !mr.model.empty() || m_modelPicked;
-    int mesh = isModel ? 2 : (mr.mesh == render::MeshId::Sphere ? 1 : 0);
-    if (choiceRow("Mesh", mesh, {"Cube", "Sphere", "Model"})) {
+    using render::MeshId;
+    static constexpr MeshId kMeshes[] = {MeshId::Cube, MeshId::Sphere, MeshId::Plane, MeshId::Capsule, MeshId::Cylinder, MeshId::Cone, MeshId::Rock};
+    constexpr int kModel = static_cast<int>(std::size(kMeshes));
+    const auto at = std::ranges::find(kMeshes, mr.mesh);
+    int mesh = isModel ? kModel : at == std::end(kMeshes) ? 0 : static_cast<int>(at - std::begin(kMeshes));
+    if (choiceRow("Mesh", mesh, {"Cube", "Sphere", "Plane", "Capsule", "Cylinder", "Cone", "Rock", "Model"})) {
         ctx.commands->markEdit();
-        m_modelPicked = mesh == 2;
-        if (mesh < 2) {
+        m_modelPicked = mesh == kModel;
+        if (mesh < kModel) {
             mr.model.clear();
             mr.part.clear();
-            mr.mesh = mesh == 1 ? render::MeshId::Sphere : render::MeshId::Cube;
+            mr.mesh = kMeshes[mesh];
         } else {
             mr.material.baseColor = {1.0f, 1.0f, 1.0f}; // models: base color is a tint
         }
@@ -816,16 +896,11 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
         const bool hovered = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const bool active = tm.activeLayer == i;
-        if (active) {
-            dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgSelected.u32(), m.radiusInput);
-            dl->AddRect(p, {p.x + w, p.y + rh}, c.accent.u32(), m.radiusInput);
-        } else if (hovered) {
-            dl->AddRectFilled(p, {p.x + w, p.y + rh}, c.bgHover.u32(), m.radiusInput);
-        }
+        ui::rowBackground(dl, p, {p.x + w, p.y + rh}, active, hovered);
         const float cy = p.y + rh * 0.5f;
-        ui::drawIcon(dl, icons::kLayers2, {p.x + 14.0f, cy}, m.iconSize - 1.0f, c.iconDefault.u32());
-        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi + 0.5f, layer.name);
-        ui::drawText(dl, fonts().regular, m.fontUi + 0.5f, {p.x + 30.0f, IM_ROUND(cy - ts.y * 0.5f)},
+        ui::drawIcon(dl, icons::kLayers2, {p.x + 14.0f, cy}, m.iconSize, c.iconDefault.u32());
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, layer.name);
+        ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 30.0f, IM_ROUND(cy - ts.y * 0.5f)},
                      active ? c.textOnSelected.u32() : c.textPrimary.u32(), layer.name);
         const std::string info = "z " + std::to_string(layer.order) + "  ·  " + std::to_string(layer.size()) + " tiles";
         const ImVec2 is = ui::textSize(fonts().regular, m.fontCaption, info);
@@ -873,9 +948,9 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
         if (floatRow("Order", order, 0.1f, -1000.0f, 1000.0f, "%.0f"))
             layer->order = static_cast<i32>(std::lround(order));
         propertyLabel("Collision");
-        if (ui::checkbox("##collision", layer->collision)) ctx.commands->markEdit();
+        if (ui::checkboxField("##collision", layer->collision)) ctx.commands->markEdit();
         propertyLabel("Casts Shadows", "Blocks the light of Light 2Ds with Shadows on");
-        if (ui::checkbox("##castsShadows", layer->castsShadows)) ctx.commands->markEdit();
+        if (ui::checkboxField("##castsShadows", layer->castsShadows)) ctx.commands->markEdit();
         ImGui::PopID();
     }
 }
@@ -931,6 +1006,86 @@ void InspectorPanel::drawNavigationExtras(EditorContext& ctx, scene::EntityId id
         ImGui::PopStyleColor();
         ImGui::PopTextWrapPos();
     }
+}
+
+// A Scatter's brush (D-296): Paint makes dragging in the Scene view paint where it places things (Alt erases); how many
+// cells are painted; and Clear, which makes it place them all over its box again.
+void InspectorPanel::drawScatterExtras(EditorContext& ctx, scene::EntityId id, scene::Scatter& sc) {
+    if (ctx.playing) return;
+    const ThemeMetrics& m = metrics();
+    const bool mine = ctx.scatterPaint && ctx.selected == id;
+    propertyLabel("Brush");
+    if (ui::secondaryButton("##scatter-paint", icons::kPaintbrush, mine ? "Stop Painting" : "Paint", {0.0f, m.inputHeight})) ctx.scatterPaint = !mine;
+    ImGui::SameLine();
+    const bool none = std::ranges::none_of(sc.painted, [](u8 c) { return c != 0; });
+    if (ui::secondaryButton("##scatter-clear", icons::kTrash, "Clear", {0.0f, m.inputHeight}, none && !sc.paintedOnly)) {
+        sc.painted.clear();
+        sc.paintedOnly = false;
+        ctx.commands->markEdit("Clear Scatter Paint");
+    }
+    ui::debugRect("scatter.brush");
+    if (mine) {
+        propertyLabel("Brush Size");
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SliderFloat("##scatter-brush", &ctx.scatterBrush, 0.25f, 20.0f, "%.2f");
+    }
+    const auto painted = std::ranges::count_if(sc.painted, [](u8 c) { return c != 0; });
+    const auto [nx, nz] = scene::scatterCells(sc);
+    usize placed = 0;
+    for (const scene::EntityId c : ctx.scene->children(id))
+        if (ctx.scene->has<scene::Generated>(c)) ++placed;
+    readonlyRow("Placed", icons::kBox,
+                std::format("{} objects · {} of {} cells painted{}", placed, painted, nx * nz, sc.paintedOnly ? "" : " (not used)").c_str());
+}
+
+// The world's cells as a map (D-288): a filled square for each cell scene in its folder, an empty one around them. A
+// click opens a cell's scene to edit, or makes a new one, empty.
+void InspectorPanel::drawWorldStreamerExtras(EditorContext& ctx, const scene::WorldStreamer& w) {
+    if (ctx.playing || !ctx.assets) return;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const std::string prefix = w.folder + "/cell_";
+    std::set<std::pair<i32, i32>> cells;
+    for (const assets::AssetInfo* a : ctx.assets->all()) {
+        i32 x = 0, z = 0;
+        if (a->path.starts_with(prefix) && a->path.ends_with(".scene") && std::sscanf(a->path.c_str() + prefix.size(), "%d_%d", &x, &z) == 2)
+            cells.insert({x, z});
+    }
+    i32 x0 = 0, x1 = 0, z0 = 0, z1 = 0;
+    for (const auto& [x, z] : cells) x0 = std::min(x0, x), x1 = std::max(x1, x), z0 = std::min(z0, z), z1 = std::max(z1, z);
+    --x0, ++x1, --z0, ++z1; // a ring of new ones around
+    x1 = std::min(x1, x0 + 31), z1 = std::min(z1, z0 + 31);
+    propertyLabel("Cells");
+    const float gap = 2.0f; // the squares fit the room there is, 16 points at most
+    const float size = std::clamp((ImGui::GetContentRegionAvail().x - 4.0f) / static_cast<float>(x1 - x0 + 1) - gap, 6.0f, 16.0f);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    for (i32 z = z1; z >= z0; --z) // north up
+        for (i32 x = x0; x <= x1; ++x) {
+            const ImVec2 p{at.x + static_cast<float>(x - x0) * (size + gap), at.y + static_cast<float>(z1 - z) * (size + gap)};
+            ImGui::SetCursorScreenPos(p);
+            ImGui::PushID(x * 4096 + z);
+            const bool pressed = ImGui::InvisibleButton("##cell", {size, size});
+            ImGui::PopID();
+            const bool hovered = ImGui::IsItemHovered(), here = cells.contains({x, z});
+            dl->AddRectFilled(p, {p.x + size, p.y + size}, here ? (hovered ? c.accentText.u32() : c.accent.u32()) : (hovered ? c.bgHover.u32() : c.bgRaised.u32()), m.radiusSmall);
+            dl->AddRect(p, {p.x + size, p.y + size}, c.borderControl.u32(), m.radiusSmall);
+            const std::string path = std::format("{}{}_{}.scene", prefix, x, z);
+            ui::debugRect(std::format("world-cell.{}_{}", x, z));
+            if (hovered) ImGui::SetTooltip("%s", (here ? std::format("Cell {}, {}: click to edit it", x, z) : std::format("Cell {}, {}: click to make it", x, z)).c_str());
+            if (!pressed) continue;
+            if (here) {
+                if (ctx.openSceneAsset) ctx.openSceneAsset(path);
+            } else if (ctx.assetOps.writeText) {
+                const std::string error = ctx.assetOps.writeText(path, scene::writeScene(scene::Scene(std::format("Cell {}, {}", x, z)), ctx.assets),
+                                                                 std::format("New Cell {}, {}", x, z));
+                if (!error.empty()) log::error("{}", error);
+            }
+        }
+    ImGui::SetCursorScreenPos({at.x, at.y + static_cast<float>(z1 - z0 + 1) * (size + gap)});
+    ImGui::Dummy({0.0f, 2.0f});
+    propertyLabel("");
+    ui::text(std::format("{} cells of {} x {} units in {}", cells.size(), w.cellSize, w.cellSize, w.folder), fonts().regular, m.fontUi, c.textMuted.u32());
 }
 
 void InspectorPanel::drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src) {

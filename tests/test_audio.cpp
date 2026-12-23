@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <utility>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -58,6 +59,19 @@ audio::AudioEngine::Options silent() {
 }
 
 } // namespace
+
+TEST_CASE("audio: a file's length, channels and waveform can be read without playing it") {
+    const auto file = writeTone("ayana_describe.wav", 0.5f, 22050);
+    const auto d = audio::describeAudio(file, 40);
+    REQUIRE(d);
+    CHECK(d->seconds == doctest::Approx(0.5f).epsilon(0.01));
+    CHECK(d->channels == 1);
+    CHECK(d->sampleRate == 22050);
+    REQUIRE(d->peaks.size() == 40);
+    for (const float p : d->peaks) CHECK(p == doctest::Approx(16000.0f / 32768.0f).epsilon(0.05));
+    std::filesystem::remove(file);
+    CHECK_FALSE(audio::describeAudio(file, 40));
+}
 
 TEST_CASE("audio plays a sound to the end and frees the voice") {
     const auto file = writeTone("ayana_test_tone.wav", 0.1f);
@@ -219,6 +233,13 @@ TEST_CASE("placed sounds: volume by distance, side by direction (D-209)") {
     CHECK(place(5.0f, -5.0f, linear).pan == doctest::Approx(-0.8f));
     CHECK(place(5.0f, 0.0f, linear).pan == 0.0f);  // ahead, behind or above
     CHECK(place(0.2f, 0.2f, linear).pan == doctest::Approx(0.08f)); // right here: almost in the middle
+    // Pan Strength (D-273): one ear only at 1, always the middle at 0, and nothing outside 0 to 1.
+    for (const auto& [strength, pan] : {std::pair{1.0f, 1.0f}, {0.5f, 0.5f}, {0.0f, 0.0f}, {3.0f, 1.0f}, {-1.0f, 0.0f}}) {
+        audio::Range r = linear;
+        r.panStrength = strength;
+        CHECK(place(5.0f, 5.0f, r).pan == doctest::Approx(pan));
+        CHECK(place(5.0f, -5.0f, r).pan == doctest::Approx(-pan));
+    }
     CHECK(place(0.0f, 0.0f, {.inner = 0.0f, .outer = 0.0f}).gain == 1.0f); // nothing divides by zero
     CHECK(place(1.0f, 1.0f, {.inner = 0.0f, .outer = 0.0f}).gain == 0.0f);
     CHECK(place(std::nanf(""), 0.0f, linear).gain == 0.0f);

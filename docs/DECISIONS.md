@@ -3674,7 +3674,7 @@ D-170's token protocol, as built:
 * **The cursor is a request, not a call:** scripts set `cursor_visible` / `cursor_locked` and the host applies
   them after the frame. The player hides the cursor and locks it with relative mouse mode; the editor hides it
   only over the Game view and **never locks it** (logged once per Play), so the editor is never captured by a
-  game. Each run starts visible and unlocked.
+  game. *Changed:* the Game view locks it while it has focus, and Escape frees it (D-272). Each run starts visible and unlocked.
 * **Rumble** goes through the host (`setRumbleHandler`) to `Platform::rumbleGamepad`; it returns false when no
   pad can, never an error.
 * **Optional `int` parameters** are now supported by the bindings generator (`int? pad` in C#,
@@ -4103,7 +4103,53 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * After a crash the next editor start says so in the Console, once. Unsaved work is recovered separately (D-093).
 * Release builds show exported names only until symbols are kept beside the package (TODO 0.14).
 
-## D-272 Barriers within a compute pass are for compute alone (2026-12-17)
+## D-301 Two themes: Dark gray and Light gray (2026-12-20)
+
+**Choice:** The editor has two themes, **Dark gray** (the default) and **Light gray**. They replace Dark, Dark Gray
+and Light. Dark gray is the old Dark Gray theme (D-040). Light gray is the old Light theme with gray surfaces
+instead of near-white ones (`bg.panel` `#E1E1E5`, `bg.window` `#C9C9CF`). Its text and status hues are Light's.
+Preferences > Appearance keeps **Match system**, which picks one of the two. The Hub has a theme button in its
+title bar (the sun or moon), and View > Theme lists both.
+
+**Why:** The owner asked for "only two main colors, dark gray and light gray". The near-black Dark theme and the
+white Light theme are gone.
+
+**Compatibility:** Settings files and `--theme` / the Console's `theme` still accept the old names: `dark` and
+`gray` mean Dark gray, and `light` means Light gray. The new names are `dark-gray` and `light-gray`.
+
+## D-300 The Project Hub redesign (2026-12-20)
+
+**Choice:** The Hub follows the owner's mockups in `docs/design/mockups/hub/`. Its window is fixed at
+920 x 600 points (times the UI scale) and can't be resized; the editor gets its own size back when a project opens.
+The Projects page has a recent-projects card, a drop area and a status bar. The Templates page has a 3 x 2 grid of
+cards. Both have a Search field, Open... and New Project. The old sidebar, Learn and profile are gone. Each row's ⋮
+menu is the mockup's:
+* **Open** (Enter)
+* **Run** (Cmd/Ctrl+R): starts `ayana-player --project <folder>` as a separate process.
+* **Rename**: edits the name in `project.ayana`. The folder keeps its name.
+* **Duplicate** (Cmd/Ctrl+D): copies the folder beside it as "Name copy", without `Library/`, which is a cache.
+* **Show in Finder / Explorer / File Manager**
+* **Remove from list**: the files stay.
+
+A project folder dropped anywhere on the Hub opens it.
+
+**Colors:** The Hub has its own tokens (`HubColors` in `Theme.h`) because the mockups' grays aren't the editor's
+panel grays. There is a dark set and a light set, chosen by the theme (D-301).
+
+**New project page:** It replaces the old dialog. It has the name, the location (shown with `~`), and the scripting
+language: C# | C++ | Lua, with C# the default. The owner removed Targets. The empty project adds a 2D | 3D choice,
+which the mockup doesn't have, where Targets was. The language is saved as `scripting = csharp|cpp|lua` in
+`project.ayana`. Nothing reads it yet; the Create > Script menu still lists every language.
+
+**Open project page:** It replaces the file dialog behind Open.... It has a drop area with Browse folders..., a
+Project folder field that checks for `project.ayana` as you type, and a list of the projects found one level down in
+the projects folder and in the recent projects' parent folders. A folder dropped on this page fills the field instead
+of opening at once.
+
+**Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
+tooltip could open as a separate window with a dark background, which made it unreadable.
+
+## D-352 Barriers within a compute pass are for compute alone (2026-12-17, merged 2026-12-23)
 
 * **The bug:** on Intel's Gen11 graphics (UHD, driver 31.0.101.2145) The Lost Gate lost the GPU within 25 to 140 frames: Windows reset it, and every
   submit after that failed with `VK_ERROR_DEVICE_LOST` (-4). It came from the depth pyramid of occlusion culling (D-269): each level waits for the one before
@@ -4112,6 +4158,1061 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * **The fix:** between dispatches, Vulkan's barriers name the compute stage and shader reads and writes only, for images too. A compute pass still begins
   and ends with a full barrier, so what came before it and what comes after it wait as they did.
 * **No copies within a pass** (checked): they'd need more than these barriers. Nothing did that, and Metal couldn't.
+
+## D-344 Project Settings is a window with pages (2026-12-23, the owner's request)
+
+* It was one long dialog that covered the editor. It's a floating window as Preferences (D-318): Game, Input, Physics, Physics
+  Materials, Collision Layers, Sorting Layers, Graphics and AI at the left, and a search that keeps the pages that have what's
+  typed. The editor can be used while it's open.
+* **Game** has what Build Game has (D-333): the version, icon and window size could only be set there.
+* "Edit Layers...", "Edit Materials..." and Assist's button open their own page.
+* A change is saved to project.ayana at once and is an undo step, as before.
+
+## D-343 Assist has a composer (2026-12-23, the owner's request)
+
+* The input was one line with a button beside it and a note under it. It's one box now: it grows to six lines, Enter sends,
+  Shift+Enter starts a line, and where requests go and Send are inside it.
+* A Proposal's head says who sent it and how many changes it has, and a waiting one has the accent's border. Accept and Reject
+  are as wide as each other. Nothing about what a Proposal is or does changed (D-044, D-195).
+* The gear on the first line opens Preferences > AI.
+
+## D-342 The UI Designer: add, align, and move the view (2026-12-23, the owner's request)
+
+* The toolbar's chips looked alike whether they opened a list or switched something. Now lists have an arrow, and what's
+  switched (snapping, the safe area, the navigation arrows, buttons shown in one state, how the canvas scales) is in View.
+* **+ Element** adds any kind inside the selected element, without the Add Element panel.
+* Six **align** buttons are over the canvas while something can be moved: one element aligns in its parent, several with each
+  other. Its place changes, not its anchors.
+* The wheel zooms where the mouse is, and a drag with the right or middle button moves the view, as in the Scene view.
+
+## D-341 The Tile Palette has three views, and an area's rules are rows (2026-12-23, the owner's request)
+
+* **Tiles, Terrains and Areas** are a switch at the top, in place of two buttons with only a picture. Tiles has everything to
+  paint with; the other two set terrains and areas up. The layer that's painted is a list beside it.
+* **An area's rules** (D-283) were lines to type from memory. Each is now a row: what it does, the layer, the terrain or tiles,
+  and how often. A click on a tile puts it in the selected rule or takes it out. The pencil still shows them as text.
+* A rule can name a layer with spaces in it, in quotes: the layers the editor adds are called "Layer 4", which no rule could
+  reach. Files from before read the same.
+
+## D-340 The Sprite Slicer shows what it will do (2026-12-23, the owner's request)
+
+* What's edited (Frames or Shapes), the image and its zoom are on a line over it. Each frame has its number on it, and squares
+  show where the image is transparent.
+* The grid is drawn over the image as soon as its numbers change, before Slice replaces anything. A sheet without frames
+  shows it from the start.
+* A frame's name, place, size and pivot are fields to type in (they were only shown); each is one undo step.
+
+## D-339 The Profiler: frames to step through, a tree to read (2026-12-23, the owner's request)
+
+* The legend carries the shown frame's times, with the average and the worst of the kept frames beside it. The frame has its
+  number between two arrows (Left and Right do the same), and Record is a button that looks like one.
+* The table is a tree: a click folds what's inside a scope, the slowest are first (a click on "ms" gives the order they ran),
+  each row has a bar for its part of the frame, and what took under 0.005 ms is only counted.
+* Memory draws the same bars: what's in use out of the system's limit, and each kind out of what's in use.
+
+## D-338 The Animator is a graph (2026-12-23, the owner's request)
+
+* An animator was three lists of small fields. Now its states are boxes on a canvas and its transitions the arrows between
+  them; Start leads to the first state and Any is every state. Parameters (and in 3D, events) are on the left and what's
+  selected on the right; a narrow panel shows one of the three at a time. A state shows its clip's first picture, and during
+  Play the one that's playing has a green edge and the parameters their values now.
+* A drag moves a state, a drag from the dot on its edge makes a transition, a clip dropped on the canvas makes a state, and a
+  double click edits a state's clip: the timeline is a view of its own, no longer under the lists. Each is one undo step.
+* **Conditions** are chosen (parameter, how, value) where they had to be typed. The files are as they were.
+* Where a state is goes in the file as `at = Run 230 90`, once something was moved or added; before that they're laid out by
+  how far they are from the start. Games don't read it. Removing a state now takes its transitions along, and renaming a
+  parameter changes the conditions, blends and layers that use it.
+
+## D-337 A Git panel (2026-12-23)
+
+* Git was a branch and a number in the status bar, of the folder the editor was started in. Now it's the project's own
+  repository, and the text opens the **Git** panel (also in Window, closed at first; beside the Inspector): the changed files with a check each,
+  what changed in the chosen one, a message and Commit; the branches, with New Branch; Pull and Push; and the last 100
+  commits, with what each changed. A project in a larger repository shows only its own files.
+* It uses the Git on the computer, with its settings and its keys: Ayana keeps no password, and asks for none. Git runs on its
+  own thread. Nothing is sent until Push is clicked, and pulling never merges (`--ff-only`): what needs that says so.
+* **Discard Changes** asks first. A new file goes the way of Delete, so Undo brings it back; a changed one goes back to the
+  last commit, which can't be undone. Unsaved changes in the scene are asked about before Git changes or commits files, and
+  the open scene is read again when its file has changed.
+* Not in it: staging parts of a file, merging, rebasing and stashes, which Git's own tools do better.
+
+## D-336 The 3D Scene view can be unlit or a wireframe (2026-12-23)
+
+* The view's Lit menu, which only 2D had, is there in 3D too: Lit, Unlit (the materials' own colors, without light, shadows,
+  fog and effects) and Wireframe (the triangles' edges, those behind others as well). Also in View > Shading; kept in the preferences.
+* `RenderWorld::shadeAs` turns off what only makes sense in the light, and the mesh shader returns early for the rest. The
+  edges are the graphics card's own (Metal's fill mode, Vulkan's `fillModeNonSolid`); where a driver can't, Wireframe isn't offered.
+* Only the Scene view has it: the Game view and games are always lit. Hair, fluids and 3D particles keep their look.
+
+## D-335 The Console searches its messages (2026-12-23)
+
+* A field at the right of the filters keeps the messages with that text in them, or in their file's name. It works along
+  with the filters, whose counts stay those of all messages.
+
+## D-334 Keyboard shortcuts can be changed (2026-12-23, the owner's request)
+
+* **Preferences > Keyboard Shortcuts** lists every command of the menus, with keys or without, and the Scene view's five tools.
+  A click on its keys waits for new ones; Esc stops that. Keys that another command had are taken from it, and it says so.
+* Each changed one can go back to what it was, and Reset All does them all. Only changes are kept (`key.File/Save=...` in the
+  preferences), so new versions can give new commands keys.
+* A key on its own (G, F) doesn't run while someone types in a field. While keys are being chosen, no shortcut runs.
+* The number pad's views, the UI Designer's canvas keys and the mouse buttons stay as they are.
+
+## D-333 Build Game has a window (2026-12-23, the owner's request)
+
+* **File > Build Game...** opens a small window: the game's name, version, icon, start scene, its window's size and whether it
+  starts in full screen. They're the project's (`game_version`, `icon` and `window` in project.ayana), written when they aren't
+  the usual ones.
+* The steps show in it as they're done, then the game's size with Show in Finder and Run, or what went wrong. Closing it leaves
+  the build running. It no longer opens Finder by itself.
+* **The icon** is any texture of the project, made square, and pixel art enlarged by whole pixels. macOS gets an `icon.icns`,
+  Windows an icon in the program, and the player's window shows it on Windows and Linux.
+* Moving or renaming the start scene or the icon in the editor updates the project file. It didn't for the start scene before.
+
+## D-332 Create makes everything the engine has (2026-12-23, the owner's request)
+
+* **New built-in meshes:** Plane, Capsule, Cylinder and Cone, beside Cube, Sphere and Rock. `render::shapeOf` has the shape of
+  each, for drawing, picking, outlines and colliders alike. A Plane is made 10 units wide. The capsule is two units high, as a
+  Collider 3D's is.
+* **3D Object** also has Water, Fluid, Cloth and Hair, and three with their physics set up: Physics Cube, Character and
+  Breakable Wall. **2D Object:** Water 2D and Pixel World. **Level:** Road, Scatter, Navigation Mesh, World Streamer.
+  **Light:** both kinds of Global Illumination. Before, they were only found through Add Component.
+* The particle emitters moved into **Effects**, with their presets.
+
+## D-331 FileSystem edits files too (2026-12-23, the owner's request)
+
+It only showed them. Its menu now has Create (a folder, or an empty text, Markdown, Lua or C++ file, whose name is asked for at
+once), Rename and Delete; files drag into folders, and several can be selected, all as in Assets (D-330). An asset dragged from
+here can be dropped in the scene as well. The project's folder, `project.ayana`, Assets and Library (the editor's cache) can't be
+renamed, moved or deleted, so the menu doesn't offer it for them.
+
+## D-330 Files are moved and selected as in Finder and Explorer (2026-12-23, the owner's request)
+
+* **Several at once:** Ctrl (Cmd) click adds one, Shift click takes all between, and Select All takes the folder. Delete asks
+  once for all of them.
+* **Moving:** files and folders drag onto a folder, in the tree or the list. An asset keeps its Guid, so what uses it still
+  finds it, and the open scene's paths are updated. A name that's taken there isn't replaced: that file stays, and it says so.
+* Several assets dragged into the Scene view are all placed, as one undo step. Files dropped on the panel from outside are
+  imported into the folder that's shown.
+* **Delete, F2 and Select All** are about the files while such a panel has the focus. Before, Delete there deleted the scene's
+  selected object.
+* It's all in `editor/app/FileOps`, by absolute path, so FileSystem can use it too.
+
+## D-329 Every asset shows in the Inspector (2026-12-23, the owner's request)
+
+Only textures, models and materials did, as they have settings. The others now show what they hold:
+
+* a **sound** its waveform, length and channels, with Play; a **font** samples in it; a **script** or shader its first lines;
+  a **scene**, prefab or UI document how many objects it has; a **clip** or **animator** its frames, states and parameters.
+* For each: how many objects in the open scene use it, with **Select Users**, and **Open**, which does what a double click does.
+* It's read once for each version of the file. A sound is decoded on another thread (`audio::describeAudio`).
+
+## D-328 About is a window (2026-12-23, the owner's request)
+
+About Ayana only wrote a line in the Console. It's now a small window like Preferences: the logo, the version, the system, the
+graphics card, and the license. **Copy Details** copies those for a bug report. **Licenses** shows Ayana's license and
+THIRD_PARTY_NOTICES.md inside the window. It opens over the Hub too.
+
+## D-327 The Engine folder's assets can be used (2026-12-23, the owner's request)
+
+* **Meshes** (Cube, Sphere, and Rock, which was missing) drag into the Scene view, where they land under the mouse, and onto the
+  Hierarchy, as a child. A double click adds one where Create would.
+* **Materials**, the Default one and the project's own files, drop on an object that shows a mesh, in either panel. Default
+  goes back to the look a new object has.
+* **Shaders** don't drag: nothing in a scene takes one. Their tooltips say what the engine uses them for.
+
+## D-326 Opening an asset does something for every kind (2026-12-23, the owner's request)
+
+A double click on a script, image, material or font only wrote a line in the Console, though Open in the menu worked. Both now
+do the same: scenes, prefabs and UI documents open in the editor, clips and animators in the Animator, a material in the
+Inspector, a sound plays (again stops it), and the rest opens as it does from FileSystem: in the script or image editor from
+Preferences, or the system's app. The checks for these and the next few entries are in `checks/WorkflowChecks.cpp`, one table of
+named scripts that click and drag by the names of what's on screen.
+
+## D-325 Solid folders, and asset tiles with only a name (2026-12-23, the owner's request)
+
+* **Folders are solid**, so they stand out from the files, which stay line icons. Lucide has no solid folder, so `ui::drawIcon`
+  draws one over the same outline, closed or open, wherever `kFolder` and `kFolderOpen` are used: panels, tabs, menus and the
+  Hub. The project's row in FileSystem is a folder like the others. The FileSystem tab keeps its tree of folders.
+* **Asset tiles have no type under the name**, in Assets and in the UI Designer's assets. What the second line said there
+  (9-slice, frames, a picture's size) moved to the tooltip. The list view keeps its column with type and size.
+
+## D-324 The Scene view's tools follow the selection (2026-12-23)
+
+The 2D tool strip always had the five tile tools and Edit Shape, also with a character selected, and didn't show Move,
+Rotate, Scale and Rect at all, though their keys worked. The strip now starts with those five in both views, and under a
+line has the tools for what's selected: tile tools for a tilemap, Edit Shape for a collider or shadow caster, Bones and
+Weights for a Sprite Skin, the brush for a Scatter. The last two were only in the Inspector, where they stay too.
+
+A tool that isn't for the new selection is put away, so a click never paints with a tool that can't be seen. With nothing
+selected it waits, so a tile can be picked before its map. The tools come from one list, `taskTools`; a new one goes there.
+
+## D-323 The Inspector starts with what matters (2026-12-23)
+
+A sprite had 17 settings in one list and a particle emitter 40. Each component now shows the few that are used most, and the
+rest under More, closed at first and split into the parts they had (D-317). Which they are is said beside the field in the
+engine's headers, `AYANA_FIELD(Advanced)`, so a new field isn't hidden unless someone says so. Nothing is hidden silently: a closed More says how many of its settings aren't at their defaults.
+Preferences > Appearance > Show every setting opens them all, for those who know the engine.
+
+A component with only a few settings has no More; a Text and a Button keep their own sections. A camera also shows only
+what its mode uses.
+
+## D-322 One color per kind of object (2026-12-23)
+
+Cameras, lights, sprites, tilemaps, 3D objects, effects, audio and UI each have one icon color, in the Hierarchy, the
+Inspector, the Assets and FileSystem panels, the Scene view and the palette. Before, only cameras, lights and tilemaps had
+one, and the asset panels used the same colors for other things: sounds were a light's amber, textures a camera's blue.
+Components and assets take the color of the object they're for. Light gray has darker ones, as the bright ones could hardly
+be seen on it. It's in one place, `ObjectKinds`, and a color that no kind has stays free for a new kind.
+
+A prefab instance used to be told by its icon's color. It's a small dot on the icon now, as the color is taken.
+
+## D-321 A violet edge says "you are here" (2026-12-23)
+
+The selected row had a gray outline. It has a violet edge at its left instead, like the active tab's line, in every list:
+the owner's OK widens D-086's rule on where violet goes. Its background stays gray, so a list with many selected rows
+isn't a violet block.
+
+## D-320 Menus stay in the main window (2026-12-23)
+
+A menu too tall for the room under it became a window of the system's own, once panels could be windows (D-241): square
+behind its round corners, with nothing under it to blur, so the Hierarchy's long menu looked unlike the Scene view's short
+one. A menu opened in the main window is now kept in it. It moves up or left to fit, and scrolls when it's taller than the
+window. In a panel's own small window a menu may still need to be larger than the panel, so there it can be a system
+window, drawn square. Dialogs that are system windows are square too.
+
+## D-319 Dark checkboxes and visible buttons (2026-12-23)
+
+The owner asked for smaller checkboxes like a screenshot's, a dark box with a white check instead of a violet one, and for
+buttons whose background can be seen. Both are tokens for the whole editor, not only the Inspector, so there's one kind of
+each. This ends the violet checkboxes of D-086 and D-316. Icon buttons in panel headers and ⋮ stay without a background:
+they're many and small, and are found by their place.
+
+## D-318 Preferences in a floating window (2026-12-23)
+
+The owner asked for Preferences like Unity's: a window over the editor, not a page that takes all of it. This replaces the
+page of D-040 and its large cards.
+
+It's 840 by 580 at first and in the middle of the editor, moved by its top, resized by its edges, and leaves the editor
+usable: a theme or a grid setting shows its effect behind it. When panels can be windows of their own, so is it. The title
+is at the left of its top, the search and the close button at the right, the pages in a list, and each setting is a row
+like the Inspector's: a label, and its control beside it. What a setting does shows when the mouse is over its label.
+The AI page keeps that text in view, because it says what's sent and to whom (D-046).
+
+Switches are checkboxes now, as everywhere else in the editor. Esc clears the search, then closes the window.
+
+## D-317 The Inspector's sections and sliders, linked to running scripts (2026-12-23)
+
+The owner asked for a background for each component that sets its header apart from its content, thin headers as in Unity,
+and sliders where a number has a range, in scripts too.
+
+**Sections:** a component's header is a 22 px strip over the whole width, lighter than what's under it, with a dark line on
+top: arrow, icon, switch, name, language, and ⋮ at the right. What it shows has its own background. Long components
+are split by quieter strips (Shadows, Motion, Look), from `Category` on the first field of each part. Unity's other
+header buttons (help, presets) aren't there: Ayana has nothing behind them.
+
+**Sliders:** a field with both `Min` and `Max` gets a slider with a number box beside it, unless the range is too wide to
+slide over: more than 720, or more than 20 in steps below 1 (Light's Intensity, 0 to 1000 by 0.05). A narrow Inspector
+shows only the box.
+
+**Ranges in scripts:** `range(value, min, max, step)` in Lua, since the editor reads the table without running the script
+and a comment is easy to break; `[Range(min, max)]` in C#, as in Unity; `AYANA_PROPERTY_RANGE` in C++, a macro of
+its own because one with optional arguments isn't portable to MSVC. The range is part of the declaration
+(`scripting::PropertyDecl`), not of what scenes save.
+
+**While playing,** the Inspector showed the scene's values, and a change reached a script only when it was next loaded. Now it
+shows and sets the running script's own. For C# and C++ through two optional entry points (`ayana_set_properties`,
+`ayana_get_properties`): a module built before them still runs, without this.
+
+## D-316 The Hub's violet in the whole editor (2026-12-22)
+
+The owner asked for the Hub's softer violet (`#9184EE`, its buttons and window line) instead of the stronger `#7C5CFF` on
+active tabs, buttons, checkboxes and the highlighted menu row. `brand` is that color now, and so is the Violet accent
+preset. On light gray it's `#7A6CE0`, the shade the Hub uses there for lines: `brand` also colors the active tab's title,
+which couldn't be read in the lighter one. The logo keeps its own violets.
+
+## D-315 Menus like Unity's, on every system (2026-12-22)
+
+The owner asked for menus and submenus like Unity's on macOS, and for the same on Windows and Linux. This replaces the
+look of D-314's menus; there's still one piece of code for all of them.
+
+**Look:** frosted (what's behind shows through, blurred), 10 px corners, 24 px rows, the shortcut in the system's own
+symbols, and the row under the mouse in the brand violet. That's a new exception to D-086. On Windows and Linux the
+editor draws exactly the same menus, with that system's shortcuts (Ctrl+D) and words (Show in Explorer). Using each
+system's own menus was the alternative: they can't be the same everywhere, or be checked.
+
+**The blur** (`shaders/ui_blur.slang`) is the UI under the menu, drawn at a quarter of the size and blurred twice, only while
+a menu is open. A menu in its own window, or without a blur, is opaque.
+
+**Delete and Remove** aren't red anymore, as in Unity: both undo, and a red row in every menu draws the eye to the wrong one.
+
+**Contents:** grouped as Unity groups them, with only what works in Ayana (D-091). New: Paste as Child, Invert Selection, Select
+Children, Find References In Scene (any component's fields, through reflection), Empty Parent, Move to View, Align with
+View, Move to Closest Grid Point, Reset for each part of the Transform; Copy, Paste and Reset for a component and for one
+property. Not there, since Ayana doesn't have them: Isolate, Export Package, asset presets.
+
+**The Scene view** has a menu now. The right button also turns and pans the view, so the menu opens on a short click
+where the mouse didn't move. For the same reason a flat view turns into perspective when the mouse moves, not on the press.
+
+## D-314 One design system for the panels and menus (2026-12-22)
+
+The owner asked for the panels and menus to be consistent. Panels had grown their own row heights, text sizes, empty
+messages and ways to show a selection, and there were three kinds of menu.
+
+**Menus:** every menu, submenu, context menu, menu bar menu and dropdown list is drawn by one piece of code
+(`ui::beginPopup`, `ui::beginCombo`): the Hub's colors and 3 px corners, 28 px rows, Inter 13. That's between the two sizes
+there were: 32 px and 14.5 were too tall for a context menu of twelve rows. A menu keeps room for icons and checks at the
+left only when a row has one. Delete and Remove are red. A menu opens below its button, or on the side with more room;
+it used to open at the mouse, over the button. The Hub is a page of its own with larger text, and keeps its own menu.
+
+**Text:** 12.5 for all rows, labels, fields and buttons, 13.5 for an object's name and an empty panel's title, 11 for
+captions, mono 11.5 for numbers and code. Panels no longer add or take away half a point.
+
+**Rows:** 22 px with a 14 px indent in the Hierarchy, FileSystem, Assets and History, with the same chevron, icon and
+label places. A selected row is filled and outlined in all of them.
+
+**First line:** search boxes, buttons, filters and the view switch are 24 px in every panel.
+
+**Fields:** dropdowns have a thin chevron instead of a filled arrow box, the text starts where the numbers do, and a row
+with a checkbox is as tall as the others. Tag is one field like Layer.
+
+**Empty panels:** an icon, what's missing, what to do, and the button that does it, in the middle (`ui::emptyState`).
+
+**Sprites** have a picture icon. The empty square looked like an unchecked checkbox beside the real one.
+
+## D-313 The top bar, simpler (2026-12-22)
+
+The owner asked for a plainer bar, closer to Unity's. This replaces the bar's part of D-024, D-080 and D-082.
+
+**Left:** the Ayana logo in place of the "A", as large and as close to the window buttons as in the Hub (D-309), then
+the project / scene button. Its menu has the look of the Hub's menus and holds what's used from anywhere: Switch Scene,
+New, Open, Save and Save As; Project Settings, Build Game and Show in Finder; Switch Project (the recent ones, Open
+Project) and the Project Hub. The scenes and the recent projects are submenus, so the menu stays short in a big project.
+
+**Center:** only Play, Pause and Step, on one gray with one icon color. The accent marks what's on. While playing, Play
+shows Stop's square, because that's what a click does.
+
+**Right:** search is a button that opens the command palette. The AI button shows Assist until its own feature comes: a
+button that does nothing would go against D-091. History opens in a window of its own, also when it was docked, and can be
+docked again. The Layout button has the layouts and their commands.
+
+**Moved:** 2D is a button on the Scene view's toolbar (as in Unity; also View and the 2 key). Save, Undo and Redo are in
+the menus and on the keyboard. The panel areas are in View (Cmd/Ctrl 1-3). The OS, graphics API and GPU are in
+Preferences > Platforms & SDKs.
+
+**Layouts:** 2 by 3, Tall and Wide are new. There is no "4 Split": it needs four Scene views, and the editor has one. A
+layout loaded from a file joins the saved ones under the file's name and never replaces one. Deleting a layout and Reset
+All Layouts ask first, since they can't be undone.
+
+## D-312 Corners of at most 2 px inside panels (2026-12-22)
+
+**Choice:** Everything inside a panel, menu or dialog has corners of at most 2 px. That covers buttons, inputs,
+chips and key caps, cards (Assist blocks, Preferences cards, the font detail), asset tiles, the Scene view's
+chips, Tile Palette buttons, Console count badges, the panel header's icon buttons, the Command Palette's
+filter chips, switches (now with a square knob), checkboxes and hover backgrounds. The tokens in
+`editor/app/Theme.h` (`radiusButton`, `radiusInput`, `radiusChip`, `radiusSmall`, `radiusOverlayChip`,
+`radiusPill` and the new `radiusCard`) are 2. Places that drew their own pill shape or a fixed 3 to 15 px now
+use those tokens.
+
+**Not changed:** panels, menus and dialogs keep 6 px corners, and the Scene and Game view pictures follow
+their panel's corner. Search boxes stay fully rounded pills (D-080), as the owner asked. The Project Hub keeps
+its own 3 px corners (D-303). The miniature editors on the Preferences theme cards keep their rounded panels,
+because they show panels.
+
+**Why:** The owner asked for a crisper look: at most 2 px corners for items inside panels.
+
+## D-311 No scripting language on the New project page (2026-12-22)
+
+**Choice:** The New project page no longer asks for a scripting language. New projects don't write `scripting =`
+to project.ayana. Older projects that have the key still load, and the key is ignored.
+
+**Why:** The choice did nothing: nothing ever read it. A project can mix scripts in any language (Lua, C#, C++ and
+others through the C ABI), so one language per project would be a false limit. The owner chose to remove the row
+rather than make it a default.
+
+## D-310 Paths in the system's monospace font (2026-12-22)
+
+**Choice:** The editor draws paths in the platform's usual monospace font. In the Project Hub that means the project rows' paths, the
+Location and Remote fields, the "Creates ..." line, and the Open project list. That is SF Mono on macOS,
+Cascadia Mono or Cascadia Code on Windows, and DejaVu Sans Mono or Ubuntu Mono on Linux. The editor reads the font
+from where the system keeps it (`fonts().path`, `editor/app/Fonts.cpp`). The other panels use it for paths too,
+through `ui::PathFont`: asset tooltips and drag previews, the Animator's file, the script-reload popup's files, the
+font picker's File row, Project Settings' start scene, and the script and image editor commands in Preferences. If none is there (for example Windows 10
+without Cascadia), it uses the embedded JetBrains Mono. Other monospace text (logs, numbers, code) stays JetBrains
+Mono.
+
+**Why:** The owner asked for these fonts. SF Mono and Consolas can't be shipped with Ayana, so they're loaded from
+the system rather than embedded.
+
+## D-309 A slightly thicker window border, and the logo next to the window buttons (2026-12-22)
+
+**Choice:** The violet line around the splash and the Hub is 1.5 points wide (was 1); it still follows the window's
+rounded corners. In the Hub's title bar, the logo is 21 points tall (was 18) and sits 14 points after the last window button. The Hub hides the zoom
+button, so `titleBarLeftInset` now measures from the last button that is shown.
+
+**Why:** The owner asked for both.
+
+## D-308 White on violet, focus glow, taller controls, choice buttons and Git for new projects (2026-12-22)
+
+**Choice:**
+* **White on the accent:** Text and icons on violet buttons (`onAccent`) are white in both themes. This replaces the
+  dark text of D-305.
+* **Focus:** A text field's or the search box's border eases into the accent with a soft 3 px glow while it's being
+  typed in, and back out after.
+* **Size:** Hub buttons are 28 px tall (was 26) and fields 30 px (was 28).
+* **Status text:** "N projects", "Ayana x.y.z" and the Templates page's "Selected: ..." are medium weight, 13 pt.
+* **Choices:** The scripting language and 2D / 3D are a row of separate buttons. The chosen one has a light violet
+  tint (`selectedTint`) and a violet border; the others use the field colors.
+* **Git:** New project has "Initialize a Git repository" (off by default). When it's on, an optional "Remote
+  repository" field appears. On create, the editor runs `git init -b main` (plain `git init` on older Git), writes a
+  `.gitignore` (Library/, Build/, system files), makes an "Initial commit", and adds the remote as `origin`. Nothing
+  is pushed. A step that fails (Git missing, no Git identity) is logged, and the project is still created. Git runs
+  through a new `Platform::runProcess`, which waits for the program and returns its exit code and output.
+  `--debug-hub` checks the repository, `.gitignore` and origin wherever Git is installed.
+
+**Why:** The owner asked for all of these.
+
+## D-307 Simpler New and Open pages, tab buttons and a rounded search (2026-12-22)
+
+**Choice:**
+* **New project and Open project:** The header (back arrow, title, subtitle and its line) is gone; the page starts
+  with its content. The footer's Cancel is now Back, and Escape still leaves.
+* **Open project:** The Project folder field is gone. A folder comes from a drop, Browse folders... or a click in
+  the found list, and a line under the drop area says whether it holds a project.ayana, with its path. Enter opens it.
+* **Projects and Templates:** Two buttons instead of one segmented control. The shown one is in the accent, like
+  New Project; the other looks like Open....
+* **Search:** The Hub's search box is fully rounded, with a search icon, "Search projects..." (or "Search
+  templates...") and a ⌘K keycap (Ctrl K elsewhere) while it's empty. ⌘K focuses it.
+
+**Why:** The owner asked for all of these, with a mockup of the search box.
+
+## D-306 The splash redone with the owner's artwork (2026-12-20)
+
+**Choice:** The splash follows the owner's design (`Ayana_Splash.svg`, 920 x 600), scaled to a 644 x 420 window
+(70%; the owner asked for a smaller window). Everything on it scales with the window; the version text stays at
+least 11 pt. Its background is `editor/assets/branding/splash-background.jpg` (1840 x 1200, embedded): the
+owner's wallpaper with the design's vignette, corner shade and logo glow already in it. On 2026-12-22 the owner replaced the wallpaper
+with a less purple version (deep blue, violet only in the beam, rune and crystals), so the logo stands out. The official logo, "Game
+engine and editor" and the version (bottom right) are drawn live over it, so they stay sharp. The tagline and version
+colors are Hub tokens (`splashText`, `splashVersion`). The loading line is gone. The design's gradient border is
+replaced by the Hub's 1 px violet line, which follows the window's rounded corners (D-305). The splash uses the same
+picture in both themes. This replaces the card part of D-303. The rules for when the splash shows are unchanged.
+
+**Why:** The owner supplied the artwork and asked to remove the loading bar.
+
+## D-305 Small buttons, tighter fields and a violet border in the Project Hub (2026-12-20)
+
+**Choice:** The owner asked for Visual Studio-like dialogs:
+* **Buttons** are 26 px tall with 13 pt medium text. The footer buttons are 100 px (Cancel) and 120 px (the page's
+  action).
+* **The primary color** is the soft violet #9184EE (sampled from the owner's screenshot), with dark text on it. A
+  disabled primary button is the violet at 40 % with dimmed text. On light gray, lines and the chosen row's bar use
+  a darker #7A6CE0 so they show.
+* **Text fields and search** are 28 px tall, with 8 px of padding at the left and right.
+* **A 1 px violet line** runs around the Hub and the splash (`HubColors::windowBorder`). It's drawn last, over
+  everything in the window. It follows the window's rounded corners (`Window::cornerRadius()`), and so does the
+  editor's 2 px play-mode frame; otherwise macOS cuts both off at the corners. AppKit has no public query for the
+  radius, so it's 16 pt from macOS 26 on (measured on the owner's screenshots) and 10 pt before; 0 in fullscreen and
+  on other systems.
+* **The green zoom button** is hidden while the window can't be resized (the Hub), since it does nothing there.
+* **Quieter outlines:** the gray borders and lines (fields, buttons, cards, rows, dividers, the drop area) sit close
+  to their background: much closer in light gray (#D8D8DD on #E4E4E8), a little closer in dark gray (#38383E).
+
+## D-304 Motion in the Project Hub (2026-12-20)
+
+**Choice:** The Hub animates, all with an ease-out cubic. The timings are tokens in `kHubMotion` (`Theme.h`).
+1. **Pages:** Projects ↔ Templates, New project and Open project slide 28 pt and fade in over 0.18 s. Going
+   forward (to Templates, New, Open) they come from the right; Back and Cancel come from the left.
+2. **Splash to Hub:** The splash fades out over its last 0.2 s, and the Hub fades in over 0.25 s. The window can't
+   animate its size (SDL resizes at once), so the contents fade.
+3. **Segmented controls:** The chosen tab's background slides to the new tab (0.16 s): Projects | Templates,
+   C# | C++ | Lua and 2D | 3D.
+4. **Hover and selection:** Rows, cards, buttons, tabs and menu items blend colors over 0.1 s.
+5. **Menus and tooltips:** The ⋮ menu, the theme menu, the Sort menu and tooltips fade in and grow from 96 % over
+   0.12 s, from the corner they open at.
+6. **Lists:** The rows and cards of a page that has just come rise 6 pt and fade in, 20 ms apart.
+7. **Reduce motion:** With macOS's Reduce motion setting on, everything is instant.
+
+**How:** Dear ImGui redraws each frame, so a value computed from time is an animation. Every Hub color goes through
+`col()`, which multiplies it by the current fade. ImGui's own widgets get the same value as `ImGuiStyleVar_Alpha`.
+Menus grow by scaling their draw list's vertices. Checks, screenshots and timed runs are instant, so their pictures
+don't depend on timing; `--hub-motion` turns animation on for them.
+
+## D-303 The splash screen, a centered Hub, and 3 px corners (2026-12-20)
+
+**Choice:**
+* **Splash:** When a person starts the editor into the Project Hub, a 560 x 340 card comes first for 1.6 seconds.
+  It shows the official logo, "Game engine", a loading line and the version, and the macOS window
+  buttons are hidden. It's skipped for `--debug-*` checks, `--screenshot`, `--frames`, `--frame-stats` and
+  `--no-splash`. It never shows when the editor opens a project directly, or when Close Project returns to the Hub.
+* **Centered:** The splash and the Hub open in the middle of the screen, and so does the editor when it takes its
+  size back from them.
+* **Corners:** Every corner in the Hub (cards, rows, fields, buttons, chips, menus, tooltips, pictures) is at most
+  3 px, through one constant (`kHubRound`). The mockups' 6–8 px radii are overruled.
+
+**Why:** The owner asked for all three.
+
+## D-302 The official logo (2026-12-20)
+
+**Choice:** `editor/assets/branding/` holds the owner's official logo. `logo-full.svg` has light text for dark
+backgrounds and `logo-full-light.svg` has dark text. Their background rectangle is left out so they sit on any
+color. `logo-mark.svg` is the "A" alone. `logo-wordmark*.svg` are tight crops of the full logo, which the Hub's title
+bar shows in place of the "A" plus Space Grotesk text. The PNGs are rendered from the SVGs with resvg.
+
+**Why:** The owner supplied the logo and asked for it to be used. The official mark uses a mask and a blur filter.
+The old note that the SVGs avoid filters no longer holds, and programs that ignore filters only lose the soft shadow.
+
+
+## D-299 Sprite mesh deformation (2026-12-19, TODO 4.24)
+
+* **A Sprite Skin component**, next to a Sprite Renderer: a mesh over its picture and bones that bend it, each point
+  following up to four bones by weight. Bones lie on the picture in the sprite's own units (its pixels over Pixels/Unit,
+  from its middle, +Y up): a start, an angle, a length, and the bone they hang from, which comes before them in the list.
+* **Make Mesh follows the outline.** The opaque pixels (above Outline Alpha), grown by a quarter of Detail so the outline's
+  straight runs still go around every pixel, are traced into loops, which are cut into points Detail pixels apart; a grid
+  of points fills the inside, half a step from the edge at least. They're joined by Delaunay triangles (Bowyer-Watson, in
+  doubles, each point nudged by a thousandth of a pixel the same way every time, so that the grid's lines and circles don't
+  meet), and triangles whose middle or edges cross a gap are dropped. A few thousand points at most: Detail grows on big
+  pictures.
+* **Weights:** Auto Weights gives each point the four nearest bones, by 1 / distance^4 to the bone (softened by a twentieth
+  of a bone's length). Until weights are painted they follow the bones as they're placed; once painted, only Auto
+  Weights redoes them. Painting adds to a bone's weight and shares the rest out among the others as they were; taking
+  it all away from a point gives it to the nearest other bone.
+* **Posed with the 3D path's code.** The bones become a Rig (a node and a joint each, the joint's rest where the bone lies),
+  so a clip's tracks become a ModelClip and sampleClip, blendPose, nodePlaces and skinning do the rest, as for models.
+  Points are skinned on the CPU (a sprite has a few hundred), and drawn by the sprite pass: a record a triangle corner in the
+  sprites' ring and a second vertex shader, so sorting, sorting layers, 2D lights, normal maps and 2D GI take them as any
+  sprite.
+* **Clips:** an .anim can hold bone tracks, `turn = Arm : 0 0, 0.5 30, 1 0` (degrees from rest), `move` (in the parent's
+  units) and `stretch` (times its size), with `seconds` for its length. A clip with tracks and no grid or frames lines
+  leaves the picture alone; one with both does both. The Animator 2D plays them as it plays frames; changing state fades
+  the bones over 0.15 s, where frames change at once. Keys turn the short way round: more than 180 degrees takes two keys.
+* **Scripts:** `entity:turn_bone(bone, degrees)` turns a bone on top of its clips until it's set again (0 gives it back).
+* **The editor:** the Inspector's Make Mesh, Auto Weights, a Bones tool (drag to add one hanging from the selected bone,
+  drag an end to turn and stretch it, a start to move it and those under it; Delete removes it and those under it) and a
+  Weights tool (a brush; Alt takes away), and its own list of bones, since the generic list's remove would leave weights
+  pointing at the wrong bones. The Animator panel edits a clip's tracks as text, its timeline runs over a bone clip's
+  seconds, and the selected object shows the pose at the playhead. Three theme tokens, the same in every theme:
+  `gizmoBone`, `gizmoMesh` and `gizmoWeight`.
+* **The Reef sample** writes its meshes as grids over the opaque pixels (`tools/samples/gen_reef.py`), so the script stays
+  the whole recipe; its weights are made as Auto Weights makes them.
+* Tested: the mesh covers every opaque pixel and nothing between two shapes; weights add up to 1, paint and survive a
+  removed bone; tracks read and write; a clip bends points where the bones take them, fades, and a script's turn adds on
+  (no GPU); a bent sprite drawn among quads (Metal and Vulkan); `--debug-skin` makes a mesh, adds a bone, paints, removes
+  bones, each one undo step, and previews a clip.
+* Not done: Spine import (its license), inverse kinematics for 2D bones, meshes edited point by point, keying a pose from
+  the Scene view (tracks are typed), and per-frame meshes for sprite sheets (one mesh, the frame it was made on).
+
+## D-298 Simulated pixel worlds (2026-12-19, TODO 4.23)
+
+* **A Pixel World component** (Width, Height, Cell Size, Terrain, Seed, Break Speed, Fire Spread, Order): a grid of cells,
+  each empty, stone, sand, water, wood, fire or smoke. Sand falls and piles; water falls and spreads; fire catches on
+  wood, burns down into smoke and goes out in water; smoke rises and thins; stone and wood stay put. Hills (stone, dunes,
+  a lake, trees of wood) or Empty, the same for the same seed. The cells are made from those settings, in the editor
+  too, and aren't saved: a game changes them as it plays.
+* **Stepped 60 times a second, on worker threads,** in chunks of 64 x 64 cells, only those where something moved last
+  step (or next to one). Row by row from the bottom, so what's below has always moved first; in each row the even chunks
+  at once, then the odd ones, so no two neighbors run together. A cell moves once a step (a stamp says so); falling
+  goes up to 8 cells a step while the way is open.
+* **Water in a pool spreads instead of standing:** when the cell below has just been emptied (its stamp is this step's),
+  water goes out to the side first if that was empty already. Else, stepping from the bottom, every cell of a standing
+  column followed the one below it down and only the bottom row ever spread.
+* Found by measuring, not guessing: stepping chunk rows in a chessboard's order let a row stepped first sit on one
+  stepped after, so streams stalled at every other chunk row and heaped up in the air.
+* **Drawn as one texture,** RGBA8, into which the chunks whose pixels changed (a count each) are copied through a
+  staging ring; then drawn as a sprite among the others, by Order.
+* **2D physics:** a static body for each chunk, of its solid cells in blocks of 2 x 2 outlined (stone, wood, and sand
+  that rests on something: a pouring stream is no pillar), made again when they change, 24 chunks a step at most. A
+  dynamic body that was moving faster than Break Speed and all but stopped against the world breaks the stone and wood
+  where it hit into sand.
+* **Scripts:** `entity:paint_cells(point, radius, material)` and `entity:pixel_at(point)`.
+* **Measured** on an Apple M5, Release: a step of 1024 x 1024 with sand pouring in eight places, 2.1 ms on average,
+  3.4 ms at worst; the Sandfall sample runs at a median 8.2 ms a frame, all of it.
+* Tested: sand falls and piles keeping every grain; water spreads flat; fire burns wood away and goes out, water puts
+  it out; the same seed, the same world; at rest most chunks sleep; a body stands on stone and breaks it when dropped
+  from high (no GPU); drawn as its cells, a changed chunk copied in on the next frame (Metal and Vulkan).
+* Not done: cells pushed by bodies (they only break them), heat and gases besides smoke, a brush in the editor, and
+  saving a world as it is.
+
+## D-297 2D global illumination (2026-12-19, TODO 4.22)
+
+* **A Global Illumination 2D component** (Intensity, Bounce): emissive sprites light what's around them, the walls (the
+  Shadow Casters 2D, of tiles and objects) stop that light, and a wall the direct 2D light falls on gives some of it back,
+  in the wall's color: one bounce. Added to the 2D light buffer, which the sprites already multiply by.
+* **Radiance cascades** (Alexander Sannikov's) at the light buffer's size. First, three small drawing passes: the casters'
+  outlines as fans of triangles, added up (odd: inside, so any outline, however hollow, fills right without
+  triangulating it), the sprites unlit (the walls' colors), and the emissive ones. Then in compute: the scene (what each
+  pixel gives off, and whether it stops light); a jump flood at half that size, for the distance to what stops light; up
+  to seven cascades from the top down, each with probes twice as far apart as the last and four times the rays over
+  four times the distance, its misses filled from the four probes above; and cascade 0's light added to the buffer.
+* **What made it fast enough:** cascade 0's probes 4 pixels apart (2.5 ms to 1.1 at 1080p); the flood at half size
+  (0.8 ms to 0.2), its distances off by up to a pixel and a half, so near anything the rays ask the scene itself, in
+  small steps. Reading through the texture cache rather than as storage made no difference here.
+* **No light through walls:** the last step leaves out a probe that a wall stands between it and the pixel, so a wall
+  thinner than the probes are apart still stops light; a pixel inside a wall takes the light of the first open probe
+  each way along the axes, fainter the deeper it is (as the 2D lights light a caster's near half).
+* **Measured** on an Apple M5, Release, 1920 x 1080: 1.3 ms a frame on the GPU, all of it. Tested on Metal and Vulkan: a
+  glowing sprite lights the floor, less further off; not through a wall; a lit red wall tints the floor beside it.
+* Fixed on the way: on SPIR-V, Slang's SV_VertexID doesn't count a draw's first vertex (Metal's does), so the first
+  occluder corner comes in the uniforms and the draw starts at 0.
+* Not done: the corners where walls meet stay dark inside (no open probe straight along an axis), the light of sprites
+  that move in front of others (all sprites count as the walls' color where a wall is), and more than one bounce.
+
+## D-296 Procedural content tools (2026-12-19, TODO 4.21)
+
+* **Scatter and Road components,** evaluated into ordinary objects under their owner, each marked Generated (a hidden
+  component). They're saved with the scene, so a game shows them without working them out, and Generated says what to
+  replace when the rules change.
+* **A Scatter** places things over the ground in a box about its object, rule by rule. Each rule gives a model (or a
+  built-in mesh in a color), a density, a spacing, the slopes and heights it may stand on, a size and a random scale,
+  whether it leans with the ground, and how far it sinks. It tries once in each cell of a jittered grid of 1 / density,
+  from where in the grid and the seed, so the same rules always place the same things, with the same ids. "Painted
+  Only" keeps it to the cells painted with the Scene view's Scatter brush (Paint in its Inspector; Alt erases).
+* **A Road** follows a Catmull-Rom curve through its points, cut into pieces of Step, each laid on the ground; fences
+  stand along both sides, posts every Fence Spacing (a model, or a post in the fence's color) with rails between.
+* **Made again when they change:** a hash of the rules and of where the object is (floats to a ten-thousandth, so a
+  file read back or another machine hashes the same) is kept as Built. In the editor, one that no longer matches is
+  made again before the frame's undo step closes, so the change and what it placed are one step, which undoes and
+  redoes exactly. In a scene just opened (a sample written without them), it's part of opening: no step, nothing to
+  save. In a game, one whose rules a script changed is made again on the colliders below.
+* **The ground is asked for,** so that each place gives its own: the editor's meshes (every mesh but what was placed),
+  and a game's colliders (Physics 3D's raycast).
+* Tested: the rules are kept (slope, height, spacing), the same each time, again when a rule changes, painting keeps
+  to the painted cells, a road lies on the ground with fences on both sides, and saving does not make them out of date
+  (no GPU); and in the editor (`--debug-procedural`, the Countryside sample): placed on opening without an edit, a
+  rule's change, painting and a road's move each one undo step that undoes and redoes. The brush's own mouse handling
+  isn't driven by the check; painting is, through the cells it sets.
+* Not done: scattered things kept off roads and each other's owners, rules that read a texture or a painted weight
+  rather than painted cells, intersections where roads meet, and the same rules from a script as a function.
+
+## D-295 Hair (2026-12-19, TODO 4.20)
+
+* **A Hair component:** Strands, Points along each, Length, Scalp Radius, Coverage (how far down the scalp they grow),
+  Stiffness, Width, Root and Tip Color, Curl, Wind and Gusts. The strands grow from the top of a ball about the object
+  (+Y up), spread evenly by the golden angle; on an object under a Joint Follower on the head, the hair goes with the
+  head.
+* **Moved in compute, as TressFX does:** a thread for each strand steps its points by Verlet with gravity and the air's
+  drag (each point pulled toward moving with the wind, which comes and goes along the head by Gusts), drawn back toward
+  the shape it grew in (more near the root, by Stiffness), kept out of the scalp's ball, then held to its segments'
+  lengths from the root out. Its root goes where the scalp is each frame, so the strands swing as the head moves.
+  Once a frame however many views draw it; still while the game isn't running.
+* **Drawn as thin ribbons** facing the camera, a segment each, in one draw by the corners' numbers (one instance a
+  segment, 300,000 of them, cost more); lit along the strand (Kajiya and Kay): light across a hair by the sine to it,
+  and two highlights, one shifted toward the root, the other toward the tip and tinted by the hair; darker toward the
+  roots, where strands shade each other.
+* **Measured** on an Apple M5, Release, 1280 x 720: 20,000 strands of 16 points, 1.78 ms a frame on the GPU, moving
+  and drawing (the Breeze sample runs at a median 8.2 ms a frame at full window size, the whole frame).
+* Tested on Metal and Vulkan: a head of hair drawn in its colors that follows the head when it moves, and whose tips
+  the wind blows downwind.
+* Not done: strands meeting the body (only the scalp's ball), shadows from and onto hair, strands touching each other,
+  and hair styles from a model's own guide curves.
+
+## D-294 Fluids (2026-12-19, TODO 4.19)
+
+* **A lake: Water 3D,** a height field across its object's X and Z (Size, Resolution, Wave Speed, Damping, Push, a
+  material and Opacity). The wave equation on its grid, stepped short enough for waves to cross half a point a step, its
+  edges reflecting, its waves dying down; a little smoothing of how its points move keeps a single point's push from
+  ringing at the grid's own size. What has a Collider 3D pushes the water by how much deeper (or shallower) it's in it
+  than it was the frame before (a box by its footprint, turned as it is; a ball by its depth at each point), at most a
+  quarter of a unit a frame; what was in it from the start (its bed, its banks) pushes nothing. Worked out on the CPU,
+  drawn as a see-through sheet through the cloths' path (D-292), which now takes an opacity.
+* **A pour: Fluid,** particles poured from a spout into a basin open at the top (Basin, Max Particles, Particle Size, Pour
+  Rate, Spout, Spout Radius, Pour Velocity, Color), moved on the GPU by position-based fluids (Macklin and Müller): each
+  frame they move by their velocity and gravity; a grid of cells of the smoothing radius is made again by counting, a
+  prefix sum in one group and a scatter; their places are copied into that order, so neighbours lie together in memory
+  (13.9 ms to 4.6 ms for 50,000); four rounds push apart those packed tighter than water at rest (a free surface: none
+  pull together), each move at most half a radius; their velocity is what they moved, at most 6 units a second, with a
+  little of their neighbours' (viscosity). The smoothing radius is four particle radii, the density at rest is worked out
+  from a lattice at the spacing they start with, and the relaxation from its gradients, so it holds at any size.
+* **Drawn as one surface** in screen space (van der Laan, Green and Sainz): each particle a sphere facing the camera, the
+  nearest one's distance kept for each pixel; those distances blurred in two passes that don't blend across edges; then
+  shaded from the normals of the blurred distances (the sun, the sky in it by Fresnel, the water's color) over the
+  scene, which hides it where the scene's depth is nearer (the scene pass keeps its depth when there are fluids).
+* **Measured** on an Apple M5, Release, 1280 x 720: 50,000 particles poured into a basin, 4.6 ms a frame to move them and
+  3.2 ms to draw their surface. All of them end in the basin, settled, its top 0.47 above its floor (the renderer
+  reports how many, how many are in their basin, and the highest and lowest, a few frames late).
+* Tested: the lake is still until something goes in, waves spread from there and die down, and it's drawn see-through
+  (no GPU); a pour of 6,000 stays in its basin, on its floor, below its rim, and shows in its color (Metal and Vulkan).
+* Not done: particles that meet colliders (the basin is the only box they know), bodies floating on the lake, foam and
+  spray, and the light the surface bends (it's tinted, not see-through).
+
+## D-293 Destruction (2026-12-19, TODO 4.18)
+
+* **A Breakable component,** next to a Collider 3D: Pieces, Seed, Strength (how fast a hit must be to break it, units a
+  second), Reach (how far around a hit pieces come loose) and Dust (an object with a Particle Emitter 3D, puffed where
+  it breaks, and how much). Until it breaks it's the one body its collider makes.
+* **Cut by Voronoi cells:** the convex hull of what it shows (a cube, a sphere, the rock, or a model's meshes), at its
+  scale, cut around random points inside it, each cell the hull clipped by the planes halfway to the others: convex
+  pieces that fill it (a unit test checks their volume adds up), each its own convex collider. Cut once for each shape,
+  scale and seed, the first time one breaks; the plan said at import, and that waits for import settings on models,
+  since the same cut serves every object that shows the shape.
+* **Breaking where it's hit:** a contact faster than its Strength (or `e:break_at(point, push)` from a script, in Lua,
+  C# and C++) takes its body away and puts a body for each piece in its place. On a body that stands still (a wall), the
+  pieces within Reach of the hit fall and the rest keep standing, as static bodies that can come loose later: each hard
+  hit breaks more. A body that moves (a crate) comes apart whole, keeping its velocity. Loose pieces are pushed away from
+  the hit and along what hit it. Each piece's collider is 3% smaller than its cell, so pieces don't start pressed into
+  their neighbours (they held loose ones fast).
+* **Dust:** `e:emit(count)` now works for a Particle Emitter 3D too (next frame, on top of its rate), and a break moves
+  the dust's emitter to the hit and asks for its Dust Amount.
+* **Drawing pieces:** a DrawItem can carry a mesh made while the game runs; the renderer uploads it the first time it
+  sees its key and lets it go when it hasn't been drawn for a while. A broken object draws its pieces instead of itself.
+* Tested without a GPU: the pieces fill the shape; a ball breaks a wall where it hits it (on its side of the wall), the
+  pieces fall onto the floor and lie still while the rest stands; a slow landing doesn't break a crate, a script does,
+  whole, with dust where it broke. On Metal and Vulkan: meshes made while running are drawn where their pieces are.
+* Not done: joints between pieces (the plan's way of holding them, here simply standing until hit), pieces without
+  support falling on their own, pieces breaking again, and concave shapes cut along their own surface (their hull is).
+
+## D-292 Cloth (2026-12-19, TODO 4.17)
+
+* **A Cloth component** makes a sheet that hangs from its object (a cape, a flag, a curtain): Size, Columns and Rows of
+  points, which edge is Pinned (the top edge, the top corners, or the left edge for a flag), Stiffness, Wind (a velocity
+  in the world) with Gusts, Thickness, and a material. It hangs down the object's -Y across its X.
+* **A Jolt soft body** for each, while 3D physics runs: edge, shear and bend constraints from its faces, a long range
+  attachment so it doesn't stretch, and air damping. Its pinned points are skinned to the object through Jolt's skinning
+  constraints, so they go where the object goes each step. Under a Joint Follower on an animated model (TODO 3.8) that's
+  a joint: the cloth follows the animation. It collides with colliders, and with moving bodies (a kinematic capsule
+  following the character's spine is its back); the character's own controller body too. Not with itself.
+* **Wind** draws each free point toward the wind's velocity, a little each step, and gusts make it come and go.
+* **Drawn as a mesh of its own:** the scene hands the renderer the points (where physics left them, or at rest when it
+  isn't running); the renderer writes its vertices again each frame, normals from the points around each, and draws it
+  from both sides, with shadows. Global illumination doesn't take it for a solid block.
+* Tested without a GPU: it falls from level and hangs, its edge where its object is; follows its object; drapes over a
+  box; blows out downwind and lifts; a body of a character's size moving through it pushes it aside. On Metal and Vulkan:
+  drawn where its points are, from both sides.
+* **Painting** where it's pinned (the plan's approach) waits for a vertex painting tool: three ways to pin cover capes,
+  flags and curtains. Not done either: cloth from a model's own mesh, collisions with itself, tearing.
+
+## D-291 Motion matching (2026-12-19, TODO 4.16)
+
+* **A Motion Matching component,** next to an Animator 3D, moves a character by picking, every tenth of a second, the
+  moment of a library of motion whose pose is nearest to the one showing and whose path ahead is nearest to where its
+  Desired Velocity asks it to go. Scripts set Desired Velocity (from the stick, say); the character turns, starts and
+  stops as the library's figure did, and the object moves by that figure's motion (or its Character Controller 3D does).
+* **The library is made from three clips** of the model, standing, walking and running in place: an hour of it by default,
+  a figure following a seeded program of starts, stops, turns and changes of pace with limited acceleration and turning,
+  its legs at the pace of the blend of walk and run that matches its speed. There is no hour of motion capture in the
+  repository, nor one whose licence would let it be: any model with those three clips makes its own, on a worker thread
+  (0.5 s for an hour in Release on an Apple M5; until then the Animator 3D plays its clip). Capture clips as a library
+  are a later step.
+* **Features as Clavet's and Holden's:** where the feet are and how they move, how the hips move, and where the figure
+  will be and which way it will face a third, two thirds and a whole second ahead, in its own space; each less its mean,
+  over its spread, and weighed (the path most). The asked-for path comes from a spring from the velocity it has to the
+  one asked for (Responsiveness: the seconds to get halfway).
+* **The search** compares a query with every frame, skipping groups of 16 frames and of 256 whose bounds can't come
+  nearer than the best so far, starting from the frame showing. An hour (108,000 frames) is searched in 0.30 ms on
+  average and 0.89 ms at worst on an Apple M5 in Release; once a tenth of a second, that's about 0.05 ms a frame. It
+  moves to the found frame only when it's somewhere else and a tenth better, fading over 0.2 s.
+* Tested without a GPU: the search finds what looking at every frame finds, comparing fewer; a figure stays when asked
+  for nothing, walks at about the speed asked, turns to face a new way within 2.5 s, and stops within 1.5 s.
+* Not done: a library from capture clips, inertialization instead of the cross-fade, and a tool to look through the
+  library in the Animator panel.
+
+## D-290 Real-time global illumination (2026-12-19, TODO 4.15)
+
+* **A Global Illumination component** sets a box of probes around its entity (Size, Spacing, Intensity). Each probe keeps
+  the light reaching it from every side as nine spherical harmonics, and how far it sees each way as an 8 x 8
+  octahedral map of the distance and its square, as DDGI does. The mesh shaders take their ambient light from the eight
+  probes around a point, each weighed by how near it is, whether it's in front of the surface, and Chebyshev's bound on
+  whether it can see the point. That replaces the flat sky and ground ambient (and the sky picture's light from all
+  sides) inside the box; outside it nothing changes.
+* **Traced in compute against a simple copy of the scene,** no hardware ray tracing: each mesh is a box (cubes, models
+  by their bounds) or a ball (spheres, the rock), hit exactly, so a wall stays a wall however thin. Not
+  the clusters of D-289, which the plan suggested: a few hundred analytic shapes cost far less to trace than triangles,
+  and rooms built of boxes come out exactly. A grid of cells over the box lists which shapes are where, so a ray meets
+  only those along it (with the grid, 300 shapes took 2.4 ms instead of 10.1); shapes reaching outside the box, the
+  64 nearest, are met by every ray. See-through materials and lit sprites are left out; a spot lamp counts as a point.
+* **Up to 2,048 probes a frame,** 64 rays each in a new random turn each time, lit at what they hit by the sun and the
+  lamps (with shadow rays) and by the probes themselves, which is how light bounces more than once over the frames.
+  Each keeps 92% of what it had. Moving the sun changes the bounced light most of the way within a second (tested).
+* **No light through walls:** a probe in a shape or on its surface says nothing, and a point that no probe can see gets
+  none, rather than the little that a probe beyond the wall would have given, scaled up to the whole of it. A room
+  closed by walls 0.2 thick is black inside in sun outside; a window lets light in (tested, Metal and Vulkan).
+* **Cost** on an Apple M5, Release: 2.4 ms a frame on the GPU for 10,086 probes (2,048 a frame), 300 shapes and a lamp.
+  The Atrium sample runs at a median 10.5 ms a frame at full window size, the whole frame included.
+* Not done: probes that move away from walls instead of going quiet, the probes' light in specular reflections
+  (only a rough tint), textures' colors in the bounce (a material's base color only), and more than one box.
+
+## D-289 Virtualized geometry (2026-12-19, TODO 4.14)
+
+* **A mesh as clusters in a hierarchy:** meshoptimizer's clusterlod (MIT, its `demo/clusterlod.h`, from the pinned
+  meshoptimizer) splits it into clusters of at most 128 triangles, groups neighbours, simplifies each group and splits
+  it again, level after level. Each cluster keeps its group's error and that of the finer group it was made from, with
+  the spheres they're seen from. Clusters that couldn't be simplified further go with the last level.
+* **Chosen on the GPU for each view:** a compute pass gives a thread to each cluster an instance might need. It draws one
+  if its group, simplified, would be off by more than the allowed pixels (half a pixel, as the whole-mesh levels of detail allow, D-267) and
+  the group it came from wouldn't be. The spheres grow from finer to coarser, so neighbours always agree and there are
+  no cracks (a unit test cuts the mesh at many errors and finds no open edge). Clusters outside the view are left out.
+  The CPU narrows each instance to the levels its distance allows, measured so it never leaves out one the GPU would
+  draw. One indirect draw then draws every chosen cluster as an instance of 384 corners; a smaller cluster's surplus
+  triangles collapse to a point. No mesh shaders.
+* **Little goes from vertex to fragment:** the position, the normal and the object's number; the fragment shader reads
+  the material. With the full set the ordinary meshes pass on, the same view took half as long again (on Apple's
+  tile-based GPUs every vertex's outputs go to memory). A depth-only first pass made it slower, not faster: the cost is
+  in the triangles, not in shading them twice.
+* **Streamed in as needed:** the vertices and the hierarchy are on the GPU from the start; the indices are written level
+  by level, the coarsest first, 4 MB a frame, once an instance comes near enough to want a finer level. Until then the
+  finest that's there stands in for it (its clusters count as fine enough).
+* **The built-in Rock** (`MeshId::Rock`, "Rock" in the Mesh Renderer's Mesh) is the only virtual mesh for now: 1.3
+  million triangles, made on a worker thread the first time one is drawn (4 s on an Apple M5), not drawn until then,
+  and shared by every renderer. A model that size doesn't belong in the repository; models as virtual meshes are next.
+* **The same rock as an ordinary mesh,** cut from the hierarchy at fixed errors (82k down to 78 triangles), draws it
+  where the usual path does: shadow maps (at no more detail than a texel of the cascade shows), the early depth, picking
+  in the editor (a 1,280-triangle version), colliders and outlines. A material with textures, a see-through or
+  double-sided one, or a mirrored rock draws that way too: only factors keep it to one draw.
+* **Measured** on an Apple M5, Release, 1280 x 720, the sun's shadows on: 800 rocks, 1.05 billion source triangles,
+  4.1 ms a frame (1.7 million triangles in 14,556 clusters drawn). Gliding through them for 900 frames, the frames' median
+  was 4.6 ms and the GPU's 6.4 ms; 62 frames went over 16.6 ms, and in those every pass was slow at once, the plainest
+  too, as it is in a scene of 800 spheres. The Boulders sample (900 rocks, full window) runs at a median 8.6 ms.
+* Not done: models as virtual meshes, reading levels from disk, occlusion culling of clusters, and drawing tiny
+  triangles in software.
+
+## D-288 World streaming (2026-12-19, TODO 4.13)
+
+* **A world is a folder of cell scenes,** `cell_X_Z.scene`, each an ordinary scene placed in world coordinates, and a
+  World Streamer on an object names it, with the cells' size and how near they come in and how far they go. Ordinary
+  scenes, so a cell is made and edited as any scene is: the World Streamer's Inspector shows the cells as a map, a
+  click opens one, or makes a new one around them.
+* **While the game runs** (Play and the player), the cells within Load Distance of what it streams around (an object by
+  name, else the main camera) are read on worker threads and put into the scene one a frame, as `scene.load_additive`
+  puts one, so their scripts start as usual; those past Unload Distance go, as `scene.unload` takes one. The gap
+  between the two keeps a cell at the edge from coming and going.
+* **A cell that went keeps how its objects were** (a copy of them, in memory) and comes back from that, not from its
+  file; scripts start again on it, with their properties as they were. A `scene.load` forgets them all.
+* **Cost:** the most a frame spent on it in the Expanse sample, 32 cells in and 4 out, was 0.49 ms in a Release build on
+  an Apple M5 (1.7 ms in Debug); reading happens off the main thread. The player and headless runs say so in the log.
+* The cells are read with the asset database, which the editor may refresh on the main thread meanwhile; it does that
+  only when files change, which a running game doesn't do.
+* Not done: cells at a lower detail far away (whole-mesh levels of detail already lower what's far), cells in the
+  editor's own view while editing, and objects that move from one cell to another.
+
+## D-287 GPU particles in 3D (2026-12-19, TODO 4.12)
+
+* **A Particle Emitter 3D component,** the 2D emitter's ideas in 3D: rate and bursts, lifetimes and speeds, a cone of
+  directions, gravity and drag, colors and sizes over life, a texture or a soft dot, Additive or Alpha, Lit (by the sun
+  and the sky), Brightness for bloom, and Collide with a Bounce. The Create menu's Effects make 3D ones in the 3D view
+  from the same presets, turned into 3D (the direction a cone, gravity in the world, twenty times the particles).
+* **On the GPU, by the hundred thousand:** each emitter has a ring of particles in a buffer of its own, kept by the
+  renderer by the emitter's id. The scene only says how many start this frame and where in the ring; a compute pass
+  moves them all on (dead ones skipped) and then writes the new ones, each with its own random numbers from the seed
+  and how many came before, so the same seed gives the same particles. Once a frame, however many views draw them.
+  100,000 that move and bounce take 1.3 ms a frame on an Apple M5, the rest of the frame included.
+* **Bouncing off what the camera saw:** against last frame's depth from the early pass (which then runs while any
+  emitter collides), seen with last frame's camera: a particle that went just behind a surface is put on it and
+  reflected about the surface's normal, from the depth around. Nothing the camera doesn't see stops them.
+* **Sorted with see-through meshes by emitter,** not by particle: before each see-through mesh, the emitters further
+  than it, so fire behind glass is tinted by it. Sorting each particle would cost a pass of its own; additive ones
+  don't need it, and alpha ones mostly don't show it.
+* Not done: lamps' light on particles (the sun and the sky only), shadows from them, sorting each particle, and
+  emitting from a mesh's surface.
+
+## D-286 The larger WOW features are planned, 3D first (2026-12-18, TODO 4.11)
+
+* **At the owner's request,** 4.11's list is now tasks 4.12 to 4.24, in the order of
+  [milestones/wow-large-plan.md](milestones/wow-large-plan.md): 3D first (particles, streaming, virtualized geometry,
+  global illumination, motion matching, cloth, destruction, fluids, hair, procedural tools), then 2D (global
+  illumination, pixel worlds, sprite meshes). Planned, not started: each waits for the owner to say so.
+* **Without hardware ray tracing or mesh shaders,** which the RHI doesn't have and CI's software Vulkan can't run:
+  global illumination traces in compute through a signed-distance copy of the scene, virtualized geometry culls clusters
+  in compute and draws them with indirect draws.
+* **No new library is assumed** beyond the pinned ones (Jolt's soft bodies for cloth, meshoptimizer's clusters); any
+  other is asked for first.
+
+## D-285 Gameplay rewind and ghosts (2026-12-18, TODO 4.10)
+
+* **For the objects a script chooses,** not the scene (that's the editor's time travel, D-284): `record(seconds)` keeps,
+  after each frame's physics, where the object is in the world, its turn, scale and velocity, in a runtime component
+  (Rewind) that isn't saved or shown. Nothing is kept while game time stands still.
+* **`rewind(seconds)` goes back through the setters scripts use,** so a body follows: its place, turn and velocity are the
+  physics', not only the Transform's. What came after is forgotten, so rewinding a little each frame plays the object
+  backwards, as Braid does; it isn't recorded again in the frame it rewinds.
+* **Ghosts are game pictures, not debug drawing:** copies of the object's sprite where it was, `every` seconds apart,
+  fading, drawn before it so they're behind it, in a shipped game too. 2D sprites only: lit 3D sprites and meshes have
+  none yet.
+* Lua, C# and C++ from one declaration each.
+
+## D-284 Time travel: a paused game's last 30 seconds (2026-12-18, TODO 4.2)
+
+* **Recorded as undo records edits** (D-036): each frame of Play, the entities whose components, parent or place changed
+  since the last frame, as whole entity states through reflection; Transient fields don't count as a change. The oldest
+  frames fold into a full copy of the scene underneath, so what's kept is the last 30 seconds, or less within a budget
+  of about 256 MB.
+* **Looking only, as the TODO says to start:** while Play is paused, the Play banner's timeline (and the arrow keys) set
+  the scene as it was at a frame: the copy underneath, then each frame up to it. The Hierarchy, the Inspector (read only
+  meanwhile) and both views show it. Resume, Step and Stop put the present back first, so the game goes on from now;
+  going on from the past would need the scripts' and physics' own state, which isn't recorded.
+* **The selected object's trail:** its places over the recording, as lines and a mark where it is in the frame shown,
+  in the Play color, through the debug drawing that both views already show.
+
+## D-283 Areas paint a level by their rules (2026-12-18, TODO 4.6)
+
+* **As LDtk's auto-layers do,** rather than Unity's Rule Tiles: what's painted is what a place is (a forest, a meadow),
+  in a hidden layer of the map, "Areas"; rules make the tiles from it. So one stroke gives ground, decorations and
+  what's solid, and changing a rule's line changes what painting gives.
+* **A tileset's areas are kept in its import settings,** beside its terrains (D-222), a rule a line, so each map that uses
+  the picture has them, and so does a game: `terrain`, `scatter`, `edge`, `top` (the cell above the area, for side views,
+  which a top-down tool doesn't have) and `solid`.
+* **The same cells give the same level, in any order:** chance and which tile come from where a cell is; spacing keeps,
+  of the cells near each other that want a tile, the one that draws highest, which doesn't depend on which was painted
+  first. Around a change, as far as a rule can reach, what rules placed is taken away and placed again; tiles placed by
+  hand that no rule places stay.
+* **The editor:** the Tile Palette's pine button edits areas (add, rename, delete, a box for the rules, with what's wrong
+  under it); an area's chip makes the brush, rectangle, fill and eraser paint it. One undo step each, as painting tiles.
+  Scripts: `paint_area` and `area`.
+
+## D-282 Aseprite files are read directly, and their tags are clips (2026-12-18, TODO 4.3)
+
+* **Read from the documented format,** not through Aseprite's command line, so no one needs it installed and a game
+  reads them as any picture. RGBA, grayscale and indexed; raw, compressed and linked cels; layers shown by their own flag
+  and their groups', with their opacity and the cels'; Normal blending for all (other modes are drawn as Normal);
+  tilemap layers left out. The cels' pixels use stb_image's zlib decoder.
+* **A texture asset:** the frames side by side in rows, as near square as the count allows, and each frame where it
+  is, as a texture's frames from its import settings are (D-210), which still win when there are some. Not made smaller
+  by Max Size, as the frames are in its pixels; not packed with others when a game is built. The importer keeps the
+  frames with the picture.
+* **Pivots** from a slice with one: the one named `pivot`, else the first; a key from a frame on holds until the next.
+* **A tag is a clip,** `file#tag`, made from the file when it's asked for: its frames in its direction (ping-pong goes
+  back without the ends twice), each repeated for as long as it shows at the frames' common step (10 ms at least), a
+  tag that repeats N times played N times, and one that repeats forever looping. Nothing is written beside the file.
+* **Live:** saving the file reloads the texture as any picture does, and now drops the clips of its tags too, so the
+  running game takes its frames, times, tags and pivots at once.
+
+## D-281 Depth of field (2026-12-18, TODO 4.1)
+
+* **Post Processing's Depth of Field, Focus Distance and Focus Range:** sharp within half the range of the focus, then
+  more blurred up to Depth of Field times a hundredth of the picture's height, so it looks alike at any size. 0 is off
+  and costs nothing.
+* **Gathered, not scattered:** each pixel reads 48 around it on a disc, along the golden angle, at full size. A pixel
+  counts where its own blur reaches this one, so what's sharp doesn't spread; and something behind can't blur over a
+  pixel by more than twice that pixel's own blur, so a sharp thing in front keeps its edge. A blurred thing in front
+  spreads over what's sharp behind it, as through a lens.
+* **The distance** is the early pass's depth (D-271), which then runs for it too: solid and cut-out meshes, so lit
+  sprites count, and see-through ones don't. After temporal smoothing and before bloom, which spreads the blurred light.
+* Not done: shapes for the bokeh, and half-size for large blurs.
+
+## D-280 Lit sprites in 3D: HD-2D (2026-12-18, TODO 4.1)
+
+* **A Sprite Renderer's In 3D:** Unlit (as before: a flat picture in its own pass), Lit (as the object is turned) or
+  Facing Camera (upright, turned about its up axis toward the camera that draws it, the editor's view included).
+* **They're meshes:** a built-in Quad with a material the renderer makes for each texture, normal map and filter: cut
+  out at half opacity, both sides, fully rough. So they take every light the meshes take, the sun's and lamps' shadows
+  fall on them, they cast shadows of their shape (the shadow pass cuts them out too), and ambient occlusion, fog and
+  temporal smoothing treat them as the rest. Their texture's part is a rectangle per draw (`ObjectData.joints.zw` and
+  `uvScale`), so frames and animation work as in 2D. Pixelated textures are sampled without blending, clamped.
+* **The renderer turns them** (Scene3D::resolveDraws), not the scene: it knows the camera. A 2D view draws them as
+  sprites, as before.
+* **Normal maps** are the sprite's own (D-278), in the mesh shader's tangent space, green up.
+* The sample is `samples/Glade`, made by `tools/samples/gen_glade.py` with Meadow Dash's sprites and normal maps made
+  from their shapes, until the owner has art made for it.
+
+## D-279 Hit-stop and squash and stretch are one call each (2026-12-18, TODO 4.7)
+
+* **`game.hit_stop(seconds, scale = 0)`** runs game time at `scale` for `seconds` of real time, then at the time scale
+  it had, which it doesn't touch. Real time, so a freeze ends. From the next frame, as `set_time_scale` (D-175). A new
+  one replaces one still running.
+* **`entity:squash(amount, seconds = 0.25)`** sets the scale to (1 + amount) wide and 1 / (1 + amount) tall, so the area
+  stays, and springs back over game time with a damped wave, `(1 - t)^2 cos(2.5 pi t)`: from the whole amount through
+  a little of the other way to none. A squash during another starts from the scale the first was going back to, so
+  quick hits don't shrink an object. Not a tween: those belong to a script and stop with it, and a squash belongs to
+  the object.
+* Both are in Lua, C# and C++ from the one declaration each in `Api.h`.
+
+## D-278 Sprites can have normal maps (2026-12-18, TODO 4.7)
+
+* **As Unity's 2D renderer does,** not per sprite in the sprite shader: a **normal pass** draws every sprite in its
+  order into an RGBA8 buffer, its direction where it has a normal map and "none" (alpha 0) where it hasn't, so a plain
+  sprite in front still hides one behind it. Glows (additive) aren't drawn there. The light pass reads it: where a
+  pixel has a direction, each light is times how much the pixel faces it, from the light's **Height** in front of the
+  sprites (1 world unit by default); elsewhere, as before.
+* **Only when a sprite in view has one:** the light buffer is then full size, as pixel art's normals would blur at half
+  size, and otherwise stays half size with exactly the old pixels.
+* **A normal map is a texture asset** whose import settings say **Holds: Normal map** (`texture.kind normal_map`), as
+  Unity's "Texture Type": it's read as it is, not as sRGB colors, and never packed with other small textures, which are
+  colors, neither while running (D-211) nor when a game is built (D-274). It's laid out as the sprite's texture, so
+  frames and animation need nothing more. OpenGL's convention (green up), the default of Laigter and SpriteIlluminator.
+* It turns and flips with the sprite. Tilemaps have no normal maps yet.
+
+## D-277 Shaders reload live in a development editor (2026-12-18, TODO 4.4)
+
+* **What reloads:** the engine's own shaders (`shaders/*.slang`); materials are settings, not code (D-238). So it's for
+  working on the renderer, in an editor built from source: it needs the sources and the build's `slangc`, and an
+  installed editor or a game has neither. `--shaders DIR` watches another folder.
+* **Saving a file** is noticed within a quarter of a second. The modules it touches (itself, or every module that
+  imports it, as `common.slang`) are compiled by `slangc` in the background, side by side, for the backend in use only,
+  with the build's flags. `imgui.slang` is the editor's own window drawing and isn't reloaded.
+* **The new code replaces the embedded code** through `ayana::shaders::code()`, which the generated headers now ask
+  (core `ShaderCode.h`). Nothing is replaced in a game, so it returns the embedded code there.
+* **Each renderer makes all its passes again** (`Renderer::reloadShaders`): new ones, kept only if every pipeline is
+  made. It's simpler than finding the pipelines a module feeds, and fast enough: 1.1 s from saving `tonemap.slang` to the
+  new picture on an Apple M5, compile included. Temporal smoothing and auto exposure start over.
+* **Errors keep the old version:** `slangc`'s message, with file and line, goes to the Console; code the backend won't
+  take puts the old code back in the renderers already made again.
+* Not done: pipelines made by `ImGuiRenderer`, and reloading in a game.
+
+## D-276 A packaged game's download size and startup time have limits (2026-12-18, TODO 4.9)
+
+* **Startup** is from the system creating the process to the end of the first frame shown: `--frame-stats` writes it as
+  `startupMs`. Loading the program's libraries counts, as a player waits for it too. The first launch after packaging is
+  measured apart ("cold": the system checks the new program and shaders compile), and the later ones by their middle.
+* **Download size** is the game's folder zipped; the size on disk is kept too.
+* **Two games** stand for the rest: Meadow Dash (Lua, 2D) and The Lost Gate (C#, 3D), packaged from a Release build by
+  `tools/perf/measure_package.py`. CI's macOS job runs it after its Release build and puts the table in the job summary;
+  locally it's `package_limits` in `ctest -L perf`.
+* **The limits** (`tools/perf/package_limits.json`, proposed for the owner to change): sizes about 20% over what they
+  were on 2026-12-18, as they're the same on every machine; startup about twice what CI's runner took (Meadow Dash 2.5 s
+  cold and 0.8 s warm, The Lost Gate 3.8 s and 1.7 s), as shared machines vary. They catch a large step back, not a
+  small one. On an Apple M5 the same games start in 0.9 s and 0.25 s, and 1.7 s and 0.6 s.
+* **Where the size goes:** the player program is 14 MB of each; Meadow Dash's own data is 1.1 MB, The Lost Gate's 11 MB.
+  The program is where to save first: stripping its symbols saves about 3 MB, but crash reports name functions by them,
+  so that waits until the symbols are kept beside the package (D-207).
+* Only macOS is measured for now: Linux's CI draws in software and Windows' has no GPU, so their startup would say little.
+
+## D-275 Milestone 4 is TODO.md's WOW features (2026-12-18, approved by the project owner)
+
+* **Two lists use the name.** The roadmap's "M4: 3D" came first; TODO.md's milestones, from the engine audit, then
+  did that work as its Milestones 2 and 3. Of the roadmap's M4 only the D3D12 backend is left, and it stays there.
+* **"Milestone 4" means TODO.md's:** tasks 4.1 to 4.11, in the order of [milestones/wow-plan.md](milestones/wow-plan.md).
+  4.11 is a list to choose from, so nothing in it starts without the owner's choice.
+
+## D-274 Small textures are packed when a game is built (2026-12-18, follows D-211)
+
+The owner asked for what other engines do. Unity packs Sprite Atlases ahead of time (in the editor when they change,
+or only for builds), and Godot and Unreal pack sprite sheets and atlases ahead of time too. None of them packs while
+the game runs.
+
+* **Build Game packs** every folder's small textures (at most 256 pixels a side once imported) into pages of at most
+  1024 a side, as PNGs under `Imported/Atlases/` in the pack, with an index (`atlases.txt`). A folder is one group,
+  since its sprites are usually used together, so a scene doesn't load pictures it never shows. A folder with only
+  one small texture is left alone. The same project always gives the same pages.
+* **A game uses the pages** from the start: the first use of an image in a page loads the page (in the background
+  when preloaded), and every image in it shares that texture. Nothing is packed while it runs. A texture that isn't in
+  the index (or a damaged index) is packed while running, as before.
+* **The editor still packs while running** (D-211), like Unity's "Enabled for Builds" mode, so a changed picture
+  shows at once.
+* The original pictures stay in the pack, as other code may read them. Meadow Dash's pages add about 10 KB.
+
+**Would change if:** packs get large enough that the duplicates matter, or projects need to choose their own groups
+(Unity's Sprite Atlas assets).
+
+## D-273 Placed sounds have a Pan Strength (2026-12-18, follows D-209)
+
+The owner asked for what other engines do. Godot scales panning by a strength (by default half), Unity and Unreal
+pan fully to one side. There's no common answer, so the choice is the sound's:
+
+* **Audio Source > Pan Strength** (0 to 1): how far to one side a sound right beside the listener goes. 1 is one ear
+  only, as in Unity and Unreal; 0 keeps it in the middle. The default stays 0.8 (D-209), so existing games sound the
+  same and headphones never get a sound in one ear only unless a game asks for it.
+
+## D-272 The editor's Game view takes the mouse when a game locks it (2026-12-18, follows D-181)
+
+The owner found mouse look hard in Play mode: the cursor showed, and left the Game view. Unity's Game view locks the
+cursor while it has focus and frees it on Escape, so Ayana does the same:
+
+* **A game that locks the cursor** (`input.set_cursor_locked`) gets the mouse, hidden and held in place, while the
+  Game view has focus. Play gives it focus, and a click on it gives it back.
+* **Escape frees it** (the game sees the key too, so a pause menu still opens), as do a click on another panel, Pause,
+  hiding the Game view, switching to another app and Stop. The Game view then shows "Click to give the game the
+  mouse · Esc frees it", and the Console says so once per Play.
+* The rule is `editor/app/GameMouse.h`, tested without a window.
 
 ## D-271 Ambient occlusion and temporal smoothing (2026-12-17, TODO 3.4)
 
@@ -4840,7 +5941,8 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * **A changed file** gets its own texture again and is packed with the next ones; its old place stays empty until
   everything in that page is gone.
 
-**Would change if:** texture compression arrives; packing would then belong in the packaging step.
+**Would change if:** texture compression arrives; packing would then belong in the packaging step. *Changed:* games
+use pages packed when they're built (D-274); the editor still packs while running.
 
 ## D-210 Sprite frames are import settings of their texture (2026-12-16, TODO 1.1)
 
@@ -4866,7 +5968,8 @@ feature needs to change the history (then `thinking-binding-controls` with `drop
 * **Why not miniaudio's spatializer** (the TODO's approach): its falloffs don't reach silence at the far distance except
   the linear one, a sound passing close by jumps from one side to the other, and its depth can't be ignored for 2D.
   `audio::place()` is a few lines, gives the same answer on every system, and is easy to test.
-* **At most 80% to one side**, because hearing a sound in one ear only is unpleasant on headphones. A sound closer than
+* **At most 80% to one side**, because hearing a sound in one ear only is unpleasant on headphones. *Now the default of
+  each sound's Pan Strength (D-273).* A sound closer than
   the near distance moves toward the middle.
 * **Once a frame,** after physics and late updates. A sound that starts is placed before its first sample.
 * Distances are world units; the object's scale doesn't change them. No Doppler effect, reverb, or sound blocked by walls.

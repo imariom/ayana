@@ -5,6 +5,7 @@
 // files the Animator panel edits; scripts set the parameters and hear the clips' events.
 
 #include "ayana/core/Types.h"
+#include "ayana/math/Math.h"
 #include "ayana/scene/Scene.h"
 
 #include <functional>
@@ -24,6 +25,13 @@ namespace ayana::scene {
 //   fps = 12
 //   loop = true
 //   event = 2 step                  (a named event when the clip reaches its frame 2, counted from 0)
+// A clip's path can also be an Aseprite file's tag, "Art/hero.aseprite#run" (D-282): its frames, times and direction.
+// A clip can pose a Sprite Skin's bones too (TODO 4.24, D-299), with tracks of keys, each a time in seconds and a value:
+//   turn = Arm : 0 0, 0.5 30, 1 0          (degrees, counter-clockwise, from how the bone rests)
+//   move = Body : 0 0 0, 0.5 0 0.05        (how far, in its parent's units)
+//   stretch = Body : 0 1 1, 0.5 1.05 0.95  (times its size, across and along)
+//   seconds = 1                            (how long it lasts; without: until its last key)
+// A clip with tracks and without grid or frames lines leaves the picture as it is.
 struct AnimationClip2D {
     std::string texture;
     i32 columns = 1, rows = 1;
@@ -36,10 +44,26 @@ struct AnimationClip2D {
         bool operator==(const Event&) const = default;
     };
     std::vector<Event> events;
+    struct BoneTrack {
+        enum class Kind : u8 { Turn, Move, Stretch } kind = Kind::Turn;
+        std::string bone;
+        struct Key {
+            float at = 0.0f;   // seconds
+            math::vec2 value{}; // Turn: degrees in x
+            bool operator==(const Key&) const = default;
+        };
+        std::vector<Key> keys; // in rising order
+        bool operator==(const BoneTrack&) const = default;
+    };
+    std::vector<BoneTrack> bones;
+    float seconds = 0.0f;  // a pose clip's length; 0: its last key's time
+    bool pictures = true;  // whether it shows frames (false: only bone tracks)
     bool operator==(const AnimationClip2D&) const = default;
 
     // How long one play takes, seconds.
-    float length() const { return fps > 0.0f ? static_cast<float>(frames.size()) / fps : 0.0f; }
+    float length() const;
+    // How many frames it's counted in, for its events: its pictures, or its seconds at its fps.
+    i64 steps() const;
 };
 
 // An animator:
@@ -76,6 +100,8 @@ struct AnimatorController2D {
         };
         std::string blend;         // the parameter that mixes `points`, in rising order, in place of `clip`
         std::vector<Point> points;
+        float x = 0.0f, y = 0.0f; // where it is in the editor's graph, once it's been put somewhere
+        bool placed = false;
         bool operator==(const State&) const = default;
     };
     struct Condition {
@@ -137,6 +163,10 @@ bool setAnimatorParam(const AnimatorController2D& animator, AnimatorParams& para
                       std::string& error);
 std::string conditionsText(const std::vector<AnimatorController2D::Condition>& conditions);
 std::optional<std::vector<AnimatorController2D::Condition>> parseConditions(std::string_view text, std::string& error);
+// A bone track's keys as text ("0 0, 0.5 30, 1 0") and back.
+std::string trackText(const AnimationClip2D::BoneTrack& track);
+std::optional<std::vector<AnimationClip2D::BoneTrack::Key>> parseTrack(std::string_view text, AnimationClip2D::BoneTrack::Kind kind, std::string& error);
+const char* trackKindName(AnimationClip2D::BoneTrack::Kind kind); // "turn", "move", "stretch"
 // "0-3 6" and back.
 std::string framesText(const std::vector<i32>& frames);
 std::optional<std::vector<i32>> parseFrames(std::string_view text, std::string& error);
@@ -170,6 +200,8 @@ public:
     const AnimationClip2D* clip(const std::string& path);
 
 private:
+    void poseSkins(Scene& scene);
+
     TextLoader m_loader;
     std::unordered_map<std::string, std::unique_ptr<AnimatorController2D>> m_animators;
     std::unordered_map<std::string, std::unique_ptr<AnimationClip2D>> m_clips;

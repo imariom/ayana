@@ -2,6 +2,8 @@
 
 #include "Panel.h"
 
+#include <future>
+#include <optional>
 #include <functional>
 
 #include <ayana/reflect/Type.h>
@@ -18,6 +20,7 @@ public:
     InspectorPanel();
     SizeLimits sizeLimits() const override { return {{310.0f, 200.0f}, {600.0f, FLT_MAX}}; }
     void draw(EditorContext& ctx) override;
+    void drawInspector(EditorContext& ctx);
     std::vector<HeaderAction> headerActions() const override;
     const char* headerBadge(const EditorContext& ctx) const override { return ctx.playing ? "LIVE VALUES" : nullptr; }
     void onHeaderAction(EditorContext& ctx, int index) override;
@@ -28,10 +31,27 @@ private:
     void drawTilemap(EditorContext& ctx, scene::Tilemap& tm);
     void drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src);
     void drawNavigationExtras(EditorContext& ctx, scene::EntityId id, const scene::NavigationMesh& nav);
+    void drawWorldStreamerExtras(EditorContext& ctx, const scene::WorldStreamer& world); // its cells (D-288)
+    void drawScatterExtras(EditorContext& ctx, scene::EntityId id, scene::Scatter& scatter); // its brush (D-296)
     void drawParticleExtras(EditorContext& ctx, scene::EntityId id, scene::ParticleEmitter2D& emitter);
     // An asset picked in the Assets panel: its import settings (InspectorAsset.cpp, D-205).
     bool showsAsset(EditorContext& ctx);
     void drawAsset(EditorContext& ctx);
+    void drawAssetInfo(EditorContext& ctx, const assets::AssetInfo& a); // one without settings (InspectorAssetInfo.cpp, D-329)
+    void readFacts(EditorContext& ctx, const assets::AssetInfo& a);
+    struct AssetFacts { // read once for each version of the file
+        std::string path;
+        u64 revision = 0;
+        std::vector<std::pair<const char*, std::string>> rows;
+        std::string problem;
+        std::string text; // a script's first lines
+        usize more = 0;   // and how many aren't shown
+        std::future<std::optional<audio::AudioDescription>> sound;
+        std::vector<float> peaks;
+        float seconds = 0.0f;
+        usize usedBy = 0;
+        double countedAt = -1.0;
+    } m_facts;
     std::string m_lastAsset;
     scene::EntityId m_lastSelected = scene::kNoEntity;
     bool m_showAsset = false;
@@ -49,6 +69,8 @@ private:
     bool m_editingFrames = false;
     int m_frame = 0; // the one shown
     std::function<void()> m_openSlicer;
+    static bool pasteAsNewItem(EditorContext& ctx, scene::EntityId id);
+    static void pasteAsNew(EditorContext& ctx, scene::EntityId id);
     void addComponentMenu(EditorContext& ctx, scene::EntityId id);
 
     // Scripts (InspectorScripts.cpp, D-096): a card per script, and the scripts under Add Component.
@@ -62,13 +84,17 @@ private:
                          const std::vector<EditorContext::ScriptClassInfo>& classes, const std::string& status,
                          const char* tooltip);
     void drawPropertyOverrides(EditorContext& ctx, std::vector<scene::ScriptProperty>& overrides,
-                               const std::vector<scene::ScriptProperty>& defaults);
+                               const std::vector<scripting::PropertyDecl>& defaults);
+    // What the file or class behind a script declares; null when there's none.
+    const std::vector<scripting::PropertyDecl>* declaredProperties(EditorContext& ctx, const scene::ScriptEntry& entry);
+    std::vector<scene::ScriptProperty> m_live; // while playing: the drawn script's values, as they are now (D-317)
+    std::vector<scene::ScriptProperty> m_set;  // and what was changed in the Inspector, for the running script
 
     // Properties declared by script files, parsed when the file changes.
     struct ScriptDecls {
         i64 modified = -1;
         u64 revision = 0; // with `modified`: a rewrite within one clock tick (D-162)
-        std::vector<scene::ScriptProperty> properties;
+        std::vector<scripting::PropertyDecl> properties;
         std::vector<std::string> problems;
     };
     std::unordered_map<std::string, ScriptDecls> m_scriptDecls;

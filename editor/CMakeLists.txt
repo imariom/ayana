@@ -100,6 +100,8 @@ add_executable(ayana-editor
     app/EditorCommands.cpp
     app/NavigationMeshes.cpp
     app/UiKinds.cpp
+    app/ObjectKinds.cpp
+    app/References.cpp
     app/ScriptMethods.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp
@@ -113,8 +115,13 @@ add_executable(ayana-editor
     app/checks/Checks.cpp
     app/checks/Edit2DChecks.cpp
     app/checks/LayoutChecks.cpp
+    app/About.cpp
+    app/Shortcuts.cpp
+    app/BuiltinAssets.cpp
+    app/FileOps.cpp
     app/checks/PanelChecks.cpp
-    app/checks/LongSessionChecks.cpp
+    app/checks/WorkflowChecks.cpp
+    app/checks/LongSessionChecks.cpp app/checks/ProceduralChecks.cpp app/checks/SkinChecks.cpp
     app/checks/SceneEditChecks.cpp
     app/ProjectManifest.cpp
     app/ScriptTemplates.cpp
@@ -124,6 +131,7 @@ add_executable(ayana-editor
     app/ProjectSettings.cpp
     app/SceneFiles.cpp
     app/TopBar.cpp
+    app/SourceControl.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
     app/Timeline.cpp
@@ -133,15 +141,18 @@ add_executable(ayana-editor
     panels/AssistPanel.cpp
     app/AssistApply.cpp
     app/Recovery.cpp
+    app/ShaderReload.cpp
     app/RecoveryUi.cpp
     panels/FileSystemPanel.cpp
     panels/ConsolePanel.cpp
     panels/GamePanel.cpp
     panels/HierarchyPanel.cpp
     panels/HistoryPanel.cpp
+    panels/SourceControlPanel.cpp
     panels/ProfilerPanel.cpp
     panels/SlicerPanel.cpp
     panels/InspectorAsset.cpp
+    panels/InspectorAssetInfo.cpp
     panels/InspectorFields.cpp
     panels/InspectorPanel.cpp
     panels/InspectorScripts.cpp
@@ -156,16 +167,18 @@ add_executable(ayana-editor
     panels/SceneViewRulers.cpp
     panels/ColliderOverlay.cpp
     panels/ColliderEdit.cpp
+    panels/SpriteSkinEdit.cpp
     panels/TilePalettePanel.cpp
-    panels/AnimatorPanel.cpp)
-ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
+    panels/AnimatorGraph.cpp panels/AnimatorPanel.cpp)
+ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang ${PROJECT_SOURCE_DIR}/shaders/ui_blur.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
 target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_imgui SDL3::SDL3-static)
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-editor PRIVATE ayana::dotnet) # C# scripts (D-057)
 endif()
 # Where a development build finds samples/, docs/ and templates; an installed copy uses its own (core/Paths.h, D-203).
 target_compile_definitions(ayana-editor PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
-                                               AYANA_ENGINE_MANIFEST="${AYANA_MANIFEST}")
+                                               AYANA_ENGINE_MANIFEST="${AYANA_MANIFEST}"
+                                               AYANA_SLANGC="${AYANA_SLANGC}") # live shader reload (TODO 4.4)
 # The app's icon (D-233): in the .exe on Windows, else set when the window opens.
 if(WIN32)
     target_sources(ayana-editor PRIVATE windows/editor.rc)
@@ -192,6 +205,9 @@ ayana_embed_files(ayana-editor
         assets/fonts/SpaceGrotesk-Bold.ttf
         assets/fonts/lucide.ttf
         assets/branding/logo-mark.png
+        assets/branding/logo-wordmark.png
+        assets/branding/logo-wordmark-light.png
+        assets/branding/splash-background.jpg
         ${_window_icon})
 
 ayana_embed_info_plist(ayana-editor NAME "Ayana" ID "dev.ayana.editor" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)

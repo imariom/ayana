@@ -125,7 +125,9 @@ blend; alpha and additive have their own pipelines). The order is the sorting la
 sorted by Y (`scene::drawOrder`, D-214).
 
 1. **Light buffer** (only when the view is lit: a non-white ambient or any Light 2D): half resolution,
-   RGBA16F, cleared to the ambient color; each light is a quad added into it (`light2d.slang`).
+   RGBA16F, cleared to the ambient color; each light is a quad added into it (`light2d.slang`). When a sprite has a
+   normal map, a **normal pass** first draws every sprite's direction (or "none") into an RGBA8 buffer, and the light
+   buffer is full size and turns each light by it (D-278).
 2. **Sprite pass** into RGBA16F: each fragment multiplies by the light buffer, mixed toward 1 by the sprite's
    emissive value. Unlit views sample a 1×1 white texture.
 3. **Bloom** (only with strength above 0): the part above white goes down a five-level chain, back up it, and
@@ -244,7 +246,9 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 Shaders are written in Slang (`shaders/*.slang`). `ayana_add_shaders()` (in `cmake/Shaders.cmake`) compiles each
 module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`): Metal Shading
 Language, which the Metal backend compiles at load time, and SPIR-V for Vulkan. Precompiled `.metallib`, DXIL and
-WGSL outputs will be added to the same header with the backends that need them.
+WGSL outputs will be added to the same header with the backends that need them. The header's accessors ask
+`ayana::shaders::code()` (core `ShaderCode.h`) first: an editor built from source compiles a saved shader again with
+`slangc` and replaces its code there, then each `Renderer` makes its passes again (`editor/app/ShaderReload`, D-277).
 
 Convention: shaders declare resources in `(set, binding)` order with `[[vk::binding(b, s)]]`. Slang then numbers
 Metal resources per kind (buffers, textures, samplers) in that order, and the Metal backend derives the same

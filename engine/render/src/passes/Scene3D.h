@@ -1,6 +1,12 @@
 #pragma once
+#include <span>
 
 #include "Occlusion.h"
+#include "Fluid.h"
+#include "Hair.h"
+#include "GlobalIllumination.h"
+#include "Particles3D.h"
+#include "VirtualGeometry.h"
 #include "Post.h"
 #include "ayana/render/Cascades.h"
 #include "ayana/render/Frustum.h"
@@ -47,7 +53,8 @@ private:
         bool colored = false;      // reads colors from the mesh
         bool posed = false;        // its vertices follow joints
         bool early = false;        // depth and motion, for Screen
-        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u); }
+        bool wire = false;         // only its edges
+        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -62,7 +69,7 @@ private:
         auto order() const { return std::tuple(key.value(), textures, mesh->vertexBuffer.index, level); } // like ones next to each other
         bool alike(const Drawn& o) const { return mesh == o.mesh && level == o.level && textures == o.textures && key.value() == o.key.value(); }
     };
-    using TextureSetKey = std::array<rhi::TextureHandle, 5>;
+    using TextureSetKey = std::array<rhi::TextureHandle, 6>; // the 6th: the sampling, in its index (D-280)
     struct TextureSetLess {
         bool operator()(const TextureSetKey& a, const TextureSetKey& b) const {
             return std::ranges::lexicographical_compare(a, b, {}, &id, &id);
@@ -70,7 +77,7 @@ private:
         static u64 id(rhi::TextureHandle t) { return u64{t.index} << 32 | t.generation; }
     };
 
-    const GpuMesh* mesh(MeshId id) const;
+    const GpuMesh* mesh(MeshId id); // the rock: once it's made
     static PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh);
     rhi::PipelineHandle pipelineFor(PipelineKey key);
     u32 texturesOf(const GpuMaterial& material); // its place in m_textureSets
@@ -84,7 +91,8 @@ private:
     bool findOccluders(const Camera& camera, bool samples);
     void addOcclusion(PassList& passes, const math::mat4& viewProj, const SceneTarget& scene, u32 frame);
     // See-through meshes and sprites, from the furthest to the nearest.
-    void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view);
+    void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view,
+                     bool samples);
     void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
     void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture = {});
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view, bool culled = false, bool early = false);
@@ -124,6 +132,16 @@ private:
     u32 m_firstJointBefore = 0;
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     Occlusion m_occlusion;
+    Particles3D m_particles3D; // D-287
+    VirtualGeometry m_virtual; // D-289
+    GlobalIllumination m_gi;   // D-290
+    FluidPass m_fluid;         // D-294
+    HairPass m_hair;           // D-295
+    std::vector<Drawn> m_virtualDraws; // this view's solid ones that it draws; as ordinary meshes in the early pass
+    // Last frame's early depth, for particles that bounce: whether it was drawn, its size, and the camera it was seen with.
+    bool m_earlyBefore = false;
+    u32 m_earlyWidth = 0, m_earlyHeight = 0;
+    math::mat4 m_particleViewProj;
     std::vector<Drawn> m_occluders;
     std::vector<Occlusion::Batch> m_solidBatches;
     std::vector<Occlusion::Box> m_solidBoxes;
@@ -152,6 +170,7 @@ private:
         rhi::BufferHandle lights, cells;
         rhi::TextureHandle sky, local, open;
         rhi::BufferHandle views;
+        rhi::BufferHandle giLight; // global illumination's probes, when the set was made
         u32 layers = 0;
     };
     ShadowMap makeShadowMap(u32 size, u32 layers);
@@ -177,7 +196,33 @@ private:
     StorageRing m_lights, m_lightCells, m_lines;
     LightGrid m_lightGrid;
     std::vector<LocalLight> m_viewLights; // those that reach this view
-    GpuMesh m_cube, m_sphere;
+    // The built-in meshes, by MeshId; the rock is m_virtual's.
+    static constexpr std::pair<MeshId, const char*> kShapes[] = {{MeshId::Cube, "Cube"}, {MeshId::Sphere, "Sphere"}, {MeshId::Quad, "Quad"}, {MeshId::Plane, "Plane"},
+                                                                 {MeshId::Cylinder, "Cylinder"}, {MeshId::Capsule, "Capsule"}, {MeshId::Cone, "Cone"}};
+    std::array<GpuMesh, 9> m_shapes;
+    // Lit sprites (D-280): this frame's draws, with theirs resolved (turned to the camera, a material), and their materials.
+    std::span<const DrawItem> m_draws;
+    std::vector<DrawItem> m_resolved;
+    std::map<std::tuple<u64, u64, bool>, GpuMaterial> m_spriteMaterials;
+    rhi::SamplerHandle m_spritePixelated, m_spriteSmooth;
+    void resolveDraws(const RenderWorld& world, const Camera& camera);
+    // Cloths (D-292): a mesh each, its vertices written again each frame from where physics left its points.
+    struct ClothMesh {
+        std::array<GpuMesh, rhi::kMaxFramesInFlight> frames; // a vertex buffer for each frame on the way, one index buffer
+        u32 columns = 0, rows = 0;
+        u64 written = ~0ull; // the device frame
+        GpuMaterial material;
+    };
+    std::unordered_map<u64, ClothMesh> m_clothMeshes;
+    // Meshes made while the game runs (DrawItem::shape: a broken object's pieces, D-293), by their key, and the frame
+    // each was last drawn in: let go of when they haven't been for a while.
+    struct ShapeMesh {
+        GpuMesh mesh;
+        u64 used = 0;
+    };
+    std::unordered_map<u64, ShapeMesh> m_shapeMeshes;
+    const GpuMesh* clothMesh(const ClothDraw& cloth);
+    void dropClothMesh(ClothMesh& m);
 };
 
 } // namespace ayana::render

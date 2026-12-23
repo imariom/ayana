@@ -24,7 +24,7 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
     };
     dl->PushClipRect(min, max, true);
     const ImVec4 solid = c.axisY.vec4();
-    const ImVec4 trigger = c.iconCamera.vec4();
+    const ImVec4 trigger = c.gizmoTrigger.vec4();
     auto colorFor = [&](bool sensor, bool selected) {
         ImVec4 v = sensor ? trigger : solid;
         v.w = selected ? 1.0f : 0.45f;

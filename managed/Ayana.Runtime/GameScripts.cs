@@ -127,6 +127,11 @@ public static unsafe class GameScripts
                 if (kind == null) continue;
                 sb.Append("prop ").Append(f.Name).Append(' ').Append(kind).Append(' ')
                   .Append(Format(defaults != null ? f.GetValue(defaults) : null)).Append('\n');
+                if (kind == "number" && f.GetCustomAttribute<RangeAttribute>() is { } range)
+                {
+                    double step = range.Step == 0 && f.FieldType == typeof(int) ? 1 : range.Step;
+                    sb.Append(FormattableString.Invariant($"range {range.Min} {range.Max} {step}\n"));
+                }
             }
         }
         return sb.ToString();
@@ -197,17 +202,7 @@ public static unsafe class GameScripts
             }
             if (Construct(type, entity) is not Behaviour script) return -1;
             script.Attach(new Entity(entity), handle);
-            var fields = new Dictionary<string, FieldInfo>();
-            foreach (FieldInfo f in Properties(type)) fields[f.Name] = f;
-            foreach (string line in Utf8(overridesUtf8).Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            {
-                int tab = line.IndexOf('\t');
-                if (tab > 0 && fields.TryGetValue(line[..tab], out FieldInfo? f))
-                {
-                    try { Assign(f, script, line[(tab + 1)..]); }
-                    catch (FormatException) { Engine.Warn($"C#: {name}.{f.Name}: can't use the value '{line[(tab + 1)..]}'"); }
-                }
-            }
+            AssignAll(script, Utf8(overridesUtf8));
             s_instances.Add(handle, new Instance { Handle = handle, Script = script, Entity = entity });
             return 0;
         }
@@ -215,6 +210,52 @@ public static unsafe class GameScripts
         {
             Host.Report(ex);
             return -1;
+        }
+    }
+
+    // "name\tvalue" lines onto a script's fields.
+    static void AssignAll(Behaviour script, string values)
+    {
+        var fields = new Dictionary<string, FieldInfo>();
+        foreach (FieldInfo f in Properties(script.GetType())) fields[f.Name] = f;
+        foreach (string line in values.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int tab = line.IndexOf('\t');
+            if (tab > 0 && fields.TryGetValue(line[..tab], out FieldInfo? f))
+            {
+                try { Assign(f, script, line[(tab + 1)..]); }
+                catch (FormatException) { Engine.Warn($"C#: {script.GetType().Name}.{f.Name}: can't use the value '{line[(tab + 1)..]}'"); }
+            }
+        }
+    }
+
+    /// <summary>The Inspector changed a running script's properties: "name\tvalue" lines (D-317).</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_set_properties")]
+    public static void SetProperties(ulong handle, byte* valuesUtf8)
+    {
+        try
+        {
+            if (s_instances.TryGetValue(handle, out Instance? inst)) AssignAll(inst.Script, Utf8(valuesUtf8));
+        }
+        catch (Exception ex) { Host.Report(ex); }
+    }
+
+    /// <summary>What a running script's properties are now, for the Inspector: "name\tvalue" lines, or null.</summary>
+    [UnmanagedCallersOnly(EntryPoint = "ayana_get_properties")]
+    public static byte* GetProperties(ulong handle)
+    {
+        try
+        {
+            if (!s_instances.TryGetValue(handle, out Instance? inst)) return null;
+            var sb = new StringBuilder();
+            foreach (FieldInfo f in Properties(inst.Script.GetType()))
+                sb.Append(f.Name).Append('\t').Append(Format(f.GetValue(inst.Script))).Append('\n');
+            return Text(sb.ToString());
+        }
+        catch (Exception ex)
+        {
+            Host.Report(ex);
+            return null;
         }
     }
 

@@ -1,10 +1,14 @@
 #include "EditorApp.h"
 
+#include "BuiltinAssets.h"
+
 #include "../panels/AssetsPanel.h"
 #include "../panels/AssistPanel.h"
 #include "../panels/FileSystemPanel.h"
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
+#include "../panels/SourceControlPanel.h"
+#include "../panels/SceneGeometry.h"
 #include "../panels/ProfilerPanel.h"
 #include "../panels/SlicerPanel.h"
 #include "../panels/GamePanel.h"
@@ -41,6 +45,7 @@
 #include <ayana/core/Debugger.h>
 #include <ayana/core/Log.h>
 #include <ayana/core/Profile.h>
+#include <ayana/core/ShaderCode.h>
 #include <ayana/scene/Parallax.h>
 #include <ayana/scene/SampleScenes.h>
 #include <ayana/reflect/Registry.h>
@@ -58,6 +63,7 @@
 #include <thread>
 #include <chrono>
 #include <fstream>
+#include <map>
 #include <iterator>
 #include <string_view>
 
@@ -73,11 +79,14 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         if (a == "--screenshot") o.screenshotPath = next();
         else if (a == "--frames") o.maxFrames = std::strtoull(next(), nullptr, 10);
         else if (a == "--frame-stats") o.frameStatsPath = next();
+        else if (a == "--shaders") o.shaderFolder = next();
         else if (a == "--theme") {
             const std::string_view t = next();
-            o.theme = t == "light" ? ThemeMode::Light : t == "gray" ? ThemeMode::DarkGray : ThemeMode::Dark;
+            o.theme = themeModeFromString(t);
         }
         else if (a == "--default-layout") o.defaultLayout = true;
+        else if (a == "--no-splash") o.noSplash = true;
+        else if (a == "--hub-motion") o.hubMotion = true;
         else if (a == "--settings-dir") o.settingsDir = next();
         else if (a == "--projects-dir") o.projectsDir = next();
         else if (a == "--debug-floating") o.debugFloating = true;
@@ -89,6 +98,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-dock-sizes") o.debugDockSizes = true;
         else if (a == "--debug-drag-splitter") o.debugDragSplitter = true;
         else if (a == "--debug-play") o.debugPlay = true;
+        else if (a == "--debug-time-travel") o.debugTimeTravel = o.start2D = true;
         else if (a == "--play") o.play = true;
         else if (a == "--play-from-camera") o.playFromCamera = true;
         else if (a == "--project-settings") o.projectSettings = true;
@@ -115,6 +125,10 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-animator3d") o.debugAnimator3D = true;
         else if (a == "--debug-placing") o.debugPlacing = true;
         else if (a == "--debug-navigation") o.debugNavigation = true;
+        else if (a == "--debug-preferences") o.debugPreferences = true;
+        else if (a == "--debug-context") o.debugContext = true;
+        else if (a.starts_with("--debug-") && EditorApp::isWorkflowCheck(a.substr(8))) o.workflow = a.substr(8);
+        else if (a == "--debug-sliders") o.debugSliders = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
         else if (a == "--debug-sorting") o.debugSorting = true;
@@ -131,6 +145,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-build") o.debugBuild = true;
         else if (a == "--debug-file-undo") o.debugFileUndo = true;
         else if (a == "--debug-long-session") o.debugLongSession = true;
+        else if (a == "--debug-procedural") o.debugProcedural = true;
+        else if (a == "--debug-skin") o.debugSkin = true;
         else if (a == "--debug-resize") o.debugResize = true;
         else if (a == "--debug-resize-shots") o.debugResizeShots = next();
         else if (a == "--debug-csharp") o.debugCSharp = true;
@@ -138,6 +154,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-filesystem") o.debugFileSystem = true;
         else if (a == "--debug-menus") o.debugMenus = true;
         else if (a == "--debug-tabs") o.debugTabs = true;
+        else if (a == "--debug-topbar") o.debugTopBar = true;
         else if (a == "--debug-inspector") o.debugInspector = true;
         else if (a == "--debug-script-cards") o.debugScriptCards = true;
         else if (a == "--debug-fonts") o.debugFonts = true;
@@ -203,6 +220,7 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 }
 
 EditorApp::~EditorApp() {
+    m_git.reset(); // its thread runs programs through the platform, which goes last
     m_assist.reset();
     stopAgents("The editor closed");
     m_commands.purgeStaging([this](const std::string& p) { return m_platform && m_platform->moveToTrash(p); });
@@ -215,7 +233,9 @@ EditorApp::~EditorApp() {
     if (m_modelThumbRendererReady) m_modelThumbRenderer.shutdown();
     for (auto& [path, thumb] : m_ctx.modelThumbnails)
         if (thumb.texture && m_device) m_device->destroy(thumb.texture);
-    for (rhi::TextureHandle* t : {&m_ctx.thumbnailCube, &m_ctx.thumbnailSphere, &m_ctx.thumbnailMaterial})
+    for (rhi::TextureHandle& t : m_ctx.thumbnailShapes)
+        if (t) m_device->destroy(std::exchange(t, {}));
+    for (rhi::TextureHandle* t : {&m_ctx.thumbnailMaterial})
         if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
     m_scripts.shutdown();
@@ -301,6 +321,12 @@ bool EditorApp::init() {
          m_options.frameStatsPath.empty()}); // measured without waiting for the display
     if (!m_swapchain) return false;
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
+#if defined(AYANA_SLANGC)
+    // A development build reloads the engine's shaders when they're saved (TODO 4.4, D-277); an installed one has no
+    // sources or compiler, and start() says no.
+    m_shaderReload.start({m_options.shaderFolder.empty() ? std::filesystem::path(AYANA_SOURCE_DIR) / "shaders" : std::filesystem::path(m_options.shaderFolder),
+                          AYANA_SLANGC, m_device->info().shaderFormat == rhi::ShaderCodeFormat::SpirV ? "spirv" : "metal"});
+#endif
 
     m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
     m_recent.load();
@@ -324,9 +350,9 @@ bool EditorApp::init() {
         m_currentLayout = m_options.layout;
         m_pendingLayout = m_options.layout; // --layout: rebuild even when an ini exists
     }
-    if (m_options.theme) m_prefs.theme = *m_options.theme == ThemeMode::Light      ? Preferences::ThemeChoice::Light
-                                         : *m_options.theme == ThemeMode::DarkGray ? Preferences::ThemeChoice::DarkGray
-                                                                                   : Preferences::ThemeChoice::Dark;
+    if (m_options.theme)
+        m_prefs.theme = *m_options.theme == ThemeMode::LightGray ? Preferences::ThemeChoice::LightGray
+                                                                 : Preferences::ThemeChoice::DarkGray;
     loadFonts();
 
     m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device, m_swapchain->format());
@@ -340,10 +366,15 @@ bool EditorApp::init() {
     m_ctx.scene = &m_scene;
     m_ctx.commands = &m_commands;
     m_ctx.prefabs = &m_prefabs;
+    m_ctx.liveScriptProperties = [this](scene::EntityId e, const Guid& script) { return m_scripts.scriptProperties(e, script); };
+    m_ctx.setLiveScriptProperties = [this](scene::EntityId e, const Guid& script, std::span<const scene::ScriptProperty> values) {
+        m_scripts.setScriptProperties(e, script, values);
+    };
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.setViewSide = [this](SceneViewSide side) { setViewSide(side); };
-    m_ctx.openProjectSettings = [this] { m_openProjectSettings = true; };
+    m_ctx.openAssistSettings = [this] { openPreferences(10); };
+    m_ctx.openProjectSettings = [this](ProjectPage page) { openProjectSettings(page); };
     m_ctx.runLua = [this](const std::string& source, std::string& out) {
         scripting::ScriptSystem& vm = m_ctx.playing ? m_scripts : m_consoleLua;
         if (!vm.initialized()) m_consoleLua.init(m_scene, nullptr, nullptr, scriptLoader());
@@ -378,6 +409,10 @@ bool EditorApp::init() {
     m_ctx.setTheme = [this](ThemeMode mode) { applyTheme(mode); };
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { requestQuit(); };
+    m_ctx.showPanel = [this](const std::string& id) { showPanel(id); };
+    m_ctx.openAsset = [this](const std::string& path) { openAsset(path); };
+    m_ctx.playPreview = [this](const std::string& path) { playPreview(path); };
+    m_ctx.fontPreview = [this](const std::string& path) { return m_fontPicker.preview(m_assets.absolutePath(path)); };
     m_ctx.openSlicer = [this] { showPanel("SpriteSlicer"); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
@@ -392,6 +427,15 @@ bool EditorApp::init() {
     m_fontPicker.defaultFontData = embedded::Inter_RegularCode();
     m_fontPicker.defaultFontLicense = embedded::Inter_OFLCode();
     m_ctx.revealFile = [this](const std::string& path) { m_platform->revealInFileManager(path); };
+    m_git = std::make_unique<SourceControl>(*m_platform);
+    m_ctx.git = m_git.get();
+    m_ctx.beforeFilesChange = [this](std::function<void()> run) {
+        confirmDiscard([this, run = std::move(run)] {
+            std::error_code ec;
+            m_sceneTime = std::filesystem::last_write_time(m_scenePath, ec);
+            run();
+        });
+    };
     m_ctx.events = &m_bus;
     m_ctx.compileCSharp = [this] { compileCSharp(true); };
     // Undo / redo restored a file: the project settings are re-read (D-052); prefabs and other assets
@@ -453,6 +497,8 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<ProfilerPanel>());
     m_panels.back()->open = false; // closed until Window > Profiler (D-208)
     m_panels.push_back(std::make_unique<HistoryPanel>());
+    m_panels.push_back(std::make_unique<SourceControlPanel>());
+    m_panels.back()->open = false; // closed until the status bar's Git or Window > Git (D-337)
     m_panels.push_back(std::make_unique<AssistPanel>());
     m_assistPanel = static_cast<AssistPanel*>(m_panels.back().get());
 
@@ -556,7 +602,7 @@ int EditorApp::run() {
         profiledFrame(m_timer.tick());
         const u64 n = m_timer.frameIndex();
         if (m_options.debugClickSearch && n == 20) {
-            // Click the middle of the title-bar search field through the OS event path.
+            // Click the middle of the title-bar search button through the OS event path.
             const ImGuiViewport* vp = ImGui::GetMainViewport();
             (void)vp;
             m_window->postTestClick(m_searchRect.GetCenter().x - ImGui::GetMainViewport()->Pos.x,
@@ -595,7 +641,7 @@ int EditorApp::run() {
         log::info("Quit in Fullscreen Panel or Focus Mode: saved the whole layout");
     }
     if (m_options.debugClickSearch)
-        check(m_searchActivated, "click-search: a click on the title bar's search field reaches it (through the OS)");
+        check(m_searchActivated, "click-search: a click on the title bar's search button reaches it (through the OS)");
     if (m_options.debugDockSizes) {
         logDockSizes();
         checkDockSizes();
@@ -646,6 +692,19 @@ void EditorApp::openProject() {
     if (!openProjectAt(dir)) m_showHub = true;
 }
 
+// The project's repository; and once Git has changed files, the open scene is read again if its file is another now.
+void EditorApp::followGit() {
+    m_git->open(m_project ? m_project->root : std::filesystem::path());
+    if (m_gitDone == m_git->done()) return;
+    m_gitDone = m_git->done();
+    if (!m_assets.isOpen()) return;
+    applyAssetChanges(m_assets.refresh());
+    if (m_ctx.playing || m_commands.dirty() || m_scenePath.empty()) return;
+    std::error_code ec;
+    const auto written = std::filesystem::last_write_time(m_scenePath, ec);
+    if (!ec && written != m_sceneTime) openScene(m_scenePath);
+}
+
 void EditorApp::pollAssets(f32 dt) {
     // Rescan the Assets folder twice a second; reload what changed on disk.
     if (!m_assets.isOpen()) return;
@@ -666,6 +725,15 @@ void EditorApp::pollAssets(f32 dt) {
 }
 
 namespace {
+
+// A theme color for the renderer, which works in linear light.
+math::vec3 linearColor(const Color& c) {
+    const auto linear = [](std::uint8_t v) {
+        const float s = static_cast<float>(v) / 255.0f;
+        return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+    };
+    return {linear(c.r), linear(c.g), linear(c.b)};
+}
 bool isLuaPath(std::string_view path) { return path.ends_with(".lua") || path.ends_with(".luau"); }
 } // namespace
 
@@ -678,6 +746,10 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
             usize n = scene::renameAssetReferences(m_scene, c.from, c.path);
             if (m_ctx.playing) n += scene::renameAssetReferences(m_sceneBeforePlay, c.from, c.path);
             m_commands.renameAssetReferences(c.from, c.path);
+            if (m_project && (m_project->startScene == c.from || m_project->icon == c.from)) { // what the game starts with
+                (m_project->startScene == c.from ? m_project->startScene : m_project->icon) = c.path;
+                assets::saveProject(*m_project);
+            }
             if (n) m_commands.setDirty();
             if (m_assets.isOpen() && m_scenePath == m_assets.absolutePath(c.from).string()) {
                 m_scenePath = m_assets.absolutePath(c.path).string();
@@ -699,7 +771,8 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     }
     // Sprite animation files (D-190): Play reads the new version.
     for (const assets::AssetChange& c : changes)
-        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Model) {
+        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Model ||
+            c.type == assets::AssetType::Texture) { // an Aseprite file's tags are clips (D-282)
             m_scripts.invalidateAnimation(c.path);
             if (c.kind == assets::AssetChange::Kind::Moved) m_scripts.invalidateAnimation(c.from);
         }
@@ -828,6 +901,7 @@ void EditorApp::loadSettings() {
     m_ctx.showGameColliders = m_prefs.showGameColliders;
     m_ctx.localAxes = m_prefs.localAxes;
     m_ctx.showStats = m_prefs.showStats;
+    m_ctx.shading3D = static_cast<render::Shading>(m_prefs.shading3D);
     m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
     m_ctx.showCellCoords = m_prefs.showCellCoords;
     m_ctx.snapMove = m_prefs.snapMove;
@@ -853,6 +927,7 @@ void EditorApp::saveSettings() const {
     p.showGameColliders = m_ctx.showGameColliders;
     p.localAxes = m_ctx.localAxes;
     p.showStats = m_ctx.showStats;
+    p.shading3D = static_cast<int>(m_ctx.shading3D);
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
     p.snapMove = m_ctx.snapMove;
@@ -862,9 +937,7 @@ void EditorApp::saveSettings() const {
 }
 
 void EditorApp::applyTheme(ThemeMode mode) {
-    m_prefs.theme = mode == ThemeMode::Light      ? Preferences::ThemeChoice::Light
-                    : mode == ThemeMode::DarkGray ? Preferences::ThemeChoice::DarkGray
-                                                  : Preferences::ThemeChoice::Dark;
+    m_prefs.theme = mode == ThemeMode::LightGray ? Preferences::ThemeChoice::LightGray : Preferences::ThemeChoice::DarkGray;
     setTheme(mode);
     saveSettings();
     log::info("Theme: {}", toString(mode));
@@ -912,6 +985,7 @@ void EditorApp::frame(f32 dt) {
     m_bus.dispatchQueued(); // events posted by background work (builds)
     pollCSharpBuild();      // a finished C# build: errors, hot reload
     pollCppBuild();         // a finished C++ module build
+    pollShaders();          // a saved shader, compiled (TODO 4.4)
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
         if (e.type == platform::EventType::WindowCloseRequested && e.windowId == m_window->id()) requestQuit(); // not a panel's
@@ -926,6 +1000,10 @@ void EditorApp::frame(f32 dt) {
         const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp ||
                            e.type == platform::EventType::TextInput;
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
+        if (e.type == platform::EventType::FileDropped) {
+            if (m_showHub) hubFileDropped(e.text);
+            else m_ctx.droppedFiles.emplace_back(e.text);
+        }
         if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
             log::info("debug-click-search: mouse down at ({:.0f}, {:.0f})", e.x, e.y);
         if (m_options.checkName.empty() || m_options.debugClickSearch) m_input.handle(e);
@@ -933,6 +1011,7 @@ void EditorApp::frame(f32 dt) {
 
     {
         AYANA_PROFILE_SCOPE("Watch files");
+        followGit();
         pollAssets(dt);
     }
     updateRecovery(dt);
@@ -947,6 +1026,12 @@ void EditorApp::frame(f32 dt) {
         }
     }
 
+    // A right click that doesn't move opens the Scene view's menu; one that does turns or pans the view.
+    if (m_input.mousePressed(platform::MouseButton::Right)) m_ctx.rightDragged = false;
+    else if (m_input.mouseDown(platform::MouseButton::Right) && std::abs(m_input.mouseDeltaX()) + std::abs(m_input.mouseDeltaY()) > 1.0f)
+        m_ctx.rightDragged = true;
+
+    if (std::exchange(m_ctx.inspectorRequest, false)) showPanel("Inspector");
     // Simulation
     if (m_ctx.is2D()) {
         const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -957,14 +1042,35 @@ void EditorApp::frame(f32 dt) {
         const bool active = m_ctx.viewportHovered || m_ctx.flying;
         // Turning or flying leaves a flat view.
         if (const bool alt = m_input.keyDown(platform::Key::LeftAlt) || m_input.keyDown(platform::Key::RightAlt);
-            m_ctx.viewSide != SceneViewSide::Perspective && active && (m_input.mousePressed(platform::MouseButton::Right) || (alt && m_input.mousePressed(platform::MouseButton::Left))))
+            m_ctx.viewSide != SceneViewSide::Perspective && active &&
+            ((m_input.mouseDown(platform::MouseButton::Right) && m_ctx.rightDragged) || (alt && m_input.mousePressed(platform::MouseButton::Left))))
             setViewSide(SceneViewSide::Perspective);
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, active);
         if (!m_ctx.flying) m_ctx.flying = m_orbit.update(m_camera, m_input, active, [this] { return orbitPivot(); });
     }
-    m_window->setRelativeMouseMode(m_ctx.flying && !m_ctx.is2D());
+    { // A game that locks the cursor has the mouse while the Game view has focus (D-272).
+        using platform::MouseButton;
+        const bool captured = m_gameMouse.update({
+            .playing = m_ctx.playing,
+            .paused = m_ctx.paused || m_ctx.waitingForDebugger,
+            .gameVisible = m_ctx.gameVisible,
+            .gameHovered = m_ctx.gameHovered,
+            .clicked = m_input.mousePressed(MouseButton::Left) || m_input.mousePressed(MouseButton::Right) ||
+                       m_input.mousePressed(MouseButton::Middle),
+            .escape = m_input.keyPressed(platform::Key::Escape),
+            .editorFocused = m_windowFocused,
+            .gameLocksCursor = m_ctx.gameLocksCursor,
+        });
+        if (captured && !m_ctx.gameCaptured && !m_cursorLockNoted) {
+            m_cursorLockNoted = true;
+            log::info("The game has the mouse: press Escape to free it, and click the Game view to give it back");
+        }
+        m_ctx.gameCaptured = captured;
+    }
+    m_window->setRelativeMouseMode((m_ctx.flying && !m_ctx.is2D()) || m_ctx.gameCaptured);
     if (m_openSampleOnStart && m_timer.frameIndex() == 1) openDefaultSample();
     if (m_options.debugPlay) debugPlay(m_timer.frameIndex());
+    if (m_options.debugTimeTravel) debugTimeTravel(m_timer.frameIndex());
     if (m_options.play && m_timer.frameIndex() == 2) play();
     if (m_options.playFromCamera && m_timer.frameIndex() == 2) playFromCamera();
     if (m_options.debugLive && m_timer.frameIndex() == 4) {
@@ -977,7 +1083,7 @@ void EditorApp::frame(f32 dt) {
             }
         log::info("debug-live: {} live edit(s)", m_ctx.liveEdits.size());
     }
-    if (m_options.projectSettings && m_timer.frameIndex() == 8) m_openProjectSettings = true; // after the startup tab focus
+    if (m_options.projectSettings && m_timer.frameIndex() == 8) m_projectUi.open = true; // after the startup tab focus
     // "Wait for debugger": nothing runs until one attaches (or the option is turned off).
     if (m_ctx.waitingForDebugger && (!m_ctx.waitForDebugger || debuggerAttached())) startHeldScripts();
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
@@ -1030,13 +1136,10 @@ void EditorApp::frame(f32 dt) {
                               "the editor keeps its window");
                 m_displaySeen = m_scripts.displayVersion();
             }
-            // The cursor (D-181): hidden over the Game view only; the editor never locks it, so it stays free.
+            // The cursor (D-181, D-272): hidden over the Game view; locked only while the Game view has focus.
             const auto cursor = m_scripts.cursor();
             m_ctx.gameHidesCursor = !cursor.visible;
-            if (cursor.locked && !m_cursorLockNoted) {
-                m_cursorLockNoted = true;
-                log::info("input.set_cursor_locked: the cursor stays free in the editor; it locks in the player");
-            }
+            m_ctx.gameLocksCursor = cursor.locked;
         } else { // Run > Simulate Physics: no scripts
             m_simulation.syncActive(m_scene);
             m_simulation.step(m_scene, step);
@@ -1065,6 +1168,9 @@ void EditorApp::frame(f32 dt) {
         // In Play, game time (D-175): scaled, 0 while the game is paused (game.pause()).
         m_scene.update(m_ctx.playing ? dt * m_scripts.gameTimeScale() : dt, m_ctx.playing, // edit mode: previews only
                        m_ctx.playing || !m_ctx.particlesPaused);
+    if (advance) m_recorder.record(m_scene, m_playSeconds); // time travel (D-284)
+    m_ctx.timeTraveling = m_recorder.showing();
+    updateTrail();
 
     // UI
     m_imgui->newFrame();
@@ -1075,6 +1181,10 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
     if (m_options.debugPlacing) debugPlacing(m_timer.frameIndex());
     if (m_options.debugNavigation) debugNavigation(m_timer.frameIndex());
+    if (m_options.debugPreferences) debugPreferences(m_timer.frameIndex());
+    if (m_options.debugContext) debugContext(m_timer.frameIndex());
+    if (!m_options.workflow.empty()) debugWorkflow();
+    if (m_options.debugSliders) debugSliders(m_timer.frameIndex());
     if (m_options.debugAnimator3D) debugAnimator3D(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
     if (m_options.debugSorting) debugSorting(m_timer.frameIndex());
@@ -1092,12 +1202,15 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugBuild) debugBuild(m_timer.frameIndex());
     if (m_options.debugFileUndo) debugFileUndo(m_timer.frameIndex());
     if (m_options.debugLongSession) debugLongSession(m_timer.frameIndex());
+    if (m_options.debugProcedural) debugProcedural(m_timer.frameIndex());
+    if (m_options.debugSkin) debugSkin(m_timer.frameIndex());
     if (m_options.debugResize) debugResize(m_timer.frameIndex());
     if (m_options.debugCSharp) debugCSharp(m_timer.frameIndex());
     if (m_options.debugDebugger) debugDebugger(m_timer.frameIndex());
     if (m_options.debugFileSystem) debugFileSystem(m_timer.frameIndex());
     if (m_options.debugMenus) debugMenus(m_timer.frameIndex());
     if (m_options.debugTabs) debugTabs(m_timer.frameIndex());
+    if (m_options.debugTopBar) debugTopBar(m_timer.frameIndex());
     if (m_options.debugInspector) debugInspector(m_timer.frameIndex());
     if (m_options.debugScriptCards) debugScriptCards(m_timer.frameIndex());
     if (m_options.debugFonts) debugFonts(m_timer.frameIndex());
@@ -1128,12 +1241,24 @@ void EditorApp::frame(f32 dt) {
     m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
     m_ctx.uiVisible = false;   // and the UI Designer
     m_fontPicker.loadPendingFonts(); // fonts can't be added to ImGui mid-frame
+    if (!m_ctx.previewing.empty() && !m_audio.isPlaying(m_previewVoice)) m_ctx.previewing.clear();
+    syncHubWindow();
     ImGui::NewFrame();
     {
         AYANA_PROFILE_SCOPE("Editor UI");
         if (m_showHub) drawHub();
         else drawUi();
         drawPreferences();
+        drawAbout();
+        if (!m_showHub) drawBuildGame();
+        // Scatters and Roads whose rules changed this frame place their things again (D-296): in the same undo step.
+        if (!m_ctx.playing && !m_showHub && m_ctx.scene && scene::anyStale(*m_ctx.scene)) {
+            // In a scene just opened, it's part of opening it: no step to undo, and nothing to save.
+            scene::generateStale(*m_ctx.scene, editorGround(m_ctx));
+            if (m_sceneJustOpened) m_commands.clearHistory();
+            else m_commands.markEdit();
+        }
+        m_sceneJustOpened = false;
         m_commands.endFrame();
         ImGui::Render();
         m_imgui->updateWindows();
@@ -1170,16 +1295,15 @@ void EditorApp::renderThumbnails(rhi::CommandList& cmd) {
     for (const scene::EntityId e : m_scene.all())
         if (const scene::MeshRenderer* mr = m_scene.get<scene::MeshRenderer>(e)) mat = mr->material;
 
-    const std::array<std::pair<render::MeshId, rhi::TextureHandle*>, 3> jobs = {{
-        {render::MeshId::Cube, &m_ctx.thumbnailCube},
-        {render::MeshId::Sphere, &m_ctx.thumbnailSphere},
-        {render::MeshId::Sphere, &m_ctx.thumbnailMaterial},
-    }};
+    std::vector<std::pair<render::MeshId, rhi::TextureHandle*>> jobs{{render::MeshId::Sphere, &m_ctx.thumbnailMaterial}};
+    for (const BuiltinAsset& b : builtinAssets()) // the rock takes a while to make: an icon stands for it
+        if (b.kind == BuiltinAsset::Kind::Mesh && b.mesh != render::MeshId::Rock) jobs.emplace_back(b.mesh, &m_ctx.thumbnailShapes[static_cast<usize>(b.mesh)]);
     for (std::size_t i = 0; i < jobs.size(); ++i) {
         *jobs[i].second = makeTarget("AssetThumbnail");
         world.draws.clear();
-        render::Material m = i == 1 ? render::Material{{0.70f, 0.70f, 0.72f}, 0.0f, 0.55f} : mat;
-        world.draws.push_back({jobs[i].first, nullptr, math::rotation(math::quat::fromAxisAngle({0, 1, 0}, 0.5f)), m});
+        render::Material m = i == 0 ? mat : render::Material{{0.70f, 0.70f, 0.72f}, 0.0f, 0.55f};
+        const float fit = jobs[i].first == render::MeshId::Capsule ? 0.6f : 1.0f; // it's two units high
+        world.draws.push_back({jobs[i].first, nullptr, math::trs({}, math::quat::fromAxisAngle({0, 1, 0}, 0.5f), math::vec3(fit)), m});
         m_thumbnailRenderer.render(cmd, world, cam, *jobs[i].second, size, size);
         const rhi::TextureBarrier b[] = {{*jobs[i].second, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd.barrier(b);
@@ -1280,12 +1404,22 @@ void EditorApp::renderFrame() {
         else if (m_ctx.playing && m_scripts.initialized())
             m_scripts.drawDebug(m_world, m_camera, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
                                 m_ctx.framebufferScale, m_assets.isOpen() ? &m_fonts : nullptr);
+        if (m_ctx.is2D()) m_trail.emit(m_world, m_camera2D, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
+                                       m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
+        else m_trail.emit(m_world, m_camera, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},
+                          m_ctx.framebufferScale, m_assets.isOpen() ? &m_fonts : nullptr);
         if (!m_ctx.is2D()) m_navigationView.addTo(m_world, m_ctx);
         if (m_ctx.is2D()) {
             m_world.clearColor = {0.030f, 0.040f, 0.075f};
             m_renderer.render2D(*cmd, m_world, m_camera2D, m_ctx.viewportTexture, m_ctx.viewportWidth,
                                 m_ctx.viewportHeight, m_ctx.framebufferScale);
         } else {
+            m_world.drawSky = m_world.occlusion = true;
+            m_world.shadeAs(m_ctx.shading3D);
+            if (m_ctx.shading3D == render::Shading::Wireframe) {
+                m_world.clearColor = linearColor(colors().bgInput);
+                m_world.wireColor = linearColor(colors().textSecondary);
+            }
             m_renderer.render(*cmd, m_world, m_camera, m_ctx.viewportTexture, m_ctx.viewportWidth, m_ctx.viewportHeight);
         }
         const rhi::TextureBarrier b[] = {
@@ -1457,7 +1591,7 @@ void EditorApp::play(bool runScripts) {
         m_scripts.setRumbleHandler([this](u32 id, float low, float high, float seconds) { // input.rumble
             return m_platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
         });
-        m_ctx.gameHidesCursor = false;
+        m_ctx.gameHidesCursor = m_ctx.gameLocksCursor = false;
         m_cursorLockNoted = false;
         // scene.load (M3-G step 6, D-178): only the Play copy changes; Stop brings back the scene being edited.
         m_scripts.setPreloader(&m_preloader);
@@ -1492,6 +1626,8 @@ void EditorApp::play(bool runScripts) {
     }
     m_ctx.playing = true;
     m_ctx.paused = false;
+    m_gameMouse.play(); // the Game view comes to the front with focus (D-272)
+    m_recorder.start(m_scene); // time travel (D-284)
     log::info("Play");
 }
 
@@ -1544,6 +1680,9 @@ void EditorApp::playFromCamera() {
 
 void EditorApp::stop() {
     if (!m_ctx.playing) return;
+    backToPresent(); // the play copy as it is, before what Stop does to it
+    m_recorder.stop();
+    m_trail.clear();
     m_ctx.waitingForDebugger = false;
 #if AYANA_HAS_DOTNET
     if (m_csharp) m_csharp->detach();
@@ -1591,6 +1730,8 @@ void EditorApp::stop() {
     }
     m_ctx.playing = false;
     m_ctx.paused = false;
+    m_gameMouse.stop();
+    m_ctx.gameCaptured = m_ctx.gameLocksCursor = false;
     if (keptCount) log::info("Stop: scene restored, kept {} component(s)", keptCount);
     else log::info("Stop: scene restored");
 }
@@ -1613,10 +1754,17 @@ void EditorApp::startHeldScripts() {
 }
 
 void EditorApp::togglePause() {
-    if (m_ctx.playing) m_ctx.paused = !m_ctx.paused;
+    if (!m_ctx.playing) return;
+    if (m_ctx.paused) backToPresent(); // the game goes on from now, not from the past shown
+    m_ctx.paused = !m_ctx.paused;
+}
+
+void EditorApp::backToPresent() {
+    if (m_recorder.showing()) m_recorder.present(m_scene);
 }
 
 void EditorApp::stepFrame() {
+    backToPresent();
     if (!m_ctx.playing) play();
     m_ctx.paused = true;
     m_stepRequested = true;
@@ -1624,6 +1772,7 @@ void EditorApp::stepFrame() {
 
 void EditorApp::drawUi() {
     dispatchMenuShortcuts();
+    m_ctx.panelCommands = {}; // a panel of files with the focus sets them again
     drawTopBar();
     if (m_ctx.playing) drawPlayBanner();
     else drawAgentBanner();
@@ -1679,7 +1828,10 @@ void EditorApp::drawPlayBanner() {
                         currentProcessId());
         const char* msg = m_ctx.waitingForDebugger ? waitMsg.c_str() : "Edits made now are discarded on Stop.";
         const ImVec2 ms = ui::textSize(f, fs, msg);
-        ui::drawText(dl, f, fs, {p0.x + 32.0f + ss.x + 10.0f, IM_ROUND(cy - ms.y * 0.5f)}, c.textPrimary.u32(), msg);
+        if (m_ctx.paused && !m_ctx.waitingForDebugger && m_recorder.frames() >= 2)
+            drawTimeTravel({p0.x + 32.0f + ss.x + 14.0f, p0.y}, {p1.x - 220.0f, p1.y});
+        else
+            ui::drawText(dl, f, fs, {p0.x + 32.0f + ss.x + 10.0f, IM_ROUND(cy - ms.y * 0.5f)}, c.textPrimary.u32(), msg);
         // Keeps every component the user edited in the Inspector since Play (D-036's "Keep Values After Play").
         const char* keep = "Keep selected changes";
         const ImVec2 ks = ui::textSize(fonts().semibold, fs, keep);
@@ -1710,10 +1862,12 @@ void EditorApp::drawPlayBanner() {
 }
 
 void EditorApp::drawPlayFrame() {
-    // 2 px play.tint frame around the window.
+    // 2 px play.tint frame around the window, following its rounded corners.
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::GetForegroundDrawList(vp)->AddRect(vp->Pos, {vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y},
-                                               colors().playTint.u32(), 0.0f, 2.0f);
+    const float radius = m_window ? m_window->cornerRadius() : 0.0f;
+    ImGui::GetForegroundDrawList(vp)->AddRect({vp->Pos.x + 1.0f, vp->Pos.y + 1.0f},
+                                               {vp->Pos.x + vp->Size.x - 1.0f, vp->Pos.y + vp->Size.y - 1.0f},
+                                               colors().playTint.u32(), std::max(radius - 1.0f, 0.0f), 2.0f);
 }
 
 // Status bar: the last script reload (ScriptReloadEvent). "Compiling …" while a build runs, "… reloaded ·
@@ -1839,7 +1993,7 @@ void EditorApp::drawStatusActivity(float x, float cy, float limit) {
     // The selection, and "Unsaved" (click to save).
     if (x + selectionW <= limit) {
         divider();
-        ui::drawIcon(dl, selected.empty() ? icons::kLayers : icons::kSquare, {x + 7.0f, cy}, m.iconSize - 1.0f,
+        ui::drawIcon(dl, selected.empty() ? icons::kLayers : icons::kPointer, {x + 7.0f, cy}, m.iconSize - 1.0f,
                      c.textSecondary.u32());
         x += 22.0f;
         x += text(x, selection, c.textMuted.u32());
@@ -1912,7 +2066,10 @@ void EditorApp::drawReloadStatus(float& x, float cy) {
                 if (canOpen) ImGui::TextUnformatted("Click to open the first error");
                 ImGui::PopStyleColor();
             } else {
-                for (const std::string& file : e.files) ImGui::TextUnformatted(file.c_str());
+                {
+                    ui::PathFont pathFont;
+                    for (const std::string& file : e.files) ImGui::TextUnformatted(file.c_str());
+                }
                 if (e.state == State::Reloaded) {
                     ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.vec4());
                     const std::string where = e.instances ? std::format("Reloaded in {} running object{}", e.instances,
@@ -1956,10 +2113,9 @@ void EditorApp::drawStatusBar() {
             return ts.x;
         };
         // Right: git · fps · memory · version (1px dividers)
-        const GitStatus::Info gi = m_prefs.gitStatus ? m_git.info() : GitStatus::Info{};
-        std::string git = gi.branch.empty() ? "Git: none" : "Git: " + gi.branch;
-        if (!gi.branch.empty() && gi.changes >= 0)
-            git += gi.changes == 0 ? " · clean" : std::format(" · {} change{}", gi.changes, gi.changes == 1 ? "" : "s");
+        const std::shared_ptr<const SourceControl::Info> gi = m_git->info();
+        std::string git = gi->branch.empty() ? "Git: none" : "Git: " + gi->branch;
+        if (!gi->branch.empty()) git += gi->files.empty() ? " · clean" : std::format(" · {} change{}", gi->files.size(), gi->files.size() == 1 ? "" : "s");
         const std::string mem = std::format("Memory {:.0f} MB", static_cast<double>(processMemoryBytes()) / (1024.0 * 1024.0));
         const std::string ver = std::format("Ayana {}", versionString());
         // The editor's frame rate (moved here from the Scene view, D-074; Show > Stats has the details).
@@ -1984,10 +2140,90 @@ void EditorApp::drawStatusBar() {
             rightItem(mem, icons::kMemoryStick, true);
             rightItem(fps, icons::kActivity, true);
         }
-        if (m_prefs.gitStatus) rightItem(git, icons::kGitBranch, false);
+        if (m_prefs.gitStatus) {
+            const float right = rx;
+            rightItem(git, icons::kGitBranch, false);
+            const ImVec2 a{rx - 8.0f, o.y + 4.0f}, b{right + 8.0f, o.y + m.statusBarHeight - 4.0f};
+            ImGui::SetCursorScreenPos(a);
+            if (ImGui::InvisibleButton("##git", {b.x - a.x, b.y - a.y})) showPanel("SourceControl");
+            ui::debugRect("status.git");
+            if (ImGui::IsItemHovered()) {
+                dl->AddRectFilled(a, b, c.bgHover.withAlpha(0.5f).u32(), m.radiusButton);
+                ImGui::SetTooltip("Open the Git panel");
+            }
+        }
         drawStatusActivity(o.x + 22.0f, cy, rx - 36.0f);
     }
     ImGui::End();
+}
+
+// --debug-time-travel (D-284; the built-in demo scene): Play with the player running right, pause, drag the Play
+// banner's timeline back (the player shows where it was, the Inspector is read only, the trail is there), Back to now,
+// then a step back with the left arrow, and Resume, which goes on from now.
+void EditorApp::debugTimeTravel(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId player = scene::kNoEntity;
+    static float now = 0.0f;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto key = [this](platform::Key k, bool down) {
+        platform::Event e;
+        e.type = down ? platform::EventType::KeyDown : platform::EventType::KeyUp;
+        e.key = k;
+        m_input.handle(e);
+    };
+    const auto over = [&](std::string_view name, float x = 0.5f) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (r == rects.end()) check(false, std::format("time travel: '{}' is there", name));
+        else io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * x, (r->min.y + r->max.y) * 0.5f);
+    };
+    const auto x = [&] { return m_scene.exists(player) ? m_scene.worldMatrix(player).cols[3].x : 0.0f; };
+    switch (frame) {
+    case 5:
+        play();
+        for (const scene::EntityId e : m_scene.all())
+            if (m_scene.name(e) == "Player") player = e;
+        break;
+    case 10: key(platform::Key::D, true); break;
+    case 70:
+        key(platform::Key::D, false);
+        togglePause();
+        m_ctx.selected = player;
+        break;
+    case 72:
+        now = x();
+        check(m_ctx.paused && m_recorder.frames() > 30, std::format("time travel: Play is recorded ({} frames)", m_recorder.frames()));
+        over("time-travel", 0.1f);
+        break;
+    case 73: over("time-travel", 0.1f); io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); break;
+    case 75: io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); break;
+    case 78:
+        check(m_recorder.showing() && x() < now - 0.5f, std::format("time travel: dragging back shows the player where it was ({:.2f}, now {:.2f})", x(), now));
+        check(m_ctx.timeTraveling, "time travel: the Inspector is read only meanwhile");
+        check(m_recorder.trail(m_scene.guid(player)).size() > 10, "time travel: its trail is there");
+        over("time-travel-now");
+        break;
+    case 79: over("time-travel-now"); io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); break;
+    case 80: io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); break;
+    case 83:
+        check(!m_recorder.showing() && std::abs(x() - now) < 1e-4f, std::format("time travel: Back to now puts it back ({:.2f})", x()));
+        io.AddKeyEvent(ImGuiKey_LeftArrow, true);
+        break;
+    case 84: io.AddKeyEvent(ImGuiKey_LeftArrow, false); break;
+    case 86:
+        check(m_recorder.showing() && m_recorder.shown() + 2 == m_recorder.frames(), "time travel: the left arrow steps a frame back");
+        togglePause();
+        // Before anything runs again: the present is back (later frames move it on, by however long they take).
+        check(!m_ctx.paused && !m_recorder.showing() && std::abs(x() - now) < 1e-4f,
+              std::format("time travel: Resume goes on from now (paused {}, showing {}, at {:.3f}, now {:.3f})", m_ctx.paused, m_recorder.showing(), x(), now));
+        break;
+    case 88:
+        stop();
+        endCheck();
+        break;
+    default: break;
+    }
+    rects.clear();
+    ui::collectDebugRects(&rects);
 }
 
 void EditorApp::debugPlay(u64 frame) {
@@ -2366,7 +2602,7 @@ void EditorApp::drawDockSpace() {
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
             if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "SpriteSlicer") &&
+                 id == "SpriteSlicer" || id == "SourceControl") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }
@@ -2484,7 +2720,7 @@ void EditorApp::drawDockSpace() {
     const ImGuiWindow* in = m_tabMenuIn ? ImGui::FindWindowByID(m_tabMenuIn) : nullptr;
     if (in && !in->Active) in = nullptr;
     if (in) ImGui::Begin(in->Name);
-    if (menuFor) ImGui::OpenPopup("##TabMenu");
+    if (menuFor) ImGui::OpenPopup("##TabMenu"); // at the mouse: it was right-clicked
     if (chrome.addTabClicked) ImGui::OpenPopup("##AddTab");
     drawTabMenu();
     if (ui::beginPopup("##AddTab")) {
@@ -2553,6 +2789,18 @@ void EditorApp::undockPanel(const std::string& id) {
         const ImVec2 size{std::clamp(node->Size.x, l.min.x, l.max.x), std::clamp(node->Size.y, l.min.y, l.max.y)};
         m_undock.push_back({id, {node->Pos.x + 36.0f, node->Pos.y + 36.0f}, size});
     }
+}
+
+void EditorApp::openFloatingPanel(const std::string& id, ImVec2 topRight, ImVec2 size) {
+    for (auto& p : m_panels) {
+        if (p->id() != id) continue;
+        if (!p->open || mainDockOf(*p, m_dockspace)) { // else it's out already, and comes to the front
+            const SizeLimits l = p->sizeLimits();
+            size = {std::clamp(size.x, l.min.x, l.max.x), std::clamp(size.y, l.min.y, l.max.y)};
+            m_undock.push_back({id, {topRight.x - size.x, topRight.y}, size});
+        }
+    }
+    showPanel(id);
 }
 
 void EditorApp::dockPanel(const std::string& id) {
@@ -2722,6 +2970,108 @@ void EditorApp::debugReload(u64 frame) {
     }
     if (st.stage == 6) endCheck();
     ++st.stage;
+}
+
+// --- Live shader reload (TODO 4.4, D-277) ------------------------------------------------------
+
+void EditorApp::pollShaders() {
+    std::optional<ShaderReload::Result> r = m_shaderReload.poll();
+    if (!r) return;
+    std::string names;
+    for (const std::string& m : r->modules) names += (names.empty() ? "" : ", ") + m + ".slang";
+    if (!r->ok) {
+        log::error("Shaders: {} didn't compile, so the old version stays\n{}", names, r->errors);
+        return;
+    }
+    const auto began = std::chrono::steady_clock::now();
+    const std::string& target = m_shaderReload.setup().target;
+    std::map<std::string, std::vector<u8>> before;
+    for (auto& [module, code] : r->code) {
+        before[module] = shaders::replacement(module, target);
+        shaders::replace(module, target, std::move(code));
+    }
+    std::vector<render::Renderer*> renderers;
+    for (render::Renderer* each : {&m_renderer, &m_gameRenderer, &m_uiRenderer, &m_modelThumbRenderer})
+        if (each->pipelineStatus().second > 0) renderers.push_back(each); // the ones in use
+    usize made = 0;
+    while (made < renderers.size() && renderers[made]->reloadShaders()) ++made;
+    if (made < renderers.size()) { // back to the code before, in the ones already made again
+        for (auto& [module, code] : before) shaders::replace(module, target, std::move(code));
+        for (usize i = 0; i < made; ++i) renderers[i]->reloadShaders();
+        log::error("Shaders: {} compiled, but its pipelines couldn't be made, so the old version stays", names);
+        return;
+    }
+    const f64 seconds = r->seconds + std::chrono::duration<f64>(std::chrono::steady_clock::now() - began).count();
+    log::info("Shaders: {} reloaded in {:.2f} s", names, seconds);
+}
+
+// --- Time travel (TODO 4.2, D-284) ----------------------------------------------------------------
+
+// "Look back", a track of the recorded seconds with a knob to drag, how far back it is, and Back to now. Left and right
+// arrows step a frame (with Shift, ten).
+void EditorApp::drawTimeTravel(ImVec2 from, ImVec2 to) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float cy = (from.y + to.y) * 0.5f, fs = m.fontUi + 0.5f;
+    const usize last = m_recorder.frames() - 1;
+    usize at = m_recorder.showing() ? m_recorder.shown() : last;
+    const char* label = "Look back";
+    const ImVec2 ls = ui::textSize(fonts().regular, fs, label);
+    ui::drawText(dl, fonts().regular, fs, {from.x, IM_ROUND(cy - ls.y * 0.5f)}, c.textPrimary.u32(), label);
+    const std::string back = at == last ? std::string("now") : std::format("-{:.2f} s", m_recorder.timeOf(last) - m_recorder.timeOf(at));
+    const char* now = "Back to now";
+    const ImVec2 ns = ui::textSize(fonts().semibold, fs, now), bs = ui::textSize(fonts().regular, fs, "-00.00 s");
+    const float x0 = from.x + ls.x + 12.0f, x1 = std::max(x0 + 80.0f, to.x - ns.x - bs.x - 36.0f);
+    // The track: the recorded seconds, the shown moment as a knob.
+    ImGui::SetCursorScreenPos({x0 - 6.0f, from.y});
+    ImGui::InvisibleButton("##timetravel", {x1 - x0 + 12.0f, to.y - from.y});
+    ui::debugRect("time-travel");
+    const auto frameAt = [&](float x) { return static_cast<usize>(std::lround(std::clamp((x - x0) / (x1 - x0), 0.0f, 1.0f) * static_cast<float>(last))); };
+    usize want = at;
+    if (ImGui::IsItemActive()) want = frameAt(ImGui::GetIO().MousePos.x);
+    if (!ImGui::GetIO().WantTextInput) {
+        const usize stepBy = ImGui::GetIO().KeyShift ? 10 : 1;
+        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) want = at > stepBy ? at - stepBy : 0;
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) want = std::min(last, at + stepBy);
+    }
+    dl->AddRectFilled({x0, cy - 2.0f}, {x1, cy + 2.0f}, c.borderControl.u32(), 2.0f);
+    const float kx = x0 + (x1 - x0) * static_cast<float>(at) / static_cast<float>(last);
+    dl->AddRectFilled({x0, cy - 2.0f}, {kx, cy + 2.0f}, c.playTint.u32(), 2.0f);
+    dl->AddCircleFilled({kx, cy}, ImGui::IsItemHovered() || ImGui::IsItemActive() ? 7.0f : 6.0f, c.playTint.u32());
+    if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
+        ImGui::SetTooltip("Drag back through the last %.1f s: the scene shows as it was. Arrows step a frame. Resume goes on from now.", m_recorder.timeOf(last) - m_recorder.timeOf(0));
+    ui::drawText(dl, fonts().regular, fs, {x1 + 12.0f, IM_ROUND(cy - bs.y * 0.5f)}, c.textSecondary.u32(), back);
+    // Back to now.
+    ImGui::SetCursorScreenPos({x1 + 12.0f + bs.x + 12.0f, IM_ROUND(cy - ns.y * 0.5f)});
+    if (ImGui::InvisibleButton("##now", ns)) want = last;
+    ui::debugRect("time-travel-now");
+    ui::drawText(dl, fonts().semibold, fs, ImGui::GetItemRectMin(), (m_recorder.showing() ? c.playTint : c.textMuted).u32(), now);
+    if (want != at) {
+        if (want == last) backToPresent();
+        else m_recorder.show(m_scene, want);
+    }
+}
+
+// The selected object's path over the recording, while paused: where it was each frame, and where it is in the frame shown.
+void EditorApp::updateTrail() {
+    m_trail.clear();
+    if (!m_ctx.playing || !m_ctx.paused || m_recorder.frames() < 2 || m_ctx.selected == scene::kNoEntity || !m_scene.exists(m_ctx.selected)) return;
+    const std::vector<math::vec3> local = m_recorder.trail(m_scene.guid(m_ctx.selected));
+    if (local.size() < 2) return;
+    const scene::EntityId parent = m_scene.parent(m_ctx.selected);
+    const math::mat4 toWorld = parent != scene::kNoEntity ? m_scene.worldMatrix(parent) : math::mat4{};
+    const math::vec4 color(colors().playTint.vec4().x, colors().playTint.vec4().y, colors().playTint.vec4().z, 0.9f);
+    constexpr double kAlways = 1e30;
+    math::vec3 before = math::transformPoint(toWorld, local.front());
+    for (usize i = 1; i < local.size(); ++i) {
+        const math::vec3 p = math::transformPoint(toWorld, local[i]);
+        m_trail.line(before, p, color, kAlways, true);
+        before = p;
+    }
+    const math::vec3 here = m_scene.worldMatrix(m_ctx.selected).cols[3].xyz();
+    if (m_ctx.is2D()) m_trail.circle(here, 0.15f, color, kAlways);
+    else m_trail.sphere(here, 0.15f, color, kAlways, true);
 }
 
 } // namespace ayana::editor

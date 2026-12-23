@@ -99,6 +99,12 @@ void FontPicker::loadPendingFonts() {
     }
 }
 
+ImFont* FontPicker::preview(const std::filesystem::path& file) {
+    if (const auto it = m_fonts.find(file.string() + "#0"); it != m_fonts.end()) return it->second;
+    const render::FontFileInfo info = render::describeFontFile(file);
+    return info.faces.empty() ? nullptr : preview(Option{.file = file, .asset = {}, .format = info.format, .face = info.faces.front()});
+}
+
 ImFont* FontPicker::preview(const Option& o) {
     const std::string key = o.file.string() + "#" + std::to_string(o.face.index);
     if (const auto it = m_fonts.find(key); it != m_fonts.end()) return it->second;
@@ -447,7 +453,7 @@ void FontPicker::drawList(EditorContext& ctx, ImVec2 size) {
             const char* kind = toString(first.format);
             const ImVec2 ks = ui::textSize(fonts().monoMedium, m.fontMono, kind);
             const ImVec2 ka{p.x + w - ks.x - 22.0f, cy - 9.0f};
-            dl->AddRectFilled(ka, {ka.x + ks.x + 10.0f, ka.y + 18.0f}, c.bgBadge.u32(), 4.0f);
+            dl->AddRectFilled(ka, {ka.x + ks.x + 10.0f, ka.y + 18.0f}, c.bgBadge.u32(), m.radiusChip);
             ui::drawText(dl, fonts().monoMedium, m.fontMono, {ka.x + 5.0f, IM_ROUND(cy - ks.y * 0.5f)}, c.textSecondary.u32(), kind);
             const ImVec2 ss = ui::textSize(fonts().regular, m.fontUi, styles);
             ui::drawText(dl, fonts().regular, m.fontUi, {ka.x - ss.x - 10.0f, IM_ROUND(cy - ss.y * 0.5f)}, c.textMuted.u32(), styles);
@@ -477,7 +483,7 @@ void FontPicker::drawDetail(EditorContext& ctx, ImVec2 size) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::PushStyleColor(ImGuiCol_ChildBg, c.bgWindow.u32());
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, m.radiusPanel);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, m.radiusCard);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {18.0f, 16.0f});
     ImGui::BeginChild("##fontDetail", size, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
     ImGui::PopStyleVar(2);
@@ -499,13 +505,13 @@ void FontPicker::drawDetail(EditorContext& ctx, ImVec2 size) {
         ui::drawText(dl, fonts().semibold, m.fontUi + 3.0f, {p.x, p.y + 4.0f}, c.textPrimary.u32(), o->face.family);
         ImGui::SetCursorScreenPos({p.x + w - 140.0f, p.y});
         ImGui::SetNextItemWidth(140.0f);
-        if (ImGui::BeginCombo("##style", o->face.style.c_str())) {
+        if (ui::beginCombo("##style", o->face.style.c_str())) {
             for (usize i = 0; family && i < family->styles.size(); ++i)
-                if (ImGui::Selectable(family->styles[i].face.style.c_str(), static_cast<int>(i) == m_selStyle)) {
+                if (ui::comboItem(family->styles[i].face.style.c_str(), static_cast<int>(i) == m_selStyle)) {
                     m_selStyle = static_cast<int>(i);
                     confirmed = false;
                 }
-            ImGui::EndCombo();
+            ui::endCombo();
         }
         ImGui::SetCursorScreenPos({p.x, p.y + 38.0f});
     }
@@ -547,7 +553,7 @@ void FontPicker::drawDetail(EditorContext& ctx, ImVec2 size) {
     };
     std::string file = o->asset.empty() ? o->file.filename().string() : o->asset;
     if (o->format == FontFormat::Collection) file += std::format(" · face {}", o->face.index);
-    row("File", file, c.textPrimary.u32(), fonts().mono);
+    row("File", file, c.textPrimary.u32(), fonts().path);
     const Embedding emb = render::embeddingOf(o->face.fsType);
     row("Embedding", "The file says: " + embeddingText(o->face.fsType),
         emb == Embedding::Installable ? c.textPrimary.u32() : emb == Embedding::Restricted ? c.statusError.u32() : c.statusWarning.u32(),

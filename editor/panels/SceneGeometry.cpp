@@ -1,6 +1,7 @@
 #include "SceneGeometry.h"
 
 #include <ayana/render/Mesh.h>
+#include <ayana/render/VirtualMesh.h>
 #include <ayana/scene/Sprites.h>
 
 #include <algorithm>
@@ -16,6 +17,16 @@ using math::vec2;
 using math::vec3;
 
 namespace {
+
+// How far a built-in mesh reaches from its middle.
+vec3 halfOf(render::MeshId id) {
+    switch (id) {
+    case render::MeshId::Rock: return vec3(1.4f);
+    case render::MeshId::Capsule: return {0.5f, 1.0f, 0.5f};
+    case render::MeshId::Plane: return {0.5f, 0.0f, 0.5f};
+    default: return vec3(0.5f);
+    }
+}
 
 const render::CachedModel* modelOf(const EditorContext& ctx, const scene::MeshRenderer& mesh) {
     const render::CachedModel* m = ctx.models && !mesh.model.empty() ? ctx.models->get(mesh.model, mesh.part) : nullptr;
@@ -38,10 +49,9 @@ struct Grow {
 void add(const EditorContext& ctx, scene::EntityId e, Grow& to) {
     const scene::Scene& s = *ctx.scene;
     const mat4 w = s.worldMatrix(e);
-    constexpr vec3 kHalf{0.5f, 0.5f, 0.5f};
     if (const scene::MeshRenderer* mesh = s.get<scene::MeshRenderer>(e)) {
         if (const render::CachedModel* m = modelOf(ctx, *mesh)) to.corners(w, m->boundsMin, m->boundsMax);
-        else if (mesh->model.empty()) to.corners(w, -kHalf, kHalf);
+        else if (mesh->model.empty()) to.corners(w, -halfOf(mesh->mesh), halfOf(mesh->mesh));
     }
     if (const scene::SpriteRenderer* sprite = s.get<scene::SpriteRenderer>(e); sprite && ctx.textures)
         if (const render::CachedTexture* tex = ctx.textures->get(sprite->texture); tex && !tex->failed) {
@@ -112,9 +122,8 @@ std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const 
     if (!mesh->model.empty()) {
         const render::CachedModel* m = modelOf(ctx, *mesh);
         if (m && hitsBox(o, d, m->boundsMin, m->boundsMax)) nearest(m->points, m->corners, [](vec3 p) { return p; });
-    } else if (mesh->mesh != render::MeshId::None && hitsBox(o, d, {-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f})) {
-        static const render::MeshData cube = render::makeCube(), sphere = render::makeSphere();
-        const render::MeshData& data = mesh->mesh == render::MeshId::Sphere ? sphere : cube;
+    } else if (const vec3 half = halfOf(mesh->mesh) + vec3(0.001f); mesh->mesh != render::MeshId::None && hitsBox(o, d, -half, half)) {
+        const render::MeshData& data = render::shapeOf(mesh->mesh);
         nearest(data.vertices, data.indices, [](const render::Vertex& v) { return v.position; });
     }
     if (best && normal) { // a normal goes to the world by the inverse's transpose
@@ -148,6 +157,29 @@ std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray) {
     return best;
 }
 
+scene::Ground editorGround(const EditorContext& ctx) {
+    if (!ctx.scene) return [](vec3, vec3) -> std::optional<scene::GroundHit> { return std::nullopt; };
+    std::vector<scene::EntityId> solid; // listed once: what's placed is made and unmade meanwhile
+    for (const scene::EntityId e : ctx.scene->all())
+        if (ctx.scene->has<scene::MeshRenderer>(e) && !ctx.scene->has<scene::Generated>(e) && ctx.scene->isActiveInHierarchy(e)) solid.push_back(e);
+    return [&ctx, solid = std::move(solid)](vec3 from, vec3 to) -> std::optional<scene::GroundHit> {
+        const float far = math::length(to - from);
+        if (!(far > 0.0f)) return std::nullopt;
+        const Ray ray{from, (to - from) * (1.0f / far)};
+        std::optional<scene::GroundHit> best;
+        float nearest = far;
+        for (const scene::EntityId e : solid) {
+            if (!ctx.scene->exists(e)) continue;
+            vec3 normal;
+            if (const std::optional<float> t = hitMesh(ctx, e, ray, &normal); t && *t >= 0.0f && *t < nearest) {
+                nearest = *t;
+                best = scene::GroundHit{ray.origin + ray.dir * *t, normal};
+            }
+        }
+        return best;
+    };
+}
+
 void eachCorner(const EditorContext& ctx, scene::EntityId e, const std::function<void(vec3)>& f) {
     const scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(e);
     if (!mesh) return;
@@ -155,8 +187,7 @@ void eachCorner(const EditorContext& ctx, scene::EntityId e, const std::function
         if (const render::CachedModel* m = modelOf(ctx, *mesh))
             for (const vec3 p : m->points) f(p);
     } else if (mesh->mesh != render::MeshId::None) {
-        static const render::MeshData cube = render::makeCube(), sphere = render::makeSphere();
-        for (const render::Vertex& v : (mesh->mesh == render::MeshId::Sphere ? sphere : cube).vertices) f(v.position);
+        for (const render::Vertex& v : shapeOf(mesh->mesh).vertices) f(v.position);
     }
 }
 

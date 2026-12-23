@@ -64,6 +64,15 @@ public:
     // Resizes the window (points). The system may hold it to the minimum size or the screen. For checks, and games'
     // resolution settings (M3-G step 19).
     virtual void setSize(i32 /*w*/, i32 /*h*/) {}
+    // Whether the user can resize (and maximize) the window. The Project Hub has a fixed size.
+    virtual void setResizable(bool /*on*/) {}
+    // Moves the window to the middle of its screen (the Project Hub and its splash).
+    virtual void center() {}
+    // Hides the system's window buttons (macOS: close, minimize, zoom), for the splash screen.
+    virtual void setSystemButtonsHidden(bool /*hidden*/) {}
+    // The radius, in points, of the corners the system rounds the window to (0: square, or fullscreen). A frame
+    // drawn around the window's edge follows it, so the corners don't cut it off.
+    virtual float cornerRadius() const { return 0.0f; }
     // Fullscreen on the window's screen, at the desktop's resolution (borderless), or back to a window (M3-G step 19).
     virtual void setFullscreen(bool /*on*/) {}
     virtual bool fullscreen() const { return false; }
@@ -144,6 +153,8 @@ public:
 
     // The OS appearance (light or dark), for "Match system" themes.
     virtual bool systemPrefersDark() const { return true; }
+    // The system's "reduce motion" accessibility setting: the editor's animations become instant (D-304).
+    virtual bool systemReducesMotion() const { return false; }
 
     virtual void setClipboardText(std::string_view text) = 0;
     virtual std::string clipboardText() const = 0;
@@ -171,6 +182,11 @@ public:
     virtual bool openUrl(std::string_view /*url*/) { return false; }
     // Shows a file selected in Finder / Explorer (or opens its folder).
     virtual bool revealInFileManager(std::string_view /*path*/) { return false; }
+    // Starts a program and doesn't wait for it: `args` is the program, then its arguments. False if it can't start.
+    virtual bool launchProcess(const std::vector<std::string>& /*args*/) { return false; }
+    // Runs a program and waits for it. Its output (stdout and, with `errors`, stderr) goes to `output` when given. The exit code, or
+    // -1 if it can't start.
+    virtual int runProcess(const std::vector<std::string>& /*args*/, std::string* /*output*/ = nullptr, bool /*errors*/ = true) { return -1; }
     // Moves a file or folder to the Trash / Recycle Bin. Returns false if it couldn't.
     virtual bool moveToTrash(std::string_view /*path*/) { return false; }
 };

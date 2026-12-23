@@ -14,6 +14,7 @@ struct Range {
     float inner = 1.0f; // full volume up to here
     float outer = 20.0f; // silent from here on
     Falloff falloff = Falloff::Natural;
+    float panStrength = 0.8f; // how far to one side a sound right beside the listener goes: 1 is one ear only
 };
 
 struct Placed {
@@ -22,8 +23,8 @@ struct Placed {
 };
 
 // What a listener hears of a sound `distance` away, `right` of which is to its right (negative: to its left).
-// It pans at most 80% to a side, as the other ear hears some of it too, and moves to the middle as the sound comes
-// closer than `inner`, so walking past it doesn't make it jump across.
+// It pans at most `panStrength` to a side (80% unless set: the other ear hears some of it too; D-273), and moves to
+// the middle as the sound comes closer than `inner`, so walking past it doesn't make it jump across.
 Placed place(float distance, float right, const Range& range);
 
 } // namespace ayana::audio

@@ -58,6 +58,8 @@ bool sameComponentValues(const reflect::TypeInfo& type, const void* a, const voi
 
 // Captures an entity's state (exists = false if the Guid isn't in the scene).
 EntityState captureEntity(const Scene& scene, const Guid& guid);
+// Whether an entity is still as `state` says (as undo counts it: Transient fields don't), without copying it.
+bool entityMatches(const Scene& scene, EntityId id, const EntityState& state);
 
 // Every entity whose components, parent or sibling position differ, plus
 // created and deleted ones.
