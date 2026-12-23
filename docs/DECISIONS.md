@@ -4150,6 +4150,13 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-370 Startup limits that a busy CI machine doesn't trip (2026-12-23, TODO 4.9)
+
+* **First launch: 7.5 s for Meadow Dash and 10.5 s for The Lost Gate** (were 5 and 8). The rule is still D-276's, about twice what CI's macOS machine takes: the middle of 33 runs
+  is 3.7 and 5.2 s. They went from 2.8 to 6.1 s and from 3.8 to 8.6 s with no trend, and 4 of the 33 were over the old limit.
+* **It isn't measured a second time.** Packaging the same game again doesn't give a first launch: macOS remembers the program (0.48 s instead of 2.2 s on the M5), so it would always pass.
+* **Later launches keep their limits,** and are measured again after 20 s when they're over: a game that did get slower is over both times.
+
 ## D-369 Weather and time of day (2026-12-23, TODO 5.18)
 
 * **One component, Weather and Time,** with an hour and a kind of weather: Clear, Cloudy, Overcast, Fog, Rain, Storm or Snow. It changes what the scene set, for the picture only:
