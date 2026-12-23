@@ -80,6 +80,17 @@ void SceneViewPanel::drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max) 
                 corners[i] = math::transformPoint(w, {(i & 1 ? 0.5f : -0.5f) * probe->size.x, (i & 2 ? 0.5f : -0.5f) * probe->size.y, (i & 4 ? 0.5f : -0.5f) * probe->size.z});
             lines.box(corners);
         }
+        if (const scene::Decal* decal = s.get<scene::Decal>(e); decal && decal->enabled && selected) { // its box, and an arrow the way it falls (D-360)
+            lines.color = c.accent.u32();
+            lines.thick = 1.5f;
+            const mat4 w = s.worldMatrix(e) * math::scaling(decal->size * 0.5f);
+            std::array<vec3, 8> corners;
+            for (usize i = 0; i < 8; ++i) corners[i] = math::transformPoint(w, {i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f});
+            lines.box(corners);
+            const vec3 tip = math::transformPoint(w, {0, 0, -1});
+            lines.line(math::transformPoint(w, {0, 0, 1}), tip);
+            for (const vec3 side : {vec3{0.12f, 0, -0.6f}, vec3{-0.12f, 0, -0.6f}, vec3{0, 0.12f, -0.6f}, vec3{0, -0.12f, -0.6f}}) lines.line(tip, math::transformPoint(w, side));
+        }
         if (const scene::Collider3D* col = s.get<scene::Collider3D>(e); col && col->enabled && (selected || ctx.showColliders)) {
             lines.color = (col->sensor ? c.gizmoTrigger : c.axisY).withAlpha(selected ? 1.0f : 0.45f).u32(); // as the 2D ones
             lines.thick = selected ? 2.0f : 1.0f;

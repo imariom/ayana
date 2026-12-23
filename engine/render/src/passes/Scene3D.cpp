@@ -49,7 +49,8 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.joints[2] = std::bit_cast<u32>(item.uvRect.x);
     o.joints[3] = std::bit_cast<u32>(item.uvRect.y);
     const vec2 part{item.uvRect.z - item.uvRect.x, item.uvRect.w - item.uvRect.y};
-    o.uvScale = vec4(part.x, part.y, 0, 0);
+    const float plain = item.decals && item.firstJoint < 0 ? 0.0f : -1.0f; // whether it takes decals (D-360)
+    o.uvScale = vec4(part.x, part.y, 0, plain);
     o.joints[1] = before.joints;
     o.before = before.model;
     if (!item.gpuMaterial) return o;
@@ -58,12 +59,12 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.baseColor = vec4(m.baseColor * item.tint, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
     o.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
-    o.uvScale = vec4(m.tiling.x * part.x, m.tiling.y * part.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : 0.0f);
+    o.uvScale = vec4(m.tiling.x * part.x, m.tiling.y * part.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : plain);
     return o;
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -110,7 +111,11 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {12, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {13, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {14, DescriptorType::Sampler, ShaderStage::Fragment},
-                                           {15, DescriptorType::SampledTexture, ShaderStage::Fragment}};
+                                           {15, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {16, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {17, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {18, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {19, DescriptorType::SampledTexture, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
@@ -324,6 +329,7 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
                 d.castsShadow = c.castsShadow;
                 d.id = c.id;
                 d.thin = true;
+                d.decals = false;
                 m_resolved.push_back(d);
             }
         m_draws = m_resolved;
@@ -431,6 +437,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_noShadowReady = true;
     }
     addLights(world, camera, width / height, fu);
+    m_decals.prepare(passes, fu, world, camera, width / height); // D-360
     if (m_lamps) addLocalShadows(passes, world);
     const rhi::TextureHandle lampMaps = m_lamps ? m_localMaps.texture : m_noShadow.texture;
     const bool opens = world.post.occlusion > 0.0f && !m_capture;
@@ -746,7 +753,7 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
 rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open, rhi::TextureHandle early, rhi::TextureHandle before) {
     const rhi::TextureHandle probes = m_reflections.ready() ? m_reflections.atlas() : m_ctx.white;
     const rhi::TextureHandle mist = m_mist.on() ? m_mist.picture() : m_ctx.white;
-    if (m.set && m.mist == mist && m.probes == probes && m.early == early && m.before == before && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
+    if (m.set && m.decals == m_decals.decals().buffer && m.decalCells == m_decals.cells().buffer && m.decalPictures == m_decals.pictures() && m.mist == mist && m.probes == probes && m.early == early && m.before == before && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
         m.giLight == m_gi.light())
         return m.set;
     m.giLight = m_gi.light();
@@ -758,6 +765,9 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
     m.open = open;
     m.probes = probes;
     m.mist = mist;
+    m.decals = m_decals.decals().buffer;
+    m.decalCells = m_decals.cells().buffer;
+    m.decalPictures = m_decals.pictures();
     m.early = early;
     m.before = before;
     m.views = m_shadowViews.buffer;
@@ -778,7 +788,11 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
                                            {.binding = 12, .texture = early},
                                            {.binding = 13, .texture = before},
                                            {.binding = 14, .sampler = m_ctx.linearClamp},
-                                           {.binding = 15, .texture = mist}};
+                                           {.binding = 15, .texture = mist},
+                                           {.binding = 16, .buffer = m.decals, .range = bytes(m_decals.decals())},
+                                           {.binding = 17, .buffer = m.decalCells, .range = bytes(m_decals.cells())},
+                                           {.binding = 18, .texture = m_decals.pictures()},
+                                           {.binding = 19, .texture = m_decals.normals()}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
     return m.set;
 }

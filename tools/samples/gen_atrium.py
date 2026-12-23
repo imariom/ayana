@@ -3,16 +3,20 @@
 of light sweep through the windows and over the floor, and the red and green walls tint what's beside them; a warm lamp
 lights the far corner. Everything in it is lit by Global Illumination's probes rather than a flat ambient light. The
 polished floor and the metal ball mirror the room (TODO 5.7, D-358): what's in the picture from it, the rest from a reflection probe. Dust in
-the air (fog with light in it, TODO 5.8, D-359) shows the sun's beams.
+the air (fog with light in it, TODO 5.8, D-359) shows the sun's beams. A worn mosaic lies on the floor and the wall between the windows has a
+crack: decals (TODO 5.9, D-360).
 
     python tools/samples/gen_atrium.py
 
-Writes samples/Atrium/: Scenes/Main.scene. Run it again after changing something here; the output is the same every time.
+Writes samples/Atrium/: Scenes/Main.scene, Decals/. Run it again after changing something here; the output is the same every time.
 """
 
 import hashlib
 import math
 import os
+import random
+import struct
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.environ.get("AYANA_ATRIUM_OUT") or os.path.join(ROOT, "samples", "Atrium")
@@ -64,6 +68,102 @@ def look(yaw, pitch):
     return (math.cos(y) * math.sin(p), math.sin(y) * math.cos(p), -math.sin(y) * math.sin(p), math.cos(y) * math.cos(p))
 
 
+def png(width: int, height: int, rows: bytes) -> bytes:
+    """RGBA, top row first."""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    lines = b"".join(b"\x00" + rows[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(lines, 9)) + chunk(b"IEND", b""))
+
+
+def noise(seed: int, cells: int):
+    """Smooth noise over 0 to 1, from 0 to 1."""
+    rng = random.Random(seed)
+    grid = [[rng.random() for _ in range(cells + 2)] for _ in range(cells + 2)]
+
+    def at(u, v):
+        x, y = u * cells, v * cells
+        i, j = int(x), int(y)
+        a, b = x - i, y - j
+        a, b = a * a * (3 - 2 * a), b * b * (3 - 2 * b)
+        return (grid[j][i] * (1 - a) + grid[j][i + 1] * a) * (1 - b) + (grid[j + 1][i] * (1 - a) + grid[j + 1][i + 1] * a) * b
+    return at
+
+
+SIZE = 256
+
+
+def heights_to_normals(h) -> bytes:
+    """A normal map with green up, of how high each pixel is."""
+    out = bytearray()
+    for y in range(SIZE):
+        for x in range(SIZE):
+            dx = (h[y][min(x + 1, SIZE - 1)] - h[y][max(x - 1, 0)]) * 4
+            dy = (h[max(y - 1, 0)][x] - h[min(y + 1, SIZE - 1)][x]) * 4
+            n = math.sqrt(dx * dx + dy * dy + 1)
+            out += bytes((round((-dx / n * 0.5 + 0.5) * 255), round((-dy / n * 0.5 + 0.5) * 255), round((1 / n * 0.5 + 0.5) * 255), 255))
+    return bytes(out)
+
+
+def mosaic():
+    """A round floor of small stones: an eight-pointed star within rings, worn away in places."""
+    rng, wear, fine = random.Random(8), noise(1, 6), noise(2, 24)
+    sand, night, brick, gold = (214, 196, 160), (38, 62, 92), (150, 62, 44), (205, 150, 60)
+    shade = {}
+    color, high = bytearray(), [[0.0] * SIZE for _ in range(SIZE)]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            u, v = (x + 0.5) / SIZE * 2 - 1, (y + 0.5) / SIZE * 2 - 1
+            r, a = math.hypot(u, v), math.atan2(v, u)
+            ring = int(r * 16)
+            count = max(6, ring * 6)
+            turn_ = (a / (2 * math.pi) + 0.5) * count + (ring % 2) * 0.5
+            stone = (ring, int(turn_) % count)
+            across = min(r * 16 - ring, ring + 1 - r * 16) / 16
+            along = min(turn_ % 1, 1 - turn_ % 1) * 2 * math.pi * r / count
+            gap = min(across, along)
+            middle, ca = (ring + 0.5) / 16, ((stone[1] + 0.5 - (ring % 2) * 0.5) / count - 0.5) * 2 * math.pi
+            point = abs(((ca / (math.pi / 4)) + 0.5) % 1 - 0.5) * 2  # 0 along a point of the star, 1 between two
+            c = (night if ring in (14, 11) else gold if ring in (12, 13) and stone[1] % 6 < 3 else brick if ring in (12, 13)
+                 else (brick if int((ca + math.pi) / (math.pi / 4) + 0.5) % 2 else night) if middle < 0.68 - 0.42 * point else sand)
+            s = shade.setdefault(stone, rng.uniform(0.82, 1.08))
+            grout = min(gap / 0.008, 1.0)
+            left = 1.0 if r < 15 / 16 else 0.0
+            worn = wear(u * 0.5 + 0.5, v * 0.5 + 0.5) * 0.75 + fine(u * 0.5 + 0.5, v * 0.5 + 0.5) * 0.25
+            left *= max(0.0, min(1.0, (0.72 - worn) * 9))
+            color += bytes(min(255, round(k * s * (0.45 + 0.55 * grout))) for k in c) + bytes((round(255 * left),))
+            high[y][x] = grout * 0.25
+    return bytes(color), heights_to_normals(high)
+
+
+def crack():
+    """A crack that branches out over plaster, with a little dirt around it."""
+    rng = random.Random(21)
+    dark, high = [[0.0] * SIZE for _ in range(SIZE)], [[0.0] * SIZE for _ in range(SIZE)]
+
+    def walk(x, y, onward, length, width):
+        way, left = onward, 0
+        for step in range(int(length)):
+            if left <= 0:  # straight for a bit, then a sharp turn
+                way, left = onward + rng.uniform(-0.8, 0.8), rng.randint(4, 14)
+            left -= 1
+            x, y = x + math.cos(way), y + math.sin(way)
+            w = width * (1 - step / length) + 0.3
+            reach = int(w * 5) + 2
+            for j in range(max(0, int(y) - reach), min(SIZE, int(y) + reach + 1)):
+                for i in range(max(0, int(x) - reach), min(SIZE, int(x) + reach + 1)):
+                    d = math.hypot(i - x, j - y)
+                    dark[j][i] = max(dark[j][i], min(1.0, max(0.0, w + 0.5 - d)), 0.16 * max(0.0, 1 - d / (w * 5)))
+                    high[j][i] = min(high[j][i], -max(0.0, 1 - d / (w + 1.5)) * 0.6)
+            if width > 0.8 and rng.random() < 0.022:
+                walk(x, y, onward + rng.choice((-1, 1)) * rng.uniform(0.5, 1.1), length * 0.45, width * 0.55)
+
+    walk(30, 10, 0.95, 270, 1.5)
+    color = b"".join(bytes((46, 40, 34, round(255 * d))) for row in dark for d in row)
+    return color, heights_to_normals(high)
+
+
 def scene() -> str:
     white, red, green = (0.82, 0.8, 0.76), (0.75, 0.08, 0.06), (0.1, 0.55, 0.15)
     things = [
@@ -94,6 +194,8 @@ def scene() -> str:
         entity("Bounced Light", "  GlobalIllumination { size (16 6 14) spacing 0.6 intensity 1 }", pos=(0, H / 2, 0)),
         entity("Reflections", f"  ReflectionProbe {{ size {vec(W, H, D)} always true }}",  # kept up to date, as the sun turns
                "  PostProcessing3D { screenReflections 1 }", pos=(0, H / 2, 0)),
+        entity("Mosaic", "  Decal { material \"Decals/Mosaic.material\" size (3.4 3.4 0.3) }", pos=(-1.6, 0, -1.2), rot=turn((1, 0, 0), -90)),
+        entity("Crack", "  Decal { material \"Decals/Crack.material\" size (2.4 2.4 0.3) }", pos=(-1.75, 3.1, -D / 2)),
         entity("Camera", "  CameraComponent { mode Perspective fovYDegrees 62 farPlane 200 }",
                pos=(-1.9, 1.75, 4.2), rot=look(-22, -12)),  # from the back, over the floor toward the windows
     ]
@@ -108,9 +210,24 @@ def write(path: str, text: str) -> None:
         fh.write(text)
 
 
+def decal(name: str, picture: bytes, normals: bytes, settings: str) -> None:
+    """A material and its two pictures."""
+    for file, rows, kind in ((name, picture, ""), (name + "_normal", normals, "texture.kind normal_map\n")):
+        path = f"Decals/{file}.png"
+        os.makedirs(os.path.join(OUT, "Assets", "Decals"), exist_ok=True)
+        with open(os.path.join(OUT, "Assets", path), "wb") as fh:
+            fh.write(png(SIZE, SIZE, rows))
+        write(f"Assets/{path}.meta", f"ayana-meta 1\nguid {guid('asset', path)}\n{kind}")
+    path = f"Decals/{name}.material"
+    write(f"Assets/{path}", f"# Ayana material\nbase_color_texture = Decals/{name}.png\nnormal_texture = Decals/{name}_normal.png\n{settings}blend = transparent\n")
+    write(f"Assets/{path}.meta", f"ayana-meta 1\nguid {guid('asset', path)}\n")
+
+
 def main() -> None:
     write("Assets/Scenes/Main.scene", scene())
     write("Assets/Scenes/Main.scene.meta", f"ayana-meta 1\nguid {guid('asset', 'Scenes/Main.scene')}\n")
+    decal("Mosaic", *mosaic(), "roughness = 0.55\n")
+    decal("Crack", *crack(), "roughness = 1\n")
     write("project.ayana", "# Ayana project settings (key = value)\nname = Atrium\nstart_scene = Scenes/Main.scene\n"
                            "engine_version = 0.1.0\ntargets = macOS, Windows, Linux\nlayer.0 = Default\n")
     print(f"wrote {OUT}")

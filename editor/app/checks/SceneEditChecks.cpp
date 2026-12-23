@@ -925,7 +925,24 @@ void EditorApp::debugLights(u64 frame) {
         m_commands.redo();
         break;
     case 68: check(m_world.reflectionProbes.size() == 1, "lights: redo brings it back"); break;
-    case 78: ui::collectDebugRects(nullptr); endCheck(); break;
+    case 70: // a decal (D-360)
+        steps = m_commands.undoCount();
+        point = m_commands.create(EditorCommands::Create::Decal, scene::kNoEntity, math::vec3{0.0f, 0.0f, 0.0f});
+        break;
+    case 74:
+        check(m_commands.undoCount() == steps + 1 && m_ctx.isSelected(point), "lights: Create > 3D Object > Decal is one undo step, and selected");
+        check(m_world.decals.size() == 1 && m_world.decals[0].box.cols[2].y > 0.4f, "lights: it falls onto the ground");
+        m_commands.undo();
+        break;
+    case 76:
+        check(m_world.decals.empty(), "lights: undo removes the decal");
+        m_commands.redo();
+        break;
+    case 88:
+        check(m_world.decals.size() == 1, "lights: redo brings the decal back");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+        break;
     default: break;
     }
     rects.clear();

@@ -4150,6 +4150,24 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-360 Decals (2026-12-23, TODO 5.9)
+
+* **A Decal is a box that puts a material on the surfaces inside it,** along its -Z, as a light shines: `look_at` turns it into what was hit. The material
+  gives the color texture, its opacity, the normal map, metallic, roughness and glow, so decals are loaded ahead, packed and edited as other materials are.
+  Its metal/rough, occlusion and emissive maps, tiling and shader aren't used.
+* **The mesh shader applies them before it lights a surface,** so they take sun, lamps, bounced light, reflections and fog like anything else. Decals drawn
+  over a finished picture would need its color and normals in textures, which this renderer doesn't keep. It works on the engine's own materials, on
+  a project's shaders and on sculpted detail; not on fur, hair, water, cloth and particles.
+* **Sorted into the view's cells as lights are** (`LightGrid::buildAround`), up to 4096 in a view, the nearest first. A cell holds 255, by Order.
+* **Their pictures are copied into one texture array,** 512 x 512 with mips, 64 at once; the one unused longest makes room. A shader can then use any of
+  them, without bindless textures, which not every backend here has. A larger picture loses detail: a decal is for a detail, not for a whole floor.
+* **Not on an animated character, ever:** a decal stays where it is while the character moves through it. A Mesh Renderer has Takes Decals, for other
+  things that move. A decal that's a child of an object moves with it.
+* **Clean on steep sides** (Max Angle, 75 degrees) and softly off at the box's front and back, so nothing smears down a wall or ends in a line.
+* Tested by pixel on Metal and Vulkan: the right way up, only in the box, turned, their order, fading, glow, steep sides, bumps, and more pictures
+  than the first array holds.
+* **Measured** on an Apple M5, Release, 1920 x 1080: 100 decals in view cost 0.05 ms, 1000 cost 0.5 ms.
+
 ## D-359 Light in the fog (2026-12-23, TODO 5.8)
 
 * **It's a setting of Sky and Fog,** Light in Fog, not another component: the fog is the same one, with its density, floor and height, and the sun and the

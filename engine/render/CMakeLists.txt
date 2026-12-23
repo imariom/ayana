@@ -32,6 +32,7 @@ add_library(ayana_render STATIC
     src/passes/Water2D.cpp
     src/passes/Haze2D.cpp
     src/passes/Mist.cpp
+    src/passes/Decals.cpp
     src/passes/Particles3D.cpp
     src/passes/VirtualGeometry.cpp
     src/passes/GlobalIllumination.cpp
@@ -98,6 +99,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/haze2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/reflection_probe.slang
         ${PROJECT_SOURCE_DIR}/shaders/mist_light.slang
+        ${PROJECT_SOURCE_DIR}/shaders/decal_picture.slang
     INCLUDE_DIRS
         ${PROJECT_SOURCE_DIR}/shaders)
 

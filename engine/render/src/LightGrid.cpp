@@ -20,14 +20,19 @@ std::span<const u32> LightGrid::lightsAt(float x, float y, float depth) const {
 }
 
 void LightGrid::build(std::span<const LocalLight> lights, const Camera& camera, float aspect) {
-    lights = lights.first(std::min<usize>(lights.size(), kMaxLights));
+    std::vector<vec4> spheres;
+    for (const LocalLight& l : lights.first(std::min<usize>(lights.size(), kMaxLights))) spheres.push_back(vec4(l.position, l.range));
+    buildAround(spheres, camera, aspect);
+}
+
+void LightGrid::buildAround(std::span<const vec4> spheres, const Camera& camera, float aspect) {
     const mat4 view = camera.view();
     std::vector<vec3> centers; // seen from the camera: x right, y up, z how far away
     float furthest = start * 2.0f;
-    for (const LocalLight& l : lights) {
-        const vec3 c = transformPoint(view, l.position);
+    for (const vec4& s : spheres) {
+        const vec3 c = transformPoint(view, s.xyz());
         centers.push_back({c.x, c.y, -c.z});
-        furthest = std::max(furthest, -c.z + l.range);
+        furthest = std::max(furthest, -c.z + s.w);
     }
     furthest = std::min(furthest, std::max(camera.farPlane, start * 2.0f));
     scale = static_cast<float>(kSlices - 1) / std::log(furthest / start) * 0.9999f; // the furthest is in the last slice
@@ -41,9 +46,9 @@ void LightGrid::build(std::span<const LocalLight> lights, const Camera& camera, 
     const auto away = [](float v, float lo, float hi) { return std::max({lo - v, v - hi, 0.0f}); };
 
     std::array<std::vector<u32>, kCells> lists;
-    for (u32 n = 0; n < lights.size(); ++n) {
+    for (u32 n = 0; n < spheres.size(); ++n) {
         const vec3 c = centers[n];
-        const float r = lights[n].range;
+        const float r = spheres[n].w;
         if (c.z + r <= 0.0f) continue; // all of it is behind the camera
         for (u32 s = sliceOf(c.z - r), last = sliceOf(c.z + r); s <= last; ++s) {
             const float nearest = s == 0 ? 0.0f : start * std::exp(static_cast<float>(s - 1) / scale);

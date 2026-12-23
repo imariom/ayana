@@ -845,6 +845,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     q.boxMin = {-0.5f, -0.5f, 0.0f};
                     q.boxMax = {0.5f, 0.5f, 0.0f};
                     q.id = drawId(id, 0xFFFFu); // apart from a mesh on the same object
+                    q.decals = false;
                     out.draws.push_back(q);
                 }
             }
@@ -905,6 +906,24 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             }
             if (own)
                 for (usize i = firstDraw; i < out.draws.size(); ++i) out.draws[i].values = own;
+            if (!mr->decals)
+                for (usize i = firstDraw; i < out.draws.size(); ++i) out.draws[i].decals = false;
+        }
+        if (const Decal* d = get<Decal>(id); d && d->enabled && d->color.w > 0.0f) { // D-360
+            render::DecalDraw draw{.box = worldMatrix(id) * scaling(max(d->size, vec3(0.001f))), .color = {srgbToLinear(d->color.x), srgbToLinear(d->color.y), srgbToLinear(d->color.z)},
+                                   .opacity = clamp(d->color.w, 0.0f, 1.0f), .cover = clamp(d->cover, 0.0f, 1.0f), .minCosine = std::cos(radians(clamp(d->maxAngle, 1.0f, 89.0f))),
+                                   .fadeDistance = std::max(d->fadeDistance, 0.0f), .order = d->order};
+            if (const render::GpuMaterial* m = materials && !d->material.empty() ? materials->get(d->material) : nullptr) {
+                draw.picture = m->baseColor;
+                draw.normal = m->normal;
+                draw.color = draw.color * m->asset.baseColor;
+                draw.opacity *= m->asset.opacity;
+                draw.metallic = m->asset.metallic;
+                draw.roughness = m->asset.roughness;
+                draw.normalStrength = m->asset.normalStrength;
+                draw.glow = m->asset.emissive * m->asset.emissiveStrength;
+            }
+            out.decals.push_back(draw);
         }
         const Tilemap* tilemap = get<Tilemap>(id);
         if (tilemap && tilemap->enabled && textures) {

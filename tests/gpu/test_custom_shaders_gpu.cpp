@@ -198,6 +198,11 @@ TEST_CASE("custom shaders: a mesh is drawn, lit, moved and cut out by its materi
     CHECK(left[0] > 60);
     CHECK(left[1] < 10);
     CHECK(near(s.at(p, 40, 32), 0, 0, 0)); // cut away
+    s.world.decals.push_back({.box = math::scaling({4, 4, 1}), .color = {0, 0, 0}, .roughness = 1.0f, .glow = {0, 0, 1}}); // D-360
+    p = s.deep();
+    CHECK(s.at(p, 24, 32)[2] > 200);
+    CHECK(near(s.at(p, 40, 32), 0, 0, 0));
+    s.world.decals.clear();
     wall({{"bands", {1, 0, 0, 0}, {}}, {"up", {1, 0, 0, 0}, {}}});
     p = s.deep();
     CHECK(s.at(p, 24, 24)[1] > 60);

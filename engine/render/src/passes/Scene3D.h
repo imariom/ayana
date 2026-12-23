@@ -5,6 +5,7 @@
 #include "Fluid.h"
 #include "Hair.h"
 #include "GlobalIllumination.h"
+#include "Decals.h"
 #include "Mist.h"
 #include "Reflections.h"
 #include "Particles3D.h"
@@ -131,6 +132,7 @@ private:
     Reflections m_reflections;
     Mist m_mist;              // light in the fog (D-359)
     rhi::DescriptorSetHandle m_mistSet; // for the sky
+    Decals m_decals;                    // D-360
     rhi::TextureHandle m_mistSetFor;
     bool m_capture = false;   // this view is a probe's: only the scene itself, and nothing that lasts from one view to the next
     math::mat4 m_reflectBefore; // viewProj of Screen::before()
@@ -188,7 +190,8 @@ private:
         rhi::TextureHandle sky, local, open;
         rhi::BufferHandle views;
         rhi::TextureHandle probes, early, before; // for reflections
-        rhi::TextureHandle mist;
+        rhi::TextureHandle mist, decalPictures;
+        rhi::BufferHandle decals, decalCells;
         rhi::BufferHandle giLight; // global illumination's probes, when the set was made
         u32 layers = 0;
     };

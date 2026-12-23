@@ -1,0 +1,5 @@
+# Ayana material
+base_color_texture = Decals/Crack.png
+normal_texture = Decals/Crack_normal.png
+roughness = 1
+blend = transparent

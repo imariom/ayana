@@ -46,6 +46,7 @@ struct DrawItem {
     u32 jointCount = 0;
     math::vec3 boxMin{}, boxMax{};
     u64 id = 0; // the same from frame to frame, and no other's: how it moved is known by it. 0: as if it stood still
+    bool decals = true; // whether decals show on it (D-360); never on one that's posed
     // A lit sprite (TODO 4.1, D-280): a Quad with this texture's part `uvRect` (u0, v0, u1, v1; v down), cut out where
     // it's see-through and seen from both sides, with its normal map. The renderer gives it a material; `tint` is its
     // color. With `faceCamera` it's turned upright toward the camera that draws it, about its own up axis.
@@ -174,6 +175,20 @@ struct LocalLight {
     float shadowStart = 0.1f;  // what's nearer casts none: the lamp itself
     u64 id = 0;                // the same from frame to frame, so it keeps its maps; 0: its place in the list
     float inFog = 1.0f;        // how strong it is in the fog (D-359)
+};
+
+// A picture put onto the surfaces inside a box (TODO 5.9, D-360), along its -Z: seen from +Z, its +Y is up.
+struct DecalDraw {
+    math::mat4 box; // from the unit cube around zero to the world
+    rhi::TextureHandle picture, normal; // of a material; null: a plain color, no bumps
+    math::vec3 color{1, 1, 1};          // linear
+    float opacity = 1.0f;
+    float metallic = 0.0f, roughness = 0.5f, normalStrength = 1.0f;
+    float cover = 1.0f;           // how much of the surface's own metal and roughness these replace
+    math::vec3 glow{};            // light it gives off
+    float minCosine = 0.17f;      // of the angle between its way and a surface's: not on steeper ones
+    float fadeDistance = 0.0f;    // from the camera; 0: seen at any
+    i32 order = 0;                // over those with less
 };
 
 // A cloth (TODO 4.17, D-292): a grid of `columns` x `rows` points in the world, row by row from the top, drawn as a
@@ -377,6 +392,7 @@ struct RenderWorld {
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     GlobalLight globalLight; // 3D only
+    std::vector<DecalDraw> decals;
     std::vector<ReflectionProbeDraw> reflectionProbes; // D-358
     bool reflectionsLive = false; // all of them again and again: the editor, where anything may change
     std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
@@ -428,6 +444,7 @@ struct RenderWorld {
         particles3D.clear();
         lights2D.clear();
         reflectionProbes.clear();
+        decals.clear();
         haze2D.clear();
         shadowMap2D.clear();
         water2D.clear();

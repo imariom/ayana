@@ -304,7 +304,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                   item("Capsule", {}, make(C::Capsule)), item("Cylinder", {}, make(C::Cylinder)), item("Cone", {}, make(C::Cone)),
                                   item("Rock", {}, make(C::Rock)), sep(),
                                   item("Water", {}, make(C::Water)), item("Fluid", {}, make(C::Fluid)), item("Cloth", {}, make(C::Cloth)),
-                                  item("Hair", {}, make(C::Hair)), sep(),
+                                  item("Hair", {}, make(C::Hair)), item("Decal", {}, make(C::Decal)), sep(),
                                   item("Physics Cube", {}, make(C::PhysicsCube)), item("Character", {}, make(C::Character)),
                                   item("Breakable Wall", {}, make(C::BreakableWall))}),
             submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap)), sep(),
