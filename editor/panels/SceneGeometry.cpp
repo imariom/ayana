@@ -18,10 +18,14 @@ using math::vec3;
 
 namespace {
 
-// A built-in mesh's shape, in the object's own space.
-const render::MeshData& shapeOf(render::MeshId id) {
-    static const render::MeshData cube = render::makeCube(), sphere = render::makeSphere();
-    return id == render::MeshId::Rock ? render::rockShape() : id == render::MeshId::Sphere ? sphere : cube;
+// How far a built-in mesh reaches from its middle.
+vec3 halfOf(render::MeshId id) {
+    switch (id) {
+    case render::MeshId::Rock: return vec3(1.4f);
+    case render::MeshId::Capsule: return {0.5f, 1.0f, 0.5f};
+    case render::MeshId::Plane: return {0.5f, 0.0f, 0.5f};
+    default: return vec3(0.5f);
+    }
 }
 
 const render::CachedModel* modelOf(const EditorContext& ctx, const scene::MeshRenderer& mesh) {
@@ -45,10 +49,9 @@ struct Grow {
 void add(const EditorContext& ctx, scene::EntityId e, Grow& to) {
     const scene::Scene& s = *ctx.scene;
     const mat4 w = s.worldMatrix(e);
-    constexpr vec3 kHalf{0.5f, 0.5f, 0.5f};
     if (const scene::MeshRenderer* mesh = s.get<scene::MeshRenderer>(e)) {
         if (const render::CachedModel* m = modelOf(ctx, *mesh)) to.corners(w, m->boundsMin, m->boundsMax);
-        else if (mesh->model.empty()) to.corners(w, -kHalf, kHalf);
+        else if (mesh->model.empty()) to.corners(w, -halfOf(mesh->mesh), halfOf(mesh->mesh));
     }
     if (const scene::SpriteRenderer* sprite = s.get<scene::SpriteRenderer>(e); sprite && ctx.textures)
         if (const render::CachedTexture* tex = ctx.textures->get(sprite->texture); tex && !tex->failed) {
@@ -119,8 +122,8 @@ std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const 
     if (!mesh->model.empty()) {
         const render::CachedModel* m = modelOf(ctx, *mesh);
         if (m && hitsBox(o, d, m->boundsMin, m->boundsMax)) nearest(m->points, m->corners, [](vec3 p) { return p; });
-    } else if (const float r = mesh->mesh == render::MeshId::Rock ? 1.4f : 0.5f; mesh->mesh != render::MeshId::None && hitsBox(o, d, vec3(-r), vec3(r))) {
-        const render::MeshData& data = shapeOf(mesh->mesh);
+    } else if (const vec3 half = halfOf(mesh->mesh) + vec3(0.001f); mesh->mesh != render::MeshId::None && hitsBox(o, d, -half, half)) {
+        const render::MeshData& data = render::shapeOf(mesh->mesh);
         nearest(data.vertices, data.indices, [](const render::Vertex& v) { return v.position; });
     }
     if (best && normal) { // a normal goes to the world by the inverse's transpose

@@ -37,6 +37,7 @@ std::string relativeTo(const fs::path& root, const fs::path& p) {
 } // namespace
 
 void EditorApp::installAssetOps() {
+    installFileOps();
     EditorContext::AssetOps& ops = m_ctx.assetOps;
 
     ops.hasCSharpProject = [this] { return projectHasCSharp(); };
@@ -48,24 +49,8 @@ void EditorApp::installAssetOps() {
     ops.importFiles = [this](const std::string& folder) {
         if (!m_assets.isOpen()) return;
         const fs::path dest = m_assets.absolutePath(folder);
-        m_platform->showOpenFileDialog(m_window.get(), {}, {}, true, [this, dest](std::vector<std::string> paths) {
-            int copied = 0;
-            m_commands.beginStep(paths.size() == 1 ? "Import " + fs::path(paths[0]).filename().string()
-                                                   : std::format("Import {} files", paths.size()));
-            for (const std::string& src : paths) {
-                const fs::path from(src);
-                const fs::path to = uniquePath(dest, from.stem().string(), from.extension().string());
-                std::error_code ec;
-                fs::copy(from, to, fs::copy_options::recursive, ec);
-                if (ec) log::error("Import {}: {}", src, ec.message());
-                else {
-                    ++copied;
-                    m_commands.recordCreated(to);
-                }
-            }
-            m_commands.endStep();
-            if (copied) log::info("Imported {} file(s) into {}", copied, relativeTo(m_assets.root(), dest));
-            applyAssetChanges(m_assets.refresh());
+        m_platform->showOpenFileDialog(m_window.get(), {}, {}, true, [this, dest](const std::vector<std::string>& paths) {
+            if (!paths.empty()) m_ctx.files.import({paths.begin(), paths.end()}, dest);
         });
     };
 
@@ -91,40 +76,11 @@ void EditorApp::installAssetOps() {
 
     ops.rename = [this](const std::string& path, const std::string& newName) -> std::string {
         if (!m_assets.isOpen() || path.empty()) return "nothing to rename";
-        if (newName.empty() || newName.find_first_of("/\\:") != std::string::npos) return "invalid name";
-        const fs::path from = m_assets.absolutePath(path);
-        fs::path to = from.parent_path() / newName;
-        if (!fs::is_directory(from) && to.extension().empty()) to += from.extension(); // keep the extension
-        if (fs::exists(to)) return "a file with that name already exists";
-        std::error_code ec;
-        fs::rename(from, to, ec);
-        if (ec) return ec.message();
-        m_commands.beginCommand(std::format("Rename {} to {}", from.filename().string(), to.filename().string()));
-        m_commands.recordMove(from, to); // undo moves it (and its .meta) back (D-052)
-        // The .meta sidecar moves with the file, so the asset keeps its Guid (D-034).
-        if (const fs::path meta = fs::path(from) += assets::kMetaExtension; fs::exists(meta, ec)) {
-            fs::rename(meta, fs::path(to) += assets::kMetaExtension, ec);
-            if (ec) log::warn("Couldn't move {}: {}", meta.filename().string(), ec.message());
-        }
-        log::info("Renamed {} to {}", path, to.filename().string());
-        if (m_scenePath == from.string()) {
-            m_scenePath = to.string();
-            updateWindowTitle();
-        }
-        applyAssetChanges(m_assets.refresh());
-        return {};
+        return m_ctx.files.rename(m_assets.absolutePath(path), newName);
     };
-
     ops.remove = [this](const std::string& path) -> std::string {
         if (!m_assets.isOpen() || path.empty()) return "nothing to delete";
-        const fs::path p = m_assets.absolutePath(path);
-        // Undoable (D-052): the file and its .meta wait in Library/Deleted, and go to the Trash when the
-        // project closes.
-        m_commands.beginCommand("Delete " + p.filename().string());
-        if (std::string error = m_commands.removeToStaging(p); !error.empty()) return error;
-        log::info("Deleted {}", path);
-        applyAssetChanges(m_assets.refresh());
-        return {};
+        return m_ctx.files.remove({m_assets.absolutePath(path)});
     };
 
     ops.newFolder = [this](const std::string& folder) -> std::string {
@@ -295,6 +251,41 @@ void EditorApp::openDiagnostic(const Diagnostic& d) {
 // The FileSystem panel's double-click. Scenes and prefabs under Assets/ open in the editor; code, text and
 // build files go to the script editor (Preferences > External Tools), images to the image editor; anything
 // else (and everything without a configured tool) to the system's default app.
+// What a double click on an asset does: it opens in the editor when that has a place for it, or else in the app for such
+// files (D-326).
+void EditorApp::openAsset(const std::string& path) {
+    using assets::AssetType;
+    const assets::AssetInfo* a = m_assets.find(path);
+    if (!a) return;
+    switch (a->type) {
+    case AssetType::Scene:
+    case AssetType::Prefab:
+    case AssetType::Ui: openScene(m_assets.absolutePath(path).string()); return;
+    case AssetType::Animation:
+    case AssetType::Animator: // the panel shows the asset that's selected
+        m_ctx.selectedAsset = path;
+        showPanel("Animator");
+        return;
+    case AssetType::Material: // its settings are in the Inspector
+    case AssetType::NavMesh:  // and nothing else can read this one
+        m_ctx.selectedAsset = path;
+        m_ctx.inspectorRequest = true;
+        return;
+    case AssetType::Audio: playPreview(path); return;
+    default: m_ctx.openFile(m_assets.absolutePath(path).string());
+    }
+}
+
+void EditorApp::playPreview(const std::string& path) {
+    const bool same = m_ctx.previewing == path;
+    m_audio.stop(m_previewVoice);
+    m_previewVoice = {};
+    m_ctx.previewing.clear();
+    if (same) return;
+    m_previewVoice = m_audio.play(path);
+    if (m_previewVoice.valid()) m_ctx.previewing = path;
+}
+
 void EditorApp::openFile(const std::string& absolutePath) {
     const fs::path file = absolutePath;
     std::string ext = file.extension().string();
@@ -311,7 +302,7 @@ void EditorApp::openFile(const std::string& absolutePath) {
                                                  ".hh", ".hxx", ".inl", ".mm", ".json", ".txt", ".md", ".cmake",
                                                  ".csproj", ".props", ".targets", ".sln", ".ayana", ".slang", ".hlsl",
                                                  ".glsl", ".metal", ".xml", ".yaml", ".yml", ".toml", ".log", ".csv",
-                                                 ".gitignore", ".editorconfig"};
+                                                 ".gitignore", ".editorconfig", ".strings"};
     const bool text = std::find(std::begin(kText), std::end(kText), ext) != std::end(kText) ||
                       file.filename() == "CMakeLists.txt" || file.filename().string().front() == '.';
     const bool image = ext == ".png" || ext == ".jpg" || ext == ".jpeg";

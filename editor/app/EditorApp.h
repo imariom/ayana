@@ -9,6 +9,7 @@
 
 #include <imgui_internal.h>
 #include "ImGuiBackend.h"
+#include "SourceControl.h"
 #include "SystemInfo.h"
 
 #include <ayana/scene/Ui.h>
@@ -56,7 +57,9 @@
 #include <array>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <chrono>
 #include <optional>
 #include <string>
@@ -162,6 +165,7 @@ struct EditorOptions {
     bool debugPlacing = false;           // --debug-placing: plane handles, surface and vertex snapping, flat views (TODO 3.14)
     bool debugNavigation = false;        // --debug-navigation: the Inspector's Build of a Navigation Mesh (TODO 3.9)
     bool debugPreferences = false;       // --debug-preferences: the Preferences window (D-318)
+    std::string workflow;                // --debug-browse, -files, ...: the checks in checks/WorkflowChecks.cpp (D-326)
     bool debugContext = false;           // --debug-context: what follows the selection: icon colors, More, the Scene tools (D-322 to D-324)
     bool debugSliders = false;           // --debug-sliders: sliders on components and scripts, while playing too (D-317)
     bool debugAnimator3D = false;        // --debug-animator3d: the Animator panel on an animator for 3D (TODO 3.7)
@@ -179,6 +183,7 @@ struct EditorOptions {
 
 class EditorApp {
 public:
+    static bool isWorkflowCheck(std::string_view name); // one of checks/WorkflowChecks.cpp's
     explicit EditorApp(EditorOptions options);
     ~EditorApp();
     EditorApp(const EditorApp&) = delete;
@@ -307,6 +312,8 @@ private:
     void debugAnimator(u64 frame);
     void debugAnimator3D(u64 frame);
     void debugNavigation(u64 frame);
+
+    void debugWorkflow();
     void debugContext(u64 frame);
     void debugSliders(u64 frame);
     void debugPreferences(u64 frame);
@@ -445,10 +452,22 @@ private:
     // Shows a panel in a window of its own (also when it's docked), its top right corner at `topRight`.
     void openFloatingPanel(const std::string& id, ImVec2 topRight, ImVec2 size);
     std::vector<platform::MenuItem> viewSideItems();
+    platform::MenuItem shadingItem(const char* label, render::Shading shading);
     void rebuildMenus(); // after the list of saved layouts changes
-    void showAbout();
+    void installFileOps(); // FileOps.cpp
+    void openAsset(const std::string& path);
+    void playPreview(const std::string& path);
+    audio::Voice m_previewVoice;
+    void showAbout(); // About.cpp
+    void drawAbout();
     void drawProjectSettings(); // ProjectSettings.cpp
-    bool m_openProjectSettings = false;
+    void openProjectSettings(ProjectPage page);
+    struct ProjectUi {
+        bool open = false;
+        int page = 0; // a ProjectPage
+        char search[64] = {};
+        bool edited = false; // a drag or typing goes on
+    } m_projectUi;
     // Ayana MCP (Agents.cpp, M3-B0, D-164, D-167): outside AI agents, when Project Settings > AI allows them.
     std::filesystem::path agentSettingsFile() const; // <project>/Library/ai.ayana
     void startAgents();                              // after a project opens: listens if AI is on
@@ -538,7 +557,19 @@ private:
         bool open = false;
         int page = 1; // Appearance
         char search[128] = {};
+        std::string capture;      // the command whose new keys are waited for
+        std::string shortcutNote; // what the last change took away
     } m_prefsUi;
+    std::map<std::string, std::string> m_defaultKeys; // every command, with the keys it has at first
+    void applyShortcuts(std::vector<platform::MenuItem>& menus);
+    void setShortcut(const std::string& command, const std::string& keys);
+    std::string shortcutOf(const std::string& command) const;
+    void drawShortcuts(float width, std::string_view query);
+    struct AboutUi {
+        bool open = false;
+        bool licenses = false;
+        std::string text; // the licenses, read when they're shown
+    } m_about;
     bool m_systemDark = true; // the OS appearance, for Match system
     bool m_windowFocused = true;
     f32 m_autosaveTimer = 0.0f;
@@ -612,6 +643,22 @@ private:
     };
     std::future<CppBuildJob> m_cppBuild;
     std::future<packaging::Result> m_gameBuild;
+    struct BuildSteps { // written by the build's thread
+        std::mutex mutex;
+        std::vector<std::string> names;
+    };
+    struct BuildUi {
+        bool open = false;
+        std::shared_ptr<BuildSteps> steps;
+        double started = 0.0;
+        std::optional<packaging::Result> result; // of the last build
+        bool sizeEdited = false;                 // the window's size is being dragged or typed
+    } m_buildUi;
+    void drawBuildGame();
+    bool drawGameSettings();
+    bool drawGamePage();
+    bool drawPhysicsPage();
+    bool drawCollisionLayers();
     bool m_cppBuildQueued = false;
     bool m_cppFailed = false;
     // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is
@@ -683,7 +730,10 @@ private:
     bool m_assignHiddenPanels = false;      // after a layout: closed panels of empty areas -> toggles
     bool m_searchActivated = false;  // for --debug-click-search
 
-    GitStatus m_git;
+    std::unique_ptr<SourceControl> m_git; // the project's repository (D-337)
+    u64 m_gitDone = 0;
+    std::filesystem::file_time_type m_sceneTime{}; // the open scene's file, before Git changed anything
+    void followGit();
     // Editor events (D-051) and the status bar's view of the last script reload.
     EventBus m_bus;
     EventBus::Subscription m_reloadSubscription;

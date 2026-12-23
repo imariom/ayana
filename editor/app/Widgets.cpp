@@ -396,7 +396,10 @@ void debugRect(std::string_view name, ImVec2 min, ImVec2 max) {
     if (g_debugRects) g_debugRects->push_back({std::string(name), min, max});
 }
 void debugRect(std::string_view name) {
-    if (g_debugRects) g_debugRects->push_back({std::string(name), ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
+    if (!g_debugRects) return;
+    ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); // the part that can be seen, and clicked
+    r.ClipWith(ImGui::GetCurrentWindow()->ClipRect);
+    if (r.GetWidth() > 0.0f && r.GetHeight() > 0.0f) g_debugRects->push_back({std::string(name), r.Min, r.Max});
 }
 
 namespace {
@@ -584,6 +587,20 @@ void beginFloatingWindow(const char* name, ImVec2 size, ImVec2 minSize) {
     dl->PushClipRectFullScreen();
     dialogShadow(dl, w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y});
     dl->PopClipRect();
+}
+
+bool floatingTitle(std::string_view title) {
+    const ThemeColors& c = colors();
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    constexpr float kHeader = 40.0f, kClose = 24.0f;
+    const float fs = metrics().fontUi + 2.0f, cy = w->Pos.y + kHeader * 0.5f;
+    drawText(ImGui::GetWindowDrawList(), fonts().semibold, fs, {w->Pos.x + 14.0f, IM_ROUND(cy - textSize(fonts().semibold, fs, title).y * 0.5f)},
+             c.textPrimary.u32(), title);
+    ImGui::GetWindowDrawList()->AddLine({w->Pos.x + 1.0f, w->Pos.y + kHeader}, {w->Pos.x + w->Size.x - 1.0f, w->Pos.y + kHeader}, c.borderPanel.u32());
+    ImGui::SetCursorScreenPos({w->Pos.x + w->Size.x - 10.0f - kClose, cy - kClose * 0.5f});
+    const bool clicked = iconButton("##close", icons::kX, kClose, "Close (Esc)");
+    return clicked || (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false) &&
+                       !ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId));
 }
 
 bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool closeButton) {
@@ -871,7 +888,13 @@ bool rowHighlighted() {
 
 bool anyPopupOpen() { return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); }
 
+static std::map<std::string, std::string, std::less<>> g_changedShortcuts;
+void setChangedShortcuts(std::map<std::string, std::string, std::less<>> usualToNow) { g_changedShortcuts = std::move(usualToNow); }
+
 std::string menuShortcut(std::string_view keys) {
+    if (keys.starts_with('=')) keys.remove_prefix(1); // exactly these
+    else if (const auto now = g_changedShortcuts.find(keys); now != g_changedShortcuts.end()) keys = now->second;
+    if (keys.empty()) return {};
 #if defined(__APPLE__)
     std::string shown = displayShortcut(std::string(keys), true);
     for (const auto& [key, sign] : {std::pair{"Del", "⌫"}, {"Space", "Space"}})

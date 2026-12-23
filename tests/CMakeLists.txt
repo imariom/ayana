@@ -243,6 +243,10 @@ endforeach()
 foreach(_check palette topbar tabs inspector context sliders preferences menus filesystem assets animator animator3d navigation timeline profiler slicer)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
+# What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
+foreach(_check browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git graph assist-type project-settings)
+    ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
+endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
 # Proposal cards (Ayana MCP), the font picker, and the dock's size limits.
 foreach(_check play platformer console reload script-cards assist mcp fonts drag-splitter dock-sizes long-session)
@@ -314,6 +318,7 @@ if(TARGET ayana-editor)
         ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistApply.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/BuiltinAssets.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
         ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)

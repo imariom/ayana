@@ -115,7 +115,12 @@ add_executable(ayana-editor
     app/checks/Checks.cpp
     app/checks/Edit2DChecks.cpp
     app/checks/LayoutChecks.cpp
+    app/About.cpp
+    app/Shortcuts.cpp
+    app/BuiltinAssets.cpp
+    app/FileOps.cpp
     app/checks/PanelChecks.cpp
+    app/checks/WorkflowChecks.cpp
     app/checks/LongSessionChecks.cpp app/checks/ProceduralChecks.cpp app/checks/SkinChecks.cpp
     app/checks/SceneEditChecks.cpp
     app/ProjectManifest.cpp
@@ -126,6 +131,7 @@ add_executable(ayana-editor
     app/ProjectSettings.cpp
     app/SceneFiles.cpp
     app/TopBar.cpp
+    app/SourceControl.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
     app/Timeline.cpp
@@ -142,9 +148,11 @@ add_executable(ayana-editor
     panels/GamePanel.cpp
     panels/HierarchyPanel.cpp
     panels/HistoryPanel.cpp
+    panels/SourceControlPanel.cpp
     panels/ProfilerPanel.cpp
     panels/SlicerPanel.cpp
     panels/InspectorAsset.cpp
+    panels/InspectorAssetInfo.cpp
     panels/InspectorFields.cpp
     panels/InspectorPanel.cpp
     panels/InspectorScripts.cpp
@@ -161,7 +169,7 @@ add_executable(ayana-editor
     panels/ColliderEdit.cpp
     panels/SpriteSkinEdit.cpp
     panels/TilePalettePanel.cpp
-    panels/AnimatorPanel.cpp)
+    panels/AnimatorGraph.cpp panels/AnimatorPanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang ${PROJECT_SOURCE_DIR}/shaders/ui_blur.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
 target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_imgui SDL3::SDL3-static)
 if(TARGET ayana_dotnet)

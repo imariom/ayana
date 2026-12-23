@@ -201,3 +201,38 @@ TEST_CASE("temporal smoothing: what moves leaves no trail, whether it, the camer
     s.device->waitIdle();
     render::destroyMesh(*s.device, posed);
 }
+
+TEST_CASE("shading (D-336): unlit has one color on every side, a wireframe only the edges") {
+    Stage s;
+    if (!s.ok) return;
+    s.world.skyAmbient = s.world.groundAmbient = {0.1f, 0.1f, 0.1f};
+    s.world.sun.direction = {-0.3f, -1.0f, -0.1f};
+    s.box({0, 0, 0}, {2, 2, 2}, {0.6f, 0.6f, 0.6f});
+    s.camera.position = {0, 3, 3}; // sees its top and its front, which meet across the middle of the picture
+    s.camera.lookAt({0, 1, 1});
+    constexpr u32 kSize = 160;
+    const auto look = [&] {
+        const Picture p = s.draw(kSize, kSize);
+        return std::pair{p.green(70, 65), p.green(70, 95)}; // the top, the front; neither on a triangle's edge
+    };
+    const auto [litTop, litFront] = look();
+    CHECK(litTop > litFront + 30);
+    s.world.shadeAs(render::Shading::Unlit);
+    const auto [top, front] = look();
+    CHECK(top == front);
+    CHECK(top > 100);
+    s.world.shadeAs(render::Shading::Wireframe);
+    s.world.wireColor = {1.0f, 1.0f, 1.0f};
+    const Picture wire = s.draw(kSize, kSize);
+    if (s.device->info().wireframe) {
+        const Picture empty = [&] {
+            s.world.draws.clear();
+            return s.draw(kSize, kSize);
+        }();
+        const usize lines = unlike(wire, empty, 40);
+        CHECK(lines > 200);
+        CHECK(lines < kSize * kSize / 8);
+    }
+    s.world.clear();
+    CHECK(s.world.shading == render::Shading::Lit);
+}

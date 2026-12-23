@@ -5,6 +5,7 @@
 #include <imgui_internal.h>
 
 #include "../app/EditorCommands.h"
+#include "../app/BuiltinAssets.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/MenuModel.h"
@@ -273,6 +274,8 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                 const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
                 m_pending = [&cmd, path, id, at] { cmd.instantiatePrefab(path, id, at); };
                 m_collapsed.erase(id);
+            } else if (a && a->type == assets::AssetType::Material) {
+                m_pending = [&cmd, path, id] { cmd.setMaterial(id, path); };
             } else if (a && a->type == assets::AssetType::Audio) { // add / set its Audio Source
                 m_pending = [&cmd, &ctx, path, id] {
                     if (ctx.scene->exists(id)) {
@@ -296,6 +299,14 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                     }
                 };
             }
+        }
+        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadBuiltin)) { // the engine's: a child mesh, or the default material
+            const std::string name(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
+            const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
+            m_pending = [&cmd, name, id, at] {
+                if (cmd.createBuiltin(name, id, at) == scene::kNoEntity) cmd.setMaterial(id, {});
+            };
+            m_collapsed.erase(id);
         }
         ImGui::EndDragDropTarget();
     }
@@ -651,6 +662,8 @@ void HierarchyPanel::draw(EditorContext& ctx) {
                 else if (a && assets::isPrefabLike(a->type))
                     m_pending = [&cmd, path] { cmd.instantiatePrefab(path); };
             }
+            if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadBuiltin))
+                m_pending = [&cmd, name = std::string(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize))] { cmd.createBuiltin(name); };
             ImGui::EndDragDropTarget();
         }
         if (m_rootExpanded)

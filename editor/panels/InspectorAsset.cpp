@@ -32,7 +32,7 @@ bool InspectorPanel::showsAsset(EditorContext& ctx) {
     if (ctx.selectedAsset != m_lastAsset) {
         m_lastAsset = ctx.selectedAsset;
         const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(m_lastAsset) : nullptr;
-        m_showAsset = a && (a->type == assets::AssetType::Texture || a->type == assets::AssetType::Model || a->type == assets::AssetType::Material);
+        m_showAsset = a && a->type != assets::AssetType::Folder;
         m_scaleEdit = 0.0f;
         m_editingFrames = false;
         m_frame = 0;
@@ -224,6 +224,10 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
         }
     } else if (asset.type == assets::AssetType::Material) {
         drawMaterial(ctx, asset.path);
+    } else if (asset.type != assets::AssetType::Model) {
+        ImGui::EndDisabled(); // it only shows and opens
+        drawAssetInfo(ctx, asset);
+        ImGui::BeginDisabled(false);
     } else {
         assets::ModelImport model = assets::ModelImport::from(asset.settings);
         if (m_scaleEdit <= 0.0f) m_scaleEdit = model.scale;

@@ -60,6 +60,16 @@ TEST_CASE("paint areas: rules are read a line each, and what's wrong is said") {
     }
 }
 
+TEST_CASE("paint areas: a rule is written as it's read, with a layer's spaces in quotes") {
+    std::string error;
+    for (const std::string line : {"terrain Ground Tall Grass", "scatter \"Layer 4\" 3 4 chance 0.25 spacing 2 inside 1", "edge Decor 7", "solid \"My Walls\""}) {
+        const auto rule = parseAreaRule(line, error);
+        REQUIRE(rule);
+        CHECK(areaRuleText(*rule) == line);
+    }
+    CHECK(parseAreaRule("solid \"My Walls\"", error)->layer == "My Walls");
+}
+
 TEST_CASE("paint areas: a forest makes its ground, its trees inside and apart, its bushes on the edge, and solid trees") {
     Tilemap map;
     std::vector<std::string> errors;

@@ -28,6 +28,8 @@
 #include <utility>
 #include <vector>
 
+struct ImFont;
+
 namespace ayana::editor {
 
 class EditorCommands;
@@ -35,6 +37,7 @@ struct ProfilerData;
 
 // Drag and drop payload types.
 inline constexpr const char* kPayloadEntity = "AYANA_ENTITY"; // scene::EntityId
+inline constexpr const char* kPayloadFile = "AYANA_FILE";     // other files: EditorContext::draggedFiles
 inline constexpr const char* kPayloadAsset = "AYANA_ASSET";   // asset path (chars, no terminator)
 
 // The 2D tool strip: Select, the tile tools, and Edit Collider (D-135).
@@ -44,6 +47,11 @@ enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileEr
 // How the 3D Scene view looks at the level (TODO 3.14): from anywhere, or flat along an axis. Front looks along -Z, with X to the right, as in 2D.
 enum class SceneViewSide : int { Perspective, Top, Bottom, Front, Back, Right, Left };
 inline constexpr const char* kSceneViewSides[] = {"Perspective", "Top", "Bottom", "Front", "Back", "Right", "Left"};
+
+class SourceControl;
+
+// Project Settings' pages, in their order (D-344).
+enum class ProjectPage : int { Game, Input, Physics, Materials, CollisionLayers, SortingLayers, Graphics, Ai };
 
 struct EditorContext {
     scene::Scene* scene = nullptr;
@@ -186,6 +194,7 @@ struct EditorContext {
     // Edit > Delete removes what's selected there instead of the object. Returns true when it handled the key.
     std::function<bool()> deleteInTool;
     bool particlesPaused = false;   // the edit-mode particle preview holds still (D-139)
+    render::Shading shading3D = render::Shading::Lit; // Scene view, 3D (D-336)
     bool sceneLighting2D = true;    // Scene view, 2D: lighting and bloom, or full brightness (D-088)
     bool snapEnabled = false;       // move snapping (also the Rect tool and 2D dragging); Ctrl inverts while dragging
     bool snapSurface = false;       // 3D: the gizmo's middle puts things on what's under the mouse; Shift inverts while dragging (TODO 3.14)
@@ -251,12 +260,12 @@ struct EditorContext {
         return brushTerrain.tileset == tileset && brushTerrain.index < static_cast<i32>(terrainsOf(tileset).size()) ? brushTerrain.index : -1;
     }
     scene::TerrainLibrary terrains; // reads `assets`
+    std::array<std::string, 5> toolKeys{"Q", "W", "E", "R", "T"}; // Select, Move, Rotate, Scale, Rect (D-334)
     int dimension = 0;  // 0 = 3D, 1 = 2D
     bool is2D() const { return dimension == 1; }
 
     // Asset thumbnails rendered once at startup (see EditorApp::renderThumbnails).
-    rhi::TextureHandle thumbnailCube;
-    rhi::TextureHandle thumbnailSphere;
+    std::array<rhi::TextureHandle, 9> thumbnailShapes; // the built-in meshes, by MeshId
     rhi::TextureHandle thumbnailMaterial;
     // Model assets: rendered on demand (the Assets panel asks, EditorApp renders a few per frame).
     struct ModelThumbnail {
@@ -289,7 +298,8 @@ struct EditorContext {
 
     // Project and assets (null when no project is open).
     const assets::Project* project = nullptr;
-    std::function<void()> openProjectSettings; // Project Settings (collision layers, ...)
+    std::function<void()> openAssistSettings; // Preferences > AI
+    std::function<void(ProjectPage)> openProjectSettings;
     assets::AssetDatabase* assets = nullptr;
     render::TextureCache* textures = nullptr;
     render::ModelCache* models = nullptr;
@@ -299,6 +309,24 @@ struct EditorContext {
     std::string selectedAsset;       // the Assets panel's selection (asset path), for the Assets menu
     std::string currentAssetFolder;  // the folder the Assets panel shows ("" = root)
 
+    // Any files of the project, by absolute path (FileOps.cpp, D-330). Each is one undo step; they return an error or "".
+    struct FileOps {
+        std::function<bool(const std::filesystem::path&)> fixed; // can't be renamed, moved or deleted
+        std::function<std::string(const std::filesystem::path& file, const std::string& name)> rename;
+        std::function<std::string(const std::vector<std::filesystem::path>&)> remove;
+        std::function<std::string(const std::vector<std::filesystem::path>&, const std::filesystem::path& folder)> move;
+        // A folder, or an empty file when the name has an extension. Where it is, or empty.
+        std::function<std::filesystem::path(const std::filesystem::path& folder, const std::string& name)> create;
+        std::function<void(const std::vector<std::filesystem::path>& from, const std::filesystem::path& folder)> import;
+    } files;
+    std::vector<std::filesystem::path> draggedFiles; // the ones dragged now, or last
+    // What Delete, Rename and Select All do while a panel of files has the focus, instead of the scene's objects. The panel
+    // sets them each frame.
+    struct PanelCommands {
+        std::function<void()> remove, rename, selectAll;
+    } panelCommands;
+    std::vector<std::filesystem::path> droppedFiles; // dropped on the window from Finder or Explorer; the panel under the mouse takes them
+
     // Asset file operations (EditorApp, AssetOps.cpp). Paths are asset paths
     // relative to the Assets folder; functions return an error message or "".
     struct AssetOps {
@@ -306,7 +334,7 @@ struct EditorContext {
         std::function<void(const std::string& path)> reveal;        // Finder / Explorer
         std::function<void(const std::string& path)> openExternally;
         std::function<std::string(const std::string& path, const std::string& newName)> rename;
-        std::function<std::string(const std::string& path)> remove;  // Trash where available
+        std::function<std::string(const std::string& path)> remove;  // to the Trash once the project closes
         std::function<std::string(const std::string& folder)> newFolder;
         std::function<std::string(const std::string& folder)> newScene;
         std::function<std::string(const std::string& folder)> newUi; // a UI document (D-104)
@@ -325,6 +353,10 @@ struct EditorContext {
         std::function<bool()> hasCSharpProject;
         std::function<void()> openCSharpProject;
     } assetOps;
+
+    SourceControl* git = nullptr; // the project's repository (D-337)
+    // Before Git changes files, or keeps them: asks about unsaved changes first, then goes on.
+    std::function<void(std::function<void()>)> beforeFilesChange;
 
     std::string projectName = "Untitled";
     std::string sceneFile = "Main.scene";
@@ -354,6 +386,11 @@ struct EditorContext {
     SceneViewSide viewSide = SceneViewSide::Perspective; // change it with setViewSide
     std::function<void(SceneViewSide)> setViewSide;
     std::function<void(const std::string& assetPath)> openSceneAsset;
+    std::function<void(const std::string& id)> showPanel; // opens a panel where it was, and brings it to the front
+    std::function<void(const std::string& assetPath)> openAsset;   // what a double click does (D-326); not for folders
+    std::function<void(const std::string& assetPath)> playPreview; // plays a sound, or stops it if it's playing
+    std::string previewing;                                        // the sound that's playing so; empty: none
+    std::function<ImFont*(const std::string& assetPath)> fontPreview; // null until it's loaded, or if it can't be shown
     std::function<void()> openSlicer; // the Sprite Slicer, on the selected texture (D-213)
     // Any file in the project, by absolute path (the FileSystem panel): scenes and prefabs open in the editor,
     // code and text in the script editor (Preferences > External Tools), the rest in the system's default app.

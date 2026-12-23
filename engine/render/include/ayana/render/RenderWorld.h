@@ -20,7 +20,7 @@ struct GpuSky;
 namespace ayana::render {
 
 AYANA_ENUM()
-enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2, Quad = 3, Rock = 4 }; // Rock: 1.3 million triangles, as virtualized geometry (D-289)
+enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2, Quad = 3, Rock = 4, Plane = 5, Cylinder = 6, Capsule = 7, Cone = 8 }; // Rock: 1.3 million triangles, as virtualized geometry (D-289)
 
 AYANA_STRUCT()
 struct Material {
@@ -278,6 +278,9 @@ struct UiQuad {
     SpriteFilter filter = SpriteFilter::Linear;
 };
 
+// How a 3D view shows its meshes (D-336): the editor's Scene view can leave the light out, or show only the triangles' edges.
+enum class Shading : u8 { Lit, Unlit, Wireframe };
+
 // Everything the renderer needs for one view, produced by the scene each
 // frame. The renderer never sees scene/entity types (render sits below scene).
 struct RenderWorld {
@@ -324,6 +327,8 @@ struct RenderWorld {
     std::vector<math::vec2> occluders2D; // 2D: the shadow casters, as fans of triangles (three corners each), for it
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
+    Shading shading = Shading::Lit; // 3D; set with shadeAs
+    math::vec3 wireColor{0.5f, 0.5f, 0.5f}; // linear
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
     bool drawGrid = true;
     bool drawSky = true;
@@ -333,7 +338,22 @@ struct RenderWorld {
     float pixelGrid2D = 0.0f; // how strongly lines between the camera's art pixels show too: 0 = not, 1 = fully
     float time = 0.0f;
 
+    // After the scene filled it: without what only makes sense in the light.
+    void shadeAs(Shading how) {
+        shading = how;
+        if (how == Shading::Lit) return;
+        sun.shadows = false;
+        lights.clear();
+        globalLight.enabled = false;
+        environment.fogDensity = 0.0f;
+        environment.sunShafts = 0.0f;
+        bloomStrength3D = 0.0f;
+        post = {};
+        if (how == Shading::Wireframe) drawSky = occlusion = false; // nothing is behind anything else
+    }
+
     void clear() {
+        shading = Shading::Lit;
         draws.clear();
         cloths.clear();
         fluids.clear();

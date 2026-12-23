@@ -4149,6 +4149,176 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-344 Project Settings is a window with pages (2026-12-23, the owner's request)
+
+* It was one long dialog that covered the editor. It's a floating window as Preferences (D-318): Game, Input, Physics, Physics
+  Materials, Collision Layers, Sorting Layers, Graphics and AI at the left, and a search that keeps the pages that have what's
+  typed. The editor can be used while it's open.
+* **Game** has what Build Game has (D-333): the version, icon and window size could only be set there.
+* "Edit Layers...", "Edit Materials..." and Assist's button open their own page.
+* A change is saved to project.ayana at once and is an undo step, as before.
+
+## D-343 Assist has a composer (2026-12-23, the owner's request)
+
+* The input was one line with a button beside it and a note under it. It's one box now: it grows to six lines, Enter sends,
+  Shift+Enter starts a line, and where requests go and Send are inside it.
+* A Proposal's head says who sent it and how many changes it has, and a waiting one has the accent's border. Accept and Reject
+  are as wide as each other. Nothing about what a Proposal is or does changed (D-044, D-195).
+* The gear on the first line opens Preferences > AI.
+
+## D-342 The UI Designer: add, align, and move the view (2026-12-23, the owner's request)
+
+* The toolbar's chips looked alike whether they opened a list or switched something. Now lists have an arrow, and what's
+  switched (snapping, the safe area, the navigation arrows, buttons shown in one state, how the canvas scales) is in View.
+* **+ Element** adds any kind inside the selected element, without the Add Element panel.
+* Six **align** buttons are over the canvas while something can be moved: one element aligns in its parent, several with each
+  other. Its place changes, not its anchors.
+* The wheel zooms where the mouse is, and a drag with the right or middle button moves the view, as in the Scene view.
+
+## D-341 The Tile Palette has three views, and an area's rules are rows (2026-12-23, the owner's request)
+
+* **Tiles, Terrains and Areas** are a switch at the top, in place of two buttons with only a picture. Tiles has everything to
+  paint with; the other two set terrains and areas up. The layer that's painted is a list beside it.
+* **An area's rules** (D-283) were lines to type from memory. Each is now a row: what it does, the layer, the terrain or tiles,
+  and how often. A click on a tile puts it in the selected rule or takes it out. The pencil still shows them as text.
+* A rule can name a layer with spaces in it, in quotes: the layers the editor adds are called "Layer 4", which no rule could
+  reach. Files from before read the same.
+
+## D-340 The Sprite Slicer shows what it will do (2026-12-23, the owner's request)
+
+* What's edited (Frames or Shapes), the image and its zoom are on a line over it. Each frame has its number on it, and squares
+  show where the image is transparent.
+* The grid is drawn over the image as soon as its numbers change, before Slice replaces anything. A sheet without frames
+  shows it from the start.
+* A frame's name, place, size and pivot are fields to type in (they were only shown); each is one undo step.
+
+## D-339 The Profiler: frames to step through, a tree to read (2026-12-23, the owner's request)
+
+* The legend carries the shown frame's times, with the average and the worst of the kept frames beside it. The frame has its
+  number between two arrows (Left and Right do the same), and Record is a button that looks like one.
+* The table is a tree: a click folds what's inside a scope, the slowest are first (a click on "ms" gives the order they ran),
+  each row has a bar for its part of the frame, and what took under 0.005 ms is only counted.
+* Memory draws the same bars: what's in use out of the system's limit, and each kind out of what's in use.
+
+## D-338 The Animator is a graph (2026-12-23, the owner's request)
+
+* An animator was three lists of small fields. Now its states are boxes on a canvas and its transitions the arrows between
+  them; Start leads to the first state and Any is every state. Parameters (and in 3D, events) are on the left and what's
+  selected on the right; a narrow panel shows one of the three at a time. A state shows its clip's first picture, and during
+  Play the one that's playing has a green edge and the parameters their values now.
+* A drag moves a state, a drag from the dot on its edge makes a transition, a clip dropped on the canvas makes a state, and a
+  double click edits a state's clip: the timeline is a view of its own, no longer under the lists. Each is one undo step.
+* **Conditions** are chosen (parameter, how, value) where they had to be typed. The files are as they were.
+* Where a state is goes in the file as `at = Run 230 90`, once something was moved or added; before that they're laid out by
+  how far they are from the start. Games don't read it. Removing a state now takes its transitions along, and renaming a
+  parameter changes the conditions, blends and layers that use it.
+
+## D-337 A Git panel (2026-12-23)
+
+* Git was a branch and a number in the status bar, of the folder the editor was started in. Now it's the project's own
+  repository, and the text opens the **Git** panel (also in Window, closed at first; beside the Inspector): the changed files with a check each,
+  what changed in the chosen one, a message and Commit; the branches, with New Branch; Pull and Push; and the last 100
+  commits, with what each changed. A project in a larger repository shows only its own files.
+* It uses the Git on the computer, with its settings and its keys: Ayana keeps no password, and asks for none. Git runs on its
+  own thread. Nothing is sent until Push is clicked, and pulling never merges (`--ff-only`): what needs that says so.
+* **Discard Changes** asks first. A new file goes the way of Delete, so Undo brings it back; a changed one goes back to the
+  last commit, which can't be undone. Unsaved changes in the scene are asked about before Git changes or commits files, and
+  the open scene is read again when its file has changed.
+* Not in it: staging parts of a file, merging, rebasing and stashes, which Git's own tools do better.
+
+## D-336 The 3D Scene view can be unlit or a wireframe (2026-12-23)
+
+* The view's Lit menu, which only 2D had, is there in 3D too: Lit, Unlit (the materials' own colors, without light, shadows,
+  fog and effects) and Wireframe (the triangles' edges, those behind others as well). Also in View > Shading; kept in the preferences.
+* `RenderWorld::shadeAs` turns off what only makes sense in the light, and the mesh shader returns early for the rest. The
+  edges are the graphics card's own (Metal's fill mode, Vulkan's `fillModeNonSolid`); where a driver can't, Wireframe isn't offered.
+* Only the Scene view has it: the Game view and games are always lit. Hair, fluids and 3D particles keep their look.
+
+## D-335 The Console searches its messages (2026-12-23)
+
+* A field at the right of the filters keeps the messages with that text in them, or in their file's name. It works along
+  with the filters, whose counts stay those of all messages.
+
+## D-334 Keyboard shortcuts can be changed (2026-12-23, the owner's request)
+
+* **Preferences > Keyboard Shortcuts** lists every command of the menus, with keys or without, and the Scene view's five tools.
+  A click on its keys waits for new ones; Esc stops that. Keys that another command had are taken from it, and it says so.
+* Each changed one can go back to what it was, and Reset All does them all. Only changes are kept (`key.File/Save=...` in the
+  preferences), so new versions can give new commands keys.
+* A key on its own (G, F) doesn't run while someone types in a field. While keys are being chosen, no shortcut runs.
+* The number pad's views, the UI Designer's canvas keys and the mouse buttons stay as they are.
+
+## D-333 Build Game has a window (2026-12-23, the owner's request)
+
+* **File > Build Game...** opens a small window: the game's name, version, icon, start scene, its window's size and whether it
+  starts in full screen. They're the project's (`game_version`, `icon` and `window` in project.ayana), written when they aren't
+  the usual ones.
+* The steps show in it as they're done, then the game's size with Show in Finder and Run, or what went wrong. Closing it leaves
+  the build running. It no longer opens Finder by itself.
+* **The icon** is any texture of the project, made square, and pixel art enlarged by whole pixels. macOS gets an `icon.icns`,
+  Windows an icon in the program, and the player's window shows it on Windows and Linux.
+* Moving or renaming the start scene or the icon in the editor updates the project file. It didn't for the start scene before.
+
+## D-332 Create makes everything the engine has (2026-12-23, the owner's request)
+
+* **New built-in meshes:** Plane, Capsule, Cylinder and Cone, beside Cube, Sphere and Rock. `render::shapeOf` has the shape of
+  each, for drawing, picking, outlines and colliders alike. A Plane is made 10 units wide. The capsule is two units high, as a
+  Collider 3D's is.
+* **3D Object** also has Water, Fluid, Cloth and Hair, and three with their physics set up: Physics Cube, Character and
+  Breakable Wall. **2D Object:** Water 2D and Pixel World. **Level:** Road, Scatter, Navigation Mesh, World Streamer.
+  **Light:** both kinds of Global Illumination. Before, they were only found through Add Component.
+* The particle emitters moved into **Effects**, with their presets.
+
+## D-331 FileSystem edits files too (2026-12-23, the owner's request)
+
+It only showed them. Its menu now has Create (a folder, or an empty text, Markdown, Lua or C++ file, whose name is asked for at
+once), Rename and Delete; files drag into folders, and several can be selected, all as in Assets (D-330). An asset dragged from
+here can be dropped in the scene as well. The project's folder, `project.ayana`, Assets and Library (the editor's cache) can't be
+renamed, moved or deleted, so the menu doesn't offer it for them.
+
+## D-330 Files are moved and selected as in Finder and Explorer (2026-12-23, the owner's request)
+
+* **Several at once:** Ctrl (Cmd) click adds one, Shift click takes all between, and Select All takes the folder. Delete asks
+  once for all of them.
+* **Moving:** files and folders drag onto a folder, in the tree or the list. An asset keeps its Guid, so what uses it still
+  finds it, and the open scene's paths are updated. A name that's taken there isn't replaced: that file stays, and it says so.
+* Several assets dragged into the Scene view are all placed, as one undo step. Files dropped on the panel from outside are
+  imported into the folder that's shown.
+* **Delete, F2 and Select All** are about the files while such a panel has the focus. Before, Delete there deleted the scene's
+  selected object.
+* It's all in `editor/app/FileOps`, by absolute path, so FileSystem can use it too.
+
+## D-329 Every asset shows in the Inspector (2026-12-23, the owner's request)
+
+Only textures, models and materials did, as they have settings. The others now show what they hold:
+
+* a **sound** its waveform, length and channels, with Play; a **font** samples in it; a **script** or shader its first lines;
+  a **scene**, prefab or UI document how many objects it has; a **clip** or **animator** its frames, states and parameters.
+* For each: how many objects in the open scene use it, with **Select Users**, and **Open**, which does what a double click does.
+* It's read once for each version of the file. A sound is decoded on another thread (`audio::describeAudio`).
+
+## D-328 About is a window (2026-12-23, the owner's request)
+
+About Ayana only wrote a line in the Console. It's now a small window like Preferences: the logo, the version, the system, the
+graphics card, and the license. **Copy Details** copies those for a bug report. **Licenses** shows Ayana's license and
+THIRD_PARTY_NOTICES.md inside the window. It opens over the Hub too.
+
+## D-327 The Engine folder's assets can be used (2026-12-23, the owner's request)
+
+* **Meshes** (Cube, Sphere, and Rock, which was missing) drag into the Scene view, where they land under the mouse, and onto the
+  Hierarchy, as a child. A double click adds one where Create would.
+* **Materials**, the Default one and the project's own files, drop on an object that shows a mesh, in either panel. Default
+  goes back to the look a new object has.
+* **Shaders** don't drag: nothing in a scene takes one. Their tooltips say what the engine uses them for.
+
+## D-326 Opening an asset does something for every kind (2026-12-23, the owner's request)
+
+A double click on a script, image, material or font only wrote a line in the Console, though Open in the menu worked. Both now
+do the same: scenes, prefabs and UI documents open in the editor, clips and animators in the Animator, a material in the
+Inspector, a sound plays (again stops it), and the rest opens as it does from FileSystem: in the script or image editor from
+Preferences, or the system's app. The checks for these and the next few entries are in `checks/WorkflowChecks.cpp`, one table of
+named scripts that click and drag by the names of what's on screen.
+
 ## D-325 Solid folders, and asset tiles with only a name (2026-12-23, the owner's request)
 
 * **Folders are solid**, so they stand out from the files, which stay line icons. Lucide has no solid folder, so `ui::drawIcon`

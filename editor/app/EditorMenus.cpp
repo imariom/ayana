@@ -63,8 +63,8 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
             item("Open Scene...", "Mod+O", [this] { openSceneDialog(); }),
             item("Save", "Mod+S", [this] { saveScene(); }, [this] { return !m_ctx.playing; }),
             item("Save As...", "Mod+Shift+S", [this] { saveSceneAs(); }, [this] { return !m_ctx.playing; }), sep(),
-            item("Project Settings...", {}, [this] { m_openProjectSettings = true; }, [this] { return m_project.has_value(); }),
-            item("Build Game", {}, [this] { buildGame(); }, [this] { return canBuildGame(); })};
+            item("Project Settings...", {}, [this] { m_projectUi.open = true; }, [this] { return m_project.has_value(); }),
+            item("Build Game...", {}, [this] { m_buildUi.open = true; }, [this] { return m_project.has_value(); })};
         if (!mac) {
             file.push_back(item("Preferences...", "Mod+,", [this] { openPreferences(); }));
             file.push_back(sep());
@@ -87,10 +87,17 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  item("Paste", "Mod+V", [this] { m_commands.paste(m_ctx.scene->parent(m_ctx.selected)); },
                       [this, editing] { return editing() && m_commands.canPaste(); }),
                  item("Duplicate", "Mod+D", [this] { m_commands.duplicateSelected(); }, withSelection),
-                 item("Rename", "F2", [this] { m_ctx.renameRequest = true; }, withSelection),
-                 item("Delete", "Del", [this] { deleteCommand(); }, withSelection),
+                 item("Rename", "F2", [this] {
+                     if (m_ctx.panelCommands.rename) m_ctx.panelCommands.rename();
+                     else m_ctx.renameRequest = true;
+                 }, [this, editing, withSelection] { return m_ctx.panelCommands.rename ? editing() : withSelection(); }),
+                 item("Delete", "Del", [this] { deleteCommand(); },
+                      [this, editing, withSelection] { return m_ctx.panelCommands.remove ? editing() : withSelection(); }),
                  sep(),
-                 item("Select All", "Mod+A", [this] { m_commands.selectAll(); }, [this, editing] { return editing() && !m_scene.all().empty(); }),
+                 item("Select All", "Mod+A", [this] {
+                     if (m_ctx.panelCommands.selectAll) m_ctx.panelCommands.selectAll();
+                     else m_commands.selectAll();
+                 }, [this, editing] { return editing() && (m_ctx.panelCommands.selectAll || !m_scene.all().empty()); }),
                  item("Deselect All", "Mod+Shift+A", [this] { m_commands.deselectAll(); }, withSelection),
                  item("Invert Selection", {}, [this] { m_commands.invertSelection(); }, [this] { return !m_scene.all().empty(); }),
                  item("Select Children", {}, [this] { m_commands.selectChildren(); }, withSelection), sep(),
@@ -157,6 +164,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
          item("Grid", "G", [this] { m_ctx.showGrid = !m_ctx.showGrid; }, notTyping(), [this] { return m_ctx.showGrid; }),
          item("Local Axes", "X", [this] { m_ctx.localAxes = !m_ctx.localAxes; }, [this] { return !m_ctx.is2D() && !m_ctx.playing && !ImGui::GetIO().WantTextInput; },
               [this] { return m_ctx.localAxes; }),
+         submenu("Shading", {shadingItem("Lit", render::Shading::Lit), shadingItem("Unlit", render::Shading::Unlit), shadingItem("Wireframe", render::Shading::Wireframe)}),
          item("Snap Settings...", {}, [this] { openPreferences(2); }), sep(),
          submenu("Layout", layoutMenu()),
          item("Left Panels", "Mod+1", [this] { togglePanelArea(0); }, {}, [this] { return panelAreaVisible(0); }),
@@ -222,16 +230,66 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         }
         menus.push_back(submenu("Help", std::move(help)));
     }
+    applyShortcuts(menus);
     return menus;
 }
 
-void EditorApp::deleteCommand() {
-    // A tool with something of its own selected (the Edit Shape tool's polygon point) takes it first.
-    if (!(m_ctx.deleteInTool && m_ctx.deleteInTool())) m_commands.deleteSelected();
+// Gives each command the keys chosen in Preferences, and notes what they were (D-334).
+void EditorApp::applyShortcuts(std::vector<MenuItem>& menus) {
+    m_defaultKeys.clear();
+    std::map<std::string, std::string, std::less<>> shown; // what the panels' own menus write -> what it is now
+    const std::function<void(MenuItem&, const std::string&)> walk = [&](MenuItem& m, const std::string& path) {
+        if (m.separator) return;
+        for (MenuItem& child : m.children) walk(child, path + "/" + child.label);
+        if (!m.children.empty() || !m.action) return;
+        m_defaultKeys[path] = m.shortcut;
+        const auto changed = m_prefs.shortcuts.find(path);
+        if (changed != m_prefs.shortcuts.end()) {
+            if (!m.shortcut.empty()) shown[m.shortcut] = changed->second;
+            m.shortcut = changed->second;
+            if (isTypingKey(m.shortcut)) // not while typing
+                m.enabled = [was = m.enabled] { return !ImGui::GetIO().WantTextInput && (!was || was()); };
+        }
+        if (!m_prefsUi.capture.empty()) m.shortcut.clear(); // its keys are being chosen: none may run
+    };
+    for (MenuItem& top : menus) walk(top, top.label);
+    for (usize i = 0; i < kToolShortcuts.size(); ++i) {
+        const auto changed = m_prefs.shortcuts.find(kToolShortcuts[i].command);
+        m_ctx.toolKeys[i] = changed == m_prefs.shortcuts.end() ? kToolShortcuts[i].keys : changed->second;
+        m_defaultKeys[kToolShortcuts[i].command] = kToolShortcuts[i].keys;
+        if (!m_prefsUi.capture.empty()) m_ctx.toolKeys[i].clear();
+    }
+    ui::setChangedShortcuts(std::move(shown));
 }
 
-void EditorApp::showAbout() {
-    log::info("Ayana {} · MIT License · Dear ImGui {}", versionString(), ImGui::GetVersion());
+// `keys` for a command, taken from the one that had them. "": none. Keys as they were at first aren't kept as a change.
+void EditorApp::setShortcut(const std::string& command, const std::string& keys) {
+    const auto set = [this](const std::string& c, const std::string& k) {
+        if (const auto usual = m_defaultKeys.find(c); usual != m_defaultKeys.end() && usual->second == k) m_prefs.shortcuts.erase(c);
+        else m_prefs.shortcuts[c] = k;
+    };
+    m_prefsUi.shortcutNote.clear();
+    if (!keys.empty())
+        for (const auto& [other, usual] : m_defaultKeys)
+            if (other != command && parseShortcut(shortcutOf(other)) == parseShortcut(keys)) {
+                set(other, {});
+                m_prefsUi.shortcutNote = std::format("{} had these keys. It has none now.", other.substr(other.rfind('/') + 1));
+            }
+    set(command, keys);
+    saveSettings();
+    rebuildMenus();
+}
+
+std::string EditorApp::shortcutOf(const std::string& command) const {
+    if (const auto changed = m_prefs.shortcuts.find(command); changed != m_prefs.shortcuts.end()) return changed->second;
+    const auto usual = m_defaultKeys.find(command);
+    return usual == m_defaultKeys.end() ? std::string() : usual->second;
+}
+
+void EditorApp::deleteCommand() {
+    if (m_ctx.panelCommands.remove) return m_ctx.panelCommands.remove();
+    // A tool with something of its own selected (the Edit Shape tool's polygon point) takes it first.
+    if (!(m_ctx.deleteInTool && m_ctx.deleteInTool())) m_commands.deleteSelected();
 }
 
 std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
@@ -242,21 +300,30 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
         };
     };
     return {item(asChild ? "Empty Child" : "Empty Object", asChild ? "" : "Mod+Shift+E", make(C::Empty)),
-            submenu("3D Object", {item("Cube", {}, make(C::Cube)), item("Sphere", {}, make(C::Sphere))}),
-            submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap))}),
+            submenu("3D Object", {item("Plane", {}, make(C::Plane)), item("Cube", {}, make(C::Cube)), item("Sphere", {}, make(C::Sphere)),
+                                  item("Capsule", {}, make(C::Capsule)), item("Cylinder", {}, make(C::Cylinder)), item("Cone", {}, make(C::Cone)),
+                                  item("Rock", {}, make(C::Rock)), sep(),
+                                  item("Water", {}, make(C::Water)), item("Fluid", {}, make(C::Fluid)), item("Cloth", {}, make(C::Cloth)),
+                                  item("Hair", {}, make(C::Hair)), sep(),
+                                  item("Physics Cube", {}, make(C::PhysicsCube)), item("Character", {}, make(C::Character)),
+                                  item("Breakable Wall", {}, make(C::BreakableWall))}),
+            submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap)), sep(),
+                                  item("Water 2D", {}, make(C::Water2D)), item("Pixel World", {}, make(C::PixelWorld))}),
+            submenu("Level", {item("Road", {}, make(C::Road)), item("Scatter", {}, make(C::Scatter)),
+                              item("Navigation Mesh", {}, make(C::NavigationMesh)), item("World Streamer", {}, make(C::WorldStreamer))}),
             submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), item("Point Light", {}, make(C::PointLight)),
-                              item("Spot Light", {}, make(C::SpotLight)),
-                              item("2D Light", {}, make(C::Light2D)), item("Sky and Fog", {}, make(C::Environment)), item("Post Processing", {}, make(C::PostProcessing))}),
-            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
-            item("Particle Emitter 2D", {}, make(C::ParticleEmitter)), item("Particle Emitter 3D", {}, make(C::ParticleEmitter3D)),
-            submenu("Effects", [this, asChild] {
-                std::vector<MenuItem> effects;
+                              item("Spot Light", {}, make(C::SpotLight)), item("2D Light", {}, make(C::Light2D)), sep(),
+                              item("Global Illumination", {}, make(C::GlobalIllumination)), item("Global Illumination 2D", {}, make(C::GlobalIllumination2D)), sep(),
+                              item("Sky and Fog", {}, make(C::Environment)), item("Post Processing", {}, make(C::PostProcessing))}),
+            submenu("Effects", [this, asChild, make] {
+                std::vector<MenuItem> effects{item("Particle Emitter 2D", {}, make(C::ParticleEmitter)), item("Particle Emitter 3D", {}, make(C::ParticleEmitter3D)), sep()};
                 for (const ParticlePreset p : particlePresets())
                     effects.push_back(item(particlePresetName(p), {}, [this, asChild, p] {
                         m_commands.createEffect(p, asChild ? m_ctx.selected : scene::kNoEntity);
                     }));
                 return effects;
             }()),
+            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
             submenu("UI", {item("Canvas", {}, make(C::UiCanvas)), item("Panel", {}, make(C::UiPanel)),
                            item("Image", {}, make(C::UiImage)), item("Text", {}, make(C::UiText)),
                            item("Button", {}, make(C::UiButton)), item("Toggle", {}, make(C::UiToggle)),
@@ -292,6 +359,14 @@ std::vector<MenuItem> EditorApp::viewSideItems() {
         }, {}, [this, side] { return !m_ctx.is2D() && m_ctx.viewSide == side; }));
     }
     return out;
+}
+
+MenuItem EditorApp::shadingItem(const char* label, render::Shading shading) {
+    return item(label, {}, [this, shading] {
+        if (m_ctx.is2D()) m_ctx.sceneLighting2D = shading == render::Shading::Lit;
+        else m_ctx.shading3D = shading;
+    }, [this, shading] { return shading != render::Shading::Wireframe || (!m_ctx.is2D() && m_device->info().wireframe); },
+       [this, shading] { return m_ctx.is2D() ? m_ctx.sceneLighting2D == (shading == render::Shading::Lit) && shading != render::Shading::Wireframe : m_ctx.shading3D == shading; });
 }
 
 std::vector<MenuItem> EditorApp::layoutMenu() {
@@ -391,40 +466,6 @@ math::vec3 EditorApp::orbitPivot() const {
 
 namespace {
 
-ImGuiKeyChord parseChord(const std::string& s) {
-    if (s.empty()) return ImGuiKey_None;
-    ImGuiKeyChord mods = 0;
-    std::string key;
-    std::size_t start = 0;
-    while (true) {
-        const std::size_t plus = s.find('+', start + 1);
-        const std::string tok = s.substr(start, plus == std::string::npos ? std::string::npos : plus - start);
-        if (plus == std::string::npos) {
-            key = tok;
-            break;
-        }
-        if (tok == "Mod" || tok == "Ctrl") mods |= ImGuiMod_Ctrl;
-        else if (tok == "Alt") mods |= ImGuiMod_Alt;
-        else if (tok == "Shift") mods |= ImGuiMod_Shift;
-        start = plus + 1;
-    }
-    ImGuiKey k = ImGuiKey_None;
-    if (key.size() == 1) {
-        const char ch = key[0];
-        if (ch >= 'A' && ch <= 'Z') k = static_cast<ImGuiKey>(ImGuiKey_A + (ch - 'A'));
-        else if (ch >= 'a' && ch <= 'z') k = static_cast<ImGuiKey>(ImGuiKey_A + (ch - 'a'));
-        else if (ch >= '0' && ch <= '9') k = static_cast<ImGuiKey>(ImGuiKey_0 + (ch - '0'));
-        else if (ch == ',') k = ImGuiKey_Comma;
-    } else if (key == "Del") k = ImGuiKey_Delete;
-    else if (key == "Space") k = ImGuiKey_Space;
-    else if (key == "Enter") k = ImGuiKey_Enter;
-    else if (key.size() >= 2 && key[0] == 'F') {
-        const int n = std::atoi(key.c_str() + 1);
-        if (n >= 1 && n <= 12) k = static_cast<ImGuiKey>(ImGuiKey_F1 + (n - 1));
-    }
-    return k == ImGuiKey_None ? ImGuiKey_None : (mods | k);
-}
-
 void drawItems(const std::vector<MenuItem>& items) {
     for (const MenuItem& m : items) {
         if (m.separator) {
@@ -438,7 +479,7 @@ void drawItems(const std::vector<MenuItem>& items) {
             }
             continue;
         }
-        if (ui::menuItem(m.label.c_str(), m.shortcut.empty() ? nullptr : m.shortcut.c_str(), m.isChecked(), m.isEnabled()) && m.action)
+        if (ui::menuItem(m.label.c_str(), m.shortcut.empty() ? nullptr : ("=" + m.shortcut).c_str(), m.isChecked(), m.isEnabled()) && m.action)
             m.action();
     }
 }
@@ -447,7 +488,7 @@ void dispatch(const std::vector<MenuItem>& items) {
     for (const MenuItem& m : items) {
         if (!m.children.empty()) dispatch(m.children);
         if (m.separator || !m.action || m.shortcut.empty() || !m.isEnabled()) continue;
-        const ImGuiKeyChord chord = parseChord(m.shortcut);
+        const ImGuiKeyChord chord = parseShortcut(m.shortcut);
         if (chord != ImGuiKey_None && ImGui::IsKeyChordPressed(chord)) m.action();
     }
 }

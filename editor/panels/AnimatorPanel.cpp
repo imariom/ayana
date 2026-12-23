@@ -1,4 +1,5 @@
 #include "AnimatorPanel.h"
+#include "AnimatorFields.h"
 
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
@@ -25,6 +26,19 @@ using scene::AnimatorController2D;
 namespace {
 bool endsWith(std::string_view s, std::string_view tail) { return s.size() >= tail.size() && s.substr(s.size() - tail.size()) == tail; }
 
+u64 revisionOf(EditorContext& ctx, const std::string& path) {
+    const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
+    return a ? a->revision : 0;
+}
+
+void sectionHeading(const char* text) {
+    const ThemeColors& c = colors();
+    ImGui::Dummy({0.0f, 4.0f});
+    ui::text(text, fonts().semibold, metrics().fontUi, c.textPrimary.u32());
+    ImGui::Dummy({0.0f, 1.0f});
+}
+} // namespace
+
 std::optional<std::string> readAsset(EditorContext& ctx, const std::string& path) {
     if (!ctx.assets || !ctx.assets->isOpen()) return std::nullopt;
     std::ifstream f(ctx.assets->absolutePath(path), std::ios::binary);
@@ -32,13 +46,7 @@ std::optional<std::string> readAsset(EditorContext& ctx, const std::string& path
     return std::string(std::istreambuf_iterator<char>(f), {});
 }
 
-u64 revisionOf(EditorContext& ctx, const std::string& path) {
-    const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
-    return a ? a->revision : 0;
-}
-
-// A text field that edits `value` and says when the edit is done (focus left or Enter).
-bool textField(const char* id, std::string& value, float width, const char* hint = "") {
+bool textField(const char* id, std::string& value, float width, const char* hint) {
     char buf[256];
     std::snprintf(buf, sizeof(buf), "%s", value.c_str());
     ImGui::SetNextItemWidth(width);
@@ -46,12 +54,11 @@ bool textField(const char* id, std::string& value, float width, const char* hint
     return ImGui::IsItemDeactivatedAfterEdit();
 }
 
-// A compact asset picker for a row: the project's assets of `type`, and none.
 bool assetCombo(EditorContext& ctx, const char* id, std::string& path, assets::AssetType type, float width) {
     bool changed = false;
     ImGui::SetNextItemWidth(width);
-    if (ui::beginCombo(id, path.empty() ? "(none)" : path.c_str())) {
-        if (ui::comboItem("(none)", path.empty()) && !path.empty()) {
+    if (ui::beginCombo(id, path.empty() ? "None" : path.c_str())) {
+        if (ui::comboItem("None", path.empty()) && !path.empty()) {
             path.clear();
             changed = true;
         }
@@ -66,13 +73,24 @@ bool assetCombo(EditorContext& ctx, const char* id, std::string& path, assets::A
     return changed;
 }
 
-void sectionHeading(const char* text) {
-    const ThemeColors& c = colors();
-    ImGui::Dummy({0.0f, 4.0f});
-    ui::text(text, fonts().semibold, metrics().fontUi, c.textPrimary.u32());
-    ImGui::Dummy({0.0f, 1.0f});
+bool nameCombo(const char* id, std::string& value, const std::vector<std::string>& names, const char* none, float width) {
+    if (names.empty()) return textField(id, value, width, none ? none : "name");
+    ImGui::SetNextItemWidth(width);
+    bool changed = false;
+    if (ui::beginCombo(id, value.empty() ? (none ? none : "") : value.c_str())) {
+        if (none && ui::comboItem(none, value.empty()) && !value.empty()) {
+            value.clear();
+            changed = true;
+        }
+        for (const std::string& n : names)
+            if (!n.empty() && ui::comboItem(n.c_str(), n == value) && n != value) {
+                value = n;
+                changed = true;
+            }
+        ui::endCombo();
+    }
+    return changed;
 }
-} // namespace
 
 AnimatorPanel::AnimatorPanel() : Panel("Animator", "Animator", icons::kGitBranch) {}
 
@@ -101,7 +119,6 @@ bool AnimatorPanel::reload(EditorContext& ctx) {
     m_errors.clear();
     if (endsWith(m_path, ".animator")) {
         m_animator = scene::parseAnimator(*text, m_errors);
-        if (!m_animator.state(m_selectedState)) m_selectedState = m_animator.start;
     } else {
         m_clipRevision = ~0ull; // the clip view reads it
     }
@@ -135,361 +152,21 @@ void AnimatorPanel::draw(EditorContext& ctx) {
             if (std::string p = make(""); !p.empty()) m_path = p;
         return;
     }
-    ImGui::AlignTextToFramePadding();
-    {
+    if (m_path != m_drawn) { // another file: from its start
+        m_drawn = m_path;
+        m_run = 0;
+        m_transition = -1;
+        m_fit = true;
+        m_view = View::Graph;
+    }
+    if (!endsWith(m_path, ".animator")) {
+        ImGui::AlignTextToFramePadding();
         ui::PathFont pathFont;
         ImGui::TextColored(c.textSecondary.vec4(), "%s", m_path.c_str());
     }
     for (const std::string& e : m_errors) ImGui::TextColored(c.statusError.vec4(), "%s", e.c_str());
     if (endsWith(m_path, ".animator")) drawAnimator(ctx);
     else drawClip(ctx, m_path, {});
-}
-
-void AnimatorPanel::drawAnimator(EditorContext& ctx) {
-    using Type = AnimatorController2D::Param::Type;
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
-    AnimatorController2D& a = m_animator;
-    // The states the selected object is in, during Play: the body's, and each layer's.
-    std::vector<std::string> playing;
-    // For an Animator 3D (D-262): an object with one that uses this animator says which clips there are.
-    const render::CachedModel* model = nullptr;
-    bool in3D = !a.layers.empty() || !a.events.empty() || std::ranges::any_of(a.states, [](const auto& s) { return !s.blend.empty() || !s.loop || (!s.clip.empty() && !endsWith(s.clip, ".anim")); });
-    if (ctx.scene && ctx.scene->exists(ctx.selected)) {
-        if (const scene::Animator2D* an = ctx.scene->get<scene::Animator2D>(ctx.selected); ctx.playing && an && an->loaded == m_path) playing.push_back(an->state);
-        const scene::Animator3D* an = ctx.scene->get<scene::Animator3D>(ctx.selected);
-        const scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(ctx.selected);
-        if (an && an->animator == m_path) {
-            in3D = true;
-            if (mesh && ctx.models) model = ctx.models->animated(mesh->model);
-            if (ctx.playing && an->loaded == m_path)
-                for (const scene::Animator3D::Run& run : an->runs) playing.push_back(run.state);
-        }
-    }
-    const auto modelCombo = [&](const char* id, std::string& value, const std::vector<std::string>& names, const char* none, float width) {
-        ImGui::SetNextItemWidth(width);
-        bool changed = false;
-        if (names.empty()) return textField(id, value, width, none); // no model to ask
-        if (ui::beginCombo(id, value.empty() ? none : value.c_str())) {
-            if (ui::comboItem(none, value.empty()) && !value.empty()) {
-                value.clear();
-                changed = true;
-            }
-            for (const std::string& n : names)
-                if (ui::comboItem(n.c_str(), n == value) && n != value) {
-                    value = n;
-                    changed = true;
-                }
-            ui::endCombo();
-        }
-        return changed;
-    };
-    static const std::vector<std::string> kNoNames;
-    const std::vector<std::string>& clips = model ? model->clips : kNoNames;
-    const float w = ImGui::GetContentRegionAvail().x;
-
-    sectionHeading("Parameters");
-    std::optional<usize> removeParam;
-    static constexpr const char* kTypes[] = {"float", "int", "bool", "trigger"};
-    for (usize i = 0; i < a.params.size(); ++i) {
-        AnimatorController2D::Param& p = a.params[i];
-        ImGui::PushID(static_cast<int>(i));
-        if (textField("##name", p.name, std::max(80.0f, w * 0.35f), "name")) saveAnimator(ctx, "Rename Parameter");
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::SetNextItemWidth(90.0f);
-        if (ui::beginCombo("##type", kTypes[static_cast<int>(p.type)])) {
-            for (int t = 0; t < 4; ++t)
-                if (ui::comboItem(kTypes[t], static_cast<int>(p.type) == t) && static_cast<int>(p.type) != t) {
-                    p.type = static_cast<Type>(t);
-                    p.value = 0.0f;
-                    saveAnimator(ctx, "Change Parameter");
-                }
-            ui::endCombo();
-        }
-        ImGui::SameLine(0.0f, 6.0f);
-        if (p.type == Type::Bool) {
-            bool on = p.value != 0.0f;
-            if (ui::checkboxField("##value", on)) {
-                p.value = on ? 1.0f : 0.0f;
-                saveAnimator(ctx, "Change Parameter");
-            }
-        } else if (p.type != Type::Trigger) {
-            ImGui::SetNextItemWidth(80.0f);
-            ui::dragFloat("##value", &p.value, 0.05f, -1e6f, 1e6f, p.type == Type::Int ? "%.0f" : "%.2f");
-            if (ImGui::IsItemDeactivatedAfterEdit()) saveAnimator(ctx, "Change Parameter");
-        }
-        ImGui::SameLine(0.0f, 6.0f);
-        if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this parameter")) removeParam = i;
-        ImGui::PopID();
-    }
-    if (removeParam) {
-        a.params.erase(a.params.begin() + static_cast<std::ptrdiff_t>(*removeParam));
-        saveAnimator(ctx, "Remove Parameter");
-    }
-    if (ui::dashedButton("##addParam", icons::kPlus, "Add Parameter", m.inputHeight)) {
-        std::string name = "param";
-        for (int n = 2; a.param(name); ++n) name = std::format("param{}", n);
-        a.params.push_back({Type::Float, name, 0.0f});
-        saveAnimator(ctx, "Add Parameter");
-    }
-
-    // The states and transitions of the body (run 0), or of a layer.
-    const auto graph = [&](std::vector<AnimatorController2D::State>& states, std::string& start, std::vector<AnimatorController2D::Transition>& transitions, int run) {
-        const auto readOnlyText = [&](const char* text, float width) {
-            const ImVec2 at = ImGui::GetCursorScreenPos();
-            ImGui::Dummy({width, m.inputHeight});
-            ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi, {at.x + 8.0f, at.y + (m.inputHeight - m.fontUi) * 0.5f - 1.0f}, c.textMuted.u32(), text);
-        };
-        ImGui::PushID(run);
-        std::optional<usize> removeState;
-        for (usize i = 0; i < states.size(); ++i) {
-            AnimatorController2D::State& s = states[i];
-            ImGui::PushID(static_cast<int>(100 + i));
-            bool starts = start == s.name;
-            if (ui::checkboxField("##start", starts) && starts) {
-                start = s.name;
-                saveAnimator(ctx, "Set Start State");
-            }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("The state it starts in");
-            ImGui::SameLine(0.0f, 6.0f);
-            const std::string before = s.name;
-            if (textField("##name", s.name, 110.0f, "state")) {
-                // Renaming keeps the start and the transitions pointing at it.
-                if (start == before) start = s.name;
-                for (auto& t : transitions) {
-                    if (t.from == before) t.from = s.name;
-                    if (t.to == before) t.to = s.name;
-                }
-                if (m_selectedState == before) m_selectedState = s.name;
-                saveAnimator(ctx, "Rename State");
-            }
-            ImGui::SameLine(0.0f, 6.0f);
-            const float clipWidth = std::max(120.0f, ImGui::GetContentRegionAvail().x - 60.0f - 2.0f * m.inputHeight - 30.0f);
-            if (!in3D ? assetCombo(ctx, "##clip", s.clip, assets::AssetType::Animation, clipWidth)
-                      : s.blend.empty() ? modelCombo("##clip", s.clip, clips, "(no clip: what's under it)", clipWidth) : (readOnlyText("a blend", clipWidth), false))
-                saveAnimator(ctx, "Change State Clip");
-            ImGui::SameLine(0.0f, 6.0f);
-            ImGui::SetNextItemWidth(60.0f);
-            ui::dragFloat("##speed", &s.speed, 0.01f, 0.0f, 10.0f, "x%.2f");
-            if (ImGui::IsItemDeactivatedAfterEdit()) saveAnimator(ctx, "Change State Speed");
-            ImGui::SameLine(0.0f, 6.0f);
-            if (in3D) {
-                if (ui::iconButton("##loop", icons::kRefreshCw, m.inputHeight, s.loop ? "Starts again at its end" : "Plays once, and stays at its end", s.loop)) {
-                    s.loop = !s.loop;
-                    saveAnimator(ctx, "Change State Loop");
-                }
-            } else if (ui::iconButton("##show", icons::kPlay, m.inputHeight, "Show this state's clip below", m_selectedState == s.name)) {
-                m_selectedState = s.name;
-            }
-            ImGui::SameLine(0.0f, 6.0f);
-            if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this state")) removeState = i;
-            if (static_cast<usize>(run) < playing.size() && playing[static_cast<usize>(run)] == s.name) {
-                ImGui::SameLine(0.0f, 6.0f);
-                ImGui::TextColored(c.statusOk.vec4(), "playing");
-            }
-            if (in3D) { // mixed by a parameter: which one, and the clips along it
-                ImGui::Dummy({m.inputHeight, 0.0f});
-                ImGui::SameLine(0.0f, 6.0f);
-                ImGui::SetNextItemWidth(110.0f);
-                if (ui::beginCombo("##blend", s.blend.empty() ? "No blend" : s.blend.c_str())) {
-                    if (ui::comboItem("No blend", s.blend.empty()) && !s.blend.empty()) {
-                        s.blend.clear();
-                        s.points.clear();
-                        saveAnimator(ctx, "Change Blend");
-                    }
-                    for (const auto& p : a.params)
-                        if (p.type == Type::Float && ui::comboItem(p.name.c_str(), s.blend == p.name) && s.blend != p.name) {
-                            s.blend = p.name;
-                            if (s.points.empty()) s.points.push_back({0.0f, s.clip.empty() && !clips.empty() ? clips.front() : s.clip});
-                            s.clip.clear();
-                            saveAnimator(ctx, "Change Blend");
-                        }
-                    ui::endCombo();
-                }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Mixes clips by a float parameter: idle, walk and run by the speed");
-                std::optional<usize> removePoint;
-                for (usize k = 0; k < s.points.size() && !s.blend.empty(); ++k) {
-                    ImGui::PushID(static_cast<int>(k));
-                    ImGui::Dummy({m.inputHeight + 24.0f, 0.0f});
-                    ImGui::SameLine(0.0f, 6.0f);
-                    ImGui::SetNextItemWidth(70.0f);
-                    ui::dragFloat("##at", &s.points[k].at, 0.05f, -1e6f, 1e6f, "%.2f");
-                    if (ImGui::IsItemDeactivatedAfterEdit()) {
-                        std::ranges::stable_sort(s.points, {}, &AnimatorController2D::State::Point::at);
-                        saveAnimator(ctx, "Change Blend");
-                    }
-                    ImGui::SameLine(0.0f, 6.0f);
-                    if (modelCombo("##clip", s.points[k].clip, clips, "clip", std::max(120.0f, ImGui::GetContentRegionAvail().x - m.inputHeight - 12.0f))) saveAnimator(ctx, "Change Blend");
-                    ImGui::SameLine(0.0f, 6.0f);
-                    if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this clip") && s.points.size() > 1) removePoint = k;
-                    ImGui::PopID();
-                }
-                if (removePoint) {
-                    s.points.erase(s.points.begin() + static_cast<std::ptrdiff_t>(*removePoint));
-                    saveAnimator(ctx, "Change Blend");
-                }
-                if (!s.blend.empty()) {
-                    ImGui::Dummy({m.inputHeight + 24.0f, 0.0f});
-                    ImGui::SameLine(0.0f, 6.0f);
-                    if (ui::iconButton("##addPoint", icons::kPlus, m.inputHeight, "Add a clip to the blend")) {
-                        s.points.push_back({s.points.back().at + 1.0f, s.points.back().clip});
-                        saveAnimator(ctx, "Change Blend");
-                    }
-                }
-            }
-            ImGui::PopID();
-        }
-        if (removeState) {
-            states.erase(states.begin() + static_cast<std::ptrdiff_t>(*removeState));
-            saveAnimator(ctx, "Remove State");
-        }
-        if (ui::dashedButton("##addState", icons::kPlus, "Add State", m.inputHeight)) {
-            std::string name = "State";
-            const auto taken = [&](const std::string& n) {
-                const auto in = [&](const auto& list) { return std::ranges::any_of(list, [&](const auto& s) { return s.name == n; }); };
-                return in(a.states) || std::ranges::any_of(a.layers, [&](const auto& l) { return in(l.states); });
-            };
-            for (int n = 2; taken(name); ++n) name = std::format("State{}", n);
-            states.push_back({name, "", 1.0f});
-            if (start.empty()) start = name;
-            saveAnimator(ctx, "Add State");
-        }
-
-        if (run == 0) sectionHeading("Transitions");
-        else ImGui::Dummy({0.0f, 4.0f});
-        if (run == 0) ImGui::TextColored(c.textMuted.vec4(), "Conditions, all needed: speed > 0.1, grounded, !grounded, jump (a trigger), end (the clip played through).");
-        std::optional<usize> removeTransition;
-        for (usize i = 0; i < transitions.size(); ++i) {
-            AnimatorController2D::Transition& t = transitions[i];
-            ImGui::PushID(static_cast<int>(1000 + i));
-            const auto stateCombo = [&](const char* id, std::string& value, bool any) {
-                ImGui::SetNextItemWidth(100.0f);
-                if (ui::beginCombo(id, value.c_str())) {
-                    if (any && ui::comboItem("Any", value == "Any") && value != "Any") {
-                        value = "Any";
-                        saveAnimator(ctx, "Change Transition");
-                    }
-                    for (const auto& s : states)
-                        if (ui::comboItem(s.name.c_str(), value == s.name) && value != s.name) {
-                            value = s.name;
-                            saveAnimator(ctx, "Change Transition");
-                        }
-                    ui::endCombo();
-                }
-            };
-            stateCombo("##from", t.from, true);
-            ImGui::SameLine(0.0f, 6.0f);
-            ImGui::TextColored(c.textMuted.vec4(), "to");
-            ImGui::SameLine(0.0f, 6.0f);
-            stateCombo("##to", t.to, false);
-            ImGui::SameLine(0.0f, 6.0f);
-            if (in3D) {
-                ImGui::SetNextItemWidth(64.0f);
-                ui::dragFloat("##fade", &t.fade, 0.01f, -0.01f, 10.0f, t.fade < 0.0f ? "default" : "%.2f s");
-                if (ImGui::IsItemDeactivatedAfterEdit()) {
-                    if (t.fade < 0.0f) t.fade = -1.0f;
-                    saveAnimator(ctx, "Change Transition");
-                }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Seconds it takes. Below 0: the component's Fade");
-                ImGui::SameLine(0.0f, 6.0f);
-            }
-            std::string text = scene::conditionsText(t.conditions);
-            const bool done = textField("##when", text, std::max(120.0f, ImGui::GetContentRegionAvail().x - m.inputHeight - 6.0f),
-                                        "always");
-            std::string error;
-            const auto parsed = scene::parseConditions(text, error);
-            if (done && parsed) {
-                t.conditions = *parsed;
-                saveAnimator(ctx, "Change Transition");
-            }
-            ImGui::SameLine(0.0f, 6.0f);
-            if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this transition")) removeTransition = i;
-            if (!parsed) ImGui::TextColored(c.statusError.vec4(), "%s", error.c_str());
-            ImGui::PopID();
-        }
-        if (removeTransition) {
-            transitions.erase(transitions.begin() + static_cast<std::ptrdiff_t>(*removeTransition));
-            saveAnimator(ctx, "Remove Transition");
-        }
-        if (ui::dashedButton("##addTransition", icons::kPlus, "Add Transition", m.inputHeight) && !states.empty()) {
-            transitions.push_back({"Any", states.front().name, {}});
-            saveAnimator(ctx, "Add Transition");
-        }
-        ImGui::PopID();
-    };
-    sectionHeading("States");
-    graph(a.states, a.start, a.transitions, 0);
-
-    if (in3D) {
-        sectionHeading("Layers");
-        ImGui::TextColored(c.textMuted.vec4(), "Play over the states above, on one joint and those under it. How much they count: a number, or a parameter.");
-        std::optional<usize> removeLayer;
-        std::vector<std::string> joints;
-        if (model)
-            for (const assets::ModelNode& n : model->nodes) joints.push_back(n.name);
-        for (usize i = 0; i < a.layers.size(); ++i) {
-            AnimatorController2D::Layer& l = a.layers[i];
-            ImGui::PushID(static_cast<int>(5000 + i));
-            if (textField("##name", l.name, 110.0f, "layer")) saveAnimator(ctx, "Rename Layer");
-            ImGui::SameLine(0.0f, 6.0f);
-            if (modelCombo("##joint", l.joint, joints, "joint", std::max(120.0f, ImGui::GetContentRegionAvail().x - 90.0f - m.inputHeight - 18.0f))) saveAnimator(ctx, "Change Layer");
-            ImGui::SameLine(0.0f, 6.0f);
-            if (textField("##weight", l.weight, 90.0f, "1")) saveAnimator(ctx, "Change Layer");
-            ImGui::SameLine(0.0f, 6.0f);
-            if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this layer")) removeLayer = i;
-            graph(l.states, l.start, l.transitions, static_cast<int>(i) + 1);
-            ImGui::PopID();
-        }
-        if (removeLayer) {
-            a.layers.erase(a.layers.begin() + static_cast<std::ptrdiff_t>(*removeLayer));
-            saveAnimator(ctx, "Remove Layer");
-        }
-        const bool add_layer = ui::dashedButton("##addLayer", icons::kPlus, "Add Layer", m.inputHeight);
-        ui::debugRect("animator.add-layer");
-        if (add_layer) {
-            const std::string number = a.layers.empty() ? "" : std::to_string(a.layers.size() + 1);
-            a.layers.push_back({.name = "Layer" + number, .joint = joints.empty() ? "Spine" : joints.front(), .states = {{"Free" + number, "", 1.0f}}, .start = "Free" + number});
-            saveAnimator(ctx, "Add Layer");
-        }
-
-        sectionHeading("Events");
-        std::optional<usize> removeEvent;
-        for (usize i = 0; i < a.events.size(); ++i) {
-            AnimatorController2D::ClipEvent& e = a.events[i];
-            ImGui::PushID(static_cast<int>(9000 + i));
-            ImGui::SetNextItemWidth(70.0f);
-            ui::dragFloat("##at", &e.seconds, 0.01f, 0.0f, 1e4f, "%.2f s");
-            if (ImGui::IsItemDeactivatedAfterEdit()) saveAnimator(ctx, "Change Event");
-            ImGui::SameLine(0.0f, 6.0f);
-            if (textField("##name", e.name, 110.0f, "event")) saveAnimator(ctx, "Change Event");
-            ImGui::SameLine(0.0f, 6.0f);
-            if (modelCombo("##clip", e.clip, clips, "clip", std::max(120.0f, ImGui::GetContentRegionAvail().x - m.inputHeight - 12.0f))) saveAnimator(ctx, "Change Event");
-            ImGui::SameLine(0.0f, 6.0f);
-            if (ui::iconButton("##remove", icons::kTrash, m.inputHeight, "Remove this event")) removeEvent = i;
-            ImGui::PopID();
-        }
-        if (removeEvent) {
-            a.events.erase(a.events.begin() + static_cast<std::ptrdiff_t>(*removeEvent));
-            saveAnimator(ctx, "Remove Event");
-        }
-        const bool add_event = ui::dashedButton("##addEvent", icons::kPlus, "Add Event", m.inputHeight);
-        ui::debugRect("animator.add-event");
-        if (add_event) {
-            a.events.push_back({0.0f, "event", clips.empty() ? "Clip" : clips.front()});
-            saveAnimator(ctx, "Add Event");
-        }
-    }
-    for (const std::string& problem : scene::checkAnimator(a)) ImGui::TextColored(c.statusError.vec4(), "%s", problem.c_str());
-
-    // The selected state's clip.
-    if (const AnimatorController2D::State* s = a.state(m_selectedState); s && !in3D && !s->clip.empty()) {
-        std::string texture;
-        if (ctx.scene && ctx.scene->exists(ctx.selected))
-            if (const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(ctx.selected)) texture = sr->texture;
-        ImGui::Dummy({0.0f, 6.0f});
-        ImGui::Separator();
-        drawClip(ctx, s->clip, texture);
-    }
 }
 
 void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const std::string& fallbackTexture) {

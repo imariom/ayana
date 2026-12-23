@@ -53,7 +53,8 @@ private:
         bool colored = false;      // reads colors from the mesh
         bool posed = false;        // its vertices follow joints
         bool early = false;        // depth and motion, for Screen
-        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u); }
+        bool wire = false;         // only its edges
+        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -195,7 +196,10 @@ private:
     StorageRing m_lights, m_lightCells, m_lines;
     LightGrid m_lightGrid;
     std::vector<LocalLight> m_viewLights; // those that reach this view
-    GpuMesh m_cube, m_sphere, m_quad;
+    // The built-in meshes, by MeshId; the rock is m_virtual's.
+    static constexpr std::pair<MeshId, const char*> kShapes[] = {{MeshId::Cube, "Cube"}, {MeshId::Sphere, "Sphere"}, {MeshId::Quad, "Quad"}, {MeshId::Plane, "Plane"},
+                                                                 {MeshId::Cylinder, "Cylinder"}, {MeshId::Capsule, "Capsule"}, {MeshId::Cone, "Cone"}};
+    std::array<GpuMesh, 9> m_shapes;
     // Lit sprites (D-280): this frame's draws, with theirs resolved (turned to the camera, a material), and their materials.
     std::span<const DrawItem> m_draws;
     std::vector<DrawItem> m_resolved;

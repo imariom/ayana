@@ -2,9 +2,14 @@
 
 #include "ayana/rhi/Device.h"
 
+#include <ayana/assets/Image.h>
+
 #include <string>
+#include <vector>
 
 namespace ayana::render {
+
+std::vector<u8> encodePng(const assets::ImageData& image); // empty when it can't
 
 // Captures a texture (e.g. the swapchain image) to a PNG file.
 //   1. record(): inside the frame, before submit/present

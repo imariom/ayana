@@ -2,7 +2,10 @@
 
 #include "Panel.h"
 
+#include "../app/FileOps.h"
+
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -13,7 +16,7 @@ namespace ayana::editor {
 // The project folder as it is on disk (like Godot's FileSystem dock): Assets/, Source/ (C++ modules),
 // project.ayana, Library/ (the editor's cache), everything. The Assets panel shows only assets; this shows
 // every file with an icon for its type. Folders are read when they are expanded and re-read once a second
-// while shown. Double-click opens a file (EditorContext::openFile); `.meta` sidecars and dotfiles are hidden
+// while shown. Files are made, renamed, deleted and moved here too (D-331). Double-click opens a file (EditorContext::openFile); `.meta` sidecars and dotfiles are hidden
 // unless "Show hidden files" is on.
 class FileSystemPanel final : public Panel {
 public:
@@ -57,7 +60,15 @@ private:
     std::filesystem::path m_root;
     std::unordered_map<std::string, Folder> m_folders; // by path relative to the root ("" = the root)
     std::unordered_set<std::string> m_expanded{""};
-    std::string m_selected;   // relative path
+    std::string m_selected;   // relative path: the last one clicked
+    std::vector<std::string> m_selection; // and all of them, with it
+    std::vector<std::string> m_lastRows;  // the rows of the last frame, for Shift
+    void click(const std::string& rel);   // with Shift or Ctrl / Cmd: more than one
+    std::vector<std::filesystem::path> selectedFiles(const std::string& with) const; // `with` alone, when it isn't selected
+    void create(EditorContext& ctx, const std::filesystem::path& folder, const char* name);
+    void panelCommands(EditorContext& ctx);
+    FileDialogs m_dialogs;
+    std::function<void()> m_later; // what a menu or a drop asked for, once the tree is drawn
     std::string m_scrollTo;   // relative path to scroll into view once
     bool m_showHidden = false;
     char m_filter[128] = {};

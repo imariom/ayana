@@ -592,6 +592,7 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     more.pNext = &resolves;
     vkGetPhysicalDeviceProperties2(m_physical, &more);
     m_info.resolvesFurthest = (resolves.supportedDepthResolveModes & VK_RESOLVE_MODE_MIN_BIT) != 0;
+    m_info.wireframe = supported.fillModeNonSolid == VK_TRUE;
     m_anisotropy = supported.samplerAnisotropy == VK_TRUE;
     m_blockCompression = supported.textureCompressionBC == VK_TRUE;
     m_multiDraw = supported.multiDrawIndirect == VK_TRUE;
@@ -606,6 +607,7 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     features.pNext = &f11;
     features.features.samplerAnisotropy = supported.samplerAnisotropy;
     features.features.textureCompressionBC = supported.textureCompressionBC;
+    features.features.fillModeNonSolid = supported.fillModeNonSolid;
     features.features.multiDrawIndirect = supported.multiDrawIndirect;
     features.features.drawIndirectFirstInstance = supported.drawIndirectFirstInstance; // every desktop GPU has it, and so do lavapipe and MoltenVK
     const float priority = 1.0f;
@@ -1046,7 +1048,7 @@ PipelineHandle VulkanDevice::createGraphicsPipeline(const GraphicsPipelineDesc& 
     vp.viewportCount = 1;
     vp.scissorCount = 1;
     VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
-    rs.polygonMode = VK_POLYGON_MODE_FILL;
+    rs.polygonMode = desc.wireframe && m_info.wireframe ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
     rs.cullMode = desc.cullMode == CullMode::None    ? VK_CULL_MODE_NONE
                   : desc.cullMode == CullMode::Front ? VK_CULL_MODE_FRONT_BIT
                                                      : VK_CULL_MODE_BACK_BIT;

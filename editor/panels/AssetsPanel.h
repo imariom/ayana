@@ -2,9 +2,12 @@
 
 #include "Panel.h"
 
+#include "../app/FileOps.h"
+
 #include <functional>
 #include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace ayana::editor {
 
@@ -22,8 +25,6 @@ public:
     static constexpr const char* kEngineFolder = "#engine"; // virtual folder for built-in assets
 
 private:
-    audio::Voice m_preview;   // audio asset previewed by double-click
-    std::string m_previewPath;
     void drawFolderTree(EditorContext& ctx);
     void drawFolderRow(EditorContext& ctx, const std::string& path, const std::string& label, int depth,
                        bool hasChildren, const char* icon, ImU32 iconColor);
@@ -40,13 +41,18 @@ private:
     void folderMenu(EditorContext& ctx);
     void projectItems(EditorContext& ctx, const assets::AssetInfo* a);
     static void report(const std::string& error);
-    std::string m_renameTarget, m_deleteTarget;
+    FileDialogs m_dialogs;
     std::string m_makePrefabOf; // a model, asked for from its menu
-    char m_nameBuf[128] = {};
-    bool m_openRename = false, m_openDelete = false;
 
     std::string m_folder;         // current folder ("" = Assets root)
-    std::string m_selected;       // selected asset path
+    void openAsset(EditorContext& ctx, const assets::AssetInfo& a);
+    std::string m_selected;       // selected asset path: the last one clicked
+    std::vector<std::string> m_selection; // and all of them, with it
+    std::vector<std::string> m_order;     // what's listed, for Shift and Select All
+    bool isSelected(const std::string& path) const;
+    void click(const std::string& path); // with Shift or Ctrl / Cmd: more than one
+    std::vector<std::filesystem::path> selectedFiles(EditorContext& ctx, const std::string& with) const; // `with` alone, when it isn't selected
+    void panelCommands(EditorContext& ctx);
     std::string m_published;      // what it last put in EditorContext::selectedAsset
     void publishSelection(EditorContext& ctx);
     std::unordered_set<std::string> m_collapsed;

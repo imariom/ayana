@@ -44,7 +44,7 @@ public:
     // Picks each instance's levels, writes in what they need, and adds the pass that picks their clusters. Then draw()
     // draws them, in this view's scene pass.
     void select(PassList& passes, MeshId id, std::span<const Instance> instances, const View& view);
-    void draw(rhi::CommandList& cmd, u32 frame, rhi::DescriptorSetHandle viewSet, bool samples);
+    void draw(rhi::CommandList& cmd, u32 frame, rhi::DescriptorSetHandle viewSet, bool samples, bool wire = false);
     void forget(); // what select() prepared, at the start of a view
 
     // Clusters and triangles drawn, as the GPU last told (some frames ago).
@@ -85,12 +85,12 @@ private:
     static std::shared_future<std::shared_ptr<const Built>> rockFuture(); // made once for every renderer
     Mesh* ready(MeshId id);
     void load(Mesh& m, u64 indices); // writes up to this many more of the finer levels' indices
-    rhi::PipelineHandle pipeline(bool samples);
+    rhi::PipelineHandle pipeline(bool samples, bool wire);
 
     Context& m_ctx;
     rhi::DescriptorSetLayoutHandle m_selectLayout, m_drawLayout, m_mapsLayout, m_viewLayout;
     rhi::PipelineHandle m_reset, m_select, m_finish;
-    rhi::PipelineHandle m_draw[2]; // with 1 and 4 samples
+    rhi::PipelineHandle m_draw[4]; // with 1 and 4 samples, then only the edges
     rhi::BufferHandle m_corners;    // indices 0 to 383
     StorageRing m_objects, m_work;
     std::unique_ptr<Mesh> m_rock;

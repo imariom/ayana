@@ -99,6 +99,12 @@ void FontPicker::loadPendingFonts() {
     }
 }
 
+ImFont* FontPicker::preview(const std::filesystem::path& file) {
+    if (const auto it = m_fonts.find(file.string() + "#0"); it != m_fonts.end()) return it->second;
+    const render::FontFileInfo info = render::describeFontFile(file);
+    return info.faces.empty() ? nullptr : preview(Option{.file = file, .asset = {}, .format = info.format, .face = info.faces.front()});
+}
+
 ImFont* FontPicker::preview(const Option& o) {
     const std::string key = o.file.string() + "#" + std::to_string(o.face.index);
     if (const auto it = m_fonts.find(key); it != m_fonts.end()) return it->second;

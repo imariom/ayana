@@ -633,11 +633,12 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ui::openMenu("##projectionMenu");
         ui::debugRect("scene.projection");
     }
-    if (ctx.is2D()) {
-        ImGui::SameLine(0.0f, 6.0f);
-        if (pill("##lit", icons::kSun, ctx.sceneLighting2D ? "Lit" : "Unlit", true, false, "2D lights and bloom"))
-            ui::openMenu("##litMenu");
-    }
+    ImGui::SameLine(0.0f, 6.0f);
+    static constexpr const char* kShading[] = {"Lit", "Unlit", "Wireframe"};
+    const int shading = ctx.is2D() ? (ctx.sceneLighting2D ? 0 : 1) : static_cast<int>(ctx.shading3D);
+    if (pill("##lit", shading == 2 ? icons::kBox : icons::kSun, kShading[shading], true, false, ctx.is2D() ? "2D lights and bloom" : "How meshes are shown"))
+        ui::openMenu("##litMenu");
+    ui::debugRect("scene.shading");
     ImGui::SameLine(0.0f, 6.0f);
     if (pill("##show", icons::kEye, "Show", true, false, "What the view shows")) ui::openMenu("##showMenu");
 
@@ -696,8 +697,13 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::endPopup();
     }
     if (ui::beginPopup("##litMenu")) {
-        if (ui::menuItem("Lit", nullptr, ctx.sceneLighting2D)) ctx.sceneLighting2D = true;
-        if (ui::menuItem("Unlit (full brightness)", nullptr, !ctx.sceneLighting2D)) ctx.sceneLighting2D = false;
+        for (int i = 0; i < (ctx.is2D() || !ctx.device->info().wireframe ? 2 : 3); ++i) {
+            if (ui::menuItem(kShading[i], nullptr, shading == i)) {
+                if (ctx.is2D()) ctx.sceneLighting2D = i == 0;
+                else ctx.shading3D = static_cast<render::Shading>(i);
+            }
+            ui::debugRect(std::format("scene.shading.{}", kShading[i]));
+        }
         ui::endPopup();
     }
     if (ui::beginPopup("##showMenu")) {
@@ -789,8 +795,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const float rule = tasks.empty() ? 0.0f : 9.0f; // the line between the two groups
         const int rows = 5 + (flat ? 0 : 1) + static_cast<int>(tasks.size()); // 3D: the LOC label too
         const float bw = ImClamp((max.y - pad - stripTop - 12.0f - rule) / static_cast<float>(rows), 22.0f, m.toolStripButton);
-        static constexpr std::array kTools = {std::pair{icons::kPointer, "Select (Q)"}, std::pair{icons::kMove, "Move (W)"}, std::pair{icons::kRotate, "Rotate (E)"},
-                                              std::pair{icons::kScale, "Scale (R)"}, std::pair{icons::kSquareDashed, "Rect (T)"}};
+        static constexpr std::array kTools = {std::pair{icons::kPointer, "Select"}, std::pair{icons::kMove, "Move"}, std::pair{icons::kRotate, "Rotate"},
+                                              std::pair{icons::kScale, "Scale"}, std::pair{icons::kSquareDashed, "Rect"}};
         const ImVec2 p0{min.x + ruler.x + pad, stripTop};
         const float stripH = 12.0f + rule + bw * static_cast<float>(rows);
         dl->AddRectFilled(p0, {p0.x + bw + 8.0f, p0.y + stripH}, chipBg, m.radiusButton);
@@ -800,7 +806,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ImGui::SetCursorScreenPos(at);
             ImGui::PushID(i);
             const auto& [glyph, tip] = kTools[static_cast<usize>(i)];
-            if (ui::iconButton("##tool", glyph, bw, tip, !working && ctx.activeTool == i)) {
+            const std::string& keys = ctx.toolKeys[static_cast<usize>(i)];
+            if (ui::iconButton("##tool", glyph, bw, keys.empty() ? tip : std::format("{} ({})", tip, ui::menuShortcut("=" + keys)).c_str(), !working && ctx.activeTool == i)) {
                 ctx.activeTool = i;
                 pickTask(ctx, {});
             }
@@ -817,7 +824,9 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             ui::debugRect("scene.axes", lp, {lp.x + bw, lp.y + bw});
             if (ImGui::IsItemHovered()) {
                 dl->AddRectFilled(lp, {lp.x + bw, lp.y + bw}, c.bgHover.u32(), m.radiusButton);
-                ImGui::SetTooltip("%s (X)", ctx.localAxes ? "Local: the gizmo turns with the object" : "World: the gizmo stays along the world's axes");
+                const std::string keys = ui::menuShortcut("X");
+                ImGui::SetTooltip("%s%s", ctx.localAxes ? "Local: the gizmo turns with the object" : "World: the gizmo stays along the world's axes",
+                                  keys.empty() ? "" : std::format(" ({})", keys).c_str());
             }
             ui::drawText(dl, fonts().semibold, m.fontCaption,
                          {IM_ROUND(lp.x + (bw - ts.x) * 0.5f), IM_ROUND(lp.y + (bw - ts.y) * 0.5f)}, c.textPrimary.u32(),

@@ -1,0 +1,523 @@
+// Checks of what people do in the panels (D-326): each is a list of steps, a few frames apart, that click and drag what's on
+// screen by the name it gave ui::debugRect. `--debug-<name>` runs one on a copy of the Sandbox.
+#include "../../panels/Panel.h"
+#include "../EditorApp.h"
+#include "assist/AssistSession.h"
+#include "../Widgets.h"
+
+#include <ayana/core/Files.h>
+#include <ayana/core/Log.h>
+#include <ayana/scene/Animation2D.h>
+
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <functional>
+#include <thread>
+
+namespace ayana::editor {
+
+namespace {
+
+struct Workflow {
+    std::vector<std::pair<int, std::function<void()>>> steps; // frames to wait before it, what it does
+    std::vector<ui::DebugRect> rects;                         // what was on screen last frame
+    usize at = 0;
+    int waited = 0;
+    bool started = false;
+
+    void then(int frames, std::function<void()> run) { steps.emplace_back(frames, std::move(run)); }
+    const ui::DebugRect* find(std::string_view name) const {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        return r == rects.end() ? nullptr : &*r;
+    }
+    bool move(std::string_view name, float x = 0.5f, float y = 0.5f) {
+        const ui::DebugRect* r = find(name);
+        if (r) ImGui::GetIO().AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * x, r->min.y + (r->max.y - r->min.y) * y);
+        return r != nullptr;
+    }
+    // False once every step has run.
+    bool tick() {
+        if (at < steps.size() && ++waited >= steps[at].first) {
+            waited = 0;
+            steps[at++].second();
+        }
+        rects.clear();
+        return at < steps.size();
+    }
+};
+Workflow g_flow;
+
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings"};
+
+} // namespace
+
+bool EditorApp::isWorkflowCheck(std::string_view name) { return std::ranges::find(kChecks, name) != std::end(kChecks); }
+
+void EditorApp::debugWorkflow() {
+    static Workflow& w = g_flow; // static: the steps use it without capturing it, which MSVC asks for otherwise
+    if (m_timer.frameIndex() < 5) return;
+    if (w.started) {
+        if (!w.tick()) {
+            ui::collectDebugRects(nullptr);
+            endCheck();
+        }
+        return;
+    }
+    w.started = true;
+    ui::collectDebugRects(&w.rects);
+    const std::string name = m_options.workflow;
+    const auto expect = [this, name](bool ok, std::string_view what) { check(ok, std::format("{}: {}", name, what)); };
+    const auto button = [](ImGuiMouseButton b, bool down) { ImGui::GetIO().AddMouseButtonEvent(b, down); };
+    const auto hover = [expect](const std::string& what, float x = 0.5f, float y = 0.5f) {
+        w.then(3, [expect, what, x, y] {
+            if (!w.move(what, x, y)) expect(false, std::format("'{}' is on screen", what));
+        });
+    };
+    const auto click = [hover, button](const std::string& what, ImGuiMouseButton b = ImGuiMouseButton_Left) {
+        hover(what);
+        w.then(2, [button, b] {
+            ImGui::GetIO().MouseClickedTime[b] = -10.0; // apart from an earlier click here
+            button(b, true);
+        });
+        w.then(2, [button, b] { button(b, false); });
+    };
+    const auto doubleClick = [click, button](const std::string& what) {
+        click(what);
+        w.then(1, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(1, [button] { button(ImGuiMouseButton_Left, false); });
+    };
+    const auto drag = [hover, button](const std::string& from, const std::string& to, float x = 0.5f, float y = 0.5f) {
+        hover(from, 0.5f, 0.15f); // near its top: a tile can be cut off by the panel's edge
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        hover(to, x, y);
+        hover(to, x, y);
+        w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+    };
+    // Turns the wheel over `list` until `what` can be seen.
+    const auto scrollTo = [hover](const std::string& what, const std::string& list, float wheel) {
+        hover(list);
+        for (int i = 0; i < 8; ++i)
+            w.then(4, [what, wheel] {
+                const ui::DebugRect* r = w.find(what);
+                if (!r || r->max.y - r->min.y < 40.0f) ImGui::GetIO().AddMouseWheelEvent(0.0f, wheel);
+            });
+        w.then(6, [] {});
+    };
+    const auto folder = [this](const std::string& path) {
+        w.then(2, [this, path] {
+            showPanel("Assets");
+            m_ctx.assetsFolderRequest = path;
+        });
+        w.then(4, [] {}); // its tab comes to the front
+    };
+
+    if (name == "browse") {
+        static std::vector<std::string> opened; // files handed to other apps, which a check doesn't start
+        m_ctx.openFile = [](const std::string& path) { opened.push_back(std::filesystem::path(path).filename().string()); };
+        folder("Scripts");
+        doubleClick("asset.Scripts/coin.lua");
+        w.then(3, [expect] { expect(opened == std::vector<std::string>{"coin.lua"}, "a double click opens a script"); });
+        folder("Textures");
+        doubleClick("asset.Textures/coin.png");
+        w.then(3, [expect] { expect(opened.size() == 2 && opened.back() == "coin.png", "and an image"); });
+        folder("Fonts");
+        doubleClick("asset.Fonts/Inter-Regular.ttf");
+        w.then(3, [expect] { expect(opened.size() == 3 && opened.back() == "Inter-Regular.ttf", "and a font"); });
+        w.then(1, [this] { m_ctx.assetOps.newMaterial("Materials", {}); });
+        folder("Materials");
+        doubleClick("asset.Materials/New Material.material");
+        w.then(4, [this, expect] {
+            const auto inspector = std::ranges::find_if(m_panels, [](const auto& p) { return p->id() == std::string_view("Inspector"); });
+            expect(opened.size() == 3 && m_ctx.selectedAsset == "Materials/New Material.material" && (*inspector)->tabSelected(), "a material opens in the Inspector");
+            m_ctx.assetOps.newAnimator("Materials");
+        });
+        folder("Materials");
+        doubleClick("asset.Materials/New Animator.animator");
+        w.then(6, [this, expect] {
+            const auto panel = std::ranges::find_if(m_panels, [](const auto& p) { return p->id() == std::string_view("Animator"); });
+            expect((*panel)->open && m_ctx.selectedAsset == "Materials/New Animator.animator", "an animator in the Animator");
+        });
+        folder("Scenes");
+        doubleClick("asset.Scenes/Effects.scene");
+        w.then(8, [this, expect] { expect(m_ctx.sceneFile == "Effects.scene", "and a scene in the editor"); });
+    }
+
+    if (name == "engine-assets") {
+        static usize before = 0, steps = 0;
+        w.then(1, [this] {
+            m_ctx.dimension = 0;
+            before = m_scene.size();
+        });
+        w.then(1, [this] { m_ctx.assetsFolderRequest = "#engine"; });
+        folder("#engine");
+        w.then(1, [this] { steps = m_commands.undoCount(); });
+        drag("asset.#builtin/Sphere", "scene.view", 0.5f, 0.7f);
+        w.then(4, [this, expect] {
+            const scene::MeshRenderer* mesh = m_scene.exists(m_ctx.selected) ? m_scene.get<scene::MeshRenderer>(m_ctx.selected) : nullptr;
+            expect(m_scene.size() == before + 1 && mesh && mesh->mesh == render::MeshId::Sphere, "the Sphere dropped in the Scene view is a new object");
+            expect(m_commands.undoCount() == steps + 1, "in one undo step");
+            const scene::EntityId ball = m_ctx.selected;
+            m_scene.transform(ball).position = m_camera.position + m_camera.forward() * 3.0f;
+            m_scene.get<scene::MeshRenderer>(ball)->materialAsset = "Materials/gone.material";
+            m_commands.markEdit("Set Up");
+        });
+        scrollTo("asset.#builtin/Default", "assets.contents", -1.0f);
+        drag("asset.#builtin/Default", "scene.view");
+        w.then(4, [this, expect] {
+            const scene::MeshRenderer* mesh = m_scene.get<scene::MeshRenderer>(m_ctx.selected);
+            expect(mesh && mesh->materialAsset.empty(), "the Default material dropped on it takes its material file away");
+        });
+        scrollTo("asset.#builtin/Cube", "assets.contents", 1.0f);
+        doubleClick("asset.#builtin/Cube");
+        w.then(4, [this, expect] { expect(m_scene.size() == before + 2, "a double click adds a Cube"); });
+    }
+
+    if (name == "move-assets") {
+        static usize steps = 0;
+        const auto key = [](ImGuiKey k, bool down) { w.then(1, [k, down] { ImGui::GetIO().AddKeyEvent(k, down); }); };
+        const auto exists = [this](const char* path) { return m_assets.find(path) != nullptr; };
+        folder("Audio");
+        click("asset.Audio/coin.wav");
+        key(ImGuiMod_Shift, true);
+        click("asset.Audio/hit.wav");
+        key(ImGuiMod_Shift, false);
+        w.then(1, [this] { steps = m_commands.undoCount(); });
+        drag("asset.Audio/hit.wav", "folder.Fonts");
+        w.then(4, [this, expect, exists] {
+            expect(exists("Fonts/coin.wav") && exists("Fonts/hit.wav") && !exists("Audio/coin.wav"), "two selected files dropped on a folder move there");
+            expect(m_commands.undoCount() == steps + 1, "in one undo step");
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, exists] {
+            expect(exists("Audio/coin.wav") && exists("Audio/hit.wav") && !exists("Fonts/coin.wav"), "and undo moves them back");
+            expect(!m_ctx.files.move({m_assets.absolutePath("Audio")}, m_assets.absolutePath("Audio")).empty(), "a folder doesn't move into itself");
+            expect(!m_ctx.files.remove({m_assets.root()}).empty() && std::filesystem::exists(m_assets.root()), "and Assets can't be deleted");
+        });
+        folder("Audio");
+        click("asset.Audio/coin.wav");
+        w.then(3, [this] { deleteCommand(); });
+        click("dialog.ok");
+        w.then(4, [this, expect, exists] {
+            expect(!exists("Audio/coin.wav") && exists("Audio/hit.wav"), "Delete deletes the selected file, not an object");
+            m_commands.undo();
+        });
+        w.then(4, [expect, exists] { expect(exists("Audio/coin.wav"), "and undo brings it back"); });
+    }
+
+    if (name == "edit-files") {
+        const auto onDisk = [this](const char* rel) { return std::filesystem::exists(m_project->root / rel); };
+        w.then(1, [this] { showPanel("FileSystem"); });
+        w.then(6, [] {});
+        click("file.Assets", ImGuiMouseButton_Right);
+        click("menu.Create");
+        click("menu.Folder");
+        w.then(4, [expect, onDisk] { expect(onDisk("Assets/New Folder"), "Create > Folder makes one"); });
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("Levels"); });
+        click("dialog.ok");
+        w.then(4, [expect, onDisk] { expect(onDisk("Assets/Levels") && !onDisk("Assets/New Folder"), "and asks for its name"); });
+        w.then(4, [this] { m_ctx.fileSystemReveal = (m_project->root / "Assets/Audio/coin.wav").string(); });
+        w.then(4, [] {});
+        drag("file.Assets/Audio/coin.wav", "file.Assets");
+        w.then(4, [this, expect, onDisk] {
+            expect(onDisk("Assets/coin.wav") && onDisk("Assets/coin.wav.meta") && !onDisk("Assets/Audio/coin.wav"), "a file dropped on a folder moves there, with its .meta");
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, onDisk] {
+            expect(onDisk("Assets/Audio/coin.wav"), "and undo moves it back");
+            expect(m_ctx.files.fixed(m_project->root / "Assets"), "and Assets itself stays where it is");
+        });
+    }
+
+    if (name == "create-all") { // everything in the Create menu, one at a time, drawn for a few frames
+        static usize before = 0, steps = 0;
+        static std::vector<platform::MenuItem> all;
+        const std::function<void(const std::vector<platform::MenuItem>&)> gather = [&gather](const std::vector<platform::MenuItem>& items) {
+            for (const platform::MenuItem& i : items) {
+                if (i.label == "Script" || i.separator) continue; // makes files
+                if (i.children.empty()) all.push_back(i);
+                else gather(i.children);
+            }
+        };
+        gather(createMenuItems(false));
+        w.then(1, [this] { m_ctx.dimension = 0; });
+        for (usize i = 0; i < all.size(); ++i) {
+            w.then(1, [this, i] {
+                before = m_scene.size();
+                steps = m_commands.undoCount();
+                all[i].action();
+            });
+            w.then(3, [this, expect, i] {
+                expect(m_scene.size() > before && m_commands.undoCount() == steps + 1, std::format("Create > {} makes it in one undo step", all[i].label));
+                m_commands.undo();
+            });
+            w.then(1, [this, expect, i] { expect(m_scene.size() == before, std::format("and undo takes the {} away", all[i].label)); });
+        }
+    }
+
+    if (name == "graph") {
+        static std::string path;
+        static usize steps = 0;
+        const auto read = [this] {
+            std::vector<std::string> errors;
+            return scene::parseAnimator(readTextFile(m_assets.absolutePath(path)).value_or(std::string()), errors);
+        };
+        const auto to = [](std::string what, float x, float y) { w.then(2, [what, x, y] { w.move(what, x, y); }); };
+        const auto mouse = [](bool down) { w.then(2, [down] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down); }); };
+        w.then(1, [this] {
+            path = m_ctx.assetOps.newAnimator("");
+            std::vector<std::string> errors;
+            const auto a = scene::parseAnimator("param = speed float 0\nparam = grounded bool true\nstate = Idle 1 Animations/idle.anim\nstate = Run 1 Animations/run.anim\nstate = Jump 1 Animations/jump.anim\nstart = Idle\n"
+                                                "transition = Idle -> Run : speed > 0.1, grounded\ntransition = Run -> Idle : speed <= 0.1\ntransition = Any -> Jump : !grounded\n", errors);
+            m_ctx.assetOps.writeText(path, scene::writeAnimator(a), "Edit Animator");
+            m_ctx.selectedAsset = path;
+            openFloatingPanel("Animator", {1320.0f, 250.0f}, {1060.0f, 460.0f});
+        });
+        w.then(8, [this] { steps = m_commands.undoCount(); });
+        to("animator.state.Jump", 0.5f, 0.5f); // its edge shows a dot to draw an arrow from
+        to("animator.connect.Jump", 0.5f, 0.5f);
+        mouse(true);
+        to("animator.state.Idle", 0.4f, 0.4f);
+        to("animator.state.Idle", 0.5f, 0.5f);
+        mouse(false);
+        w.then(4, [this, expect, read] {
+            const auto a = read();
+            expect(a.transitions.size() == 4 && a.transitions[3].from == "Jump" && a.transitions[3].to == "Idle" && m_commands.undoCount() == steps + 1, "a drag from a state's edge to another makes a transition, as one undo step");
+        });
+        click("animator.add-condition");
+        w.then(4, [] {});
+        click("animator.condition.grounded");
+        w.then(4, [expect, read] {
+            const auto a = read();
+            expect(a.transitions.size() == 4 && scene::conditionsText(a.transitions[3].conditions) == "grounded", "the new one is selected, and + Condition adds one");
+        });
+        to("animator.state.Run", 0.5f, 0.5f);
+        mouse(true);
+        to("animator.state.Run", 0.6f, 0.9f);
+        to("animator.state.Run", 0.6f, 0.9f);
+        mouse(false);
+        w.then(4, [expect, read] {
+            const auto a = read();
+            expect(a.states[1].placed && a.states[0].placed && scene::parseAnimator(scene::writeAnimator(a), *std::make_unique<std::vector<std::string>>()) == a, "a dragged state's place is kept in the file");
+        });
+        w.then(1, [this] { deleteCommand(); });
+        w.then(4, [this, expect, read] {
+            const auto a = read();
+            expect(a.states.size() == 2 && a.transitions.size() == 2, "Delete removes the state and its transitions");
+            for (int i = 0; i < 4; ++i) m_commands.undo();
+        });
+        w.then(4, [expect, read] {
+            const auto a = read();
+            expect(a.states.size() == 3 && a.transitions.size() == 3 && !a.states[1].placed, "undo brings it all back");
+        });
+        doubleClick("animator.state.Run");
+        w.then(4, [expect] { expect(w.find("timeline-play") != nullptr, "a double click on a state edits its clip"); });
+    }
+
+    if (name == "git") {
+        static bool has = false;
+        const auto git = [this](std::vector<std::string> args) {
+            args.insert(args.begin(), {"git", "-C", m_project->root.string()});
+            return m_platform->runProcess(args);
+        };
+        // Waits for Git, which runs beside the editor: at most ten seconds.
+        const auto until = [expect](std::string what, std::function<bool()> yes) {
+            for (int i = 0; i < 100; ++i)
+                w.then(1, [yes] { if (has && !yes()) std::this_thread::sleep_for(std::chrono::milliseconds(100)); });
+            w.then(1, [expect, what, yes] { if (has) expect(yes(), what); });
+        };
+        const auto write = [this](const char* file, const char* text) { std::ofstream(m_project->root / file) << text; };
+        w.then(1, [this, git, write] { // in a repository of its own, wherever the project is
+            has = git({"init", "-b", "main"}) == 0;
+            if (!has) return log::warn("git: not installed, or too old for this check");
+            for (const auto& [k, v] : {std::pair{"user.name", "Check"}, {"user.email", "check@example.com"}, {"commit.gpgsign", "false"}, {"core.autocrlf", "false"}}) git({"config", k, v});
+            write("notes.txt", "one\ntwo\n");
+            m_git->refresh();
+            showPanel("SourceControl");
+        });
+        until("the panel has the project's repository", [this] { return m_git->info()->branch == "main" && !m_git->info()->files.empty(); });
+        w.then(4, [this] { m_git->commit(m_git->info()->files, "The first one"); });
+        until("committing takes the files, and it's the newest commit", [this] { return m_git->info()->files.empty() && m_git->info()->commits.size() == 1 && m_git->error().empty(); });
+        w.then(1, [this, write] {
+            if (!has) return;
+            write("notes.txt", "one\nTWO\n");
+            write("a new [file].txt", "hello\n");
+            m_git->refresh();
+        });
+        until("changed and new files are listed", [this] { return m_git->info()->files.size() == 2 && m_git->info()->files[0].state == SourceControl::State::New && m_git->info()->files[1].state == SourceControl::State::Changed; });
+        w.then(4, [] {});
+        if (m_platform->runProcess({"git", "--version"}) == 0) {
+            click("git.file.notes.txt");
+            until("a click on a file shows what changed in it", [this] { return m_git->difference("notes.txt").find("+TWO") != std::string::npos; });
+            click("git.back");
+            click("git.in.a new [file].txt");
+            click("git.message");
+            w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("Louder"); });
+            w.then(4, [] {});
+            click("git.commit");
+            until("only the checked file is committed", [this] { return m_git->info()->commits.size() == 2 && m_git->info()->commits[0].title == "Louder" && m_git->info()->files.size() == 1; });
+        }
+        w.then(1, [this, write] {
+            if (!has) return;
+            write("notes.txt", "three\n");
+            m_git->discard({{"notes.txt", SourceControl::State::Changed, true}});
+            m_git->branchOff("other");
+            m_git->branchOff("not a..name");
+        });
+        until("discarding brings back the last commit's, a new branch is the current one, and a bad name is refused", [this] {
+            return m_git->done() >= 5 && readTextFile(m_project->root / "notes.txt").value_or("").starts_with("one") && m_git->info()->branch == "other" && !m_git->error().empty();
+        });
+    }
+
+    if (name == "shading") {
+        w.then(1, [this] { m_ctx.dimension = 0; m_ctx.shading3D = render::Shading::Lit; });
+        w.then(6, [] {});
+        for (const auto& [label, shading] : {std::pair{"Unlit", render::Shading::Unlit}, {"Wireframe", render::Shading::Wireframe}}) {
+            click("scene.shading");
+            w.then(6, [] {});
+            click(std::format("scene.shading.{}", label));
+            w.then(8, [this, expect, shading, label] { expect(m_ctx.shading3D == shading && m_world.shading == shading, std::format("the Lit menu of the 3D view has {}", label)); });
+        }
+        w.then(12, [this] { m_ctx.shading3D = render::Shading::Lit; });
+        w.then(4, [this, expect] { expect(m_world.shading == render::Shading::Lit && m_world.drawSky, "and Lit brings everything back"); });
+    }
+
+    if (name == "assist-type") {
+        const auto press = [](ImGuiKey k, bool shift) {
+            if (shift) w.then(1, [] { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true); ImGui::GetIO().AddKeyEvent(ImGuiKey_LeftShift, true); });
+            w.then(1, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            w.then(1, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+            if (shift) w.then(1, [] { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false); ImGui::GetIO().AddKeyEvent(ImGuiKey_LeftShift, false); });
+        };
+        w.then(1, [this] { showPanel("Assist"); });
+        w.then(6, [] {});
+        click("assist.prompt");
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("Create a cube called Crate"); });
+        w.then(2, [] {});
+        press(ImGuiKey_Enter, true);
+        w.then(4, [this, expect] { expect(m_assist && m_assist->entries().empty(), "Shift+Enter doesn't send"); });
+        w.then(1, [] { ImGui::GetIO().AddInputCharactersUTF8("at (2, 0, 0)"); });
+        w.then(2, [] {});
+        press(ImGuiKey_Enter, false);
+        w.then(4, [this, expect] {
+            expect(m_assist && !m_assist->entries().empty() && m_assist->entries().front().text == "Create a cube called Crate\nat (2, 0, 0)",
+                   "Enter sends both lines");
+        });
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("next"); });
+        w.then(4, [expect] { expect(ImGui::GetIO().WantTextInput, "and the next one can be typed at once"); });
+    }
+
+    if (name == "project-settings") {
+        const auto at = [this](ProjectPage page) { return m_projectUi.open && m_projectUi.page == static_cast<int>(page); };
+        w.then(1, [this] { openProjectSettings(ProjectPage::Game); });
+        w.then(8, [expect, at] { expect(at(ProjectPage::Game), "it opens on the page asked for"); });
+        static constexpr std::pair<const char*, ProjectPage> kPages[] = {{"Input", ProjectPage::Input}, {"Physics", ProjectPage::Physics},
+                                                                         {"Collision Layers", ProjectPage::CollisionLayers},
+                                                                         {"Sorting Layers", ProjectPage::SortingLayers}, {"AI", ProjectPage::Ai}};
+        for (const auto& [label, page] : kPages) {
+            click(std::string("project.") + label);
+            w.then(5, [expect, at, page, label] { expect(at(page), std::format("a click shows {}", label)); });
+        }
+        w.then(1, [this] { std::snprintf(m_projectUi.search, sizeof(m_projectUi.search), "friction"); });
+        w.then(6, [expect, at] { expect(at(ProjectPage::Materials) && !w.find("project.Input"), "a search shows the page that has it, and only that"); });
+        const auto escape = [] {
+            w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true); });
+            w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false); });
+        };
+        escape();
+        w.then(2, [this, expect] { expect(m_projectUi.open && !m_projectUi.search[0], "Escape clears the search"); });
+        escape();
+        w.then(2, [this, expect] { expect(!m_projectUi.open, "and then closes the window"); });
+    }
+
+    if (name == "console-search") {
+        const auto shows = [](int n) { return w.find(std::format("console.shown.{}", n)) != nullptr; };
+        w.then(1, [this] {
+            showPanel("Console");
+            log::info("A teapot is ready");
+            log::warn("The TEAPOT is hot");
+            log::info("Nothing else");
+        });
+        w.then(4, [] {});
+        click("console.search");
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("teapot"); });
+        w.then(4, [expect, shows] { expect(shows(2), "a search keeps the messages with it, capitals or not"); });
+        w.then(1, [] { ImGui::GetIO().AddInputCharactersUTF8("zz"); });
+        w.then(4, [expect, shows] { expect(shows(0), "and none when no message has it"); });
+    }
+
+    if (name == "shortcuts") {
+        const auto press = [](std::vector<ImGuiKey> keys) {
+            for (const ImGuiKey k : keys) w.then(1, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            for (const ImGuiKey k : keys) w.then(1, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+        };
+        w.then(1, [this] {
+            m_prefs.shortcuts.clear();
+            openPreferences();
+            m_prefsUi.page = 3;
+        });
+        w.then(3, [] {});
+        click("keys.Scene View/Move");
+        w.then(2, [this, expect] { expect(m_prefsUi.capture == "Scene View/Move", "a click on a command's keys waits for new ones"); });
+        press({ImGuiKey_E});
+        w.then(2, [this, expect] {
+            expect(shortcutOf("Scene View/Move") == "E" && m_ctx.toolKeys[1] == "E", "the key pressed is the command's");
+            expect(shortcutOf("Scene View/Rotate").empty() && !m_prefsUi.shortcutNote.empty(), "and the command that had it has none, which it says");
+            setShortcut("File/Save", "Mod+Alt+S");
+            Preferences kept;
+            const auto file = std::filesystem::temp_directory_path() / "ayana-shortcuts-check.cfg";
+            expect(m_prefs.save(file) && (kept.load(file), true) && kept.shortcuts == m_prefs.shortcuts, "they're kept in the preferences");
+            std::filesystem::remove(file);
+            expect(ui::menuShortcut("Mod+S") == ui::menuShortcut("=Mod+Alt+S"), "other menus show the new keys too");
+        });
+        click("keys.reset-all");
+        w.then(2, [this, expect] { expect(m_prefs.shortcuts.empty() && m_ctx.toolKeys[1] == "W", "Reset All brings back the usual ones"); });
+        w.then(1, [this] { m_prefsUi.open = false; });
+        w.then(4, [this, expect] {
+            expect(parseShortcut("Mod+Shift+F5") == (ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_F5) && parseShortcut("Hello") == ImGuiKey_None, "shortcuts are read");
+            for (const auto& [command, keys] : m_defaultKeys)
+                if (!keys.empty()) expect(parseShortcut(keys) != ImGuiKey_None, std::format("{} has keys that work ({})", command, keys));
+        });
+    }
+
+    if (name == "asset-info") {
+        const auto pick = [this](const std::string& path) {
+            w.then(1, [this, path] {
+                m_ctx.selectedAsset = path;
+                showPanel("Inspector");
+            });
+        };
+        const auto shown = [expect](const std::string& rect, const std::string& what) {
+            w.then(12, [expect, rect, what] { expect(w.find(rect) != nullptr, what); });
+        };
+        pick("Scripts/player.lua");
+        shown("asset.open", "a script shows in the Inspector");
+        pick("Fonts/Inter-Regular.ttf");
+        shown("asset.open", "and a font");
+        pick("Prefabs/Slime.prefab");
+        shown("asset.open", "and a prefab");
+        pick("Audio/music.wav");
+        shown("asset.wave", "and a sound");
+        click("asset.play");
+        w.then(3, [this, expect] { expect(m_ctx.previewing == "Audio/music.wav" || !m_audio.initialized(), "Play plays it"); });
+        click("asset.play");
+        w.then(3, [this, expect] { expect(m_ctx.previewing.empty(), "and Stop stops it"); });
+    }
+
+    if (name == "about") {
+        w.then(1, [this] { showAbout(); });
+        click("about.copy");
+        w.then(3, [expect] { expect(std::string_view(ImGui::GetClipboardText()).starts_with("Ayana "), "Copy Details copies the version"); });
+        click("about.licenses");
+        w.then(3, [this, expect] { expect((m_about.text.find("MIT License") != std::string::npos) && (m_about.text.find("SDL3") != std::string::npos), "the licenses are shown"); });
+        click("about.licenses");
+        click("about.close");
+        w.then(3, [this, expect] { expect(!m_about.open, "Close closes it"); });
+    }
+}
+
+} // namespace ayana::editor

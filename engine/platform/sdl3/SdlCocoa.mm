@@ -236,6 +236,16 @@ void applyShortcut(NSMenuItem* item, const std::string& shortcut) {
         equivalent = @"\r";
     } else if (key == "Space") {
         equivalent = @" ";
+    } else if (const unichar arrow = key == "Up"         ? NSUpArrowFunctionKey
+                                     : key == "Down"     ? NSDownArrowFunctionKey
+                                     : key == "Left"     ? NSLeftArrowFunctionKey
+                                     : key == "Right"    ? NSRightArrowFunctionKey
+                                     : key == "Home"     ? NSHomeFunctionKey
+                                     : key == "End"      ? NSEndFunctionKey
+                                     : key == "PageUp"   ? NSPageUpFunctionKey
+                                     : key == "PageDown" ? NSPageDownFunctionKey
+                                                         : 0) {
+        equivalent = [NSString stringWithCharacters:&arrow length:1];
     } else if (key.size() >= 2 && key[0] == 'F') {
         const int n = std::atoi(key.c_str() + 1);
         if (n >= 1 && n <= 12) {

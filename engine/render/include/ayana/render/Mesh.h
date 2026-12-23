@@ -48,6 +48,17 @@ MeshData makeCube(float halfExtent = 0.5f);
 MeshData makeSphere(float radius = 0.5f, u32 segments = 48, u32 rings = 24);
 // A square of 1 x 1 in the XY plane, facing +Z, with v going down as a picture's (a lit sprite in 3D, D-280).
 MeshData makeQuad();
+// The same lying down, facing up: a floor.
+MeshData makePlane();
+// Standing on their end around the middle, one unit across. The cylinder and the cone are one unit high, the capsule two, as
+// a Collider 3D's capsule is.
+MeshData makeCylinder(u32 segments = 48);
+MeshData makeCapsule(u32 segments = 48, u32 rings = 12);
+MeshData makeCone(u32 segments = 48);
+
+enum class MeshId : u32;
+// A built-in mesh's shape, made once: to draw, pick and collide with. The rock's is a simple one (rockShape). None: empty.
+const MeshData& shapeOf(MeshId id);
 
 // A part of the index buffer: the mesh itself, or a simpler version of it (TODO 3.10).
 struct MeshLevel {

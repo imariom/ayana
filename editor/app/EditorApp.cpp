@@ -1,10 +1,13 @@
 #include "EditorApp.h"
 
+#include "BuiltinAssets.h"
+
 #include "../panels/AssetsPanel.h"
 #include "../panels/AssistPanel.h"
 #include "../panels/FileSystemPanel.h"
 #include "../panels/ConsolePanel.h"
 #include "../panels/HistoryPanel.h"
+#include "../panels/SourceControlPanel.h"
 #include "../panels/SceneGeometry.h"
 #include "../panels/ProfilerPanel.h"
 #include "../panels/SlicerPanel.h"
@@ -124,6 +127,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-navigation") o.debugNavigation = true;
         else if (a == "--debug-preferences") o.debugPreferences = true;
         else if (a == "--debug-context") o.debugContext = true;
+        else if (a.starts_with("--debug-") && EditorApp::isWorkflowCheck(a.substr(8))) o.workflow = a.substr(8);
         else if (a == "--debug-sliders") o.debugSliders = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
@@ -216,6 +220,7 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 }
 
 EditorApp::~EditorApp() {
+    m_git.reset(); // its thread runs programs through the platform, which goes last
     m_assist.reset();
     stopAgents("The editor closed");
     m_commands.purgeStaging([this](const std::string& p) { return m_platform && m_platform->moveToTrash(p); });
@@ -228,7 +233,9 @@ EditorApp::~EditorApp() {
     if (m_modelThumbRendererReady) m_modelThumbRenderer.shutdown();
     for (auto& [path, thumb] : m_ctx.modelThumbnails)
         if (thumb.texture && m_device) m_device->destroy(thumb.texture);
-    for (rhi::TextureHandle* t : {&m_ctx.thumbnailCube, &m_ctx.thumbnailSphere, &m_ctx.thumbnailMaterial})
+    for (rhi::TextureHandle& t : m_ctx.thumbnailShapes)
+        if (t) m_device->destroy(std::exchange(t, {}));
+    for (rhi::TextureHandle* t : {&m_ctx.thumbnailMaterial})
         if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
     m_scripts.shutdown();
@@ -366,7 +373,8 @@ bool EditorApp::init() {
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.setViewSide = [this](SceneViewSide side) { setViewSide(side); };
-    m_ctx.openProjectSettings = [this] { m_openProjectSettings = true; };
+    m_ctx.openAssistSettings = [this] { openPreferences(10); };
+    m_ctx.openProjectSettings = [this](ProjectPage page) { openProjectSettings(page); };
     m_ctx.runLua = [this](const std::string& source, std::string& out) {
         scripting::ScriptSystem& vm = m_ctx.playing ? m_scripts : m_consoleLua;
         if (!vm.initialized()) m_consoleLua.init(m_scene, nullptr, nullptr, scriptLoader());
@@ -401,6 +409,10 @@ bool EditorApp::init() {
     m_ctx.setTheme = [this](ThemeMode mode) { applyTheme(mode); };
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { requestQuit(); };
+    m_ctx.showPanel = [this](const std::string& id) { showPanel(id); };
+    m_ctx.openAsset = [this](const std::string& path) { openAsset(path); };
+    m_ctx.playPreview = [this](const std::string& path) { playPreview(path); };
+    m_ctx.fontPreview = [this](const std::string& path) { return m_fontPicker.preview(m_assets.absolutePath(path)); };
     m_ctx.openSlicer = [this] { showPanel("SpriteSlicer"); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
@@ -415,6 +427,15 @@ bool EditorApp::init() {
     m_fontPicker.defaultFontData = embedded::Inter_RegularCode();
     m_fontPicker.defaultFontLicense = embedded::Inter_OFLCode();
     m_ctx.revealFile = [this](const std::string& path) { m_platform->revealInFileManager(path); };
+    m_git = std::make_unique<SourceControl>(*m_platform);
+    m_ctx.git = m_git.get();
+    m_ctx.beforeFilesChange = [this](std::function<void()> run) {
+        confirmDiscard([this, run = std::move(run)] {
+            std::error_code ec;
+            m_sceneTime = std::filesystem::last_write_time(m_scenePath, ec);
+            run();
+        });
+    };
     m_ctx.events = &m_bus;
     m_ctx.compileCSharp = [this] { compileCSharp(true); };
     // Undo / redo restored a file: the project settings are re-read (D-052); prefabs and other assets
@@ -476,6 +497,8 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<ProfilerPanel>());
     m_panels.back()->open = false; // closed until Window > Profiler (D-208)
     m_panels.push_back(std::make_unique<HistoryPanel>());
+    m_panels.push_back(std::make_unique<SourceControlPanel>());
+    m_panels.back()->open = false; // closed until the status bar's Git or Window > Git (D-337)
     m_panels.push_back(std::make_unique<AssistPanel>());
     m_assistPanel = static_cast<AssistPanel*>(m_panels.back().get());
 
@@ -669,6 +692,19 @@ void EditorApp::openProject() {
     if (!openProjectAt(dir)) m_showHub = true;
 }
 
+// The project's repository; and once Git has changed files, the open scene is read again if its file is another now.
+void EditorApp::followGit() {
+    m_git->open(m_project ? m_project->root : std::filesystem::path());
+    if (m_gitDone == m_git->done()) return;
+    m_gitDone = m_git->done();
+    if (!m_assets.isOpen()) return;
+    applyAssetChanges(m_assets.refresh());
+    if (m_ctx.playing || m_commands.dirty() || m_scenePath.empty()) return;
+    std::error_code ec;
+    const auto written = std::filesystem::last_write_time(m_scenePath, ec);
+    if (!ec && written != m_sceneTime) openScene(m_scenePath);
+}
+
 void EditorApp::pollAssets(f32 dt) {
     // Rescan the Assets folder twice a second; reload what changed on disk.
     if (!m_assets.isOpen()) return;
@@ -689,6 +725,15 @@ void EditorApp::pollAssets(f32 dt) {
 }
 
 namespace {
+
+// A theme color for the renderer, which works in linear light.
+math::vec3 linearColor(const Color& c) {
+    const auto linear = [](std::uint8_t v) {
+        const float s = static_cast<float>(v) / 255.0f;
+        return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+    };
+    return {linear(c.r), linear(c.g), linear(c.b)};
+}
 bool isLuaPath(std::string_view path) { return path.ends_with(".lua") || path.ends_with(".luau"); }
 } // namespace
 
@@ -701,6 +746,10 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
             usize n = scene::renameAssetReferences(m_scene, c.from, c.path);
             if (m_ctx.playing) n += scene::renameAssetReferences(m_sceneBeforePlay, c.from, c.path);
             m_commands.renameAssetReferences(c.from, c.path);
+            if (m_project && (m_project->startScene == c.from || m_project->icon == c.from)) { // what the game starts with
+                (m_project->startScene == c.from ? m_project->startScene : m_project->icon) = c.path;
+                assets::saveProject(*m_project);
+            }
             if (n) m_commands.setDirty();
             if (m_assets.isOpen() && m_scenePath == m_assets.absolutePath(c.from).string()) {
                 m_scenePath = m_assets.absolutePath(c.path).string();
@@ -852,6 +901,7 @@ void EditorApp::loadSettings() {
     m_ctx.showGameColliders = m_prefs.showGameColliders;
     m_ctx.localAxes = m_prefs.localAxes;
     m_ctx.showStats = m_prefs.showStats;
+    m_ctx.shading3D = static_cast<render::Shading>(m_prefs.shading3D);
     m_ctx.sceneLighting2D = m_prefs.sceneLighting2D;
     m_ctx.showCellCoords = m_prefs.showCellCoords;
     m_ctx.snapMove = m_prefs.snapMove;
@@ -877,6 +927,7 @@ void EditorApp::saveSettings() const {
     p.showGameColliders = m_ctx.showGameColliders;
     p.localAxes = m_ctx.localAxes;
     p.showStats = m_ctx.showStats;
+    p.shading3D = static_cast<int>(m_ctx.shading3D);
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
     p.snapMove = m_ctx.snapMove;
@@ -949,7 +1000,10 @@ void EditorApp::frame(f32 dt) {
         const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp ||
                            e.type == platform::EventType::TextInput;
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
-        if (e.type == platform::EventType::FileDropped && m_showHub) hubFileDropped(e.text);
+        if (e.type == platform::EventType::FileDropped) {
+            if (m_showHub) hubFileDropped(e.text);
+            else m_ctx.droppedFiles.emplace_back(e.text);
+        }
         if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
             log::info("debug-click-search: mouse down at ({:.0f}, {:.0f})", e.x, e.y);
         if (m_options.checkName.empty() || m_options.debugClickSearch) m_input.handle(e);
@@ -957,6 +1011,7 @@ void EditorApp::frame(f32 dt) {
 
     {
         AYANA_PROFILE_SCOPE("Watch files");
+        followGit();
         pollAssets(dt);
     }
     updateRecovery(dt);
@@ -1028,7 +1083,7 @@ void EditorApp::frame(f32 dt) {
             }
         log::info("debug-live: {} live edit(s)", m_ctx.liveEdits.size());
     }
-    if (m_options.projectSettings && m_timer.frameIndex() == 8) m_openProjectSettings = true; // after the startup tab focus
+    if (m_options.projectSettings && m_timer.frameIndex() == 8) m_projectUi.open = true; // after the startup tab focus
     // "Wait for debugger": nothing runs until one attaches (or the option is turned off).
     if (m_ctx.waitingForDebugger && (!m_ctx.waitForDebugger || debuggerAttached())) startHeldScripts();
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
@@ -1128,6 +1183,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugNavigation) debugNavigation(m_timer.frameIndex());
     if (m_options.debugPreferences) debugPreferences(m_timer.frameIndex());
     if (m_options.debugContext) debugContext(m_timer.frameIndex());
+    if (!m_options.workflow.empty()) debugWorkflow();
     if (m_options.debugSliders) debugSliders(m_timer.frameIndex());
     if (m_options.debugAnimator3D) debugAnimator3D(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
@@ -1185,6 +1241,7 @@ void EditorApp::frame(f32 dt) {
     m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
     m_ctx.uiVisible = false;   // and the UI Designer
     m_fontPicker.loadPendingFonts(); // fonts can't be added to ImGui mid-frame
+    if (!m_ctx.previewing.empty() && !m_audio.isPlaying(m_previewVoice)) m_ctx.previewing.clear();
     syncHubWindow();
     ImGui::NewFrame();
     {
@@ -1192,6 +1249,8 @@ void EditorApp::frame(f32 dt) {
         if (m_showHub) drawHub();
         else drawUi();
         drawPreferences();
+        drawAbout();
+        if (!m_showHub) drawBuildGame();
         // Scatters and Roads whose rules changed this frame place their things again (D-296): in the same undo step.
         if (!m_ctx.playing && !m_showHub && m_ctx.scene && scene::anyStale(*m_ctx.scene)) {
             // In a scene just opened, it's part of opening it: no step to undo, and nothing to save.
@@ -1236,16 +1295,15 @@ void EditorApp::renderThumbnails(rhi::CommandList& cmd) {
     for (const scene::EntityId e : m_scene.all())
         if (const scene::MeshRenderer* mr = m_scene.get<scene::MeshRenderer>(e)) mat = mr->material;
 
-    const std::array<std::pair<render::MeshId, rhi::TextureHandle*>, 3> jobs = {{
-        {render::MeshId::Cube, &m_ctx.thumbnailCube},
-        {render::MeshId::Sphere, &m_ctx.thumbnailSphere},
-        {render::MeshId::Sphere, &m_ctx.thumbnailMaterial},
-    }};
+    std::vector<std::pair<render::MeshId, rhi::TextureHandle*>> jobs{{render::MeshId::Sphere, &m_ctx.thumbnailMaterial}};
+    for (const BuiltinAsset& b : builtinAssets()) // the rock takes a while to make: an icon stands for it
+        if (b.kind == BuiltinAsset::Kind::Mesh && b.mesh != render::MeshId::Rock) jobs.emplace_back(b.mesh, &m_ctx.thumbnailShapes[static_cast<usize>(b.mesh)]);
     for (std::size_t i = 0; i < jobs.size(); ++i) {
         *jobs[i].second = makeTarget("AssetThumbnail");
         world.draws.clear();
-        render::Material m = i == 1 ? render::Material{{0.70f, 0.70f, 0.72f}, 0.0f, 0.55f} : mat;
-        world.draws.push_back({jobs[i].first, nullptr, math::rotation(math::quat::fromAxisAngle({0, 1, 0}, 0.5f)), m});
+        render::Material m = i == 0 ? mat : render::Material{{0.70f, 0.70f, 0.72f}, 0.0f, 0.55f};
+        const float fit = jobs[i].first == render::MeshId::Capsule ? 0.6f : 1.0f; // it's two units high
+        world.draws.push_back({jobs[i].first, nullptr, math::trs({}, math::quat::fromAxisAngle({0, 1, 0}, 0.5f), math::vec3(fit)), m});
         m_thumbnailRenderer.render(cmd, world, cam, *jobs[i].second, size, size);
         const rhi::TextureBarrier b[] = {{*jobs[i].second, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd.barrier(b);
@@ -1356,6 +1414,12 @@ void EditorApp::renderFrame() {
             m_renderer.render2D(*cmd, m_world, m_camera2D, m_ctx.viewportTexture, m_ctx.viewportWidth,
                                 m_ctx.viewportHeight, m_ctx.framebufferScale);
         } else {
+            m_world.drawSky = m_world.occlusion = true;
+            m_world.shadeAs(m_ctx.shading3D);
+            if (m_ctx.shading3D == render::Shading::Wireframe) {
+                m_world.clearColor = linearColor(colors().bgInput);
+                m_world.wireColor = linearColor(colors().textSecondary);
+            }
             m_renderer.render(*cmd, m_world, m_camera, m_ctx.viewportTexture, m_ctx.viewportWidth, m_ctx.viewportHeight);
         }
         const rhi::TextureBarrier b[] = {
@@ -1708,6 +1772,7 @@ void EditorApp::stepFrame() {
 
 void EditorApp::drawUi() {
     dispatchMenuShortcuts();
+    m_ctx.panelCommands = {}; // a panel of files with the focus sets them again
     drawTopBar();
     if (m_ctx.playing) drawPlayBanner();
     else drawAgentBanner();
@@ -2048,10 +2113,9 @@ void EditorApp::drawStatusBar() {
             return ts.x;
         };
         // Right: git · fps · memory · version (1px dividers)
-        const GitStatus::Info gi = m_prefs.gitStatus ? m_git.info() : GitStatus::Info{};
-        std::string git = gi.branch.empty() ? "Git: none" : "Git: " + gi.branch;
-        if (!gi.branch.empty() && gi.changes >= 0)
-            git += gi.changes == 0 ? " · clean" : std::format(" · {} change{}", gi.changes, gi.changes == 1 ? "" : "s");
+        const std::shared_ptr<const SourceControl::Info> gi = m_git->info();
+        std::string git = gi->branch.empty() ? "Git: none" : "Git: " + gi->branch;
+        if (!gi->branch.empty()) git += gi->files.empty() ? " · clean" : std::format(" · {} change{}", gi->files.size(), gi->files.size() == 1 ? "" : "s");
         const std::string mem = std::format("Memory {:.0f} MB", static_cast<double>(processMemoryBytes()) / (1024.0 * 1024.0));
         const std::string ver = std::format("Ayana {}", versionString());
         // The editor's frame rate (moved here from the Scene view, D-074; Show > Stats has the details).
@@ -2076,7 +2140,18 @@ void EditorApp::drawStatusBar() {
             rightItem(mem, icons::kMemoryStick, true);
             rightItem(fps, icons::kActivity, true);
         }
-        if (m_prefs.gitStatus) rightItem(git, icons::kGitBranch, false);
+        if (m_prefs.gitStatus) {
+            const float right = rx;
+            rightItem(git, icons::kGitBranch, false);
+            const ImVec2 a{rx - 8.0f, o.y + 4.0f}, b{right + 8.0f, o.y + m.statusBarHeight - 4.0f};
+            ImGui::SetCursorScreenPos(a);
+            if (ImGui::InvisibleButton("##git", {b.x - a.x, b.y - a.y})) showPanel("SourceControl");
+            ui::debugRect("status.git");
+            if (ImGui::IsItemHovered()) {
+                dl->AddRectFilled(a, b, c.bgHover.withAlpha(0.5f).u32(), m.radiusButton);
+                ImGui::SetTooltip("Open the Git panel");
+            }
+        }
         drawStatusActivity(o.x + 22.0f, cy, rx - 36.0f);
     }
     ImGui::End();
@@ -2527,7 +2602,7 @@ void EditorApp::drawDockSpace() {
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
             if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "SpriteSlicer") &&
+                 id == "SpriteSlicer" || id == "SourceControl") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }

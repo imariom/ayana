@@ -31,7 +31,10 @@ protected:
     }
 
 private:
+    void drawToolbar();
     void drawSettings(EditorContext& ctx);
+    void drawFrameFields(EditorContext& ctx, assets::SpriteFrame& frame);
+    void drawCuts(ImDrawList* dl) const;
     void drawCanvas(EditorContext& ctx, ImVec2 size);
     void editFrames(bool hovered, math::vec2 mouse);
     void editShape(bool hovered, math::vec2 mouse);
@@ -53,6 +56,9 @@ private:
     math::vec2 m_cell{16.0f, 16.0f};
     float m_margin = 0.0f, m_spacing = 0.0f, m_smallest = 2.0f;
     int m_pivot = 0;
+
+    bool m_cuts = false;    // the grid is shown over the image: it changed since the last Slice
+    bool m_editing = false; // a value of the selected frame is being dragged or typed
 
     ImVec2 m_origin{};
     float m_scale = 1.0f, m_zoom = 0.0f; // screen points per pixel; a zoom of 0 fits the view

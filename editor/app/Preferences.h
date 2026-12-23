@@ -6,6 +6,8 @@
 
 #include "Theme.h"
 
+#include "Shortcuts.h"
+
 #include <ayana/core/Types.h>
 
 #include <filesystem>
@@ -14,6 +16,7 @@
 namespace ayana::editor {
 
 struct Preferences {
+    ShortcutMap shortcuts; // only the changed ones (D-334)
     enum class ThemeChoice : u8 { DarkGray, LightGray, System }; // D-301
 
     // General
@@ -44,6 +47,7 @@ struct Preferences {
     bool showGameColliders = false; // D-135
     bool localAxes = true;
     bool showStats = false;
+    int shading3D = 0; // render::Shading
     bool sceneLighting2D = true;
     bool showCellCoords = true;
     float snapMove = 0.5f;

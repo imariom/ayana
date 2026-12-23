@@ -172,6 +172,10 @@ Lua `#8FB8FF`, C++ `#6FD3A8`. The icon's shape says the same as its color, for c
 Neighboring pairs stay apart for color-blind readers in this order (bottom to top), so keep it. A chart has a legend, and
 its numbers are in a table beside it; its text uses the text tokens, never a chart color.
 
+**Profiler (D-339).** The legend has the shown frame's times. The table is a tree with a thin bar under each row for its part
+of the frame; numbers are `font.code`, right-aligned. The frame's number is between two arrows, and Record is a button with a
+`statusError` dot while it records.
+
 ---
 
 ## 3. Typography
@@ -341,6 +345,13 @@ frames on the image: thin `gizmoCenter` outlines, the picked one in `uiSelection
 **Sprite Slicer** (D-213). A tab beside the Scene view: the sheet on `bg.input`, and a 250px column with the settings.
 Frames as in the Inspector; the picked one has the UI Designer's handles and a ring at its pivot. Collision shapes are
 `axisY` green, like colliders, or `statusError` when their edges cross. The wheel zooms, the middle or right button pans.
+A line over the sheet has what's edited (a switch), the file and the zoom. Squares show where the image is transparent, each
+frame has its number in its corner, and the grid to come is drawn before Slice replaces anything (D-340).
+
+**Animator** (D-338). A switch between Graph and Clip, and the file's name. The graph is a canvas on `bg.input` with a dot
+grid, parameters at the left and what's selected at the right; when narrow, one of the three at a time. A state is a box with
+its name and clip, Start and Any are pills, a transition is a line with an arrow head in its middle. Selected: `accent` edge.
+Playing: green edge.
 
 **Timeline** (D-224). In the Animator panel, beside the clip's preview, with the settings below: an 18px ruler, 40px blocks
 with their picture at the left, and a 20px row of events as `statusWarning` diamonds with their names, on `bg.input`. The
@@ -432,6 +443,9 @@ Appearance > Show every setting opens them all.
 `slider.track` after it) and a round 10px `slider.handle`; under the mouse or dragged, fill and handle are `brand` and the
 handle is 12px. Only for a range someone can hit a value in (`isSliderRange`); anything else stays a number box.
 
+**Project Settings (D-344).** As Preferences below: 800 × 560, at least 620 × 340, the pages in a 176px column, the search in
+the title. A page starts with its name (`font.ui` + 4, semibold) and a line in `text.muted`; its rows are the Inspector's.
+
 **Preferences (D-318).** `ui::beginFloatingWindow`: `bg.panel`, radius 6, 1px `border.control`, a shadow; 840 × 580, at least
 640 × 360. A 40px top with the title (600), a 230px search and a close button, over a 1px line. Pages at the left, 176px:
 rows as tall as the Hierarchy's, the shown one on `bg.selected`. At the right the page's name (16.5 / 600), one muted
@@ -441,9 +455,9 @@ line about it, then rows of 22px with 4px between: the label, and at 190px its c
 `text.secondary` saying what's missing, one line in `text.muted` saying what to do, and secondary buttons that do it.
 
 **Tile Palette.** The tiles in the tileset picture's rows and columns, scrolling both ways. The chosen tile, or each tile of
-the chosen block, has an `accent` outline (D-221). The tileset's terrains are pills above the tiles, each with its first
-tile. Edit Terrains (the mountain button) adds +, a name field and delete to that row, and shows the chosen terrain's parts
-of each tile in `terrain.mark` (`#FF4FD8` in every theme: it sits over game art) at 55%: thirds of the tile, at least 44px tiles (D-223).
+the chosen block, has an `accent` outline (D-221). A switch at the top has Tiles (to paint), Terrains and Areas (to set up),
+and the painted layer is a list beside it; an area's rules are rows of fields (D-341). The tileset's terrains are pills above
+the tiles, each with its first tile. Terrains adds +, a name field and delete to that row, and shows the chosen terrain's parts of each tile in `terrain.mark` (`#FF4FD8` in every theme: it sits over game art) at 55%: thirds of the tile, at least 44px tiles (D-223).
 
 **Command palette.** 620px wide, ~86px from the top, over a dimmed editor.
 Search row 50px, filter chips (All, > Commands, @ Scene objects, # Assets, ? Docs),
@@ -455,15 +469,17 @@ footer 58px with actions right-aligned (text → secondary → primary).
 
 **Assist (M3-B1, D-195; was the D-091 mock).** A panel in the Inspector's group. First line: a `brand` sparkle, the
 provider in semibold `text.secondary` ("Mock provider", or the model's name), the tooltip saying what is sent where,
-and Clear. The conversation: the user's words in a `bg.selected` bubble at the right; Assist's replies as plain text
+Clear and a gear (Preferences > AI). The conversation: the user's words in a `bg.selected` bubble at the right; Assist's replies as plain text
 after a `brand` sparkle, growing as they stream; each tool it used as one caption-size line under it (a `text.faint`
 search icon, the tool's title in `text.muted`: "Scene hierarchy"); a Proposal as the agents' card below, captioned
-"PROPOSAL · Assist" and indented under the reply; the session's own notes ("Stopped.") in caption-size `text.muted`;
-a provider error after a `status.error` alert icon in `text.secondary`. Empty: a short explanation (with the mock, that
-it knows the examples and calls no AI service) and the example requests as full-width rows. While waiting for the
-provider or a run tool: three dots, still with Reduce motion. Last: the input, a send button that becomes **Stop** (a
-square) while a request runs, and the provider line in caption-size `text.faint` ("Mock provider · nothing leaves this
-computer.", or "Sends this project's data to OpenAI."). When the provider can't run yet (no key, or no consent), the empty panel says what's missing in
+"Proposal · Assist" and indented under the reply; the session's own notes ("Stopped.") in caption-size `text.muted`;
+a provider error after a `status.error` alert icon in `text.secondary`. Empty: the shared empty state ("What should we build?")
+in the upper part and the example requests as plain rows above the composer. While waiting for the
+provider or a run tool: three dots, still with Reduce motion. Last, the composer (D-343): one box in `bg.input`, with what's
+typed (2 to 6 lines, as many as it needs; Enter sends, Shift+Enter starts a line) and under it, inside the box, where it goes
+in caption-size `text.muted` ("Nothing leaves this computer", or "Sends project data to OpenAI") and the send button, which
+becomes **Stop** (a square) while a request runs. Its border is `brand` while typing. When the provider can't run yet (no key,
+or no consent), the empty state says what's missing in
 `text.secondary` with a secondary button that opens the place to fix it ("Open Preferences", "Open Project Settings").
 
 **AI settings (M3-B1, D-197, D-198).** Preferences has an **AI** page (last): the Assist provider (Mock, OpenAI or
@@ -480,20 +496,21 @@ heading "<Agent> wants to work in this project" (semibold), what it can read and
 **Allow**. While an allowed agent is connected (not during Play), a strip under the top bar like the play banner but
 neutral: `bg.raised` with a 1px `border.control`, Assist's `brand` sparkle, "<Agent> is connected. Its changes wait
 for you as cards in Assist." in `text.primary`, and a **Disconnect** text button at the right (`text.secondary`,
-`text.primary` on hover). An agent's Proposal is the Assist card above, captioned "PROPOSAL · <Agent>" after a
+`text.primary` on hover). An agent's Proposal is the Assist card above, captioned "Proposal · <Agent>" after a
 `brand` sparkle, drawn above the conversation; its rows mark additions with a `status.ok` plus, removals
-(delete, remove component) with a `status.error` minus, and other changes in `status.info`. Accept is disabled during
+(delete, remove component) with a `status.error` minus, and other changes in `status.info`. A card's head is a strip like a component's in
+the Inspector, with how many changes at the right; a waiting one has an `accent` border and two equal buttons. Accept is disabled during
 Play (the tooltip says cards wait until Stop); after either button, the line says what happened ("Accepted. Applied as
 one undo step, …"). While agents are connected, Assist's first line adds them after the provider
-("Mock provider · Connected: Claude Code"). Project Settings has an **AI** section after Physics: the checkbox, an explanation in
+("Mock provider · Connected: Claude Code"). Project Settings has an **AI** page: the checkbox, an explanation in
 `text.muted`, "Listening on 127.0.0.1:<port> · N connected" in `status.ok`, and the allowed agents with Forget links.
 
 ---
 
-**UI Designer (D-105, mockup 09).** A tab beside Game. Toolbar: one row of chips (`bg.raised`, radius of a button;
-active: `bg.selected` with `accentText` icon): the canvas, the preview resolution (a menu), the scale mode, Snap 8,
-Safe area, then one chip per element to add; when those don't fit beside the right-aligned zoom group (Fit, minus,
-percent, plus), they fold into a single **Add** chip with a menu. The canvas sits on `bg.window` with a
+**UI Designer (D-105, mockup 09).** A tab beside Game. Toolbar: **+ Element**, then
+lists with an arrow (View, which has everything that's switched; the preview's resolution; the canvas), the zoom group
+(minus, percent, plus) and Preview at the right (D-342). Six align buttons float over the canvas's top right corner while
+something can be moved. The canvas sits on `bg.window` with a
 `border.control` frame. The selection reads like a design tool's (Figma), in `uiSelection` blue: hovering shows a
 1px outline on the element under the pointer only (where it's visible: scroll views clip); the selection is a
 1.5px outline with eight 7px square handles (`uiHandleFill` white, 1px `uiSelection` border), its size in a

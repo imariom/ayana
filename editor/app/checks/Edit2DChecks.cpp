@@ -280,8 +280,8 @@ void EditorApp::debugTerrain(u64 frame) {
         break;
     case 59: expect("3 0 0 4 / 1 1 1 1 / 1 1 1 1", "undo takes it all back"); break;
     // A new one, set up in the palette.
-    case 60: over("TilePalette.action0"); break;
-    case 61: over("TilePalette.action0"); down(); break;
+    case 60: over("palette.Terrains"); break;
+    case 61: over("palette.Terrains"); down(); break;
     case 62: up(); break;
     case 66: before = m_commands.undoCount(); over("terrain-add"); break;
     case 67: over("terrain-add"); down(); break;
@@ -348,23 +348,23 @@ void EditorApp::debugTerrain(u64 frame) {
         break;
     case 122: check(terrains().size() == 2, "terrain: and undo brings it back"); break;
     // An area (D-283): its own edit mode, added in the palette, its rules typed, then painted.
-    case 123: over("TilePalette.action0"); down(); break; // terrains done
-    case 124: up(); break;
-    case 125: over("TilePalette.action3"); down(); break;
+    case 125: over("palette.Areas"); down(); break;
     case 126: up(); break;
     case 128: before = m_commands.undoCount(); over("area-add"); break;
     case 129: over("area-add"); down(); break;
     case 130: up(); break;
     case 134:
         check(m_ctx.areasOf(kSet).size() == 1 && m_ctx.areaBrush(kSet) == 0, "area: Add Area adds one and picks it");
-        over("area-rules");
+        over("area-text"); // first as text
         break;
-    case 135: over("area-rules"); down(); break;
+    case 135: over("area-text"); down(); break;
     case 136: up(); break;
-    case 138: io.AddInputCharactersUTF8("terrain Ground Ground\ntop Decor 16 chance 1 spacing 1"); break;
-    case 140: before = m_commands.undoCount(); over("area-name"); break; // leaving the box saves it
-    case 141: over("area-name"); down(); break;
-    case 142: up(); break;
+    case 137: over("area-rules"); down(); break;
+    case 138: up(); break;
+    case 139: io.AddInputCharactersUTF8("terrain Ground Ground\ntop Decor 16 chance 1 spacing 1"); break;
+    case 141: before = m_commands.undoCount(); over("area-name"); break; // leaving the box saves it
+    case 142: over("area-name"); down(); break;
+    case 143: up(); break;
     case 146: {
         const auto& areas = m_ctx.areasOf(kSet);
         check(areas.size() == 1 && areas[0].rules.size() == 2, std::format("area: its rules are saved, a line each ({})", areas.empty() ? 0 : areas[0].rules.size()));
@@ -397,8 +397,38 @@ void EditorApp::debugTerrain(u64 frame) {
     }
     case 161:
         check(ground().get(3, 13) < 0 && scene::areaAt(*m_scene.get<scene::Tilemap>(level), 3, 13) < 0, "area: undo takes it back");
+        over("area-text"); // then as rows
+        break;
+    case 162: over("area-text"); down(); break;
+    case 163: up(); break;
+    case 165: before = m_commands.undoCount(); over("area-rule-add"); break;
+    case 166: over("area-rule-add"); down(); break;
+    case 167: up(); break;
+    case 172: over("area-kind.Scatter"); break;
+    case 173: over("area-kind.Scatter"); down(); break;
+    case 174: up(); break;
+    case 178: {
+        std::string error;
+        const auto& rules = m_ctx.areasOf(kSet)[0].rules;
+        const auto r = scene::parseAreaRule(rules.back(), error);
+        check(rules.size() == 3 && r && r->kind == scene::AreaRule::Kind::Scatter && r->tiles.size() == 1, "area: + adds a rule that works (" + rules.back() + ")");
+        steps("adding it");
+        before = m_commands.undoCount();
+        over("area-rule-add"); // to scroll to the tiles, which are under the rules
+        break;
+    }
+    case 180: io.AddMouseWheelEvent(0.0f, -4.0f); break;
+    case 184: over("tile.18"); break;
+    case 185: over("tile.18"); down(); break;
+    case 186: up(); break;
+    case 190: {
+        std::string error;
+        const auto r = scene::parseAreaRule(m_ctx.areasOf(kSet)[0].rules.back(), error);
+        check(r && r->tiles.size() == 2 && r->tiles[1] == 18, "area: a click on a tile puts it in the rule (" + m_ctx.areasOf(kSet)[0].rules.back() + ")");
+        steps("that");
         endCheck();
         break;
+    }
     default: break;
     }
     rects.clear();

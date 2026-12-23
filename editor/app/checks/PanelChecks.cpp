@@ -139,14 +139,12 @@ void EditorApp::debugAnimator3D(u64 frame) {
         ImGui::SetWindowFocus("###Animator");
         before = m_commands.undoCount();
     }
-    const auto scrollDown = [&] {
-        if (ImGuiWindow* w = ImGui::FindWindowByName("###Animator")) ImGui::SetScrollY(w, w->ScrollMax.y);
-    };
-    if (frame >= 12 && frame < 60) scrollDown();
+    if (frame == 12 || frame == 36)
+        for (const auto& p : m_panels)
+            if (std::string_view(p->id()) == "Animator") static_cast<AnimatorPanel*>(p.get())->show(frame == 12 ? AnimatorPanel::View::Parameters : AnimatorPanel::View::Graph);
     click(20, "animator.add-event");
     if (frame == 30) {
         check(read().events.size() == 1 && m_commands.undoCount() == before + 1, "animator3d: Add Event writes one, as one undo step");
-        scrollDown();
     }
     if (frame == 32) m_commands.undo();
     if (frame == 34) check(read().events.empty() && read().states[0].points.size() == 2, "animator3d: undo takes it back, and leaves the blend");
@@ -642,6 +640,7 @@ void EditorApp::debugSlicer(u64 frame) {
     }
     click("slicer/slice", 20);
     click("slicer/fit", 108);
+    click("slicer/name", 205);
     // The Inspector scrolled down first, as a user would: what's clicked is under the components.
     const auto scrollDown = [&](u64 at) {
         if (frame != at && frame != at + 1) return;
@@ -723,7 +722,17 @@ void EditorApp::debugSlicer(u64 frame) {
         for (int i = 0; i < 7; ++i) m_commands.redo(); // up to the moved corner, for the screenshot
     } else if (frame == 188) {
         check(saved().size() == sliced && saved().back().shape.size() == 4, "slicer: and redo brings it back");
-    } else if (frame == 198) {
+        panel()->mode = SlicerPanel::kFrames;
+        drag({40.0f, 8.0f}, {40.0f, 8.0f}); // picks one, to name it
+    } else if (frame == 212) {
+        io.AddInputCharactersUTF8("stone");
+    } else if (frame == 214) {
+        io.AddKeyEvent(ImGuiKey_Enter, true);
+    } else if (frame == 215) {
+        io.AddKeyEvent(ImGuiKey_Enter, false);
+    } else if (frame == 219) {
+        check(std::ranges::any_of(saved(), [](const assets::SpriteFrame& f) { return f.name == "stone"; }) && lastStep() == "Rename Sprite Frame",
+              std::format("slicer: a frame takes a name (\"{}\")", lastStep()));
         endCheck();
     }
 }
@@ -779,7 +788,7 @@ void EditorApp::debugProfiler(u64 frame) {
         check(data.gpuMemory.textures > 0 && data.gpuMemory.textureBytes > 0 && data.gpuMemory.bufferBytes > 0 && data.processMemory > 0,
               std::format("profiler: {} textures and {} buffers are counted", data.gpuMemory.textures, data.gpuMemory.buffers));
     } else if (frame == 100 && m_options.screenshotPath.empty()) {
-        aim("profiler/chart", 0.5f);
+        aim("profiler/chart", 0.6f);
     } else if (frame == 102 || frame == 112) {
         if (m_options.screenshotPath.empty()) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
     } else if (frame == 104 || frame == 114) {
@@ -794,10 +803,20 @@ void EditorApp::debugProfiler(u64 frame) {
     } else if (frame == 120 && m_options.screenshotPath.empty()) {
         panel()->view = ProfilerPanel::kMemory;
     } else if (frame == 122 && m_options.screenshotPath.empty()) {
+        panel()->view = ProfilerPanel::kCpu;
+    } else if (frame == 123 && m_options.screenshotPath.empty()) {
+        aim("profiler/back", 0.5f);
+    } else if (frame == 124 && m_options.screenshotPath.empty()) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    } else if (frame == 126 && m_options.screenshotPath.empty()) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    } else if (frame == 129 && m_options.screenshotPath.empty()) {
+        check(!data.record, "profiler: a step back keeps the frames");
+        data.record = true;
         panel()->open = false;
-    } else if (frame == 125 && m_options.screenshotPath.empty()) {
+    } else if (frame == 132 && m_options.screenshotPath.empty()) {
         kept = data.frames.back().cpu.number;
-    } else if (frame == 130 && m_options.screenshotPath.empty()) {
+    } else if (frame == 137 && m_options.screenshotPath.empty()) {
         check(data.frames.back().cpu.number == kept, "profiler: a closed panel records nothing");
         stop();
         ui::collectDebugRects(nullptr);
@@ -961,7 +980,7 @@ void EditorApp::debugTopBar(u64 frame) {
              ImGui::ClosePopupToLevel(0, true);
          }},
         {"bar.project", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "topbar: the project button opens its menu"); }},
-        {"menu.Project Settings...", [&] { const ImGuiWindow* w = ImGui::FindWindowByName("Project Settings");
+        {"menu.Project Settings...", [&] { const ImGuiWindow* w = ImGui::FindWindowByName("###ProjectSettings");
                                              check(w && w->Active, "topbar: Project Settings opens from it"); }},
     };
     constexpr u64 kStart = 20, kStep = 14;

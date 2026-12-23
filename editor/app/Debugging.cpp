@@ -822,7 +822,47 @@ void EditorApp::debugUiDesigner(u64 frame) {
     if (frame == 132 && toggle != scene::kNoEntity)
         check(m_scene.get<scene::UiToggle>(toggle)->isOn && lastStep() == "Create Button",
               "ui-designer: leaving Preview puts the toggle back, with no undo step of its own ('" + lastStep() + "')");
-    if (frame == 133) endCheck();
+    // D-342: the align buttons, + Element, and the wheel.
+    static std::vector<ui::DebugRect> rects;
+    static ImVec2 mark;
+    static float wide = 0.0f;
+    const auto press = [&](u64 start, std::string_view name) {
+        if (frame == start) {
+            const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+            check(r != rects.end(), std::format("ui-designer: '{}' is on screen", name));
+            if (r != rects.end()) io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+        }
+        if (frame == start + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == start + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    if (frame == 134) m_ctx.selectOnly(panel);
+    press(138, "ui-designer.align.Center");
+    if (frame == 146) {
+        const math::vec4 r = m_scene.get<scene::UiRect>(panel)->rect;
+        check(r.x + r.z * 0.5f == 960.0f && r.y == 40.0f && lastStep() == "Align UI Element",
+              std::format("ui-designer: Align Center puts it in its parent's middle ({:.0f}, '{}')", r.x + r.z * 0.5f, lastStep()));
+    }
+    press(148, "ui-designer.add");
+    press(158, "ui-designer.kind.Text");
+    if (frame == 168)
+        check(m_ctx.selected != panel && m_scene.parent(m_ctx.selected) == panel && m_scene.has<scene::UiText>(m_ctx.selected),
+              "ui-designer: + Element adds one inside the selected ('" + lastStep() + "')");
+    if (frame == 170) {
+        mark = at({600, 700});
+        wide = at({700, 700}).x - mark.x;
+        io.AddMousePosEvent(mark.x, mark.y);
+    }
+    if (frame == 172) io.AddMouseWheelEvent(0.0f, 3.0f);
+    if (frame == 178) {
+        const ImVec2 now = at({600, 700});
+        check(at({700, 700}).x - now.x > wide * 1.3f && std::abs(now.x - mark.x) < 2.0f && std::abs(now.y - mark.y) < 2.0f,
+              "ui-designer: the wheel zooms where the mouse is");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+        return;
+    }
+    rects.clear();
+    if (frame >= 134) ui::collectDebugRects(&rects);
 }
 
 // --debug-ui-inspector anchors|borders (polish 3.14; the Sandbox copy of --debug-ui-designer, --frames 60): the

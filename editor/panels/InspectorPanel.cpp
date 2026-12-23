@@ -316,7 +316,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 }
             }
             ui::menuSeparator();
-            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings(ProjectPage::CollisionLayers);
             ui::endCombo();
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Collision layer: which objects collide is set in Project Settings");
@@ -803,15 +803,18 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
 
 void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& mr) {
     const bool isModel = !mr.model.empty() || m_modelPicked;
-    // Rock: a detailed one, drawn as virtualized geometry (D-289).
-    int mesh = isModel ? 3 : (mr.mesh == render::MeshId::Rock ? 2 : mr.mesh == render::MeshId::Sphere ? 1 : 0);
-    if (choiceRow("Mesh", mesh, {"Cube", "Sphere", "Rock", "Model"})) {
+    using render::MeshId;
+    static constexpr MeshId kMeshes[] = {MeshId::Cube, MeshId::Sphere, MeshId::Plane, MeshId::Capsule, MeshId::Cylinder, MeshId::Cone, MeshId::Rock};
+    constexpr int kModel = static_cast<int>(std::size(kMeshes));
+    const auto at = std::ranges::find(kMeshes, mr.mesh);
+    int mesh = isModel ? kModel : at == std::end(kMeshes) ? 0 : static_cast<int>(at - std::begin(kMeshes));
+    if (choiceRow("Mesh", mesh, {"Cube", "Sphere", "Plane", "Capsule", "Cylinder", "Cone", "Rock", "Model"})) {
         ctx.commands->markEdit();
-        m_modelPicked = mesh == 3;
-        if (mesh < 3) {
+        m_modelPicked = mesh == kModel;
+        if (mesh < kModel) {
             mr.model.clear();
             mr.part.clear();
-            mr.mesh = mesh == 2 ? render::MeshId::Rock : mesh == 1 ? render::MeshId::Sphere : render::MeshId::Cube;
+            mr.mesh = kMeshes[mesh];
         } else {
             mr.material.baseColor = {1.0f, 1.0f, 1.0f}; // models: base color is a tint
         }

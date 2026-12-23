@@ -372,6 +372,7 @@ float4 fsVirtual(VSOutVirtual i, bool front : SV_IsFrontFace) : SV_Target {
 
 // `face`: the surface's own normal; `N`: with its normal map. `open`: how much of the light from around gets here; `sun`: how much of the sun's.
 float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
+    if (frame.skyColor.w > 0.5) return albedo; // the view is unlit (D-336)
     if (frame.post.x > 0.0) open *= openness.Load(int3(int2(pixel), 0));
     float3 V = toEye(frame, worldPos);
     roughness = clamp(roughness, 0.04, 1.0);
@@ -403,6 +404,7 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
 
 // A surface's color as seen through the fog before it. What's added to the picture only gets fainter: the fog is there already.
 float3 throughFog(float3 color, float3 worldPos, float added) {
+    if (frame.skyColor.w > 1.5) return frame.skyColor.rgb; // edges
     if (frame.fogColor.w <= 0.0) return color;
     float3 from = worldPos - frame.cameraPos.xyz;
     float away = frame.cameraPos.w > 0.5 ? dot(from, -frame.view[2].xyz) : length(from);

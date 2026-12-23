@@ -309,8 +309,8 @@ void VirtualGeometry::select(PassList& passes, MeshId id, std::span<const Instan
     m_prepared.push_back({m.draw, m.drawSet, m_objects.set});
 }
 
-rhi::PipelineHandle VirtualGeometry::pipeline(bool samples) {
-    rhi::PipelineHandle& p = m_draw[samples ? 1 : 0];
+rhi::PipelineHandle VirtualGeometry::pipeline(bool samples, bool wire) {
+    rhi::PipelineHandle& p = m_draw[(samples ? 1 : 0) + (wire ? 2 : 0)];
     if (p) return p;
     const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
         return m_ctx.shader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), stage, entry, entry);
@@ -320,6 +320,7 @@ rhi::PipelineHandle VirtualGeometry::pipeline(bool samples) {
                                .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsVirtual"),
                                .setLayouts = layouts,
                                .cullMode = rhi::CullMode::Back,
+                               .wireframe = wire,
                                .depth = {true, true, rhi::CompareOp::Greater},
                                .colorFormats = kHdrFormats,
                                .depthFormat = kDepthFormat,
@@ -327,10 +328,10 @@ rhi::PipelineHandle VirtualGeometry::pipeline(bool samples) {
                                .debugName = "VirtualMesh"});
 }
 
-void VirtualGeometry::draw(rhi::CommandList& cmd, u32 frame, rhi::DescriptorSetHandle viewSet, bool samples) {
+void VirtualGeometry::draw(rhi::CommandList& cmd, u32 frame, rhi::DescriptorSetHandle viewSet, bool samples, bool wire) {
     for (const Prepared& p : m_prepared) {
         const u32 offsets[] = {frame};
-        cmd.setPipeline(pipeline(samples));
+        cmd.setPipeline(pipeline(samples, wire));
         cmd.bindDescriptorSet(0, p.objects, offsets);
         cmd.bindDescriptorSet(2, viewSet);
         cmd.bindDescriptorSet(3, p.set);

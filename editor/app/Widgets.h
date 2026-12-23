@@ -4,6 +4,7 @@
 
 #include <ayana/rhi/Types.h>
 #include <imgui.h>
+#include <map>
 #include <string>
 
 #include <initializer_list>
@@ -44,6 +45,8 @@ bool iconMenuItem(const char* icon, const char* label, const char* shortcut = nu
                   bool enabled = true);
 void menuSeparator();
 void menuHeading(std::string_view text); // a small label above a group of rows
+// Shortcuts that people have changed: a menu that writes the usual keys shows the ones they are now (D-334).
+void setChangedShortcuts(std::map<std::string, std::string, std::less<>> usualToNow);
 std::string menuShortcut(std::string_view keys); // "Mod+Shift+S" as this system writes it
 const char* revealLabel();                       // "Show in Finder" / "Show in Explorer" / "Show in File Manager"
 void setMenuMotion(bool on); // off: menus open at once (Reduce motion, checks, screenshots)
@@ -88,6 +91,8 @@ bool linkButton(const char* id, std::string_view label);
 // edges, `size` large at first and in the middle. Like a dialog, a window of the system's when panels can be. Pair with
 // ImGui::End(), always.
 void beginFloatingWindow(const char* name, ImVec2 size, ImVec2 minSize);
+// Its title row, 40 points high, with a close button. True when that's clicked or Esc is pressed.
+bool floatingTitle(std::string_view title);
 bool beginDialog(const char* name, bool* open = nullptr, ImGuiWindowFlags flags = 0, bool closeButton = true);
 // The large soft shadow around a floating card at `min`..`max`, drawn only outside the card.
 void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max);

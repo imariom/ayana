@@ -566,7 +566,7 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
                         picked = true;
                     }
             ui::menuSeparator();
-            if (ui::comboItem("Edit Materials...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            if (ui::comboItem("Edit Materials...") && ctx.openProjectSettings) ctx.openProjectSettings(ProjectPage::Materials);
             ui::endCombo();
         }
         if (!known) ImGui::TextColored(c.statusError.vec4(), "No physics material '%s' (Project Settings > Physics)", s.c_str());
@@ -721,7 +721,7 @@ bool sortingLayerCombo(EditorContext& ctx, std::string& s) {
                         picked = true;
                     }
             ui::menuSeparator();
-            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings();
+            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings(ProjectPage::SortingLayers);
             ui::endCombo();
         }
     }

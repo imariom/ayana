@@ -4,8 +4,10 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Audio playback on miniaudio, behind an engine API (no miniaudio types leak).
 
@@ -29,6 +31,14 @@ struct PlayParams {
     bool loop = false;
     Group group = Group::Effects;
 };
+
+// What a sound file holds, for an editor to show. Reads all of it, so call it off the main thread.
+struct AudioDescription {
+    float seconds = 0.0f;
+    u32 channels = 0, sampleRate = 0;
+    std::vector<float> peaks; // the loudest sample (0..1) in each of `buckets` equal parts
+};
+std::optional<AudioDescription> describeAudio(const std::filesystem::path& file, usize buckets);
 
 class AudioEngine {
 public:

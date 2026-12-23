@@ -6,6 +6,7 @@
 #include <charconv>
 #include <cstdint>
 #include <format>
+#include <iomanip>
 #include <map>
 #include <set>
 #include <sstream>
@@ -46,7 +47,7 @@ std::optional<AreaRule> parseAreaRule(std::string_view line, std::string& error)
     in.imbue(std::locale::classic());
     std::string kind;
     AreaRule r;
-    if (!(in >> kind >> r.layer)) {
+    if (!(in >> kind >> std::quoted(r.layer)) || r.layer.empty()) {
         error = std::format("'{}': a rule is a kind (terrain, scatter, edge, top, solid) and a layer", line);
         return std::nullopt;
     }
@@ -94,6 +95,22 @@ std::optional<AreaRule> parseAreaRule(std::string_view line, std::string& error)
         return std::nullopt;
     }
     return r;
+}
+
+std::string areaRuleText(const AreaRule& r) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    constexpr const char* kKinds[] = {"terrain", "scatter", "edge", "top", "solid"};
+    out << kKinds[static_cast<usize>(r.kind)] << ' ';
+    if (r.layer.find_first_of(" \t\"\\") != std::string::npos) out << std::quoted(r.layer);
+    else out << r.layer;
+    if (r.kind == AreaRule::Kind::Terrain) out << ' ' << r.terrain;
+    if (r.kind == AreaRule::Kind::Terrain || r.kind == AreaRule::Kind::Solid) return out.str();
+    for (const i32 t : r.tiles) out << ' ' << t;
+    if (r.chance < 1.0f) out << " chance " << r.chance;
+    if (r.spacing > 0) out << " spacing " << r.spacing;
+    if (r.inside > 0 && r.kind == AreaRule::Kind::Scatter) out << " inside " << r.inside;
+    return out.str();
 }
 
 i32 areaAt(const Tilemap& map, i32 x, i32 y) {

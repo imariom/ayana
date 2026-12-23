@@ -54,6 +54,8 @@ public:
     void addImported(const std::vector<std::string>& files);
     std::string addDefaultFont(EditorContext& ctx); // Fonts/Inter-Regular.ttf and its license
 
+    ImFont* preview(const std::filesystem::path& file); // a file's first font; null while loading, or if it can't be shown
+
 private:
     struct Option {
         std::filesystem::path file;

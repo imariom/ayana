@@ -52,6 +52,19 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         else if (key == "start_scene") project.startScene = value;
         else if (key == "engine_version") project.engineVersion = value;
         else if (key == "language") project.language = value;
+        else if (key == "game_version") project.gameVersion = value;
+        else if (key == "icon") project.icon = value;
+        else if (key == "window") { // 1280 x 720, or that and "fullscreen"
+            std::istringstream in(value);
+            u32 w = 0, h = 0;
+            char x = 0;
+            std::string mode;
+            if (in >> w >> x >> h && x == 'x' && w >= 64 && h >= 64 && w <= 16384 && h <= 16384) {
+                project.windowWidth = w;
+                project.windowHeight = h;
+            }
+            project.startFullscreen = in >> mode && mode == "fullscreen";
+        }
         else if (key == "scripting") project.scripting = value;
         else if (key == "anti_aliasing") project.antiAlias = value != "off";
         else if (key == "gravity_3d") {
@@ -149,6 +162,12 @@ bool saveProject(const Project& project) {
     if (!project.startScene.empty()) f << "start_scene = " << project.startScene << '\n';
     if (!project.engineVersion.empty()) f << "engine_version = " << project.engineVersion << '\n';
     if (!project.language.empty()) f << "language = " << project.language << '\n';
+    if (const Project usual; true) { // only what isn't usual
+        if (project.gameVersion != usual.gameVersion) f << "game_version = " << project.gameVersion << '\n';
+        if (!project.icon.empty()) f << "icon = " << project.icon << '\n';
+        if (project.windowWidth != usual.windowWidth || project.windowHeight != usual.windowHeight || project.startFullscreen)
+            f << "window = " << project.windowWidth << " x " << project.windowHeight << (project.startFullscreen ? " fullscreen" : "") << '\n';
+    }
     if (!project.scripting.empty()) f << "scripting = " << project.scripting << '\n';
     if (!project.targets.empty()) {
         f << "targets = ";

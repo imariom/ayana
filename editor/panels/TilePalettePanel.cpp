@@ -1,6 +1,6 @@
 #include "TilePalettePanel.h"
 
-#include <ayana/scene/PaintAreas.h>
+#include "InspectorFields.h"
 
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <format>
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -51,20 +52,6 @@ void tileUv(const scene::Tileset& tiles, i32 tile, ImVec2& a, ImVec2& b) {
 
 TilePalettePanel::TilePalettePanel() : Panel("TilePalette", "Tile Palette", icons::kGrid2x2) {}
 
-std::vector<HeaderAction> TilePalettePanel::headerActions() const {
-    return {{icons::kMountain, "Edit Terrains: tiles that pick their own edges and corners", m_editing},
-            {icons::kMinus, "Smaller tiles"},
-            {icons::kPlus, "Larger tiles"},
-            {icons::kTreePine, "Edit Areas: kinds of ground, such as a forest, that paint by their rules", m_editingAreas}};
-}
-
-void TilePalettePanel::onHeaderAction(EditorContext&, int index) {
-    if (index == 0) m_editing = !m_editing;
-    if (index == 1) m_tileSize = ImMax(20.0f, m_tileSize - 8.0f);
-    if (index == 2) m_tileSize = ImMin(84.0f, m_tileSize + 8.0f);
-    if (index == 3) m_editingAreas = !m_editingAreas;
-}
-
 void TilePalettePanel::saveTerrains(EditorContext& ctx, const std::string& tileset, std::vector<assets::TileTerrain> terrains,
                                     const char* name) {
     const assets::AssetInfo* asset = ctx.assets ? ctx.assets->find(tileset) : nullptr;
@@ -83,7 +70,7 @@ void TilePalettePanel::drawTerrains(EditorContext& ctx, const scene::Tileset& ti
     const ThemeMetrics& m = metrics();
     const std::string& set = tiles.texture;
     const std::vector<assets::TileTerrain> terrains = ctx.terrainsOf(set); // a copy: saving changes the list
-    const bool editing = m_editing && !ctx.playing; // undo is off during Play
+    const bool editing = m_view == kTerrains && !ctx.playing; // undo is off during Play
     if (terrains.empty() && !editing) return;
     if (editing && ctx.terrainBrush(set) < 0 && !terrains.empty()) ctx.setTerrainBrush(set, 0);
     const i32 chosen = ctx.terrainBrush(set);
@@ -190,7 +177,7 @@ void TilePalettePanel::drawAreas(EditorContext& ctx, const std::string& set) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     const std::vector<assets::TileArea> areas = ctx.areasOf(set); // a copy: saving changes the list
-    const bool editing = m_editingAreas && !ctx.playing; // undo is off during Play
+    const bool editing = m_view == kAreas && !ctx.playing; // undo is off during Play
     if (areas.empty() && !editing) return;
     const i32 chosen = ctx.areaBrush(set);
     const float h = m.fieldHeight, gap = 4.0f;
@@ -249,15 +236,6 @@ void TilePalettePanel::drawAreas(EditorContext& ctx, const std::string& set) {
             ImGui::SameLine(0.0f, gap);
             const bool deleted = ui::iconButton("##deletearea", icons::kTrash, h, "Delete this area. What it painted stays.");
             ui::debugRect("area-delete");
-            // Its rules, a line each (scene/PaintAreas.h): saved when the box is left.
-            if (ImGui::GetActiveID() != ImGui::GetID("##rules")) {
-                std::string text;
-                for (const std::string& r : a.rules) text += r + "\n";
-                std::snprintf(m_rules, sizeof m_rules, "%s", text.c_str());
-            }
-            ImGui::InputTextMultiline("##rules", m_rules, sizeof m_rules, {ImGui::GetContentRegionAvail().x, h * 4.5f});
-            ui::debugRect("area-rules");
-            const bool edited = ImGui::IsItemDeactivatedAfterEdit();
             ImGui::PopID();
             if (renamed && m_areaName[0] && a.name != m_areaName) {
                 std::vector<assets::TileArea> named = areas;
@@ -268,27 +246,247 @@ void TilePalettePanel::drawAreas(EditorContext& ctx, const std::string& set) {
                 fewer.erase(fewer.begin() + chosen);
                 saveAreas(ctx, set, std::move(fewer), "Delete Area");
                 ctx.setAreaBrush(set, -1);
-            } else if (edited) {
-                std::vector<assets::TileArea> changed = areas;
-                std::vector<std::string>& rules = changed[static_cast<usize>(chosen)].rules;
-                rules.clear();
-                std::istringstream lines{std::string(m_rules)};
-                for (std::string line; std::getline(lines, line);)
-                    if (line.find_first_not_of(" \t\r") != std::string::npos) rules.push_back(line);
-                saveAreas(ctx, set, std::move(changed), "Edit Area Rules");
+            } else {
+                ImGui::PopStyleVar();
+                drawRules(ctx, set, areas, chosen);
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, gap});
             }
-            // What's wrong with them, under the box.
-            for (const std::string& r : a.rules) {
+        } else {
+            ui::text("An area is a kind of ground, such as a forest: its rules make the tiles as you paint.", fonts().regular, m.fontCaption, c.textMuted.u32());
+        }
+    }
+    ImGui::PopStyleVar();
+    ImGui::Dummy({0.0f, 2.0f});
+}
+
+// The chosen area's rules, a row each: what it does, on which layer, with which terrain or tiles. A click on a tile below
+// puts it in the selected rule or takes it out. Or all of them as text (scene/PaintAreas.h).
+void TilePalettePanel::drawRules(EditorContext& ctx, const std::string& set, const std::vector<assets::TileArea>& areas, i32 area) {
+    using Kind = scene::AreaRule::Kind;
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    scene::Tilemap& map = *activeTilemap(ctx);
+    const std::string key = set + '/' + std::to_string(area);
+    if (key != m_rulesOf) {
+        m_rulesOf = key;
+        m_ruleEditing = false;
+        m_rule = 0;
+    }
+    if (!m_ruleEditing) m_ruleLines = areas[static_cast<usize>(area)].rules;
+    const auto save = [&](std::vector<std::string> rules) {
+        std::vector<assets::TileArea> changed = areas;
+        changed[static_cast<usize>(area)].rules = std::move(rules);
+        saveAreas(ctx, set, std::move(changed), "Edit Area Rules");
+        m_ruleEditing = false;
+    };
+    const float h = m.inputHeight, wide = ImGui::GetContentRegionAvail().x;
+    ImGui::PushID(key.c_str());
+    ImGui::Dummy({0.0f, 2.0f});
+    { // Rules, as text or not, and +
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const ImVec2 ts = ui::textSize(fonts().semibold, m.fontUi, "Rules");
+        ui::drawText(ImGui::GetWindowDrawList(), fonts().semibold, m.fontUi, {p.x, IM_ROUND(p.y + (h - ts.y) * 0.5f)}, c.textPrimary.u32(), "Rules");
+        ImGui::SetCursorScreenPos({p.x + wide - 2.0f * h - 4.0f, p.y});
+        if (ui::iconButton("##text", icons::kPencil, h, m_asText ? "Edit them as rows" : "Edit them as text", m_asText)) m_asText = !m_asText;
+        ui::debugRect("area-text");
+        ImGui::SetCursorScreenPos({p.x + wide - h, p.y});
+        if (ui::iconButton("##addrule", icons::kPlus, h, "Add a rule")) ui::openMenu("##ruleKinds");
+        ui::debugRect("area-rule-add");
+        ImGui::SetCursorScreenPos(p);
+        ImGui::Dummy({wide, h});
+    }
+    // What the kinds are called, and do.
+    static constexpr std::array<std::pair<const char*, const char*>, 5> kKinds{{{"Terrain", "Fills the area with a terrain"},
+                                                                                {"Scatter", "Puts tiles here and there in it"},
+                                                                                {"Edge", "Puts tiles along its edge"},
+                                                                                {"Top", "Puts tiles just above it, such as flowers on the ground"},
+                                                                                {"Solid", "The layer's tiles collide"}}};
+    std::vector<std::string> layers;
+    for (const scene::TileLayer& l : map.layers)
+        if (l.name != scene::kAreasLayer) layers.push_back(l.name);
+    const std::string layer = map.active() && map.active()->name != scene::kAreasLayer ? map.active()->name : layers.empty() ? std::string("Ground") : layers.front();
+    const std::vector<assets::TileTerrain>& terrains = ctx.terrainsOf(map.tileset);
+    if (ui::beginPopup("##ruleKinds", 150.0f)) {
+        for (usize k = 0; k < kKinds.size(); ++k) {
+            if (k == 0 && terrains.empty()) continue; // none to fill it with
+            const bool picked = ui::menuItem(kKinds[k].first);
+            ui::debugRect(std::string("area-kind.") + kKinds[k].first);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kKinds[k].second);
+            if (!picked) continue;
+            scene::AreaRule r{.kind = static_cast<Kind>(k), .layer = layer, .terrain = {}, .tiles = {}};
+            if (r.kind == Kind::Terrain) r.terrain = terrains.front().name;
+            else if (r.kind != Kind::Solid) r.tiles = {std::max(0, ctx.brushTile)};
+            if (r.kind != Kind::Terrain && r.kind != Kind::Solid) r.chance = r.kind == Kind::Edge ? 1.0f : 0.25f;
+            std::vector<std::string> more = m_ruleLines;
+            more.push_back(scene::areaRuleText(r));
+            m_rule = static_cast<int>(more.size()) - 1;
+            save(std::move(more));
+            ui::endPopup();
+            ImGui::PopID();
+            return;
+        }
+        ui::endPopup();
+    }
+    if (m_asText) {
+        if (ImGui::GetActiveID() != ImGui::GetID("##rules")) {
+            std::string text;
+            for (const std::string& r : m_ruleLines) text += r + "\n";
+            std::snprintf(m_rules, sizeof m_rules, "%s", text.c_str());
+        }
+        ImGui::InputTextMultiline("##rules", m_rules, sizeof m_rules, {wide, h * 4.0f});
+        ui::debugRect("area-rules");
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            std::vector<std::string> rules;
+            std::istringstream lines{std::string(m_rules)};
+            for (std::string line; std::getline(lines, line);)
+                if (line.find_first_not_of(" \t\r") != std::string::npos) rules.push_back(line);
+            save(std::move(rules));
+        } else {
+            for (const std::string& r : m_ruleLines) { // what's wrong with them, under the box
                 std::string error;
                 if (!scene::parseAreaRule(r, error)) ui::text(error, fonts().regular, m.fontCaption, c.statusError.u32());
             }
         }
-        const std::string hint = chosen < 0 ? std::string("An area paints by rules: terrain, scatter, edge and solid lines.")
-                                            : "terrain Layer Terrain · scatter Layer tiles chance 0.3 spacing 1 inside 1 · edge Layer tiles chance 0.5 · solid Layer";
-        ui::text(hint, fonts().regular, m.fontCaption, c.textMuted.u32());
+        ImGui::PopID();
+        return;
+    }
+    if (m_ruleLines.empty()) ui::text("None yet: + adds what painting this area does.", fonts().regular, m.fontCaption, c.textMuted.u32());
+    int removed = -1;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.0f, 2.0f});
+    for (int i = 0; i < static_cast<int>(m_ruleLines.size()); ++i) {
+        std::string error;
+        std::optional<scene::AreaRule> read = scene::parseAreaRule(m_ruleLines[static_cast<usize>(i)], error);
+        ImGui::PushID(i);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool tiled = read && read->kind != Kind::Terrain && read->kind != Kind::Solid;
+        const float pad = 4.0f, rowH = pad * 2.0f + h + (tiled ? h + 4.0f : 0.0f);
+        ImGui::SetNextItemAllowOverlap();
+        if (ImGui::InvisibleButton("##rule", {wide, rowH})) m_rule = i;
+        ui::debugRect(std::format("area-rule.{}", i));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ui::rowBackground(dl, p, {p.x + wide, p.y + rowH}, tiled && m_rule == i, ImGui::IsItemHovered());
+        const float x0 = p.x + 6.0f, x1 = p.x + wide - h - 2.0f, y = p.y + pad;
+        ImGui::SetCursorScreenPos({p.x + wide - h, y});
+        if (ui::iconButton("##remove", icons::kX, h, "Remove this rule")) removed = i;
+        if (!read) {
+            const ImVec2 ts = ui::textSize(fonts().regular, m.fontCaption, error);
+            dl->PushClipRect({x0, y}, {x1, y + h}, true);
+            ui::drawText(dl, fonts().regular, m.fontCaption, {x0, IM_ROUND(y + (h - ts.y) * 0.5f)}, c.statusError.u32(), error);
+            dl->PopClipRect();
+        } else {
+            scene::AreaRule& r = *read;
+            bool changed = false;
+            const auto combo = [&](const char* id, const std::string& now, float x, float w, const auto& items) {
+                ImGui::SetCursorScreenPos({x, y});
+                ImGui::SetNextItemWidth(w);
+                if (ui::beginCombo(id, now.c_str())) {
+                    items();
+                    ui::endCombo();
+                }
+            };
+            const float kindW = 84.0f, layerW = std::clamp((x1 - x0 - kindW) * 0.45f, 70.0f, 130.0f);
+            combo("##kind", kKinds[static_cast<usize>(r.kind)].first, x0, kindW, [&] {
+                for (usize k = 0; k < kKinds.size(); ++k) {
+                    if (k == 0 && terrains.empty()) continue;
+                    if (!ui::comboItem(kKinds[k].first, static_cast<usize>(r.kind) == k)) continue;
+                    r.kind = static_cast<Kind>(k);
+                    if (r.kind == Kind::Terrain && r.terrain.empty()) r.terrain = terrains.front().name;
+                    if (r.kind != Kind::Terrain && r.kind != Kind::Solid && r.tiles.empty()) r.tiles = {std::max(0, ctx.brushTile)};
+                    changed = true;
+                }
+            });
+            if (ImGui::IsItemHovered() && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", kKinds[static_cast<usize>(r.kind)].second);
+            combo("##layer", r.layer, x0 + kindW + 4.0f, layerW, [&] {
+                for (const std::string& name : layers)
+                    if (ui::comboItem(name.c_str(), name == r.layer)) {
+                        r.layer = name;
+                        changed = true;
+                    }
+            });
+            if (ImGui::IsItemHovered() && !ui::anyPopupOpen()) ImGui::SetTooltip("On this layer");
+            const float x2 = x0 + kindW + layerW + 8.0f;
+            if (r.kind == Kind::Terrain)
+                combo("##terrain", r.terrain, x2, std::max(60.0f, x1 - x2), [&] {
+                    for (const assets::TileTerrain& t : terrains)
+                        if (ui::comboItem(t.name.c_str(), t.name == r.terrain)) {
+                            r.terrain = t.name;
+                            changed = true;
+                        }
+                });
+            if (tiled) {
+                // Its tiles, as many as fit, then how often and how far apart.
+                const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(map.tileset) : nullptr;
+                const scene::Tileset tiles{map.tileset, map.columns, map.rows};
+                float x = x2;
+                const float side = h - 4.0f;
+                for (const i32 t : r.tiles) {
+                    if (x + side > x1) break;
+                    ImVec2 a, b;
+                    tileUv(tiles, t, a, b);
+                    dl->AddRectFilled({x, y + 2.0f}, {x + side, y + 2.0f + side}, c.bgInput.u32(), m.radiusSmall);
+                    if (tex && tex->preview && t < tiles.count()) dl->AddImage(ui::texture(tex->preview), {x + 1.0f, y + 3.0f}, {x + side - 1.0f, y + 1.0f + side}, a, b);
+                    x += side + 3.0f;
+                }
+                const auto number = [&](const char* name, const char* tip, float at, float& v, float speed, float hi, const char* fmt) {
+                    const float tw = ui::textSize(fonts().regular, m.fontCaption, name).x, ty = ui::textSize(fonts().regular, m.fontCaption, name).y;
+                    const float yy = y + h + 4.0f;
+                    ui::drawText(dl, fonts().regular, m.fontCaption, {at, IM_ROUND(yy + (h - ty) * 0.5f)}, c.textSecondary.u32(), name);
+                    ImGui::SetCursorScreenPos({at + tw + 6.0f, yy});
+                    ImGui::SetNextItemWidth(46.0f);
+                    inspector::FieldStyle fs;
+                    const bool moved = ui::dragFloat((std::string("##") + name).c_str(), &v, speed, 0.0f, hi, fmt);
+                    if (ImGui::IsItemHovered() && !ImGui::IsItemActive()) ImGui::SetTooltip("%s", tip);
+                    changed |= moved;
+                    return at + tw + 6.0f + 46.0f + 12.0f;
+                };
+                float percent = r.chance * 100.0f, spacing = static_cast<float>(r.spacing), inside = static_cast<float>(r.inside);
+                float at = number("Chance", "On how many of the cells", x0 + 2.0f, percent, 1.0f, 100.0f, "%.0f%%");
+                at = number("Apart", "Never two within this many cells", at, spacing, 0.1f, 16.0f, "%.0f");
+                if (r.kind == Kind::Scatter && at + 90.0f < x1) number("Inside", "At least this many cells from the area's edge", at, inside, 0.1f, 16.0f, "%.0f");
+                r.chance = std::round(percent) / 100.0f;
+                r.spacing = static_cast<i32>(std::lround(spacing));
+                r.inside = static_cast<i32>(std::lround(inside));
+            }
+            if (changed) {
+                m_ruleLines[static_cast<usize>(i)] = scene::areaRuleText(r);
+                m_ruleEditing = true;
+                m_rule = i;
+            }
+        }
+        ImGui::SetCursorScreenPos(p);
+        ImGui::Dummy({wide, rowH});
+        ImGui::PopID();
     }
     ImGui::PopStyleVar();
-    ImGui::Dummy({0.0f, 2.0f});
+    ImGui::PopID();
+    if (removed >= 0) {
+        std::vector<std::string> fewer = m_ruleLines;
+        fewer.erase(fewer.begin() + removed);
+        save(std::move(fewer));
+    } else if (m_ruleEditing && !ImGui::IsAnyItemActive()) { // a drag or typing is one step
+        save(m_ruleLines);
+    }
+    std::string error;
+    const std::optional<scene::AreaRule> rule = m_rule < static_cast<int>(m_ruleLines.size()) ? scene::parseAreaRule(m_ruleLines[static_cast<usize>(m_rule)], error) : std::nullopt;
+    if (rule && !rule->tiles.empty()) ui::text("Click tiles to put them in the selected rule, or take them out.", fonts().regular, m.fontCaption, c.textMuted.u32());
+}
+
+// The rule a click on a tile changes, while areas are set up.
+std::optional<scene::AreaRule> TilePalettePanel::tileRule() const {
+    std::string error;
+    if (m_view != kAreas || m_asText || m_rule < 0 || m_rule >= static_cast<int>(m_ruleLines.size())) return std::nullopt;
+    std::optional<scene::AreaRule> r = scene::parseAreaRule(m_ruleLines[static_cast<usize>(m_rule)], error);
+    return r && !r->tiles.empty() ? r : std::nullopt;
+}
+
+void TilePalettePanel::toggleRuleTile(EditorContext& ctx, const std::string& set, scene::AreaRule rule, i32 tile) {
+    if (const auto it = std::ranges::find(rule.tiles, tile); it == rule.tiles.end()) rule.tiles.push_back(tile);
+    else if (rule.tiles.size() > 1) rule.tiles.erase(it); // it needs one
+    else return;
+    std::vector<assets::TileArea> areas = ctx.areasOf(set);
+    m_ruleLines[static_cast<usize>(m_rule)] = scene::areaRuleText(rule);
+    areas[static_cast<usize>(ctx.areaBrush(set))].rules = m_ruleLines;
+    saveAreas(ctx, set, std::move(areas), "Edit Area Rules");
 }
 
 // Marks or clears the parts of tiles the mouse is dragged over; one undo step when it's let go.
@@ -371,31 +569,41 @@ void TilePalettePanel::draw(EditorContext& ctx) {
     const scene::Tileset tiles = tm.active() ? tm.tilesetOf(*tm.active()) : scene::Tileset{tm.tileset, tm.columns, tm.rows};
     const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tiles.texture) : nullptr;
 
-    // Header row: tileset, grid size, active layer (mockup 05: "Forest_Tiles · 16x16").
+    // What's shown, the layer that's painted, and the tiles' size.
     {
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float rowH = m.fieldHeight;
-        const std::string name = tiles.texture.substr(tiles.texture.find_last_of('/') + 1);
-        const u32 cellPx = tex && tiles.columns > 0 ? tex->width / static_cast<u32>(tiles.columns) : 0;
-        const std::string info = std::format("{}  ·  {}×{}", name, cellPx, cellPx);
-        // The bar, then the panel's actions (tile size −/+) on the same line (D-080).
-        const float barW = ImGui::GetContentRegionAvail().x - actionsWidth() - 6.0f;
-        dl->AddRectFilled(p, {p.x + barW, p.y + rowH}, c.bgInput.u32(), m.radiusInput);
-        dl->AddRect(p, {p.x + barW, p.y + rowH}, c.borderControl.u32(), m.radiusInput);
-        ui::drawIcon(dl, icons::kGrid2x2, {p.x + 15.0f, p.y + rowH * 0.5f}, m.iconSize, c.kindTilemap.u32());
-        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, info);
-        ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 30.0f, IM_ROUND(p.y + (rowH - ts.y) * 0.5f)},
-                     c.textPrimary.u32(), info);
+        const float w = ImGui::GetContentRegionAvail().x, h = m.inputHeight;
+        static constexpr const char* kViews[] = {"Tiles", "Terrains", "Areas"};
+        ui::segmented("##view", kViews, m_view, h, 58.0f, m.fontCaption);
+        const float left = ImGui::GetItemRectMax().x + 8.0f, right = p.x + w - 2.0f * h - 10.0f;
+        for (int i = 0; i < 3; ++i)
+            ui::debugRect(std::string("palette.") + kViews[i], {p.x + 3.0f + 58.0f * static_cast<float>(i), p.y}, {p.x + 3.0f + 58.0f * static_cast<float>(i + 1), p.y + h});
         const scene::TileLayer* layer = tm.active();
-        const std::string right = layer ? "Painting into " + layer->name : "No layer";
-        const ImVec2 rs = ui::textSize(fonts().regular, m.fontCaption, right);
-        ui::drawText(dl, fonts().regular, m.fontCaption, {p.x + barW - rs.x - 10.0f, IM_ROUND(p.y + (rowH - rs.y) * 0.5f)},
-                     c.textFaint.u32(), right);
-        ImGui::SetCursorScreenPos({p.x + barW + 6.0f, p.y});
-        drawActions(ctx);
-        ImGui::SetCursorScreenPos({p.x, p.y + rowH + 6.0f});
-        ImGui::Dummy({0, 0});
+        ImGui::SetCursorScreenPos({left, p.y});
+        ImGui::SetNextItemWidth(std::clamp(right - left, 40.0f, 180.0f));
+        if (ui::beginCombo("##layer", layer ? layer->name.c_str() : "No layer")) {
+            for (i32 i = static_cast<i32>(tm.layers.size()) - 1; i >= 0; --i) // the top one first, as in the Inspector
+                if (const std::string& name = tm.layers[static_cast<usize>(i)].name; name != scene::kAreasLayer) {
+                    ImGui::PushID(i);
+                    if (ui::comboItem(name.c_str(), i == tm.activeLayer)) tm.activeLayer = i;
+                    ImGui::PopID();
+                }
+            ui::endCombo();
+        }
+        ui::debugRect("palette.layer");
+        const std::string name = tiles.texture.substr(tiles.texture.find_last_of('/') + 1);
+        if (ImGui::IsItemHovered() && !ui::anyPopupOpen()) ImGui::SetTooltip("The layer to paint into. Its tiles are %s.", name.c_str());
+        const u32 cell = tex && tiles.columns > 0 ? tex->width / static_cast<u32>(tiles.columns) : 0;
+        const std::string info = std::format("{}  \xc2\xb7  {}\xc3\x97{}", name, cell, cell);
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontCaption, info);
+        if (const float x = ImGui::GetItemRectMax().x + 10.0f; x + ts.x < right)
+            ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontCaption, {x, IM_ROUND(p.y + (h - ts.y) * 0.5f)}, c.textMuted.u32(), info);
+        ImGui::SetCursorScreenPos({p.x + w - 2.0f * h - 4.0f, p.y});
+        if (ui::iconButton("##smaller", icons::kMinus, h, "Smaller tiles")) m_tileSize = ImMax(20.0f, m_tileSize - 8.0f);
+        ImGui::SetCursorScreenPos({p.x + w - h, p.y});
+        if (ui::iconButton("##larger", icons::kPlus, h, "Larger tiles")) m_tileSize = ImMin(84.0f, m_tileSize + 8.0f);
+        ImGui::SetCursorScreenPos(p);
+        ImGui::Dummy({w, h});
     }
 
     if (!tex || tex->failed) {
@@ -403,13 +611,14 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         return;
     }
     const ImTextureID native = ui::texture(tex->preview);
-    drawTerrains(ctx, tiles, native);
-    drawAreas(ctx, tm.tileset);
+    ImGui::BeginChild("##tiles", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+    if (m_view != kAreas) drawTerrains(ctx, tiles, native);
+    if (m_view != kTerrains) drawAreas(ctx, tm.tileset);
     const i32 terrain = ctx.terrainBrush(tiles.texture);
-    const bool editing = m_editing && !ctx.playing && terrain >= 0;
+    const bool editing = m_view == kTerrains && !ctx.playing && terrain >= 0;
     if (!editing) m_marking = false;
     bool pressed = false;
-    ImGui::BeginChild("##tiles", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+    const std::optional<scene::AreaRule> rule = ctx.playing || ctx.areaBrush(tm.tileset) < 0 ? std::nullopt : tileRule();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float size = editing ? ImMax(m_tileSize, 44.0f) : m_tileSize; // its parts are big enough to hit
     const float gap = 4.0f;
@@ -424,11 +633,13 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         ui::debugRect(std::format("tile.{}", i));
         if (ImGui::IsItemActivated()) {
             if (editing) pressed = true;
+            else if (rule) toggleRuleTile(ctx, tm.tileset, *rule, i);
             else m_dragFrom = i;
         }
         const bool hovered = ImGui::IsItemHovered();
         const i32 belongs = editing ? scene::terrainOf(terrains, i) : -1;
-        if (hovered && !editing) ImGui::SetTooltip("Tile %d. Drag over several to paint them as a block.", i);
+        if (hovered && rule) ImGui::SetTooltip("Tile %d", i);
+        else if (hovered && !editing) ImGui::SetTooltip("Tile %d. Drag over several to paint them as a block.", i);
         else if (belongs >= 0 && belongs != terrain && !m_marking && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("Tile %d is in %s. Marking it here moves it.", i, terrains[static_cast<usize>(belongs)].name.c_str());
         ImGui::PopID();
@@ -453,7 +664,7 @@ void TilePalettePanel::draw(EditorContext& ctx) {
             }
             continue;
         }
-        const bool chosen = terrain >= 0 ? false : ctx.stamping() ? std::ranges::find(ctx.brushStamp.tiles, i) != ctx.brushStamp.tiles.end() : ctx.brushTile == i;
+        const bool chosen = rule ? std::ranges::find(rule->tiles, i) != rule->tiles.end() : terrain >= 0 ? false : ctx.stamping() ? std::ranges::find(ctx.brushStamp.tiles, i) != ctx.brushStamp.tiles.end() : ctx.brushTile == i;
         if (chosen) dl->AddRect({p.x - 1, p.y - 1}, {q.x + 1, q.y + 1}, c.accent.u32(), m.radiusSmall, 2.0f);
         else if (hovered) dl->AddRect(p, q, c.borderDashed.u32(), m.radiusSmall);
     }

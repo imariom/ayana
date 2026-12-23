@@ -349,8 +349,8 @@ void EditorApp::drawProjectMenu(ImVec2 pos) {
     if (ui::iconMenuItem(icons::kSave, "Save Scene", shortcut(mac, "⌘S", "Ctrl+S").c_str(), false, !m_ctx.playing)) saveScene();
     if (ui::iconMenuItem(icons::kCopy, "Save Scene As...", shortcut(mac, "⇧⌘S", "Ctrl+Shift+S").c_str(), false, !m_ctx.playing)) saveSceneAs();
     ui::menuSeparator();
-    if (ui::iconMenuItem(icons::kSettings, "Project Settings...", nullptr, false, m_project.has_value())) m_openProjectSettings = true;
-    if (ui::iconMenuItem(icons::kHammer, "Build Game", nullptr, false, canBuildGame())) buildGame();
+    if (ui::iconMenuItem(icons::kSettings, "Project Settings...", nullptr, false, m_project.has_value())) m_projectUi.open = true;
+    if (ui::iconMenuItem(icons::kHammer, "Build Game...", nullptr, false, m_project.has_value())) m_buildUi.open = true;
     if (ui::iconMenuItem(icons::kFolder, ui::revealLabel(), nullptr, false, m_project.has_value()))
         m_platform->revealInFileManager(m_project->root.string());
     ui::menuSeparator();
