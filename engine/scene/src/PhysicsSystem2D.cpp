@@ -1,3 +1,4 @@
+#include "ayana/scene/LightQueries.h"
 #include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/PhysicsSystem2D.h"
 
@@ -548,6 +549,10 @@ void PhysicsSystem2D::stop(Scene& scene) {
     m_warnedJoints.clear();
     m_pixelWorlds.clear(); // the world goes with its bodies
     m_lastVelocity.clear();
+    m_shadows.clear();
+    m_warnedShadows.clear();
+    m_stoodOn.clear();
+    m_sinking.clear();
     m_warnedCharacters.clear();
     m_walking.clear();
     if (!m_world) return;
@@ -580,6 +585,7 @@ void PhysicsSystem2D::stepOnce(Scene& scene) {
             if (const RigidBody2D* rb = scene.get<RigidBody2D>(id); rb && m_world->isValid(rb->body)) m_world->halt(rb->body);
     m_gliding.clear();
     applyTargets();
+    solidShadows(scene);
     moveCharacters(scene); // after the platforms know where they're going
     --m_stepsLeft;
     m_world->stepOnce();
@@ -687,6 +693,97 @@ void PhysicsSystem2D::pixelWorlds(Scene& scene) {
     });
 }
 
+bool PhysicsSystem2D::isShadow(physics::BodyId body) const {
+    for (const auto& [id, s] : m_shadows)
+        if (s.bodies[0] == body || s.bodies[1] == body) return true;
+    return false;
+}
+
+void PhysicsSystem2D::solidShadows(Scene& scene) {
+    if (scene.world().count<SolidShadow2D>() == 0 && m_shadows.empty()) return;
+    AYANA_PROFILE_SCOPE_IN(Physics, "Solid shadows");
+    const auto drop = [&](ShadowBodies& s) {
+        for (const physics::BodyId b : s.bodies)
+            if (m_world->isValid(b)) m_world->destroyBody(b);
+    };
+    std::vector<EntityId> ids;
+    scene.world().view<SolidShadow2D>().each([&](EntityId id, SolidShadow2D&) { ids.push_back(id); });
+    std::sort(ids.begin(), ids.end(), [](EntityId a, EntityId b) { return a.bits() < b.bits(); }); // runs stay repeatable
+    std::erase_if(m_shadows, [&](auto& entry) {
+        if (scene.exists(entry.first) && scene.has<SolidShadow2D>(entry.first)) return false;
+        drop(entry.second);
+        return true;
+    });
+    const float seconds = static_cast<float>(std::max(m_stepsLeft, 1)) * physics::World2D::kFixedStep;
+    for (const EntityId id : ids) {
+        const auto now = solidShadow(scene, id);
+        const auto it = m_shadows.find(id);
+        if (!now) {
+            if (it != m_shadows.end()) {
+                drop(it->second);
+                m_shadows.erase(it);
+            }
+            continue;
+        }
+        const SolidShadow2D& solid = *scene.get<SolidShadow2D>(id);
+        // On its own layer; or on the object's, which then doesn't meet it: it would be pushed out of its own shadow.
+        i32 layer = scene.info(id).layer;
+        const u16 named = layerBit(solid.layer);
+        if (named)
+            for (i32 l = 0; l < physics::kLayerCount; ++l)
+                if (named == (1u << l)) layer = l;
+        if (!solid.layer.empty() && !named && m_warnedShadows.insert(id).second)
+            log::warn("Physics: '{}' has a Solid Shadow 2D on the layer '{}', which the project doesn't have", scene.name(id), solid.layer);
+        physics::ShapeDef def = layerShape(m_settings.layers, layer);
+        def.mask = static_cast<u16>(def.mask & ~(1u << std::clamp(scene.info(id).layer, 0, physics::kLayerCount - 1)));
+        def.friction = solid.friction;
+        ShadowBodies& s = m_shadows[id];
+        const bool sameDef = s.def.category == def.category && s.def.mask == def.mask && s.def.friction == def.friction;
+        s.def = def;
+        for (usize side = 0; side < 2; ++side) {
+            const ShadowHalf& half = (*now)[side];
+            physics::BodyId& body = s.bodies[side];
+            bool fresh = !m_world->isValid(body);
+            if (fresh) {
+                physics::BodyDef bd;
+                bd.type = physics::BodyType::Kinematic;
+                bd.position = half.origin;
+                bd.angle = half.angle;
+                bd.userData = id.bits();
+                body = m_world->createBody(bd);
+            }
+            // Its shape, when it changed by more than can be seen: made again each step, contacts would never settle.
+            const auto near = [](vec2 a, vec2 b) { return std::abs(a.x - b.x) < 0.01f && std::abs(a.y - b.y) < 0.01f; };
+            if (fresh || !sameDef || s.points[side].size() != half.points.size() ||
+                !std::equal(half.points.begin(), half.points.end(), s.points[side].begin(), near)) {
+                m_world->clearShapes(body);
+                m_world->addPolygon(body, half.points, def);
+                s.points[side] = half.points;
+            }
+            if (fresh) continue;
+            // Along its edge a shadow doesn't move anything, however the light and the object go: so the body first slides
+            // along the edge as it was to beside the corner where it starts now, and only the rest is a movement.
+            const vec2 at = m_world->position(body);
+            const float angle = m_world->angle(body);
+            const vec2 along{std::cos(angle), std::sin(angle)}, to = half.origin - at;
+            const float slid = dot(to, along);
+            const vec2 beside = at + along * slid;
+            const float turn = std::remainder(half.angle - angle, kTwoPi), lift = length(half.origin - beside);
+            // Too far for a step: another light throws it now, or one was put elsewhere. It's just there.
+            constexpr float kTurn = 0.3f, kLift = 1.0f; // radians and units, a step
+            const float steps = static_cast<float>(std::max(m_stepsLeft, 1));
+            if (std::abs(turn) > kTurn * steps || lift > kLift * steps) {
+                m_world->setTransform(body, half.origin, half.angle);
+                m_world->halt(body);
+                continue;
+            }
+            if (std::abs(slid) > 1e-5f) m_world->setTransform(body, beside, angle);
+            if (std::abs(turn) < 1e-6f && lift < 1e-5f) m_world->halt(body);
+            else m_world->moveTo(body, half.origin, half.angle, seconds);
+        }
+    }
+}
+
 void PhysicsSystem2D::applyTargets() {
     if (m_targets.empty() || m_stepsLeft <= 0) return;
     // In a fixed order: runs stay repeatable.
@@ -734,8 +831,25 @@ void PhysicsSystem2D::moveCharacters(Scene& scene) {
         def.fallThrough = c.fallThrough;
         def.filter.layers = layerShape(m_settings.layers, scene.info(id).layer).mask;
         def.filter.ignore = id.bits();
+        if (!m_shadows.empty()) {
+            std::vector<physics::BodyId>& sinking = m_sinking[id];
+            const std::vector<physics::Separation> close = m_world->separations(from, def.shape, 0.005f, def.filter);
+            std::erase_if(sinking, [&](physics::BodyId b) { return std::ranges::none_of(close, [&](const auto& s) { return s.body == b; }); });
+            std::vector<physics::BodyId> shadows;
+            for (const auto& [caster, s] : m_shadows) shadows.insert(shadows.end(), s.bodies.begin(), s.bodies.end());
+            physics::QueryFilter rest = def.filter;
+            rest.ignoreBodies = shadows;
+            for (const physics::Separation& s : close) {
+                if (s.distance >= -0.002f || !isShadow(s.body) || std::ranges::find(sinking, s.body) != sinking.end()) continue;
+                if (m_world->castShape(from, s.normal * (0.02f - s.distance), def.shape, rest)) sinking.push_back(s.body); // no way out
+            }
+            def.filter.ignoreBodies = sinking;
+        }
         physics::CharacterState state{.position = from, .velocity = c.velocity, .onGround = c.onGround, .groundNormal = c.groundNormal};
-        if (c.ground != ecs::Entity{} && scene.exists(c.ground)) state.ground = bodyOf(c.ground);
+        if (c.ground != ecs::Entity{} && scene.exists(c.ground)) {
+            const auto on = m_stoodOn.find(id);
+            state.ground = on != m_stoodOn.end() && m_world->isValid(on->second) && entityOf(on->second) == c.ground ? on->second : bodyOf(c.ground);
+        }
         physics::moveCharacter(*m_world, def, state, dt);
         c.velocity = state.velocity;
         c.onGround = state.onGround;
@@ -743,6 +857,7 @@ void PhysicsSystem2D::moveCharacters(Scene& scene) {
         c.onWall = state.onWall;
         c.groundNormal = state.groundNormal;
         c.ground = state.ground.valid() ? entityOf(state.ground) : ecs::Entity{};
+        m_stoodOn[id] = state.ground;
         m_walking.insert(id);
         // Its body goes there during the step, so triggers and other bodies meet it on the way.
         m_world->setAngularVelocity(body, 0.0f);

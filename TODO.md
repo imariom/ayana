@@ -635,7 +635,7 @@ Started 2026-12-23, at the owner's request (D-350). The order, the rules and wha
 
 What the owner's lantern-and-shadow game needs, each useful to any 2D game.
 
-- [ ] **5.1 Light and shadow as gameplay** `[LOOK]` `[M]`
+- [x] **5.1 Light and shadow as gameplay** `[LOOK]` `[M]` (D-351)
   - Why: stealth, horror and light puzzles ask "is this lit?", and a shadow can be a bridge
   - Current state: 2D shadows are worked out on the CPU as outlines and distances (`engine/scene/include/ayana/scene/Shadows2D.h`), for drawing only
   - Done when: a script asks how lit a point is and by which lights; a light's shadow of a caster is a solid that chosen layers stand on; a character on it is carried as the light moves, neither dropped nor crushed

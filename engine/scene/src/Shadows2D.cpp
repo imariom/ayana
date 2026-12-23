@@ -198,6 +198,30 @@ void buildShadowRow(vec2 center, float radius, std::span<const ShadowOutline> ca
     }
 }
 
+float shadowStart(vec2 center, vec2 way, std::span<const ShadowOutline> casters) {
+    constexpr float kNone = std::numeric_limits<float>::infinity();
+    float first = kNone;
+    for (const ShadowOutline& caster : casters) {
+        // Whether the ray can meet the box around it at all, before its edges.
+        const vec2 half = (caster.max - caster.min) * 0.5f, to = (caster.min + caster.max) * 0.5f - center;
+        if (std::abs(cross(way, to)) > half.x * std::abs(way.y) + half.y * std::abs(way.x) + 1e-4f) continue;
+        if (inside(caster, center)) continue;
+        float nearest = kNone, farthest = -kNone;
+        const usize n = caster.points.size();
+        for (usize e = 0; e < n; ++e) {
+            const vec2 a = caster.points[e] - center, edge = caster.points[(e + 1) % n] - caster.points[e];
+            const float denom = cross(way, edge);
+            if (std::abs(denom) < 1e-9f) continue;
+            const float t = cross(a, edge) / denom, s = cross(a, way) / denom;
+            if (t <= 0.0f || s < -1e-4f || s > 1.0f + 1e-4f) continue;
+            nearest = std::min(nearest, t);
+            farthest = std::max(farthest, t);
+        }
+        if (nearest < kNone) first = std::min(first, 0.5f * (nearest + farthest)); // halfway through it (D-137)
+    }
+    return first;
+}
+
 float shadowLight(std::span<const float> row, float angle, float distance, float softness) {
     if (row.size() < static_cast<usize>(kDirections)) return 1.0f;
     // As light2d.slang: five taps across nearby directions, over a width that grows with the distance past the
@@ -207,10 +231,13 @@ float shadowLight(std::span<const float> row, float angle, float distance, float
     const float width = std::clamp(softness, 0.0f, 1.0f) * 24.0f * std::max(distance - blocker, 0.0f) *
                         static_cast<float>(kDirections) / 360.0f;
     float lit = 0.0f;
+    float turn = angle / kTau;
+    turn -= std::floor(turn);
     for (int k = -2; k <= 2; ++k) {
-        const int i = (center + static_cast<int>(std::round(static_cast<float>(k) * width * 0.5f)) + kDirections * 4) %
-                      kDirections;
-        lit += distance <= row[static_cast<usize>(i)] + 0.002f ? 1.0f : 0.0f;
+        const float at = turn * static_cast<float>(kDirections) - 0.5f + static_cast<float>(k) * width * 0.5f, whole = std::floor(at);
+        const int first = static_cast<int>(whole) + kDirections * 4;
+        const auto open = [&](int i) { return distance <= row[static_cast<usize>(i % kDirections)] + 0.002f ? 1.0f : 0.0f; };
+        lit += open(first) + (open(first + 1) - open(first)) * (at - whole); // some of both directions beside it (D-351)
     }
     return lit / 5.0f;
 }

@@ -146,6 +146,15 @@ private:
     std::unordered_map<EntityId, PixelBodies> m_pixelWorlds;
     std::unordered_map<u64, math::vec2> m_lastVelocity;
     void pixelWorlds(Scene& scene);
+    // Solid Shadows 2D (D-351): two kinematic bodies each, one along each edge of the shadow.
+    struct ShadowBodies {
+        std::array<physics::BodyId, 2> bodies;
+        std::array<std::vector<math::vec2>, 2> points; // the shapes they have
+        physics::ShapeDef def;
+    };
+    std::unordered_map<EntityId, ShadowBodies> m_shadows;
+    std::unordered_set<EntityId> m_warnedShadows; // told once which layer doesn't exist
+    void solidShadows(Scene& scene);
     std::unordered_set<EntityId> m_warnedJoints; // told once why a joint can't be made
     void syncJoints(Scene& scene);
     void breakJoints(Scene& scene);
@@ -165,6 +174,11 @@ private:
     void applyTargets();
     std::unordered_set<EntityId> m_warnedCharacters; // told once what a controller is missing
     std::unordered_set<EntityId> m_walking;          // moved by a controller in the last step
+    // What each controller stood on: an object can have bodies beside its own (its shadow, a pixel world's chunks).
+    std::unordered_map<EntityId, physics::BodyId> m_stoodOn;
+    // The shadows each sinks through: one that would press it against something else gives way, until it's out of it (D-351).
+    std::unordered_map<EntityId, std::vector<physics::BodyId>> m_sinking;
+    bool isShadow(physics::BodyId body) const;
     void moveCharacters(Scene& scene);
     PhysicsSettings2D m_settings;
     std::vector<EntityId> entitiesNearestFirst(const std::vector<physics::BodyId>& bodies, math::vec2 center) const;

@@ -544,6 +544,7 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
     const ThemeMetrics& m = metrics();
     propertyLabel(label, tooltip);
     if (f.attributes.flag("SortingLayer")) return sortingLayerCombo(ctx, s);
+    if (f.attributes.flag("CollisionLayer")) return collisionLayerCombo(ctx, s);
     if (f.attributes.flag("ModelClip") || f.attributes.flag("ModelJoint")) return modelNameCombo(ctx, s, f.attributes.flag("ModelClip"));
     if (f.attributes.flag("PhysicsMaterial")) { // a project physics material by name (D-187)
         const ThemeColors& c = colors();
@@ -726,6 +727,33 @@ bool sortingLayerCombo(EditorContext& ctx, std::string& s) {
         }
     }
     if (!known) ImGui::TextColored(c.statusError.vec4(), "No sorting layer '%s' (Project Settings)", s.c_str());
+    return picked;
+}
+
+bool collisionLayerCombo(EditorContext& ctx, std::string& s) {
+    bool known = s.empty(), picked = false;
+    if (ctx.project)
+        for (const std::string& n : ctx.project->layerNames) known |= n == s;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    {
+        ComboStyle cs;
+        if (ui::beginCombo("##collisionLayer", s.empty() ? "The object's own" : s.c_str())) {
+            if (ui::comboItem("The object's own", s.empty()) && !s.empty()) {
+                s.clear();
+                picked = true;
+            }
+            if (ctx.project)
+                for (const std::string& n : ctx.project->layerNames)
+                    if (!n.empty() && ui::comboItem(n.c_str(), n == s) && n != s) {
+                        s = n;
+                        picked = true;
+                    }
+            ui::menuSeparator();
+            if (ui::comboItem("Edit Layers...") && ctx.openProjectSettings) ctx.openProjectSettings(ProjectPage::CollisionLayers);
+            ui::endCombo();
+        }
+    }
+    if (!known) ImGui::TextColored(colors().statusError.vec4(), "No collision layer '%s' (Project Settings)", s.c_str());
     return picked;
 }
 

@@ -73,8 +73,12 @@ float4 fsMain(VSOut i) : SV_Target {
         const float width = saturate(i.shadow.y) * 24.0 * max(dist - blocker, 0.0) * kDirections / 360.0;
         float sum = 0.0;
         for (int k = -2; k <= 2; ++k) {
-            const int idx = (center + int(round(float(k) * width * 0.5)) + kDirections * 4) % kDirections;
-            sum += dist <= shadowMap.Load(int3(idx, row, 0)) + 0.002 ? 1.0 : 0.0;
+            // Between two directions, some of both: whole ones alone make steps far from the light (D-351).
+            const float at = u * kDirections - 0.5 + float(k) * width * 0.5;
+            const int first = int(floor(at)) + kDirections * 4;
+            const float a0 = dist <= shadowMap.Load(int3(first % kDirections, row, 0)) + 0.002 ? 1.0 : 0.0;
+            const float a1 = dist <= shadowMap.Load(int3((first + 1) % kDirections, row, 0)) + 0.002 ? 1.0 : 0.0;
+            sum += lerp(a0, a1, at - floor(at));
         }
         lit = 1.0 - saturate(i.shadow.z) * (1.0 - sum / 5.0);
     }

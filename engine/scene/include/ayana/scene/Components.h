@@ -361,6 +361,22 @@ struct ShadowCaster2D {
     std::vector<math::vec2> points;
 };
 
+// Makes the shadow of the object's Shadow Caster 2D solid while the game runs (TODO 5.1, D-351): characters and bodies stand
+// on it, on its collision layer. As the light or the object moves, the shadow turns about the object's corners and lifts
+// what's on it. It doesn't drag it along: a shadow has nothing to hold on to. LightQueries.h.
+AYANA_COMPONENT(DisplayName = "Solid Shadow 2D", Category = "Physics 2D", Icon = "layers")
+struct SolidShadow2D {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The Light 2D that throws it. None: the one with Shadows that's brightest on the object")
+    ecs::Entity light{};
+    AYANA_FIELD(CollisionLayer, Tooltip = "The collision layer the shadow is on: Project Settings says which layers it holds. None: the object's own, for every layer but that one")
+    std::string layer;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "World units past the object, at most. 0: as far as the light reaches")
+    float length = 0.0f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How little bodies slide on it")
+    float friction = 0.6f;
+};
+
 // A 2D sprite drawn from a texture asset. The texture is a sprite sheet of
 // columns x rows equal cells; `frameCount` cells starting at `firstFrame`
 // (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the

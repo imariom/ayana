@@ -33,6 +33,10 @@ std::vector<ShadowOutline> gatherShadowCasters(const Scene& scene);
 // with the light inside them are ignored, so a lamp inside a house caster still lights around it.
 void buildShadowRow(math::vec2 center, float radius, std::span<const ShadowOutline> casters, std::span<float> row);
 
+// How far from a light at `center` its shadow starts in the direction `way` (one long), as buildShadowRow has it; infinity
+// when nothing is in the way. For single points (D-351).
+float shadowStart(math::vec2 center, math::vec2 way, std::span<const ShadowOutline> casters);
+
 // The light that gets through in direction `angle` (radians) at `distance` (a fraction of the radius), from a
 // row: 1 lit, 0 shadow. With softness, nearby directions are averaged over a width that grows with distance,
 // as the light shader does. For tests and tools.

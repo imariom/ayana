@@ -4149,6 +4149,30 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-351 Light and shadow as gameplay (2026-12-23, TODO 5.1)
+
+* **Worked out from the lights and the casters, not read back from the picture:** `scene::LightField` gathers a scene's lights and
+  Shadow Casters 2D and says which lights reach a point, and how much, with the shaders' own fall-off. So it's the same in a
+  headless game, costs no wait for the GPU, and needs no camera looking there. 3D lights are stopped by colliders, as the
+  meshes' triangles aren't at hand in a game. Ambient light doesn't count: it says nothing about where one stands.
+* **Scripts:** `lighting.at(point)`, `lighting.lights_at(point)` and a light's own `light:light_at(point)`.
+* **A Solid Shadow 2D** on a caster makes its shadow solid while the game runs, from the light it names or the brightest one
+  with Shadows. It's on a collision layer of its own, so the project's layers say who stands on shadows, and queries can leave
+  them out. The shape begins at the widest line across the caster, as the drawn shadow does, and ends where the light does.
+* **Two bodies, one along each edge,** each hung at the caster's corner. The shadow isn't a rigid thing: it widens and shifts as the
+  light moves. But each edge only turns about its corner, so a body there has just the movement that carries what stands
+  on it, without a word in the character controller.
+* **A shadow lifts, but doesn't drag.** When the corner moves along the edge, as the light passes over a crate or the crate is
+  pushed, that part of the movement is left out. Something standing on a shadow stays over its place on the ground.
+* **It gives way rather than crush:** a character that a shadow would press against anything else sinks through that shadow
+  until it's out of it.
+* **The edge of a drawn 2D shadow** blends between the directions of its map. Whole directions made steps some ten units from the
+  light, below where one stood.
+* Tested without a GPU: brightness and its order, by hand-worked values; the solid is dark at every point and all that's dark behind
+  the caster is in it, at 25,000 points around boxes, circles and dented polygons; a character stays on a shadow that swings
+  by more than two units, isn't dragged by a pushed crate, stays under a ceiling, falls when the light goes out; layers.
+* Not done: a shadow that another light brightens stays solid, soft edges count as their middle, and shadows as solids in 3D.
+
 ## D-350 Milestone 5 is the look (2026-12-23, the owner's request)
 
 * **Eighteen tasks in three stages,** 5.1 to 5.18 in TODO.md, in the order of

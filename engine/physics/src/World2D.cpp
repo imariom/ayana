@@ -111,6 +111,7 @@ bool accepts(const QueryFilter& f, b2ShapeId shape) {
     if (!f.triggers && b2Shape_IsSensor(shape)) return false;
     if (f.oneWay == OneWay::Skip && b2Shape_GetUserData(shape) == kOneWayTag) return false;
     if (f.ignoreBody.valid() && pack(b2Shape_GetBody(shape)) == f.ignoreBody) return false;
+    if (!f.ignoreBodies.empty() && std::find(f.ignoreBodies.begin(), f.ignoreBodies.end(), pack(b2Shape_GetBody(shape))) != f.ignoreBodies.end()) return false;
     return f.ignore == 0 || bodyUser(shape) != f.ignore;
 }
 
