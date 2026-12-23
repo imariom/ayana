@@ -10,6 +10,7 @@ add_library(ayana_assets STATIC
     src/Sky.cpp
     src/Slicing.cpp
     src/Tangents.cpp
+    src/Terrain.cpp
     src/Model.cpp
     src/Project.cpp
     src/VirtualMesh.cpp

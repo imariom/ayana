@@ -945,13 +945,13 @@ struct Joint3D {
 };
 
 AYANA_ENUM()
-enum class ColliderShape3D : u8 { Box, Sphere, Capsule, Convex, Mesh };
+enum class ColliderShape3D : u8 { Box, Sphere, Capsule, Convex, Mesh, Terrain };
 
 // 3D collision shape, in the entity's local space (scaled by its transform).
 AYANA_COMPONENT(DisplayName = "Collider 3D", Category = "Physics 3D", Icon = "shield")
 struct Collider3D {
     bool enabled = true;
-    AYANA_FIELD(Tooltip = "Convex: the smallest shape without dents around a mesh. Mesh: its triangles, for what doesn't move")
+    AYANA_FIELD(Tooltip = "Convex: the smallest shape without dents around a mesh. Mesh: its triangles, for what doesn't move. Terrain: the ground of the object's Terrain")
     ColliderShape3D shape = ColliderShape3D::Box;
     AYANA_FIELD(Min = 0, Step = 0.05)
     math::vec3 size{1.0f, 1.0f, 1.0f};
@@ -1758,6 +1758,50 @@ struct AudioZone {
     float muffle = 0.0f;
     AYANA_FIELD(Advanced, Step = 1, Tooltip = "Where zones overlap, a higher one covers the others")
     i32 priority = 0;
+};
+
+// What a Terrain is made of in the places painted with it.
+AYANA_STRUCT()
+struct TerrainLayer {
+    AYANA_FIELD(Tooltip = "Scripts get it from terrain_layer(), for footsteps and dust")
+    std::string name = "Layer";
+    AYANA_FIELD(Asset = Texture, Tooltip = "A picture that repeats. None: only the color")
+    std::string texture;
+    AYANA_FIELD(Color)
+    math::vec3 color{1, 1, 1};
+    AYANA_FIELD(DisplayName = "Normal Map", Asset = Texture)
+    std::string normalMap;
+    AYANA_FIELD(DisplayName = "Normal Strength", Min = 0, Max = 4, Step = 0.05)
+    float bump = 1.0f;
+    AYANA_FIELD(Min = 0.01, Step = 0.1, Tooltip = "How large the picture is, in units")
+    float size = 4.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05)
+    float roughness = 0.9f;
+
+    bool operator==(const TerrainLayer&) const = default;
+};
+
+// A landscape's ground (TODO 5.16, D-367): hills shaped with brushes, and up to four layers painted on them. Its middle is where the object is.
+AYANA_COMPONENT(DisplayName = "Terrain", Category = "Rendering", Icon = "mountain")
+struct Terrain3D {
+    bool enabled = true;
+    AYANA_FIELD(DisplayName = "Ground", Asset = Terrain, Tooltip = "The file with its shape and what's painted on it")
+    std::string asset;
+    AYANA_FIELD(Min = 1, Step = 1, Tooltip = "Its sides, in units")
+    math::vec2 size{256.0f, 256.0f};
+    AYANA_FIELD(Min = 0, Step = 1, Tooltip = "How far above the object its hills can go. Changing it stretches them")
+    float height = 50.0f;
+    AYANA_FIELD(Min = 0, Step = 1, Tooltip = "How far below the object it can be dug. Changing it stretches it")
+    float depth = 10.0f;
+    AYANA_FIELD(Tooltip = "The first four count. The brushes paint them")
+    std::vector<TerrainLayer> layers{{.name = "Grass", .color = {0.36f, 0.48f, 0.2f}}, {.name = "Rock", .color = {0.45f, 0.42f, 0.39f}, .roughness = 0.8f},
+                                     {.name = "Snow", .color = {0.93f, 0.95f, 0.98f}, .roughness = 0.6f}, {.name = "Sand", .color = {0.76f, 0.66f, 0.46f}}};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How softly layers meet. 0: along the bright parts of their pictures, such as stones in the grass")
+    float blend = 0.5f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "Large lighter and darker patches, which hide that the pictures repeat")
+    float variation = 0.12f;
+    AYANA_FIELD(DisplayName = "Cast Shadows")
+    bool castShadows = true;
 };
 
 // Placed Audio Sources are heard from this object, such as the player, instead of from the camera (D-209). The first

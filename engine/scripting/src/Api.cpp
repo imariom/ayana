@@ -1720,6 +1720,31 @@ void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name
     if (scene::MaterialValues* v = ctx.scene->get<scene::MaterialValues>(e)) std::erase_if(v->values, [&](const scene::MaterialValue& m) { return m.name == name; });
 }
 
+namespace {
+// Its Terrain and the ground of it, or null, having said why.
+const assets::TerrainData* groundOf(Context& ctx, EntityId e, std::string_view what, math::vec3 point, const scene::Terrain3D*& terrain) {
+    if (!alive(ctx, e) || !finite(ctx, what, point)) return nullptr;
+    terrain = ctx.scene->get<scene::Terrain3D>(e);
+    if (!terrain) return ctx.fail(std::format("{}: '{}' has no Terrain", what, ctx.scene->name(e))), nullptr;
+    return ctx.grounds ? ctx.grounds->get(terrain->asset) : nullptr;
+}
+} // namespace
+
+std::optional<math::vec3> entity_terrain_point(Context& ctx, EntityId e, math::vec3 point) {
+    const scene::Terrain3D* t = nullptr;
+    const assets::TerrainData* ground = groundOf(ctx, e, "terrain_point", point, t);
+    return ground ? scene::groundAt(ctx.scene->worldMatrix(e), *t, *ground, point) : std::nullopt;
+}
+
+std::string entity_terrain_layer(Context& ctx, EntityId e, math::vec3 point) {
+    const scene::Terrain3D* t = nullptr;
+    const assets::TerrainData* ground = groundOf(ctx, e, "terrain_layer", point, t);
+    const std::optional<math::vec2> place = ground ? scene::placeOn(ctx.scene->worldMatrix(e), *t, point) : std::nullopt;
+    if (!place) return {};
+    const usize layer = ground->layerAt(*place);
+    return layer < t->layers.size() ? t->layers[layer].name : std::string();
+}
+
 float entity_light_at(Context& ctx, EntityId e, math::vec3 point) {
     if (!alive(ctx, e) || !finite(ctx, "light_at", point)) return 0.0f;
     if (!ctx.scene->has<scene::Light2D>(e) && !ctx.scene->has<scene::Light>(e)) {

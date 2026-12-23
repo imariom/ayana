@@ -182,6 +182,7 @@ struct ScriptSystem::Impl final : api::Host {
     SceneLoader sceneLoader;
     scene::AssetPreloader* preloader = nullptr;
     scene::TerrainLibrary terrains;
+    scene::Grounds grounds;
     std::string mainScene;                         // scene.current()
     std::function<void()> sceneChangedHandler;
     ScriptSystem::RumbleHandler rumbleHandler;
@@ -2515,6 +2516,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->ctx.navigation = &m->navigation;
     m->navigation.setPhysics(m->ctx.physics3D);
     m->ctx.terrains = &m->terrains;
+    m->ctx.grounds = &m->grounds;
 #ifdef NDEBUG
     m->ctx.debugDrawing = m_debugDrawing.value_or(false);
 #else
@@ -2876,6 +2878,7 @@ void ScriptSystem::setAssets(const assets::AssetDatabase* database) {
     if (!m) return;
     m->assets = database;
     m->terrains.init(database);
+    m->grounds.init(database);
     m->animators3D.setAssets(database);
     m->navigation.setAssets(database);
 }

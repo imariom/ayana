@@ -41,6 +41,7 @@ struct MeshData {
     std::vector<Vertex> vertices;
     std::vector<math::vec4> tangents; // one for each vertex
     std::vector<u16> indices;
+    std::vector<assets::ModelLevel> levels; // simpler versions, of the same vertices
 };
 
 // Unit cube centered at the origin (24 vertices, flat normals, CCW faces).

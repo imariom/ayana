@@ -1,6 +1,7 @@
 #include "ayana/render/MaterialCache.h"
 
 #include "ayana/render/Styles.h"
+#include "ayana/render/TerrainCache.h"
 #include "ayana/assets/Image.h"
 #include "ayana/assets/Import.h"
 #include "ayana/core/Files.h"
@@ -13,14 +14,19 @@
 
 namespace ayana::render {
 
+MaterialCache::MaterialCache() : terrains(std::make_unique<TerrainCache>()) {}
+MaterialCache::~MaterialCache() = default;
+
 void MaterialCache::init(rhi::Device& device, const assets::AssetDatabase& database) {
     m_device = &device;
     m_database = &database;
     shaders.init(database, device.info().shaderFormat == rhi::ShaderCodeFormat::SpirV ? "spirv" : "metal");
     skies.init(device, database);
+    terrains->init(&device, database, *this);
 }
 
 void MaterialCache::shutdown() {
+    terrains->shutdown();
     skies.shutdown();
     shaders.shutdown();
     m_imports.clear();
@@ -223,6 +229,30 @@ const GpuMaterial* MaterialCache::ofModel(const std::string& model, u32 index, c
     return m_materials.emplace(name, std::move(m)).first->second.get();
 }
 
+void MaterialCache::terrain(CachedTerrain& t) {
+    GpuMaterial& m = t.material;
+    m = {};
+    m.asset.shader = terrainStyle().path;
+    m.asset.roughness = 1.0f;
+    m.shader = shaders.get(m.asset.shader);
+    const auto& layers = t.look.layers;
+    using enum assets::TextureUse;
+    if (!m.shader) { // still compiling: one color
+        m.asset.baseColor = layers[0].tint;
+        return;
+    }
+    m.baseColor = t.layers;
+    rhi::TextureHandle* const bumps[] = {&m.metallicRoughness, &m.normal, &m.emissive, &m.occlusion};
+    for (usize i = 0; i < layers.size(); ++i) {
+        m.textures[i] = texture({layers[i].color, Color});
+        *bumps[i] = texture({layers[i].normal, Normal});
+        m.values[i] = {layers[i].tint.x, layers[i].tint.y, layers[i].tint.z, 1.0f / std::max(layers[i].size, 0.01f)};
+        (&m.values[4].x)[i] = layers[i].roughness;
+        (&m.values[5].x)[i] = *bumps[i] ? layers[i].bump : 0.0f;
+    }
+    m.values[6] = {static_cast<float>(t.data->points()), t.look.soft, t.look.uneven, 0.0f};
+}
+
 void MaterialCache::preview(const std::string& path, const MaterialAsset* asset) {
     if (!get(path)) return;
     GpuMaterial& m = *m_materials.find(path)->second;
@@ -288,6 +318,7 @@ void MaterialCache::forgetTextures(const std::function<bool(const std::string&)>
 
 void MaterialCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
     skies.onAssetsChanged(changes);
+    terrains->onAssetsChanged(changes);
     shaders.onAssetsChanged(changes);
     bool again = false; // what a material's textures are may have changed, or where they are
     for (const assets::AssetChange& c : changes) {

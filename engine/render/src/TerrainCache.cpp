@@ -1,0 +1,202 @@
+#include "ayana/render/TerrainCache.h"
+
+#include "ayana/core/Files.h"
+#include "ayana/core/Log.h"
+#include "ayana/core/Profile.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace ayana::render {
+
+using assets::TerrainArea;
+using assets::TerrainData;
+using math::vec3;
+
+MeshData terrainChunk(const TerrainData& t, const TerrainShape& shape, u32 cx, u32 cz) {
+    constexpr u32 kSide = TerrainData::kChunk + 1;
+    const u32 n = t.points(), x0 = cx * TerrainData::kChunk, z0 = cz * TerrainData::kChunk;
+    const float most = static_cast<float>(n - 1), dx = shape.size.x / most, dz = shape.size.z / most;
+    const auto height = [&](u32 x, u32 z) { return shape.lowest + t.height(x, z) * shape.size.y; };
+    MeshData out;
+    out.vertices.reserve(kSide * kSide + kSide * 4);
+    for (u32 z = z0; z < z0 + kSide; ++z)
+        for (u32 x = x0; x < x0 + kSide; ++x) {
+            const u32 l = x > 0 ? x - 1 : 0, r = std::min(x + 1, n - 1), b = z > 0 ? z - 1 : 0, f = std::min(z + 1, n - 1);
+            const vec3 normal{(height(l, z) - height(r, z)) / (static_cast<float>(r - l) * dx), 1.0f, (height(x, b) - height(x, f)) / (static_cast<float>(f - b) * dz)};
+            const float u = static_cast<float>(x) / most, v = static_cast<float>(z) / most;
+            out.vertices.push_back({{(u - 0.5f) * shape.size.x, height(x, z), (v - 0.5f) * shape.size.z}, math::normalize(normal), {u, v}});
+        }
+    const auto at = [](u32 x, u32 z) { return static_cast<u16>(z * kSide + x); };
+    const auto surface = [&](u32 step, auto& to) {
+        for (u32 z = 0; z < TerrainData::kChunk; z += step)
+            for (u32 x = 0; x < TerrainData::kChunk; x += step) { // split as TerrainData::heightAt says
+                const u16 a = at(x, z), b = at(x + step, z), c = at(x, z + step), d = at(x + step, z + step);
+                for (const u16 i : {a, c, d, a, d, b}) to.push_back(i);
+            }
+    };
+    // How far each simpler version is from the ground, at its points.
+    std::vector<float> errors;
+    float worst = 0.0f;
+    for (u32 step = 2; step <= TerrainData::kChunk / 4; step *= 2) {
+        const float part = 1.0f / static_cast<float>(step);
+        for (u32 z = 0; z < TerrainData::kChunk; z += step)
+            for (u32 x = 0; x < TerrainData::kChunk; x += step) {
+                const float a = out.vertices[at(x, z)].position.y, b = out.vertices[at(x + step, z)].position.y, c = out.vertices[at(x, z + step)].position.y, d = out.vertices[at(x + step, z + step)].position.y;
+                for (u32 j = 0; j <= step; ++j)
+                    for (u32 i = 0; i <= step; ++i) {
+                        const float u = static_cast<float>(i) * part, v = static_cast<float>(j) * part;
+                        const float flat = u > v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v;
+                        worst = std::max(worst, std::abs(flat - out.vertices[at(x + i, z + j)].position.y));
+                    }
+            }
+        errors.push_back(worst);
+    }
+    // The skirts: each side's points once more, lower by more than any version is off.
+    const float drop = std::max(worst * 1.5f, std::max(dx, dz) * 0.25f);
+    const u32 below = static_cast<u32>(out.vertices.size());
+    constexpr u32 kEnd = TerrainData::kChunk;
+    const auto along = [&](u32 side, u32 i) { return side == 0 ? at(i, 0) : side == 1 ? at(kEnd, i) : side == 2 ? at(kEnd - i, kEnd) : at(0, kEnd - i); };
+    for (u32 side = 0; side < 4; ++side)
+        for (u32 i = 0; i < kSide; ++i) {
+            Vertex v = out.vertices[along(side, i)];
+            v.position.y -= drop;
+            out.vertices.push_back(v);
+        }
+    const auto skirts = [&](u32 step, auto& to) {
+        for (u32 side = 0; side < 4; ++side)
+            for (u32 i = 0; i < kEnd; i += step) {
+                const u16 a = along(side, i), b = along(side, i + step);
+                const u16 c = static_cast<u16>(below + side * kSide + i), d = static_cast<u16>(below + side * kSide + i + step);
+                for (const u16 k : {a, b, d, a, d, c}) to.push_back(k);
+            }
+    };
+    surface(1, out.indices);
+    skirts(1, out.indices);
+    for (u32 step = 2, k = 0; k < errors.size(); step *= 2, ++k) {
+        assets::ModelLevel level{.indices = {}, .error = std::max(errors[k], 1e-4f)};
+        surface(step, level.indices);
+        skirts(step, level.indices);
+        out.levels.push_back(std::move(level));
+    }
+    return out;
+}
+
+void TerrainCache::init(rhi::Device* device, const assets::AssetDatabase& database, MaterialCache& materials) {
+    m_device = device;
+    m_database = &database;
+    m_materials = &materials;
+}
+
+void TerrainCache::forget(CachedTerrain& t) {
+    if (t.layers && m_device) m_device->destroy(t.layers);
+    t.layers = {};
+}
+
+void TerrainCache::shutdown() {
+    for (auto& [key, t] : m_terrains) forget(t);
+    m_terrains.clear();
+    m_data.clear();
+    m_device = nullptr;
+}
+
+std::shared_ptr<TerrainData> TerrainCache::data(std::string_view path) {
+    if (!m_database || path.empty()) return nullptr;
+    if (const auto it = m_data.find(path); it != m_data.end()) return it->second;
+    std::shared_ptr<TerrainData>& out = m_data[std::string(path)];
+    std::string error = "it isn't in the project";
+    if (const assets::AssetInfo* a = m_database->find(path); a && a->type == assets::AssetType::Terrain)
+        if (std::optional<TerrainData> t = assets::readTerrain(readTextFile(m_database->absolutePath(a->path)).value_or(std::string()), error)) out = std::make_shared<TerrainData>(std::move(*t));
+    if (!out) log::error("Terrain {}: {}", path, error);
+    return out;
+}
+
+const CachedTerrain* TerrainCache::get(u64 who, std::string_view path, const TerrainShape& shape, const TerrainLook& look) {
+    const std::shared_ptr<TerrainData> data = this->data(path);
+    if (!data || !m_device) return nullptr;
+    const u64 now = m_device->frameNumber();
+    std::erase_if(m_terrains, [&](auto& entry) { // gone, or showing another file
+        if (now - entry.second.used < 120 || entry.second.used > now) return false;
+        forget(entry.second);
+        return true;
+    });
+    auto [it, isNew] = m_terrains.try_emplace({who, std::string(path)});
+    CachedTerrain& t = it->second;
+    t.used = now;
+    if (t.data != data || t.shape != shape || t.chunks.size() != static_cast<usize>(data->chunks) * data->chunks) {
+        AYANA_PROFILE_SCOPE_IN(Render, "Make a terrain's meshes");
+        const usize count = static_cast<usize>(data->chunks) * data->chunks;
+        if (t.chunks.size() != count) {
+            t.chunks.assign(count, {});
+            for (CachedTerrain::Chunk& c : t.chunks) c.key = m_nextKey++ | 0x7E00000000000000ull; // apart from a broken object's
+        }
+        t.painted = t.painted && t.data == data;
+        t.data = data;
+        t.shape = shape;
+        for (usize i = 0; i < count; ++i) {
+            t.chunks[i].mesh = terrainChunk(*data, shape, static_cast<u32>(i) % data->chunks, static_cast<u32>(i) / data->chunks);
+            ++t.chunks[i].revision;
+        }
+    }
+    if (!t.painted) {
+        if (t.layers) m_device->destroy(t.layers);
+        t.layers = m_device->createTexture({.width = data->points(), .height = data->points(), .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled,
+                                            .initialData = data->layers.data(), .debugName = "Terrain layers"});
+        t.painted = true;
+        isNew = true;
+    }
+    t.look = look;
+    m_materials->terrain(t);
+    return &t;
+}
+
+void TerrainCache::changed(std::string_view path, const TerrainArea& area, bool heights, bool layers) {
+    if (area.empty()) return;
+    for (auto& [key, t] : m_terrains) {
+        if (key.second != path || !t.data) continue;
+        if (layers) t.painted = false;
+        if (!heights) continue;
+        // A point further each way: the normals of those beside it change too.
+        const u32 most = t.data->chunks - 1, x0 = (area.x0 > 0 ? area.x0 - 1 : 0), z0 = (area.z0 > 0 ? area.z0 - 1 : 0);
+        const auto first = [](u32 p) { return p > 0 ? (p - 1) / TerrainData::kChunk : 0u; }; // a point on a border belongs to both chunks
+        for (u32 z = first(z0); z <= std::min(area.z1 / TerrainData::kChunk, most); ++z)
+            for (u32 x = first(x0); x <= std::min(area.x1 / TerrainData::kChunk, most); ++x) {
+                CachedTerrain::Chunk& c = t.chunks[static_cast<usize>(z) * t.data->chunks + x];
+                c.mesh = terrainChunk(*t.data, t.shape, x, z);
+                ++c.revision;
+            }
+    }
+}
+
+void TerrainCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
+    for (const assets::AssetChange& c : changes) {
+        if (c.type != assets::AssetType::Terrain) continue;
+        const std::string& was = c.kind == assets::AssetChange::Kind::Moved ? c.from : c.path;
+        const auto it = m_data.find(was);
+        if (it == m_data.end()) continue;
+        std::string error;
+        std::optional<TerrainData> now;
+        if (c.kind == assets::AssetChange::Kind::Modified) now = assets::readTerrain(readTextFile(m_database->absolutePath(c.path)).value_or(std::string()), error);
+        if (!now || !it->second || now->chunks != it->second->chunks) {
+            m_data.erase(it); // read again when it's asked for
+            continue;
+        }
+        // The same size: only what differs is made again. After a brush's stroke, which was shown already, that's nothing.
+        TerrainArea heights, layers;
+        const u32 n = now->points();
+        for (u32 z = 0; z < n; ++z) {
+            const auto differs = [&](const auto& a, const auto& b, TerrainArea& area) {
+                const auto row = static_cast<std::ptrdiff_t>(static_cast<usize>(z) * n), end = row + static_cast<std::ptrdiff_t>(n);
+                const auto [first, other] = std::mismatch(a.begin() + row, a.begin() + end, b.begin() + row);
+                if (first != a.begin() + end) area.add({0, z, n, z + 1});
+            };
+            differs(now->heights, it->second->heights, heights);
+            differs(now->layers, it->second->layers, layers);
+        }
+        *it->second = std::move(*now);
+        changed(c.path, heights, true, false);
+        changed(c.path, layers, false, true);
+    }
+}
+
+} // namespace ayana::render

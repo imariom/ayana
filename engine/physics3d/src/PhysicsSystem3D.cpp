@@ -13,6 +13,7 @@
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/EmptyShape.h>
+#include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
@@ -39,6 +40,7 @@
 #include "ayana/scene/ClothShape.h"
 #include "ayana/scene/Fracture.h"
 #include "ayana/scene/Physics3D.h"
+#include "ayana/scene/Terrain3D.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -284,6 +286,7 @@ struct Shape { // an object's collider, to see what changed
     Collider3D collider;
     std::string model, part; // of a Convex or Mesh one: its own, or the mesh the object shows
     render::MeshId primitive = render::MeshId::None;
+    render::TerrainShape ground; // of a Terrain one, whose file is `model`
     vec3 scale{1, 1, 1};
 };
 
@@ -295,7 +298,7 @@ bool sameShape(const Shape& a, const Shape& b) {
     const Collider3D &x = a.collider, &y = b.collider;
     return a.there == b.there && (!a.there || (x.shape == y.shape && x.size == y.size && x.radius == y.radius && x.height == y.height &&
                                                x.offset == y.offset && x.sensor == y.sensor && a.model == b.model && a.part == b.part &&
-                                               a.primitive == b.primitive && near(a.scale, b.scale)));
+                                               a.primitive == b.primitive && a.ground == b.ground && near(a.scale, b.scale)));
 }
 bool sameMaterial(const Collider3D& a, const Collider3D& b) {
     return a.friction == b.friction && a.restitution == b.restitution && a.material == b.material;
@@ -334,6 +337,7 @@ public:
     void start(Scene& scene, const PhysicsSettings3D& settings) override {
         stop(scene);
         m_settings = settings;
+        m_grounds.init(settings.assets);
         m_running = true;
         syncActive(scene);
         if (m_world) log::info("3D physics started: {} bodies", m_bodies.size());
@@ -680,6 +684,10 @@ private:
                     if (mesh->model.empty()) b.shape.primitive = mesh->mesh;
                 }
             }
+            if (const Terrain3D* t = scene.get<Terrain3D>(id); t && c->shape == ColliderShape3D::Terrain) {
+                b.shape.model = t->asset;
+                b.shape.ground = terrainShape(*t);
+            }
         }
         b.layer = scene.info(id).layer;
         return b;
@@ -730,6 +738,24 @@ private:
         return out;
     }
 
+    // A landscape's ground (D-367): its heights as they're drawn, square by square.
+    JPH::ShapeRefC groundShape(const Shape& s) {
+        const assets::TerrainData* t = m_grounds.get(s.model);
+        if (!t) return nullptr;
+        const u32 n = t->points(), side = (n + 7) / 8 * 8; // Jolt's come in blocks, so what's left over has nothing to stand on
+        JPH::HeightFieldShapeSettings field;
+        field.mSampleCount = side;
+        field.mBlockSize = 4;
+        field.mOffset = {-s.ground.size.x * 0.5f, s.ground.lowest, -s.ground.size.z * 0.5f};
+        field.mScale = {s.ground.size.x / static_cast<float>(n - 1), s.ground.size.y, s.ground.size.z / static_cast<float>(n - 1)};
+        field.mHeightSamples.resize(static_cast<usize>(side) * side, JPH::HeightFieldShapeConstants::cNoCollisionValue);
+        for (u32 z = 0; z < n; ++z)
+            for (u32 x = 0; x < n; ++x) field.mHeightSamples[static_cast<usize>(z) * side + x] = t->height(x, z);
+        field.mBitsPerSample = std::clamp(field.CalculateBitsPerSampleForError(0.005f / s.ground.size.y), 8u, 16u); // half a centimeter
+        const auto made = field.Create();
+        return made.IsValid() ? made.Get() : JPH::ShapeRefC();
+    }
+
     // The collider's shape at the object's scale, or null, having said why.
     JPH::ShapeRefC shapeOf(const Scene& scene, EntityId id, const Built& b) {
         const Collider3D& c = b.shape.collider;
@@ -758,6 +784,14 @@ private:
             if (!(r >= kTiny) || !std::isfinite(r) || !std::isfinite(up)) return no("its capsule collider has no size (check its radius and the object's scale)");
             if (up < kTiny) shape = new JPH::SphereShape(r);
             else shape = new JPH::CapsuleShape(up, r);
+            break;
+        }
+        case ColliderShape3D::Terrain: {
+            if (b.type() == physics::BodyType::Dynamic) return no("a Terrain collider can't be on a Dynamic body");
+            if (!finite(s) || std::min({std::abs(s.x), s.y, s.z}) < kTiny) return no("its collider has no size (check the object's scale)");
+            shape = groundShape(b.shape);
+            if (!shape) return no("its Terrain collider has no ground: the object needs a Terrain with a Ground file");
+            if (!near(s, vec3{1, 1, 1})) shape = new JPH::ScaledShape(shape, jolt(s));
             break;
         }
         case ColliderShape3D::Convex:
@@ -1077,6 +1111,7 @@ private:
     }
 
     PhysicsSettings3D m_settings;
+    Grounds m_grounds; // landscapes (D-367)
     bool m_running = false;
     BroadPhaseLayers m_broadPhase;
     StillDontMeet m_still;

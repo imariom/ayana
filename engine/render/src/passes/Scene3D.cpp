@@ -308,7 +308,11 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
         for (DrawItem& d : m_resolved) {
             if (!d.shape || d.gpuMesh) continue;
             auto [it, isNew] = m_shapeMeshes.try_emplace(d.shapeKey);
-            if (isNew) it->second.mesh = uploadMesh(m_ctx.device, *d.shape, "Shape");
+            if (isNew || it->second.revision != d.shapeRevision) {
+                if (!isNew) destroyMesh(m_ctx.device, it->second.mesh);
+                it->second.mesh = uploadMesh(m_ctx.device, *d.shape, "Shape");
+                it->second.revision = d.shapeRevision;
+            }
             it->second.used = now;
             d.gpuMesh = &it->second.mesh;
         }

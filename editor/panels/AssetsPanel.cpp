@@ -163,6 +163,7 @@ const char* assetTypeIcon(assets::AssetType t) {
     case AssetType::Sky: return icons::kSun;
     case AssetType::NavMesh: return icons::kMap;
     case AssetType::Timeline: return icons::kFilm;
+    case AssetType::Terrain: return icons::kMountain;
     case AssetType::Unknown: return icons::kFile;
     }
     return icons::kFile;

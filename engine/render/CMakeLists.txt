@@ -41,6 +41,7 @@ add_library(ayana_render STATIC
     src/passes/Hair.cpp
     src/passes/Gi2D.cpp
     src/passes/PixelWorlds.cpp
+    src/TerrainCache.cpp
     src/VirtualMesh.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
@@ -57,12 +58,16 @@ foreach(_style Outline Glow Dissolve Flash "Palette Swap" Toon "Rim Light")
     file(READ ${_file} _text)
     string(APPEND _styles "    {\"engine:${_style}\", R\"style(${_text})style\"},\n")
 endforeach()
+set(_file ${PROJECT_SOURCE_DIR}/shaders/terrain.shader) # and the one that draws landscapes (D-367)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_file})
+file(READ ${_file} _terrain)
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/StyleFiles.h CONTENT [[
 #pragma once
 #include <string_view>
 #include <utility>
 inline constexpr std::pair<std::string_view, std::string_view> kStyleFiles[] = {
 @_styles@};
+inline constexpr std::string_view kTerrainFile = R"style(@_terrain@)style";
 ]] @ONLY)
 target_include_directories(ayana_render PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 

@@ -293,6 +293,7 @@ void EditorApp::openAsset(const std::string& path) {
         showPanel("Timeline");
         return;
     case AssetType::Material: // its settings are in the Inspector
+    case AssetType::Terrain:  // it's shaped in the scene
     case AssetType::NavMesh:  // and nothing else can read this one
         m_ctx.selectedAsset = path;
         m_ctx.inspectorRequest = true;

@@ -171,8 +171,10 @@ std::vector<PackSource> importedAssets(const assets::AssetDatabase& database, co
 std::vector<render::Style> stylesUsed(const assets::AssetDatabase& database) {
     using Type = assets::AssetType;
     std::set<std::string_view> used;
+    bool terrain = false; // a landscape is drawn with one of its own (D-367)
     for (const assets::AssetInfo* a : database.all()) {
-        if (a->type == Type::Folder || a->type == Type::Texture || a->type == Type::Model || a->type == Type::Audio || a->type == Type::Font || a->type == Type::Sky || a->type == Type::NavMesh) continue;
+        if (a->type == Type::Terrain) terrain = true;
+        if (a->type == Type::Terrain || a->type == Type::Folder || a->type == Type::Texture || a->type == Type::Model || a->type == Type::Audio || a->type == Type::Font || a->type == Type::Sky || a->type == Type::NavMesh) continue;
         const std::string text = readTextFile(database.absolutePath(a->path)).value_or(std::string());
         constexpr std::string_view kStart = "engine:";
         for (usize at = text.find(kStart); at != std::string::npos; at = text.find(kStart, at + kStart.size())) {
@@ -187,6 +189,7 @@ std::vector<render::Style> stylesUsed(const assets::AssetDatabase& database) {
     std::vector<render::Style> out;
     for (const render::Style& s : render::styles())
         if (used.contains(s.path)) out.push_back(s);
+    if (terrain) out.push_back(render::terrainStyle());
     return out;
 }
 

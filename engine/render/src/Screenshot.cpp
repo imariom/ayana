@@ -9,8 +9,6 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Weverything"
 #endif
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#define STBI_WRITE_NO_STDIO_FILE_BOUNDS_CHECK
 #include <stb_image_write.h>
 #if defined(__clang__)
 #pragma clang diagnostic pop
