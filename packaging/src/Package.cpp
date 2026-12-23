@@ -11,6 +11,7 @@
 #include <ayana/render/Atlas.h>
 #include <ayana/render/MaterialCache.h>
 #include <ayana/render/Styles.h>
+#include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/NativeModule.h>
 #include <ayana/scripting/ShaderCompiler.h>
 #if AYANA_HAS_DOTNET
@@ -135,6 +136,14 @@ std::vector<PackSource> importedAssets(const assets::AssetDatabase& database, co
                 if (!model->kept.empty())
                     if (const auto parts = assets::importModel(file, assets::ModelImport::from(a->settings), cache, &error, assets::ModelForm::Parts)) clusters.insert(parts->kept.begin(), parts->kept.end());
             }
+        if (a->type == assets::AssetType::Scene || a->type == assets::AssetType::Prefab) // a landscape's layers (D-367)
+            if (const std::optional<scene::Scene> s = scene::loadSceneFile(file, &error, &database, &ignored))
+                for (const scene::EntityId e : s->all())
+                    if (const scene::Terrain3D* t = s->get<scene::Terrain3D>(e))
+                        for (const scene::TerrainLayer& l : t->layers) {
+                            if (!l.texture.empty()) keys.insert({l.texture, assets::TextureUse::Color});
+                            if (!l.normalMap.empty()) keys.insert({l.normalMap, assets::TextureUse::Normal});
+                        }
     }
     std::vector<PackSource> out;
     for (const std::string& file : clusters) out.push_back({"Imported/" + file, cache / file});

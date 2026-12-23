@@ -164,6 +164,9 @@ if(TARGET ayana-player)
     add_test(NAME sample_hollow
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_hollow.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_hollow PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_highland
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_highland.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_highland PROPERTIES LABELS sample TIMEOUT 240)
     add_test(NAME sample_breeze
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_breeze.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_breeze PROPERTIES LABELS sample TIMEOUT 240)

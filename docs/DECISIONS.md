@@ -4150,6 +4150,28 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-367 Terrain (2026-12-23, TODO 5.16)
+
+* **A Terrain is a component and a file.** The `.terrain` file holds a square of points, each with a height (16 bits) and how much of each of four layers lies there, packed
+  with zlib: 257 points a side take about 150 KB. The component says how large that is in the world, and what the layers look like. So the same ground can be shown twice, and
+  a brush's stroke changes one file, not the scene.
+* **Drawn in chunks** of 64 by 64 squares, each an ordinary mesh with four simpler versions. The renderer picks them as it does any model's (D-265), so shadows, probes, decals,
+  global illumination and the Scene view's modes work with nothing more. Skirts hang from the chunks' sides, which hides the gaps beside a simpler neighbor. A stroke makes only the chunks it touches again.
+* **Four layers, no more:** one texture holds their shares, and one draw reads them all. A pixel only reads the layers that lie there. Each has a color, a picture and a normal
+  map; where they meet, the brighter parts of the pictures stand out first (Blend says how softly). Steep places are painted from the sides, so nothing is stretched, and slow
+  patches of light and dark hide that the pictures repeat.
+* **Its shader is a style of the engine's** (`shaders/terrain.shader`, D-354), which nobody picks from a list. A game gets it only when it has a `.terrain`.
+* **To stand on:** Collider 3D has the shape Terrain, a height field of Jolt's whose squares are split as the drawn ones are, so what's seen is what's stood on. Navigation meshes and
+  Scatters see it too. It can't be on a Dynamic body.
+* **In the editor:** Raise (Alt lowers), Smooth, Flatten and Paint, in the Scene view's tools and in the Inspector. What they do goes by time, not by frames. The view shows a stroke
+  as it's made, and the file is written when the mouse is let go: one step to undo. Hills makes a whole landscape from a seed, and paints it by how steep and high it is.
+  Picture takes a height map; 16-bit PNGs are read in full. Points makes it finer or coarser and keeps its shape.
+* **Scripts** ask `ground:terrain_point(point)`, the ground above or below a place, and `ground:terrain_layer(point)`, what's mostly painted there: for steps and dust.
+* **The name:** in 2D, a terrain is a set of tiles that choose themselves (D-222). In the code, this one is `Terrain3D`.
+* **Measured** (Apple M5): a kilometer with 1,025 points a side takes 2.1 ms of the GPU at 1920 x 1080. Making a chunk's mesh again takes 1.4 ms in a Debug build.
+* Not done: caves and overhangs (models do those), holes, more than four layers, several terrains that join by themselves, changing the ground while a game runs, erosion, and
+  Scatters that place their things again when the ground under them changes.
+
 ## D-366 Sound with space (2026-12-23, TODO 5.15)
 
 * **An Audio Zone** (box, ball, or a 2D rectangle where depth doesn't count) says how placed sounds are heard while the listener is in it: an echo with its loudness, time

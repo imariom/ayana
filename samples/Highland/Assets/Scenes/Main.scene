@@ -1,0 +1,1987 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_highland.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 81cb108673a817b3186f2f7fdbcd7103 {
+  EntityInfo { name "Main Camera" }
+  Transform { position (49 7.1719 -3) rotation (0 0.9962 0.0872 0) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 55 farPlane 600 bloomStrength 0.25 }
+  Scripts { entries [ { id 26840a4ca1c23b0dc570964cb8bfddaf language Lua path @bb0bfb7f5938cff585d3847f7cd2e587 "Scripts/follow.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 62f435a61311f94f25d926f8ca1e2bb0 {
+  EntityInfo { name "Valley" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Terrain3D { asset @ec2575af6421da219c68ee6f880a81a5 "Terrain/valley.terrain" size (256 256) height 80 depth 20 layers [ { name "Grass" texture @21e8a98a2d26a01d5812990f3a2a2096 "Terrain/grass.png" normalMap @f03b7b8c35a48cc783e688263075b951 "Terrain/grass_normal.png" size 5 roughness 0.95 } { name "Rock" texture @ac3b7b030fabbd379f653a8f048ae6e7 "Terrain/rock.png" normalMap @fa42a4a18ffe6dfe10ea996342b33497 "Terrain/rock_normal.png" size 9 roughness 0.8 } { name "Snow" texture @b7eb488e7241511d74e774567339542f "Terrain/snow.png" normalMap @ddc00c8a30b70a14de146e80d331dc70 "Terrain/snow_normal.png" size 8 roughness 0.55 } { name "Gravel" texture @7957298a8ad07d643dbbc6bed3596b16 "Terrain/gravel.png" normalMap @8ecec297ddc14ddcd026439506515b5e "Terrain/gravel_normal.png" size 3 roughness 0.9 } ] blend 0.3 variation 0.16 }
+  Collider3D { shape Terrain friction 0.8 }
+}
+
+entity b708e14cfbdb0e2e4dd2b2039cd25d96 {
+  EntityInfo { name "Explorer" }
+  Transform { position (46 3.2719 4) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { model @6d97507b5d78e05b9b47f9774f0a09cb "Models/explorer.glb" material { baseColor (1 1 1) } }
+  Animator3D { clip "Walk" }
+  Collider3D { shape Capsule radius 0.27 height 1.3 offset (0 0.65 0) friction 0 }
+  CharacterController3D { maxSlope 48 }
+  AudioSource { clip @4748d99c842624816f4648851e942afd "Sounds/step.wav" volume 0.5 space Position3D nearDistance 6 farDistance 40 playOnStart false }
+  Scripts { entries [ { id 7d0a618f8dfe26b122ac33530afe5314 language Lua path @b4c714a40920c88d7c8bb7e796bb0985 "Scripts/walk.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity ceac38a925e80be90f903cc4652cbb91 {
+  EntityInfo { name "Lake" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Water3D { size (100 100) resolution 64 material { baseColor (0.05 0.16 0.2) roughness 0.04 metallic 0 } opacity 0.86 }
+}
+
+entity ce7feee8522096df5394ac877709e7eb {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.7417 0.445 0 0.5019) scale (1 1 1) }
+  Light { color (1 0.9 0.74) intensity 3.2 shadowDistance 130 }
+}
+
+entity 27bae58f13d46a0b9a5c230c0740c53a {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.16 0.36 0.68) skyHorizon (0.7 0.79 0.87) clouds 0.42 ambientSky (0.42 0.52 0.68) ambientGround (0.26 0.25 0.2) ambientStrength 0.9 fogColor (0.68 0.77 0.87) fogDensity 0.0022 sunGlow 0.6 }
+}
+
+entity ed9519fab18b7e3c08eea2d5577d7730 {
+  EntityInfo { name "Post Processing" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PostProcessing3D { ambientOcclusion 0.8 contrast 1.06 saturation 1.08 vignette 0.18 }
+}
+
+entity cc1199b6b6e37709eee22e1d1924a0ec {
+  EntityInfo { name "Hud" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 0 }
+}
+
+entity 9bc13ad6012a4fe97bde52bf7f92f3fc {
+  parent cc1199b6b6e37709eee22e1d1924a0ec
+  EntityInfo { name "Hint" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 0.5) position (0 -36) size (1100 40) }
+  UiText { text "WASD or the arrows: walk yourself" size 20 color (1 1 1 0.85) align Center verticalAlign Middle shadowColor (0 0 0 0.8) shadowOffset (1 1) }
+}
+
+entity e80232b9e18461454c3b7c17ab6c8e61 {
+  EntityInfo { name "Pine 0 Trunk" }
+  Transform { position (42.2221 19.8275 74.3292) rotation (0 0 0 1) scale (0.1801 0.8644 0.1801) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 39ad90267a090fd84993af22171b8c23 {
+  EntityInfo { name "Pine 0 Boughs 0" }
+  Transform { position (42.2221 20.5478 74.3292) rotation (0 0 0 1) scale (1.4406 1.5126 1.4406) }
+  MeshRenderer { mesh Cone material { baseColor (0.0429 0.0944 0.0472) roughness 1 metallic 0 } }
+}
+
+entity 67fad4d3497a68389b01cc11dcf79f31 {
+  EntityInfo { name "Pine 0 Boughs 1" }
+  Transform { position (42.2221 21.3402 74.3292) rotation (0 0 0 1) scale (1.0805 1.5126 1.0805) }
+  MeshRenderer { mesh Cone material { baseColor (0.049 0.1077 0.0539) roughness 1 metallic 0 } }
+}
+
+entity 4aef578c3223b9cf65e1e22df22cc9bb {
+  EntityInfo { name "Pine 0 Boughs 2" }
+  Transform { position (42.2221 22.1325 74.3292) rotation (0 0 0 1) scale (0.7203 1.5126 0.7203) }
+  MeshRenderer { mesh Cone material { baseColor (0.055 0.121 0.0605) roughness 1 metallic 0 } }
+}
+
+entity 8a2970a3581b52fecbba414da09b9dce {
+  EntityInfo { name "Pine 1 Trunk" }
+  Transform { position (20.6716 3.9379 -65.7009) rotation (0 0 0 1) scale (0.1753 0.8415 0.1753) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 2cfe4128cf122eac2eedff91a4f911a5 {
+  EntityInfo { name "Pine 1 Boughs 0" }
+  Transform { position (20.6716 4.6392 -65.7009) rotation (0 0 0 1) scale (1.4025 1.4726 1.4025) }
+  MeshRenderer { mesh Cone material { baseColor (0.0507 0.1115 0.0557) roughness 1 metallic 0 } }
+}
+
+entity e0409bbf1345d9564021ac3ce9e6ca75 {
+  EntityInfo { name "Pine 1 Boughs 1" }
+  Transform { position (20.6716 5.4105 -65.7009) rotation (0 0 0 1) scale (1.0519 1.4726 1.0519) }
+  MeshRenderer { mesh Cone material { baseColor (0.0578 0.1272 0.0636) roughness 1 metallic 0 } }
+}
+
+entity 55dca54d8a6d2a552355641d2f2f9b42 {
+  EntityInfo { name "Pine 1 Boughs 2" }
+  Transform { position (20.6716 6.1819 -65.7009) rotation (0 0 0 1) scale (0.7012 1.4726 0.7012) }
+  MeshRenderer { mesh Cone material { baseColor (0.065 0.1429 0.0715) roughness 1 metallic 0 } }
+}
+
+entity 86b593fc3c0c504daa6ee7f6937f1636 {
+  EntityInfo { name "Pine 2 Trunk" }
+  Transform { position (-51.1357 11.707 -50.0753) rotation (0 0 0 1) scale (0.3469 1.6652 0.3469) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 058d28ca5482ebc5c0c7beec560a9983 {
+  EntityInfo { name "Pine 2 Boughs 0" }
+  Transform { position (-51.1357 13.0947 -50.0753) rotation (0 0 0 1) scale (2.7754 2.9142 2.7754) }
+  MeshRenderer { mesh Cone material { baseColor (0.0507 0.1115 0.0558) roughness 1 metallic 0 } }
+}
+
+entity 6f5b515dcb6e01a57cb83cdb4203ced0 {
+  EntityInfo { name "Pine 2 Boughs 1" }
+  Transform { position (-51.1357 14.6212 -50.0753) rotation (0 0 0 1) scale (2.0815 2.9142 2.0815) }
+  MeshRenderer { mesh Cone material { baseColor (0.0578 0.1272 0.0636) roughness 1 metallic 0 } }
+}
+
+entity c068bc379719d49c50f4ee80e1f39fb7 {
+  EntityInfo { name "Pine 2 Boughs 2" }
+  Transform { position (-51.1357 16.1477 -50.0753) rotation (0 0 0 1) scale (1.3877 2.9142 1.3877) }
+  MeshRenderer { mesh Cone material { baseColor (0.065 0.143 0.0715) roughness 1 metallic 0 } }
+}
+
+entity 73544b43e6634132334ad7a360b19ec8 {
+  EntityInfo { name "Pine 3 Trunk" }
+  Transform { position (69.2985 15.7212 -35.4132) rotation (0 0 0 1) scale (0.2382 1.1434 0.2382) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 907f87245ba562c6bd9c519cc66e595d {
+  EntityInfo { name "Pine 3 Boughs 0" }
+  Transform { position (69.2985 16.674 -35.4132) rotation (0 0 0 1) scale (1.9057 2.0009 1.9057) }
+  MeshRenderer { mesh Cone material { baseColor (0.0372 0.0818 0.0409) roughness 1 metallic 0 } }
+}
+
+entity de1cfcc239fd4394d693e91a5482b6d7 {
+  EntityInfo { name "Pine 3 Boughs 1" }
+  Transform { position (69.2985 17.7221 -35.4132) rotation (0 0 0 1) scale (1.4292 2.0009 1.4292) }
+  MeshRenderer { mesh Cone material { baseColor (0.0424 0.0933 0.0467) roughness 1 metallic 0 } }
+}
+
+entity ce0224149bed93544caf2ff21324a825 {
+  EntityInfo { name "Pine 3 Boughs 2" }
+  Transform { position (69.2985 18.7702 -35.4132) rotation (0 0 0 1) scale (0.9528 2.0009 0.9528) }
+  MeshRenderer { mesh Cone material { baseColor (0.0477 0.1049 0.0524) roughness 1 metallic 0 } }
+}
+
+entity 6c27acb4affe0159709b8c198a188cfa {
+  EntityInfo { name "Pine 4 Trunk" }
+  Transform { position (-62.3565 28.5423 -76.5354) rotation (0 0 0 1) scale (0.2277 1.0931 0.2277) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 1a81dd3c2503066a50e0390e4bea3c53 {
+  EntityInfo { name "Pine 4 Boughs 0" }
+  Transform { position (-62.3565 29.4532 -76.5354) rotation (0 0 0 1) scale (1.8219 1.913 1.8219) }
+  MeshRenderer { mesh Cone material { baseColor (0.0455 0.1002 0.0501) roughness 1 metallic 0 } }
+}
+
+entity 366b351d4a707b13d7eec8206e8af251 {
+  EntityInfo { name "Pine 4 Boughs 1" }
+  Transform { position (-62.3565 30.4553 -76.5354) rotation (0 0 0 1) scale (1.3664 1.913 1.3664) }
+  MeshRenderer { mesh Cone material { baseColor (0.052 0.1143 0.0572) roughness 1 metallic 0 } }
+}
+
+entity 07d0fe37799e82621d14ab88669cf22a {
+  EntityInfo { name "Pine 4 Boughs 2" }
+  Transform { position (-62.3565 31.4573 -76.5354) rotation (0 0 0 1) scale (0.911 1.913 0.911) }
+  MeshRenderer { mesh Cone material { baseColor (0.0584 0.1285 0.0642) roughness 1 metallic 0 } }
+}
+
+entity 11809b4ee925b5ffdf8d42b884839ab3 {
+  EntityInfo { name "Pine 5 Trunk" }
+  Transform { position (56.0592 3.666 -3.3888) rotation (0 0 0 1) scale (0.2303 1.1053 0.2303) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity facb41a63e9d200c2653b524716f0b23 {
+  EntityInfo { name "Pine 5 Boughs 0" }
+  Transform { position (56.0592 4.5871 -3.3888) rotation (0 0 0 1) scale (1.8421 1.9342 1.8421) }
+  MeshRenderer { mesh Cone material { baseColor (0.0432 0.095 0.0475) roughness 1 metallic 0 } }
+}
+
+entity 9a55afdec15e846361f2cbf00795f4f9 {
+  EntityInfo { name "Pine 5 Boughs 1" }
+  Transform { position (56.0592 5.6003 -3.3888) rotation (0 0 0 1) scale (1.3816 1.9342 1.3816) }
+  MeshRenderer { mesh Cone material { baseColor (0.0493 0.1085 0.0542) roughness 1 metallic 0 } }
+}
+
+entity 4c33b8ade86a2ba8d76b7d4af712431c {
+  EntityInfo { name "Pine 5 Boughs 2" }
+  Transform { position (56.0592 6.6134 -3.3888) rotation (0 0 0 1) scale (0.9211 1.9342 0.9211) }
+  MeshRenderer { mesh Cone material { baseColor (0.0554 0.1219 0.0609) roughness 1 metallic 0 } }
+}
+
+entity affc486bda329e3d03ca22433ec994e7 {
+  EntityInfo { name "Pine 6 Trunk" }
+  Transform { position (-27.3888 4.4906 -25.5564) rotation (0 0 0 1) scale (0.2668 1.2807 0.2668) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 2af3e0051cbc46dcf9d202ed6f91f770 {
+  EntityInfo { name "Pine 6 Boughs 0" }
+  Transform { position (-27.3888 5.5579 -25.5564) rotation (0 0 0 1) scale (2.1346 2.2413 2.1346) }
+  MeshRenderer { mesh Cone material { baseColor (0.0488 0.1074 0.0537) roughness 1 metallic 0 } }
+}
+
+entity da893c2b89da3bfd1c36c3499a9a3ef9 {
+  EntityInfo { name "Pine 6 Boughs 1" }
+  Transform { position (-27.3888 6.7319 -25.5564) rotation (0 0 0 1) scale (1.6009 2.2413 1.6009) }
+  MeshRenderer { mesh Cone material { baseColor (0.0557 0.1226 0.0613) roughness 1 metallic 0 } }
+}
+
+entity 59bf527e3196d35d3c8f1a8d6bcd39d4 {
+  EntityInfo { name "Pine 6 Boughs 2" }
+  Transform { position (-27.3888 7.9059 -25.5564) rotation (0 0 0 1) scale (1.0673 2.2413 1.0673) }
+  MeshRenderer { mesh Cone material { baseColor (0.0626 0.1378 0.0689) roughness 1 metallic 0 } }
+}
+
+entity 6f3af3eb62d6a26447d8b2e5841244b0 {
+  EntityInfo { name "Pine 7 Trunk" }
+  Transform { position (-71.9523 11.3043 -28.0297) rotation (0 0 0 1) scale (0.2819 1.3531 0.2819) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 24b5723bd1264093a91d4fed6004114a {
+  EntityInfo { name "Pine 7 Boughs 0" }
+  Transform { position (-71.9523 12.4319 -28.0297) rotation (0 0 0 1) scale (2.2552 2.3679 2.2552) }
+  MeshRenderer { mesh Cone material { baseColor (0.0516 0.1134 0.0567) roughness 1 metallic 0 } }
+}
+
+entity 59adabdd81106c1300e310cb41b1d13c {
+  EntityInfo { name "Pine 7 Boughs 1" }
+  Transform { position (-71.9523 13.6722 -28.0297) rotation (0 0 0 1) scale (1.6914 2.3679 1.6914) }
+  MeshRenderer { mesh Cone material { baseColor (0.0588 0.1294 0.0647) roughness 1 metallic 0 } }
+}
+
+entity 36a562eb85f4eb844632bec84e764028 {
+  EntityInfo { name "Pine 7 Boughs 2" }
+  Transform { position (-71.9523 14.9126 -28.0297) rotation (0 0 0 1) scale (1.1276 2.3679 1.1276) }
+  MeshRenderer { mesh Cone material { baseColor (0.0661 0.1455 0.0727) roughness 1 metallic 0 } }
+}
+
+entity 9212eecfd74ad8a207d999a0c6222a70 {
+  EntityInfo { name "Pine 8 Trunk" }
+  Transform { position (-28.1671 10.1824 74.6588) rotation (0 0 0 1) scale (0.2704 1.2979 0.2704) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity e8fb864198087e7e3709495203e16f1d {
+  EntityInfo { name "Pine 8 Boughs 0" }
+  Transform { position (-28.1671 11.264 74.6588) rotation (0 0 0 1) scale (2.1632 2.2714 2.1632) }
+  MeshRenderer { mesh Cone material { baseColor (0.04 0.0879 0.044) roughness 1 metallic 0 } }
+}
+
+entity 982a2c7483276d1bdc8cb501de52d8a2 {
+  EntityInfo { name "Pine 8 Boughs 1" }
+  Transform { position (-28.1671 12.4537 74.6588) rotation (0 0 0 1) scale (1.6224 2.2714 1.6224) }
+  MeshRenderer { mesh Cone material { baseColor (0.0456 0.1004 0.0502) roughness 1 metallic 0 } }
+}
+
+entity 5e79d5f0a6e102734680a920efc4ecd7 {
+  EntityInfo { name "Pine 8 Boughs 2" }
+  Transform { position (-28.1671 13.6435 74.6588) rotation (0 0 0 1) scale (1.0816 2.2714 1.0816) }
+  MeshRenderer { mesh Cone material { baseColor (0.0513 0.1128 0.0564) roughness 1 metallic 0 } }
+}
+
+entity 156006c57e86105bce23bbdb1d647513 {
+  EntityInfo { name "Pine 9 Trunk" }
+  Transform { position (16.537 7.2728 57.428) rotation (0 0 0 1) scale (0.2547 1.2228 0.2547) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 0c05248c81c6cb2b445ac29c550c4e44 {
+  EntityInfo { name "Pine 9 Boughs 0" }
+  Transform { position (16.537 8.2917 57.428) rotation (0 0 0 1) scale (2.0379 2.1398 2.0379) }
+  MeshRenderer { mesh Cone material { baseColor (0.0421 0.0925 0.0463) roughness 1 metallic 0 } }
+}
+
+entity dc5b77c4bf33227b078c0993e9016352 {
+  EntityInfo { name "Pine 9 Boughs 1" }
+  Transform { position (16.537 9.4126 57.428) rotation (0 0 0 1) scale (1.5284 2.1398 1.5284) }
+  MeshRenderer { mesh Cone material { baseColor (0.048 0.1056 0.0528) roughness 1 metallic 0 } }
+}
+
+entity 75f43514398eddf59d1fe6d7346ba657 {
+  EntityInfo { name "Pine 9 Boughs 2" }
+  Transform { position (16.537 10.5335 57.428) rotation (0 0 0 1) scale (1.019 2.1398 1.019) }
+  MeshRenderer { mesh Cone material { baseColor (0.0539 0.1187 0.0593) roughness 1 metallic 0 } }
+}
+
+entity 399a6f23bbbd038365a88a940b7d4745 {
+  EntityInfo { name "Pine 10 Trunk" }
+  Transform { position (40.7729 20.1987 79.1645) rotation (0 0 0 1) scale (0.2853 1.3695 0.2853) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity b8382324d7bb6f3d9a0cff1320afa018 {
+  EntityInfo { name "Pine 10 Boughs 0" }
+  Transform { position (40.7729 21.34 79.1645) rotation (0 0 0 1) scale (2.2826 2.3967 2.2826) }
+  MeshRenderer { mesh Cone material { baseColor (0.0491 0.108 0.054) roughness 1 metallic 0 } }
+}
+
+entity a1b1d1a266dc8bdf1ea74ca2c477f321 {
+  EntityInfo { name "Pine 10 Boughs 1" }
+  Transform { position (40.7729 22.5954 79.1645) rotation (0 0 0 1) scale (1.7119 2.3967 1.7119) }
+  MeshRenderer { mesh Cone material { baseColor (0.056 0.1232 0.0616) roughness 1 metallic 0 } }
+}
+
+entity ac3b30ccb6206f60791844bf4e9c423f {
+  EntityInfo { name "Pine 10 Boughs 2" }
+  Transform { position (40.7729 23.8508 79.1645) rotation (0 0 0 1) scale (1.1413 2.3967 1.1413) }
+  MeshRenderer { mesh Cone material { baseColor (0.0629 0.1384 0.0692) roughness 1 metallic 0 } }
+}
+
+entity 47d7f7c2bc7c57afc0be7806dff352bf {
+  EntityInfo { name "Pine 11 Trunk" }
+  Transform { position (-69.233 11.7523 -11.5183) rotation (0 0 0 1) scale (0.2011 0.9654 0.2011) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 0364ea7879f23d6d3eb31f13fcd29864 {
+  EntityInfo { name "Pine 11 Boughs 0" }
+  Transform { position (-69.233 12.5567 -11.5183) rotation (0 0 0 1) scale (1.6089 1.6894 1.6089) }
+  MeshRenderer { mesh Cone material { baseColor (0.0502 0.1103 0.0552) roughness 1 metallic 0 } }
+}
+
+entity 477a35629f08088cd8dd20c02c58e7c2 {
+  EntityInfo { name "Pine 11 Boughs 1" }
+  Transform { position (-69.233 13.4417 -11.5183) rotation (0 0 0 1) scale (1.2067 1.6894 1.2067) }
+  MeshRenderer { mesh Cone material { baseColor (0.0572 0.1259 0.063) roughness 1 metallic 0 } }
+}
+
+entity 611c8e9c08094c668b7ecb8e3eebea4c {
+  EntityInfo { name "Pine 11 Boughs 2" }
+  Transform { position (-69.233 14.3266 -11.5183) rotation (0 0 0 1) scale (0.8045 1.6894 0.8045) }
+  MeshRenderer { mesh Cone material { baseColor (0.0643 0.1415 0.0707) roughness 1 metallic 0 } }
+}
+
+entity cf3a9145fb5cf44fe73cfdb8982cedab {
+  EntityInfo { name "Pine 12 Trunk" }
+  Transform { position (-36.1129 4.1934 -8.2447) rotation (0 0 0 1) scale (0.3499 1.6794 0.3499) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity e19b5ad8e50485f592328a49318613ee {
+  EntityInfo { name "Pine 12 Boughs 0" }
+  Transform { position (-36.1129 5.5929 -8.2447) rotation (0 0 0 1) scale (2.799 2.939 2.799) }
+  MeshRenderer { mesh Cone material { baseColor (0.0503 0.1107 0.0553) roughness 1 metallic 0 } }
+}
+
+entity 8687cc2fd71da6835678508b1646f9a0 {
+  EntityInfo { name "Pine 12 Boughs 1" }
+  Transform { position (-36.1129 7.1324 -8.2447) rotation (0 0 0 1) scale (2.0993 2.939 2.0993) }
+  MeshRenderer { mesh Cone material { baseColor (0.0574 0.1263 0.0631) roughness 1 metallic 0 } }
+}
+
+entity f29f9158c83773bf338b8dad6d1538b3 {
+  EntityInfo { name "Pine 12 Boughs 2" }
+  Transform { position (-36.1129 8.6719 -8.2447) rotation (0 0 0 1) scale (1.3995 2.939 1.3995) }
+  MeshRenderer { mesh Cone material { baseColor (0.0645 0.1419 0.071) roughness 1 metallic 0 } }
+}
+
+entity 1dfed16d213d3e6945f0cd594666db37 {
+  EntityInfo { name "Pine 13 Trunk" }
+  Transform { position (-3.6885 4.1306 -36.78) rotation (0 0 0 1) scale (0.2457 1.1792 0.2457) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity c2f7c83fc3173ff5565fd490e69e453f {
+  EntityInfo { name "Pine 13 Boughs 0" }
+  Transform { position (-3.6885 5.1132 -36.78) rotation (0 0 0 1) scale (1.9653 2.0636 1.9653) }
+  MeshRenderer { mesh Cone material { baseColor (0.0368 0.081 0.0405) roughness 1 metallic 0 } }
+}
+
+entity 5a29a917a2343b3c964522bc0cdc6c84 {
+  EntityInfo { name "Pine 13 Boughs 1" }
+  Transform { position (-3.6885 6.1941 -36.78) rotation (0 0 0 1) scale (1.474 2.0636 1.474) }
+  MeshRenderer { mesh Cone material { baseColor (0.042 0.0924 0.0462) roughness 1 metallic 0 } }
+}
+
+entity 94d10cfaf6b9af9a12c7acd7c43f116d {
+  EntityInfo { name "Pine 13 Boughs 2" }
+  Transform { position (-3.6885 7.2751 -36.78) rotation (0 0 0 1) scale (0.9827 2.0636 0.9827) }
+  MeshRenderer { mesh Cone material { baseColor (0.0472 0.1038 0.0519) roughness 1 metallic 0 } }
+}
+
+entity 54cd17a78c38c6cbbc13f96d620dcef3 {
+  EntityInfo { name "Pine 14 Trunk" }
+  Transform { position (-24.4066 3.5324 50.34) rotation (0 0 0 1) scale (0.3106 1.4909 0.3106) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 07adb02d601b5d2df56585b89192547d {
+  EntityInfo { name "Pine 14 Boughs 0" }
+  Transform { position (-24.4066 4.7748 50.34) rotation (0 0 0 1) scale (2.4849 2.6091 2.4849) }
+  MeshRenderer { mesh Cone material { baseColor (0.0473 0.104 0.052) roughness 1 metallic 0 } }
+}
+
+entity b0097995e7e237d5d58600d8eaedf1ab {
+  EntityInfo { name "Pine 14 Boughs 1" }
+  Transform { position (-24.4066 6.1415 50.34) rotation (0 0 0 1) scale (1.8636 2.6091 1.8636) }
+  MeshRenderer { mesh Cone material { baseColor (0.054 0.1187 0.0594) roughness 1 metallic 0 } }
+}
+
+entity fa1bc8a19e03445fa12763ae3706c0af {
+  EntityInfo { name "Pine 14 Boughs 2" }
+  Transform { position (-24.4066 7.5082 50.34) rotation (0 0 0 1) scale (1.2424 2.6091 1.2424) }
+  MeshRenderer { mesh Cone material { baseColor (0.0606 0.1334 0.0667) roughness 1 metallic 0 } }
+}
+
+entity c852336d10ddf4f285735dc3564bf097 {
+  EntityInfo { name "Pine 15 Trunk" }
+  Transform { position (28.8672 4.1327 45.6964) rotation (0 0 0 1) scale (0.2386 1.1453 0.2386) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity f9bb8874e55d8e5a6e63c99871fe1d41 {
+  EntityInfo { name "Pine 15 Boughs 0" }
+  Transform { position (28.8672 5.0871 45.6964) rotation (0 0 0 1) scale (1.9088 2.0042 1.9088) }
+  MeshRenderer { mesh Cone material { baseColor (0.0475 0.1044 0.0522) roughness 1 metallic 0 } }
+}
+
+entity 9b2b3427a4a4f654048c2f24a5677c7e {
+  EntityInfo { name "Pine 15 Boughs 1" }
+  Transform { position (28.8672 6.1369 45.6964) rotation (0 0 0 1) scale (1.4316 2.0042 1.4316) }
+  MeshRenderer { mesh Cone material { baseColor (0.0542 0.1192 0.0596) roughness 1 metallic 0 } }
+}
+
+entity 6a7392c5ad0a27c0ecf2d8136fcd06ea {
+  EntityInfo { name "Pine 15 Boughs 2" }
+  Transform { position (28.8672 7.1868 45.6964) rotation (0 0 0 1) scale (0.9544 2.0042 0.9544) }
+  MeshRenderer { mesh Cone material { baseColor (0.0609 0.1339 0.067) roughness 1 metallic 0 } }
+}
+
+entity 3728e882f03755445a36430a936d3ad2 {
+  EntityInfo { name "Pine 16 Trunk" }
+  Transform { position (-38.57 4.2303 -2.5194) rotation (0 0 0 1) scale (0.3097 1.4866 0.3097) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity a2724adc7f6caeafa88d8512202462ad {
+  EntityInfo { name "Pine 16 Boughs 0" }
+  Transform { position (-38.57 5.4691 -2.5194) rotation (0 0 0 1) scale (2.4776 2.6015 2.4776) }
+  MeshRenderer { mesh Cone material { baseColor (0.0472 0.1039 0.0519) roughness 1 metallic 0 } }
+}
+
+entity 2f734bf26f72da31da67d2f08b421472 {
+  EntityInfo { name "Pine 16 Boughs 1" }
+  Transform { position (-38.57 6.8318 -2.5194) rotation (0 0 0 1) scale (1.8582 2.6015 1.8582) }
+  MeshRenderer { mesh Cone material { baseColor (0.0539 0.1185 0.0593) roughness 1 metallic 0 } }
+}
+
+entity abd12069bd1fc592f96ef8c34def15c1 {
+  EntityInfo { name "Pine 16 Boughs 2" }
+  Transform { position (-38.57 8.1945 -2.5194) rotation (0 0 0 1) scale (1.2388 2.6015 1.2388) }
+  MeshRenderer { mesh Cone material { baseColor (0.0605 0.1332 0.0666) roughness 1 metallic 0 } }
+}
+
+entity 4ba45fae03cddcb2fbb405140a17c1f5 {
+  EntityInfo { name "Pine 17 Trunk" }
+  Transform { position (-43.8782 3.3404 30.2092) rotation (0 0 0 1) scale (0.256 1.2289 0.256) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity d36e6e78c5b55ce8ac7728127dbb9266 {
+  EntityInfo { name "Pine 17 Boughs 0" }
+  Transform { position (-43.8782 4.3645 30.2092) rotation (0 0 0 1) scale (2.0481 2.1505 2.0481) }
+  MeshRenderer { mesh Cone material { baseColor (0.0496 0.1092 0.0546) roughness 1 metallic 0 } }
+}
+
+entity 91f24b14d1abbbd6810564dc402421e8 {
+  EntityInfo { name "Pine 17 Boughs 1" }
+  Transform { position (-43.8782 5.4909 30.2092) rotation (0 0 0 1) scale (1.5361 2.1505 1.5361) }
+  MeshRenderer { mesh Cone material { baseColor (0.0566 0.1246 0.0623) roughness 1 metallic 0 } }
+}
+
+entity b70592984ddb39d1296d0d48cad1cb86 {
+  EntityInfo { name "Pine 17 Boughs 2" }
+  Transform { position (-43.8782 6.6174 30.2092) rotation (0 0 0 1) scale (1.0241 2.1505 1.0241) }
+  MeshRenderer { mesh Cone material { baseColor (0.0636 0.14 0.07) roughness 1 metallic 0 } }
+}
+
+entity 5ad590a8a6af89c47c077cac627f3cf8 {
+  EntityInfo { name "Pine 18 Trunk" }
+  Transform { position (25.9489 6.4681 52.3822) rotation (0 0 0 1) scale (0.2359 1.1322 0.2359) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity cd32d8175b902bb98a8f2074eabb0edf {
+  EntityInfo { name "Pine 18 Boughs 0" }
+  Transform { position (25.9489 7.4117 52.3822) rotation (0 0 0 1) scale (1.887 1.9814 1.887) }
+  MeshRenderer { mesh Cone material { baseColor (0.0463 0.1019 0.0509) roughness 1 metallic 0 } }
+}
+
+entity 4f2798ffef6cf3ff13e8b1c45b87c5bf {
+  EntityInfo { name "Pine 18 Boughs 1" }
+  Transform { position (25.9489 8.4495 52.3822) rotation (0 0 0 1) scale (1.4153 1.9814 1.4153) }
+  MeshRenderer { mesh Cone material { baseColor (0.0529 0.1163 0.0581) roughness 1 metallic 0 } }
+}
+
+entity 7eabd1ceb3bb0610171f4521ca1b16f4 {
+  EntityInfo { name "Pine 18 Boughs 2" }
+  Transform { position (25.9489 9.4874 52.3822) rotation (0 0 0 1) scale (0.9435 1.9814 0.9435) }
+  MeshRenderer { mesh Cone material { baseColor (0.0594 0.1307 0.0653) roughness 1 metallic 0 } }
+}
+
+entity 504d53eff94ead88f4155e1512dfa16c {
+  EntityInfo { name "Pine 19 Trunk" }
+  Transform { position (-26.3921 4.2015 60.3468) rotation (0 0 0 1) scale (0.3272 1.5707 0.3272) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity a124ca7a5390b9414917a24a2c3ff30b {
+  EntityInfo { name "Pine 19 Boughs 0" }
+  Transform { position (-26.3921 5.5104 60.3468) rotation (0 0 0 1) scale (2.6179 2.7488 2.6179) }
+  MeshRenderer { mesh Cone material { baseColor (0.0472 0.1038 0.0519) roughness 1 metallic 0 } }
+}
+
+entity c247972de7be27b08dc767cf256e4350 {
+  EntityInfo { name "Pine 19 Boughs 1" }
+  Transform { position (-26.3921 6.9503 60.3468) rotation (0 0 0 1) scale (1.9634 2.7488 1.9634) }
+  MeshRenderer { mesh Cone material { baseColor (0.0538 0.1184 0.0592) roughness 1 metallic 0 } }
+}
+
+entity 613e28ca8918021589cf76084c02a68e {
+  EntityInfo { name "Pine 19 Boughs 2" }
+  Transform { position (-26.3921 8.3901 60.3468) rotation (0 0 0 1) scale (1.3089 2.7488 1.3089) }
+  MeshRenderer { mesh Cone material { baseColor (0.0605 0.1331 0.0665) roughness 1 metallic 0 } }
+}
+
+entity 3cd6892f9c8b8f55cfc820a30a9f3565 {
+  EntityInfo { name "Pine 20 Trunk" }
+  Transform { position (-58.7536 29.0783 59.2452) rotation (0 0 0 1) scale (0.339 1.6274 0.339) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 581387f42260141886d5aa1d6172794b {
+  EntityInfo { name "Pine 20 Boughs 0" }
+  Transform { position (-58.7536 30.4344 59.2452) rotation (0 0 0 1) scale (2.7123 2.848 2.7123) }
+  MeshRenderer { mesh Cone material { baseColor (0.0431 0.0949 0.0474) roughness 1 metallic 0 } }
+}
+
+entity b3572f76f39fb98addcb75c879adc001 {
+  EntityInfo { name "Pine 20 Boughs 1" }
+  Transform { position (-58.7536 31.9262 59.2452) rotation (0 0 0 1) scale (2.0343 2.848 2.0343) }
+  MeshRenderer { mesh Cone material { baseColor (0.0492 0.1083 0.0541) roughness 1 metallic 0 } }
+}
+
+entity fca34ff4ba920bf3a4e4d5c4aa67e940 {
+  EntityInfo { name "Pine 20 Boughs 2" }
+  Transform { position (-58.7536 33.418 59.2452) rotation (0 0 0 1) scale (1.3562 2.848 1.3562) }
+  MeshRenderer { mesh Cone material { baseColor (0.0553 0.1217 0.0608) roughness 1 metallic 0 } }
+}
+
+entity 14a0fc27c2fa52a0dccc63dd3306fd81 {
+  EntityInfo { name "Pine 21 Trunk" }
+  Transform { position (40.5422 6.6609 -57.7585) rotation (0 0 0 1) scale (0.3116 1.4955 0.3116) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity eb97c6e1fc1ad28344eb8b147ad8992e {
+  EntityInfo { name "Pine 21 Boughs 0" }
+  Transform { position (40.5422 7.9072 -57.7585) rotation (0 0 0 1) scale (2.4925 2.6171 2.4925) }
+  MeshRenderer { mesh Cone material { baseColor (0.0451 0.0992 0.0496) roughness 1 metallic 0 } }
+}
+
+entity 10877ed2469a5de2709a2874d2ee1c31 {
+  EntityInfo { name "Pine 21 Boughs 1" }
+  Transform { position (40.5422 9.2781 -57.7585) rotation (0 0 0 1) scale (1.8694 2.6171 1.8694) }
+  MeshRenderer { mesh Cone material { baseColor (0.0515 0.1132 0.0566) roughness 1 metallic 0 } }
+}
+
+entity 4c2444944ce7a5eba8fc05f252209bc0 {
+  EntityInfo { name "Pine 21 Boughs 2" }
+  Transform { position (40.5422 10.6489 -57.7585) rotation (0 0 0 1) scale (1.2463 2.6171 1.2463) }
+  MeshRenderer { mesh Cone material { baseColor (0.0578 0.1273 0.0636) roughness 1 metallic 0 } }
+}
+
+entity 27b365624993c9fe9d726b7397c6c702 {
+  EntityInfo { name "Pine 22 Trunk" }
+  Transform { position (-49.4493 3.497 32.7285) rotation (0 0 0 1) scale (0.2854 1.3699 0.2854) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 326a1ae301aef24efe14cbab6bed4288 {
+  EntityInfo { name "Pine 22 Boughs 0" }
+  Transform { position (-49.4493 4.6386 32.7285) rotation (0 0 0 1) scale (2.2832 2.3974 2.2832) }
+  MeshRenderer { mesh Cone material { baseColor (0.0348 0.0766 0.0383) roughness 1 metallic 0 } }
+}
+
+entity 643082cbf755793c5040d7a384fc139a {
+  EntityInfo { name "Pine 22 Boughs 1" }
+  Transform { position (-49.4493 5.8943 32.7285) rotation (0 0 0 1) scale (1.7124 2.3974 1.7124) }
+  MeshRenderer { mesh Cone material { baseColor (0.0397 0.0874 0.0437) roughness 1 metallic 0 } }
+}
+
+entity 673c95f985942b20cd10bbd0c12a1031 {
+  EntityInfo { name "Pine 22 Boughs 2" }
+  Transform { position (-49.4493 7.1501 32.7285) rotation (0 0 0 1) scale (1.1416 2.3974 1.1416) }
+  MeshRenderer { mesh Cone material { baseColor (0.0446 0.0982 0.0491) roughness 1 metallic 0 } }
+}
+
+entity 47d431fcb06a54b708e71a548053702a {
+  EntityInfo { name "Pine 23 Trunk" }
+  Transform { position (-38.9791 4.2532 -15.8326) rotation (0 0 0 1) scale (0.1951 0.9367 0.1951) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity a1a83e711466bc6684aec5f62c653731 {
+  EntityInfo { name "Pine 23 Boughs 0" }
+  Transform { position (-38.9791 5.0338 -15.8326) rotation (0 0 0 1) scale (1.5611 1.6392 1.5611) }
+  MeshRenderer { mesh Cone material { baseColor (0.0499 0.1098 0.0549) roughness 1 metallic 0 } }
+}
+
+entity 62e9fe2b17edb5831e35e4c0cff993df {
+  EntityInfo { name "Pine 23 Boughs 1" }
+  Transform { position (-38.9791 5.8924 -15.8326) rotation (0 0 0 1) scale (1.1708 1.6392 1.1708) }
+  MeshRenderer { mesh Cone material { baseColor (0.0569 0.1253 0.0626) roughness 1 metallic 0 } }
+}
+
+entity dce84102d2650b6cabaafdf8f08f72ea {
+  EntityInfo { name "Pine 23 Boughs 2" }
+  Transform { position (-38.9791 6.751 -15.8326) rotation (0 0 0 1) scale (0.7806 1.6392 0.7806) }
+  MeshRenderer { mesh Cone material { baseColor (0.064 0.1408 0.0704) roughness 1 metallic 0 } }
+}
+
+entity e90028ff0eadde7d82b75ea9f2c1b531 {
+  EntityInfo { name "Pine 24 Trunk" }
+  Transform { position (19.9873 5.0121 -71.3114) rotation (0 0 0 1) scale (0.2704 1.298 0.2704) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity e82ea0ff6e8e511b35c534ac0ba7e7ae {
+  EntityInfo { name "Pine 24 Boughs 0" }
+  Transform { position (19.9873 6.0937 -71.3114) rotation (0 0 0 1) scale (2.1633 2.2715 2.1633) }
+  MeshRenderer { mesh Cone material { baseColor (0.0405 0.0891 0.0445) roughness 1 metallic 0 } }
+}
+
+entity a24edec05993a297e09c6a5e9c624fbe {
+  EntityInfo { name "Pine 24 Boughs 1" }
+  Transform { position (19.9873 7.2836 -71.3114) rotation (0 0 0 1) scale (1.6225 2.2715 1.6225) }
+  MeshRenderer { mesh Cone material { baseColor (0.0462 0.1017 0.0508) roughness 1 metallic 0 } }
+}
+
+entity de3f1cdfafde0f7de7e744967709a365 {
+  EntityInfo { name "Pine 24 Boughs 2" }
+  Transform { position (19.9873 8.4734 -71.3114) rotation (0 0 0 1) scale (1.0817 2.2715 1.0817) }
+  MeshRenderer { mesh Cone material { baseColor (0.0519 0.1142 0.0571) roughness 1 metallic 0 } }
+}
+
+entity 9015b3c82ddcf729d61a8c35e2aa358b {
+  EntityInfo { name "Pine 25 Trunk" }
+  Transform { position (56.0599 4.2463 -14.2381) rotation (0 0 0 1) scale (0.3173 1.5229 0.3173) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 53e38be7a8446380008bf9c6fc775a55 {
+  EntityInfo { name "Pine 25 Boughs 0" }
+  Transform { position (56.0599 5.5154 -14.2381) rotation (0 0 0 1) scale (2.5382 2.6651 2.5382) }
+  MeshRenderer { mesh Cone material { baseColor (0.0463 0.1018 0.0509) roughness 1 metallic 0 } }
+}
+
+entity 2f8b424c24e3202dc286417a704911cd {
+  EntityInfo { name "Pine 25 Boughs 1" }
+  Transform { position (56.0599 6.9114 -14.2381) rotation (0 0 0 1) scale (1.9036 2.6651 1.9036) }
+  MeshRenderer { mesh Cone material { baseColor (0.0528 0.1162 0.0581) roughness 1 metallic 0 } }
+}
+
+entity be7036213cab9bbf67b9de360560fedf {
+  EntityInfo { name "Pine 25 Boughs 2" }
+  Transform { position (56.0599 8.3074 -14.2381) rotation (0 0 0 1) scale (1.2691 2.6651 1.2691) }
+  MeshRenderer { mesh Cone material { baseColor (0.0594 0.1306 0.0653) roughness 1 metallic 0 } }
+}
+
+entity 1acc18f5ab89d3def64fae7a96391a6c {
+  EntityInfo { name "Pine 26 Trunk" }
+  Transform { position (-22.9781 8.1682 -62.9882) rotation (0 0 0 1) scale (0.2793 1.3406 0.2793) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 06f6c89adbf6b68af62ea240fbef9abe {
+  EntityInfo { name "Pine 26 Boughs 0" }
+  Transform { position (-22.9781 9.2854 -62.9882) rotation (0 0 0 1) scale (2.2343 2.346 2.2343) }
+  MeshRenderer { mesh Cone material { baseColor (0.0448 0.0985 0.0493) roughness 1 metallic 0 } }
+}
+
+entity c19edbbde09c9d2a2e04dc1b7c15cf3f {
+  EntityInfo { name "Pine 26 Boughs 1" }
+  Transform { position (-22.9781 10.5143 -62.9882) rotation (0 0 0 1) scale (1.6757 2.346 1.6757) }
+  MeshRenderer { mesh Cone material { baseColor (0.0511 0.1124 0.0562) roughness 1 metallic 0 } }
+}
+
+entity a7baf412891734797e1ad42fbbe63a32 {
+  EntityInfo { name "Pine 26 Boughs 2" }
+  Transform { position (-22.9781 11.7431 -62.9882) rotation (0 0 0 1) scale (1.1172 2.346 1.1172) }
+  MeshRenderer { mesh Cone material { baseColor (0.0574 0.1263 0.0632) roughness 1 metallic 0 } }
+}
+
+entity a1c01e8f3ed00d12bddfe7d5b2a488c5 {
+  EntityInfo { name "Pine 27 Trunk" }
+  Transform { position (20.2696 3.7282 -63.2367) rotation (0 0 0 1) scale (0.2852 1.3687 0.2852) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 54b64e76c2cd0cee6f0e75aa24cc31d4 {
+  EntityInfo { name "Pine 27 Boughs 0" }
+  Transform { position (20.2696 4.8688 -63.2367) rotation (0 0 0 1) scale (2.2812 2.3953 2.2812) }
+  MeshRenderer { mesh Cone material { baseColor (0.051 0.1123 0.0562) roughness 1 metallic 0 } }
+}
+
+entity 2ddcf7535c25fa5ecd5445634350283a {
+  EntityInfo { name "Pine 27 Boughs 1" }
+  Transform { position (20.2696 6.1235 -63.2367) rotation (0 0 0 1) scale (1.7109 2.3953 1.7109) }
+  MeshRenderer { mesh Cone material { baseColor (0.0583 0.1282 0.0641) roughness 1 metallic 0 } }
+}
+
+entity 0a7cf3c003e08f71ce0a5d5393844643 {
+  EntityInfo { name "Pine 27 Boughs 2" }
+  Transform { position (20.2696 7.3781 -63.2367) rotation (0 0 0 1) scale (1.1406 2.3953 1.1406) }
+  MeshRenderer { mesh Cone material { baseColor (0.0655 0.144 0.072) roughness 1 metallic 0 } }
+}
+
+entity bd37cb1d678f94faeea0a34114af75dd {
+  EntityInfo { name "Pine 28 Trunk" }
+  Transform { position (-48.1649 7.4463 -36.697) rotation (0 0 0 1) scale (0.3452 1.6569 0.3452) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 6e4082b7f8f84bd1faf734d939ebf30a {
+  EntityInfo { name "Pine 28 Boughs 0" }
+  Transform { position (-48.1649 8.827 -36.697) rotation (0 0 0 1) scale (2.7614 2.8995 2.7614) }
+  MeshRenderer { mesh Cone material { baseColor (0.0413 0.0908 0.0454) roughness 1 metallic 0 } }
+}
+
+entity 775caa27b00246acba6ccd8840777c31 {
+  EntityInfo { name "Pine 28 Boughs 1" }
+  Transform { position (-48.1649 10.3458 -36.697) rotation (0 0 0 1) scale (2.0711 2.8995 2.0711) }
+  MeshRenderer { mesh Cone material { baseColor (0.0471 0.1036 0.0518) roughness 1 metallic 0 } }
+}
+
+entity 5cdbb524a7e6758187acb87319dc9e0e {
+  EntityInfo { name "Pine 28 Boughs 2" }
+  Transform { position (-48.1649 11.8646 -36.697) rotation (0 0 0 1) scale (1.3807 2.8995 1.3807) }
+  MeshRenderer { mesh Cone material { baseColor (0.0529 0.1164 0.0582) roughness 1 metallic 0 } }
+}
+
+entity b91a90e9039f40aa84e363cdd2264b45 {
+  EntityInfo { name "Pine 29 Trunk" }
+  Transform { position (84.6526 10.7427 -0.6502) rotation (0 0 0 1) scale (0.2477 1.189 0.2477) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 4ce42734566a7728df071fa322bcdb82 {
+  EntityInfo { name "Pine 29 Boughs 0" }
+  Transform { position (84.6526 11.7335 -0.6502) rotation (0 0 0 1) scale (1.9817 2.0808 1.9817) }
+  MeshRenderer { mesh Cone material { baseColor (0.0401 0.0882 0.0441) roughness 1 metallic 0 } }
+}
+
+entity a6ea54392e6e2a495bc005485a00b07b {
+  EntityInfo { name "Pine 29 Boughs 1" }
+  Transform { position (84.6526 12.8234 -0.6502) rotation (0 0 0 1) scale (1.4863 2.0808 1.4863) }
+  MeshRenderer { mesh Cone material { baseColor (0.0458 0.1007 0.0503) roughness 1 metallic 0 } }
+}
+
+entity f288bb74862dab9ccd3512d92003a1f2 {
+  EntityInfo { name "Pine 29 Boughs 2" }
+  Transform { position (84.6526 13.9134 -0.6502) rotation (0 0 0 1) scale (0.9908 2.0808 0.9908) }
+  MeshRenderer { mesh Cone material { baseColor (0.0514 0.1131 0.0566) roughness 1 metallic 0 } }
+}
+
+entity f4f2efb0395822ee67217c8a0e0870e4 {
+  EntityInfo { name "Pine 30 Trunk" }
+  Transform { position (85.2327 10.9544 -1.4512) rotation (0 0 0 1) scale (0.2251 1.0806 0.2251) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity cda801cb7650b15366d5276115abad8f {
+  EntityInfo { name "Pine 30 Boughs 0" }
+  Transform { position (85.2327 11.8549 -1.4512) rotation (0 0 0 1) scale (1.801 1.891 1.801) }
+  MeshRenderer { mesh Cone material { baseColor (0.0431 0.0949 0.0474) roughness 1 metallic 0 } }
+}
+
+entity 627b3d4cdf351b64ac503744c5b309b3 {
+  EntityInfo { name "Pine 30 Boughs 1" }
+  Transform { position (85.2327 12.8454 -1.4512) rotation (0 0 0 1) scale (1.3507 1.891 1.3507) }
+  MeshRenderer { mesh Cone material { baseColor (0.0492 0.1083 0.0541) roughness 1 metallic 0 } }
+}
+
+entity 825367236ac215056d99e8ee23002030 {
+  EntityInfo { name "Pine 30 Boughs 2" }
+  Transform { position (85.2327 13.8359 -1.4512) rotation (0 0 0 1) scale (0.9005 1.891 0.9005) }
+  MeshRenderer { mesh Cone material { baseColor (0.0553 0.1217 0.0608) roughness 1 metallic 0 } }
+}
+
+entity 4c573234c4264aca2c2cd9a0527b830a {
+  EntityInfo { name "Pine 31 Trunk" }
+  Transform { position (-66.5481 5.8888 21.4168) rotation (0 0 0 1) scale (0.2526 1.2125 0.2526) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 1126d1fc89c9c087ec0f954c2860a978 {
+  EntityInfo { name "Pine 31 Boughs 0" }
+  Transform { position (-66.5481 6.8992 21.4168) rotation (0 0 0 1) scale (2.0209 2.1219 2.0209) }
+  MeshRenderer { mesh Cone material { baseColor (0.0396 0.0871 0.0436) roughness 1 metallic 0 } }
+}
+
+entity b4aeacbbd2441378c3c06227814fd965 {
+  EntityInfo { name "Pine 31 Boughs 1" }
+  Transform { position (-66.5481 8.0107 21.4168) rotation (0 0 0 1) scale (1.5156 2.1219 1.5156) }
+  MeshRenderer { mesh Cone material { baseColor (0.0452 0.0994 0.0497) roughness 1 metallic 0 } }
+}
+
+entity ff75a80cd6bfabe61bf787947aebfd46 {
+  EntityInfo { name "Pine 31 Boughs 2" }
+  Transform { position (-66.5481 9.1222 21.4168) rotation (0 0 0 1) scale (1.0104 2.1219 1.0104) }
+  MeshRenderer { mesh Cone material { baseColor (0.0508 0.1117 0.0559) roughness 1 metallic 0 } }
+}
+
+entity 0f8b9549548c223e7e2f03d1c45a03dd {
+  EntityInfo { name "Pine 32 Trunk" }
+  Transform { position (49.6157 5.6298 -44.7638) rotation (0 0 0 1) scale (0.2218 1.0649 0.2218) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 9f3eedaa032ad52c14573318e3d63e17 {
+  EntityInfo { name "Pine 32 Boughs 0" }
+  Transform { position (49.6157 6.5172 -44.7638) rotation (0 0 0 1) scale (1.7748 1.8635 1.7748) }
+  MeshRenderer { mesh Cone material { baseColor (0.037 0.0813 0.0407) roughness 1 metallic 0 } }
+}
+
+entity b9d05f922e28ff3a56dd46e7d4c00481 {
+  EntityInfo { name "Pine 32 Boughs 1" }
+  Transform { position (49.6157 7.4933 -44.7638) rotation (0 0 0 1) scale (1.3311 1.8635 1.3311) }
+  MeshRenderer { mesh Cone material { baseColor (0.0422 0.0928 0.0464) roughness 1 metallic 0 } }
+}
+
+entity 33262e8d08e96b11be740d41c863a847 {
+  EntityInfo { name "Pine 32 Boughs 2" }
+  Transform { position (49.6157 8.4694 -44.7638) rotation (0 0 0 1) scale (0.8874 1.8635 0.8874) }
+  MeshRenderer { mesh Cone material { baseColor (0.0474 0.1043 0.0521) roughness 1 metallic 0 } }
+}
+
+entity 16646a600628583ada1cf766a5606081 {
+  EntityInfo { name "Pine 33 Trunk" }
+  Transform { position (45.8302 3.5115 -35.0786) rotation (0 0 0 1) scale (0.2684 1.2881 0.2684) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity e75375c3564b3fee4075901b2f9a547a {
+  EntityInfo { name "Pine 33 Boughs 0" }
+  Transform { position (45.8302 4.5849 -35.0786) rotation (0 0 0 1) scale (2.1469 2.2542 2.1469) }
+  MeshRenderer { mesh Cone material { baseColor (0.0404 0.0889 0.0445) roughness 1 metallic 0 } }
+}
+
+entity a258910abe20f19985b30a26c64a2430 {
+  EntityInfo { name "Pine 33 Boughs 1" }
+  Transform { position (45.8302 5.7657 -35.0786) rotation (0 0 0 1) scale (1.6102 2.2542 1.6102) }
+  MeshRenderer { mesh Cone material { baseColor (0.0461 0.1015 0.0507) roughness 1 metallic 0 } }
+}
+
+entity f080762c7e6aa3d3a1597d5979f5300a {
+  EntityInfo { name "Pine 33 Boughs 2" }
+  Transform { position (45.8302 6.9465 -35.0786) rotation (0 0 0 1) scale (1.0734 2.2542 1.0734) }
+  MeshRenderer { mesh Cone material { baseColor (0.0518 0.1141 0.057) roughness 1 metallic 0 } }
+}
+
+entity 5258ba3b8986b9b59e67b448bd0ce1a8 {
+  EntityInfo { name "Pine 34 Trunk" }
+  Transform { position (68.2775 6.6618 8.0242) rotation (0 0 0 1) scale (0.1775 0.8522 0.1775) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 78edaf8fcb7eb8fe6e1c307e50879e91 {
+  EntityInfo { name "Pine 34 Boughs 0" }
+  Transform { position (68.2775 7.372 8.0242) rotation (0 0 0 1) scale (1.4204 1.4914 1.4204) }
+  MeshRenderer { mesh Cone material { baseColor (0.0489 0.1076 0.0538) roughness 1 metallic 0 } }
+}
+
+entity b25a9ddbecd817a03d243853037a78cc {
+  EntityInfo { name "Pine 34 Boughs 1" }
+  Transform { position (68.2775 8.1532 8.0242) rotation (0 0 0 1) scale (1.0653 1.4914 1.0653) }
+  MeshRenderer { mesh Cone material { baseColor (0.0558 0.1227 0.0614) roughness 1 metallic 0 } }
+}
+
+entity 6c1d726d967006c7dbf1ddcddee11a4c {
+  EntityInfo { name "Pine 34 Boughs 2" }
+  Transform { position (68.2775 8.9344 8.0242) rotation (0 0 0 1) scale (0.7102 1.4914 0.7102) }
+  MeshRenderer { mesh Cone material { baseColor (0.0627 0.1379 0.069) roughness 1 metallic 0 } }
+}
+
+entity 5a7bbf74ffb9e1d818c130098951b466 {
+  EntityInfo { name "Pine 35 Trunk" }
+  Transform { position (36.6399 3.5818 23.2734) rotation (0 0 0 1) scale (0.2593 1.2448 0.2593) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity f22de82402be4cb45fb6de611c61512b {
+  EntityInfo { name "Pine 35 Boughs 0" }
+  Transform { position (36.6399 4.6191 23.2734) rotation (0 0 0 1) scale (2.0746 2.1784 2.0746) }
+  MeshRenderer { mesh Cone material { baseColor (0.0514 0.1132 0.0566) roughness 1 metallic 0 } }
+}
+
+entity 875c58fc7f0ad44e99db29c276fea9dd {
+  EntityInfo { name "Pine 35 Boughs 1" }
+  Transform { position (36.6399 5.7602 23.2734) rotation (0 0 0 1) scale (1.556 2.1784 1.556) }
+  MeshRenderer { mesh Cone material { baseColor (0.0587 0.1291 0.0646) roughness 1 metallic 0 } }
+}
+
+entity b1ff737ffa45196b1d222a3f511e48f5 {
+  EntityInfo { name "Pine 35 Boughs 2" }
+  Transform { position (36.6399 6.9012 23.2734) rotation (0 0 0 1) scale (1.0373 2.1784 1.0373) }
+  MeshRenderer { mesh Cone material { baseColor (0.066 0.1451 0.0726) roughness 1 metallic 0 } }
+}
+
+entity ff5cbbb297fdb8b46d8333e62f696f81 {
+  EntityInfo { name "Pine 36 Trunk" }
+  Transform { position (-20.1567 1.3408 -19.0316) rotation (0 0 0 1) scale (0.3241 1.5556 0.3241) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity dbdc734f3064b90492446f9672467674 {
+  EntityInfo { name "Pine 36 Boughs 0" }
+  Transform { position (-20.1567 2.6371 -19.0316) rotation (0 0 0 1) scale (2.5927 2.7223 2.5927) }
+  MeshRenderer { mesh Cone material { baseColor (0.0378 0.0831 0.0415) roughness 1 metallic 0 } }
+}
+
+entity 759faa8e9592ebac650137d398fd1708 {
+  EntityInfo { name "Pine 36 Boughs 1" }
+  Transform { position (-20.1567 4.0631 -19.0316) rotation (0 0 0 1) scale (1.9445 2.7223 1.9445) }
+  MeshRenderer { mesh Cone material { baseColor (0.0431 0.0948 0.0474) roughness 1 metallic 0 } }
+}
+
+entity f02f9316fbc5c6a584bc58817e5336dd {
+  EntityInfo { name "Pine 36 Boughs 2" }
+  Transform { position (-20.1567 5.489 -19.0316) rotation (0 0 0 1) scale (1.2963 2.7223 1.2963) }
+  MeshRenderer { mesh Cone material { baseColor (0.0484 0.1065 0.0533) roughness 1 metallic 0 } }
+}
+
+entity 91ecbc4be7477cc2a9f3937c52721f9f {
+  EntityInfo { name "Pine 37 Trunk" }
+  Transform { position (-35.825 6.0694 58.0841) rotation (0 0 0 1) scale (0.1866 0.8955 0.1866) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 66a043c882565ad3950b9bc78a382288 {
+  EntityInfo { name "Pine 37 Boughs 0" }
+  Transform { position (-35.825 6.8156 58.0841) rotation (0 0 0 1) scale (1.4925 1.5671 1.4925) }
+  MeshRenderer { mesh Cone material { baseColor (0.05 0.11 0.055) roughness 1 metallic 0 } }
+}
+
+entity b3325c1352aa0c67fba11a7daed77873 {
+  EntityInfo { name "Pine 37 Boughs 1" }
+  Transform { position (-35.825 7.6365 58.0841) rotation (0 0 0 1) scale (1.1194 1.5671 1.1194) }
+  MeshRenderer { mesh Cone material { baseColor (0.0571 0.1255 0.0628) roughness 1 metallic 0 } }
+}
+
+entity 2061cb131e035157de3617dff6b5957f {
+  EntityInfo { name "Pine 37 Boughs 2" }
+  Transform { position (-35.825 8.4573 58.0841) rotation (0 0 0 1) scale (0.7462 1.5671 0.7462) }
+  MeshRenderer { mesh Cone material { baseColor (0.0641 0.141 0.0705) roughness 1 metallic 0 } }
+}
+
+entity b0fc7011a5de38f660f2d9c2c59a9953 {
+  EntityInfo { name "Pine 38 Trunk" }
+  Transform { position (34.2534 1.7652 -11.8237) rotation (0 0 0 1) scale (0.2251 1.0805 0.2251) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 3218542f2cd177cdc9f11bf6db2d548d {
+  EntityInfo { name "Pine 38 Boughs 0" }
+  Transform { position (34.2534 2.6657 -11.8237) rotation (0 0 0 1) scale (1.8009 1.891 1.8009) }
+  MeshRenderer { mesh Cone material { baseColor (0.0489 0.1076 0.0538) roughness 1 metallic 0 } }
+}
+
+entity f64d6d4e119797df625a829be08b5dc0 {
+  EntityInfo { name "Pine 38 Boughs 1" }
+  Transform { position (34.2534 3.6562 -11.8237) rotation (0 0 0 1) scale (1.3507 1.891 1.3507) }
+  MeshRenderer { mesh Cone material { baseColor (0.0558 0.1228 0.0614) roughness 1 metallic 0 } }
+}
+
+entity 29bbc32e46094949913791c2e2539d70 {
+  EntityInfo { name "Pine 38 Boughs 2" }
+  Transform { position (34.2534 4.6467 -11.8237) rotation (0 0 0 1) scale (0.9005 1.891 0.9005) }
+  MeshRenderer { mesh Cone material { baseColor (0.0627 0.138 0.069) roughness 1 metallic 0 } }
+}
+
+entity 0927c007f838ff9d26b78f8003699a8a {
+  EntityInfo { name "Pine 39 Trunk" }
+  Transform { position (-60.9791 4.2526 15.11) rotation (0 0 0 1) scale (0.3171 1.5219 0.3171) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 7eff21029b8d8c50726916cfbe88dc1c {
+  EntityInfo { name "Pine 39 Boughs 0" }
+  Transform { position (-60.9791 5.5209 15.11) rotation (0 0 0 1) scale (2.5366 2.6634 2.5366) }
+  MeshRenderer { mesh Cone material { baseColor (0.0353 0.0777 0.0388) roughness 1 metallic 0 } }
+}
+
+entity 0fd483a1da983f1e3e2c45eacc683f52 {
+  EntityInfo { name "Pine 39 Boughs 1" }
+  Transform { position (-60.9791 6.916 15.11) rotation (0 0 0 1) scale (1.9024 2.6634 1.9024) }
+  MeshRenderer { mesh Cone material { baseColor (0.0403 0.0886 0.0443) roughness 1 metallic 0 } }
+}
+
+entity 6e4d1f0e3e3863f3cd83c2a09dc60795 {
+  EntityInfo { name "Pine 39 Boughs 2" }
+  Transform { position (-60.9791 8.3111 15.11) rotation (0 0 0 1) scale (1.2683 2.6634 1.2683) }
+  MeshRenderer { mesh Cone material { baseColor (0.0453 0.0996 0.0498) roughness 1 metallic 0 } }
+}
+
+entity c6890ccea280c28396b501c8dd91de31 {
+  EntityInfo { name "Pine 40 Trunk" }
+  Transform { position (51.3481 3.0024 28.7938) rotation (0 0 0 1) scale (0.1795 0.8615 0.1795) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 6f9b6e446f488dc0e96e540990485056 {
+  EntityInfo { name "Pine 40 Boughs 0" }
+  Transform { position (51.3481 3.7203 28.7938) rotation (0 0 0 1) scale (1.4358 1.5076 1.4358) }
+  MeshRenderer { mesh Cone material { baseColor (0.0478 0.1052 0.0526) roughness 1 metallic 0 } }
+}
+
+entity c99e5be31871e9ba5fb164e99483aa98 {
+  EntityInfo { name "Pine 40 Boughs 1" }
+  Transform { position (51.3481 4.51 28.7938) rotation (0 0 0 1) scale (1.0768 1.5076 1.0768) }
+  MeshRenderer { mesh Cone material { baseColor (0.0546 0.1201 0.06) roughness 1 metallic 0 } }
+}
+
+entity b31a6f5297eef6b648af81ee3e3b3b38 {
+  EntityInfo { name "Pine 40 Boughs 2" }
+  Transform { position (51.3481 5.2996 28.7938) rotation (0 0 0 1) scale (0.7179 1.5076 0.7179) }
+  MeshRenderer { mesh Cone material { baseColor (0.0613 0.1349 0.0675) roughness 1 metallic 0 } }
+}
+
+entity d67bae97b8f02bc825af6d097d11f7d9 {
+  EntityInfo { name "Pine 41 Trunk" }
+  Transform { position (35.4197 12.698 -79.3948) rotation (0 0 0 1) scale (0.3224 1.5473 0.3224) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity e9b79e6b3115795aab588cb6a6d6b7c7 {
+  EntityInfo { name "Pine 41 Boughs 0" }
+  Transform { position (35.4197 13.9874 -79.3948) rotation (0 0 0 1) scale (2.5789 2.7078 2.5789) }
+  MeshRenderer { mesh Cone material { baseColor (0.0382 0.084 0.042) roughness 1 metallic 0 } }
+}
+
+entity 59d8688e759c9e37283a1a20cb150cbb {
+  EntityInfo { name "Pine 41 Boughs 1" }
+  Transform { position (35.4197 15.4058 -79.3948) rotation (0 0 0 1) scale (1.9342 2.7078 1.9342) }
+  MeshRenderer { mesh Cone material { baseColor (0.0436 0.0959 0.0479) roughness 1 metallic 0 } }
+}
+
+entity ee55c6a1f123a1ad1daa29e5ef65ee31 {
+  EntityInfo { name "Pine 41 Boughs 2" }
+  Transform { position (35.4197 16.8242 -79.3948) rotation (0 0 0 1) scale (1.2894 2.7078 1.2894) }
+  MeshRenderer { mesh Cone material { baseColor (0.049 0.1077 0.0539) roughness 1 metallic 0 } }
+}
+
+entity 7a3ad5396f454b73c65dbdd51cfe0b72 {
+  EntityInfo { name "Pine 42 Trunk" }
+  Transform { position (25.6498 17.3433 79.5951) rotation (0 0 0 1) scale (0.2997 1.4385 0.2997) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 75f6e003ce369b0e49f8e79efb5866e3 {
+  EntityInfo { name "Pine 42 Boughs 0" }
+  Transform { position (25.6498 18.542 79.5951) rotation (0 0 0 1) scale (2.3974 2.5173 2.3974) }
+  MeshRenderer { mesh Cone material { baseColor (0.0366 0.0805 0.0402) roughness 1 metallic 0 } }
+}
+
+entity 9faa5527fd58fa6b6c9faa7e54afb151 {
+  EntityInfo { name "Pine 42 Boughs 1" }
+  Transform { position (25.6498 19.8605 79.5951) rotation (0 0 0 1) scale (1.7981 2.5173 1.7981) }
+  MeshRenderer { mesh Cone material { baseColor (0.0417 0.0918 0.0459) roughness 1 metallic 0 } }
+}
+
+entity bbf6079ffa23e7a4f20353433f570db3 {
+  EntityInfo { name "Pine 42 Boughs 2" }
+  Transform { position (25.6498 21.1791 79.5951) rotation (0 0 0 1) scale (1.1987 2.5173 1.1987) }
+  MeshRenderer { mesh Cone material { baseColor (0.0469 0.1032 0.0516) roughness 1 metallic 0 } }
+}
+
+entity 88a6edb58a88c76b2fbb541f9f689885 {
+  EntityInfo { name "Pine 43 Trunk" }
+  Transform { position (-61.6475 4.1577 19.4677) rotation (0 0 0 1) scale (0.2474 1.1877 0.2474) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 194803a9ae364e858574b6e73e6b527b {
+  EntityInfo { name "Pine 43 Boughs 0" }
+  Transform { position (-61.6475 5.1475 19.4677) rotation (0 0 0 1) scale (1.9795 2.0785 1.9795) }
+  MeshRenderer { mesh Cone material { baseColor (0.0371 0.0816 0.0408) roughness 1 metallic 0 } }
+}
+
+entity 0ee7ef846ce172d57bcdfea583c141bc {
+  EntityInfo { name "Pine 43 Boughs 1" }
+  Transform { position (-61.6475 6.2362 19.4677) rotation (0 0 0 1) scale (1.4846 2.0785 1.4846) }
+  MeshRenderer { mesh Cone material { baseColor (0.0423 0.0931 0.0465) roughness 1 metallic 0 } }
+}
+
+entity c56b2c412c999766416d184149dd5fcd {
+  EntityInfo { name "Pine 43 Boughs 2" }
+  Transform { position (-61.6475 7.325 19.4677) rotation (0 0 0 1) scale (0.9898 2.0785 0.9898) }
+  MeshRenderer { mesh Cone material { baseColor (0.0476 0.1046 0.0523) roughness 1 metallic 0 } }
+}
+
+entity 021a0e1bf8c76a9d16e45797260ab30f {
+  EntityInfo { name "Pine 44 Trunk" }
+  Transform { position (21.5433 9.1054 -80.3329) rotation (0 0 0 1) scale (0.1939 0.9309 0.1939) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity d55609a840d2b9808a444824ba0af57a {
+  EntityInfo { name "Pine 44 Boughs 0" }
+  Transform { position (21.5433 9.8812 -80.3329) rotation (0 0 0 1) scale (1.5515 1.6291 1.5515) }
+  MeshRenderer { mesh Cone material { baseColor (0.0413 0.0908 0.0454) roughness 1 metallic 0 } }
+}
+
+entity 1f6ba5305e8312389a84cf7a539fb378 {
+  EntityInfo { name "Pine 44 Boughs 1" }
+  Transform { position (21.5433 10.7345 -80.3329) rotation (0 0 0 1) scale (1.1636 1.6291 1.1636) }
+  MeshRenderer { mesh Cone material { baseColor (0.0471 0.1036 0.0518) roughness 1 metallic 0 } }
+}
+
+entity b8fd1f44a59aecca2431585ee999fce3 {
+  EntityInfo { name "Pine 44 Boughs 2" }
+  Transform { position (21.5433 11.5878 -80.3329) rotation (0 0 0 1) scale (0.7758 1.6291 0.7758) }
+  MeshRenderer { mesh Cone material { baseColor (0.0529 0.1164 0.0582) roughness 1 metallic 0 } }
+}
+
+entity cb5a59098c20236d6370706c7082f502 {
+  EntityInfo { name "Pine 45 Trunk" }
+  Transform { position (13.245 3.8767 42.6514) rotation (0 0 0 1) scale (0.3287 1.5779 0.3287) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 9b6fff3265db9a2e9495f8096ff78941 {
+  EntityInfo { name "Pine 45 Boughs 0" }
+  Transform { position (13.245 5.1916 42.6514) rotation (0 0 0 1) scale (2.6298 2.7613 2.6298) }
+  MeshRenderer { mesh Cone material { baseColor (0.0366 0.0805 0.0402) roughness 1 metallic 0 } }
+}
+
+entity aec7e75907d9ac3b74c76a4a53673963 {
+  EntityInfo { name "Pine 45 Boughs 1" }
+  Transform { position (13.245 6.638 42.6514) rotation (0 0 0 1) scale (1.9724 2.7613 1.9724) }
+  MeshRenderer { mesh Cone material { baseColor (0.0417 0.0918 0.0459) roughness 1 metallic 0 } }
+}
+
+entity 7abc82d8743840dccbc5b7b2380054a1 {
+  EntityInfo { name "Pine 45 Boughs 2" }
+  Transform { position (13.245 8.0844 42.6514) rotation (0 0 0 1) scale (1.3149 2.7613 1.3149) }
+  MeshRenderer { mesh Cone material { baseColor (0.0469 0.1032 0.0516) roughness 1 metallic 0 } }
+}
+
+entity d2b49b7f35b6b25ed28636b7bebcee7c {
+  EntityInfo { name "Pine 46 Trunk" }
+  Transform { position (-12.026 3.6521 -32.6357) rotation (0 0 0 1) scale (0.28 1.3442 0.28) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity fbc8a5f69fb4a52fcfd4f63a1f2bf924 {
+  EntityInfo { name "Pine 46 Boughs 0" }
+  Transform { position (-12.026 4.7723 -32.6357) rotation (0 0 0 1) scale (2.2403 2.3523 2.2403) }
+  MeshRenderer { mesh Cone material { baseColor (0.0434 0.0954 0.0477) roughness 1 metallic 0 } }
+}
+
+entity 2d0b336492e6496bfc8d6b1dfbb55857 {
+  EntityInfo { name "Pine 46 Boughs 1" }
+  Transform { position (-12.026 6.0045 -32.6357) rotation (0 0 0 1) scale (1.6802 2.3523 1.6802) }
+  MeshRenderer { mesh Cone material { baseColor (0.0495 0.1089 0.0544) roughness 1 metallic 0 } }
+}
+
+entity d334d7e30f6cccd5624fb1971e6a2abe {
+  EntityInfo { name "Pine 46 Boughs 2" }
+  Transform { position (-12.026 7.2366 -32.6357) rotation (0 0 0 1) scale (1.1202 2.3523 1.1202) }
+  MeshRenderer { mesh Cone material { baseColor (0.0556 0.1223 0.0612) roughness 1 metallic 0 } }
+}
+
+entity 57f427b1689496b23047bb7eac307e13 {
+  EntityInfo { name "Pine 47 Trunk" }
+  Transform { position (-61.4048 4.8856 23.1169) rotation (0 0 0 1) scale (0.2635 1.2649 0.2635) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 6f474edeb834831d791519f61c51827c {
+  EntityInfo { name "Pine 47 Boughs 0" }
+  Transform { position (-61.4048 5.9397 23.1169) rotation (0 0 0 1) scale (2.1082 2.2136 2.1082) }
+  MeshRenderer { mesh Cone material { baseColor (0.0514 0.1131 0.0566) roughness 1 metallic 0 } }
+}
+
+entity 46241de20afcdefc557272b5e1d05f34 {
+  EntityInfo { name "Pine 47 Boughs 1" }
+  Transform { position (-61.4048 7.0992 23.1169) rotation (0 0 0 1) scale (1.5811 2.2136 1.5811) }
+  MeshRenderer { mesh Cone material { baseColor (0.0587 0.1291 0.0645) roughness 1 metallic 0 } }
+}
+
+entity 54bf62abf750caef464cc824327b66ee {
+  EntityInfo { name "Pine 47 Boughs 2" }
+  Transform { position (-61.4048 8.2587 23.1169) rotation (0 0 0 1) scale (1.0541 2.2136 1.0541) }
+  MeshRenderer { mesh Cone material { baseColor (0.0659 0.145 0.0725) roughness 1 metallic 0 } }
+}
+
+entity 93fc167f070aeef4fc044df1397e4f91 {
+  EntityInfo { name "Pine 48 Trunk" }
+  Transform { position (-41.6686 3.7337 9.0949) rotation (0 0 0 1) scale (0.2195 1.0535 0.2195) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity b3a0a9a57eec7b83865bd029152e2bd9 {
+  EntityInfo { name "Pine 48 Boughs 0" }
+  Transform { position (-41.6686 4.6116 9.0949) rotation (0 0 0 1) scale (1.7559 1.8437 1.7559) }
+  MeshRenderer { mesh Cone material { baseColor (0.0484 0.1064 0.0532) roughness 1 metallic 0 } }
+}
+
+entity 6710e587bad16bbff329900f83c30406 {
+  EntityInfo { name "Pine 48 Boughs 1" }
+  Transform { position (-41.6686 5.5773 9.0949) rotation (0 0 0 1) scale (1.3169 1.8437 1.3169) }
+  MeshRenderer { mesh Cone material { baseColor (0.0552 0.1214 0.0607) roughness 1 metallic 0 } }
+}
+
+entity 68cf2044b0aa95537b10c51828f99112 {
+  EntityInfo { name "Pine 48 Boughs 2" }
+  Transform { position (-41.6686 6.5431 9.0949) rotation (0 0 0 1) scale (0.8779 1.8437 0.8779) }
+  MeshRenderer { mesh Cone material { baseColor (0.062 0.1364 0.0682) roughness 1 metallic 0 } }
+}
+
+entity cbb6d327162590790818941024b77f2b {
+  EntityInfo { name "Pine 49 Trunk" }
+  Transform { position (2.9912 4.7676 -64.4546) rotation (0 0 0 1) scale (0.216 1.0369 0.216) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 2b28f77c471c134a7089a4eb9f31d050 {
+  EntityInfo { name "Pine 49 Boughs 0" }
+  Transform { position (2.9912 5.6317 -64.4546) rotation (0 0 0 1) scale (1.7282 1.8146 1.7282) }
+  MeshRenderer { mesh Cone material { baseColor (0.0411 0.0904 0.0452) roughness 1 metallic 0 } }
+}
+
+entity 8c17bfff9a75e94235bd6e955730ebb4 {
+  EntityInfo { name "Pine 49 Boughs 1" }
+  Transform { position (2.9912 6.5822 -64.4546) rotation (0 0 0 1) scale (1.2961 1.8146 1.2961) }
+  MeshRenderer { mesh Cone material { baseColor (0.0469 0.1032 0.0516) roughness 1 metallic 0 } }
+}
+
+entity 52dcfb4d5c43539efc2a1dc130d8d9d5 {
+  EntityInfo { name "Pine 49 Boughs 2" }
+  Transform { position (2.9912 7.5327 -64.4546) rotation (0 0 0 1) scale (0.8641 1.8146 0.8641) }
+  MeshRenderer { mesh Cone material { baseColor (0.0527 0.1159 0.058) roughness 1 metallic 0 } }
+}
+
+entity 869b5ae4121c8a2e4f7e3834ea630f42 {
+  EntityInfo { name "Pine 50 Trunk" }
+  Transform { position (41.6685 6.4887 -56.4396) rotation (0 0 0 1) scale (0.2998 1.4392 0.2998) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 38b988069fecc06823559216e573ce86 {
+  EntityInfo { name "Pine 50 Boughs 0" }
+  Transform { position (41.6685 7.688 -56.4396) rotation (0 0 0 1) scale (2.3986 2.5185 2.3986) }
+  MeshRenderer { mesh Cone material { baseColor (0.0465 0.1024 0.0512) roughness 1 metallic 0 } }
+}
+
+entity 8e030e58fe980546b21dc9e18f53e4b3 {
+  EntityInfo { name "Pine 50 Boughs 1" }
+  Transform { position (41.6685 9.0072 -56.4396) rotation (0 0 0 1) scale (1.799 2.5185 1.799) }
+  MeshRenderer { mesh Cone material { baseColor (0.0531 0.1168 0.0584) roughness 1 metallic 0 } }
+}
+
+entity da7459d1c7b2a9a1fedd9d83f137095d {
+  EntityInfo { name "Pine 50 Boughs 2" }
+  Transform { position (41.6685 10.3264 -56.4396) rotation (0 0 0 1) scale (1.1993 2.5185 1.1993) }
+  MeshRenderer { mesh Cone material { baseColor (0.0597 0.1313 0.0656) roughness 1 metallic 0 } }
+}
+
+entity c222e799dccf31b5e7b53e139733ee6c {
+  EntityInfo { name "Pine 51 Trunk" }
+  Transform { position (66.3391 5.0125 -3.4376) rotation (0 0 0 1) scale (0.2316 1.1116 0.2316) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 4ccfd7b34b0a5f7f08d4b52b3b06935d {
+  EntityInfo { name "Pine 51 Boughs 0" }
+  Transform { position (66.3391 5.9388 -3.4376) rotation (0 0 0 1) scale (1.8526 1.9452 1.8526) }
+  MeshRenderer { mesh Cone material { baseColor (0.0492 0.1083 0.0542) roughness 1 metallic 0 } }
+}
+
+entity 81673b7c71997b22f27ea8b39462ec11 {
+  EntityInfo { name "Pine 51 Boughs 1" }
+  Transform { position (66.3391 6.9578 -3.4376) rotation (0 0 0 1) scale (1.3895 1.9452 1.3895) }
+  MeshRenderer { mesh Cone material { baseColor (0.0562 0.1236 0.0618) roughness 1 metallic 0 } }
+}
+
+entity a073814279ab397544465cc79b24a5b4 {
+  EntityInfo { name "Pine 51 Boughs 2" }
+  Transform { position (66.3391 7.9767 -3.4376) rotation (0 0 0 1) scale (0.9263 1.9452 0.9263) }
+  MeshRenderer { mesh Cone material { baseColor (0.0631 0.1389 0.0694) roughness 1 metallic 0 } }
+}
+
+entity f92f46c7a9ba2819a7d82b10c8d941eb {
+  EntityInfo { name "Pine 52 Trunk" }
+  Transform { position (-48.7365 24.8481 -67.5703) rotation (0 0 0 1) scale (0.3452 1.6571 0.3452) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity f2ed6e8e0b740016e5f0ac80a379e7d4 {
+  EntityInfo { name "Pine 52 Boughs 0" }
+  Transform { position (-48.7365 26.229 -67.5703) rotation (0 0 0 1) scale (2.7618 2.8999 2.7618) }
+  MeshRenderer { mesh Cone material { baseColor (0.0467 0.1028 0.0514) roughness 1 metallic 0 } }
+}
+
+entity 7485770b1713454d1bbfc778141c6736 {
+  EntityInfo { name "Pine 52 Boughs 1" }
+  Transform { position (-48.7365 27.748 -67.5703) rotation (0 0 0 1) scale (2.0713 2.8999 2.0713) }
+  MeshRenderer { mesh Cone material { baseColor (0.0533 0.1173 0.0586) roughness 1 metallic 0 } }
+}
+
+entity 7b707bafb836946cd483d8a3f60811e6 {
+  EntityInfo { name "Pine 52 Boughs 2" }
+  Transform { position (-48.7365 29.267 -67.5703) rotation (0 0 0 1) scale (1.3809 2.8999 1.3809) }
+  MeshRenderer { mesh Cone material { baseColor (0.0599 0.1318 0.0659) roughness 1 metallic 0 } }
+}
+
+entity e003393e5a2a919180277b61649e7a94 {
+  EntityInfo { name "Pine 53 Trunk" }
+  Transform { position (-46.6367 5.3612 -29.3453) rotation (0 0 0 1) scale (0.2824 1.3556 0.2824) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity b96d5744ff9d582a5d67569293d21ccd {
+  EntityInfo { name "Pine 53 Boughs 0" }
+  Transform { position (-46.6367 6.4908 -29.3453) rotation (0 0 0 1) scale (2.2593 2.3722 2.2593) }
+  MeshRenderer { mesh Cone material { baseColor (0.0407 0.0895 0.0447) roughness 1 metallic 0 } }
+}
+
+entity 789ad19cc66fba7f090010b97c52f3d7 {
+  EntityInfo { name "Pine 53 Boughs 1" }
+  Transform { position (-46.6367 7.7334 -29.3453) rotation (0 0 0 1) scale (1.6944 2.3722 1.6944) }
+  MeshRenderer { mesh Cone material { baseColor (0.0464 0.1021 0.0511) roughness 1 metallic 0 } }
+}
+
+entity a111f4d092123c1a4500073f42140b07 {
+  EntityInfo { name "Pine 53 Boughs 2" }
+  Transform { position (-46.6367 8.976 -29.3453) rotation (0 0 0 1) scale (1.1296 2.3722 1.1296) }
+  MeshRenderer { mesh Cone material { baseColor (0.0522 0.1147 0.0574) roughness 1 metallic 0 } }
+}
+
+entity b3604ab3d25eb174fcd8bd7dae28a974 {
+  EntityInfo { name "Pine 54 Trunk" }
+  Transform { position (-20.1084 8.3049 -63.9891) rotation (0 0 0 1) scale (0.3204 1.5381 0.3204) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 836b881038381e9bdad1f35f245fb597 {
+  EntityInfo { name "Pine 54 Boughs 0" }
+  Transform { position (-20.1084 9.5866 -63.9891) rotation (0 0 0 1) scale (2.5635 2.6917 2.5635) }
+  MeshRenderer { mesh Cone material { baseColor (0.0464 0.1021 0.051) roughness 1 metallic 0 } }
+}
+
+entity 62c655c6b196177c838b37741c401e85 {
+  EntityInfo { name "Pine 54 Boughs 1" }
+  Transform { position (-20.1084 10.9966 -63.9891) rotation (0 0 0 1) scale (1.9227 2.6917 1.9227) }
+  MeshRenderer { mesh Cone material { baseColor (0.0529 0.1165 0.0582) roughness 1 metallic 0 } }
+}
+
+entity 55bb39efef197dc280750c06a6f205ee {
+  EntityInfo { name "Pine 54 Boughs 2" }
+  Transform { position (-20.1084 12.4065 -63.9891) rotation (0 0 0 1) scale (1.2818 2.6917 1.2818) }
+  MeshRenderer { mesh Cone material { baseColor (0.0595 0.1309 0.0654) roughness 1 metallic 0 } }
+}
+
+entity f635f6713aa2c74325af4c8ac3826453 {
+  EntityInfo { name "Pine 55 Trunk" }
+  Transform { position (53.5926 4.0314 -11.7226) rotation (0 0 0 1) scale (0.324 1.5553 0.324) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity a65a425836e4f5193e3cfff8999dd196 {
+  EntityInfo { name "Pine 55 Boughs 0" }
+  Transform { position (53.5926 5.3275 -11.7226) rotation (0 0 0 1) scale (2.5922 2.7218 2.5922) }
+  MeshRenderer { mesh Cone material { baseColor (0.0439 0.0966 0.0483) roughness 1 metallic 0 } }
+}
+
+entity 11d60f0ca3af6492c87e75cb3f32640d {
+  EntityInfo { name "Pine 55 Boughs 1" }
+  Transform { position (53.5926 6.7532 -11.7226) rotation (0 0 0 1) scale (1.9442 2.7218 1.9442) }
+  MeshRenderer { mesh Cone material { baseColor (0.0501 0.1102 0.0551) roughness 1 metallic 0 } }
+}
+
+entity 9facb2555c0ee17d2a6c38db8f3368c5 {
+  EntityInfo { name "Pine 55 Boughs 2" }
+  Transform { position (53.5926 8.179 -11.7226) rotation (0 0 0 1) scale (1.2961 2.7218 1.2961) }
+  MeshRenderer { mesh Cone material { baseColor (0.0563 0.1238 0.0619) roughness 1 metallic 0 } }
+}
+
+entity 429edc599387c4b1c615d78e14fc7628 {
+  EntityInfo { name "Pine 56 Trunk" }
+  Transform { position (-52.3763 32.1398 -81.0563) rotation (0 0 0 1) scale (0.3306 1.587 0.3306) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 8f75a538598dae3a344ef798272f150f {
+  EntityInfo { name "Pine 56 Boughs 0" }
+  Transform { position (-52.3763 33.4623 -81.0563) rotation (0 0 0 1) scale (2.645 2.7772 2.645) }
+  MeshRenderer { mesh Cone material { baseColor (0.0432 0.095 0.0475) roughness 1 metallic 0 } }
+}
+
+entity 57acce558c25e16ed7e7411b22ca654f {
+  EntityInfo { name "Pine 56 Boughs 1" }
+  Transform { position (-52.3763 34.917 -81.0563) rotation (0 0 0 1) scale (1.9837 2.7772 1.9837) }
+  MeshRenderer { mesh Cone material { baseColor (0.0493 0.1085 0.0542) roughness 1 metallic 0 } }
+}
+
+entity 0b8f5e4f4bab5ddaf5addd62a6e41a87 {
+  EntityInfo { name "Pine 56 Boughs 2" }
+  Transform { position (-52.3763 36.3717 -81.0563) rotation (0 0 0 1) scale (1.3225 2.7772 1.3225) }
+  MeshRenderer { mesh Cone material { baseColor (0.0554 0.1219 0.0609) roughness 1 metallic 0 } }
+}
+
+entity 081a6b26cc28e9953e1d796c6c2f6d94 {
+  EntityInfo { name "Pine 57 Trunk" }
+  Transform { position (-5.2472 8.676 68.6007) rotation (0 0 0 1) scale (0.2834 1.3604 0.2834) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 81ddb568e274012fd93eba125c802850 {
+  EntityInfo { name "Pine 57 Boughs 0" }
+  Transform { position (-5.2472 9.8096 68.6007) rotation (0 0 0 1) scale (2.2673 2.3806 2.2673) }
+  MeshRenderer { mesh Cone material { baseColor (0.0422 0.0928 0.0464) roughness 1 metallic 0 } }
+}
+
+entity e5c601dc30b5eb2d51680c83e53ca07b {
+  EntityInfo { name "Pine 57 Boughs 1" }
+  Transform { position (-5.2472 11.0566 68.6007) rotation (0 0 0 1) scale (1.7004 2.3806 1.7004) }
+  MeshRenderer { mesh Cone material { baseColor (0.0482 0.1059 0.053) roughness 1 metallic 0 } }
+}
+
+entity 50af1717aebf2119aca6edbc1cae3410 {
+  EntityInfo { name "Pine 57 Boughs 2" }
+  Transform { position (-5.2472 12.3036 68.6007) rotation (0 0 0 1) scale (1.1336 2.3806 1.1336) }
+  MeshRenderer { mesh Cone material { baseColor (0.0541 0.119 0.0595) roughness 1 metallic 0 } }
+}
+
+entity ec337d845c99a45adff4566b0737cb4c {
+  EntityInfo { name "Pine 58 Trunk" }
+  Transform { position (-22.0644 2.2642 -20.1243) rotation (0 0 0 1) scale (0.3291 1.5795 0.3291) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 463a7d20ebba96ede0ea189c16a9546f {
+  EntityInfo { name "Pine 58 Boughs 0" }
+  Transform { position (-22.0644 3.5804 -20.1243) rotation (0 0 0 1) scale (2.6325 2.7641 2.6325) }
+  MeshRenderer { mesh Cone material { baseColor (0.0369 0.0812 0.0406) roughness 1 metallic 0 } }
+}
+
+entity c01828c70337207ff965ed59701fdf68 {
+  EntityInfo { name "Pine 58 Boughs 1" }
+  Transform { position (-22.0644 5.0283 -20.1243) rotation (0 0 0 1) scale (1.9744 2.7641 1.9744) }
+  MeshRenderer { mesh Cone material { baseColor (0.0421 0.0927 0.0463) roughness 1 metallic 0 } }
+}
+
+entity 65eab5d179f40b6df09105d3268956c4 {
+  EntityInfo { name "Pine 58 Boughs 2" }
+  Transform { position (-22.0644 6.4762 -20.1243) rotation (0 0 0 1) scale (1.3162 2.7641 1.3162) }
+  MeshRenderer { mesh Cone material { baseColor (0.0473 0.1041 0.0521) roughness 1 metallic 0 } }
+}
+
+entity f0b9cc9a5e84b8465c23b34d5b2ce4d5 {
+  EntityInfo { name "Pine 59 Trunk" }
+  Transform { position (-23.0616 9.9618 77.0778) rotation (0 0 0 1) scale (0.2953 1.4177 0.2953) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 87d2f652e41583cc2cbf7b0d8e7a61d7 {
+  EntityInfo { name "Pine 59 Boughs 0" }
+  Transform { position (-23.0616 11.1432 77.0778) rotation (0 0 0 1) scale (2.3628 2.4809 2.3628) }
+  MeshRenderer { mesh Cone material { baseColor (0.0469 0.1032 0.0516) roughness 1 metallic 0 } }
+}
+
+entity a88a0447daa2cb168a16b2a51e0b6b08 {
+  EntityInfo { name "Pine 59 Boughs 1" }
+  Transform { position (-23.0616 12.4428 77.0778) rotation (0 0 0 1) scale (1.7721 2.4809 1.7721) }
+  MeshRenderer { mesh Cone material { baseColor (0.0535 0.1177 0.0589) roughness 1 metallic 0 } }
+}
+
+entity 3ffdc1618549f440fc372e56dfff376d {
+  EntityInfo { name "Pine 59 Boughs 2" }
+  Transform { position (-23.0616 13.7423 77.0778) rotation (0 0 0 1) scale (1.1814 2.4809 1.1814) }
+  MeshRenderer { mesh Cone material { baseColor (0.0601 0.1323 0.0661) roughness 1 metallic 0 } }
+}
+
+entity 83e468fbec0eeb4db83d452f65c3b711 {
+  EntityInfo { name "Pine 60 Trunk" }
+  Transform { position (40.3564 7.1486 -59.2718) rotation (0 0 0 1) scale (0.2102 1.0089 0.2102) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 3a21b7ca09651df9e50c3a834b538a8a {
+  EntityInfo { name "Pine 60 Boughs 0" }
+  Transform { position (40.3564 7.9893 -59.2718) rotation (0 0 0 1) scale (1.6814 1.7655 1.6814) }
+  MeshRenderer { mesh Cone material { baseColor (0.0345 0.0758 0.0379) roughness 1 metallic 0 } }
+}
+
+entity 64911d3d8b5ec96e31a43bbf9d89207a {
+  EntityInfo { name "Pine 60 Boughs 1" }
+  Transform { position (40.3564 8.9141 -59.2718) rotation (0 0 0 1) scale (1.2611 1.7655 1.2611) }
+  MeshRenderer { mesh Cone material { baseColor (0.0393 0.0866 0.0433) roughness 1 metallic 0 } }
+}
+
+entity 79614bf8b0659f021c5ec4c83f04aa04 {
+  EntityInfo { name "Pine 60 Boughs 2" }
+  Transform { position (40.3564 9.8389 -59.2718) rotation (0 0 0 1) scale (0.8407 1.7655 0.8407) }
+  MeshRenderer { mesh Cone material { baseColor (0.0442 0.0973 0.0486) roughness 1 metallic 0 } }
+}
+
+entity 4420fd0d05599b54b0e694dfa6a4e21a {
+  EntityInfo { name "Pine 61 Trunk" }
+  Transform { position (-23.8915 4.539 -33.1163) rotation (0 0 0 1) scale (0.2569 1.2332 0.2569) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 9dcc61945997c62dcdb3b3f912ad8e7e {
+  EntityInfo { name "Pine 61 Boughs 0" }
+  Transform { position (-23.8915 5.5666 -33.1163) rotation (0 0 0 1) scale (2.0553 2.158 2.0553) }
+  MeshRenderer { mesh Cone material { baseColor (0.0394 0.0867 0.0434) roughness 1 metallic 0 } }
+}
+
+entity 749bfa66806a7093878bf136d63c356a {
+  EntityInfo { name "Pine 61 Boughs 1" }
+  Transform { position (-23.8915 6.697 -33.1163) rotation (0 0 0 1) scale (1.5414 2.158 1.5414) }
+  MeshRenderer { mesh Cone material { baseColor (0.045 0.099 0.0495) roughness 1 metallic 0 } }
+}
+
+entity f55f7f0a72d4b7e27ffc679448a3d3fd {
+  EntityInfo { name "Pine 61 Boughs 2" }
+  Transform { position (-23.8915 7.8274 -33.1163) rotation (0 0 0 1) scale (1.0276 2.158 1.0276) }
+  MeshRenderer { mesh Cone material { baseColor (0.0505 0.1112 0.0556) roughness 1 metallic 0 } }
+}
+
+entity 47f44444b5339d12998efa6f52f68df6 {
+  EntityInfo { name "Pine 62 Trunk" }
+  Transform { position (40.8932 3.1763 38.3554) rotation (0 0 0 1) scale (0.2036 0.9772 0.2036) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity f4134dc241854e12aaed21c9e11c1897 {
+  EntityInfo { name "Pine 62 Boughs 0" }
+  Transform { position (40.8932 3.9907 38.3554) rotation (0 0 0 1) scale (1.6287 1.7101 1.6287) }
+  MeshRenderer { mesh Cone material { baseColor (0.0386 0.0849 0.0425) roughness 1 metallic 0 } }
+}
+
+entity 5a3073ca1f6d3e4e6d5df5363f70c0a9 {
+  EntityInfo { name "Pine 62 Boughs 1" }
+  Transform { position (40.8932 4.8864 38.3554) rotation (0 0 0 1) scale (1.2215 1.7101 1.2215) }
+  MeshRenderer { mesh Cone material { baseColor (0.044 0.0969 0.0485) roughness 1 metallic 0 } }
+}
+
+entity eca7dad6b9b010d510d0b53bff9b3803 {
+  EntityInfo { name "Pine 62 Boughs 2" }
+  Transform { position (40.8932 5.7822 38.3554) rotation (0 0 0 1) scale (0.8143 1.7101 0.8143) }
+  MeshRenderer { mesh Cone material { baseColor (0.0495 0.1089 0.0544) roughness 1 metallic 0 } }
+}
+
+entity 301056efcf0c84a0ea742e2e77656323 {
+  EntityInfo { name "Pine 63 Trunk" }
+  Transform { position (30.3048 17.01 77.5248) rotation (0 0 0 1) scale (0.288 1.3825 0.288) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity a7e719e12aa26f9a642e2505408b3ee0 {
+  EntityInfo { name "Pine 63 Boughs 0" }
+  Transform { position (30.3048 18.1621 77.5248) rotation (0 0 0 1) scale (2.3042 2.4194 2.3042) }
+  MeshRenderer { mesh Cone material { baseColor (0.0422 0.0929 0.0465) roughness 1 metallic 0 } }
+}
+
+entity 18b755be279cc56cd8baebaaabda8d4f {
+  EntityInfo { name "Pine 63 Boughs 1" }
+  Transform { position (30.3048 19.4294 77.5248) rotation (0 0 0 1) scale (1.7282 2.4194 1.7282) }
+  MeshRenderer { mesh Cone material { baseColor (0.0482 0.106 0.053) roughness 1 metallic 0 } }
+}
+
+entity 12d4767e2667ab422b9ff90f7267861c {
+  EntityInfo { name "Pine 63 Boughs 2" }
+  Transform { position (30.3048 20.6967 77.5248) rotation (0 0 0 1) scale (1.1521 2.4194 1.1521) }
+  MeshRenderer { mesh Cone material { baseColor (0.0542 0.1192 0.0596) roughness 1 metallic 0 } }
+}
+
+entity a8f950362cfcbe5c9f0e7fdc5d2322e5 {
+  EntityInfo { name "Pine 64 Trunk" }
+  Transform { position (70.1874 5.7119 -1.5558) rotation (0 0 0 1) scale (0.3388 1.626 0.3388) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 43d11379f7ff8fbf5acdfe60d27091ff {
+  EntityInfo { name "Pine 64 Boughs 0" }
+  Transform { position (70.1874 7.0669 -1.5558) rotation (0 0 0 1) scale (2.71 2.8455 2.71) }
+  MeshRenderer { mesh Cone material { baseColor (0.035 0.0771 0.0385) roughness 1 metallic 0 } }
+}
+
+entity aed47eb85b4c2a08dee86276363cfdcb {
+  EntityInfo { name "Pine 64 Boughs 1" }
+  Transform { position (70.1874 8.5574 -1.5558) rotation (0 0 0 1) scale (2.0325 2.8455 2.0325) }
+  MeshRenderer { mesh Cone material { baseColor (0.04 0.0879 0.044) roughness 1 metallic 0 } }
+}
+
+entity e65faade0cc4479bc1d35695c94555e7 {
+  EntityInfo { name "Pine 64 Boughs 2" }
+  Transform { position (70.1874 10.0479 -1.5558) rotation (0 0 0 1) scale (1.355 2.8455 1.355) }
+  MeshRenderer { mesh Cone material { baseColor (0.0449 0.0988 0.0494) roughness 1 metallic 0 } }
+}
+
+entity 27e04df6648b8db071f629413b9f96f9 {
+  EntityInfo { name "Pine 65 Trunk" }
+  Transform { position (-56.428 7.1382 1.5187) rotation (0 0 0 1) scale (0.2454 1.178 0.2454) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity f1cce8a575d6a01390aeeb21e341b9c9 {
+  EntityInfo { name "Pine 65 Boughs 0" }
+  Transform { position (-56.428 8.1198 1.5187) rotation (0 0 0 1) scale (1.9633 2.0615 1.9633) }
+  MeshRenderer { mesh Cone material { baseColor (0.0442 0.0972 0.0486) roughness 1 metallic 0 } }
+}
+
+entity 0722b8c900fc3268d5b9093f92b51718 {
+  EntityInfo { name "Pine 65 Boughs 1" }
+  Transform { position (-56.428 9.1997 1.5187) rotation (0 0 0 1) scale (1.4725 2.0615 1.4725) }
+  MeshRenderer { mesh Cone material { baseColor (0.0504 0.1109 0.0554) roughness 1 metallic 0 } }
+}
+
+entity 074a3246c4d135a48b53e53fefff1bad {
+  EntityInfo { name "Pine 65 Boughs 2" }
+  Transform { position (-56.428 10.2795 1.5187) rotation (0 0 0 1) scale (0.9817 2.0615 0.9817) }
+  MeshRenderer { mesh Cone material { baseColor (0.0566 0.1246 0.0623) roughness 1 metallic 0 } }
+}
+
+entity 6123849483370186d07b6cb015694905 {
+  EntityInfo { name "Pine 66 Trunk" }
+  Transform { position (62.791 10.2166 -50.2639) rotation (0 0 0 1) scale (0.178 0.8546 0.178) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 40d2381209409b33356768c010625aee {
+  EntityInfo { name "Pine 66 Boughs 0" }
+  Transform { position (62.791 10.9288 -50.2639) rotation (0 0 0 1) scale (1.4244 1.4956 1.4244) }
+  MeshRenderer { mesh Cone material { baseColor (0.0443 0.0975 0.0488) roughness 1 metallic 0 } }
+}
+
+entity b69f080219d7bfd744173d6fff2cc22f {
+  EntityInfo { name "Pine 66 Boughs 1" }
+  Transform { position (62.791 11.7122 -50.2639) rotation (0 0 0 1) scale (1.0683 1.4956 1.0683) }
+  MeshRenderer { mesh Cone material { baseColor (0.0506 0.1113 0.0556) roughness 1 metallic 0 } }
+}
+
+entity 5870ec85c87350d09c28ce6fa6caea57 {
+  EntityInfo { name "Pine 66 Boughs 2" }
+  Transform { position (62.791 12.4956 -50.2639) rotation (0 0 0 1) scale (0.7122 1.4956 0.7122) }
+  MeshRenderer { mesh Cone material { baseColor (0.0568 0.125 0.0625) roughness 1 metallic 0 } }
+}
+
+entity 0042879da44ec3d74f41fcdd2322bc8a {
+  EntityInfo { name "Pine 67 Trunk" }
+  Transform { position (-33.8605 3.5563 -8.9686) rotation (0 0 0 1) scale (0.3196 1.5342 0.3196) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity bb1f0ada4cbafca47a10be42d7bcbe28 {
+  EntityInfo { name "Pine 67 Boughs 0" }
+  Transform { position (-33.8605 4.8348 -8.9686) rotation (0 0 0 1) scale (2.557 2.6848 2.557) }
+  MeshRenderer { mesh Cone material { baseColor (0.0383 0.0842 0.0421) roughness 1 metallic 0 } }
+}
+
+entity 33e7f94ecf2933c13a9afc136d75f899 {
+  EntityInfo { name "Pine 67 Boughs 1" }
+  Transform { position (-33.8605 6.2411 -8.9686) rotation (0 0 0 1) scale (1.9177 2.6848 1.9177) }
+  MeshRenderer { mesh Cone material { baseColor (0.0437 0.0961 0.0481) roughness 1 metallic 0 } }
+}
+
+entity 05e33e63846817574670d49fae8985e2 {
+  EntityInfo { name "Pine 67 Boughs 2" }
+  Transform { position (-33.8605 7.6474 -8.9686) rotation (0 0 0 1) scale (1.2785 2.6848 1.2785) }
+  MeshRenderer { mesh Cone material { baseColor (0.0491 0.108 0.054) roughness 1 metallic 0 } }
+}
+
+entity def1fe994bc0528855a759f6a29b818a {
+  EntityInfo { name "Pine 68 Trunk" }
+  Transform { position (56.221 5.3691 -32.9338) rotation (0 0 0 1) scale (0.1977 0.949 0.1977) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 648a174d95d481557719e18e9b7f74f2 {
+  EntityInfo { name "Pine 68 Boughs 0" }
+  Transform { position (56.221 6.16 -32.9338) rotation (0 0 0 1) scale (1.5817 1.6608 1.5817) }
+  MeshRenderer { mesh Cone material { baseColor (0.0356 0.0782 0.0391) roughness 1 metallic 0 } }
+}
+
+entity fc970b5e81abb7ad857ded443604a208 {
+  EntityInfo { name "Pine 68 Boughs 1" }
+  Transform { position (56.221 7.0299 -32.9338) rotation (0 0 0 1) scale (1.1863 1.6608 1.1863) }
+  MeshRenderer { mesh Cone material { baseColor (0.0406 0.0893 0.0446) roughness 1 metallic 0 } }
+}
+
+entity 0ae0fdffec60cbfb38fb130035e5767a {
+  EntityInfo { name "Pine 68 Boughs 2" }
+  Transform { position (56.221 7.8999 -32.9338) rotation (0 0 0 1) scale (0.7909 1.6608 0.7909) }
+  MeshRenderer { mesh Cone material { baseColor (0.0456 0.1003 0.0502) roughness 1 metallic 0 } }
+}
+
+entity 5729344e3805243af7a488bb57cfca11 {
+  EntityInfo { name "Pine 69 Trunk" }
+  Transform { position (35.306 12.4738 -79.5465) rotation (0 0 0 1) scale (0.21 1.0079 0.21) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 75569b0d0f879ee5d4c0e4cb4fe010d3 {
+  EntityInfo { name "Pine 69 Boughs 0" }
+  Transform { position (35.306 13.3137 -79.5465) rotation (0 0 0 1) scale (1.6798 1.7638 1.6798) }
+  MeshRenderer { mesh Cone material { baseColor (0.0395 0.0868 0.0434) roughness 1 metallic 0 } }
+}
+
+entity f045ee533b60e9fadfc3a06542fc4f74 {
+  EntityInfo { name "Pine 69 Boughs 1" }
+  Transform { position (35.306 14.2375 -79.5465) rotation (0 0 0 1) scale (1.2598 1.7638 1.2598) }
+  MeshRenderer { mesh Cone material { baseColor (0.045 0.0991 0.0495) roughness 1 metallic 0 } }
+}
+
+entity 5ae569aba14698407e42f005c4fca7a7 {
+  EntityInfo { name "Pine 69 Boughs 2" }
+  Transform { position (35.306 15.1614 -79.5465) rotation (0 0 0 1) scale (0.8399 1.7638 0.8399) }
+  MeshRenderer { mesh Cone material { baseColor (0.0506 0.1114 0.0557) roughness 1 metallic 0 } }
+}
+
+entity 9368d52501e2c94e707fcf1ddb4b6dfd {
+  EntityInfo { name "Pine 70 Trunk" }
+  Transform { position (-13.9783 4.1691 -32.7484) rotation (0 0 0 1) scale (0.3067 1.4719 0.3067) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 0b2de194f96828e2d7b65653510bdbf2 {
+  EntityInfo { name "Pine 70 Boughs 0" }
+  Transform { position (-13.9783 5.3957 -32.7484) rotation (0 0 0 1) scale (2.4532 2.5759 2.4532) }
+  MeshRenderer { mesh Cone material { baseColor (0.0446 0.0982 0.0491) roughness 1 metallic 0 } }
+}
+
+entity 20129e0dc976ee64364150301ee335a8 {
+  EntityInfo { name "Pine 70 Boughs 1" }
+  Transform { position (-13.9783 6.745 -32.7484) rotation (0 0 0 1) scale (1.8399 2.5759 1.8399) }
+  MeshRenderer { mesh Cone material { baseColor (0.0509 0.1121 0.056) roughness 1 metallic 0 } }
+}
+
+entity 7643b11492e54fb6e89281d25a8bf692 {
+  EntityInfo { name "Pine 70 Boughs 2" }
+  Transform { position (-13.9783 8.0943 -32.7484) rotation (0 0 0 1) scale (1.2266 2.5759 1.2266) }
+  MeshRenderer { mesh Cone material { baseColor (0.0572 0.1259 0.063) roughness 1 metallic 0 } }
+}
+
+entity 87ca4826cbe59558ae40e25eb6bfc0f2 {
+  EntityInfo { name "Pine 71 Trunk" }
+  Transform { position (69.7118 13.1336 27.1213) rotation (0 0 0 1) scale (0.308 1.4782 0.308) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 4441a0ad9ad697aba8072800a3fa01fe {
+  EntityInfo { name "Pine 71 Boughs 0" }
+  Transform { position (69.7118 14.3654 27.1213) rotation (0 0 0 1) scale (2.4636 2.5868 2.4636) }
+  MeshRenderer { mesh Cone material { baseColor (0.045 0.099 0.0495) roughness 1 metallic 0 } }
+}
+
+entity 19763e6ee735b4a75a2a9a5c441908e7 {
+  EntityInfo { name "Pine 71 Boughs 1" }
+  Transform { position (69.7118 15.7203 27.1213) rotation (0 0 0 1) scale (1.8477 2.5868 1.8477) }
+  MeshRenderer { mesh Cone material { baseColor (0.0513 0.113 0.0565) roughness 1 metallic 0 } }
+}
+
+entity 7778e6cb8d36a50bc2a84899c40b6df7 {
+  EntityInfo { name "Pine 71 Boughs 2" }
+  Transform { position (69.7118 17.0753 27.1213) rotation (0 0 0 1) scale (1.2318 2.5868 1.2318) }
+  MeshRenderer { mesh Cone material { baseColor (0.0577 0.1269 0.0635) roughness 1 metallic 0 } }
+}
+
+entity cdcafe2cff44649efaabc034496445a4 {
+  EntityInfo { name "Pine 72 Trunk" }
+  Transform { position (-10.1759 3.6073 55.7569) rotation (0 0 0 1) scale (0.2897 1.3906 0.2897) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 53b53a04008a8441050c90d053b67b84 {
+  EntityInfo { name "Pine 72 Boughs 0" }
+  Transform { position (-10.1759 4.7661 55.7569) rotation (0 0 0 1) scale (2.3176 2.4335 2.3176) }
+  MeshRenderer { mesh Cone material { baseColor (0.0523 0.115 0.0575) roughness 1 metallic 0 } }
+}
+
+entity 98f45fd573cf9f692e0ac5eafd02f1bc {
+  EntityInfo { name "Pine 72 Boughs 1" }
+  Transform { position (-10.1759 6.0408 55.7569) rotation (0 0 0 1) scale (1.7382 2.4335 1.7382) }
+  MeshRenderer { mesh Cone material { baseColor (0.0596 0.1312 0.0656) roughness 1 metallic 0 } }
+}
+
+entity 34696d479cc2c27258e9d94fb3ade6ba {
+  EntityInfo { name "Pine 72 Boughs 2" }
+  Transform { position (-10.1759 7.3156 55.7569) rotation (0 0 0 1) scale (1.1588 2.4335 1.1588) }
+  MeshRenderer { mesh Cone material { baseColor (0.067 0.1474 0.0737) roughness 1 metallic 0 } }
+}
+
+entity 0fa5f943ebdcc023acd3993b46e2a7fa {
+  EntityInfo { name "Pine 73 Trunk" }
+  Transform { position (40.1316 3.3439 35.4071) rotation (0 0 0 1) scale (0.2218 1.0649 0.2218) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 3c8232cb5d5aabbcce01821509d18f8a {
+  EntityInfo { name "Pine 73 Boughs 0" }
+  Transform { position (40.1316 4.2312 35.4071) rotation (0 0 0 1) scale (1.7748 1.8635 1.7748) }
+  MeshRenderer { mesh Cone material { baseColor (0.0495 0.109 0.0545) roughness 1 metallic 0 } }
+}
+
+entity 15637a84b4c7ae6917c9433c3a5e06dc {
+  EntityInfo { name "Pine 73 Boughs 1" }
+  Transform { position (40.1316 5.2074 35.4071) rotation (0 0 0 1) scale (1.3311 1.8635 1.3311) }
+  MeshRenderer { mesh Cone material { baseColor (0.0565 0.1244 0.0622) roughness 1 metallic 0 } }
+}
+
+entity 496c95c025eba4d0f19434f06d4f8c0d {
+  EntityInfo { name "Pine 73 Boughs 2" }
+  Transform { position (40.1316 6.1835 35.4071) rotation (0 0 0 1) scale (0.8874 1.8635 0.8874) }
+  MeshRenderer { mesh Cone material { baseColor (0.0635 0.1397 0.0699) roughness 1 metallic 0 } }
+}
+
+entity 5bb3456fd99e55cfcb36bf0b07250614 {
+  EntityInfo { name "Pine 74 Trunk" }
+  Transform { position (-20.6967 8.7132 -65.077) rotation (0 0 0 1) scale (0.1865 0.8954 0.1865) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 14f0535ad528d7bb8f9706261dcd01b5 {
+  EntityInfo { name "Pine 74 Boughs 0" }
+  Transform { position (-20.6967 9.4594 -65.077) rotation (0 0 0 1) scale (1.4923 1.5669 1.4923) }
+  MeshRenderer { mesh Cone material { baseColor (0.0372 0.0819 0.041) roughness 1 metallic 0 } }
+}
+
+entity d9adde5a4fb527a1955fe268794a46dd {
+  EntityInfo { name "Pine 74 Boughs 1" }
+  Transform { position (-20.6967 10.2801 -65.077) rotation (0 0 0 1) scale (1.1192 1.5669 1.1192) }
+  MeshRenderer { mesh Cone material { baseColor (0.0425 0.0935 0.0467) roughness 1 metallic 0 } }
+}
+
+entity 7045e32c6eaaf70a3ecdd7a1265bdab3 {
+  EntityInfo { name "Pine 74 Boughs 2" }
+  Transform { position (-20.6967 11.1009 -65.077) rotation (0 0 0 1) scale (0.7462 1.5669 0.7462) }
+  MeshRenderer { mesh Cone material { baseColor (0.0478 0.1051 0.0525) roughness 1 metallic 0 } }
+}
+
+entity 4be6d6b5cf37de476372b6b7d08bcf1a {
+  EntityInfo { name "Pine 75 Trunk" }
+  Transform { position (-41.7838 3.4452 30.9578) rotation (0 0 0 1) scale (0.225 1.0798 0.225) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity e21440a0bf8a23eb1dcd5ff0b24d74d0 {
+  EntityInfo { name "Pine 75 Boughs 0" }
+  Transform { position (-41.7838 4.345 30.9578) rotation (0 0 0 1) scale (1.7997 1.8897 1.7997) }
+  MeshRenderer { mesh Cone material { baseColor (0.0352 0.0775 0.0387) roughness 1 metallic 0 } }
+}
+
+entity 122001ab58b752fd06643b92429bf3ab {
+  EntityInfo { name "Pine 75 Boughs 1" }
+  Transform { position (-41.7838 5.3349 30.9578) rotation (0 0 0 1) scale (1.3498 1.8897 1.3498) }
+  MeshRenderer { mesh Cone material { baseColor (0.0402 0.0884 0.0442) roughness 1 metallic 0 } }
+}
+
+entity cfef0bcdabf2928b7935bf867599e9e5 {
+  EntityInfo { name "Pine 75 Boughs 2" }
+  Transform { position (-41.7838 6.3247 30.9578) rotation (0 0 0 1) scale (0.8999 1.8897 0.8999) }
+  MeshRenderer { mesh Cone material { baseColor (0.0452 0.0993 0.0497) roughness 1 metallic 0 } }
+}
+
+entity 1ce5e0782fa1dc5653948e63dbba1197 {
+  EntityInfo { name "Pine 76 Trunk" }
+  Transform { position (-65.0992 8.5322 -25.1419) rotation (0 0 0 1) scale (0.3255 1.5622 0.3255) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 6d695f19805eaa6210899a72599945e9 {
+  EntityInfo { name "Pine 76 Boughs 0" }
+  Transform { position (-65.0992 9.8341 -25.1419) rotation (0 0 0 1) scale (2.6037 2.7339 2.6037) }
+  MeshRenderer { mesh Cone material { baseColor (0.0522 0.1147 0.0574) roughness 1 metallic 0 } }
+}
+
+entity c5532e1b7550f210cd074a6e465ea7bf {
+  EntityInfo { name "Pine 76 Boughs 1" }
+  Transform { position (-65.0992 11.2661 -25.1419) rotation (0 0 0 1) scale (1.9528 2.7339 1.9528) }
+  MeshRenderer { mesh Cone material { baseColor (0.0595 0.1309 0.0655) roughness 1 metallic 0 } }
+}
+
+entity a8041117157636e36ab4dc7b4cc85dc5 {
+  EntityInfo { name "Pine 76 Boughs 2" }
+  Transform { position (-65.0992 12.6982 -25.1419) rotation (0 0 0 1) scale (1.3019 2.7339 1.3019) }
+  MeshRenderer { mesh Cone material { baseColor (0.0669 0.1471 0.0736) roughness 1 metallic 0 } }
+}
+
+entity 6cc13defbaaf8da482230268fc96acf8 {
+  EntityInfo { name "Pine 77 Trunk" }
+  Transform { position (19.7123 3.3021 -47.3269) rotation (0 0 0 1) scale (0.2501 1.2003 0.2501) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity b8740967df44432ac01411d89f24d0f5 {
+  EntityInfo { name "Pine 77 Boughs 0" }
+  Transform { position (19.7123 4.3024 -47.3269) rotation (0 0 0 1) scale (2.0005 2.1005 2.0005) }
+  MeshRenderer { mesh Cone material { baseColor (0.0409 0.09 0.045) roughness 1 metallic 0 } }
+}
+
+entity 0c657f02f361b28052ae0904088ff166 {
+  EntityInfo { name "Pine 77 Boughs 1" }
+  Transform { position (19.7123 5.4026 -47.3269) rotation (0 0 0 1) scale (1.5003 2.1005 1.5003) }
+  MeshRenderer { mesh Cone material { baseColor (0.0467 0.1028 0.0514) roughness 1 metallic 0 } }
+}
+
+entity ad3f9bbbdb9b91552e75bfe494ed43af {
+  EntityInfo { name "Pine 77 Boughs 2" }
+  Transform { position (19.7123 6.5029 -47.3269) rotation (0 0 0 1) scale (1.0002 2.1005 1.0002) }
+  MeshRenderer { mesh Cone material { baseColor (0.0525 0.1155 0.0577) roughness 1 metallic 0 } }
+}
+
+entity bb93b74ab7f90664c5459623cb9d2be8 {
+  EntityInfo { name "Pine 78 Trunk" }
+  Transform { position (14.8578 7.1507 57.5385) rotation (0 0 0 1) scale (0.3022 1.4505 0.3022) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 2e0ed37b234382585e8a83a5e1761885 {
+  EntityInfo { name "Pine 78 Boughs 0" }
+  Transform { position (14.8578 8.3594 57.5385) rotation (0 0 0 1) scale (2.4176 2.5384 2.4176) }
+  MeshRenderer { mesh Cone material { baseColor (0.0358 0.0788 0.0394) roughness 1 metallic 0 } }
+}
+
+entity f4bff1b6199b6ea762a7c93a7d7fd055 {
+  EntityInfo { name "Pine 78 Boughs 1" }
+  Transform { position (14.8578 9.6891 57.5385) rotation (0 0 0 1) scale (1.8132 2.5384 1.8132) }
+  MeshRenderer { mesh Cone material { baseColor (0.0409 0.0899 0.045) roughness 1 metallic 0 } }
+}
+
+entity 8801db250f2514fd3280aa01ed0d42ac {
+  EntityInfo { name "Pine 78 Boughs 2" }
+  Transform { position (14.8578 11.0188 57.5385) rotation (0 0 0 1) scale (1.2088 2.5384 1.2088) }
+  MeshRenderer { mesh Cone material { baseColor (0.0459 0.1011 0.0505) roughness 1 metallic 0 } }
+}
+
+entity 143b35e9f8359101821fcffc03a745c2 {
+  EntityInfo { name "Pine 79 Trunk" }
+  Transform { position (5.335 3.5147 -57.8696) rotation (0 0 0 1) scale (0.2992 1.4359 0.2992) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.13 0.08) roughness 1 metallic 0 } }
+}
+
+entity 8ae48aad829922528bf42f4d377ebeb0 {
+  EntityInfo { name "Pine 79 Boughs 0" }
+  Transform { position (5.335 4.7113 -57.8696) rotation (0 0 0 1) scale (2.3932 2.5129 2.3932) }
+  MeshRenderer { mesh Cone material { baseColor (0.0425 0.0936 0.0468) roughness 1 metallic 0 } }
+}
+
+entity 7c385be0f6fce98fd4205df2c8feef69 {
+  EntityInfo { name "Pine 79 Boughs 1" }
+  Transform { position (5.335 6.0275 -57.8696) rotation (0 0 0 1) scale (1.7949 2.5129 1.7949) }
+  MeshRenderer { mesh Cone material { baseColor (0.0485 0.1068 0.0534) roughness 1 metallic 0 } }
+}
+
+entity f8e21b96e3e92eaa5b7803dba7d9a036 {
+  EntityInfo { name "Pine 79 Boughs 2" }
+  Transform { position (5.335 7.3438 -57.8696) rotation (0 0 0 1) scale (1.1966 2.5129 1.1966) }
+  MeshRenderer { mesh Cone material { baseColor (0.0545 0.12 0.06) roughness 1 metallic 0 } }
+}

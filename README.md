@@ -287,6 +287,7 @@ samples/Atrium    a gallery lit by light that bounces, as the sun turns; upscali
 samples/Contraption  a ball's course of doors, bridges, a lift and a seesaw, one of each 3D joint (docs/samples/contraption.md)
 samples/Threshold a cutscene: cameras, doors, fires, a walk and sounds on one timeline (docs/samples/threshold.md)
 samples/Hollow    a music box behind a door and a spring in an echoing cave: sound with space (docs/samples/hollow.md)
+samples/Highland  a mountain valley to walk around: one Terrain with painted grass, rock, snow and gravel (docs/samples/highland.md)
 samples/Surfaces  lacquer, velvet, wax and leaves, each beside the same thing plain (docs/samples/surfaces.md)
 samples/Stroll    the explorer steered by the stick, moved by motion matching (docs/samples/stroll.md)
 samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswept.md)
