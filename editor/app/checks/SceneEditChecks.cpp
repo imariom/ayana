@@ -737,6 +737,19 @@ void EditorApp::debugMaterial(u64 frame) {
     case 190:
         check(m_materials.shaders.errors(path).starts_with(path + ":2:"), "material: a mistake is told with its line: " + m_materials.shaders.errors(path));
         check(std::ranges::any_of(m_world.draws, [](const render::DrawItem& d) { return d.gpuMaterial && d.gpuMaterial->shader; }), "material: and the one before still draws");
+        // One of the engine's styles (D-355), with settings of the object's own.
+        steps = m_commands.undoCount();
+        check(!m_commands.setMaterial(cube, "engine:Glow"), "material: a sprite's style doesn't go on a mesh");
+        check(m_commands.setMaterial(cube, "engine:Toon"), "material: the engine's Toon does");
+        m_scene.set(cube, scene::MaterialValues{}).values = {{"line_width", {4.0f, 0, 0, 0}}};
+        m_ctx.selectedAsset.clear();
+        m_ctx.selected = cube;
+        break;
+    case 310:
+        check(std::ranges::any_of(m_world.draws, [](const render::DrawItem& d) { return d.gpuMaterial && d.gpuMaterial->asset.shader == "engine:Toon" && d.gpuMaterial->shaderFor(render::ShaderUse::Mesh) && d.values; }),
+              "material: it draws the model over its own material, with the object's settings");
+        check(m_materials.shaders.errors("engine:Toon").empty(), "material: and compiles: " + m_materials.shaders.errors("engine:Toon"));
+        check(std::ranges::find(rects, "setting.line_width", &ui::DebugRect::name) != rects.end(), "material: which the Inspector shows by name");
         ui::collectDebugRects(nullptr);
         endCheck();
         break;

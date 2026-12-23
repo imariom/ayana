@@ -2,6 +2,7 @@
 // asset's .meta file, and the asset is imported again at once.
 
 #include "InspectorFields.h"
+#include "ShaderSettings.h"
 #include "InspectorPanel.h"
 
 #include "../app/Fonts.h"
@@ -153,21 +154,6 @@ void wrappedText(const std::string& text, const Color& color) {
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
 }
-// "edge_width" as "Edge Width".
-std::string labelOf(const std::string& name) {
-    std::string out;
-    bool start = true;
-    for (const char c : name) {
-        if (c == '_') {
-            out += ' ';
-            start = true;
-            continue;
-        }
-        out += start ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
-        start = false;
-    }
-    return out;
-}
 } // namespace
 
 void InspectorPanel::drawMaterial(EditorContext& ctx, const std::string& path) {
@@ -193,41 +179,19 @@ void InspectorPanel::drawMaterial(EditorContext& ctx, const std::string& path) {
         sectionDivider();
         ui::text(edited.shader.substr(edited.shader.find_last_of('/') + 1), fonts().semibold, metrics().fontUi, colors().textPrimary.u32());
         if (const std::string& wrong = ctx.materials->shaders.errors(edited.shader); !wrong.empty()) wrappedText(wrong, colors().statusError);
-        for (const render::ShaderSetting& s : shader->settings) {
-            using Kind = render::ShaderSetting::Kind;
-            const auto at = std::ranges::find(edited.settings, s.name, &render::MaterialSetting::name);
-            render::MaterialSetting value = at == edited.settings.end() ? render::MaterialSetting{s.name, s.value, {}} : *at;
-            const std::string label = labelOf(s.name);
-            bool set = false;
-            ImGui::PushID(s.name.c_str());
-            switch (s.kind) {
-            case Kind::Number: {
-                const bool limits = s.max > s.min;
-                set = floatRow(label.c_str(), value.value.x, limits ? (s.max - s.min) / 200.0f : 0.01f, limits ? s.min : -1.0e6f, limits ? s.max : 1.0e6f, "%.3g", s.hint);
-                break;
-            }
-            case Kind::Vector: set = vectorRow(label.c_str(), &value.value.x, 4, 0.01f, "%.3g", s.hint); break;
-            case Kind::Color: {
-                math::vec3 color = value.value.xyz();
-                set = colorRow(label.c_str(), color);
-                value.value = {color.x, color.y, color.z, 1.0f};
-                break;
-            }
-            case Kind::Toggle: {
-                int on = value.value.x > 0.5f ? 1 : 0;
-                set = choiceRow(label.c_str(), on, {"Off", "On"}, s.hint.empty() ? nullptr : s.hint.c_str());
-                value.value = {static_cast<float>(on), 0, 0, 0};
-                break;
-            }
-            case Kind::Texture: set = assetField(ctx, label.c_str(), value.texture, assets::AssetType::Texture, s.hint); break;
-            }
-            ImGui::PopID();
-            if (!set) continue;
-            if (at == edited.settings.end()) edited.settings.push_back(value);
-            else *at = value;
-            m_materialChange = label;
-            changed = true;
-        }
+        shaderSettingRows(ctx, *shader,
+                          {.value = [&](const render::ShaderSetting& s) {
+                               const auto at = std::ranges::find(edited.settings, s.name, &render::MaterialSetting::name);
+                               return at == edited.settings.end() ? render::MaterialSetting{s.name, s.value, {}} : *at;
+                           },
+                           .set = [&](render::MaterialSetting to, const std::string& label) {
+                               const auto at = std::ranges::find(edited.settings, to.name, &render::MaterialSetting::name);
+                               if (at == edited.settings.end()) edited.settings.push_back(std::move(to));
+                               else *at = std::move(to);
+                               m_materialChange = label;
+                               changed = true;
+                           },
+                           .own = {}});
     }
     if (changed) {
         m_materialPath = path;

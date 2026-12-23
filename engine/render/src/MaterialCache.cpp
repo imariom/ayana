@@ -1,5 +1,6 @@
 #include "ayana/render/MaterialCache.h"
 
+#include "ayana/render/Styles.h"
 #include "ayana/assets/Image.h"
 #include "ayana/assets/Import.h"
 #include "ayana/core/Files.h"
@@ -186,11 +187,25 @@ void MaterialCache::resolve(GpuMaterial& m) {
 const GpuMaterial* MaterialCache::get(std::string_view path) {
     if (!m_device || !m_database) return nullptr;
     if (const auto it = m_materials.find(path); it != m_materials.end()) return it->second.get();
+    if (const Style* style = findStyle(path)) {
+        auto m = std::make_unique<GpuMaterial>(GpuMaterial{.asset = {.shader = std::string(path), .settings = {}}, .bare = true});
+        resolve(*m);
+        return m_materials.emplace(std::string(style->path), std::move(m)).first->second.get();
+    }
     const assets::AssetInfo* a = m_database->find(path);
     if (!a || a->type != assets::AssetType::Material) return nullptr;
     auto m = std::make_unique<GpuMaterial>(GpuMaterial{.asset = parse(a->path)});
     resolve(*m);
     return m_materials.emplace(a->path, std::move(m)).first->second.get();
+}
+
+const GpuMaterial* MaterialCache::styled(const GpuMaterial& of, const GpuMaterial& style, const std::string& name) {
+    const std::string key = name + "|" + style.asset.shader;
+    if (const auto it = m_materials.find(key); it != m_materials.end()) return it->second.get();
+    auto m = std::make_unique<GpuMaterial>(GpuMaterial{.asset = of.asset});
+    m->asset.shader = style.asset.shader;
+    resolve(*m);
+    return m_materials.emplace(key, std::move(m)).first->second.get();
 }
 
 const GpuMaterial* MaterialCache::ofModel(const std::string& model, u32 index, const assets::ModelMaterial& material) {

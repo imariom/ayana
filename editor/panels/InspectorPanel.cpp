@@ -1,6 +1,7 @@
 #include "InspectorPanel.h"
 #include "SpriteSkinEdit.h"
 #include "app/NavigationMeshes.h"
+#include <ayana/render/Styles.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Procedural.h>
 #include <ayana/scene/SceneFile.h>
@@ -13,6 +14,7 @@
 #include "../app/Widgets.h"
 #include "HierarchyPanel.h"
 #include "InspectorFields.h"
+#include "ShaderSettings.h"
 #include "InspectorUi.h"
 
 #include "../app/UiKinds.h"
@@ -489,7 +491,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                             title.c_str(), badge, badgeColor, icons::kEllipsisVertical, menuItems)) {
             ImGui::PushID(headerId.c_str());
             if (t->id == reflect::typeId<scene::MeshRenderer>()) {
-                drawMeshRenderer(ctx, *static_cast<scene::MeshRenderer*>(comp));
+                drawMeshRenderer(ctx, id, *static_cast<scene::MeshRenderer*>(comp));
             } else if (t->id == reflect::typeId<scene::Tilemap>()) {
                 drawTilemap(ctx, *static_cast<scene::Tilemap*>(comp));
             } else {
@@ -543,6 +545,8 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
+                if (t->id == reflect::typeId<scene::MaterialValues>() && shadedMaterial(ctx, id))
+                    filter = [](const reflect::FieldInfo& f, const void*) { return f.name != "values"; }; // rows of their own (D-355)
                 if (t->id == reflect::typeId<scene::CameraComponent>()) filter = cameraFieldVisible;
                 if (t->id == reflect::typeId<scene::PostProcessing3D>()) filter = postFieldVisible;
                 if (t->id == reflect::typeId<scene::Animator3D>()) filter = animator3DFieldVisible;
@@ -582,6 +586,8 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                             }
                             ui::debugRect("sprite-shape");
                         }
+                    if (t->id == reflect::typeId<scene::SpriteRenderer>()) ownSettingsButton(ctx, id);
+                    if (t->id == reflect::typeId<scene::MaterialValues>() && drawMaterialValues(ctx, id, *static_cast<scene::MaterialValues*>(comp))) changed(*t->field("values"));
                     if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                     if (ctx.playing) {
                         std::string names;
@@ -801,7 +807,7 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
     ui::endPopup();
 }
 
-void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& mr) {
+void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, scene::MeshRenderer& mr) {
     const bool isModel = !mr.model.empty() || m_modelPicked;
     using render::MeshId;
     static constexpr MeshId kMeshes[] = {MeshId::Cube, MeshId::Sphere, MeshId::Plane, MeshId::Capsule, MeshId::Cylinder, MeshId::Cone, MeshId::Rock};
@@ -835,10 +841,12 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& m
         if (const reflect::FieldInfo* f = t->field("castShadows")) (void)drawField(ctx, *f, *f->type, f->get(&mr), "Cast Shadows");
     // A material file takes the place of the settings below, so they aren't shown with one.
     assetField(ctx, "Material", mr.materialAsset, assets::AssetType::Material,
-               "A material file, shared by every object that names it. None: the settings here, or the model's own");
+               "A material file, shared by every object that names it, or one of the engine's styles, on top of the settings here or the model's own", render::ShaderUse::Mesh);
     const ThemeMetrics& m = metrics();
     const float wide = ImGui::GetContentRegionAvail().x;
-    if (!mr.materialAsset.empty()) {
+    const bool style = render::findStyle(mr.materialAsset) != nullptr; // over the settings below
+    ownSettingsButton(ctx, id);
+    if (!mr.materialAsset.empty() && !style) {
         const bool there = ctx.materials && ctx.materials->get(mr.materialAsset);
         if (!there) ui::text("It isn't in the project.", fonts().regular, m.fontCaption, colors().statusError.u32());
         if (ui::secondaryButton("##editMaterial", icons::kPaintBucket, "Edit Material", {wide, m.inputHeight}, !there)) ctx.selectedAsset = mr.materialAsset;
@@ -858,6 +866,7 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& m
             made.metallic = mr.material.metallic;
             made.roughness = mr.material.roughness;
         }
+        if (style) made.shader = mr.materialAsset;
         if (const std::string path = ctx.assetOps.newMaterial(ctx.currentAssetFolder, made); !path.empty()) {
             mr.materialAsset = path;
             ctx.commands->markEdit();

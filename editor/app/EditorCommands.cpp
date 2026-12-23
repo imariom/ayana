@@ -2,6 +2,8 @@
 
 #include "BuiltinAssets.h"
 
+#include <ayana/render/Styles.h>
+
 #include <ayana/scene/Ui.h>
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/SceneFile.h>
@@ -176,10 +178,15 @@ EntityId EditorCommands::createBuiltin(std::string_view name, EntityId parent, s
 bool EditorCommands::setMaterial(EntityId id, const std::string& materialPath) {
     scene::Scene& s = *m_ctx.scene;
     scene::MeshRenderer* mesh = s.exists(id) ? s.get<scene::MeshRenderer>(id) : nullptr;
-    if (!mesh) return false;
+    scene::SpriteRenderer* sprite = s.exists(id) ? s.get<scene::SpriteRenderer>(id) : nullptr;
+    const render::Style* style = render::findStyle(materialPath);
+    if (style && !style->mesh) mesh = nullptr;
+    if (style && !style->sprite) sprite = nullptr;
+    if (!mesh && !sprite) return false;
     beginCommand(std::format("Set Material of {}", s.name(id)));
-    mesh->materialAsset = materialPath;
-    if (materialPath.empty()) mesh->material = {};
+    if (sprite) sprite->material = materialPath;
+    if (mesh) mesh->materialAsset = materialPath;
+    if (mesh && materialPath.empty()) mesh->material = {};
     select(id);
     return true;
 }

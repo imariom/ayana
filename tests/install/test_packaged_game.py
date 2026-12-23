@@ -100,7 +100,8 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
         count = packed.count(b"Imported/") - shaders
         if count != 2:  # as a color, and as a normal map
             raise SystemExit(f"FAILED: {count} compressed textures in the pack, not 2")
-        if shaders != (2 if mac else 1):  # for Metal and Vulkan
+        styles = 10  # the engine's: 5 for sprites, 5 for meshes (D-355)
+        if shaders != (styles + 1) * (2 if mac else 1):  # for Metal and Vulkan
             raise SystemExit(f"FAILED: {shaders} compiled shaders in the pack")
         print("textures and shaders ok")
 

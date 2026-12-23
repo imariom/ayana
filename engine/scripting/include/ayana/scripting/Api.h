@@ -416,6 +416,10 @@ std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point);
 /// or switched off. An error when it has no Light or Light 2D.
 AYANA_FUNCTION(Group = Entity, Method = light_at)
 float entity_light_at(Context& ctx, EntityId e, math::vec3 point);
+/// Draws its sprite or mesh with another material: a file ("Materials/ice.material"), one of the engine's styles ("engine:Outline",
+/// "engine:Flash"...), which goes on top of its own look, or "" for none.
+AYANA_FUNCTION(Group = Entity, Method = set_material)
+void entity_set_material(Context& ctx, EntityId e, std::string_view material);
 /// Gives a setting of its material's shader a value for this object only, in its Material Values: a number in x, a color in x, y
 /// and z. The others that share the material stay as they are. A name the shader doesn't
 /// have changes nothing.

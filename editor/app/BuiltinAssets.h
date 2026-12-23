@@ -3,6 +3,7 @@
 #include <ayana/render/RenderWorld.h>
 
 #include <span>
+#include <string>
 #include <string_view>
 
 // What comes with the engine, shown in the Assets panel's Engine folder. Meshes and the material drag into a scene like the
@@ -11,7 +12,7 @@
 namespace ayana::editor {
 
 struct BuiltinAsset {
-    enum class Kind { Mesh, Material, Shader };
+    enum class Kind { Mesh, Material, Style, Shader };
     const char* name;
     Kind kind;
     render::MeshId mesh;
@@ -20,6 +21,7 @@ struct BuiltinAsset {
 
 std::span<const BuiltinAsset> builtinAssets();
 const BuiltinAsset* findBuiltin(std::string_view name);
+std::string builtinMaterial(std::string_view name); // what an object it's dropped on has as its material: "engine:Outline", or ""
 const char* builtinKindName(BuiltinAsset::Kind kind);
 
 inline constexpr const char* kPayloadBuiltin = "AYANA_BUILTIN"; // its name (chars, no terminator)

@@ -1625,6 +1625,15 @@ std::vector<EntityId> lighting_lights_at(Context& ctx, math::vec3 point) {
     return out;
 }
 
+void entity_set_material(Context& ctx, EntityId e, std::string_view material) {
+    if (!alive(ctx, e)) return;
+    scene::SpriteRenderer* sprite = ctx.scene->get<scene::SpriteRenderer>(e);
+    scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(e);
+    if (sprite) sprite->material = material;
+    if (mesh) mesh->materialAsset = material;
+    if (!sprite && !mesh) ctx.fail("set_material: it has no Sprite Renderer or Mesh Renderer");
+}
+
 void entity_set_material_value(Context& ctx, EntityId e, std::string_view name, float x, float y, float z, float w) {
     if (!alive(ctx, e) || !finite(ctx, "set_material_value", {x, y, z}) || !finite(ctx, "set_material_value", {w})) return;
     if (name.empty()) {
