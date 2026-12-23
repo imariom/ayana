@@ -48,6 +48,7 @@ dependencies into `.cache/cpm`).
 * **macOS** (Apple Silicon, the main development platform): macOS 14+ with Xcode or the Command Line Tools,
   `brew install cmake ninja`. Renders with Metal. For the Vulkan backend (`--rhi vulkan`, through MoltenVK):
   `brew install molten-vk vulkan-loader`.
+  Optional: Apple's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`), so that games you build start faster the first time.
 * **Linux** (Vulkan): clang, the SDL3 X11/Wayland development packages, ALSA/PulseAudio headers and a Vulkan
   driver. The exact Ubuntu 24.04 package list is in [tools/linux/Dockerfile](tools/linux/Dockerfile).
 * **Windows** (Vulkan): Visual Studio 2022+ (MSVC) and a GPU driver with Vulkan 1.3. Configure from a
