@@ -4150,6 +4150,24 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-364 Joints in 3D, and a body's axes locked one by one (2026-12-23, TODO 5.13)
+
+* **One Joint 3D component with a Kind,** as Joint 2D has (D-187), and with its names: Hinge, Distance, Spring and Rope, and besides them Fixed, Ball and Slider.
+  An object holds one. Where two are needed (the last plank of a bridge) the other object has the second, which works as either end may be the still one.
+* **Auto Connect** is on by default: the joint holds the other object where the anchor is when it's made, so nothing jumps. The 2D one asks for both anchors; in 3D
+  that's three more numbers to get right for every door. Distance, Spring and Rope need two places, so they have both anchors.
+* **Limits, motors, springs and lengths change while it moves,** and the joint goes on from where it is: a script turns a lift's motor around. Only the kind, the anchors,
+  the axis and what it's connected to make it again (the 2D one is always made again).
+* **Spring Back** for hinges and sliders is Jolt's motor holding the start with a spring. A swing door needs no script.
+* **Joined objects don't collide with each other** unless Collide Connected is on: one filter for the world has the pairs.
+* **Break Force** is in newtons and counts what pulls the anchor, not twisting. A broken joint switches itself off, as the 2D one does; there's no event for it.
+* **What can't be held says why once** in the console: no body, no Dynamic one of the two, joined to itself.
+* **Locks** are six switches of the Rigidbody 3D, along and about the world's axes. Fixed Rotation stays, as the last three together. A body with all six locked
+  is made Kinematic, as Jolt has no body that's free in no way.
+* **In the editor** a selected joint shows where it holds, its axis, and what it's connected to. The Inspector shows only the settings its kind has.
+* **Measured** on an Apple M5, Release: a thousand bodies in a hundred chains take 1.1 ms a step, against 0.5 to 0.6 loose.
+* Not done: ragdolls made from a model's joints, and two joints on one object.
+
 ## D-363 Upscaling: 3D drawn smaller, brought to full size (2026-12-23, TODO 5.12)
 
 * **Post Processing's 3D Size,** 0.5 to 1 of the picture's width and height. 1, as before, is the default. Below it the scene, its early pass, ambient occlusion,

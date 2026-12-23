@@ -1,0 +1,319 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_contraption.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 577eb144bcd4852b4f96076120ac017e {
+  EntityInfo { name "Start" }
+  Transform { position (1 -2 0) rotation (0 0 0 1) scale (14 4 3) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.29 0.31) roughness 0.95 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity d4bb6a80ce7d0157ea1214fcdfc638e1 {
+  EntityInfo { name "Ball" }
+  Transform { position (0 0.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { mesh Sphere material { baseColor (0.75 0.12 0.08) roughness 0.25 metallic 0 } }
+  Collider3D { shape Sphere }
+  RigidBody3D { mass 2 lockZ true lockTurnX true lockTurnY true }
+  Scripts { entries [ { id 8d3dbb14ff9fe3c4667d0529aefe0d00 language Lua path @f50f76dac2906b262fa90bc91a9c00ec "Scripts/ball.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity be9e013325e4bbfe03c9c8b6c58eabb9 {
+  EntityInfo { name "Door" }
+  Transform { position (4 0.95 0) rotation (0 0 0 1) scale (0.12 1.8 1.7) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1.5 }
+  Joint3D { kind Hinge anchor (0 0 -0.5) axis (0 1 0) springBack true frequency 0.6 dampingRatio 0.4 }
+}
+
+entity 3e475b2e4ef59f57d128b3d17319ed88 {
+  EntityInfo { name "Door Post" }
+  Transform { position (4 1.2 -1.05) rotation (0 0 0 1) scale (0.25 2.4 0.25) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.22 0.26) roughness 0.5 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity 44737bbaba82e3eeb9fbb464d36f7cdd {
+  EntityInfo { name "Plank 0" }
+  Transform { position (8.3333 -0.1489 0) rotation (0 0 -0.1299 0.9915) scale (0.6486 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected 577eb144bcd4852b4f96076120ac017e anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity efa8564af7570f6fa631780829349559 {
+  EntityInfo { name "Plank 1" }
+  Transform { position (9 -0.3044 0) rotation (0 0 -0.0985 0.9951) scale (0.6391 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected 44737bbaba82e3eeb9fbb464d36f7cdd anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity b3d2826a30b4e72003f9b0831a21af09 {
+  EntityInfo { name "Plank 2" }
+  Transform { position (9.6667 -0.4156 0) rotation (0 0 -0.0662 0.9978) scale (0.6322 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected efa8564af7570f6fa631780829349559 anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity ea5a2b894bc3b940d8a7ace4cd34fb78 {
+  EntityInfo { name "Plank 3" }
+  Transform { position (10.3333 -0.4822 0) rotation (0 0 -0.0333 0.9994) scale (0.6281 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected b3d2826a30b4e72003f9b0831a21af09 anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity e9836416abb5617c8f91505b2ed9c59f {
+  EntityInfo { name "Plank 4" }
+  Transform { position (11 -0.5044 0) rotation (0 0 0 1) scale (0.6267 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected ea5a2b894bc3b940d8a7ace4cd34fb78 anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity d79e541f5669c393946ace78b69434fd {
+  EntityInfo { name "Plank 5" }
+  Transform { position (11.6667 -0.4822 0) rotation (0 0 0.0333 0.9994) scale (0.6281 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected e9836416abb5617c8f91505b2ed9c59f anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity 5a5dc9d523660341cd93021ac322ef50 {
+  EntityInfo { name "Plank 6" }
+  Transform { position (12.3333 -0.4156 0) rotation (0 0 0.0662 0.9978) scale (0.6322 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected d79e541f5669c393946ace78b69434fd anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity 54f4ccc9132f1358a62138cbc6cb9275 {
+  EntityInfo { name "Plank 7" }
+  Transform { position (13 -0.3044 0) rotation (0 0 0.0985 0.9951) scale (0.6391 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected 5a5dc9d523660341cd93021ac322ef50 anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity 8bf6c784d0e0f5d2b8a121fe2ca00e42 {
+  EntityInfo { name "Plank 8" }
+  Transform { position (13.6667 -0.1489 0) rotation (0 0 0.1299 0.9915) scale (0.6486 0.1 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1 }
+  Joint3D { kind Hinge connected 54f4ccc9132f1358a62138cbc6cb9275 anchor (-0.5319 0 0) axis (0 0 1) }
+}
+
+entity 00b33e4f6c0472b0c0bce3a4e46b7554 {
+  EntityInfo { name "Before the Lift" }
+  Transform { position (16.5 -2 0) rotation (0 0 0 1) scale (5 4 3) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.29 0.31) roughness 0.95 metallic 0 } }
+  Collider3D { shape Box }
+  Joint3D { kind Hinge connected 8bf6c784d0e0f5d2b8a121fe2ca00e42 anchor (-0.5 0.485 0) axis (0 0 1) }
+}
+
+entity c0772ff34c4873cb03a832f0e4264a40 {
+  EntityInfo { name "Lift Shaft" }
+  Transform { position (20.5 -3.5 0) rotation (0 0 0 1) scale (3 4 3) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.29 0.31) roughness 0.95 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity 796dd67e0e48620f0cc86f6ced494633 {
+  EntityInfo { name "Lift" }
+  Transform { position (20.5 -0.1 0) rotation (0 0 0 1) scale (2.7 0.2 2.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.22 0.26) roughness 0.4 metallic 1 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 6 }
+  Joint3D { kind Slider axis (0 1 0) useLimits true lowerMove 0 upperMove 3 useMotor true motorSpeed -1.6 maxMotorForce 400 }
+  Scripts { entries [ { id 6a9bfc14a8c2c872cef59466fbdbf22f language Lua path @eb9bc7a0bef2f6b536f1a5463c36c63e "Scripts/lift.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity d7bf026a97e40c174d4dc3b82d35da56 {
+  EntityInfo { name "Upstairs" }
+  Transform { position (26 1 0) rotation (0 0 0 1) scale (8 4 3) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.29 0.31) roughness 0.95 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity 2054aa9660cfa7347a869b50675ea72b {
+  EntityInfo { name "Beam" }
+  Transform { position (25.5 7.2 0) rotation (0 0 0 1) scale (3 0.25 0.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity 8d0efe591cc35687715fb65cca1180a5 {
+  EntityInfo { name "Link 0" }
+  Transform { position (25.5 6.8 0) rotation (0 0 0 1) scale (0.07 0.4 0.07) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.22 0.26) metallic 1 roughness 0.4 } }
+  RigidBody3D { mass 0.3 angularDamping 0.6 }
+  Joint3D { kind Ball connected 2054aa9660cfa7347a869b50675ea72b anchor (0 0.5 0) }
+}
+
+entity a7336a643b264ba58a82005f189a887c {
+  EntityInfo { name "Link 1" }
+  Transform { position (25.5 6.4 0) rotation (0 0 0 1) scale (0.07 0.4 0.07) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.22 0.26) metallic 1 roughness 0.4 } }
+  RigidBody3D { mass 0.3 angularDamping 0.6 }
+  Joint3D { kind Ball connected 8d0efe591cc35687715fb65cca1180a5 anchor (0 0.5 0) }
+}
+
+entity dee86fc908e5e949f151f0c6ba15ad51 {
+  EntityInfo { name "Link 2" }
+  Transform { position (25.5 6 0) rotation (0 0 0 1) scale (0.07 0.4 0.07) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.22 0.26) metallic 1 roughness 0.4 } }
+  RigidBody3D { mass 0.3 angularDamping 0.6 }
+  Joint3D { kind Ball connected a7336a643b264ba58a82005f189a887c anchor (0 0.5 0) }
+}
+
+entity 697c56f5726342d4ce258870a5b9bc14 {
+  EntityInfo { name "Link 3" }
+  Transform { position (25.5 5.6 0) rotation (0 0 0 1) scale (0.07 0.4 0.07) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.22 0.26) metallic 1 roughness 0.4 } }
+  RigidBody3D { mass 0.3 angularDamping 0.6 }
+  Joint3D { kind Ball connected dee86fc908e5e949f151f0c6ba15ad51 anchor (0 0.5 0) }
+}
+
+entity c9c41ed986ad02afcc6020aa1b69affb {
+  EntityInfo { name "Link 4" }
+  Transform { position (25.5 5.2 0) rotation (0 0 0 1) scale (0.07 0.4 0.07) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.22 0.26) metallic 1 roughness 0.4 } }
+  RigidBody3D { mass 0.3 angularDamping 0.6 }
+  Joint3D { kind Ball connected 697c56f5726342d4ce258870a5b9bc14 anchor (0 0.5 0) }
+}
+
+entity 2d48a0121a0c69d40de07de910c8eb73 {
+  EntityInfo { name "Link 5" }
+  Transform { position (25.5 4.8 0) rotation (0 0 0 1) scale (0.07 0.4 0.07) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.22 0.26) metallic 1 roughness 0.4 } }
+  RigidBody3D { mass 0.3 angularDamping 0.6 }
+  Joint3D { kind Ball connected c9c41ed986ad02afcc6020aa1b69affb anchor (0 0.5 0) }
+}
+
+entity 6fc4ffe0f1ce9ab852d3de42d1477883 {
+  EntityInfo { name "Lantern" }
+  Transform { position (25.5 4.25 0) rotation (0 0 0 1) scale (0.7 0.7 0.7) }
+  MeshRenderer { mesh Sphere material { baseColor (0.85 0.6 0.25) roughness 0.8 metallic 0 } }
+  Collider3D { shape Sphere }
+  RigidBody3D { mass 0.6 }
+  Joint3D { kind Ball connected 2d48a0121a0c69d40de07de910c8eb73 anchor (0 0.5 0) }
+  Light { kind Point color (1 0.7 0.4) intensity 7 range 6 }
+}
+
+entity e7a5a320084d1345b84c9b8c71087959 {
+  EntityInfo { name "Spring Pit" }
+  Transform { position (31.5 -2 0) rotation (0 0 0 1) scale (3 4 3) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.29 0.31) roughness 0.95 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity 7649f66dab2175aabed0ea7365d430d7 {
+  EntityInfo { name "Pad" }
+  Transform { position (31.5 2.8 0) rotation (0 0 0 1) scale (2.6 0.2 2.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.85 0.6 0.25) roughness 0.35 metallic 1 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 3 fixedRotation true lockX true lockZ true }
+  Joint3D { kind Spring connectedAnchor (0 -2.5 0) frequency 1.4 dampingRatio 0.25 }
+}
+
+entity 13a7643b810eba895450c4038a8c1d90 {
+  EntityInfo { name "Landing" }
+  Transform { position (34.5 0.55 0) rotation (0 0 0 1) scale (3 4 3) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.29 0.31) roughness 0.95 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity fc09828ed281ea20a89dc196555b9a51 {
+  EntityInfo { name "Under the Seesaw" }
+  Transform { position (39.1 -2 0) rotation (0 0 0 1) scale (6.2 4 3) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.29 0.31) roughness 0.95 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity 9559ff96a124a2ab5d6805631b2ed4e0 {
+  EntityInfo { name "Seesaw" }
+  Transform { position (39 2.45 0) rotation (0 0 0 1) scale (5.9 0.16 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.22 0.09) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 3 }
+  Joint3D { kind Hinge axis (0 0 1) useLimits true lowerAngle -13 upperAngle 13 }
+}
+
+entity 6308fa27b056a5b0d12feeb0e182ddab {
+  EntityInfo { name "Pivot" }
+  Transform { position (39 2.1 0) rotation (0.7071 0 0 0.7071) scale (0.5 2.3 0.5) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.22 0.26) metallic 1 roughness 0.4 } }
+}
+
+entity b3ec0d52682d36c1ded15be98646b196 {
+  EntityInfo { name "Finish" }
+  Transform { position (49.1 -0.4 0) rotation (0 0 0 1) scale (13.8 4 3) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.29 0.31) roughness 0.95 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity b777df6a6156a0f2f9d8815e00953d93 {
+  EntityInfo { name "Gate" }
+  Transform { position (47 2.45 0) rotation (0 0 0 1) scale (0.15 1.6 2.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.75 0.12 0.08) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+  RigidBody3D { mass 1.5 }
+  Joint3D { kind Fixed anchor (0 -0.5 0) breakForce 90 }
+}
+
+entity 119352e1fe6efe694e16c0dc705c5fda {
+  EntityInfo { name "Flag Pole" }
+  Transform { position (51 3.1 -1.1) rotation (0 0 0 1) scale (0.08 3 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.22 0.26) roughness 0.8 metallic 0 } }
+  Collider3D { shape Box }
+}
+
+entity 07b367bc1901a06df8921e8d98751614 {
+  EntityInfo { name "Flag" }
+  Transform { position (51.45 4.25 -1.1) rotation (0 0 0 1) scale (0.9 0.6 0.03) }
+  MeshRenderer { mesh Cube material { baseColor (0.75 0.12 0.08) } }
+}
+
+entity 2c82b6213b9d2d322ad5c1096202b5e1 {
+  EntityInfo { name "Back Wall" }
+  Transform { position (25 4 -4.2) rotation (0 0 0 1) scale (90 24 0.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.27 0.34) roughness 1 } }
+}
+
+entity ce7feee8522096df5394ac877709e7eb {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.4012 -0.2006 0 0.8938) scale (1 1 1) }
+  Light { color (1 0.92 0.8) intensity 1.9 shadowDistance 30 }
+}
+
+entity 27bae58f13d46a0b9a5c230c0740c53a {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.3 0.45 0.7) skyHorizon (0.75 0.8 0.85) ambientSky (0.55 0.62 0.75) ambientGround (0.3 0.27 0.25) ambientStrength 0.45 }
+}
+
+entity ed9519fab18b7e3c08eea2d5577d7730 {
+  EntityInfo { name "Post Processing" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PostProcessing3D { ambientOcclusion 1 contrast 1.05 }
+}
+
+entity 4640e29ee34447b76f8bef3232397f24 {
+  EntityInfo { name "Camera" }
+  Transform { position (1.5 2.4 9) rotation (-0.0785 0 0 0.9969) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 42 farPlane 100 }
+  Scripts { entries [ { id 6b94a29e0393d2007dec7cb6955a7972 language Lua path @076508303899d86777e3aa3e5ac40f8b "Scripts/camera.lua" className "" enabled true properties [ ] } ] }
+}

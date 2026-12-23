@@ -153,6 +153,9 @@ if(TARGET ayana-player)
     add_test(NAME sample_surfaces
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_surfaces.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_surfaces PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_contraption
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_contraption.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_contraption PROPERTIES LABELS sample TIMEOUT 240)
     add_test(NAME sample_breeze
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_breeze.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_breeze PROPERTIES LABELS sample TIMEOUT 240)
