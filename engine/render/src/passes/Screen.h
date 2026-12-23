@@ -24,7 +24,10 @@ public:
 
     void addOcclusion(PassList& passes, u32 frame); // `frame`: the offset of the FrameUniforms
     // The scene so far with those before it, back into it. Whether there's a last picture: hasHistory(), before this.
-    bool hasHistory() const { return m_historyFrame != 0 && m_ctx.device.frameNumber() <= m_historyFrame + 4; }
+    // One of another size, or made without upscaling when there is now, is thrown away by prepare(): that's none.
+    bool hasHistory(u32 fullWidth, u32 fullHeight, bool upscaling) const {
+        return m_historyFrame != 0 && m_ctx.device.frameNumber() <= m_historyFrame + 4 && fullWidth == m_fullWidth && fullHeight == m_fullHeight && upscaling == m_upscaling;
+    }
     void addTemporal(PassList& passes, const SceneTarget& scene, u32 frame);
     // The same, from a smaller picture into a full one (D-363), and its depth too if there's something to be drawn onto it.
     void addUpscale(PassList& passes, const SceneTarget& small, const SceneTarget& full, u32 frame, bool depth);

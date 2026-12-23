@@ -384,7 +384,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const float up = static_cast<float>(full.height) / height;
     m_temporal = (world.post.temporal || upscales) && !m_capture;
     fu.steady = fu.proj * fu.view;
-    const bool history = m_temporal && m_screen.hasHistory();
+    const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, scene.width != full.width || scene.height != full.height);
     fu.before = history ? m_viewProjBefore : fu.steady;
     fu.post = vec4(m_capture ? 0.0f : world.post.occlusion, world.post.occlusionRadius, history ? 1.0f : 0.0f, upscales ? -std::log2(up) : 0.0f); // as sharp textures as at full size
     fu.focus = vec4(world.post.focusDistance, world.post.focusRange, world.post.blur * static_cast<float>(full.height) / 100.0f, world.post.sharpness); // D-281
