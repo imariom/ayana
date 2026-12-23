@@ -777,7 +777,7 @@ void EditorApp::debugProfiler(u64 frame) {
         check(data.gpuMemory.textures > 0 && data.gpuMemory.textureBytes > 0 && data.gpuMemory.bufferBytes > 0 && data.processMemory > 0,
               std::format("profiler: {} textures and {} buffers are counted", data.gpuMemory.textures, data.gpuMemory.buffers));
     } else if (frame == 100 && m_options.screenshotPath.empty()) {
-        aim("profiler/chart", 0.5f);
+        aim("profiler/chart", 0.6f);
     } else if (frame == 102 || frame == 112) {
         if (m_options.screenshotPath.empty()) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
     } else if (frame == 104 || frame == 114) {
@@ -792,10 +792,20 @@ void EditorApp::debugProfiler(u64 frame) {
     } else if (frame == 120 && m_options.screenshotPath.empty()) {
         panel()->view = ProfilerPanel::kMemory;
     } else if (frame == 122 && m_options.screenshotPath.empty()) {
+        panel()->view = ProfilerPanel::kCpu;
+    } else if (frame == 123 && m_options.screenshotPath.empty()) {
+        aim("profiler/back", 0.5f);
+    } else if (frame == 124 && m_options.screenshotPath.empty()) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    } else if (frame == 126 && m_options.screenshotPath.empty()) {
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    } else if (frame == 129 && m_options.screenshotPath.empty()) {
+        check(!data.record, "profiler: a step back keeps the frames");
+        data.record = true;
         panel()->open = false;
-    } else if (frame == 125 && m_options.screenshotPath.empty()) {
+    } else if (frame == 132 && m_options.screenshotPath.empty()) {
         kept = data.frames.back().cpu.number;
-    } else if (frame == 130 && m_options.screenshotPath.empty()) {
+    } else if (frame == 137 && m_options.screenshotPath.empty()) {
         check(data.frames.back().cpu.number == kept, "profiler: a closed panel records nothing");
         stop();
         ui::collectDebugRects(nullptr);

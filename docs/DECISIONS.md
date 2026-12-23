@@ -4149,6 +4149,14 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-339 The Profiler: frames to step through, a tree to read (2026-12-23, the owner's request)
+
+* The legend carries the shown frame's times, with the average and the worst of the kept frames beside it. The frame has its
+  number between two arrows (Left and Right do the same), and Record is a button that looks like one.
+* The table is a tree: a click folds what's inside a scope, the slowest are first (a click on "ms" gives the order they ran),
+  each row has a bar for its part of the frame, and what took under 0.005 ms is only counted.
+* Memory draws the same bars: what's in use out of the system's limit, and each kind out of what's in use.
+
 ## D-338 The Animator is a graph (2026-12-23, the owner's request)
 
 * An animator was three lists of small fields. Now its states are boxes on a canvas and its transitions the arrows between
