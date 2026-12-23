@@ -12,6 +12,8 @@
 //   top Decor 16 17 chance 0.4 spacing 1         on the cell just above the area, for a side view: flowers on the ground
 //   solid Decor                                  that layer's tiles collide
 //
+// A layer with spaces in its name goes in quotes: scatter "Layer 4" 12.
+//
 // Which area each cell is lives in a hidden layer of the map, "Areas". The result depends only on which cells are
 // which area: chance and choice come from where a cell is, and spacing keeps, of the cells close together, the one
 // that draws highest. So painting the same area again gives the same level.
@@ -40,6 +42,7 @@ struct AreaRule {
 };
 // One rule line; nullopt with `error` saying what's wrong.
 std::optional<AreaRule> parseAreaRule(std::string_view line, std::string& error);
+std::string areaRuleText(const AreaRule& rule); // the line it's read from
 
 inline constexpr std::string_view kAreasLayer = "Areas";
 // The area a cell is (an index into the tileset's areas), or -1.

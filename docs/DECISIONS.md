@@ -4149,6 +4149,15 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-341 The Tile Palette has three views, and an area's rules are rows (2026-12-23, the owner's request)
+
+* **Tiles, Terrains and Areas** are a switch at the top, in place of two buttons with only a picture. Tiles has everything to
+  paint with; the other two set terrains and areas up. The layer that's painted is a list beside it.
+* **An area's rules** (D-283) were lines to type from memory. Each is now a row: what it does, the layer, the terrain or tiles,
+  and how often. A click on a tile puts it in the selected rule or takes it out. The pencil still shows them as text.
+* A rule can name a layer with spaces in it, in quotes: the layers the editor adds are called "Layer 4", which no rule could
+  reach. Files from before read the same.
+
 ## D-340 The Sprite Slicer shows what it will do (2026-12-23, the owner's request)
 
 * What's edited (Frames or Shapes), the image and its zoom are on a line over it. Each frame has its number on it, and squares
