@@ -142,6 +142,13 @@ TEST_CASE("virtual geometry: the rock drawn without holes, near and far, with fe
         MESSAGE("at " << away << ": " << triangles << " triangles in " << s.renderer.stats().virtualClusters << " clusters");
     }
     CHECK(previous < 20000); // far: a few clusters of its 1.3 million triangles
+    // A decal lands on it (D-360): blue over its green.
+    s.camera.position = {0, 0, 3};
+    s.camera.lookAt({0, 0, 0});
+    s.world.decals.push_back({.box = math::translation({0, 0, 0.8f}) * math::scaling({1, 1, 2}), .color = {0, 0, 1}, .roughness = 1.0f, .minCosine = -1.0f});
+    const Picture decal = s.run(10);
+    const auto& c = decal.p[usize{64} * decal.w + 64];
+    CHECK(c[0] > c[1] + 60);
 }
 
 TEST_CASE("virtual geometry: rocks out of view aren't drawn, those in it all are") {

@@ -83,6 +83,8 @@ struct MeshRenderer {
     std::string materialAsset; // asset path, e.g. "Materials/bricks.material" (D-238)
     AYANA_FIELD(Tooltip = "Whether it stands in the way of light. Off for a lamp around its own light, for example")
     bool castShadows = true;
+    AYANA_FIELD(Advanced, DisplayName = "Takes Decals", Tooltip = "Whether decals show on it. Off for what moves through them. They never do on an animated character")
+    bool decals = true; // D-360
 };
 
 // A value for a setting of its material's shader.
@@ -149,6 +151,27 @@ struct GlobalIllumination {
     float spacing = 1.0f;
     AYANA_FIELD(Min = 0, Max = 4, Step = 0.01, Tooltip = "How bright the bounced light is")
     float intensity = 1.0f;
+};
+
+// A picture on whatever is inside its box (TODO 5.9, D-360): dirt, a poster, a crack, a bullet hole. It falls along the object's -Z, as a light shines, so
+// `look_at` turns it into a wall.
+AYANA_COMPONENT(DisplayName = "Decal", Category = "Rendering", Icon = "image")
+struct Decal {
+    bool enabled = true;
+    AYANA_FIELD(Asset = Material, Tooltip = "What it's made of: its color texture and how see-through that is, its normal map, metallic, roughness and glow")
+    std::string material;
+    AYANA_FIELD(Color, Tooltip = "Times the material's")
+    math::vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; // sRGB
+    AYANA_FIELD(Min = 0.01, Step = 0.05, Tooltip = "Its width and height, and how deep it reaches: only what's in this box gets it")
+    math::vec3 size{1.0f, 1.0f, 0.5f};
+    AYANA_FIELD(DisplayName = "Covers", Min = 0, Max = 1, Step = 0.05, Tooltip = "How much of the surface's own shine it replaces with its material's. 0: only the color, as paint that has soaked in")
+    float cover = 1.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Max Angle", Min = 1, Max = 89, Step = 1, Tooltip = "Degrees: surfaces turned further away from it stay clean, so that it doesn't smear down a wall")
+    float maxAngle = 75.0f;
+    AYANA_FIELD(Advanced, Tooltip = "Over decals with a lower order")
+    i32 order = 0;
+    AYANA_FIELD(Advanced, DisplayName = "Fade Distance", Min = 0, Step = 1, Tooltip = "World units from the camera where it's gone, which saves time with many small ones. 0: never")
+    float fadeDistance = 0.0f;
 };
 
 // What smooth surfaces in a box mirror (TODO 5.7, D-358): the scene as it's seen from the middle of the box, put where the box's walls are.

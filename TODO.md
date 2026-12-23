@@ -703,12 +703,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: a grid over the view filled in compute from the lights' lists and shadow maps, smoothed over frames
   - Docs: manual 3d/volumetric-fog, tutorial lamps-in-the-mist, docs/samples/atrium
 
-- [ ] **5.9 Decals** `[LOOK]` `[M]`
+- [x] **5.9 Decals** `[LOOK]` `[M]` (D-360)
   - Why: dirt, cracks, posters, blood and bullet holes break up clean surfaces
   - Current state: none
   - Done when: a box puts a picture, with its normals and roughness, onto what's inside it; scripts place them where something hit; a thousand are cheap
   - Depends on: 3.11
   - Approach: sorted into the lights' grid of the view, applied in the mesh shader before lighting
+  - Docs: manual 3d/decals, tutorial bullet-holes, docs/samples/atrium
 
 - [ ] **5.10 Richer surfaces** `[LOOK]` `[M]`
   - Why: skin, cloth, car paint and leaves stop looking like plastic

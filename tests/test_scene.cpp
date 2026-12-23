@@ -826,6 +826,33 @@ TEST_CASE("3D cameras: the view follows the object's whole turn, and a ray goes 
     }
 }
 
+TEST_CASE("decals: a scene's go to the renderer, with their box, order and angle, and a mesh can refuse them") { // D-360
+    scene::Scene s;
+    const scene::EntityId dirt = s.create("Dirt"), off = s.create("Off"), clean = s.create("Clean"), wall = s.create("Wall");
+    s.transform(dirt).position = {1, 2, 3};
+    s.transform(dirt).scale = {2, 1, 1};
+    s.set<scene::Decal>(dirt, {.color = {1, 0, 0, 0.5f}, .size = {1, 3, 0.5f}, .cover = 0.25f, .maxAngle = 60.0f, .order = 4, .fadeDistance = -1.0f});
+    s.set<scene::Decal>(off, {.enabled = false});
+    s.set<scene::MeshRenderer>(clean, {.decals = false});
+    s.set<scene::MeshRenderer>(wall, {});
+    render::RenderWorld world;
+    s.buildRenderWorld(world, nullptr, nullptr);
+    REQUIRE(world.decals.size() == 1);
+    const render::DecalDraw& d = world.decals[0];
+    CHECK(math::length(math::transformPoint(d.box, {0.5f, 0.5f, 0.5f}) - math::vec3{2.0f, 3.5f, 3.25f}) < 1e-4f);
+    CHECK(d.opacity == 0.5f);
+    CHECK(d.color.x == doctest::Approx(1.0f));
+    CHECK(d.cover == 0.25f);
+    CHECK(d.minCosine == doctest::Approx(0.5f));
+    CHECK(d.order == 4);
+    CHECK(d.fadeDistance == 0.0f);
+    REQUIRE(world.draws.size() == 2);
+    CHECK(world.draws[0].decals != world.draws[1].decals);
+    s.set<scene::Decal>(dirt, {.enabled = false});
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(world.decals.empty());
+}
+
 TEST_CASE("the sky and fog of a 3D scene come from its first Sky and Fog, and go with it") {
     scene::Scene s;
     const scene::EntityId off = s.create("Off"), sky = s.create("Sky"), other = s.create("Other");

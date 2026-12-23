@@ -1,0 +1,5 @@
+# Ayana material
+base_color_texture = Decals/Mosaic.png
+normal_texture = Decals/Mosaic_normal.png
+roughness = 0.55
+blend = transparent

@@ -69,7 +69,7 @@ void PassList::run(rhi::CommandList& cmd) const {
     for (usize i = 0; i < m_passes.size(); ++i) {
         const Pass& p = m_passes[i];
         if (!changes[i].empty()) cmd.barrier(changes[i]);
-        if (p.copyTo) {
+        if (p.copyTo || p.own) {
             p.record(cmd);
             continue;
         }

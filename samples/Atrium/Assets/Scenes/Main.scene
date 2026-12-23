@@ -131,6 +131,18 @@ entity acc76afe5f1377a2daf86376b8a4a7ea {
   PostProcessing3D { screenReflections 1 }
 }
 
+entity 27f71b9fbcf296d88b8385a9428a8547 {
+  EntityInfo { name "Mosaic" }
+  Transform { position (-1.6 0 -1.2) rotation (-0.7071 0 0 0.7071) scale (1 1 1) }
+  Decal { material "Decals/Mosaic.material" size (3.4 3.4 0.3) }
+}
+
+entity e9071a20ca40f449e992ad00bf97777b {
+  EntityInfo { name "Crack" }
+  Transform { position (-1.75 3.1 -4.5) rotation (0 0 0 1) scale (1 1 1) }
+  Decal { material "Decals/Crack.material" size (2.4 2.4 0.3) }
+}
+
 entity 4640e29ee34447b76f8bef3232397f24 {
   EntityInfo { name "Camera" }
   Transform { position (-1.9 1.75 4.2) rotation (-0.1026 -0.1898 -0.0199 0.9762) scale (1 1 1) }

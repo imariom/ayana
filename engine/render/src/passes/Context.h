@@ -47,6 +47,9 @@ struct alignas(16) FrameUniforms {
     math::vec4 mist, mistNow, mistMore;
     math::mat4 mistView;
     math::vec4 mistAhead;
+    // Decals (D-360): the first one's number, the first cell's, how many; and LightGrid::start and scale of theirs.
+    u32 decals[4]{};
+    math::vec4 decalSlices;
 };
 
 // Mirrors ObjectData in shaders/common.slang: a mesh's, for its draw.

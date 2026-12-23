@@ -32,8 +32,10 @@ float4 customSurface(VSOut i, float3 N, float3 face, bool cutout) {
     s.tint = i.baseColor;
     surface(s);
     if (cutout && s.alpha < i.emissive.a) discard;
+    s.normal = normalize(s.normal);
+    if (!shell()) s.emissive += paint(i.position.xy, i.worldPos, face, i.occlusion.y, s.normal, s.color, s.metallic, s.roughness); // decals (D-360)
     float3 color = s.color + s.emissive;
-    if (!shell()) color = shade(i.position.xy, i.worldPos, face, normalize(s.normal), max(s.color, 0.0), saturate(s.metallic), s.roughness,
+    if (!shell()) color = shade(i.position.xy, i.worldPos, face, s.normal, max(s.color, 0.0), saturate(s.metallic), s.roughness,
                                 sunlight(i.worldPos, face), saturate(s.occlusion)) + s.emissive;
     return float4(throughFog(max(color, 0.0), i.worldPos, i.occlusion.y), cutout ? 1.0 : saturate(s.alpha));
 }

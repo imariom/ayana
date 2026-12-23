@@ -21,6 +21,7 @@ struct LightGrid {
     float start = 0.5f, scale = 1.0f;
 
     void build(std::span<const LocalLight> lights, const Camera& camera, float aspect);
+    void buildAround(std::span<const math::vec4> spheres, const Camera& camera, float aspect); // of anything: where, and how far it reaches (decals, D-360)
     u32 sliceOf(float depth) const;
     // The lights of the cell at a place in the picture (0 to 1, down) and a depth.
     std::span<const u32> lightsAt(float x, float y, float depth) const;

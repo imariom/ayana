@@ -18,6 +18,7 @@ struct Pass {
     u32 width = 0, height = 0;             // of both
     rhi::TextureHandle copyTo;             // instead of `color`: a copy into this texture, outside render passes
     bool compute = false;                  // instead of drawing: compute shaders, which see to what they write themselves
+    bool own = false;                      // instead of drawing: it opens passes itself, and sees to what they write (D-360)
     std::function<void(rhi::CommandList&)> record; // the viewport and scissor are set to the whole target
 };
 

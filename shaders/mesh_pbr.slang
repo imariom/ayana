@@ -46,6 +46,17 @@ struct LocalLight {
 [[vk::binding(13, 2)]] Texture2D sceneBefore;       // the last picture, before the finish
 [[vk::binding(14, 2)]] SamplerState screenSampler;  // smooth, up to the edge
 [[vk::binding(15, 2)]] Texture2D mistPicture;       // the fog's light up to each depth (D-359)
+struct Decal { // D-360
+    float4x4 toBox; // world to the unit cube around zero
+    float4 color;   // a = opacity
+    float4 surface; // x = metallic, y = roughness, z = the normal map's strength, w = the least cosine between its way and the surface's
+    float4 glow;    // w = its layer
+    float4 more;    // x = 1 with a picture, y = 1 with a normal map, z = how much of the surface's metal and roughness it replaces
+};
+[[vk::binding(16, 2)]] StructuredBuffer<Decal> decals;
+[[vk::binding(17, 2)]] StructuredBuffer<uint> decalCells; // as lightCells
+[[vk::binding(18, 2)]] Texture2DArray decalPictures;
+[[vk::binding(19, 2)]] Texture2DArray decalNormals;
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
@@ -77,7 +88,7 @@ struct VSOut {
     nointerpolation float4 baseColor : COLOR;
     nointerpolation float4 material : TEXCOORD1;
     nointerpolation float4 emissive : TEXCOORD2;
-    nointerpolation float2 occlusion : TEXCOORD3; // the map's strength, and 1 for a material whose color is added
+    nointerpolation float2 occlusion : TEXCOORD3; // the map's strength, and 1 for a material whose color is added (-1: takes no decals)
 };
 
 VSOut transform(VSIn i, float4 color, ObjectData object) {
@@ -267,6 +278,43 @@ float geometrySmith(float NdotV, float NdotL, float roughness) {
 
 float3 fresnelSchlick(float cosTheta, float3 F0) {
     return F0 + (1.0 - F0) * pow(saturate(1.0 - cosTheta), 5.0);
+}
+
+// The decals on a surface (D-360), one over the other: they change what it's made of, before it's lit. Returns the light they give off. `added`: as ObjectData
+// has it, below 0 for one that takes none.
+float3 paint(float2 pixel, float3 worldPos, float3 face, float added, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness) {
+    float3 glow = float3(0.0);
+    if (frame.decals.z == 0 || added < 0.0) return glow;
+    const float3 right = ddx(worldPos), down = ddy(worldPos);
+    const float away = dot(worldPos - frame.cameraPos.xyz, -frame.view[2].xyz);
+    const uint slice = away > frame.decalSlices.x ? min(1 + uint(log(away / frame.decalSlices.x) * frame.decalSlices.y), kLightCells.z - 1) : 0;
+    const uint2 tile = min(uint2(pixel / frame.params.yz * float2(kLightCells.xy)), kLightCells.xy - 1);
+    const uint cell = decalCells[frame.decals.y + (slice * kLightCells.y + tile.y) * kLightCells.x + tile.x];
+    for (uint i = 0; i < (cell & 255); ++i) {
+        const Decal d = decals[frame.decals.x + decalCells[frame.decals.y + (cell >> 8) + i]];
+        const float3 p = mul(d.toBox, float4(worldPos, 1.0)).xyz, from = 0.5 - abs(p);
+        if (min(from.x, min(from.y, from.z)) <= 0.0) continue;
+        const float3 back = normalize(d.toBox[2].xyz); // towards where it's seen from
+        float share = d.color.a * smoothstep(d.surface.w, d.surface.w + 0.15, dot(face, back)) * saturate(from.z * 10.0);
+        if (share <= 0.0) continue;
+        const float2 uv = float2(p.x + 0.5, 0.5 - p.y);
+        const float2 du = mul((float3x3)d.toBox, right).xy * float2(1.0, -1.0), dv = mul((float3x3)d.toBox, down).xy * float2(1.0, -1.0);
+        float3 color = d.color.rgb;
+        if (d.more.x > 0.0) {
+            const float4 picture = decalPictures.SampleGrad(skySampler, float3(uv, d.glow.w), du, dv);
+            color *= picture.rgb;
+            share *= picture.a;
+        }
+        if (d.more.y > 0.0) {
+            const float2 bump = decalNormals.SampleGrad(skySampler, float3(uv, d.glow.w), du, dv).xy * 2.0 - 1.0;
+            N = normalize(N + (normalize(d.toBox[0].xyz) * bump.x + normalize(d.toBox[1].xyz) * bump.y) * (d.surface.z * share));
+        }
+        albedo = lerp(albedo, color, share);
+        metallic = lerp(metallic, d.surface.x, share * d.more.z);
+        roughness = lerp(roughness, d.surface.y, share * d.more.z);
+        glow = lerp(glow, d.glow.rgb, share);
+    }
+    return glow;
 }
 
 // How much of one cascade's map the sun reaches, around a place in it: the 3 x 3 pixels there, each blended with its neighbors.
@@ -505,7 +553,11 @@ float4 fsVirtual(VSOutVirtual i, bool front : SV_IsFrontFace) : SV_Target {
     ObjectData o = virtualObjects[i.object];
     float3 N = normalize(i.normal);
     N = front != (o.material.w > 0.5) ? N : -N;
-    float3 color = shade(i.position.xy, i.worldPos, N, N, o.baseColor.rgb, o.material.x, o.material.y, sunlight(i.worldPos, N)) + o.emissive.rgb;
+    const float3 face = N;
+    float3 albedo = o.baseColor.rgb;
+    float metallic = o.material.x, roughness = o.material.y;
+    const float3 glow = paint(i.position.xy, i.worldPos, face, o.uvScale.w, N, albedo, metallic, roughness);
+    float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face)) + o.emissive.rgb + glow;
     return float4(throughFog(color, i.worldPos, o.uvScale.w), 1.0);
 }
 
@@ -546,6 +598,7 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
 // A surface's color as seen through the fog before it. What's added to the picture only gets fainter: the fog is there already.
 float3 throughFog(float3 color, float3 worldPos, float added) {
     if (frame.skyColor.w > 1.5) return frame.skyColor.rgb; // edges
+    added = max(added, 0.0);
     if (frame.fogColor.w <= 0.0) return color;
     float3 from = worldPos - frame.cameraPos.xyz;
     float away = frame.cameraPos.w > 0.5 ? dot(from, -frame.view[2].xyz) : length(from);
@@ -573,7 +626,11 @@ float3 facing(VSOut i, bool front) {
 [shader("fragment")]
 float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
     float3 N = facing(i, front);
-    float3 color = shade(i.position.xy, i.worldPos, N, N, i.baseColor.rgb * i.color.rgb, i.material.x, i.material.y, sunlight(i.worldPos, N)) + i.emissive.rgb;
+    const float3 face = N;
+    float3 albedo = i.baseColor.rgb * i.color.rgb;
+    float metallic = i.material.x, roughness = i.material.y;
+    const float3 glow = paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
+    float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face)) + i.emissive.rgb + glow;
     return float4(throughFog(color, i.worldPos, i.occlusion.y), i.baseColor.a * i.color.a);
 }
 
@@ -582,7 +639,10 @@ float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
     float3 glow = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
     float open = 1.0 + i.occlusion.x * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
-    float3 color = shade(i.position.xy, i.worldPos, face, N, base.rgb, i.material.x * mr.b, i.material.y * mr.g, sunlight(i.worldPos, face), open) + glow;
+    float3 albedo = base.rgb;
+    float metallic = i.material.x * mr.b, roughness = i.material.y * mr.g;
+    glow += paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
+    float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face), open) + glow;
     return float4(throughFog(color, i.worldPos, i.occlusion.y), base.a);
 }
 
