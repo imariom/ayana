@@ -8,6 +8,8 @@
 
 #include <imgui_internal.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <vector>
@@ -25,8 +27,26 @@ Panel* findPanel(std::span<Panel* const> panels, const ImGuiWindow* window) {
     return nullptr;
 }
 
-bool clickedIn(const ImRect& r, bool hoverable) {
-    return hoverable && r.Contains(ImGui::GetIO().MousePos) && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+// "+" at the end of a group's tabs. It's ImGui's own kind of trailing tab, so that the tabs scroll beside it and never
+// under it (D-345). ImGui only takes the click; what's seen is drawn with the tabs.
+constexpr char kAddTab[] = "##addTab";
+
+bool addTabButton(ImGuiDockNode* node) {
+    if (!ImGui::DockNodeBeginAmendTabBar(node)) return false;
+    ImGui::SetNextItemWidth(metrics().headerButton + 6.0f);
+    const bool clicked = ImGui::TabItemButton(kAddTab, ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip);
+    ImGui::DockNodeEndAmendTabBar();
+    return clicked;
+}
+
+// The wheel over tabs that don't all fit moves them, whichever way it turns (D-345).
+void scrollTabs(ImGuiTabBar* bar, float most) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const float wheel = std::abs(io.MouseWheelH) > std::abs(io.MouseWheel) ? io.MouseWheelH : io.MouseWheel;
+    if (wheel == 0.0f) return;
+    constexpr float kStep = 48.0f; // for a notch; a trackpad sends small parts of one
+    bar->ScrollingTargetDistToVisibility = 0.0f;
+    bar->ScrollingTarget = std::clamp(bar->ScrollingTarget - wheel * kStep, 0.0f, most);
 }
 
 void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::span<Panel* const> panels,
@@ -56,6 +76,10 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
 
         float tabsEnd = bar->BarRect.Min.x;
         bool wantsAddButton = false;
+        // The tabs are seen between these; the rest is reached by scrolling.
+        const float seenMin = r.Min.x, seenMax = ImMin(bar->ScrollingRectMaxX + tabs::kInnerSpacingX, r.Max.x - 1.0f);
+        const float hidden = bar->WidthAllTabs - bar->BarRect.GetWidth(); // more than 0: they don't all fit
+        if (hidden > 0.0f && headerHoverable && !dragging && ImRect(r.Min, {r.Max.x, headerBottom}).Contains(mouse)) scrollTabs(bar, hidden);
         for (const ImGuiTabItem& tab : bar->Tabs) {
             Panel* panel = findPanel(panels, tab.Window);
             if (!panel || tab.Width <= 0.0f) continue;
@@ -65,13 +89,13 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
 
             const float x0 = IM_ROUND(bar->BarRect.Min.x + tab.Offset - bar->ScrollingAnim);
             const float x1 = x0 + tab.Width;
-            tabsEnd = ImMax(tabsEnd, x1);
-            if (x0 > r.Max.x) continue;
+            tabsEnd = ImMax(tabsEnd, ImMin(x1, seenMax));
+            if (x0 >= seenMax || x1 <= seenMin) continue;
             // The tab spans the whole strip, from the card's top edge to the content (D-071), and from ImGui's
             // tab to the next one: ImGui leaves kInnerSpacingX between tabs, the drawn tabs touch (VS Code). With
             // no frame padding the first tab starts at the card's edge; its top-left corner follows the card's.
-            const ImVec2 tMin{x0, ImMin(r.Min.y, headerBottom - m.tabHeight)};
-            const ImVec2 tMax{ImMin(x1 + tabs::kInnerSpacingX, r.Max.x - 1.0f), headerBottom};
+            const ImVec2 tMin{ImMax(x0, seenMin), ImMin(r.Min.y, headerBottom - m.tabHeight)};
+            const ImVec2 tMax{ImMin(x1 + tabs::kInnerSpacingX, seenMax), headerBottom};
             const bool flush = x0 <= r.Min.x + 1.5f;
             const float rl = flush && radius > 0.0f ? radius - 1.0f : m.radiusTab, rr = m.radiusTab;
             const auto shape = [&](ImVec2 a, ImVec2 b, bool leftSide) { // bottom-left → top → bottom-right
@@ -102,6 +126,7 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
                 dl->PathFillConvex(tabBg);
             }
 
+            dl->PushClipRect({tMin.x, tMin.y}, {tMax.x, tMax.y + 1.0f}, true); // a tab that's partly scrolled away
             const float cy = (tMin.y + tMax.y) * 0.5f;
             float x = x0 + tabs::kLeftPad;
             ui::drawIcon(dl, panel->icon(), {x + tabs::tabIconSize() * 0.5f, cy}, tabs::tabIconSize(),
@@ -119,11 +144,22 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             {
                 const ImVec2 xc{x1 - tabs::closeCenterFromRight(), cy};
                 const ImRect hit({xc.x - 8.0f, xc.y - 8.0f}, {xc.x + 8.0f, xc.y + 8.0f});
-                const bool hot = headerHoverable && !dragging && hit.Contains(mouse);
+                const bool hot = hover && hit.Contains(mouse);
                 if (hot) dl->AddRectFilled(hit.Min, hit.Max, c.bgHover.u32(), m.radiusSmall);
                 ui::drawIcon(dl, icons::kX, xc, m.iconSize - 2.0f,
                              hot ? c.textPrimary.u32() : selected ? c.textMuted.u32() : c.textFaint.u32());
             }
+            dl->PopClipRect();
+        }
+
+        // Tabs fade out at the side where there are more.
+        if (hidden > 0.0f) {
+            constexpr float kFade = 18.0f;
+            const Color edge = c.bgTabstrip;
+            const ImU32 solid = edge.u32(), none = solid & ~IM_COL32_A_MASK;
+            const float y0 = r.Min.y + 1.0f, y1 = headerBottom - 1.0f;
+            if (bar->ScrollingAnim > 1.0f) dl->AddRectFilledMultiColor({seenMin + 1.0f, y0}, {seenMin + 1.0f + kFade, y1}, solid, none, none, solid);
+            if (bar->ScrollingAnim < hidden - 1.0f) dl->AddRectFilledMultiColor({seenMax - kFade, y0}, {seenMax, y1}, none, solid, solid, none);
         }
 
         // "+" (add tab) after the tabs.
@@ -132,10 +168,11 @@ void drawNode(ImDrawList* dl, ImGuiDockNode* node, bool inMainDockspace, std::sp
             const ImRect br({tabsEnd + 6.0f, headerBottom - m.tabHeight + (m.tabHeight - size) * 0.5f},
                             {tabsEnd + 6.0f + size, headerBottom - (m.tabHeight - size) * 0.5f});
             const bool hot = headerHoverable && br.Contains(mouse);
+            ui::debugRect("tab.add", br.Min, br.Max);
             if (hot) dl->AddRectFilled(br.Min, br.Max, c.bgHover.u32(), m.radiusInput);
             ui::drawIcon(dl, icons::kPlus, br.GetCenter(), m.iconSize - 1.0f, hot ? c.textPrimary.u32() : c.iconDefault.u32());
             if (hot && !ui::anyPopupOpen()) ImGui::SetTooltip("Open a panel in this group");
-            if (clickedIn(br, headerHoverable)) result.addTabClicked = true;
+            if (addTabButton(node)) result.addTabClicked = true;
         }
 
         // The selected panel's badge ("LIVE" in Play mode, mockup 06), right-aligned. Its actions moved into

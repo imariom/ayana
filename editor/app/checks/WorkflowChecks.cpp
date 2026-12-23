@@ -3,6 +3,7 @@
 #include "../../panels/Panel.h"
 #include "../EditorApp.h"
 #include "assist/AssistSession.h"
+#include "../TabLayout.h"
 #include "../Widgets.h"
 
 #include <ayana/core/Files.h>
@@ -13,6 +14,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -52,7 +54,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs"};
 
 } // namespace
 
@@ -409,6 +411,88 @@ void EditorApp::debugWorkflow() {
         });
         w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("next"); });
         w.then(4, [expect] { expect(ImGui::GetIO().WantTextInput, "and the next one can be typed at once"); });
+    }
+
+    if (name == "scroll-tabs") {
+        // Seven panels in the Inspector's group, which has room for three.
+        static constexpr const char* kMore[] = {"FileSystem", "Assets", "TilePalette", "Console"};
+        const auto barOf = []() -> ImGuiTabBar* {
+            const ImGuiWindow* i = ImGui::FindWindowByName("###Inspector");
+            return i && i->DockNode ? i->DockNode->TabBar : nullptr;
+        };
+        const auto panel = [this](std::string_view id) { return std::ranges::find_if(m_panels, [id](const auto& p) { return id == p->id(); })->get(); };
+        const auto wheel = [](float x, float y) {
+            for (int i = 0; i < 12; ++i) w.then(1, [x, y] { ImGui::GetIO().AddMouseWheelEvent(x, y); });
+            w.then(25, [] {});
+        };
+        w.then(5, [] {
+            const ImGuiWindow* i = ImGui::FindWindowByName("###Inspector");
+            if (i && i->DockNode)
+                for (const char* id : kMore) ImGui::DockBuilderDockWindow((std::string("###") + id).c_str(), i->DockNode->ID);
+        });
+        w.then(10, [this] { showPanel("Inspector"); });
+        w.then(30, [expect, barOf] {
+            const ImGuiTabBar* bar = barOf();
+            expect(bar && bar->Tabs.Size >= 7 && bar->WidthAllTabs > bar->BarRect.GetWidth(), "there are more tabs than fit");
+            expect(bar && std::ranges::all_of(bar->Tabs, [](const ImGuiTabItem& t) { return t.Width >= t.ContentWidth; }), "each keeps its whole width");
+            expect(w.find("tab.Inspector") && !w.find("tab.Console"), "the shown one is in sight, and the last isn't");
+        });
+        hover("tab.Inspector");
+        wheel(-1.0f, 0.0f);
+        w.then(1, [expect, barOf] {
+            const ImGuiTabBar* bar = barOf();
+            const ui::DebugRect* r = w.find("tab.Console");
+            expect(r && bar && r->max.x - r->min.x >= bar->Tabs.back().ContentWidth - 1.0f, "scrolling sideways brings all of the last one");
+            expect(!w.find("tab.Inspector"), "and takes the first away");
+        });
+        wheel(0.0f, 1.0f);
+        w.then(1, [expect] { expect(w.find("tab.Inspector") && !w.find("tab.Console"), "a mouse's wheel scrolls too"); });
+        wheel(0.0f, -1.0f);
+        click("tab.Console");
+        w.then(10, [expect, panel] { expect(panel("Console")->tabSelected(), "a click shows it"); });
+        w.then(1, [] { // its close button, at its right end
+            if (const ui::DebugRect* r = w.find("tab.Console"))
+                ImGui::GetIO().AddMousePosEvent(r->max.x - tabs::kInnerSpacingX - tabs::closeCenterFromRight(), (r->min.y + r->max.y) * 0.5f);
+        });
+        w.then(3, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(10, [expect, panel] { expect(!panel("Console")->open, "and its close button closes it"); });
+        w.then(1, [this] { showPanel("TilePalette"); });
+        w.then(30, [expect, barOf] {
+            const ImGuiTabBar* bar = barOf();
+            const ui::DebugRect* r = w.find("tab.TilePalette");
+            expect(r && bar && r->max.x - r->min.x >= bar->Tabs.back().ContentWidth - 1.0f, "a panel shown from elsewhere scrolls into sight");
+        });
+        click("tab.add");
+        w.then(8, [expect] { expect(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup), "+ still opens its menu"); });
+        w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true); });
+        w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false); });
+        // Every panel but the ones at the sides in the Scene view's group: + stays in sight, and doesn't cover the last tab.
+        w.then(5, [this] {
+            const ImGuiWindow* scene = ImGui::FindWindowByName("###Scene");
+            for (const auto& p : m_panels) {
+                const std::string_view id = p->id();
+                if (!scene || !scene->DockNode || id == "Hierarchy" || id == "Inspector" || id == "Scene") continue;
+                p->open = true;
+                ImGui::DockBuilderDockWindow((std::string("###") + p->id()).c_str(), scene->DockNode->ID);
+            }
+        });
+        w.then(10, [this] { showPanel("Scene"); });
+        w.then(30, [] {});
+        hover("tab.Scene");
+        wheel(-2.0f, 0.0f);
+        w.then(1, [expect] {
+            const ImGuiWindow* scene = ImGui::FindWindowByName("###Scene");
+            const ImGuiTabBar* bar = scene && scene->DockNode ? scene->DockNode->TabBar : nullptr;
+            const ImGuiTabItem* tab = nullptr; // the last one, before +
+            for (int i = 0; bar && i < bar->Tabs.Size; ++i)
+                if (bar->Tabs[i].Window) tab = &bar->Tabs[i];
+            const ui::DebugRect* add = w.find("tab.add");
+            const ui::DebugRect* last = tab ? w.find(std::string("tab.") + (std::strstr(tab->Window->Name, "###") + 3)) : nullptr;
+            expect(bar && bar->WidthAllTabs > bar->BarRect.GetWidth(), "the Scene view's group has more than fit");
+            expect(add && scene && add->max.x <= scene->DockNode->Pos.x + scene->DockNode->Size.x, "+ stays in sight");
+            expect(last && add && last->max.x <= add->min.x && last->max.x - last->min.x >= tab->ContentWidth - 1.0f, "and all of the last tab is beside it");
+        });
     }
 
     if (name == "project-settings") {
