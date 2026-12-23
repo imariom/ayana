@@ -456,7 +456,7 @@ void EditorApp::debugWorkflow() {
             const scene::Collider3D* c = m_scene.get<scene::Collider3D>(land);
             expect(ground().points() == 257 && std::abs(ground().heightAt({0.5f, 0.5f}) - flat) < 1e-3f && c && c->shape == scene::ColliderShape3D::Terrain, "Create > 3D Object > Terrain makes a flat ground to stand on");
             expect(m_commands.undoCount() == steps + 1 && m_ctx.isSelected(land), std::format("as one undo step, and selected ({})", m_commands.undoCount() - steps));
-            m_ctx.camera->position = {0, 60, 60};
+            m_ctx.camera->position = {0, 84, 8}; // from above: a hill, higher the slower the frames, then stays under the mouse
             m_ctx.camera->lookAt({0, 0, 0});
         });
         click("ground.raise");
