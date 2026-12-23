@@ -13,6 +13,9 @@ import common;
 [[vk::binding(5, 1)]] SamplerState mapSampler;
 
 [[vk::binding(0, 2)]] StructuredBuffer<float4x4> joints; // this frame's, and the last one's
+#define FOLIAGE_SET 2
+#define FOLIAGE_FIRST 1
+#include "foliage.slangh"
 
 struct VSIn {
     [[vk::location(0)]] float3 position : POSITION;
@@ -54,6 +57,19 @@ VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
     float3 now = mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.position, 1.0)).xyz;
     float3 then = mul(posed(joints, object.joints.y, i.joints, i.weights), float4(i.position, 1.0)).xyz;
     return place(now, then, i.uv, object);
+}
+
+[shader("vertex")]
+VSOut vsPlant(VSIn i, uint instance : SV_VulkanInstanceID) { // D-368
+    VSOut o;
+    float4 now = float4(plantVertex(i.position, i.normal, instance, plantPart.now.xyz).position, 1.0);
+    float4 then = float4(plantVertex(i.position, i.normal, instance, plantPart.before.xyz).position, 1.0);
+    o.position = mul(frame.viewProj, now);
+    o.now = mul(frame.steady, now).xyw;
+    o.then = mul(frame.before, then).xyw;
+    o.uv = i.uv * plantPart.look.uvScale.xy;
+    o.opacity = float2(plantPart.look.baseColor.a, plantPart.look.emissive.a);
+    return o;
 }
 
 float2 motion(VSOut i) { return (i.now.xy / i.now.z - i.then.xy / i.then.z) * float2(0.5, -0.5); } // in pictures, y down

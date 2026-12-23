@@ -1,8 +1,10 @@
 #pragma once
 
+#include "ayana/assets/Planting.h"
 #include "ayana/assets/Project.h"
 #include "ayana/math/Math.h"
 #include "ayana/reflect/Annotations.h"
+#include "ayana/render/PlantShapes.h"
 #include "ayana/render/Sprite.h"
 
 namespace ayana::render {
@@ -258,6 +260,31 @@ struct HairDraw {
     float dt = 0.0f;
 };
 
+// A landscape's plants (TODO 5.17, D-368). `model`: the ground's. Colors linear.
+struct FoliageDraw {
+    struct Part {
+        const GpuMesh* mesh = nullptr;
+        const GpuMaterial* look = nullptr; // or
+        Material material;
+    };
+    struct Kind {
+        PlantShape shape = PlantShape::Grass;
+        std::vector<Part> parts; // of its model, in place of the shape
+        math::vec3 color{1, 1, 1}, tip{1, 1, 1};
+        float variation = 0.15f, sway = 1.0f, bend = 1.0f, distance = 60.0f;
+        bool shadows = false;
+        bool leans = false;      // stands as the ground does
+    };
+    u64 id = 0;
+    u64 revision = 0; // of `plants`
+    std::shared_ptr<const std::vector<assets::Plant>> plants;
+    math::mat4 model;
+    math::vec3 boxMin{}, boxMax{}; // the ground's, up to its tallest plant that casts a shadow
+    std::vector<Kind> kinds;
+    math::vec3 wind{};
+    float gusts = 0.5f;
+};
+
 // A reflection probe (TODO 5.7, D-358): what's around its middle, for the smooth surfaces in its box to mirror.
 struct ReflectionProbeDraw {
     u64 id = 0;                 // the same from frame to frame
@@ -404,6 +431,8 @@ struct RenderWorld {
     std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
     std::vector<FluidDraw> fluids; // 3D only
     std::vector<HairDraw> hair;    // 3D only
+    std::vector<FoliageDraw> foliage; // 3D only
+    std::vector<math::vec4> pushers;  // what plants bend away from: where it is, and w how wide
     GlobalLight2D globalLight2D;
     std::vector<PixelWorldDraw> pixelWorlds; // 2D (D-298)
     std::vector<math::vec2> occluders2D; // 2D: the shadow casters, as fans of triangles (three corners each), for it
@@ -440,6 +469,8 @@ struct RenderWorld {
         cloths.clear();
         fluids.clear();
         hair.clear();
+        foliage.clear();
+        pushers.clear();
         occluders2D.clear();
         pixelWorlds.clear();
         joints.clear();

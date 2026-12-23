@@ -1,5 +1,6 @@
 // Landscapes (TODO 5.16, D-367): their data, brushes and file, their meshes, what stands on them, and what scripts ask.
 #include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/Planting.h>
 #include <ayana/assets/Terrain.h>
 #include <ayana/render/TerrainCache.h>
 #include <ayana/scene/Physics3D.h>
@@ -283,6 +284,76 @@ TEST_CASE("terrain: a ball rolls into a pit, and a Dynamic or missing ground is 
     s.get<scene::Terrain3D>(ground)->asset = "Gone.terrain";
     physics->syncActive(s);
     CHECK_FALSE(physics->raycast({5, 20, 5}, {5, -20, 5}, {}));
+}
+
+TEST_CASE("foliage: plants grow on their layer, where they're painted, and not on cliffs") {
+    using assets::Plant;
+    using assets::PlantRule;
+    TerrainData t = TerrainData::flat(2, 0.5f);
+    assets::dab(t, {.kind = Kind::Paint, .place = {0.0f, 0.5f}, .radius = 0.5f, .soft = 0.0f, .amount = 1.0f, .layer = 1}); // a half disc of the second layer on the left
+    const vec3 size{100, 20, 100};
+    const auto grow = [&](const TerrainData& on, std::vector<PlantRule> rules, u32 seed = 1) {
+        std::vector<Plant> all;
+        for (u32 z = 0; z < on.chunks; ++z)
+            for (u32 x = 0; x < on.chunks; ++x) {
+                const std::vector<Plant> some = assets::growPlants(on, size, -10.0f, rules, seed, x, z);
+                for (const Plant& p : some) { // in its own chunk, on the ground
+                    CHECK_UNARY(p.at.x >= (static_cast<float>(x) / static_cast<float>(on.chunks) - 0.5f) * size.x - 1e-3f && p.at.x <= (static_cast<float>(x + 1) / static_cast<float>(on.chunks) - 0.5f) * size.x + 1e-3f);
+                    CHECK_UNARY(std::abs(p.at.y - (-10.0f + on.heightAt({p.at.x / size.x + 0.5f, p.at.z / size.z + 0.5f}) * size.y)) < 1e-3f);
+                }
+                all.insert(all.end(), some.begin(), some.end());
+            }
+        return all;
+    };
+    const auto left = [](const Plant& p) { return length(vec2{p.at.x + 50.0f, p.at.z}) < 49.0f; };
+    const auto right = [](const Plant& p) { return length(vec2{p.at.x + 50.0f, p.at.z}) > 51.0f; };
+    const PlantRule grass{.layer = 0, .density = 2.0f}, moss{.layer = 1, .density = 1.0f}, painted{.layer = -1, .density = 2.0f};
+    const std::vector<Plant> plants = grow(t, {grass, moss});
+    const double half = 3.14159 * 2500.0 / 2.0;
+    CHECK(std::ranges::count_if(plants, [&](const Plant& p) { return (p.kind & 0xFF) == 0; }) == doctest::Approx((10000.0 - half) * 2.0).epsilon(0.04));
+    CHECK(std::ranges::count_if(plants, [&](const Plant& p) { return (p.kind & 0xFF) == 1; }) == doctest::Approx(half).epsilon(0.05));
+    CHECK(std::ranges::none_of(plants, [&](const Plant& p) { return (p.kind & 0xFF) == 0 ? left(p) : right(p); }));
+    CHECK(std::ranges::all_of(plants, [](const Plant& p) { return p.size >= 0.8f && p.size <= 1.2f; }));
+    // The same each time; another seed puts them elsewhere.
+    CHECK(grow(t, {grass, moss}) == plants);
+    CHECK_FALSE(grow(t, {grass, moss}, 2) == plants);
+    CHECK(grow(t, {painted}).empty());
+
+    // The brush: more in one place, none in another, of the kind it's for.
+    TerrainData brushed = t;
+    const auto dabs = [&](Kind kind, vec2 at, u32 layer) {
+        for (int i = 0; i < 40; ++i) assets::dab(brushed, {.kind = kind, .place = at, .radius = 0.1f, .soft = 0.1f, .amount = 0.3f, .layer = layer});
+    };
+    dabs(Kind::Plant, {0.8f, 0.2f}, 1);
+    dabs(Kind::Clear, {0.8f, 0.2f}, 0);
+    const std::vector<Plant> now = grow(brushed, {grass, moss});
+    const auto near = [&](const std::vector<Plant>& of, u32 kind) { return std::ranges::count_if(of, [&](const Plant& p) { return (p.kind & 0xFF) == kind && length(vec2{p.at.x - 30.0f, p.at.z + 30.0f}) < 8.0f; }); };
+    CHECK(near(plants, 0) > 300);
+    CHECK(near(now, 0) == 0);
+    CHECK(near(plants, 1) == 0);
+    CHECK(near(now, 1) > 150);
+    // Everywhere else they stand as they did.
+    const auto away = [](std::vector<Plant> of) { std::erase_if(of, [](const Plant& p) { return length(vec2{p.at.x - 30.0f, p.at.z + 30.0f}) < 12.0f; }); return of; };
+    CHECK(away(now) == away(plants));
+    // It's kept in the file, and with other points.
+    std::string error;
+    const std::optional<TerrainData> back = assets::readTerrain(assets::writeTerrain(brushed), error);
+    REQUIRE(back);
+    CHECK(back->plants == brushed.plants);
+    CHECK(assets::readTerrain(assets::writeTerrain(t), error)->plants.empty());
+    CHECK(near(grow(assets::resized(brushed, 4), {grass, moss}), 0) == 0);
+
+    // A cliff through the middle: none on it.
+    TerrainData cliff = TerrainData::flat(1, 0.0f);
+    for (u32 z = 0; z < cliff.points(); ++z)
+        for (u32 x = 0; x < cliff.points(); ++x) cliff.heights[cliff.at(x, z)] = static_cast<u16>(std::clamp((static_cast<float>(x) - 24.0f) / 16.0f, 0.0f, 1.0f) * 65535.0f);
+    const std::vector<Plant> around = grow(cliff, {{.layer = 0, .density = 2.0f, .steepest = 30.0f}});
+    CHECK(around.size() > 10000);
+    CHECK(std::ranges::none_of(around, [](const Plant& p) { return p.at.x > -11.0f && p.at.x < 11.0f; }));
+    // Rules nobody should write.
+    CHECK(grow(t, {{.layer = 0, .density = -1.0f}}).empty());
+    CHECK(grow(t, {{.layer = 0, .density = std::numeric_limits<float>::infinity()}}).empty());
+    CHECK(assets::growPlants(t, {0, 1, 1}, 0.0f, std::vector<PlantRule>{grass}, 1, 0, 0).empty());
 }
 
 TEST_CASE("terrain: what it costs" * doctest::skip()) {

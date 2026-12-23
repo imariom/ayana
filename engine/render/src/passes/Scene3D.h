@@ -3,6 +3,7 @@
 
 #include "Occlusion.h"
 #include "Fluid.h"
+#include "Foliage.h"
 #include "Hair.h"
 #include "GlobalIllumination.h"
 #include "Decals.h"
@@ -158,6 +159,8 @@ private:
     GlobalIllumination m_gi;   // D-290
     FluidPass m_fluid;         // D-294
     HairPass m_hair;           // D-295
+    Foliage m_foliage;         // D-368
+    void drawPlants(rhi::CommandList& cmd, u32 slot, Foliage::Into into, u32 frame, rhi::DescriptorSetHandle view, bool wire = false);
     std::vector<Drawn> m_virtualDraws; // this view's solid ones that it draws; as ordinary meshes in the early pass
     // Last frame's early depth, for particles that bounce: whether it was drawn, its size, and the camera it was seen with.
     bool m_earlyBefore = false;

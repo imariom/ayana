@@ -1804,6 +1804,61 @@ struct Terrain3D {
     bool castShadows = true;
 };
 
+AYANA_ENUM()
+enum class PlantLook : u8 { Grass, Flower };
+
+// One kind of plant of a Foliage: what it looks like, where it grows by itself, and how it moves.
+AYANA_STRUCT()
+struct PlantKind {
+    AYANA_FIELD(Tooltip = "A name for it, to paint it with")
+    std::string name = "Grass";
+    AYANA_FIELD(Tooltip = "What it looks like without a Model")
+    PlantLook shape = PlantLook::Grass;
+    AYANA_FIELD(Asset = Model, Tooltip = "A model to grow, standing on its origin. None: Shape")
+    std::string model;
+    AYANA_FIELD(Color)
+    math::vec3 color{0.27f, 0.42f, 0.13f};
+    AYANA_FIELD(DisplayName = "Tip Color", Color, Tooltip = "Of blades towards their ends, and of flowers' heads. Models have their own")
+    math::vec3 tipColor{0.56f, 0.68f, 0.27f};
+    AYANA_FIELD(DisplayName = "Grows On", Tooltip = "The Terrain's layer that it grows on by itself, by its name. Empty: only where it's painted")
+    std::string growsOn = "Grass";
+    AYANA_FIELD(Min = 0, Max = 100, Step = 0.1, Tooltip = "How many to a square unit, where it grows best")
+    float density = 3.0f;
+    AYANA_FIELD(Min = 0.01, Step = 0.01, Tooltip = "How high the shapes are, in units. Models: how much larger they're made")
+    float size = 0.45f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How much one differs from another, in size and shade")
+    float variation = 0.35f;
+    AYANA_FIELD(DisplayName = "Max Slope", Min = 0, Max = 90, Step = 1, Tooltip = "Degrees: it doesn't grow where the ground is steeper")
+    float maxSlope = 38.0f;
+    AYANA_FIELD(Min = 0, Max = 3, Step = 0.05, Tooltip = "How much the wind moves it. 0: not at all")
+    float sway = 1.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How far it bends away from characters and moving bodies that walk through it")
+    float bend = 1.0f;
+    AYANA_FIELD(Min = 1, Step = 1, Tooltip = "How far from the camera it's drawn. It gets thinner from two thirds of the way")
+    float distance = 60.0f;
+    AYANA_FIELD(DisplayName = "Lean With Ground", Tooltip = "It stands as the ground does, rather than upright, as trees do")
+    bool leans = false;
+    AYANA_FIELD(DisplayName = "Cast Shadows", Tooltip = "In the sun. It costs more")
+    bool castShadows = false;
+
+    bool operator==(const PlantKind&) const = default;
+};
+
+// Plants on the object's Terrain (TODO 5.17, D-368): a hundred thousand and more, that grow on its layers and where they're painted, sway in the wind, and bend away
+// from what walks through. They're only to look at: nothing collides with them.
+AYANA_COMPONENT(DisplayName = "Foliage", Category = "Rendering", Icon = "layers")
+struct Foliage {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The first four count")
+    std::vector<PlantKind> kinds{PlantKind{}};
+    AYANA_FIELD(Step = 0.1, Tooltip = "The wind's velocity in the world, in units a second")
+    math::vec3 wind{3.0f, 0.0f, 1.0f};
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much the wind comes and goes")
+    float gusts = 0.5f;
+    AYANA_FIELD(Advanced, Tooltip = "Another one puts each plant somewhere else")
+    u32 seed = 1;
+};
+
 // Placed Audio Sources are heard from this object, such as the player, instead of from the camera (D-209). The first
 // enabled one counts.
 AYANA_COMPONENT(DisplayName = "Audio Listener", Category = "Audio", Icon = "volume")

@@ -289,6 +289,19 @@ end
 LAYERS = (("Grass", "grass", 5, 0.95), ("Rock", "rock", 9, 0.8), ("Snow", "snow", 8, 0.55), ("Gravel", "gravel", 3, 0.9))
 
 
+# What grows there (D-368): name, shape, color, tip color, layer, to a square unit, height, variation, how far it's drawn, whether it leans with the ground.
+PLANTS = (("Grass", "Grass", (0.24, 0.4, 0.1), (0.52, 0.66, 0.22), "Grass", 8, 0.42, 0.5, 90, 1),
+          ("Tall Grass", "Grass", (0.33, 0.42, 0.14), (0.78, 0.72, 0.36), "Grass", 0.35, 0.8, 0.4, 85, 0),
+          ("Daisies", "Flower", (0.26, 0.42, 0.14), (0.97, 0.96, 0.9), "Grass", 0.4, 0.4, 0.3, 60, 0),
+          ("Poppies", "Flower", (0.26, 0.42, 0.14), (0.86, 0.16, 0.09), "Grass", 0.16, 0.5, 0.3, 60, 0))
+
+
+def foliage() -> str:
+    kinds = " ".join(f'{{ name "{n}" shape {shape} color {vec(*c)} tipColor {vec(*t)} growsOn "{on}" density {num(d)} size {num(h)} variation {num(v)} distance {num(far)}{" leans true" if leans else ""} }}'
+                     for n, shape, c, t, on, d, h, v, far, leans in PLANTS)
+    return f"  Foliage {{ kinds [ {kinds} ] wind (4 0 1.5) gusts 0.6 }}"
+
+
 def scene(heights, layers) -> str:
     def layer(name, file, size, rough):
         return (f'{{ name "{name}" texture {asset(f"Terrain/{file}.png")} normalMap {asset(f"Terrain/{file}_normal.png")} size {num(size)} roughness {num(rough)} }}')
@@ -297,7 +310,7 @@ def scene(heights, layers) -> str:
     things = [
         entity("Main Camera", "  CameraComponent { mode Perspective fovYDegrees 55 farPlane 600 bloomStrength 0.25 }", script("follow"), pos=(start[0] + 3, y + 4, start[1] - 7), rot=look(180, -10)),
         entity("Valley", f"  Terrain3D {{ asset {asset('Terrain/valley.terrain')} size {vec(SIDE, SIDE)} height {num(UP)} depth {num(DOWN)} layers [ {' '.join(layer(*l) for l in LAYERS)} ] blend 0.3 variation 0.16 }}",
-               "  Collider3D { shape Terrain friction 0.8 }"),
+               "  Collider3D { shape Terrain friction 0.8 }", foliage()),
         entity("Explorer", f"  MeshRenderer {{ model {asset('Models/explorer.glb')} material {{ baseColor (1 1 1) }} }}", '  Animator3D { clip "Walk" }',
                "  Collider3D { shape Capsule radius 0.27 height 1.3 offset (0 0.65 0) friction 0 }", "  CharacterController3D { maxSlope 48 }",
                f"  AudioSource {{ clip {asset('Sounds/step.wav')} volume 0.5 space Position3D nearDistance 6 farDistance 40 playOnStart false }}", script("walk"),

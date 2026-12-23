@@ -659,6 +659,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                         drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
                 };
                 if (t->id == reflect::typeId<scene::Terrain3D>()) drawTerrainExtras(ctx, id, *static_cast<const scene::Terrain3D*>(comp)); // first: its layers are long
+                if (t->id == reflect::typeId<scene::Foliage>()) drawFoliageExtras(ctx, id, *static_cast<const scene::Foliage*>(comp));
                 if (t->id == reflect::typeId<scene::UiText>())
                     uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, openFonts), extras();
                 else if (t->id == reflect::typeId<scene::UiButton>())

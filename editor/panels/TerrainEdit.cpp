@@ -1,6 +1,7 @@
 #include "TerrainEdit.h"
 
 #include "../app/EditorCommands.h"
+#include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Theme.h"
 #include "../app/Widgets.h"
@@ -27,7 +28,7 @@ using Tool = EditorContext::GroundTool::Kind;
 namespace {
 
 constexpr const char* toolName(Tool t) {
-    return t == Tool::Raise ? "Raise Ground" : t == Tool::Smooth ? "Smooth Ground" : t == Tool::Flatten ? "Flatten Ground" : "Paint Ground";
+    return t == Tool::Raise ? "Raise Ground" : t == Tool::Smooth ? "Smooth Ground" : t == Tool::Flatten ? "Flatten Ground" : t == Tool::Plant ? "Grow Plants" : "Paint Ground";
 }
 
 // Writes the ground to its file, as a named step.
@@ -70,6 +71,12 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (!t || ctx.playing) tool.kind = Tool::None;
         return false;
     }
+    const scene::Foliage* foliage = ctx.scene->get<scene::Foliage>(ctx.selected);
+    if (tool.kind == Tool::Plant && !foliage) {
+        end();
+        tool.kind = Tool::None;
+        return false;
+    }
     const bool held = ImGui::IsMouseDown(ImGuiMouseButton_Left);
     if (!held) end();
     const std::shared_ptr<TerrainData> ground = cache->data(t->asset);
@@ -82,7 +89,7 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const math::vec3 at = ray.origin + ray.dir * *hit;
 
     // The brush's circle, lying on the ground.
-    const bool lower = tool.kind == Tool::Raise && ImGui::GetIO().KeyAlt;
+    const bool lower = (tool.kind == Tool::Raise || tool.kind == Tool::Plant) && ImGui::GetIO().KeyAlt;
     const ThemeColors& c = colors();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(min, max, true);
@@ -123,10 +130,18 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         break;
     case Tool::Smooth: b.kind = Kind::Smooth, b.amount = 1.0f - std::exp(-strength * 30.0f * seconds); break;
     case Tool::Flatten: b.kind = Kind::Flatten, b.amount = 1.0f - std::exp(-strength * 10.0f * seconds); break;
+    case Tool::Plant: {
+        const usize count = std::min(foliage->kinds.size(), assets::kPlantKinds);
+        if (count == 0) return true;
+        b.kind = lower ? Kind::Clear : Kind::Plant, b.amount = 1.0f - std::exp(-strength * 14.0f * seconds);
+        b.layer = static_cast<u32>(std::clamp(tool.plant, 0, static_cast<i32>(count) - 1));
+        break;
+    }
     default: b.kind = Kind::Paint, b.amount = 1.0f - std::exp(-strength * 14.0f * seconds); break;
     }
     const assets::TerrainArea changed = assets::dab(*ground, b);
-    cache->changed(t->asset, changed, b.kind != Kind::Paint, b.kind == Kind::Paint);
+    using What = render::TerrainCache::What;
+    cache->changed(t->asset, changed, b.kind == Kind::Paint ? What::Layers : b.kind == Kind::Plant || b.kind == Kind::Clear ? What::Plants : What::Heights);
     return true;
 }
 
@@ -161,7 +176,7 @@ void drawTerrainExtras(EditorContext& ctx, scene::EntityId id, const scene::Terr
     pick("##flatten", icons::kMinus, "Flatten to the height where you start", Tool::Flatten);
     pick("##paint", icons::kPaintbrush, "Paint a layer", Tool::Paint);
     ImGui::NewLine();
-    if (tool.kind != Tool::None) {
+    if (tool.kind != Tool::None && tool.kind != Tool::Plant) {
         if (tool.kind == Tool::Paint) {
             const usize count = std::min(t.layers.size(), TerrainData::kLayers);
             const auto name = [&](usize i) { return t.layers[i].name.empty() ? std::format("Layer {}", i + 1) : t.layers[i].name; };
@@ -230,6 +245,46 @@ void drawTerrainExtras(EditorContext& ctx, scene::EntityId id, const scene::Terr
         ui::endCombo();
     }
     ui::debugRect("ground.points");
+}
+
+void drawFoliageExtras(EditorContext& ctx, scene::EntityId id, const scene::Foliage& f) {
+    if (ctx.playing || !ctx.assets) return;
+    const ThemeMetrics& m = metrics();
+    EditorContext::GroundTool& tool = ctx.ground;
+    const scene::Terrain3D* t = ctx.scene->get<scene::Terrain3D>(id);
+    const std::shared_ptr<TerrainData> ground = t && ctx.materials ? ctx.materials->terrains->data(t->asset) : nullptr;
+    if (!ground) {
+        ui::text("It grows on a Terrain: add one to this object.", fonts().regular, m.fontCaption, colors().textMuted.u32());
+        return;
+    }
+    const bool on = tool.kind == Tool::Plant && ctx.selected == id;
+    propertyLabel("Brush");
+    if (ui::iconButton("##plant", icons::kSprout, m.inputHeight, "Grow plants: drag in the Scene view (Alt clears them)", on, true)) {
+        tool.kind = on ? Tool::None : Tool::Plant;
+        ctx.scatterPaint = false;
+    }
+    ui::debugRect("foliage.plant");
+    if (on) {
+        const usize count = std::min(f.kinds.size(), assets::kPlantKinds);
+        const auto name = [&](usize i) { return f.kinds[i].name.empty() ? std::format("Kind {}", i + 1) : f.kinds[i].name; };
+        tool.plant = std::clamp(tool.plant, 0, std::max(0, static_cast<i32>(count) - 1));
+        propertyLabel("Paint With");
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ui::beginCombo("##foliage-kind", count ? name(static_cast<usize>(tool.plant)).c_str() : "No kinds")) {
+            for (usize i = 0; i < count; ++i)
+                if (ui::comboItem(std::format("{}##{}", name(i), i).c_str(), static_cast<usize>(tool.plant) == i)) tool.plant = static_cast<i32>(i);
+            ui::endCombo();
+        }
+        floatRow("Brush Size", tool.size, 0.1f, 0.5f, 100.0f, "%.1f", "Its radius, in units");
+        floatRow("Strength", tool.strength, 0.01f, 0.01f, 1.0f, "%.2f");
+    }
+    propertyLabel("Painting", "What the brush grew and cleared. Without it, plants grow only where their rules say");
+    if (ui::secondaryButton("##foliage-reset", icons::kEraser, "Clear Painting", {0.0f, m.inputHeight}, ground->plants.empty())) {
+        TerrainData now = *ground;
+        now.plants.clear();
+        replace(ctx, t->asset, now, "Clear Painting");
+    }
+    ui::debugRect("foliage.reset");
 }
 
 } // namespace ayana::editor

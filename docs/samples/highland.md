@@ -7,6 +7,8 @@ A valley with a lake between mountains, on one Terrain (D-367). Open `samples/Hi
   side, and how much grass, rock, snow and gravel lies at each. Select it and pick a brush in the Scene view's tools to change it.
 * **The layers** are pictures that repeat, each with a normal map. Where they meet, the brighter parts of the pictures stand out first, so stones show through the grass's
   edge. On cliffs the pictures are put on from the side, so nothing is stretched.
+* **What grows there** is the Valley's Foliage (D-368): grass, tall grass, daisies and poppies, each on the layer Grass and only where it isn't too steep. Nothing says where a plant stands; the sprout
+  brush in the Scene view's tools grows more of a kind or clears it. They sway in the Foliage's Wind and bend away from the explorer.
 * **The explorer walks on it** because the Valley's Collider 3D has the shape Terrain.
 * **Their steps** ask `ground:terrain_layer(position)` what they're on, in `Scripts/walk.lua`, and sound higher on gravel than on grass. The Console says when it changes.
 * **The camera** asks `ground:terrain_point(position)` in `Scripts/follow.lua`, and stays above the hills.

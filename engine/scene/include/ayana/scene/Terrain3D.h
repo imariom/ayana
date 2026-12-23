@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 // Landscapes in a scene (TODO 5.16, D-367). Terrain.h is about something else: tiles that choose themselves.
 namespace ayana::scene {
@@ -17,6 +18,7 @@ class Scene;
 
 render::TerrainShape terrainShape(const Terrain3D& t);
 render::TerrainLook terrainLook(const Terrain3D& t);
+std::vector<assets::PlantRule> plantRules(const Foliage& f, const Terrain3D& t); // D-368
 
 // The ground as games ask about it: read when first needed, and again when its file changes.
 class Grounds {

@@ -68,7 +68,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -122,6 +122,7 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {19, DescriptorType::SampledTexture, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
+    m_foliage.setLayouts(m_mapsLayout, m_viewLayout);
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
     m_lightCells = {.what = "light cells", .stride = sizeof(u32), .perFrame = 1u << 14, .maxPerFrame = 1u << 22};
     m_shadowViews = {.what = "shadow maps", .stride = sizeof(mat4), .perFrame = LocalShadows::kMaps * 4, .maxPerFrame = 1u << 12};
@@ -438,6 +439,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     releaseStaleTextureSets();
     m_custom.sweep();
     m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f};
+    if (!m_capture) m_foliage.begin(world); // D-368
     fu.shadow = {};
     if (world.sun.shadows && world.sun.intensity > 0.0f && world.sun.shadowStrength > 0.0f) addShadows(passes, world, camera, width / height, fu);
     ShadowMap& shadows = fu.shadow.x > 0.0f ? m_shadowMap : m_noShadow;
@@ -498,6 +500,9 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     other.params.z = static_cast<float>(full.height);
     const u32 steadyFrame = m_temporal ? m_ctx.uniforms(other) : frame;
     sortMeshes(world, camera, Frustum(fu.viewProj), scene.hdrSamples.valid());
+    const bool plants = !m_capture && m_foliage.any();
+    if (plants)
+        m_foliage.cull(passes, world, 0, {.frustum = Frustum(fu.viewProj), .eye = camera.position, .flat = camera.orthoHeight > 0.0f, .pixel = m_detail.pixel, .fresh = !history});
     m_virtual.begin(passes);
     if (!m_virtualDraws.empty()) { // which of their clusters to draw (D-289, D-362)
         std::vector<VirtualGeometry::Instance> instances;
@@ -539,7 +544,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                     .depth = {.texture = m_screen.depth(), .store = rhi::StoreOp::Store},
                     .width = scene.width,
                     .height = scene.height,
-                    .record = [this, frame](rhi::CommandList& cmd) {
+                    .record = [this, frame, plants](rhi::CommandList& cmd) {
+            if (plants) drawPlants(cmd, 0, Foliage::Into::Early, frame, {});
             if (!m_virtualDraws.empty()) { // as ordinary meshes, at their usual levels
                 u32 v = 0;
                 const u32 firstVirtual = writeObjects(m_virtualDraws, v);
@@ -576,7 +582,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .resolve = keepDepth && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &camera, &scene, frame, blendedFrame, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet, mistSet = m_mistSet](rhi::CommandList& cmd) {
+                .record = [this, &world, &camera, &scene, frame, blendedFrame, plants, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet, mistSet = m_mistSet](rhi::CommandList& cmd) {
         if (world.drawSky) fullscreen(cmd, m_sky[samples], frame, skySet, mistSet);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0;
@@ -587,6 +593,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         }
         m_virtual.draw(cmd, frame, set);
+        if (plants) drawPlants(cmd, 0, samples ? Foliage::Into::Samples : Foliage::Into::Scene, frame, set, world.shading == Shading::Wireframe);
         if (!m_capture) m_hair.draw(cmd, world, frame, samples); // D-295
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
                     samples);
@@ -611,6 +618,10 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                         if (gridAfter) fullscreen(cmd, m_grid, steadyFrame);
                         drawLines(cmd, world.lines, steadyFrame);
                     }});
+}
+
+void Scene3D::drawPlants(rhi::CommandList& cmd, u32 slot, Foliage::Into into, u32 frame, rhi::DescriptorSetHandle view, bool wire) {
+    m_foliage.draw(cmd, slot, into, frame, m_objects.set, view, wire, [this](const GpuMaterial& m) { return m_textureSets[texturesOf(m)].second; });
 }
 
 void Scene3D::updateReflections(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, Bloom& bloom, Shafts& shafts) {
@@ -966,15 +977,21 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
     AYANA_PROFILE_SCOPE_IN(Render, "Fit the shadows");
     const vec3 toSun = normalize(world.sun.direction) * -1.0f;
     float reach = -std::numeric_limits<float>::infinity(); // the highest of them, as the sun sees it
+    const auto reaches = [&](const mat4& model, vec3 low, vec3 high) {
+        const vec3 half = (high - low) * 0.5f, middle = transformPoint(model, (low + high) * 0.5f);
+        const float size = std::abs(dot(toSun, model.cols[0].xyz())) * half.x + std::abs(dot(toSun, model.cols[1].xyz())) * half.y +
+                           std::abs(dot(toSun, model.cols[2].xyz())) * half.z;
+        if (const float top = dot(toSun, middle) + size; std::isfinite(top)) reach = std::max(reach, top);
+    };
     for (const DrawItem& item : m_draws) {
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
         if (!gm || !casts(item)) continue;
         const Box box = boxOf(item, *gm);
-        const vec3 half = (box.max - box.min) * 0.5f, middle = transformPoint(item.model, (box.min + box.max) * 0.5f);
-        const float size = std::abs(dot(toSun, item.model.cols[0].xyz())) * half.x + std::abs(dot(toSun, item.model.cols[1].xyz())) * half.y +
-                           std::abs(dot(toSun, item.model.cols[2].xyz())) * half.z;
-        if (const float top = dot(toSun, middle) + size; std::isfinite(top)) reach = std::max(reach, top);
+        reaches(item.model, box.min, box.max);
     }
+    if (!m_capture)
+        for (const FoliageDraw& f : world.foliage) // D-368
+            if (std::ranges::any_of(f.kinds, &FoliageDraw::Kind::shadows)) reaches(f.model, f.boxMin, f.boxMax);
     if (!std::isfinite(reach)) return; // nothing casts any
     const std::vector<Cascade> cascades = fitCascades(camera, aspect, world.sun.direction, world.sun.cascades, world.sun.shadowDistance, kShadowSize, reach);
     const auto count = static_cast<u32>(cascades.size());
@@ -1006,12 +1023,15 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
         m_ctx.stats.shadowMeshes += static_cast<u32>(list.size());
         FrameUniforms light{};
         light.viewProj = cascades[i].viewProj;
+        const bool plants = !m_capture && m_foliage.any(); // D-368: slot 0 is the view's
+        if (plants) m_foliage.cull(passes, world, i + 1, {.frustum = view, .eye = camera.position, .flat = m_detail.flat, .pixel = m_detail.pixel, .furthest = world.sun.shadowDistance, .shadows = true});
         passes.add({.name = "SunShadow",
                     .color = {},
                     .depth = {.texture = m_shadowMap.texture, .store = rhi::StoreOp::Store, .layer = i},
                     .width = kShadowSize,
                     .height = kShadowSize,
-                    .record = [this, i, frame = m_ctx.uniforms(light)](rhi::CommandList& cmd) {
+                    .record = [this, i, plants, frame = m_ctx.uniforms(light)](rhi::CommandList& cmd) {
+            if (plants) drawPlants(cmd, i + 1, Foliage::Into::Shadow, frame, {});
             u32 n = 0;
             const u32 first = writeObjects(m_casters[i], n);
             drawMeshes(cmd, std::span(m_casters[i]).first(n), first, frame, {});

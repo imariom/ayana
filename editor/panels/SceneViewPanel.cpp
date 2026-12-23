@@ -78,6 +78,7 @@ std::vector<TaskTool> taskTools(const EditorContext& ctx) {
             tools.push_back({.name = "ground.smooth", .icon = icons::kWaves, .tip = "Smooth the ground", .ground = Ground::Smooth});
             tools.push_back({.name = "ground.flatten", .icon = icons::kMinus, .tip = "Flatten the ground to the height where you start", .ground = Ground::Flatten});
             tools.push_back({.name = "ground.paint", .icon = icons::kPaintbrush, .tip = "Paint a layer on the ground", .ground = Ground::Paint});
+            if (s.has<scene::Foliage>(e)) tools.push_back({.name = "ground.plant", .icon = icons::kSprout, .tip = "Grow plants (Alt clears them)", .ground = Ground::Plant});
         }
     } else {
         if (s.has<scene::Tilemap>(e)) {

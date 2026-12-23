@@ -4150,6 +4150,26 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-368 Foliage (2026-12-23, TODO 5.17)
+
+* **A Foliage sits beside a Terrain** and has up to four kinds of plants, as many as the ground has layers. Each is a shape made by the engine (a tuft of grass or a flower, no files
+  needed) or a model. It isn't a Scatter (D-296): that makes objects with colliders and scripts, for trees and rocks; these are only to look at.
+* **Where they stand isn't stored, it's worked out:** from the seed, the layer each kind grows on, how steep the ground is, and the brush. The `.terrain` file keeps one more byte a
+  point for each kind (128: as the layer says, 0: none, 255: as many as can be), and only once a brush was used. So plants follow when the ground is raised or painted, and a chunk that didn't change isn't grown again.
+* **Culled in compute, drawn indirectly.** All plants lie in one buffer of 32 bytes each. For the view and for each of the sun's shadow maps, a compute pass counts those in sight by kind and
+  level, and writes the draws. The processor's work doesn't grow with their number.
+* **Far away, some go rather than all shrink:** from two thirds of a kind's Distance, plants leave one after another, each at a distance of its own, and it shrinks just before it's gone, so nothing pops.
+* **The wind is in the vertex shader:** gusts that travel over the ground with it, a flutter of each plant's own, more towards the tip. Plants keep their length as they bend. Motion vectors know last frame's wind. How far the gusts
+  have come is added up frame by frame, so a script can change the wind at any time without a jump.
+* **They bend away from characters and moving bodies** with a Collider 3D, the 16 nearest to the camera; nothing has to be set up. They stand up again at once: no trails are kept.
+* **The same materials and light** as every other mesh (`vsPlant` in `mesh_pbr`, `mesh_shadow` and `mesh_motion`), so lamps, fog, ambient occlusion and decals work. Normals of the engine's shapes point mostly
+  up, so that a meadow is lit as the ground is and doesn't glitter.
+* **At most a million** on one ground. More are thinned out evenly, and the log says so.
+* **Shadows are off by default:** they cost about half as much again.
+* **Measured** (Apple M5, 1920 x 1080): 120,000 plants, 67,000 of them in view, take 1.6 ms of the GPU on Metal and 1.35 ms on Vulkan; with shadows 2.4 and 1.7 ms.
+* Not done: plants on anything but a Terrain, trails through the grass, shadows from lamps, plants in reflection probes and global illumination, normal maps and a project's own shaders on
+  plants' models, pictures in place of far trees, colliders.
+
 ## D-367 Terrain (2026-12-23, TODO 5.16)
 
 * **A Terrain is a component and a file.** The `.terrain` file holds a square of points, each with a height (16 bits) and how much of each of four layers lies there, packed

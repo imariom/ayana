@@ -921,6 +921,51 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.id = drawId(id, static_cast<u32>(k + 1));
                     out.draws.push_back(d);
                 }
+        if (const Foliage* f = get<Foliage>(id); f && f->enabled && materials) // D-368
+            if (const Terrain3D* t = get<Terrain3D>(id); t && t->enabled && !t->asset.empty())
+                if (const render::GrownPlants* grown = materials->terrains->plants(id.bits(), t->asset, terrainShape(*t), plantRules(*f, *t), f->seed)) {
+                    const auto linear = [](vec3 c) { return vec3{srgbToLinear(c.x), srgbToLinear(c.y), srgbToLinear(c.z)}; };
+                    render::FoliageDraw d;
+                    d.id = id.bits();
+                    d.revision = grown->revision;
+                    d.plants = grown->all;
+                    d.model = worldMatrix(id);
+                    d.wind = f->wind;
+                    d.gusts = f->gusts;
+                    float tall = 0.0f;
+                    for (usize i = 0; i < std::min(f->kinds.size(), assets::kPlantKinds); ++i) {
+                        const PlantKind& k = f->kinds[i];
+                        render::FoliageDraw::Kind kind{.shape = k.shape == PlantLook::Flower ? render::PlantShape::Flower : render::PlantShape::Grass, .parts = {}, .color = linear(k.color), .tip = linear(k.tipColor)};
+                        kind.variation = clamp(k.variation, 0.0f, 1.0f) * 0.5f;
+                        kind.sway = std::max(k.sway, 0.0f);
+                        kind.bend = clamp(k.bend, 0.0f, 1.0f);
+                        kind.distance = std::max(k.distance, 1.0f);
+                        kind.shadows = k.castShadows;
+                        kind.leans = k.leans;
+                        if (const render::CachedModel* model = models && !k.model.empty() ? models->get(k.model) : nullptr; model && !model->failed) {
+                            kind.color = {1, 1, 1};
+                            for (const render::CachedModel::Part& part : model->parts) kind.parts.push_back({&part.mesh, materials->ofModel(k.model, part.index, model->materials[part.index]), part.material});
+                        }
+                        float top = 1.0f; // the shapes are one unit high
+                        if (!kind.parts.empty()) top = 0.0f;
+                        for (const auto& p : kind.parts) top = std::max({top, length(p.mesh->boundsMax), length(p.mesh->boundsMin)}); // it may lean
+                        if (kind.shadows) tall = std::max(tall, top * k.size * (1.0f + k.variation));
+                        d.kinds.push_back(std::move(kind));
+                    }
+                    d.boxMin = {-t->size.x * 0.5f, -t->depth, -t->size.y * 0.5f};
+                    d.boxMax = {t->size.x * 0.5f, t->height + tall, t->size.y * 0.5f};
+                    out.foliage.push_back(std::move(d));
+                }
+        // What plants bend away from: characters, and bodies that move (D-368).
+        if (const Collider3D* c = get<Collider3D>(id); c && c->enabled && !c->sensor) {
+            const RigidBody3D* body = get<RigidBody3D>(id);
+            if (get<CharacterController3D>(id) || (body && body->type != physics::BodyType::Static)) {
+                const mat4 w = worldMatrix(id);
+                const float scale = std::max(length(w.cols[0].xyz()), length(w.cols[2].xyz()));
+                const float wide = c->shape == ColliderShape3D::Sphere || c->shape == ColliderShape3D::Capsule ? c->radius : std::max(c->size.x, c->size.z) * 0.5f;
+                out.pushers.push_back(vec4(transformPoint(w, c->offset), wide * scale));
+            }
+        }
         if (const Decal* d = get<Decal>(id); d && d->enabled && d->color.w > 0.0f) { // D-360
             render::DecalDraw draw{.box = worldMatrix(id) * scaling(max(d->size, vec3(0.001f))), .color = {srgbToLinear(d->color.x), srgbToLinear(d->color.y), srgbToLinear(d->color.z)},
                                    .opacity = clamp(d->color.w, 0.0f, 1.0f), .cover = clamp(d->cover, 0.0f, 1.0f), .minCosine = std::cos(radians(clamp(d->maxAngle, 1.0f, 89.0f))),
