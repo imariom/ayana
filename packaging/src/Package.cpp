@@ -10,6 +10,7 @@
 #include <ayana/assets/Import.h>
 #include <ayana/render/Atlas.h>
 #include <ayana/render/MaterialCache.h>
+#include <ayana/render/Styles.h>
 #include <ayana/scripting/NativeModule.h>
 #include <ayana/scripting/ShaderCompiler.h>
 #if AYANA_HAS_DOTNET
@@ -159,34 +160,77 @@ std::vector<PackSource> compressedTextures(const assets::AssetDatabase& database
     return out;
 }
 
+// The engine's styles (D-355) that a project names, "engine:Outline", in its scripts, scenes, materials or any other text of its own. Each is a whole mesh
+// shader, so one that nobody uses would only make the game larger. A script that puts a name together ("engine:" .. name) may mean any of them.
+std::vector<render::Style> stylesUsed(const assets::AssetDatabase& database) {
+    using Type = assets::AssetType;
+    std::set<std::string_view> used;
+    for (const assets::AssetInfo* a : database.all()) {
+        if (a->type == Type::Folder || a->type == Type::Texture || a->type == Type::Model || a->type == Type::Audio || a->type == Type::Font || a->type == Type::Sky || a->type == Type::NavMesh) continue;
+        const std::string text = readTextFile(database.absolutePath(a->path)).value_or(std::string());
+        constexpr std::string_view kStart = "engine:";
+        for (usize at = text.find(kStart); at != std::string::npos; at = text.find(kStart, at + kStart.size())) {
+            bool whole = false;
+            for (const render::Style& s : render::styles())
+                if (std::string_view(text).substr(at).starts_with(s.path)) used.insert(s.path), whole = true;
+            const bool code = a->type == Type::Script || a->extension == "cpp" || a->extension == "h" || a->extension == "hpp";
+            if (!whole && code)
+                for (const render::Style& s : render::styles()) used.insert(s.path);
+        }
+    }
+    std::vector<render::Style> out;
+    for (const render::Style& s : render::styles())
+        if (used.contains(s.path)) out.push_back(s);
+    return out;
+}
+
 // The project's own shaders (D-354), compiled for what the player draws with: a game has no compiler. False with `error` when one doesn't compile.
 bool compiledShaders(const assets::AssetDatabase& database, const fs::path& cache, std::vector<PackSource>& out, const std::function<void(const std::string&)>& step,
                      std::string& error) {
     scripting::useShaderCompiler();
-    std::set<std::string> kept;
-    for (const assets::AssetInfo* a : database.all()) {
-        if (a->type != assets::AssetType::Shader || a->extension != "shader") continue;
-        step(std::format("Compiling {}", a->path));
-        const std::string text = readTextFile(database.absolutePath(a->path)).value_or(std::string());
+    std::vector<std::pair<std::string, std::string>> all; // and the engine's styles that it uses
+    for (const render::Style& s : stylesUsed(database)) all.emplace_back(s.path, s.text);
+    for (const assets::AssetInfo* a : database.all())
+        if (a->type == assets::AssetType::Shader && a->extension == "shader") all.emplace_back(a->path, readTextFile(database.absolutePath(a->path)).value_or(std::string()));
+    struct Job {
+        std::string path, program;
+        const char* target;
+        std::string error;
+        bool ok = false;
+    };
+    std::vector<Job> jobs;
+    for (const auto& [path, text] : all) {
         std::vector<std::string> wrong;
         const render::ShaderAsset shader = render::parseShader(text, wrong);
         if (!wrong.empty()) {
-            error = std::format("the shader {} doesn't compile: {}", a->path, wrong.front());
+            error = std::format("the shader {} doesn't compile: {}", path, wrong.front());
             return false;
         }
         for (const render::ShaderUse use : {render::ShaderUse::Sprite, render::ShaderUse::Mesh}) {
             if (use == render::ShaderUse::Sprite ? !shader.sprite : !shader.mesh) continue;
-            const std::string program = render::wrapShader(shader, text, use, a->path);
-            for (const char* target : {"metal", "spirv"}) {
-                if (!kMac && std::string_view(target) == "metal") continue; // on a Mac either backend can be asked for
-                std::string said;
-                if (!render::compiledShader(program, target, cache, said)) {
-                    error = std::format("the shader {} doesn't compile:\n{}", a->path, said);
-                    return false;
-                }
-                kept.insert(render::compiledShaderName(program, target));
-            }
+            for (const char* target : {"metal", "spirv"})
+                if (kMac || std::string_view(target) == "spirv") jobs.push_back({path, render::wrapShader(shader, text, use, path), target, {}}); // on a Mac either backend can be asked for
         }
+    }
+    if (jobs.empty()) return true;
+    step(std::format("Compiling {} shaders", all.size()));
+    std::atomic<usize> next{0};
+    const auto work = [&] {
+        for (usize i; (i = next.fetch_add(1)) < jobs.size();) jobs[i].ok = render::compiledShader(jobs[i].program, jobs[i].target, cache, jobs[i].error).has_value();
+    };
+    {
+        std::vector<std::thread> threads;
+        for (unsigned i = 1; i < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); ++i) threads.emplace_back(work);
+        work();
+        for (std::thread& t : threads) t.join();
+    }
+    std::set<std::string> kept;
+    for (const Job& job : jobs) {
+        if (!job.ok) {
+            error = std::format("the shader {} doesn't compile:\n{}", job.path, job.error);
+            return false;
+        }
+        kept.insert(render::compiledShaderName(job.program, job.target));
     }
     for (const std::string& file : kept) out.push_back({"Imported/" + file, cache / file});
     return true;

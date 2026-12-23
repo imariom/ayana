@@ -480,7 +480,7 @@ struct SpriteRenderer {
     float emissive = 0.0f;
     AYANA_FIELD(Advanced, Asset = Texture, DisplayName = "Normal Map", Tooltip = "2D lighting: which way each pixel faces, laid out as the texture is. Its import settings say it holds a normal map")
     std::string normalMap; // D-278
-    AYANA_FIELD(Asset = Material, Tooltip = "A material whose shader draws it: dissolves, outlines, water. Its other settings are for meshes")
+    AYANA_FIELD(Asset = Material, SpriteStyles, Tooltip = "Draws it with a style of the engine's, or with a material's shader: outlines, dissolves, water. A material's other settings are for meshes")
     std::string material; // D-354
     AYANA_FIELD(Advanced, DisplayName = "In 3D", Tooltip = "Lit: it takes the 3D light and casts shadows, cut out where it's see-through. Facing Camera: lit, and turned upright toward the camera, as characters in HD-2D games")
     Sprite3D in3D = Sprite3D::Unlit; // D-280

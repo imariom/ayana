@@ -5,6 +5,7 @@
 
 #include "../app/EditorContext.h"
 
+#include <ayana/render/ShaderAsset.h>
 #include <ayana/reflect/Registry.h>
 
 #include <imgui.h>
@@ -69,7 +70,7 @@ bool choiceRow(const char* label, int& value, std::initializer_list<const char*>
 bool modelPartField(EditorContext& ctx, const std::string& model, std::string& part);
 // An asset reference: a combo of the project's assets of `type` plus a drop target. Returns true on change.
 bool assetField(EditorContext& ctx, const char* label, std::string& path, assets::AssetType type,
-                std::string_view tooltip = {});
+                std::string_view tooltip = {}, std::optional<render::ShaderUse> use = {}); // `use`: only the engine's styles for that
 
 // A copy of a component's values, for the clipboard.
 std::shared_ptr<void> copyOf(const reflect::TypeInfo& type, const void* object);

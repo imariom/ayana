@@ -2,12 +2,16 @@
 
 // The material's color texture at another place.
 float4 image(float2 uv) { return baseColorMap.Sample(mapSampler, uv); }
+float4 smoothImage(float2 uv) { return image(uv); }
 // One of its pixels, as a step in uv.
 float2 onePixel() {
     float2 texels;
     baseColorMap.GetDimensions(texels.x, texels.y);
     return 1.0 / texels;
 }
+
+// How large one pixel of the screen is at a place in the world.
+float pixelSize(float3 position) { return abs(mul(frame.viewProj, float4(position, 1.0)).w) * 2.0 / (abs(frame.proj[1][1]) * frame.params.z); }
 
 float4 customSurface(VSOut i, float3 N, float3 face, bool cutout) {
     float4 base = i.baseColor * i.color * baseColorMap.Sample(mapSampler, i.uv);
@@ -28,8 +32,9 @@ float4 customSurface(VSOut i, float3 N, float3 face, bool cutout) {
     s.tint = i.baseColor;
     surface(s);
     if (cutout && s.alpha < i.emissive.a) discard;
-    float3 color = shade(i.position.xy, i.worldPos, face, normalize(s.normal), max(s.color, 0.0), saturate(s.metallic), s.roughness,
-                         sunlight(i.worldPos, face), saturate(s.occlusion)) + s.emissive;
+    float3 color = s.color + s.emissive;
+    if (!shell()) color = shade(i.position.xy, i.worldPos, face, normalize(s.normal), max(s.color, 0.0), saturate(s.metallic), s.roughness,
+                                sunlight(i.worldPos, face), saturate(s.occlusion)) + s.emissive;
     return float4(throughFog(max(color, 0.0), i.worldPos, i.occlusion.y), cutout ? 1.0 : saturate(s.alpha));
 }
 

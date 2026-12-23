@@ -896,8 +896,9 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         render::Material m = part.material;
                         m.baseColor = m.baseColor * tint;
                         const render::GpuMaterial* look =
-                            shared ? shared : materials ? materials->ofModel(mr->model, part.index, model->materials[part.index]) : nullptr;
-                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared ? vec3{1, 1, 1} : tint, mr->castShadows, firstJoint, firstJoint >= 0 ? static_cast<u32>(model->joints.size()) : 0u, boxMin, boxMax});
+                            shared && !shared->bare ? shared : materials ? materials->ofModel(mr->model, part.index, model->materials[part.index]) : nullptr;
+                        if (look && shared && shared->bare) look = materials->styled(*look, *shared, std::format("{}#{}", mr->model, part.index)); // the model's own, with the style (D-355)
+                        out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared && !shared->bare ? vec3{1, 1, 1} : tint, mr->castShadows, firstJoint, firstJoint >= 0 ? static_cast<u32>(model->joints.size()) : 0u, boxMin, boxMax});
                         out.draws.back().id = drawId(id, static_cast<u32>(&part - model->parts.data()));
                     }
                 }

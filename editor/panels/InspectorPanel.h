@@ -27,7 +27,7 @@ public:
 
 private:
     // Component bodies with UI beyond the generated fields (D-035). Return true on change.
-    void drawMeshRenderer(EditorContext& ctx, scene::MeshRenderer& mr);
+    void drawMeshRenderer(EditorContext& ctx, scene::EntityId id, scene::MeshRenderer& mr);
     void drawTilemap(EditorContext& ctx, scene::Tilemap& tm);
     void drawAudioSourceExtras(EditorContext& ctx, scene::AudioSource& src);
     void drawNavigationExtras(EditorContext& ctx, scene::EntityId id, const scene::NavigationMesh& nav);

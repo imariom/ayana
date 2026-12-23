@@ -4150,6 +4150,27 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-355 Styles that come with the engine (2026-12-23, TODO 5.4)
+
+* **Seven styles:** Outline, Dissolve and Flash for sprites and meshes, Glow and Palette Swap for sprites, Toon and Rim Light for meshes. They're
+  `.shader` files (`shaders/styles/`), written as a project's own are, so each is also an example. They're built into the engine as text.
+* **A style is a material by itself:** `engine:Outline` in a Sprite or Mesh Renderer's Material. The object keeps its own look (its settings, or
+  its model's materials) and the style goes on top, so a model needs no material file for each of its parts. A material file can have one as its
+  `shader` too. The prefix can't be mistaken for a path in Assets.
+* **Material Values shows the shader's settings by name,** as the material does, with those that are the object's own marked. Before, it was a
+  list of names and four numbers. `set_material` changes an object's material from scripts.
+* **A mesh's outline is its shell:** with `//@ shell` a mesh is drawn once more, only the faces that look away, unlit, and `vertex()` makes it larger
+  where `shell()` is true. The width is in the screen's pixels at any distance. The alternative, finding edges in the finished picture, would
+  put lines on everything. A hard edge has two normals and so a gap: Corners grows it from the object's middle, right for boxes only.
+* **`//@ cutout`** draws an opaque material as Cutout, so Dissolve works without another setting.
+* **A packaged game has the ones its project names,** in a script, a scene or a material, compiled. A script that puts the name together (`"engine:" .. name`)
+  gets all seven. Each is a whole mesh shader: all of them made every game 3 MB larger, also those that use none.
+* Tested on Metal and Vulkan: each compiles for what it says, and what it draws, by pixel.
+* **Measured** on an Apple M5, Release, 1920 x 1080. 500 sprites, 0.18 ms without: Outline 0.69, Glow 2.7 (it reads the picture 144 times a
+  pixel), Dissolve 0.29, Flash 0.17, Palette Swap 0.15. 400 spheres, 1.9 ms without: Outline 3.1, Toon 3.1, Dissolve 3.3, Flash and Rim
+  Light 2.3.
+* Not done: a dissolving mesh still casts its whole shadow (D-354). See-through meshes have no outline.
+
 ## D-354 A project's own shaders (2026-12-23, TODO 5.3)
 
 * **A `.shader` file is one function, `surface()`, in Slang.** It's put into the engine's own sprite and mesh shaders, so lights, shadows,

@@ -317,4 +317,14 @@ TEST_CASE("scripts give an object its own values for its material's shader") { /
     CHECK_FALSE(lua.execute("scene.find('Crate'):set_material_value('', 1)").ok);
     REQUIRE(lua.execute("scene.find('Crate'):clear_material_value('amount')").ok);
     CHECK(s.get<MaterialValues>(e)->values.size() == 1);
+
+    // And another material, or one of the engine's styles (D-355).
+    s.set(e, SpriteRenderer{});
+    REQUIRE(lua.execute("scene.find('Crate'):set_material('engine:Outline')").ok);
+    CHECK(s.get<SpriteRenderer>(e)->material == "engine:Outline");
+    s.set(e, MeshRenderer{});
+    REQUIRE(lua.execute("scene.find('Crate'):set_material('')").ok);
+    CHECK(s.get<SpriteRenderer>(e)->material.empty());
+    s.set(s.create("Empty"), Transform{});
+    CHECK_FALSE(lua.execute("scene.find('Empty'):set_material('engine:Outline')").ok);
 }

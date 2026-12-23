@@ -252,7 +252,7 @@ WGSL outputs will be added to the same header with the backends that need them. 
 
 A project's own `.shader` files (D-354) are compiled while the editor runs: `render::wrapShader` puts one into `sprite.slang` or
 `mesh_pbr.slang` with `shaders/custom*.slangh`, `scripting::compileShader` runs `slangc`, and `render::ShaderCache` keeps the
-result in the import cache. Packaging puts the compiled code in the game, which has no compiler.
+result in the import cache. Packaging puts the compiled code in the game, which has no compiler. The engine's styles (`shaders/styles/`, `render::styles()`, D-355) go the same way, from text built into the engine.
 
 Convention: shaders declare resources in `(set, binding)` order with `[[vk::binding(b, s)]]`. Slang then numbers
 Metal resources per kind (buffers, textures, samplers) in that order, and the Metal backend derives the same

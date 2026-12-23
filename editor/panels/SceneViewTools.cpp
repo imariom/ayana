@@ -917,8 +917,8 @@ void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         }
         if (engine || (a && a->type == assets::AssetType::Material)) { // a mesh is placed; a material goes on what's under the mouse
             if (!(engine && ctx.commands->createBuiltin(path, scene::kNoEntity, at) != scene::kNoEntity) &&
-                !ctx.commands->setMaterial(pick(ctx, min, max, mouse), engine ? std::string() : path))
-                log::info("Drop a material on an object that shows a mesh");
+                !ctx.commands->setMaterial(pick(ctx, min, max, mouse), engine ? builtinMaterial(path) : path))
+                log::info("Drop a material on an object that shows a mesh, or a style on one that it's for");
         } else if (a) { // every file that was dragged, beside each other
             std::vector<std::string> paths;
             for (const std::filesystem::path& f : ctx.draggedFiles) paths.push_back(f.lexically_relative(ctx.assets->root()).generic_string());

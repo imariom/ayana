@@ -9,8 +9,8 @@ struct VSOutCustom {
     float3 worldPos : TEXCOORD3;
 };
 
-VSOutCustom customCorner(float3 world, float2 uv, float4 color, float4 rect, float emissive) {
-    Vertex v = { world, float3(0, 0, 1), uv, color };
+VSOutCustom customCorner(float3 world, float3 center, float2 uv, float4 color, float4 rect, float emissive) {
+    Vertex v = { world, float3(0, 0, 1), center, uv, color };
 #ifdef CUSTOM_VERTEX
     vertex(v);
 #endif
@@ -33,14 +33,14 @@ VSOutCustom vsCustom(uint vid : SV_VulkanVertexID) {
     float2 local = (c - 0.5) * inst.size;
     float s = sin(inst.rotDepth.x), k = cos(inst.rotDepth.x);
     float2 world = inst.center + float2(local.x * k - local.y * s, local.x * s + local.y * k);
-    return customCorner(float3(world, inst.rotDepth.y), float2(c.x, 1.0 - c.y), inst.color, inst.uvRect, inst.emissive);
+    return customCorner(float3(world, inst.rotDepth.y), float3(inst.center, inst.rotDepth.y), float2(c.x, 1.0 - c.y), inst.color, inst.uvRect, inst.emissive);
 }
 
 // Bent by its bones: its corners are in the texture already, so its frame is all of it.
 [shader("vertex")]
 VSOutCustom vsCustomMesh(uint vid : SV_VulkanVertexID) {
     SpriteData inst = sprites[vid];
-    return customCorner(float3(inst.center, inst.rotDepth.y), inst.uvRect.xy, inst.color, float4(0, 0, 1, 1), inst.emissive);
+    return customCorner(float3(inst.center, inst.rotDepth.y), float3(inst.center, inst.rotDepth.y), inst.uvRect.xy, inst.color, float4(0, 0, 1, 1), inst.emissive);
 }
 
 static float4 customFrame; // of the pixel being drawn
@@ -49,6 +49,13 @@ static float4 customFrame; // of the pixel being drawn
 float4 image(float2 uv) {
     float4 texel = spriteTexture.SampleLevel(spriteSampler, lerp(customFrame.xy, customFrame.zw, saturate(uv)), 0.0);
     return all(uv >= 0.0) && all(uv <= 1.0) ? texel : float4(0.0);
+}
+// The same, smooth between its pixels, also when it's drawn pixelated.
+float4 smoothImage(float2 uv) {
+    float2 frameSize = max(abs(customFrame.zw - customFrame.xy) * custom.info.zw, 1.0);
+    float2 at = uv * frameSize - 0.5, cell = floor(at), f = at - cell;
+    float4 top = lerp(image((cell + 0.5) / frameSize), image((cell + float2(1.5, 0.5)) / frameSize), f.x);
+    return lerp(top, lerp(image((cell + float2(0.5, 1.5)) / frameSize), image((cell + 1.5) / frameSize), f.x), f.y);
 }
 // One of its pixels, as a step in uv.
 float2 onePixel() { return 1.0 / max(abs(customFrame.zw - customFrame.xy) * custom.info.zw, 1.0); }

@@ -104,6 +104,7 @@ void drawBuiltinThumbnail(ImDrawList* dl, EditorContext& ctx, const BuiltinAsset
     const ImVec2 center{(min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f};
     const float s = max.x - min.x;
     if (b.kind == BuiltinAsset::Kind::Mesh) return ui::drawIcon(dl, icons::kMountain, center, s * 0.42f, colors().kindMesh.u32());
+    if (b.kind == BuiltinAsset::Kind::Style) return ui::drawIcon(dl, icons::kSparkles, center, s * 0.38f, assetTypeColor(AssetType::Material));
     ImFont* mono = fonts().monoMedium;
     const float fs = s * 0.22f;
     const ImVec2 ts = ui::textSize(mono, fs, "Slang");

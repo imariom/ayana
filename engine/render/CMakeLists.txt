@@ -18,6 +18,7 @@ add_library(ayana_render STATIC
     src/ShaderAsset.cpp
     src/SkyCache.cpp
     src/Sprite.cpp
+    src/Styles.cpp
     src/TextureCache.cpp
     src/passes/Bloom.cpp src/passes/Shafts.cpp
     src/passes/Context.cpp
@@ -43,6 +44,25 @@ target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect
 # Virtualized geometry (D-289): meshoptimizer's cluster LOD builder lives in its demo folder (MIT, as the library).
 target_include_directories(ayana_render SYSTEM PRIVATE ${meshoptimizer_SOURCE_DIR}/src ${meshoptimizer_SOURCE_DIR}/demo)
 ayana_set_warnings(ayana_render)
+
+# The styles that come with the engine (D-355), as text: they're compiled as a project's own shaders are.
+set(_styles "")
+foreach(_style Outline Glow Dissolve Flash "Palette Swap" Toon "Rim Light")
+    string(TOLOWER "${_style}" _file)
+    string(REPLACE " " "_" _file "${_file}")
+    set(_file ${PROJECT_SOURCE_DIR}/shaders/styles/${_file}.shader)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_file})
+    file(READ ${_file} _text)
+    string(APPEND _styles "    {\"engine:${_style}\", R\"style(${_text})style\"},\n")
+endforeach()
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/StyleFiles.h CONTENT [[
+#pragma once
+#include <string_view>
+#include <utility>
+inline constexpr std::pair<std::string_view, std::string_view> kStyleFiles[] = {
+@_styles@};
+]] @ONLY)
+target_include_directories(ayana_render PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 ayana_add_shaders(ayana_render
     SOURCES

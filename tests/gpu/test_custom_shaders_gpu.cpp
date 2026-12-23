@@ -6,6 +6,7 @@
 #include <ayana/render/Camera2D.h>
 #include <ayana/render/MaterialCache.h>
 #include <ayana/render/Renderer.h>
+#include <ayana/render/Styles.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include <ayana/scene/Components.h>
@@ -13,12 +14,14 @@
 #include <ayana/scripting/ShaderCompiler.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <random>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -224,6 +227,156 @@ TEST_CASE("custom shaders: compiled code is kept, and used where there's no comp
     CHECK(scripting::useShaderCompiler());
 }
 
+// The styles that come with the engine (TODO 5.4, D-355).
+TEST_CASE("styles: each of the engine's compiles, on what it says it draws") {
+    Studio s;
+    REQUIRE(s.ok);
+    CHECK(render::styles().size() == 7);
+    s.materials.shaders.background = true; // at the same time
+    for (const render::Style& style : render::styles()) (void)s.materials.shaders.get(std::string(style.path));
+    s.materials.shaders.background = false;
+    for (const render::Style& style : render::styles()) {
+        const std::string path(style.path);
+        CAPTURE(path);
+        const auto shader = s.materials.shaders.get(path);
+        CHECK(s.materials.shaders.errors(path) == "");
+        REQUIRE(shader);
+        CHECK(shader->draws(render::ShaderUse::Sprite) == style.sprite);
+        CHECK(shader->draws(render::ShaderUse::Mesh) == style.mesh);
+        CHECK(style.about.size() > 10);
+    }
+}
+
+TEST_CASE("styles: on sprites") {
+    Studio s;
+    REQUIRE(s.ok);
+    // A white square of 8 in a clear picture of 16.
+    std::vector<std::array<u8, 4>> square(256, {255, 255, 255, 0});
+    for (usize y = 4; y < 12; ++y)
+        for (usize x = 4; x < 12; ++x) square[y * 16 + x][3] = 255;
+    s.picture("square.tga", 16, 16, square);
+    s.picture("red.tga", 2, 1, {{255, 0, 0, 255}, {0, 255, 0, 255}});
+    const auto draw = [&](const char* texture, const char* style, std::vector<scene::MaterialValue> own) {
+        scene::Scene scene;
+        const scene::EntityId e = sprite(scene, texture, style, 0.0f);
+        if (std::string_view(texture) == "red.tga") scene.get<scene::SpriteRenderer>(e)->pixelsPerUnit = 0.5f;
+        if (!own.empty()) scene.set(e, scene::MaterialValues{}).values = std::move(own);
+        return s.flat(scene);
+    };
+    // The square is at 28 to 36.
+    std::vector<RGB> p = draw("square.tga", "engine:Outline", {{"line", {1, 0, 0, 1}}, {"width", {2, 0, 0, 0}}});
+    CHECK(near(s.at(p, 32, 32), 255, 255, 255));
+    CHECK(near(s.at(p, 26, 32), 255, 0, 0));
+    CHECK(near(s.at(p, 26, 26), 255, 0, 0)); // the corner too
+    CHECK(near(s.at(p, 24, 32), 0, 0, 0));
+    p = draw("square.tga", "engine:Outline", {{"line", {1, 0, 0, 1}}, {"width", {2, 0, 0, 0}}, {"corners", {0, 0, 0, 0}}});
+    CHECK(near(s.at(p, 26, 32), 255, 0, 0));
+    CHECK(near(s.at(p, 26, 26), 0, 0, 0));
+
+    p = draw("square.tga", "engine:Glow", {{"glow", {0, 1, 0, 1}}});
+    CHECK(near(s.at(p, 32, 32), 255, 255, 255));
+    CHECK(s.at(p, 26, 32)[1] > 60);
+    CHECK(s.at(p, 26, 32)[0] < 10);
+    CHECK(s.at(p, 26, 32)[1] > s.at(p, 24, 32)[1]); // fades out
+    CHECK(near(s.at(p, 12, 32), 0, 0, 0));
+
+    p = draw("square.tga", "engine:Flash", {{"flash", {1, 0, 0, 1}}, {"amount", {1, 0, 0, 0}}});
+    CHECK(near(s.at(p, 32, 32), 255, 0, 0));
+    CHECK(near(s.at(p, 26, 32), 0, 0, 0)); // only where the picture is
+    CHECK(near(s.at(draw("square.tga", "engine:Flash", {}), 32, 32), 255, 255, 255));
+
+    const auto lit = [&](float amount) {
+        const std::vector<RGB> q = draw("square.tga", "engine:Dissolve", {{"amount", {amount, 0, 0, 0}}, {"strength", {0, 0, 0, 0}}});
+        return std::ranges::count_if(q, [](const RGB& c) { return c[0] > 128; });
+    };
+    CHECK(lit(0.0f) == 64);
+    CHECK(lit(0.5f) > 4);
+    CHECK(lit(0.5f) < 60);
+    CHECK(lit(1.0f) == 0);
+
+    p = draw("red.tga", "engine:Palette Swap", {{"from1", {1, 0, 0, 1}}, {"to1", {0, 0, 1, 1}}});
+    CHECK(near(s.at(p, 20, 32), 0, 0, 255));  // red is blue now
+    CHECK(near(s.at(p, 44, 32), 0, 255, 0));  // green isn't touched
+}
+
+TEST_CASE("styles: on meshes, over the object's own look") {
+    Studio s;
+    REQUIRE(s.ok);
+    s.world.sun.direction = math::normalize(math::vec3{-1, 0, -1});
+    s.world.sun.intensity = 3.0f;
+    s.world.skyAmbient = s.world.groundAmbient = {0, 0, 0};
+    const auto draw = [&](render::MeshId mesh, const char* style, std::vector<render::MaterialSetting> own) {
+        s.world.draws.clear();
+        s.world.draws.push_back({.mesh = mesh, .model = math::mat4{}, .material = {{0.0f, 0.8f, 0.0f}, 0.0f, 0.9f}, .gpuMaterial = s.materials.get(style)});
+        s.world.draws.back().values = std::make_shared<const std::vector<render::MaterialSetting>>(std::move(own));
+        return s.deep();
+    };
+    const auto row = [&](const std::vector<RGB>& p, auto&& is) {
+        int n = 0;
+        for (u32 x = 0; x < s.w; ++x) n += is(s.at(p, x, 32));
+        return n;
+    };
+    const auto red = [](const RGB& c) { return c[0] > 150 && c[1] < 60; };
+    std::vector<RGB> p = draw(render::MeshId::Sphere, "engine:Outline", {{"line", {1, 0, 0, 1}, {}}, {"width", {3, 0, 0, 0}, {}}});
+    CHECK(s.at(p, 32, 32)[1] > 60); // its own green, lit
+    CHECK(s.at(p, 32, 32)[0] < 40);
+    CHECK(row(p, red) >= 4);        // three pixels on each side, less what lies between two
+    CHECK(row(p, red) <= 7);
+    CHECK(row(draw(render::MeshId::Cube, "engine:Outline", {{"line", {1, 0, 0, 1}, {}}, {"width", {3, 0, 0, 0}, {}}}), red) >= 4);
+
+    // Three shades, and nothing between them.
+    p = draw(render::MeshId::Sphere, "engine:Toon", {{"rim_strength", {0, 0, 0, 0}, {}}, {"shine", {0, 0, 0, 0}, {}}, {"line_width", {0, 0, 0, 0}, {}}});
+    std::set<int> shades;
+    for (u32 x = 0; x < s.w; ++x) shades.insert(s.at(p, x, 32)[1] / 4);
+    CHECK(shades.size() >= 3);
+    CHECK(shades.size() <= 6);
+
+    const std::vector<RGB> plain = draw(render::MeshId::Sphere, "engine:Rim Light", {{"strength", {0, 0, 0, 0}, {}}});
+    p = draw(render::MeshId::Sphere, "engine:Rim Light", {{"rim", {1, 0, 0, 1}, {}}, {"strength", {4, 0, 0, 0}, {}}});
+    CHECK(s.at(p, 32, 32)[0] < s.at(plain, 32, 32)[0] + 12);
+    CHECK(row(p, [](const RGB& c) { return c[0] > 100; }) > row(plain, [](const RGB& c) { return c[0] > 100; }) + 1);
+
+    CHECK(row(draw(render::MeshId::Sphere, "engine:Dissolve", {{"amount", {1, 0, 0, 0}, {}}}), [](const RGB& c) { return c[1] > 20; }) == 0); // no Blend Mode to set
+    // With the passes that come before the picture, and enough of them to look for hidden ones.
+    s.world.post.temporal = true;
+    s.world.post.occlusion = 1.0f;
+    (void)draw(render::MeshId::Sphere, "engine:Outline", {});
+    s.world.occlusion = true;
+    for (int i = 0; i < 40; ++i) s.world.draws.push_back(s.world.draws.front());
+    CHECK(s.at(s.deep(), 32, 32)[1] > 60);
+}
+
+TEST_CASE("styles: cost" * doctest::skip()) {
+    Studio s;
+    REQUIRE(s.ok);
+    s.w = 1920;
+    s.h = 1080;
+    s.picture("white.tga", 32, 32, std::vector<std::array<u8, 4>>(1024, {255, 255, 255, 255}));
+    s.world.sun.intensity = 3.0f;
+    const auto best = [&](auto&& draw) {
+        s.device->setTimings(true);
+        double least = 1e9;
+        for (int i = 0; i < 30; ++i) {
+            draw();
+            double sum = 0.0;
+            for (const auto& t : s.device->gpuTimes().passes) sum += t.ms;
+            if (i >= 8 && sum > 0.0) least = std::min(least, sum); // the times come a few frames late
+        }
+        return least;
+    };
+    for (const char* style : {"", "engine:Outline", "engine:Glow", "engine:Dissolve", "engine:Flash", "engine:Palette Swap"}) {
+        scene::Scene scene;
+        for (int i = 0; i < 500; ++i) sprite(scene, "white.tga", style, static_cast<float>(i % 200) - 100.0f);
+        std::printf("500 sprites, %s: %.3f ms\n", style, best([&] { (void)s.flat(scene); }));
+    }
+    for (const char* style : {"", "engine:Outline", "engine:Dissolve", "engine:Flash", "engine:Toon", "engine:Rim Light"}) {
+        s.world.draws.clear();
+        for (int i = 0; i < 400; ++i)
+            s.world.draws.push_back({.mesh = render::MeshId::Sphere, .model = math::translation({static_cast<float>(i % 20) * 0.2f - 2.0f, static_cast<float>(i / 20) * 0.1f - 1.0f, 0.0f}) * math::scaling({0.2f, 0.2f, 0.2f}), .gpuMaterial = *style ? s.materials.get(style) : nullptr});
+        std::printf("400 spheres, %s: %.3f ms\n", style, best([&] { (void)s.deep(); }));
+    }
+}
+
 // What a shader costs: 2000 sprites over a 1080p view, the engine's way and with a shader that does the same.
 TEST_CASE("custom shaders: cost" * doctest::skip()) {
     Studio s;
@@ -242,7 +395,7 @@ TEST_CASE("custom shaders: cost" * doctest::skip()) {
             (void)s.flat(scene);
             double sum = 0.0;
             for (const auto& t : s.device->gpuTimes().passes) sum += t.ms;
-            if (sum > 0.0) best = std::min(best, sum);
+            if (i >= 8 && sum > 0.0) best = std::min(best, sum); // the times come a few frames late
         }
         std::printf("%s: %.3f ms\n", custom ? "a project's shader" : "the engine's", best);
     }

@@ -5,6 +5,7 @@
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 
+#include <ayana/render/Styles.h>
 #include <ayana/render/ModelCache.h>
 #include <imgui_internal.h>
 
@@ -429,7 +430,7 @@ static bool assetMatches(const assets::AssetInfo& a, assets::AssetType type) {
 }
 
 bool assetField(EditorContext& ctx, const char* label, std::string& path, assets::AssetType type,
-                std::string_view tooltip) {
+                std::string_view tooltip, std::optional<render::ShaderUse> use) {
     ImGui::PushID(label);
     propertyLabel(label, tooltip);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
@@ -448,6 +449,15 @@ bool assetField(EditorContext& ctx, const char* label, std::string& path, assets
                         path = a->path;
                         changed = true;
                     }
+                }
+            if (type == assets::AssetType::Material || type == assets::AssetType::Shader) // the engine's styles do for both (D-355)
+                for (const render::Style& s : render::styles()) {
+                    if (use && !(*use == render::ShaderUse::Sprite ? s.sprite : s.mesh)) continue;
+                    if (ui::comboItem(std::string(s.path).c_str(), s.path == path) && s.path != path) {
+                        path = s.path;
+                        changed = true;
+                    }
+                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", std::string(s.about).c_str());
                 }
             ui::endCombo();
         }
@@ -538,7 +548,8 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
     const std::string_view tooltip = f.attributes.text("Tooltip");
     if (f.attributes.has("Asset")) {
         ImGui::PopID(); // assetField pushes the label itself
-        const bool changed = assetField(ctx, label, s, assetTypeByName(f.attributes.text("Asset")), tooltip);
+        const bool changed = assetField(ctx, label, s, assetTypeByName(f.attributes.text("Asset")), tooltip,
+                                        f.attributes.flag("SpriteStyles") ? std::optional(render::ShaderUse::Sprite) : std::nullopt);
         ImGui::PushID(label);
         return changed;
     }

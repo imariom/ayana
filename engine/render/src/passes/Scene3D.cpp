@@ -53,6 +53,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.joints[1] = before.joints;
     o.before = before.model;
     if (!item.gpuMaterial) return o;
+    if (item.gpuMaterial->bare) return o.emissive.w = item.gpuMaterial->asset.cutoff, o;
     const MaterialAsset& m = item.gpuMaterial->asset;
     o.baseColor = vec4(m.baseColor * item.tint, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
@@ -944,6 +945,7 @@ Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
     if (const GpuShader* s = m.shaderFor(ShaderUse::Mesh)) {
         key.shader = static_cast<u32>(s->id);
         key.textured = true; // it has its textures in any case
+        if (s->asset.cutout && key.blend == MaterialBlend::Opaque) key.blend = MaterialBlend::Cutout;
     }
     return key;
 }
@@ -962,7 +964,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     const bool cutout = key.blend == MaterialBlend::Cutout;
     const VertexInput input = vertexInput(key.streams());
     const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_mapsLayout, m_viewLayout, m_jointLayout}, shadowLayouts[] = {m_ctx.ringLayout, m_mapsLayout, m_jointLayout};
-    const rhi::CullMode cull = key.doubleSided ? rhi::CullMode::None : key.mirrored ? rhi::CullMode::Front : rhi::CullMode::Back;
+    const rhi::CullMode cull = key.shell ? (key.mirrored ? rhi::CullMode::Back : rhi::CullMode::Front) : key.doubleSided ? rhi::CullMode::None : key.mirrored ? rhi::CullMode::Front : rhi::CullMode::Back;
     if (key.shadow) {
         const auto depthOnly = [&](rhi::ShaderStage stage, std::string_view entry) {
             return m_ctx.shader(shaders::mesh_shadow::metalCode(), shaders::mesh_shadow::spirvCode(), stage, entry, entry);
@@ -1085,14 +1087,17 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
             ++m_ctx.stats.meshesOutside;
             continue;
         }
+        const auto blockOf = [&](bool shell) { // 1 in a shell's third number, which a sprite has its texture's size in
+            const auto [block, isNew] = m_blocks.try_emplace({item.gpuMaterial, item.values.get(), shell});
+            if (isNew) block->second = m_ctx.customBlock(*item.gpuMaterial, item.values.get(), {shell ? 1.0f : 0.0f, 0.0f});
+            return block->second;
+        };
         Drawn d{&item, gm, keyOf(item, *gm)};
         d.key.samples = samples;
         d.key.wire = world.shading == Shading::Wireframe;
         if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial, d.key.shader != 0);
         if (d.key.shader) {
-            const auto [block, isNew] = m_blocks.try_emplace({item.gpuMaterial, item.values.get()});
-            if (isNew) block->second = m_ctx.customBlock(*item.gpuMaterial, item.values.get());
-            d.block = block->second;
+            d.block = blockOf(false);
         }
         d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
@@ -1101,6 +1106,11 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
         const bool virtualized = item.mesh == MeshId::Rock && !item.gpuMesh && !d.key.blended() && !d.key.textured && !d.key.posed &&
                                  d.key.blend == MaterialBlend::Opaque && !d.key.doubleSided && !d.key.mirrored;
         (virtualized ? m_virtualDraws : d.key.blended() ? m_blended : m_solid).push_back(d);
+        if (d.key.shader && item.gpuMaterial->shader->asset.shell && !d.key.blended() && !d.key.wire && world.shading == Shading::Lit) {
+            d.key.shell = true;
+            d.block = blockOf(true);
+            m_solid.push_back(d);
+        }
     }
     // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
     std::ranges::stable_sort(m_solid, {}, &Drawn::order);
@@ -1196,6 +1206,11 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         while (end < meshes.size() && meshes[end].alike(d)) ++end;
         const auto count = static_cast<u32>(end - i);
         PipelineKey key = d.key;
+        if (early && key.shell) { // it isn't the surface that's smoothed and shaded
+            if (culled) arguments += sizeof(rhi::DrawIndexedArguments);
+            i = end;
+            continue;
+        }
         if (early) key = {.blend = key.blend, .doubleSided = key.doubleSided, .textured = key.blend == MaterialBlend::Cutout, .mirrored = key.mirrored, .posed = key.posed, .early = true};
         if (bound != key.value()) {
             bound = key.value();
@@ -1224,7 +1239,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         if (culled) cmd.drawIndexedIndirect(m_occlusion.draws(), std::exchange(arguments, arguments + sizeof(rhi::DrawIndexedArguments)));
         else cmd.drawIndexed(level.indexCount, count, level.firstIndex, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
         ++m_ctx.stats.drawCalls;
-        if (!key.shadow && !key.early) m_ctx.stats.meshes += count;
+        if (!key.shadow && !key.early && !key.shell) m_ctx.stats.meshes += count;
         m_ctx.stats.triangles += level.indexCount / 3 * count;
         i = end;
     }

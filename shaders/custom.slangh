@@ -32,6 +32,7 @@ struct Surface {
 struct Vertex {
     float3 position;
     float3 normal; // meshes
+    float3 center; // the object's own place
     float2 uv;
     float4 color;
 };
@@ -44,6 +45,23 @@ struct Light {
 };
 
 float time() { return custom.info.x; }
+// Whether this is a mesh's shell: with `//@ shell` it's drawn once more, only the faces that look away and without light, for an outline.
+bool shell() {
+#ifdef CUSTOM_SHELL
+    return custom.info.z > 0.5;
+#else
+    return false;
+#endif
+}
+// Puts a light behind what's drawn, where that lets it through: `amount` of it, 0 to 1.
+void behind(inout Surface s, float3 light, float amount) {
+    float under = saturate(amount) * saturate(s.tint.a - s.alpha);
+    float total = s.alpha + under;
+    float mine = total > 0.0 ? s.alpha / total : 0.0;
+    s.color *= mine;
+    s.emissive = lerp(light, s.emissive, mine);
+    s.alpha = total;
+}
 float4 read(Texture2D picture, float2 uv) { return picture.Sample(customSampler, uv); }
 
 // --- Small helpers ---

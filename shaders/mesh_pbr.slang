@@ -85,7 +85,7 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
     o.emissive = object.emissive;
     o.occlusion = object.uvScale.zw;
 #ifdef CUSTOM_VERTEX // a project's shader moves it (custom.slangh, D-354)
-    Vertex v = { o.worldPos, o.normal, o.uv, o.color };
+    Vertex v = { o.worldPos, o.normal, mul(object.model, float4(0.0, 0.0, 0.0, 1.0)).xyz, o.uv, o.color };
     vertex(v);
     o.worldPos = v.position;
     o.position = mul(frame.viewProj, float4(v.position, 1.0));

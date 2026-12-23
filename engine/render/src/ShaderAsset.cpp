@@ -1,5 +1,6 @@
 #include "ayana/render/ShaderAsset.h"
 
+#include "ayana/render/Styles.h"
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 
@@ -148,6 +149,10 @@ ShaderAsset parseShader(std::string_view text, std::vector<std::string>& errors)
             }
             continue;
         }
+        if (kind == "cutout" || kind == "shell") {
+            (kind == "cutout" ? out.cutout : out.shell) = true;
+            continue;
+        }
         if (kind == "margin") {
             if (const std::optional<float> v = number(s); v && *v >= 0.0f && *v <= 256.0f) out.margin = *v;
             else wrong("margin is a number of pixels from 0 to 256");
@@ -161,7 +166,7 @@ ShaderAsset parseShader(std::string_view text, std::vector<std::string>& errors)
         else if (kind == "toggle") setting.kind = Kind::Toggle;
         else if (kind == "texture") setting.kind = Kind::Texture;
         else {
-            wrong(std::format("'{}' isn't one of sprite, mesh, margin, float, vector, color, toggle and texture", kind));
+            wrong(std::format("'{}' isn't one of sprite, mesh, margin, cutout, shell, float, vector, color, toggle and texture", kind));
             continue;
         }
         setting.name = word(s);
@@ -222,6 +227,7 @@ std::string wrapShader(const ShaderAsset& shader, std::string_view text, ShaderU
     std::string out;
     if (shader.vertex) out += "#define CUSTOM_VERTEX 1\n";
     if (shader.light && !sprite) out += "#define CUSTOM_LIGHT 1\n";
+    if (shader.shell && !sprite) out += "#define CUSTOM_SHELL 1\n";
     out += std::format("#define {} 1\n#define CUSTOM_SET {}\n#include \"{}\"\n", sprite ? "SPRITE" : "MESH", sprite ? 3 : 1,
                        sprite ? "sprite.slang" : "mesh_pbr.slang");
     std::string fields, reads;
@@ -249,7 +255,7 @@ void setShaderCompiler(ShaderCompiler c) { compiler() = std::move(c); }
 std::string compiledShaderName(std::string_view program, std::string_view target) {
     // What the engine puts around the project's code counts too: its compiled shaders, and the wrappers, whose number goes up with them.
     static const u64 engine = [] {
-        constexpr std::string_view kWrapper = "1"; // custom*.slangh: raise it when they change
+        constexpr std::string_view kWrapper = "3"; // custom*.slangh: raise it when they change
         const auto mix = [](std::span<const u8> code, u64 h) { return hashOf({reinterpret_cast<const char*>(code.data()), code.size()}, h); };
         return mix(shaders::mesh_pbr::spirvCode(), mix(shaders::sprite::spirvCode(), hashOf(kWrapper)));
     }();
@@ -300,15 +306,15 @@ void ShaderCache::shutdown() {
 ShaderCache::Entry* ShaderCache::entry(const std::string& path) {
     if (!m_database || path.empty()) return nullptr;
     if (const auto it = m_entries.find(path); it != m_entries.end()) return &it->second;
-    const assets::AssetInfo* a = m_database->find(path);
-    if (!a || a->type != assets::AssetType::Shader || a->extension != "shader") return nullptr;
+    if (const assets::AssetInfo* a = m_database->find(path); !findStyle(path) && (!a || a->type != assets::AssetType::Shader || a->extension != "shader")) return nullptr;
     Entry& e = m_entries[path];
     start(e, path);
     return &e;
 }
 
 void ShaderCache::start(Entry& e, const std::string& path) {
-    const std::string text = readTextFile(m_database->absolutePath(path)).value_or(std::string());
+    const Style* style = findStyle(path);
+    const std::string text = style ? std::string(style->text) : readTextFile(m_database->absolutePath(path)).value_or(std::string());
     std::vector<std::string> wrong;
     e.asset = parseShader(text, wrong);
     std::string errors;

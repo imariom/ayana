@@ -39,10 +39,13 @@ struct ShaderSetting {
 //   //@ toggle hard = off
 //   //@ texture noise raw
 //   //@ margin 4
+//   //@ cutout          an opaque material is drawn as Cutout: where alpha is low there's a hole
+//   //@ shell           a mesh is drawn once more, inside out, where shell() is true
 struct ShaderAsset {
     static constexpr usize kMaxValues = 15, kMaxTextures = 4;
     bool sprite = true, mesh = true;
     bool vertex = false, light = false; // whether it has those functions
+    bool cutout = false, shell = false;
     float margin = 0.0f;                // around a sprite, in its picture's pixels
     std::vector<ShaderSetting> settings;
 

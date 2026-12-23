@@ -304,7 +304,7 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
             const std::string name(static_cast<const char*>(p->Data), static_cast<usize>(p->DataSize));
             const math::vec3 at = math::transformPoint(s.worldMatrix(id), {0, 0, 0});
             m_pending = [&cmd, name, id, at] {
-                if (cmd.createBuiltin(name, id, at) == scene::kNoEntity) cmd.setMaterial(id, {});
+                if (cmd.createBuiltin(name, id, at) == scene::kNoEntity) cmd.setMaterial(id, builtinMaterial(name));
             };
             m_collapsed.erase(id);
         }

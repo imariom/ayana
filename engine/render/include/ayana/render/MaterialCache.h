@@ -25,6 +25,7 @@ namespace ayana::render {
 struct GpuMaterial {
     MaterialAsset asset;
     rhi::TextureHandle baseColor, metallicRoughness, normal, emissive, occlusion;
+    bool bare = false; // a style on its own (Styles.h): what it's put on keeps its settings
     enum class Sampling : u8 { Repeat, SpritePixelated, SpriteSmooth } sampling = Sampling::Repeat; // lit sprites' clamp (D-280)
     // The project's shader that draws it (D-354), null for the engine's; its settings' numbers and its textures, in its order.
     std::shared_ptr<const GpuShader> shader;
@@ -45,6 +46,8 @@ public:
 
     // Loads on demand. Nullptr if `path` is not a material asset. Good until the next call that isn't get().
     const GpuMaterial* get(std::string_view path);
+    // `of` with a style's shader. Kept as `name`, which starts with that of `of`.
+    const GpuMaterial* styled(const GpuMaterial& of, const GpuMaterial& style, const std::string& name);
     // The look a model file gives part of itself (D-242): its material number `index`, kept under "Models/robot.glb#0".
     const GpuMaterial* ofModel(const std::string& model, u32 index, const assets::ModelMaterial& material);
     // Shows other settings than the file's, while they're being edited; nullptr ends it.

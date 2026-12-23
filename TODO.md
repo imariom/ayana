@@ -641,6 +641,7 @@ What the owner's lantern-and-shadow game needs, each useful to any 2D game.
   - Done when: a script asks how lit a point is and by which lights; a light's shadow of a caster is a solid that chosen layers stand on; a character on it is carried as the light moves, neither dropped nor crushed
   - Depends on: 4.7
   - Approach: the shadow of each outline cast from the light, clipped to its radius, as a kinematic Box2D body; queries from the same outlines
+  - Docs: manual/2d/light-and-shadow-gameplay, tutorial shadow-bridge
 
 - [x] **5.2 A finished picture in 2D and 3D** `[LOOK]` `[M]` (D-353)
   - Why: grading is most of what makes a scene look finished, in every game
@@ -648,6 +649,7 @@ What the owner's lantern-and-shadow game needs, each useful to any 2D game.
   - Done when: 2D scenes grade as 3D ones do, with a curve that keeps bright colors; both have lookup tables, vignette, grain and color fringes; a scene without them looks exactly as before
   - Depends on: 3.4
   - Approach: one last pass for both views, with a pipeline without any of it when nothing is asked for
+  - Docs: manual/2d/picture-finish, tutorial night-look
 
 - [x] **5.3 Custom materials** `[LOOK]` `[L]` (D-354)
   - Why: a game's own surfaces: water, holograms, force fields, a drawn style
@@ -655,13 +657,15 @@ What the owner's lantern-and-shadow game needs, each useful to any 2D game.
   - Done when: a `.shader` file in Assets makes a sprite's or a mesh's surface, with its settings in the Inspector and in scripts; saving it shows at once; mistakes show in the Console; a packaged game has it compiled, without the compiler
   - Depends on: 0.9, 4.4
   - Approach: a surface function in Slang put into the engine's own sprite and mesh shaders, so lights, shadows and fog go on working; compiled by the editor, and kept in the import cache
+  - Docs: manual/3d/custom-shaders, tutorial dissolve-shader
 
-- [ ] **5.4 Ready-made styles** `[LOOK]` `[M]`
+- [x] **5.4 Ready-made styles** `[LOOK]` `[M]` (D-355)
   - Why: outline, glow, dissolve and flash are asked for in most 2D games; toon and rim light give 3D a drawn look
   - Current state: none. Was the backlog's "Sprite shader presets"
   - Done when: each is chosen in the Inspector and changed from scripts, on sprites (outline, glow, dissolve, flash, palette swap) and on meshes (toon steps, rim light, outline)
   - Depends on: 5.3
   - Approach: materials that come with the engine, made as a game's own are
+  - Docs: manual/3d/styles, tutorial hit-and-highlight; the styles themselves, `shaders/styles/`
 
 - [ ] **5.5 2D atmosphere** `[LOOK]` `[M]`
   - Why: depth and mood without painting them into each picture
