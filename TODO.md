@@ -687,12 +687,13 @@ What the owner's lantern-and-shadow game needs, each useful to any 2D game.
 
 What separates a clean 3D scene from a convincing one.
 
-- [ ] **5.7 Reflections** `[LOOK]` `[L]`
+- [x] **5.7 Reflections** `[LOOK]` `[L]` (D-358)
   - Why: wet streets, polished floors, metal: the largest gap in realism
   - Current state: only the sky reflects (D-259)
   - Done when: a room's own reflections show in its surfaces, by probes that are captured in the editor and by what's on the screen, sharper the smoother the surface
   - Depends on: 3.1, 3.4
   - Approach: boxes with a captured cube map each, blended; then a screen-space trace over the early depth, falling back to them
+  - Docs: manual 3d/reflections, tutorial polished-floor, docs/samples/atrium
 
 - [ ] **5.8 Volumetric fog and light** `[LOOK]` `[L]`
   - Why: beams from any lamp, mist that light falls through

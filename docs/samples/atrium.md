@@ -1,4 +1,4 @@
-# Atrium: real-time global illumination
+# Atrium: light that bounces, and reflections
 
 A gallery with three tall windows, a red wall and a green one, lit by light that bounces (D-290). The sun turns slowly,
 so its patches of light sweep over the floor; a warm lamp lights the far corner. Open `samples/Atrium` in the Project Hub
@@ -8,6 +8,9 @@ and press Play, or `ayana-player --project samples/Atrium`.
   apart. Select it to change them; turn it off to see the room with the flat ambient light instead.
 * **Look beside the coloured walls:** the floor and the pillars nearest the red wall are tinted red, those by the green
   one green. Where the sun falls on the floor, the ceiling above it brightens.
+* **The Reflections object** has a Reflection Probe as large as the room (D-358): the polished floor and the metal ball mirror the walls and the
+  windows by it. Keep Up to Date is on, as the sun moves. Its Post Processing 3D has Screen Reflections, which add what's in the picture, such
+  as the plinth in the floor. Turn off one, then the other.
 * **The Sun Light turns** (a Rotator, 4 degrees a second); the bounced light follows it within a second.
 * It's written by `tools/samples/gen_atrium.py`; the `sample_atrium` test checks the files are what it writes and that
   playing it loads them without an error.

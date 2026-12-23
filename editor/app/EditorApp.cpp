@@ -1417,6 +1417,7 @@ void EditorApp::renderFrame() {
                                 m_ctx.viewportHeight, m_ctx.framebufferScale);
         } else {
             m_world.drawSky = m_world.occlusion = true;
+            m_world.reflectionsLive = !m_ctx.playing; // D-358: they follow what's edited
             m_world.shadeAs(m_ctx.shading3D);
             if (m_ctx.shading3D == render::Shading::Wireframe) {
                 m_world.clearColor = linearColor(colors().bgInput);

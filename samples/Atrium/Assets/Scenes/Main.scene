@@ -12,7 +12,7 @@ entity 9b3be6570954fc64c2c2037156f1ac7e {
 entity 94535301c8c7c3773c2b516f321720a8 {
   EntityInfo { name "Floor" }
   Transform { position (0 -0.1 0) rotation (0 0 0 1) scale (12.4 0.2 9.4) }
-  MeshRenderer { mesh Cube material { baseColor (0.82 0.8 0.76) roughness 0.9 } }
+  MeshRenderer { mesh Cube material { baseColor (0.5 0.47 0.43) roughness 0.12 } }
 }
 
 entity 28f2dc56b028fb953dcf99ee307d3c83 {
@@ -84,7 +84,7 @@ entity 49b0d534fec2643f7233a6920931e8b8 {
 entity 06495131cb1acd70047e426b8a2b54a0 {
   EntityInfo { name "Sculpture" }
   Transform { position (0 1.35 1.5) rotation (0 0 0 1) scale (1.1 1.1 1.1) }
-  MeshRenderer { mesh Sphere material { baseColor (0.9 0.85 0.7) roughness 0.4 } }
+  MeshRenderer { mesh Sphere material { baseColor (0.95 0.8 0.55) metallic 1 roughness 0.08 } }
 }
 
 entity a3f1ce64f07613ea858f0247f7ac2f47 {
@@ -124,8 +124,15 @@ entity 2a71db2bbbcfde3d2147696c7cd85c35 {
   GlobalIllumination { size (16 6 14) spacing 0.6 intensity 1 }
 }
 
+entity acc76afe5f1377a2daf86376b8a4a7ea {
+  EntityInfo { name "Reflections" }
+  Transform { position (0 2.25 0) rotation (0 0 0 1) scale (1 1 1) }
+  ReflectionProbe { size (12 4.5 9) always true }
+  PostProcessing3D { screenReflections 1 }
+}
+
 entity 4640e29ee34447b76f8bef3232397f24 {
   EntityInfo { name "Camera" }
-  Transform { position (-4.8 2.4 3.8) rotation (-0.1225 -0.4175 0 0.9004) scale (1 1 1) }
+  Transform { position (-1.9 1.75 4.2) rotation (-0.1026 -0.1898 -0.0199 0.9762) scale (1 1 1) }
   CameraComponent { mode Perspective fovYDegrees 62 farPlane 200 }
 }

@@ -39,6 +39,10 @@ struct alignas(16) FrameUniforms {
     // Global illumination's probes (D-290): where the first is (w: their brightness, 0: none), how far apart, how many.
     math::vec4 giLow, giSpacing;
     u32 giCounts[4]{};
+    // Reflections (D-358): probes there, the screen's strength, whether there's a last picture; its viewProj; and the probes.
+    math::vec4 reflect;
+    math::mat4 reflectBefore;
+    math::vec4 probePlace[8], probeHalf[8], probeTurn[8];
 };
 
 // Mirrors ObjectData in shaders/common.slang: a mesh's, for its draw.

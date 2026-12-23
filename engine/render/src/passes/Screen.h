@@ -26,6 +26,11 @@ public:
     bool hasHistory() const { return m_historyFrame != 0 && m_ctx.device.frameNumber() <= m_historyFrame + 4; }
     void addTemporal(PassList& passes, const SceneTarget& scene, u32 frame);
     void forgetHistory() { m_historyFrame = 0; }
+    // The last picture, for reflections (D-358): made when it's asked for, and gone when it isn't.
+    void prepareBefore(u32 width, u32 height, bool wanted);
+    rhi::TextureHandle before() const { return m_before; }
+    bool hasBefore() const { return m_beforeFrame != 0 && m_ctx.device.frameNumber() <= m_beforeFrame + 4; }
+    void keepBefore(PassList& passes, const SceneTarget& scene, u32 frame);
     // Depth of field (TODO 4.1, D-281): the scene blurred by each pixel's distance from the focus, back into it.
     void addDepthOfField(PassList& passes, const SceneTarget& scene, u32 frame);
 
@@ -45,6 +50,10 @@ private:
     std::array<rhi::DescriptorSetHandle, 2> m_temporalSets, m_copySets; // into each of m_history, and from it
     rhi::TextureHandle m_temporalFor; // the scene's picture that they read
     u32 m_width = 0, m_height = 0, m_latest = 0;
+    rhi::TextureHandle m_before, m_beforeFor;
+    rhi::DescriptorSetHandle m_beforeSet; // from the scene
+    u32 m_beforeWidth = 0, m_beforeHeight = 0;
+    u64 m_beforeFrame = 0; // when it was last drawn; 0: never
     u64 m_historyFrame = 0; // when m_history was last drawn; 0: never
 };
 

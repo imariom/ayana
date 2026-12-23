@@ -911,7 +911,21 @@ void EditorApp::debugLights(u64 frame) {
         check(light(spot).spotAngle > 52.0f, std::format("lights: dragging the cone's edge outward widens it ({:.1f})", light(spot).spotAngle));
         check(m_commands.undoCount() == steps + 1 && m_commands.undoName(steps) == "Spot Angle", "lights: as one undo step, 'Spot Angle'");
         break;
-    case 60: ui::collectDebugRects(nullptr); endCheck(); break;
+    case 60: // a reflection probe (D-358)
+        steps = m_commands.undoCount();
+        point = m_commands.create(EditorCommands::Create::ReflectionProbe, scene::kNoEntity, math::vec3{0.0f, 2.0f, 0.0f});
+        break;
+    case 64:
+        check(m_commands.undoCount() == steps + 1 && m_ctx.isSelected(point), "lights: Create > Light > Reflection Probe is one undo step, and selected");
+        check(m_world.reflectionProbes.size() == 1 && m_world.reflectionsLive, std::format("lights: the Scene view keeps its reflections up to date ({})", m_world.reflectionProbes.size()));
+        m_commands.undo();
+        break;
+    case 66:
+        check(m_world.reflectionProbes.empty(), "lights: undo removes it");
+        m_commands.redo();
+        break;
+    case 68: check(m_world.reflectionProbes.size() == 1, "lights: redo brings it back"); break;
+    case 78: ui::collectDebugRects(nullptr); endCheck(); break;
     default: break;
     }
     rects.clear();

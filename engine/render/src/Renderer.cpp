@@ -123,6 +123,8 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     r.ensureTarget(width, height);
     r.ctx.stats = {};
     r.ctx.time = world.time;
+    r.scene3D.updateReflections(cmd, world, camera, r.bloom, r.shafts); // D-358
+    r.ctx.stats = {}; // of the view alone
     PassList passes;
     r.ensureSamples(world.antiAlias && !world.post.temporal);
     r.scene3D.add(passes, world, camera, r.scene, r.bloom, r.shafts);
