@@ -160,12 +160,36 @@ std::vector<PackSource> compressedTextures(const assets::AssetDatabase& database
     return out;
 }
 
+// The engine's styles (D-355) that a project names, "engine:Outline", in its scripts, scenes, materials or any other text of its own. Each is a whole mesh
+// shader, so one that nobody uses would only make the game larger. A script that puts a name together ("engine:" .. name) may mean any of them.
+std::vector<render::Style> stylesUsed(const assets::AssetDatabase& database) {
+    using Type = assets::AssetType;
+    std::set<std::string_view> used;
+    for (const assets::AssetInfo* a : database.all()) {
+        if (a->type == Type::Folder || a->type == Type::Texture || a->type == Type::Model || a->type == Type::Audio || a->type == Type::Font || a->type == Type::Sky || a->type == Type::NavMesh) continue;
+        const std::string text = readTextFile(database.absolutePath(a->path)).value_or(std::string());
+        constexpr std::string_view kStart = "engine:";
+        for (usize at = text.find(kStart); at != std::string::npos; at = text.find(kStart, at + kStart.size())) {
+            bool whole = false;
+            for (const render::Style& s : render::styles())
+                if (std::string_view(text).substr(at).starts_with(s.path)) used.insert(s.path), whole = true;
+            const bool code = a->type == Type::Script || a->extension == "cpp" || a->extension == "h" || a->extension == "hpp";
+            if (!whole && code)
+                for (const render::Style& s : render::styles()) used.insert(s.path);
+        }
+    }
+    std::vector<render::Style> out;
+    for (const render::Style& s : render::styles())
+        if (used.contains(s.path)) out.push_back(s);
+    return out;
+}
+
 // The project's own shaders (D-354), compiled for what the player draws with: a game has no compiler. False with `error` when one doesn't compile.
 bool compiledShaders(const assets::AssetDatabase& database, const fs::path& cache, std::vector<PackSource>& out, const std::function<void(const std::string&)>& step,
                      std::string& error) {
     scripting::useShaderCompiler();
-    std::vector<std::pair<std::string, std::string>> all; // and the engine's styles (D-355), which a script can name too
-    for (const render::Style& s : render::styles()) all.emplace_back(s.path, s.text);
+    std::vector<std::pair<std::string, std::string>> all; // and the engine's styles that it uses
+    for (const render::Style& s : stylesUsed(database)) all.emplace_back(s.path, s.text);
     for (const assets::AssetInfo* a : database.all())
         if (a->type == assets::AssetType::Shader && a->extension == "shader") all.emplace_back(a->path, readTextFile(database.absolutePath(a->path)).value_or(std::string()));
     struct Job {
@@ -188,6 +212,7 @@ bool compiledShaders(const assets::AssetDatabase& database, const fs::path& cach
                 if (kMac || std::string_view(target) == "spirv") jobs.push_back({path, render::wrapShader(shader, text, use, path), target, {}}); // on a Mac either backend can be asked for
         }
     }
+    if (jobs.empty()) return true;
     step(std::format("Compiling {} shaders", all.size()));
     std::atomic<usize> next{0};
     const auto work = [&] {

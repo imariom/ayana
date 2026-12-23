@@ -16,6 +16,8 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
+from compare import same
+
 # Key, from, to (seconds).
 ACROSS = [("d", 0.1, 0.8), ("tab", 1.0, 1.1), ("d", 1.2, 5.2), ("space", 2.55, 2.65)]  # Ember to the crate; Gloam onto it and over the pit
 GAME = ACROSS + [("e", 5.5, 5.6),                                                                 # the bridge
@@ -23,14 +25,6 @@ GAME = ACROSS + [("e", 5.5, 5.6),                                               
                  ("tab", 11.3, 11.4), ("d", 11.6, 14.6), ("space", 11.72, 11.82), ("e", 14.9, 15.0),  # Gloam up the shadow; the lift
                  ("tab", 15.2, 15.3), ("e", 15.5, 15.6), ("d", 15.8, 17.75), ("space", 15.95, 16.05),  # Ember takes the lantern to it
                  ("d", 24.8, 26.95), ("tab", 27.2, 27.3), ("d", 27.4, 28.7)]                      # and both to the gate
-
-
-def same(a: str, b: str) -> bool:
-    """Whether two files say the same, whatever their line endings (a Windows checkout may have CRLF)."""
-    if not os.path.exists(b):
-        return False
-    with open(a, "rb") as fa, open(b, "rb") as fb:
-        return fa.read().replace(b"\r\n", b"\n") == fb.read().replace(b"\r\n", b"\n")
 
 
 def main(player: str, repo: str) -> int:
