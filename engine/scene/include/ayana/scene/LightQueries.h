@@ -8,6 +8,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 // Light and shadow as gameplay (TODO 5.1, D-351): how bright a point is and by which lights, and a caster's shadow as a
@@ -42,6 +43,7 @@ private:
         EntityId id;
         math::vec2 center;
         float radius = 0.0f, falloff = 1.0f, brightness = 0.0f, shadow = 0.0f; // how much its shadows take
+        std::optional<std::pair<math::mat4, Light2D>> cone; // of one: where it is, and its settings (D-356)
     };
     struct Deep {
         EntityId id;

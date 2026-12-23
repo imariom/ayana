@@ -4,6 +4,7 @@
 #include <ayana/scene/LightQueries.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Scene.h>
+#include <ayana/scene/Sprites.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
@@ -300,6 +301,50 @@ TEST_CASE("light queries from scripts") {
     CHECK(lua.execute("lighting.lights_at(vec(1, 1, 0))[1].name").text == "Lantern");
     CHECK(lua.execute("scene.find('Lantern'):light_at(vec(0, 0, 0))").text == "1");
     CHECK_FALSE(lua.execute("scene.find('Crate'):light_at(vec(0, 0, 0))").ok);
+}
+
+TEST_CASE("a 2D light's cone counts for how lit a place is, and for solid shadows") { // D-356
+    Scene s;
+    const EntityId id = s.create("Torch");
+    s.get<Transform>(id)->position = {0, 0, 0};
+    Light2D& l = s.set(id, Light2D{});
+    l.radius = 10.0f;
+    l.shadows = true;
+    CHECK(LightField(s).brightness({-3, 0, 0}) > 0.0f);
+    l.angle = 60.0f;
+    CHECK(LightField(s).brightness({3, 0, 0}) > 0.0f);
+    CHECK(LightField(s).brightness({3, 1.2f, 0}) > 0.0f);
+    CHECK(LightField(s).brightness({3, 2.5f, 0}) == 0.0f);
+    CHECK(LightField(s).brightness({-3, 0, 0}) == 0.0f);
+    s.get<Transform>(id)->rotation = math::quat::fromAxisAngle({0, 0, 1}, math::kPi);
+    CHECK(LightField(s).brightness({-3, 0, 0}) > 0.0f);
+    CHECK(LightField(s).brightness({3, 0, 0}) == 0.0f);
+
+    const EntityId box = crate(s, "Box", {3, 0}, {1, 1});
+    s.set(box, SolidShadow2D{});
+    CHECK_FALSE(solidShadow(s, box)); // it shines the other way
+    s.get<SolidShadow2D>(box)->light = id;
+    CHECK_FALSE(solidShadow(s, box));
+    s.get<Transform>(id)->rotation = {};
+    CHECK(solidShadow(s, box));
+}
+
+TEST_CASE("haze lies in front of its sorting layer, and of each one behind it when asked") { // D-356
+    Scene s;
+    const EntityId id = s.create("Haze");
+    Haze2D& h = s.set(id, Haze2D{});
+    h.sortingLayer = "Near";
+    const std::vector<assets::SortingLayer> layers{{"Sky"}, {"Hills"}, {"Default"}, {"Near"}};
+    render::RenderWorld world;
+    world.sortingLayers = layers;
+    s.buildRenderWorld(world);
+    REQUIRE(world.haze2D.size() == 1);
+    CHECK(world.haze2D[0].order == drawOrder(layers, "Near", -1, 0.0f).order);
+    h.everyLayer = true;
+    s.buildRenderWorld(world);
+    REQUIRE(world.haze2D.size() == 4);
+    CHECK(world.haze2D[1].order >= drawOrder(layers, "Sky", 5000, 0.0f).order);
+    CHECK(world.haze2D[1].order < drawOrder(layers, "Hills", -5000, 0.0f).order);
 }
 
 TEST_CASE("scripts give an object its own values for its material's shader") { // D-354

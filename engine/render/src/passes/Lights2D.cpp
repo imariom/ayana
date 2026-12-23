@@ -16,7 +16,7 @@ Lights2D::Lights2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprit
                                     .dstColor = rhi::BlendFactor::One,
                                     .srcAlpha = rhi::BlendFactor::Zero,
                                     .dstAlpha = rhi::BlendFactor::One}};
-    const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.ringLayout, ctx.textureLayout, ctx.textureLayout};
+    const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.ringLayout, ctx.textureLayout, ctx.textureLayout, ctx.textureLayout};
     m_pipeline = ctx.pipeline({.vertexShader = vs,
                                .fragmentShader = fs,
                                .setLayouts = layouts,
@@ -24,11 +24,21 @@ Lights2D::Lights2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprit
                                .colorFormats = kHdrFormats,
                                .blend = sum,
                                .debugName = "Lights2D"});
+    m_beams = ctx.pipeline({.vertexShader = vs,
+                            .fragmentShader = ctx.shader(shaders::light2d::metalCode(), shaders::light2d::spirvCode(), rhi::ShaderStage::Fragment, "fsBeam", "light2d.beam"),
+                            .setLayouts = layouts,
+                            .cullMode = rhi::CullMode::None,
+                            .depth = {false, false, rhi::CompareOp::Always},
+                            .colorFormats = kHdrFormats,
+                            .blend = sum,
+                            .depthFormat = kDepthFormat,
+                            .debugName = "Beams2D"});
     ensureShadowMap(1);
 }
 
 Lights2D::~Lights2D() {
     rhi::Device& d = m_ctx.device;
+    for (const auto& [texture, set] : m_patterns) d.destroy(set);
     d.destroy(m_shadowSet);
     d.destroy(m_shadowMap);
     if (m_staging) d.destroy(m_staging);
@@ -65,31 +75,65 @@ void Lights2D::add(PassList& passes, const RenderWorld& world, const mat4& viewP
                 .width = w,
                 .height = h,
                 .record = [this, &world, viewProj, normalSet, useNormals = normals != nullptr](rhi::CommandList& cmd) {
-        auto count = static_cast<u32>(world.lights2D.size());
-        if (count == 0) return;
-        void* cpu = nullptr;
-        const u32 first = m_ctx.allocFrom(m_sprites.ring, count, cpu);
-        if (count == 0) return;
-        auto* out = static_cast<SpriteInstance*>(cpu);
-        for (u32 i = 0; i < count; ++i) {
-            const Light2DDraw& l = world.lights2D[i];
-            out[i] = {{l.center.x, l.center.y},
-                      {l.radius * 2.0f, l.radius * 2.0f},
-                      {static_cast<float>(l.shadowRow), l.softness, l.shadowStrength, 0.0f}, // D-141
-                      {l.color.x, l.color.y, l.color.z, 1.0f},
-                      {l.falloff, 0.0f},
-                      0.0f,
-                      l.height}; // D-278
-        }
-        const u32 offsets[1] = {m_ctx.uniforms(SpriteFrameUniforms{viewProj, {useNormals ? 1.0f : 0.0f, static_cast<float>(first), 0.0f, 0.0f}})};
-        cmd.setPipeline(m_pipeline);
+        draw(cmd, world.lights2D, [](const Light2DDraw&) { return 1.0f; }, m_pipeline, viewProj, useNormals ? normalSet : rhi::DescriptorSetHandle{});
+    }});
+}
+
+void Lights2D::drawBeams(rhi::CommandList& cmd, const RenderWorld& world, i64 order, const mat4& viewProj) {
+    draw(cmd, world.lights2D, [&](const Light2DDraw& l) { return l.beamOrder == order ? l.beam : 0.0f; }, m_beams, viewProj, {});
+}
+
+rhi::DescriptorSetHandle Lights2D::patternSet(rhi::TextureHandle pattern) {
+    if (!pattern) return m_ctx.whiteSet;
+    std::erase_if(m_patterns, [&](const auto& p) { // a reloaded texture's
+        if (m_ctx.device.textureDesc(p.first)) return false;
+        m_ctx.device.destroy(p.second);
+        return true;
+    });
+    for (const auto& [texture, set] : m_patterns)
+        if (texture == pattern) return set;
+    return m_patterns.emplace_back(pattern, m_ctx.textureSet(pattern, m_ctx.linearClamp)).second;
+}
+
+// Those with an amount, as large as they reach. `normals`: the view's normal buffer, or none.
+void Lights2D::draw(rhi::CommandList& cmd, std::span<const Light2DDraw> lights, const std::function<float(const Light2DDraw&)>& amount, rhi::PipelineHandle pipeline,
+                    const mat4& viewProj, rhi::DescriptorSetHandle normals) {
+    std::vector<const Light2DDraw*> drawn;
+    for (const Light2DDraw& l : lights)
+        if (amount(l) > 0.0f && (!l.pattern || m_ctx.device.textureDesc(l.pattern))) drawn.push_back(&l);
+    if (drawn.empty()) return;
+    std::ranges::stable_sort(drawn, {}, [](const Light2DDraw* l) { return l->pattern.index; }); // each pattern's in one draw
+    auto records = static_cast<u32>(drawn.size()) * 2;
+    void* cpu = nullptr;
+    const u32 first = m_ctx.allocFrom(m_sprites.ring, records, cpu);
+    drawn.resize(std::min<usize>(drawn.size(), records / 2));
+    auto* out = static_cast<SpriteInstance*>(cpu);
+    for (const Light2DDraw* light : drawn) {
+        const Light2DDraw& l = *light;
+        const vec3 color = l.color * amount(l);
+        *out++ = {{l.center.x, l.center.y},
+                  {l.radius * 2.0f, l.radius * 2.0f},
+                  {static_cast<float>(l.shadowRow), l.softness, l.shadowStrength, 0.0f}, // D-141
+                  {color.x, color.y, color.z, 1.0f},
+                  {l.falloff, 0.0f},
+                  0.0f,
+                  l.height}; // D-278
+        *out++ = {{l.direction, l.halfAngle}, {l.edge, l.pattern ? 1.0f : 0.0f}, {l.patternRect.x, l.patternRect.y, l.patternRect.z, l.patternRect.w}, {}, {}, 0.0f, 0.0f}; // D-356
+    }
+    cmd.setPipeline(pipeline);
+    for (usize i = 0; i < drawn.size();) {
+        usize end = i + 1;
+        while (end < drawn.size() && drawn[end]->pattern == drawn[i]->pattern) ++end;
+        const u32 offsets[1] = {m_ctx.uniforms(SpriteFrameUniforms{viewProj, {normals ? 1.0f : 0.0f, static_cast<float>(first + i * 2), 0.0f, 0.0f}})};
         cmd.bindDescriptorSet(0, m_sprites.ring.set, offsets);
         cmd.bindDescriptorSet(1, m_shadowSet);
-        cmd.bindDescriptorSet(2, normalSet);
-        cmd.draw(6, count, 0, 0);
+        cmd.bindDescriptorSet(2, normals ? normals : m_ctx.whiteSet);
+        cmd.bindDescriptorSet(3, patternSet(drawn[i]->pattern));
+        cmd.draw(6, static_cast<u32>(end - i), 0, 0);
         ++m_ctx.stats.drawCalls;
-        m_ctx.stats.triangles += 2 * count;
-    }});
+        m_ctx.stats.triangles += 2 * static_cast<u32>(end - i);
+        i = end;
+    }
 }
 
 void Lights2D::addShadows(PassList& passes, const RenderWorld& world) {

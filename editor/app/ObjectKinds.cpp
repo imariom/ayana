@@ -21,7 +21,7 @@ ObjectKind objectKind(const scene::Scene& s, scene::EntityId id) {
     }
     // Objects that the scene has no kind for, by what they have.
     if (s.has<scene::AudioSource>(id)) return ObjectKind::Audio;
-    if (s.has<scene::ParticleEmitter3D>(id) || s.has<scene::Water2D>(id) || s.has<scene::Water3D>(id) || s.has<scene::Fluid>(id)) return ObjectKind::Effect;
+    if (s.has<scene::ParticleEmitter3D>(id) || s.has<scene::Water2D>(id) || s.has<scene::Haze2D>(id) || s.has<scene::Water3D>(id) || s.has<scene::Fluid>(id)) return ObjectKind::Effect;
     if (s.has<scene::Environment3D>(id) || s.has<scene::GlobalIllumination>(id) || s.has<scene::GlobalIllumination2D>(id)) return ObjectKind::Light;
     return ObjectKind::Other;
 }
@@ -34,7 +34,7 @@ ObjectKind componentKind(const reflect::TypeInfo& t) {
     if (is.operator()<SpriteRenderer, SpriteSkin>()) return ObjectKind::Sprite;
     if (is.operator()<Tilemap>()) return ObjectKind::Tilemap;
     if (is.operator()<MeshRenderer>()) return ObjectKind::Mesh;
-    if (is.operator()<ParticleEmitter2D, ParticleEmitter3D, Water2D, Water3D, Fluid>()) return ObjectKind::Effect;
+    if (is.operator()<ParticleEmitter2D, ParticleEmitter3D, Water2D, Haze2D, Water3D, Fluid>()) return ObjectKind::Effect;
     if (t.attributes.text("Category") == "Audio") return ObjectKind::Audio;
     if (t.attributes.text("Category") == "UI") return ObjectKind::Ui;
     return ObjectKind::Other;

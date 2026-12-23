@@ -95,6 +95,17 @@ bool lightFieldVisible(const reflect::FieldInfo& f, const void* object) {
     return true;
 }
 
+bool light2DFieldVisible(const reflect::FieldInfo& f, const void* object) { // D-356
+    const auto& l = *static_cast<const scene::Light2D*>(object);
+    if (f.name == "softness" || f.name == "shadowStrength") return l.shadows;
+    if (f.name == "edge") return l.angle < 360.0f;
+    if (f.name == "beamLayer" || f.name == "beamOrder") return l.beam > 0.0f;
+    return true;
+}
+bool hazeFieldVisible(const reflect::FieldInfo& f, const void* object) {
+    return (f.name != "patchSize" && f.name != "drift") || static_cast<const scene::Haze2D*>(object)->patches > 0.0f;
+}
+
 // The collision shape set up for the object's sprite (D-213); empty without one.
 std::vector<math::vec2> spriteShapeOf(EditorContext& ctx, scene::EntityId e) {
     const scene::SpriteRenderer* sprite = ctx.scene->get<scene::SpriteRenderer>(e);
@@ -545,6 +556,8 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;
+                if (t->id == reflect::typeId<scene::Light2D>()) filter = light2DFieldVisible;
+                if (t->id == reflect::typeId<scene::Haze2D>()) filter = hazeFieldVisible;
                 if (t->id == reflect::typeId<scene::MaterialValues>() && shadedMaterial(ctx, id))
                     filter = [](const reflect::FieldInfo& f, const void*) { return f.name != "values"; }; // rows of their own (D-355)
                 if (t->id == reflect::typeId<scene::CameraComponent>()) filter = cameraFieldVisible;

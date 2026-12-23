@@ -31,6 +31,15 @@ float fallOff(float distance, float radius, float falloff) {
     return d < 1.0f ? std::pow(1.0f - d * d, std::max(falloff, 0.01f)) : 0.0f;
 }
 
+// How much of a cone's light goes a way (D-356), as light2d.slang: 1 inside, 0 past its angle. A pattern doesn't count.
+float inCone(const mat4& place, const Light2D& l, vec2 way) {
+    if (l.angle >= 360.0f) return 1.0f;
+    const float half = radians(std::max(l.angle, 1.0f)) * 0.5f;
+    const float side = std::abs(std::remainder(std::atan2(way.y, way.x) - std::atan2(place.cols[0].y, place.cols[0].x), kTwoPi)) / half;
+    const float t = clamp((1.0f - side) / std::max(clamp(l.edge, 0.0f, 1.0f), 0.001f), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
 } // namespace
 
 LightField::LightField(const Scene& scene) {
@@ -40,7 +49,7 @@ LightField::LightField(const Scene& scene) {
             const ShadowLight at = placeOf(scene, id, *l);
             const float dark = l->shadows ? clamp(l->shadowStrength, 0.0f, 1.0f) : 0.0f;
             shadows |= dark > 0.0f;
-            m_flat.push_back({id, at.center, at.radius, l->falloff, l->intensity * luminance(l->color), dark});
+            m_flat.push_back({id, at.center, at.radius, l->falloff, l->intensity * luminance(l->color), dark, l->angle < 360.0f ? std::optional(std::pair(scene.worldMatrix(id), *l)) : std::nullopt});
         }
         if (const Light* l = scene.get<Light>(id); l && l->enabled && l->intensity > 0.0f && scene.isActiveInHierarchy(id)) {
             const mat4 w = scene.worldMatrix(id);
@@ -65,6 +74,7 @@ std::vector<LightOn> LightField::at(vec3 point, const Blocked3D& blocked) const 
         const vec2 to = p - l.center;
         const float away = length(to);
         float b = l.brightness * fallOff(away, l.radius, l.falloff);
+        if (l.cone && away > 1e-5f) b *= inCone(l.cone->first, l.cone->second, to);
         if (b <= 0.0f) continue;
         if (l.shadow > 0.0f && away > 1e-5f && away > shadowStart(l.center, to * (1.0f / away), m_casters)) b *= 1.0f - l.shadow;
         if (b > 0.0f) out.push_back({l.id, b});
@@ -169,7 +179,13 @@ std::optional<std::array<ShadowHalf, 2>> shadowHalves(const ShadowOutline& caste
 ShadowLight shadowLightOf(const Scene& scene, const SolidShadow2D& solid, const ShadowOutline& caster) {
     if (solid.light != ecs::Entity{}) {
         const Light2D* l = scene.exists(solid.light) ? scene.get<Light2D>(solid.light) : nullptr;
-        return lights(scene, solid.light, l) ? placeOf(scene, solid.light, *l) : ShadowLight{};
+        if (!lights(scene, solid.light, l)) return {};
+        const ShadowLight at = placeOf(scene, solid.light, *l);
+        // A cone that misses it altogether casts no shadow of it (D-356).
+        const mat4 place = scene.worldMatrix(solid.light);
+        const bool reached = l->angle >= 360.0f || inCone(place, *l, (caster.min + caster.max) * 0.5f - at.center) > 0.0f ||
+                             std::ranges::any_of(caster.points, [&](vec2 p) { return inCone(place, *l, p - at.center) > 0.0f; });
+        return reached ? at : ShadowLight{};
     }
     const vec2 middle = (caster.min + caster.max) * 0.5f;
     ShadowLight best;
@@ -178,7 +194,7 @@ ShadowLight shadowLightOf(const Scene& scene, const SolidShadow2D& solid, const 
         const Light2D* l = scene.get<Light2D>(id);
         if (!lights(scene, id, l) || !l->shadows) continue;
         const ShadowLight at = placeOf(scene, id, *l);
-        const float b = l->intensity * luminance(l->color) * fallOff(length(middle - at.center), at.radius, l->falloff);
+        const float b = l->intensity * luminance(l->color) * fallOff(length(middle - at.center), at.radius, l->falloff) * inCone(scene.worldMatrix(id), *l, middle - at.center);
         if (b > most) most = b, best = at;
     }
     return best;

@@ -1072,6 +1072,16 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             draw.softness = std::clamp(l->softness, 0.0f, 1.0f);
             draw.shadowStrength = std::clamp(l->shadowStrength, 0.0f, 1.0f);
             draw.height = std::max(0.01f, l->height) * scale; // D-278
+            if (l->angle < 360.0f) draw.halfAngle = radians(std::max(l->angle, 1.0f)) * 0.5f; // a cone (D-356)
+            draw.direction = std::atan2(w.cols[0].y, w.cols[0].x);
+            draw.edge = clamp(l->edge, 0.0f, 1.0f);
+            if (!l->pattern.empty() && textures)
+                if (const render::CachedTexture* t = textures->get(l->pattern); t && !t->failed) {
+                    draw.pattern = t->texture;
+                    draw.patternRect = t->inTexture({0, 0, 1, 1});
+                }
+            draw.beam = std::max(l->beam, 0.0f);
+            draw.beamOrder = drawOrder(out.sortingLayers, l->beamLayer, l->beamOrder, 0.0f).order;
             // Shadows only for lights that can reach the view (D-141): a row costs CPU time.
             const bool reaches = !tileView || (draw.center.x + draw.radius >= tileView->x &&
                                                draw.center.x - draw.radius <= tileView->z &&
@@ -1079,6 +1089,27 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                                                draw.center.y - draw.radius <= tileView->w);
             if (l->shadows && draw.shadowStrength > 0.0f && reaches) draw.shadowRow = 0; // numbered below
             out.lights2D.push_back(draw);
+        }
+        if (const Haze2D* h = get<Haze2D>(id); h && h->enabled && h->amount > 0.0f) { // D-356
+            const mat4 w = worldMatrix(id);
+            render::Haze2DDraw d;
+            d.color = {srgbToLinear(h->color.x), srgbToLinear(h->color.y), srgbToLinear(h->color.z), clamp(h->amount, 0.0f, 1.0f)};
+            d.bottom = w.cols[3].y;
+            d.thins = std::max(h->thins, 0.0f) * length(w.cols[1].xyz());
+            d.patches = clamp(h->patches, 0.0f, 1.0f);
+            d.patchSize = std::max(h->patchSize, 0.1f);
+            d.drift = h->drift;
+            d.moved = {layered.shift.x, layered.shift.y};
+            d.lit = clamp(h->lit, 0.0f, 1.0f);
+            d.order = drawOrder(out.sortingLayers, h->sortingLayer, h->order, 0.0f).order;
+            const i64 front = d.order;
+            out.haze2D.push_back(d);
+            if (h->everyLayer)
+                for (const assets::SortingLayer& layer : out.sortingLayers)
+                    if (const i64 behind = drawOrder(out.sortingLayers, layer.name, std::numeric_limits<i32>::max(), 0.0f).order; behind < front) {
+                        d.order = behind;
+                        out.haze2D.push_back(d);
+                    }
         }
         const Light* light = get<Light>(id);
         if (light && light->enabled && light->kind != Light::Kind::Directional && light->intensity > 0.0f && light->range > 0.0f) {

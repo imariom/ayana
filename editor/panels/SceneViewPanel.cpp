@@ -270,8 +270,21 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
         const float unit = toScreen({pos.x + 1.0f, pos.y}).x - center.x; // points per world unit
         if (const scene::Light2D* light = ctx.scene->get<scene::Light2D>(e)) {
             const float grow = std::max(math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())); // D-140
-            dl->AddCircle(center, light->radius * grow * unit, color, 96, 1.5f);
+            const float reach = light->radius * grow * unit;
+            if (light->angle < 360.0f) { // its cone (D-356), which points to the object's right
+                const float way = -std::atan2(w.cols[0].y, w.cols[0].x), half = math::radians(std::max(light->angle, 1.0f)) * 0.5f; // y goes down here
+                dl->PathLineTo(center);
+                dl->PathArcTo(center, reach, way - half, way + half, 48);
+                dl->PathStroke(color, 1.5f, ImDrawFlags_Closed);
+            } else {
+                dl->AddCircle(center, reach, color, 96, 1.5f);
+            }
             dl->AddCircleFilled(center, 3.5f, color);
+        }
+        if (const scene::Haze2D* haze = ctx.scene->get<scene::Haze2D>(e); haze && haze->thins > 0.0f) { // from where it thins to where it's gone
+            const float top = toScreen({pos.x, pos.y + haze->thins * math::length(w.cols[1].xyz())}).y;
+            dl->AddLine({min.x, center.y}, {max.x, center.y}, color, 1.5f);
+            dl->AddLine({min.x, top}, {max.x, top}, c.gizmoLight.withAlpha(0.5f).u32(), 1.0f);
         }
         if (const scene::CameraFollow2D* follow = ctx.scene->get<scene::CameraFollow2D>(e); follow && follow->enabled) {
             // The bounds, and the dead zone around where the camera looks (D-218).

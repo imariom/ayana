@@ -338,6 +338,46 @@ struct Light2D {
     float shadowStrength = 1.0f;
     AYANA_FIELD(Advanced, Min = 0.01, Step = 0.05, Tooltip = "World units in front of the sprites: how sprites with a normal map are lit. Lower lights them more from the side")
     float height = 1.0f; // D-278
+    // A cone, a pattern and beams (D-356).
+    AYANA_FIELD(Category = "Shape", Min = 1, Max = 360, Step = 1, Tooltip = "Degrees: 360 shines all around, less is a cone that points to the object's right. Turn the object to aim it")
+    float angle = 360.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Edge Softness", Min = 0, Max = 1, Step = 0.01, Tooltip = "How gently a cone ends to its sides")
+    float edge = 0.3f;
+    AYANA_FIELD(Asset = Texture, Tooltip = "A picture it shines through: a window, leaves, colored glass. Over the whole light, or across and along a cone")
+    std::string pattern;
+    AYANA_FIELD(Category = "In the Air", DisplayName = "Beam", Min = 0, Max = 2, Step = 0.01, Tooltip = "How much of the light shows in the air. With Shadows it stops at walls")
+    float beam = 0.0f;
+    AYANA_FIELD(Advanced, SortingLayer, DisplayName = "Beam Layer", Tooltip = "The sorting layer the beam is in: over what's behind that and in it, up to its order")
+    std::string beamLayer;
+    AYANA_FIELD(Advanced, DisplayName = "Beam Order")
+    i32 beamOrder = 1000;
+};
+
+// Haze in the 2D view (TODO 5.5, D-356): air with a color, over what's behind its sorting layer and in it, up to its order. What's in front stays
+// clear, so far things look far. Its object's place is where it starts to thin.
+AYANA_COMPONENT(DisplayName = "Haze 2D", Category = "Rendering", Icon = "waves")
+struct Haze2D {
+    bool enabled = true;
+    AYANA_FIELD(Color)
+    math::vec3 color{0.55f, 0.65f, 0.8f}; // sRGB
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much it covers what's behind it")
+    float amount = 0.35f;
+    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "It covers this layer and those behind it")
+    std::string sortingLayer;
+    AYANA_FIELD(Tooltip = "Of its layer, it covers what has this order or a lower one")
+    i32 order = -1;
+    AYANA_FIELD(DisplayName = "Every Layer Behind", Tooltip = "Again in front of each sorting layer behind it, so what's further back is hazier")
+    bool everyLayer = false;
+    AYANA_FIELD(Min = 0, Step = 0.1, DisplayName = "Height", Tooltip = "For mist on the ground: how far above the object it's gone, in world units. 0: it's everywhere")
+    float thins = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "0 is even; 1 has gaps, as mist does")
+    float patches = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Patch Size", Min = 0.1, Step = 0.1, Tooltip = "World units")
+    float patchSize = 4.0f;
+    AYANA_FIELD(Advanced, Step = 0.05, Tooltip = "How fast the patches move, world units a second")
+    math::vec2 drift{0.3f, 0.0f};
+    AYANA_FIELD(Advanced, DisplayName = "Takes Light", Min = 0, Max = 1, Step = 0.01, Tooltip = "1: the 2D light colors it, so it's dark at night and glows around lamps. 0: always its own color")
+    float lit = 1.0f;
 };
 
 // A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and
