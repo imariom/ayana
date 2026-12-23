@@ -308,7 +308,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                                   item("Physics Cube", {}, make(C::PhysicsCube)), item("Character", {}, make(C::Character)),
                                   item("Breakable Wall", {}, make(C::BreakableWall))}),
             submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap)), sep(),
-                                  item("Water 2D", {}, make(C::Water2D)), item("Pixel World", {}, make(C::PixelWorld))}),
+                                  item("Water 2D", {}, make(C::Water2D)), item("Haze 2D", {}, make(C::Haze2D)), item("Pixel World", {}, make(C::PixelWorld))}),
             submenu("Level", {item("Road", {}, make(C::Road)), item("Scatter", {}, make(C::Scatter)),
                               item("Navigation Mesh", {}, make(C::NavigationMesh)), item("World Streamer", {}, make(C::WorldStreamer))}),
             submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), item("Point Light", {}, make(C::PointLight)),

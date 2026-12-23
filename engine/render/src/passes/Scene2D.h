@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Gi2D.h"
+#include "Haze2D.h"
 #include "PixelWorlds.h"
 
 #include "Post.h"
@@ -8,7 +9,7 @@
 
 namespace ayana::render {
 
-// The 2D view: lights, water reflections, the sprites with the water between them, and the editor's grid.
+// The 2D view: lights, water reflections, the sprites with the water, haze and beams between them, and the editor's grid.
 class Scene2D {
 public:
     Scene2D(Context& ctx, Sprites& sprites);
@@ -29,6 +30,7 @@ private:
     PixelWorlds m_pixelWorlds; // D-298
     std::vector<SpriteDraw> m_withWorlds; // the sprites and the pixel worlds, when there are some
     Water2D m_water;
+    Haze2D m_haze; // D-356
     Lights2D::Target m_light;   // the main view's
     Lights2D::Target m_normals; // its normal buffer, while a sprite has a normal map (D-278)
     std::vector<const Water2DDraw*> m_waters; // this view's visible surfaces, in draw order

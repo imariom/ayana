@@ -214,6 +214,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::Character: base = "Character"; break;
     case Create::BreakableWall: base = "Breakable Wall"; break;
     case Create::Water2D: base = "Water 2D"; break;
+    case Create::Haze2D: base = "Haze 2D"; break;
     case Create::PixelWorld: base = "Pixel World"; break;
     case Create::GlobalIllumination2D: base = "Global Illumination 2D"; break;
     case Create::Sphere: base = "Sphere"; break;
@@ -317,6 +318,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         break;
     }
     case Create::Water2D: s.set<scene::Water2D>(e); break;
+    case Create::Haze2D: s.set<scene::Haze2D>(e); break;
     case Create::PixelWorld: s.set<scene::PixelWorld>(e); break;
     case Create::GlobalIllumination2D: s.set<scene::GlobalIllumination2D>(e); break;
     case Create::Sprite: {

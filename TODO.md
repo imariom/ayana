@@ -667,12 +667,13 @@ What the owner's lantern-and-shadow game needs, each useful to any 2D game.
   - Approach: materials that come with the engine, made as a game's own are
   - Docs: manual/3d/styles, tutorial hit-and-highlight; the styles themselves, `shaders/styles/`
 
-- [ ] **5.5 2D atmosphere** `[LOOK]` `[M]`
+- [x] **5.5 2D atmosphere** `[LOOK]` `[M]` (D-356)
   - Why: depth and mood without painting them into each picture
   - Current state: 2D lights are round (`Light2D`); 2D has no haze or beams
   - Done when: a 2D light can be a cone or shine through a pattern; its beams show in the air and stop at walls; haze lies between layers, by sorting layer or by parallax
   - Depends on: 4.7, 4.22
-  - Approach: shape and pattern in the light pass; beams from the light's own shadow row; haze as a color a sprite takes by its layer
+  - Approach: shape and pattern in the light pass; beams from the light's own shadow row; haze as a layer of color between the sprites
+  - Docs: manual/2d/atmosphere, tutorial misty-street
 
 - [ ] **5.6 A playable slice: the lantern and the shadow** `[LOOK]` `[M]`
   - Why: proves 5.1 to 5.5 together, in a game

@@ -113,7 +113,7 @@ pass that reads something no earlier pass wrote. The passes are in `engine/rende
 | File | What it adds |
 |---|---|
 | `Scene3D` | sky, meshes by material (`MaterialCache`, D-238) and sprites, and the 3D grid, which the scene hides and bloom doesn't touch |
-| `Scene2D` | sprites with the water between them, and the 2D grid, after `Lights2D` and the reflections of `Water2D` |
+| `Scene2D` | sprites with the water, haze (`Haze2D`) and light beams between them (D-356), and the 2D grid, after `Lights2D` and the reflections of `Water2D` |
 | `Bloom`, `Output` (`Post.h`) | what follows either scene: the halo, then the curve and sRGB into the target |
 | `Sprites` | draws sprites and tile chunks for the others, and adds the game's UI |
 | `Context` | not a pass: the buffers, layouts, samplers and pipelines they share |

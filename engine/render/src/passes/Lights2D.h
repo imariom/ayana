@@ -2,6 +2,11 @@
 
 #include "Sprites.h"
 
+#include <functional>
+#include <span>
+#include <utility>
+#include <vector>
+
 namespace ayana::render {
 
 // 2D lighting (D-088): a half-resolution HDR buffer that sprites multiply by, with shadows (D-141).
@@ -24,14 +29,21 @@ public:
     void add(PassList& passes, const RenderWorld& world, const math::mat4& viewProj, Target& target, u32 width, u32 height,
              const Target* normals = nullptr);
     void destroyTarget(Target& target);
+    // The light that shows in the air (D-356), over the picture so far: that of the lights whose beams are at `order`.
+    void drawBeams(rhi::CommandList& cmd, const RenderWorld& world, i64 order, const math::mat4& viewProj);
 
 private:
     void ensureShadowMap(u32 rows);
+    void draw(rhi::CommandList& cmd, std::span<const Light2DDraw> lights, const std::function<float(const Light2DDraw&)>& amount, rhi::PipelineHandle pipeline,
+              const math::mat4& viewProj, rhi::DescriptorSetHandle normals);
     void uploadShadows(rhi::CommandList& cmd, const RenderWorld& world, u32 rows);
 
     Context& m_ctx;
     Sprites& m_sprites;
-    rhi::PipelineHandle m_pipeline;
+    rhi::PipelineHandle m_pipeline, m_beams;
+    // A set for each pattern in use, dropped when its texture is.
+    std::vector<std::pair<rhi::TextureHandle, rhi::DescriptorSetHandle>> m_patterns;
+    rhi::DescriptorSetHandle patternSet(rhi::TextureHandle pattern);
 
     // The world's 1D shadow map rows as an R32Float texture, kShadowDirections wide, a row per light, uploaded each
     // frame through a staging ring (one region per frame in flight, shared by every view).

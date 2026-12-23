@@ -435,7 +435,7 @@ void EditorApp::debugTerrain(u64 frame) {
     ui::collectDebugRects(&rects);
 }
 
-// --debug-lighting (D-088; the Sandbox; --frames 90, with --screenshot to see the view): a lamp with a Light 2D and
+// --debug-lighting (D-088; the Sandbox; --frames 110, with --screenshot to see the view): a lamp with a Light 2D and
 // a particle emitter, at night. The emitter previews outside Play without making undo steps, the Lit toggle switches
 // the view's lighting, and undo removes what was added.
 void EditorApp::debugLighting(u64 frame) {
@@ -510,7 +510,28 @@ void EditorApp::debugLighting(u64 frame) {
         check(rows > 0, std::format("lighting: the crates cast shadows ({} shadow rows)", rows));
         log::info("lighting: {} particles after redo", particles());
     }
-    if (frame == 86) endCheck();
+    // A cone with a beam, and haze (D-356).
+    static scene::EntityId haze = scene::kNoEntity;
+    if (frame == 86) {
+        before = m_commands.undoCount();
+        scene::Light2D* light = m_scene.get<scene::Light2D>(find("Lamp"));
+        light->angle = 70.0f;
+        light->beam = 0.3f;
+        m_commands.markEdit("Edit Lamp");
+        haze = m_commands.create(EditorCommands::Create::Haze2D);
+        m_ctx.selectOnly(find("Lamp"));
+    }
+    if (frame == 90) {
+        check(added() == 2, std::format("lighting: the cone and the haze are an undo step each ({})", added()));
+        check(m_world.lights2D.size() == 1 && m_world.lights2D[0].halfAngle < 1.0f && m_world.lights2D[0].beam > 0.0f, "lighting: the lamp is a cone with a beam");
+        check(m_world.haze2D.size() == 1, std::format("lighting: Create > Haze 2D makes haze ({})", m_world.haze2D.size()));
+    }
+    if (frame == 92) m_commands.undo();
+    if (frame == 94) check(m_world.haze2D.empty(), "lighting: undo removes the haze");
+    if (frame == 96) m_commands.redo();
+    if (frame == 98) check(m_world.haze2D.size() == 1, "lighting: redo brings it back");
+    if (frame == 99) m_ctx.selectOnly(find("Lamp"));
+    if (frame == 104) endCheck();
 }
 
 // --debug-effects (D-139; the Sandbox; --frames 140, with --screenshot to see the card and the chip): Create >

@@ -30,6 +30,7 @@ add_library(ayana_render STATIC
     src/passes/Screen.cpp
     src/passes/Sprites.cpp
     src/passes/Water2D.cpp
+    src/passes/Haze2D.cpp
     src/passes/Particles3D.cpp
     src/passes/VirtualGeometry.cpp
     src/passes/GlobalIllumination.cpp
@@ -92,6 +93,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/shafts.slang
         ${PROJECT_SOURCE_DIR}/shaders/grid2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/water2d.slang
+        ${PROJECT_SOURCE_DIR}/shaders/haze2d.slang
     INCLUDE_DIRS
         ${PROJECT_SOURCE_DIR}/shaders)
 

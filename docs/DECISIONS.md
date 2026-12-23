@@ -4149,6 +4149,23 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-356 Cones, patterns, beams and haze in 2D (2026-12-23, TODO 5.5)
+
+* **A cone is a Light 2D's Angle,** not another component: 360 is round, as before. It points to the object's right, so turning the object
+  aims it. `lighting.at` and solid shadows (D-351) know cones: outside one it's dark, and a caster it misses has no shadow to stand on.
+* **A pattern is a picture the light shines through,** by color and by alpha. It lies over a round light and turns with it. In a cone it goes across
+  and along, so stripes become separate rays. Light queries don't read it: they have no pixels, and a game that needs it can use several lights.
+* **A beam is the light drawn once more,** added to the picture itself, at a place among the sprites (Beam Layer, Beam Order). It reads the light's own
+  shadow row, so it stops at walls with no other work. No fog volume is needed, and a beam costs what its light costs.
+* **Haze 2D is a layer of color between the sprites,** not a color each sprite takes, as the plan had it: tiles, particles, water and custom shaders are
+  covered without knowing about it. Every Layer Behind repeats it in front of each sorting layer, so what's further back is hazier. With a
+  Height it's ground mist; Patches gives it gaps that drift. It takes the 2D light, so a lamp makes it glow and night makes it dark.
+* **A soft shadow's edge has as many samples as it is wide** (1 to 17; it always had 5): the steps between them showed in a beam. Sharp edges now take one.
+* Tested by pixel on Metal and Vulkan, with cone and haze rules without a GPU; `--debug-lighting` adds both in the editor and undoes them.
+* **Measured** on an Apple M5, Release, 1920 x 1080, in all: 8 large round lights 0.20 ms, as cones 0.18, with beams 0.30, with even haze over the whole
+  view 0.35, with patches 0.60.
+* Not done: a sprite's normal map has no part in beams, and haze doesn't blur what's behind it.
+
 ## D-355 Styles that come with the engine (2026-12-23, TODO 5.4)
 
 * **Seven styles:** Outline, Dissolve and Flash for sprites and meshes, Glow and Palette Swap for sprites, Toon and Rim Light for meshes. They're

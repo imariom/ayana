@@ -256,6 +256,27 @@ struct Light2DDraw {
     float softness = 0.4f;          // 0 = sharp; the edge widens with distance
     float shadowStrength = 1.0f;    // 1 = black
     float height = 1.0f;            // how far in front of the sprites it stands: what normal maps are lit from (D-278)
+    // A cone, a pattern and beams (D-356).
+    float direction = 0.0f;         // the way a cone points, radians from +x
+    float halfAngle = math::kPi;    // of it, radians; pi: it shines all around
+    float edge = 0.0f;              // 0..1: how much of the cone's angle its edge takes
+    rhi::TextureHandle pattern;     // what it shines through; none: nothing
+    math::vec4 patternRect{0, 0, 1, 1};
+    float beam = 0.0f;              // how much of it shows in the air
+    i64 beamOrder = 0;              // over the sprites up to this order
+};
+
+// Haze between the sprites (D-356): a color over all that's behind it.
+struct Haze2DDraw {
+    math::vec4 color{};      // linear; a = how much it covers
+    float bottom = 0.0f;     // where it starts to thin, world y
+    float thins = 0.0f;      // over how much height; 0: it doesn't
+    float patches = 0.0f;    // 0..1
+    float patchSize = 4.0f;  // world units
+    math::vec2 drift{};      // how fast they move, units a second
+    math::vec2 moved{};      // and how far they're off by now, for a layer with parallax
+    float lit = 1.0f;        // how much of the 2D light it takes
+    i64 order = 0;           // over the sprites up to this order
 };
 
 // A 1D shadow map row (D-141): for each of kShadowDirections directions around a light, starting at angle 0 (the
@@ -315,6 +336,7 @@ struct RenderWorld {
     std::vector<Light2DDraw> lights2D;
     std::vector<float> shadowMap2D; // kShadowDirections floats per row (Light2DDraw::shadowRow)
     std::vector<Water2DDraw> water2D;
+    std::vector<Haze2DDraw> haze2D;
     std::vector<UiQuad> ui; // over everything, unlit
     std::span<const assets::SortingLayer> sortingLayers; // the project's, set before it's filled; clear() keeps it (D-214)
     math::vec3 ambient2D{1.0f, 1.0f, 1.0f}; // linear
@@ -385,6 +407,7 @@ struct RenderWorld {
         chunks.clear();
         particles3D.clear();
         lights2D.clear();
+        haze2D.clear();
         shadowMap2D.clear();
         water2D.clear();
         ui.clear();

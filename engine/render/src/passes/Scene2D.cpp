@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace ayana::render {
 
@@ -18,7 +19,7 @@ struct alignas(16) Grid2DUniforms {
 };
 } // namespace
 
-Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_gi(ctx, sprites), m_pixelWorlds(ctx), m_water(ctx, sprites, m_lights) {
+Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_gi(ctx, sprites), m_pixelWorlds(ctx), m_water(ctx, sprites, m_lights), m_haze(ctx) {
     const auto vs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Vertex, "vsMain", "grid2d.vs");
     const auto fs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Fragment, "fsMain", "grid2d.fs");
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout};
@@ -112,11 +113,25 @@ void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& ca
 
 void Scene2D::drawScene(rhi::CommandList& cmd, const RenderWorld& world, const Sprites::View& view) {
     const std::vector<SpriteDraw>& sprites = m_withWorlds.empty() ? world.sprites : m_withWorlds; // with the pixel worlds (D-298)
-    if (m_waters.empty()) {
+    // What lies between the sprites: over those up to its order, water first, then haze, then beams.
+    struct Between {
+        i64 order;
+        enum { Water, Haze, Beams } kind;
+        usize index = 0;
+    };
+    std::vector<Between> between;
+    for (usize i = 0; i < m_waters.size(); ++i) between.push_back({m_waters[i]->order, Between::Water, i});
+    for (usize i = 0; i < world.haze2D.size(); ++i)
+        if (world.haze2D[i].color.w > 0.0f) between.push_back({world.haze2D[i].order, Between::Haze, i});
+    if (world.lighting2D)
+        for (const Light2DDraw& l : world.lights2D)
+            if (l.beam > 0.0f && std::ranges::none_of(between, [&](const Between& b) { return b.kind == Between::Beams && b.order == l.beamOrder; }))
+                between.push_back({l.beamOrder, Between::Beams});
+    if (between.empty()) {
         m_sprites.draw(cmd, sprites, world.chunks, view);
         return;
     }
-    // Sprites up to each water's order, then the water, then the rest.
+    std::ranges::stable_sort(between, {}, [](const Between& b) { return std::pair(b.order, static_cast<int>(b.kind)); });
     std::vector<SpriteDraw> group;
     group.reserve(sprites.size());
     const auto drawGroup = [&](i64 above, i64 upTo) {
@@ -126,10 +141,12 @@ void Scene2D::drawScene(rhi::CommandList& cmd, const RenderWorld& world, const S
         if (!group.empty()) m_sprites.draw(cmd, group, world.chunks, view);
     };
     i64 drawnUpTo = std::numeric_limits<i64>::min();
-    for (usize i = 0; i < m_waters.size(); ++i) {
-        drawGroup(drawnUpTo, m_waters[i]->order);
-        drawnUpTo = std::max<i64>(drawnUpTo, m_waters[i]->order);
-        m_water.draw(cmd, world, *m_waters[i], i, view.viewProj);
+    for (const Between& b : between) {
+        if (b.order > drawnUpTo) drawGroup(drawnUpTo, b.order);
+        drawnUpTo = std::max(drawnUpTo, b.order);
+        if (b.kind == Between::Water) m_water.draw(cmd, world, *m_waters[b.index], b.index, view.viewProj);
+        else if (b.kind == Between::Haze) m_haze.draw(cmd, world.haze2D[b.index], view.viewProj, view.light, view.width, view.height);
+        else m_lights.drawBeams(cmd, world, b.order, view.viewProj);
     }
     drawGroup(drawnUpTo, std::numeric_limits<i64>::max());
 }

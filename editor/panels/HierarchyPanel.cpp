@@ -31,7 +31,7 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
         if (s.has<scene::AudioSource>(id)) return icons::kVolume;
         if (s.has<scene::ParticleEmitter3D>(id)) return icons::kSparkles;
         if (s.has<scene::Environment3D>(id)) return icons::kSun;
-        if (s.has<scene::Water2D>(id) || s.has<scene::Water3D>(id) || s.has<scene::Fluid>(id)) return icons::kWaves;
+        if (s.has<scene::Water2D>(id) || s.has<scene::Haze2D>(id) || s.has<scene::Water3D>(id) || s.has<scene::Fluid>(id)) return icons::kWaves;
     }
     switch (kind) {
     case scene::EntityKind::Camera: return icons::kVideo;
