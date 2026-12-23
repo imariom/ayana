@@ -9,6 +9,7 @@
 #include <ayana/scripting/ShaderCompiler.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -27,7 +28,7 @@ struct Land {
     assets::AssetDatabase database;
     render::MaterialCache materials;
     scene::Scene scene;
-    scene::EntityId ground{};
+    scene::EntityId ground{}, sun{};
     bool ok = false;
 
     explicit Land(const TerrainData& t) {
@@ -40,7 +41,7 @@ struct Land {
         ground = scene.create("Ground");
         scene.set(ground, scene::Terrain3D{.asset = "Ground.terrain", .size = {40, 40}, .height = 10, .depth = 10, .blend = 0.0f, .variation = 0.0f});
         terrain().layers = {{.name = "Red", .color = {1, 0, 0}}, {.name = "Green", .color = {0, 1, 0}}, {.name = "Blue", .color = {0, 0, 1}}, {.name = "White"}};
-        const scene::EntityId sun = scene.create("Sun");
+        sun = scene.create("Sun");
         scene.set(sun, scene::Light{.kind = scene::Light::Kind::Directional, .intensity = 1.0f});
         scene.transform(sun).rotation = math::quat::fromAxisAngle({1, 0, 0}, math::radians(-90.0f)); // straight down
         r.camera.position = {0, 60, 0.01f};
@@ -93,7 +94,7 @@ TEST_CASE("terrain: each layer is where it was painted, and a brush shows at onc
     render::TerrainCache& cache = *land.materials.terrains;
     const std::shared_ptr<TerrainData> live = cache.data("Ground.terrain");
     REQUIRE(live);
-    cache.changed("Ground.terrain", paint(*live, {0.75f, 0.75f}, 1), false, true);
+    cache.changed("Ground.terrain", paint(*live, {0.75f, 0.75f}, 1), render::TerrainCache::What::Layers);
     p = land.look();
     CHECK(most(p.at(0.75f, 0.75f)) == 'g');
     // A hill: its sides are darker under a sun straight above, and only the chunks it's in were made again.
@@ -105,7 +106,7 @@ TEST_CASE("terrain: each layer is where it was painted, and a brush shows at onc
         return out;
     };
     const std::vector<u32> before = revisions();
-    cache.changed("Ground.terrain", assets::dab(*live, {.kind = Raise, .place = {0.2f, 0.5f}, .radius = 0.15f, .soft = 1.0f, .amount = 0.4f}), true, false);
+    cache.changed("Ground.terrain", assets::dab(*live, {.kind = Raise, .place = {0.2f, 0.5f}, .radius = 0.15f, .soft = 1.0f, .amount = 0.4f}), render::TerrainCache::What::Heights);
     const std::vector<u32> after = revisions();
     CHECK(after[0] != before[0]);
     CHECK(after[2] != before[2]);
@@ -166,4 +167,174 @@ TEST_CASE("terrain: what it costs to draw" * doctest::skip()) {
     land.r.world.draws.clear();
     land.r.run(40, 1920, 1080, &without);
     MESSAGE("1025 points a side at 1920 x 1080: " << cost << " ms, " << without << " ms without it:" << parts);
+}
+
+namespace {
+// A black ground from above, with bright plants on its first layer.
+struct Meadow : Land {
+    explicit Meadow(const TerrainData& t) : Land(t) {
+        if (!ok) return;
+        terrain().layers = {{.name = "Soil", .color = {0, 0, 0}, .roughness = 1.0f}, {.name = "Stone", .color = {0, 0, 0}, .roughness = 1.0f}};
+        scene::Foliage f;
+        f.kinds = {{.color = {1, 1, 1}, .tipColor = {1, 1, 1}, .growsOn = "Soil", .density = 8.0f, .size = 1.0f, .distance = 200.0f}};
+        f.wind = {};
+        scene.set(ground, f);
+    }
+    scene::PlantKind& kind() { return scene.get<scene::Foliage>(ground)->kinds[0]; }
+    float bright(const Picture& p, float x, float y, float reach = 0.1f) const { // on average, about a place
+        float sum = 0.0f;
+        int n = 0;
+        for (float v = -reach; v <= reach; v += 0.01f)
+            for (float u = -reach; u <= reach; u += 0.01f, ++n) sum += p.at(x + u, y + v).y;
+        return sum / static_cast<float>(n);
+    }
+};
+} // namespace
+
+TEST_CASE("foliage: plants are drawn where they grow, and as the brush changes them") {
+    TerrainData t = TerrainData::flat(2, 0.5f);
+    assets::dab(t, {.kind = assets::TerrainBrush::Kind::Paint, .place = {0.25f, 0.5f}, .radius = 0.2f, .soft = 0.0f, .amount = 1.0f, .layer = 1});
+    Meadow m(t);
+    REQUIRE(m.ok);
+    Picture p = m.look();
+    CHECK(m.bright(p, 0.75f, 0.5f) > 25.0f);
+    CHECK(m.bright(p, 0.25f, 0.5f) < 9.0f);
+    // A flower has two parts, the second in its second color.
+    m.kind().shape = scene::PlantLook::Flower;
+    m.kind().color = {0, 0, 0};
+    m.kind().tipColor = {1, 0, 0};
+    p = m.look();
+    float red = 0.0f, green = 0.0f;
+    for (const auto& c : p.p) red += c[2], green += c[1];
+    CHECK(red > 4.0f * green); // the black ground shines a little
+    CHECK(red > 1000.0f);
+    m.kind() = {.color = {1, 1, 1}, .tipColor = {1, 1, 1}, .growsOn = "Soil", .density = 8.0f, .size = 1.0f, .distance = 200.0f};
+
+    render::TerrainCache& cache = *m.materials.terrains;
+    const std::shared_ptr<TerrainData> live = cache.data("Ground.terrain");
+    REQUIRE(live);
+    using enum assets::TerrainBrush::Kind;
+    cache.changed("Ground.terrain", assets::dab(*live, {.kind = Clear, .place = {0.75f, 0.75f}, .radius = 0.15f, .soft = 0.0f, .amount = 1.0f}), render::TerrainCache::What::Plants);
+    cache.changed("Ground.terrain", assets::dab(*live, {.kind = Plant, .place = {0.25f, 0.5f}, .radius = 0.15f, .soft = 0.0f, .amount = 1.0f}), render::TerrainCache::What::Plants);
+    p = m.look();
+    CHECK(m.bright(p, 0.75f, 0.75f, 0.07f) < 9.0f);
+    CHECK(m.bright(p, 0.25f, 0.5f, 0.07f) > 25.0f);
+    // Undo: the file is as it was, and so are they.
+    m.write(t);
+    m.materials.onAssetsChanged(m.database.refresh());
+    p = m.look();
+    CHECK(m.bright(p, 0.75f, 0.75f, 0.07f) > 25.0f);
+    CHECK(m.bright(p, 0.25f, 0.5f, 0.07f) < 9.0f);
+    m.scene.get<scene::Foliage>(m.ground)->enabled = false;
+    CHECK(m.bright(m.look(), 0.75f, 0.5f) < 9.0f);
+}
+
+TEST_CASE("foliage: the wind moves it, and it bends away from what walks through") {
+    Meadow m(TerrainData::flat(2, 0.5f));
+    REQUIRE(m.ok);
+    const auto at = [&](float time) {
+        m.r.world.time = time;
+        return m.look();
+    };
+    const auto differ = [](const Picture& a, const Picture& b) {
+        usize n = 0;
+        for (usize i = 0; i < a.p.size(); ++i) n += std::abs(int{a.p[i][1]} - int{b.p[i][1]}) > 30;
+        return n;
+    };
+    const Picture still = at(1.0f);
+    CHECK(differ(still, at(2.0f)) == 0);
+    m.scene.get<scene::Foliage>(m.ground)->wind = {6, 0, 0};
+    const Picture first = at(1.0f);
+    CHECK(differ(first, at(2.0f)) > 200);
+    CHECK(differ(first, at(1.0f)) == 0); // the same at the same time
+    // A little more wind long after the start: the gusts go on from where they are.
+    const Picture late = at(1000.0f);
+    m.scene.get<scene::Foliage>(m.ground)->wind = {6.2f, 0, 0};
+    CHECK(differ(late, at(1000.01f)) < differ(late, at(1001.0f)) / 4);
+    m.scene.get<scene::Foliage>(m.ground)->wind = {6, 0, 0};
+    CHECK(differ(first, at(1.0f)) == 0);
+    m.kind().sway = 0.0f;
+    CHECK(differ(still, at(2.0f)) == 0);
+    m.kind().sway = 1.0f;
+    m.scene.get<scene::Foliage>(m.ground)->wind = {};
+    // Someone in the middle, who isn't drawn: bare ground shows where they stand, and it's fuller around them.
+    const scene::EntityId who = m.scene.create("Walker");
+    m.scene.transform(who).position = {0, 0.5f, 0};
+    m.scene.set(who, scene::Collider3D{.shape = scene::ColliderShape3D::Sphere, .radius = 1.6f});
+    m.scene.set(who, scene::CharacterController3D{});
+    const Picture trodden = at(1.0f);
+    CHECK(differ(still, trodden) > 60);
+    CHECK(m.bright(trodden, 0.5f, 0.5f, 0.02f) < m.bright(still, 0.5f, 0.5f, 0.02f) * 0.75f);
+    CHECK(m.bright(trodden, 0.8f, 0.8f) == doctest::Approx(m.bright(still, 0.8f, 0.8f)).epsilon(0.001));
+    m.kind().bend = 0.0f;
+    CHECK(differ(still, at(1.0f)) == 0);
+}
+
+TEST_CASE("foliage: far plants thin out and go, and those outside the view aren't drawn") {
+    Meadow m(TerrainData::flat(2, 0.5f));
+    REQUIRE(m.ok);
+    m.kind().distance = 100.0f;
+    const auto drawn = [&] { // the GPU says so some frames later
+        m.scene.buildRenderWorld(m.r.world, nullptr, nullptr, nullptr, nullptr, &m.materials);
+        m.r.world.drawGrid = m.r.world.drawSky = false;
+        m.r.run(6);
+        return m.r.renderer.stats().plants;
+    };
+    const u32 all = drawn(); // 40 by 40 units, 8 to each, from 60 up
+    CHECK(all == doctest::Approx(12800).epsilon(0.05));
+    m.kind().distance = 72.0f; // from two thirds of it, 48, up to it
+    const u32 fewer = drawn();
+    CHECK(fewer < all * 0.7);
+    CHECK(fewer > all * 0.2);
+    m.kind().distance = 40.0f;
+    CHECK(drawn() == 0);
+    m.kind().distance = 100.0f;
+    m.r.camera.position = {0, 5, 0};
+    m.r.camera.lookAt({0, 0, -8});
+    CHECK(drawn() < all / 3);
+    CHECK(drawn() > 0);
+}
+
+TEST_CASE("foliage: it casts shadows when asked to") {
+    Meadow m(TerrainData::flat(2, 0.5f));
+    REQUIRE(m.ok);
+    m.terrain().layers[0].color = {1, 1, 1}; // now the ground is bright, and the plants are black
+    m.kind() = {.color = {0, 0, 0}, .tipColor = {0, 0, 0}, .growsOn = "Soil", .density = 4.0f, .size = 1.5f, .distance = 200.0f};
+    const scene::EntityId sun = m.sun;
+    m.scene.get<scene::Light>(sun)->shadows = true;
+    m.scene.get<scene::Light>(sun)->shadowDistance = 120.0f;
+    m.scene.transform(sun).rotation = math::quat::fromAxisAngle({1, 0, 0}, math::radians(-40.0f));
+    const float without = m.bright(m.look(), 0.5f, 0.5f, 0.3f);
+    m.kind().castShadows = true;
+    const float with = m.bright(m.look(), 0.5f, 0.5f, 0.3f);
+    CHECK(with < without * 0.93f);
+    m.terrain().castShadows = false; // also where nothing else casts any
+    CHECK(m.bright(m.look(), 0.5f, 0.5f, 0.3f) < without * 0.93f);
+}
+
+TEST_CASE("foliage: what it costs" * doctest::skip()) {
+    TerrainData t = TerrainData::flat(4, 0.2f);
+    assets::makeHills(t, {.height = 0.3f, .ridges = 0.0f});
+    Land m(t);
+    REQUIRE(m.ok);
+    m.terrain().size = {200, 200};
+    scene::Foliage f;
+    f.kinds = {{.growsOn = "Red", .density = 3.0f, .maxSlope = 90.0f, .distance = 300.0f}};
+    m.scene.set(m.ground, f);
+    m.r.camera.position = {0, 6, 60};
+    m.r.camera.lookAt({0, 2, 0});
+    m.r.camera.fovY = math::radians(60.0f);
+    m.look();
+    for (const bool shadows : {false, true}) {
+        m.scene.get<scene::Foliage>(m.ground)->kinds[0].castShadows = shadows;
+        m.look();
+        double cost = 0.0, without = 0.0;
+        m.r.run(40, 1920, 1080, &cost);
+        const u32 plants = m.r.renderer.stats().plants, triangles = m.r.renderer.stats().triangles;
+        const std::string parts = m.r.parts;
+        const usize all = m.r.world.foliage.at(0).plants->size();
+        m.r.world.foliage.clear();
+        m.r.run(40, 1920, 1080, &without);
+        MESSAGE(all << " plants, " << plants << " in view, " << triangles << " triangles, shadows " << shadows << ": " << cost << " ms, " << without << " ms without them:" << parts);
+    }
 }

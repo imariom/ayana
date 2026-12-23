@@ -72,6 +72,11 @@ struct VirtualCluster {
 [[vk::binding(3, 3)]] StructuredBuffer<VirtualCluster> virtualClusters;
 [[vk::binding(4, 3)]] StructuredBuffer<uint2> virtualVisible;
 [[vk::binding(5, 3)]] StructuredBuffer<ObjectData> virtualObjects; // the same as `objects`, for the fragment shader
+#ifndef CUSTOM_SET
+#define FOLIAGE_SET 3
+#define FOLIAGE_FIRST 6
+#include "foliage.slangh" // D-368
+#endif
 
 struct VSIn {
     float3 position : POSITION;
@@ -129,6 +134,16 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
 VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
     return transform(i, float4(1.0), objects[instance]);
 }
+
+#ifndef CUSTOM_SET
+[shader("vertex")]
+VSOut vsPlant(VSIn i, uint instance : SV_VulkanInstanceID) { // a landscape's (D-368)
+    PlantVertex v = plantVertex(i.position, i.normal, instance, plantPart.now.xyz);
+    ObjectData object = plantPart.look;
+    object.model = object.normalMatrix = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    return transform({v.position, v.normal, i.uv}, v.color, object);
+}
+#endif
 
 // A cluster of a virtual mesh for each instance, its corners by number: 384 of them, as many as the largest has. Little
 // goes on to the fragments, which are many and small: the object's material is read there, by its number.

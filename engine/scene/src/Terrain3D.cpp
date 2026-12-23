@@ -33,6 +33,20 @@ render::TerrainLook terrainLook(const Terrain3D& t) {
     return out;
 }
 
+std::vector<assets::PlantRule> plantRules(const Foliage& f, const Terrain3D& t) {
+    std::vector<assets::PlantRule> out;
+    for (usize i = 0; i < std::min(f.kinds.size(), assets::kPlantKinds); ++i) {
+        const PlantKind& k = f.kinds[i];
+        assets::PlantRule r{.density = std::clamp(k.density, 0.0f, 100.0f), .steepest = k.maxSlope};
+        for (usize l = 0; l < std::min(t.layers.size(), assets::TerrainData::kLayers) && r.layer < 0; ++l)
+            if (!k.growsOn.empty() && t.layers[l].name == k.growsOn) r.layer = static_cast<i32>(l);
+        const float size = std::max(k.size, 0.001f), by = std::clamp(k.variation, 0.0f, 1.0f);
+        r.smallest = size * (1.0f - by * 0.7f), r.largest = size * (1.0f + by * 0.7f);
+        out.push_back(r);
+    }
+    return out;
+}
+
 void Grounds::init(const assets::AssetDatabase* database) {
     m_database = database;
     m_entries.clear();

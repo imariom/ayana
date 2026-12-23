@@ -1260,6 +1260,9 @@ end
 
 `TerrainPoint` and `TerrainLayer` in C#. Rays and characters meet the ground when the object has a Collider 3D with the shape Terrain.
 
+What grows on it is a **Foliage** (D-368), and its wind is a field like any other: `ground.Foliage.wind = vec(12, 0, 4)` for a storm, `ground.Foliage.gusts` for how much it comes and
+goes. Plants bend away from characters and moving bodies by themselves. Changing `seed`, or a kind's density or size, grows all of them again, so don't do that every frame.
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file

@@ -96,6 +96,7 @@ void TerrainCache::forget(CachedTerrain& t) {
 void TerrainCache::shutdown() {
     for (auto& [key, t] : m_terrains) forget(t);
     m_terrains.clear();
+    m_plants.clear();
     m_data.clear();
     m_device = nullptr;
 }
@@ -150,21 +151,60 @@ const CachedTerrain* TerrainCache::get(u64 who, std::string_view path, const Ter
     return &t;
 }
 
-void TerrainCache::changed(std::string_view path, const TerrainArea& area, bool heights, bool layers) {
+const GrownPlants* TerrainCache::plants(u64 who, std::string_view path, const TerrainShape& shape, std::span<const assets::PlantRule> rules, u32 seed) {
+    const std::shared_ptr<TerrainData> data = this->data(path);
+    if (!data || !m_device) return nullptr;
+    const u64 now = m_device->frameNumber();
+    std::erase_if(m_plants, [&](const auto& entry) { return now - entry.second.used >= 120 && entry.second.used <= now; });
+    GrownPlants& g = m_plants[{who, std::string(path)}];
+    g.used = now;
+    const usize count = static_cast<usize>(data->chunks) * data->chunks;
+    if (g.data != data || g.shape != shape || g.seed != seed || g.chunks.size() != count || !std::ranges::equal(g.rules, rules)) {
+        g.data = data;
+        g.shape = shape;
+        g.rules.assign(rules.begin(), rules.end());
+        g.seed = seed;
+        g.chunks.resize(count);
+        g.stale.assign(count, true);
+    }
+    if (std::ranges::none_of(g.stale, [](bool s) { return s; })) return &g;
+    AYANA_PROFILE_SCOPE_IN(Render, "Grow plants");
+    std::vector<assets::PlantRule> use = g.rules;
+    if (const u64 most = assets::mostPlants(shape.size, use); most > kMostPlants) {
+        if (!std::exchange(m_saidMany, true)) log::warn("Foliage on {}: up to {} plants are too many. They're thinned out to {}", path, most, kMostPlants);
+        for (assets::PlantRule& r : use) r.density *= static_cast<float>(static_cast<double>(kMostPlants) / static_cast<double>(most));
+    }
+    auto all = std::make_shared<std::vector<assets::Plant>>();
+    for (usize i = 0; i < count; ++i) {
+        if (g.stale[i]) g.chunks[i] = assets::growPlants(*data, shape.size, shape.lowest, use, seed, static_cast<u32>(i) % data->chunks, static_cast<u32>(i) / data->chunks);
+        g.stale[i] = false;
+        all->insert(all->end(), g.chunks[i].begin(), g.chunks[i].end());
+    }
+    if (all->size() > kMostPlants) all->resize(kMostPlants); // the shaders' numbers end near there
+    g.all = std::move(all);
+    g.revision = m_nextRevision++;
+    return &g;
+}
+
+void TerrainCache::changed(std::string_view path, const TerrainArea& area, What what) {
     if (area.empty()) return;
+    // Calls `f` with the numbers of the chunks it touches. A point further each way: the normals of those beside it change too.
+    const auto touched = [&](const TerrainData& data, auto f) {
+        const u32 most = data.chunks - 1;
+        const auto first = [](u32 p) { return p > 1 ? (p - 2) / TerrainData::kChunk : 0u; }; // a point on a border belongs to both chunks
+        for (u32 z = first(area.z0); z <= std::min(area.z1 / TerrainData::kChunk, most); ++z)
+            for (u32 x = first(area.x0); x <= std::min(area.x1 / TerrainData::kChunk, most); ++x) f(x, z, static_cast<usize>(z) * data.chunks + x);
+    };
+    for (auto& [key, g] : m_plants) // any change may move them, or change where they grow
+        if (key.second == path && g.data) touched(*g.data, [&](u32, u32, usize i) { g.stale[i] = true; });
     for (auto& [key, t] : m_terrains) {
         if (key.second != path || !t.data) continue;
-        if (layers) t.painted = false;
-        if (!heights) continue;
-        // A point further each way: the normals of those beside it change too.
-        const u32 most = t.data->chunks - 1, x0 = (area.x0 > 0 ? area.x0 - 1 : 0), z0 = (area.z0 > 0 ? area.z0 - 1 : 0);
-        const auto first = [](u32 p) { return p > 0 ? (p - 1) / TerrainData::kChunk : 0u; }; // a point on a border belongs to both chunks
-        for (u32 z = first(z0); z <= std::min(area.z1 / TerrainData::kChunk, most); ++z)
-            for (u32 x = first(x0); x <= std::min(area.x1 / TerrainData::kChunk, most); ++x) {
-                CachedTerrain::Chunk& c = t.chunks[static_cast<usize>(z) * t.data->chunks + x];
-                c.mesh = terrainChunk(*t.data, t.shape, x, z);
-                ++c.revision;
-            }
+        if (what == What::Layers) t.painted = false;
+        if (what == What::Heights)
+            touched(*t.data, [&](u32 x, u32 z, usize i) {
+                t.chunks[i].mesh = terrainChunk(*t.data, t.shape, x, z);
+                ++t.chunks[i].revision;
+            });
     }
 }
 
@@ -182,7 +222,8 @@ void TerrainCache::onAssetsChanged(std::span<const assets::AssetChange> changes)
             continue;
         }
         // The same size: only what differs is made again. After a brush's stroke, which was shown already, that's nothing.
-        TerrainArea heights, layers;
+        TerrainArea heights, layers, plants;
+        const std::vector<TerrainData::Weights> none(now->plants.size() != it->second->plants.size() ? now->heights.size() : 0, {128, 128, 128, 128});
         const u32 n = now->points();
         for (u32 z = 0; z < n; ++z) {
             const auto differs = [&](const auto& a, const auto& b, TerrainArea& area) {
@@ -192,10 +233,14 @@ void TerrainCache::onAssetsChanged(std::span<const assets::AssetChange> changes)
             };
             differs(now->heights, it->second->heights, heights);
             differs(now->layers, it->second->layers, layers);
+            const auto& a = now->plants.empty() ? none : now->plants;
+            const auto& b = it->second->plants.empty() ? none : it->second->plants;
+            if (!a.empty() && !b.empty()) differs(a, b, plants);
         }
         *it->second = std::move(*now);
-        changed(c.path, heights, true, false);
-        changed(c.path, layers, false, true);
+        changed(c.path, heights, What::Heights);
+        changed(c.path, layers, What::Layers);
+        changed(c.path, plants, What::Plants);
     }
 }
 

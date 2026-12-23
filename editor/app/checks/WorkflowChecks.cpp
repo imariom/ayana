@@ -8,6 +8,7 @@
 #include "../Widgets.h"
 
 #include <ayana/render/TerrainCache.h>
+#include <ayana/scene/Terrain3D.h>
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/Animation2D.h>
@@ -485,6 +486,43 @@ void EditorApp::debugWorkflow() {
         });
         w.then(4, [this, expect, ground] {
             expect(ground().layerAt({0.5f, 0.5f}) == 2, "which undoes too");
+            m_commands.beginStep("Add Foliage"); // D-368
+            m_scene.set<scene::Foliage>(land, {.kinds = {scene::PlantKind{.name = "Grass"}, scene::PlantKind{.name = "Reeds", .growsOn = "", .density = 5.0f}}});
+            m_commands.endStep();
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true); // the hills' popup
+        });
+        w.then(4, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false); });
+        click("scene.task.ground.plant");
+        w.then(2, [this] { m_ctx.ground.plant = 1; });
+        stroke(30);
+        const auto reeds = [this] {
+            usize n = 0;
+            if (const scene::Terrain3D* t = m_scene.get<scene::Terrain3D>(land))
+                if (const render::GrownPlants* g = m_materials.terrains->plants(land.bits(), t->asset, scene::terrainShape(*t), scene::plantRules(*m_scene.get<scene::Foliage>(land), *t), 1); g && g->all)
+                    n = static_cast<usize>(std::ranges::count_if(*g->all, [](const assets::Plant& p) { return (p.kind & 0xFF) == 1; }));
+            return n;
+        };
+        w.then(4, [this, expect, ground, reeds] {
+            expect(!ground().plants.empty() && ground().plants[ground().at(128, 128)][1] > 200 && reeds() > 100, std::format("dragging with the plant brush grows the chosen kind there ({})", reeds()));
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, ground, reeds] {
+            expect(ground().plants.empty() && reeds() == 0, "undo takes them away, as one step");
+            m_commands.redo();
+        });
+        w.then(4, [expect, reeds] { expect(reeds() > 100, "redo brings them back"); });
+        hover("ground.points"); // the Foliage is further down in the Inspector
+        for (int i = 0; i < 40; ++i)
+            w.then(2, [] {
+                const ui::DebugRect* r = w.find("foliage.reset");
+                if (!r || r->max.y - r->min.y < 20.0f) ImGui::GetIO().AddMouseWheelEvent(0.0f, -1.0f);
+            });
+        w.then(6, [] {});
+        click("foliage.reset");
+        w.then(4, [this, expect, ground, reeds] {
+            expect(ground().plants.empty() && reeds() == 0, "Clear Painting leaves only what grows by itself");
+            m_commands.undo();
+            m_commands.undo(); // the painting
             m_commands.redo();
             ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
         });
@@ -595,9 +633,13 @@ void EditorApp::debugWorkflow() {
             return i && i->DockNode ? i->DockNode->TabBar : nullptr;
         };
         const auto panel = [this](std::string_view id) { return std::ranges::find_if(m_panels, [id](const auto& p) { return id == p->id(); })->get(); };
-        const auto wheel = [](float x, float y) {
+        // Tabs glide by the clock, and frames can go by faster than on a screen: when it sleeps, nothing holds them back.
+        const auto settle = [] {
+            for (int i = 0; i < 30; ++i) w.then(1, [] { std::this_thread::sleep_for(std::chrono::milliseconds(16)); });
+        };
+        const auto wheel = [settle](float x, float y) {
             for (int i = 0; i < 12; ++i) w.then(1, [x, y] { ImGui::GetIO().AddMouseWheelEvent(x, y); });
-            w.then(25, [] {});
+            settle();
         };
         w.then(5, [] {
             const ImGuiWindow* i = ImGui::FindWindowByName("###Inspector");
@@ -632,7 +674,8 @@ void EditorApp::debugWorkflow() {
         w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
         w.then(10, [expect, panel] { expect(!panel("Console")->open, "and its close button closes it"); });
         w.then(1, [this] { showPanel("TilePalette"); });
-        w.then(30, [expect, barOf] {
+        settle();
+        w.then(1, [expect, barOf] {
             const ImGuiTabBar* bar = barOf();
             const ui::DebugRect* r = w.find("tab.TilePalette");
             expect(r && bar && r->max.x - r->min.x >= bar->Tabs.back().ContentWidth - 1.0f, "a panel shown from elsewhere scrolls into sight");

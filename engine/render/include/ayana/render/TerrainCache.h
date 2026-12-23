@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/assets/AssetDatabase.h"
+#include "ayana/assets/Planting.h"
 #include "ayana/assets/Terrain.h"
 #include "ayana/render/MaterialCache.h"
 #include "ayana/render/Mesh.h"
@@ -36,6 +37,20 @@ struct TerrainLook {
 // One chunk's mesh, with its simpler versions. Skirts hang from its sides, so that no gap shows beside a simpler neighbor.
 MeshData terrainChunk(const assets::TerrainData& t, const TerrainShape& shape, u32 cx, u32 cz);
 
+// What grows on a landscape (D-368).
+struct GrownPlants {
+    std::shared_ptr<const std::vector<assets::Plant>> all;
+    u64 revision = 0;
+    // To grow them again where the ground changed:
+    std::shared_ptr<assets::TerrainData> data;
+    TerrainShape shape;
+    std::vector<assets::PlantRule> rules;
+    u32 seed = 0;
+    std::vector<std::vector<assets::Plant>> chunks;
+    std::vector<bool> stale;
+    u64 used = 0;
+};
+
 struct CachedTerrain {
     struct Chunk {
         MeshData mesh;
@@ -61,8 +76,12 @@ public:
     std::shared_ptr<assets::TerrainData> data(std::string_view path);
     // Ready to draw. `who` tells apart objects that show the same file.
     const CachedTerrain* get(u64 who, std::string_view path, const TerrainShape& shape, const TerrainLook& look);
+    // The plants on it, by these rules; null without the ground. More than kMostPlants: thinner, which is said once.
+    const GrownPlants* plants(u64 who, std::string_view path, const TerrainShape& shape, std::span<const assets::PlantRule> rules, u32 seed);
+    static constexpr u64 kMostPlants = 1'000'000;
     // After data() was changed (the editor's brushes): only the chunks it touches are made again.
-    void changed(std::string_view path, const assets::TerrainArea& area, bool heights, bool layers);
+    enum class What : u8 { Heights, Layers, Plants };
+    void changed(std::string_view path, const assets::TerrainArea& area, What what);
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
 
 private:
@@ -72,7 +91,9 @@ private:
     MaterialCache* m_materials = nullptr;
     std::map<std::string, std::shared_ptr<assets::TerrainData>, std::less<>> m_data; // null: it can't be used
     std::map<std::pair<u64, std::string>, CachedTerrain> m_terrains;
-    u64 m_nextKey = 1;
+    std::map<std::pair<u64, std::string>, GrownPlants> m_plants;
+    u64 m_nextKey = 1, m_nextRevision = 1;
+    bool m_saidMany = false;
 };
 
 } // namespace ayana::render

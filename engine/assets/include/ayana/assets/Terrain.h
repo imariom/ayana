@@ -24,6 +24,8 @@ struct TerrainData {
     u32 chunks = 4;              // along a side
     std::vector<u16> heights;    // 0 the lowest, 65535 the highest; row by row, x along a row and z from row to row
     std::vector<Weights> layers; // as many
+    // What the brush did to each of four kinds of plants (D-368): 128 nothing, so that they grow as their rules say; 0 none grow, 255 as many as can be. Empty: 128 everywhere.
+    std::vector<Weights> plants;
 
     static TerrainData flat(u32 chunks, float height); // `height`: 0 to 1
     u32 points() const { return chunks * kChunk + 1; }
@@ -44,14 +46,14 @@ struct TerrainArea {
 
 // One dab of a brush. Sizes and places are parts of a side: 0 to 1.
 struct TerrainBrush {
-    enum class Kind : u8 { Raise, Lower, Smooth, Flatten, Paint } kind = Kind::Raise;
+    enum class Kind : u8 { Raise, Lower, Smooth, Flatten, Paint, Plant, Clear } kind = Kind::Raise;
     math::vec2 place{};
     float radius = 0.05f;
     float stretch = 1.0f;  // its radius from row to row, times this: round on a ground that isn't square
     float soft = 0.7f;     // how much of the radius its edge takes
     float amount = 0.01f;  // Raise and Lower: of the whole height; the others: how far to the goal, 0 to 1
     float goal = 0.0f;     // Flatten: the height
-    u32 layer = 0;         // Paint
+    u32 layer = 0;         // Paint; and which kind of plant: Plant, Clear
 };
 TerrainArea dab(TerrainData& t, const TerrainBrush& brush);
 

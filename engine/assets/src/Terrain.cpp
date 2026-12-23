@@ -100,6 +100,7 @@ TerrainArea dab(TerrainData& t, const TerrainBrush& b) {
         before.resize(static_cast<usize>(w) * (area.z1 - area.z0));
         for (u32 z = area.z0; z < area.z1; ++z) std::copy_n(t.heights.begin() + static_cast<std::ptrdiff_t>(t.at(area.x0, z)), w, before.begin() + static_cast<std::ptrdiff_t>(static_cast<usize>(z - area.z0) * w));
     }
+    if ((b.kind == Kind::Plant || b.kind == Kind::Clear) && t.plants.empty()) t.plants.assign(t.heights.size(), {128, 128, 128, 128});
     const float hard = 1.0f - std::clamp(b.soft, 0.0f, 1.0f);
     for (u32 z = area.z0; z < area.z1; ++z)
         for (u32 x = area.x0; x < area.x1; ++x) {
@@ -129,6 +130,15 @@ TerrainArea dab(TerrainData& t, const TerrainBrush& b) {
                 const usize layer = std::min<usize>(b.layer, TerrainData::kLayers - 1);
                 const float is = static_cast<float>(mine[layer]) / 255.0f, step = std::clamp(b.amount * part, 0.0f, 1.0f);
                 if (is < 1.0f && step > 0.0f) setLayer(mine, layer, std::max(is + (1.0f - is) * step, is + 1.0f / 255.0f)); // gets there in the end
+                break;
+            }
+            case Kind::Plant:
+            case Kind::Clear: {
+                u8& mine = t.plants[t.at(x, z)][std::min<usize>(b.layer, TerrainData::kLayers - 1)];
+                const float goal = b.kind == Kind::Plant ? 255.0f : 0.0f, is = static_cast<float>(mine), step = std::clamp(b.amount * part, 0.0f, 1.0f);
+                if (step <= 0.0f || is == goal) break;
+                const float to = is + (goal - is) * step;
+                mine = static_cast<u8>(goal > is ? std::ceil(to) : std::floor(to)); // gets there in the end
                 break;
             }
             }
@@ -208,22 +218,25 @@ bool heightsFromPicture(TerrainData& t, std::string_view file) {
 
 TerrainData resized(const TerrainData& t, u32 chunks) {
     TerrainData out = TerrainData::flat(chunks, 0.0f);
+    out.plants.resize(t.plants.empty() ? 0 : out.heights.size());
     const float most = static_cast<float>(out.points() - 1);
     for (u32 z = 0; z < out.points(); ++z)
         for (u32 x = 0; x < out.points(); ++x) {
             const vec2 place{static_cast<float>(x) / most, static_cast<float>(z) / most};
             const float last = static_cast<float>(t.points() - 1);
             out.heights[out.at(x, z)] = packed(t.heightAt(place));
-            out.layers[out.at(x, z)] = t.layers[t.at(static_cast<u32>(std::lround(place.x * last)), static_cast<u32>(std::lround(place.y * last)))];
+            const usize from = t.at(static_cast<u32>(std::lround(place.x * last)), static_cast<u32>(std::lround(place.y * last)));
+            out.layers[out.at(x, z)] = t.layers[from];
+            if (!t.plants.empty()) out.plants[out.at(x, z)] = t.plants[from];
         }
     return out;
 }
 
 // The magic, the chunks along a side, then packed with zlib: each height less the one before it, its low bytes and then its high ones, and the layers one after
-// the other. Neighbors are alike, so that packs well.
+// the other; then the plants the same way, if any were painted. Neighbors are alike, so that packs well.
 std::string writeTerrain(const TerrainData& t) {
     const usize n = t.heights.size();
-    std::vector<u8> plain(n * 6);
+    std::vector<u8> plain(n * (t.plants.size() == n ? 10 : 6));
     u16 before = 0;
     for (usize i = 0; i < n; ++i) {
         const u16 step = static_cast<u16>(t.heights[i] - before);
@@ -232,6 +245,9 @@ std::string writeTerrain(const TerrainData& t) {
         plain[n + i] = static_cast<u8>(step >> 8);
         for (usize l = 0; l < TerrainData::kLayers; ++l) plain[n * (2 + l) + i] = t.layers[i][l];
     }
+    if (plain.size() == n * 10)
+        for (usize i = 0; i < n; ++i)
+            for (usize l = 0; l < TerrainData::kLayers; ++l) plain[n * (6 + l) + i] = t.plants[i][l];
     int size = 0;
     unsigned char* z = stbi_zlib_compress(plain.data(), static_cast<int>(plain.size()), &size, 6);
     std::string out(kMagic, sizeof(kMagic));
@@ -250,8 +266,9 @@ std::optional<TerrainData> readTerrain(std::string_view file, std::string& error
     TerrainData t;
     t.chunks = chunks;
     const usize n = static_cast<usize>(t.points()) * t.points();
-    std::vector<u8> plain(n * 6);
-    if (stbi_zlib_decode_buffer(reinterpret_cast<char*>(plain.data()), static_cast<int>(plain.size()), file.data() + kHead, static_cast<int>(file.size() - kHead)) != static_cast<int>(plain.size()))
+    std::vector<u8> plain(n * 10);
+    const int size = stbi_zlib_decode_buffer(reinterpret_cast<char*>(plain.data()), static_cast<int>(plain.size()), file.data() + kHead, static_cast<int>(file.size() - kHead));
+    if (size != static_cast<int>(n * 6) && size != static_cast<int>(n * 10))
         return error = "it's damaged", std::nullopt;
     t.heights.resize(n);
     t.layers.resize(n);
@@ -260,6 +277,11 @@ std::optional<TerrainData> readTerrain(std::string_view file, std::string& error
         before = static_cast<u16>(before + (plain[i] | plain[n + i] << 8));
         t.heights[i] = before;
         for (usize l = 0; l < TerrainData::kLayers; ++l) t.layers[i][l] = plain[n * (2 + l) + i];
+    }
+    if (size == static_cast<int>(n * 10)) {
+        t.plants.resize(n);
+        for (usize i = 0; i < n; ++i)
+            for (usize l = 0; l < TerrainData::kLayers; ++l) t.plants[i][l] = plain[n * (6 + l) + i];
     }
     return t;
 }

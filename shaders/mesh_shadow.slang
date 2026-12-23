@@ -13,6 +13,9 @@ import common;
 [[vk::binding(5, 1)]] SamplerState mapSampler;
 
 [[vk::binding(0, 2)]] StructuredBuffer<float4x4> joints; // as in mesh_pbr
+#define FOLIAGE_SET 2
+#define FOLIAGE_FIRST 1
+#include "foliage.slangh"
 
 struct VSIn {
     float3 position : POSITION;
@@ -51,6 +54,15 @@ VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
     o.position = mul(frame.viewProj, mul(object.model, float4(at.xyz, 1.0)));
     o.uv = i.uv * object.uvScale.xy + asfloat(object.joints.zw); // a part of it: a lit sprite's frame (D-280)
     o.opacity = float2(object.baseColor.a, object.emissive.a);
+    return o;
+}
+
+[shader("vertex")]
+VSOut vsPlant(VSIn i, uint instance : SV_VulkanInstanceID) { // D-368
+    VSOut o;
+    o.position = mul(frame.viewProj, float4(plantVertex(i.position, i.normal, instance, plantPart.now.xyz).position, 1.0));
+    o.uv = i.uv * plantPart.look.uvScale.xy;
+    o.opacity = float2(plantPart.look.baseColor.a, plantPart.look.emissive.a);
     return o;
 }
 

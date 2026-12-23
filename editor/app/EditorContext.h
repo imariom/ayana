@@ -216,10 +216,11 @@ struct EditorContext {
     float scatterBrush = 2.0f; // and how far, in world units
     // 3D: dragging in the Scene view shapes the selected Terrain's ground, or paints a layer on it (D-367).
     struct GroundTool {
-        enum class Kind : u8 { None, Raise, Smooth, Flatten, Paint } kind = Kind::None; // Raise with Alt: lower
+        enum class Kind : u8 { None, Raise, Smooth, Flatten, Paint, Plant } kind = Kind::None; // Raise with Alt: lower. Plant (D-368) with Alt: clear
         float size = 12.0f;    // the brush's radius, in units
         float strength = 0.5f; // 0 to 1
         i32 layer = 1;         // Paint
+        i32 plant = 0;         // Plant: which kind
         assets::TerrainHills hills; // Make Hills' settings
         bool byShape = true;        // and whether it paints the layers too
         std::string stroke, before; // the file a stroke is on now ("": none), and what was in it

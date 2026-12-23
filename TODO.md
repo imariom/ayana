@@ -771,12 +771,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: a height field in chunks, simplified by distance; painted weights; Jolt's height field shape
   - Docs: manual 3d/terrain, tutorial landscape, docs/samples/highland
 
-- [ ] **5.17 Foliage** `[LOOK]` `[L]`
+- [x] **5.17 Foliage** `[LOOK]` `[L]` (D-368)
   - Why: meadows and forests that move
   - Current state: Scatter places objects one by one (D-296)
   - Done when: a hundred thousand plants sway in the wind and bend away from what walks through, painted on the terrain
   - Depends on: 5.16, 3.11
   - Approach: instances culled in compute; wind in the vertex shader
+  - Docs: manual 3d/foliage, tutorial meadow-in-the-wind, docs/samples/highland
 
 - [ ] **5.18 Weather and time of day** `[LOOK]` `[M]`
   - Why: rain, snow, storms, sunrise

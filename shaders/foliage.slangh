@@ -1,0 +1,71 @@
+// A landscape's plants (D-368): where a plant's vertex is, with the wind and what walks through it. mesh_pbr, mesh_shadow and mesh_motion include it, so that all three agree.
+// FOLIAGE_SET and FOLIAGE_FIRST say where its resources go: they come last in their set.
+
+struct Plant { // assets::Plant
+    float3 at;
+    float size;
+    float turn;
+    float slopeX, slopeZ;
+    uint kind;
+};
+struct PlantPart { // of one draw: a part of one kind's mesh. render::Foliage
+    ObjectData look;
+    float4x4 ground; // to the world
+    float4 wind;     // xyz, w = gusts
+    float4 moves;    // x = how much it sways, w = the mesh's height
+    float4 now, before; // how far gusts, their fronts and the shivering have come, for this picture and the last: added up, so that a change of the wind doesn't make them jump
+    float4 root, tip; // colors; root.w = how much one plant's differs from another's, tip.w = 1: it stands as the ground does, 0: upright
+};
+
+[[vk::binding(FOLIAGE_FIRST, FOLIAGE_SET)]] ConstantBuffer<PlantPart> plantPart;
+[[vk::binding(FOLIAGE_FIRST + 1, FOLIAGE_SET)]] StructuredBuffer<Plant> plants;
+[[vk::binding(FOLIAGE_FIRST + 2, FOLIAGE_SET)]] StructuredBuffer<uint2> plantsSeen; // foliage.slang
+
+// How far the wind bends a plant, as a part of its height.
+float2 windOn(float2 at, float when, float3 come) {
+    float speed = length(plantPart.wind.xz);
+    if (speed < 1e-3) return float2(0.0);
+    float2 dir = plantPart.wind.xz / speed, side = float2(-dir.y, dir.x);
+    float along = dot(at, dir), across = dot(at, side);
+    // Gusts run over the ground with the wind, in fronts that aren't straight.
+    float gust = 0.5 + 0.5 * sin(along * 0.28 - come.x + sin(across * 0.17 + come.y) * 1.7);
+    float bend = min(speed * 0.06, 0.7) * lerp(1.0, 0.3 + 1.4 * gust, plantPart.wind.w);
+    float shiver = sin(come.z + when * 6.2832 + along * 0.9) * 0.035 * sqrt(min(speed, 9.0));
+    return (dir * (bend + shiver) + side * shiver * 0.6) * plantPart.moves.x;
+}
+
+struct PlantVertex {
+    float3 position, normal; // in the world
+    float4 color;
+};
+PlantVertex plantVertex(float3 position, float3 normal, uint instance, float3 come) {
+    uint2 seen = plantsSeen[instance];
+    Plant p = plants[seen.x & 0xfffff];
+    float size = p.size * float(seen.x >> 20) / 4095.0;
+    float when = float(p.kind >> 16) / 65535.0, shade = float((p.kind >> 8) & 0xff) / 255.0;
+    // Turned around its stem, which stands upright or as the ground does.
+    float c = cos(p.turn), s = sin(p.turn);
+    float3 v = float3(position.x * c + position.z * s, position.y, position.z * c - position.x * s) * size;
+    float3 n = float3(normal.x * c + normal.z * s, normal.y, normal.z * c - normal.x * s);
+    float2 slope = float2(p.slopeX, p.slopeZ) * plantPart.tip.w;
+    float3 up = float3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.0)), slope.y);
+    float3 right = normalize(float3(up.y, -up.x, 0.0)), front = cross(right, up);
+    v = right * v.x + up * v.y + front * v.z;
+    n = right * n.x + up * n.y + front * n.z;
+
+    float3 base = mul(plantPart.ground, float4(p.at, 1.0)).xyz;
+    float3 world = base + mul(plantPart.ground, float4(v, 0.0)).xyz;
+    float high = saturate(position.y / max(plantPart.moves.w, 1e-4));
+    float tall = length(mul(plantPart.ground, float4(0.0, plantPart.moves.w * size, 0.0, 0.0)).xyz);
+    float2 lean = windOn(base.xz, when, come) + float2(f16tof32(seen.y & 0xffff), f16tof32(seen.y >> 16));
+    lean *= min(1.0, 0.95 / max(length(lean), 1e-4));
+    // It keeps its length: the further its tip goes, the lower it gets.
+    world.xz += lean * (tall * pow(high, 1.5));
+    world.y -= tall * high * (1.0 - sqrt(max(1.0 - dot(lean, lean) * high, 0.0)));
+
+    PlantVertex o;
+    o.position = world;
+    o.normal = normalize(mul(plantPart.ground, float4(n, 0.0)).xyz + float3(lean.x, 0.0, lean.y) * high * 0.5);
+    o.color = float4(lerp(plantPart.root.rgb, plantPart.tip.rgb, high) * (1.0 + (shade - 0.5) * 2.0 * plantPart.root.w), 1.0);
+    return o;
+}
