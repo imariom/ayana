@@ -4149,6 +4149,14 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-343 Assist has a composer (2026-12-23, the owner's request)
+
+* The input was one line with a button beside it and a note under it. It's one box now: it grows to six lines, Enter sends,
+  Shift+Enter starts a line, and where requests go and Send are inside it.
+* A Proposal's head says who sent it and how many changes it has, and a waiting one has the accent's border. Accept and Reject
+  are as wide as each other. Nothing about what a Proposal is or does changed (D-044, D-195).
+* The gear on the first line opens Preferences > AI.
+
 ## D-342 The UI Designer: add, align, and move the view (2026-12-23, the owner's request)
 
 * The toolbar's chips looked alike whether they opened a list or switched something. Now lists have an arrow, and what's

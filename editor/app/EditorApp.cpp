@@ -373,6 +373,7 @@ bool EditorApp::init() {
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.setViewSide = [this](SceneViewSide side) { setViewSide(side); };
+    m_ctx.openAssistSettings = [this] { openPreferences(10); };
     m_ctx.openProjectSettings = [this] { m_openProjectSettings = true; };
     m_ctx.runLua = [this](const std::string& source, std::string& out) {
         scripting::ScriptSystem& vm = m_ctx.playing ? m_scripts : m_consoleLua;

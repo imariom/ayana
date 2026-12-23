@@ -455,15 +455,17 @@ footer 58px with actions right-aligned (text → secondary → primary).
 
 **Assist (M3-B1, D-195; was the D-091 mock).** A panel in the Inspector's group. First line: a `brand` sparkle, the
 provider in semibold `text.secondary` ("Mock provider", or the model's name), the tooltip saying what is sent where,
-and Clear. The conversation: the user's words in a `bg.selected` bubble at the right; Assist's replies as plain text
+Clear and a gear (Preferences > AI). The conversation: the user's words in a `bg.selected` bubble at the right; Assist's replies as plain text
 after a `brand` sparkle, growing as they stream; each tool it used as one caption-size line under it (a `text.faint`
 search icon, the tool's title in `text.muted`: "Scene hierarchy"); a Proposal as the agents' card below, captioned
-"PROPOSAL · Assist" and indented under the reply; the session's own notes ("Stopped.") in caption-size `text.muted`;
-a provider error after a `status.error` alert icon in `text.secondary`. Empty: a short explanation (with the mock, that
-it knows the examples and calls no AI service) and the example requests as full-width rows. While waiting for the
-provider or a run tool: three dots, still with Reduce motion. Last: the input, a send button that becomes **Stop** (a
-square) while a request runs, and the provider line in caption-size `text.faint` ("Mock provider · nothing leaves this
-computer.", or "Sends this project's data to OpenAI."). When the provider can't run yet (no key, or no consent), the empty panel says what's missing in
+"Proposal · Assist" and indented under the reply; the session's own notes ("Stopped.") in caption-size `text.muted`;
+a provider error after a `status.error` alert icon in `text.secondary`. Empty: the shared empty state ("What should we build?")
+in the upper part and the example requests as plain rows above the composer. While waiting for the
+provider or a run tool: three dots, still with Reduce motion. Last, the composer (D-343): one box in `bg.input`, with what's
+typed (2 to 6 lines, as many as it needs; Enter sends, Shift+Enter starts a line) and under it, inside the box, where it goes
+in caption-size `text.muted` ("Nothing leaves this computer", or "Sends project data to OpenAI") and the send button, which
+becomes **Stop** (a square) while a request runs. Its border is `brand` while typing. When the provider can't run yet (no key,
+or no consent), the empty state says what's missing in
 `text.secondary` with a secondary button that opens the place to fix it ("Open Preferences", "Open Project Settings").
 
 **AI settings (M3-B1, D-197, D-198).** Preferences has an **AI** page (last): the Assist provider (Mock, OpenAI or
@@ -480,9 +482,10 @@ heading "<Agent> wants to work in this project" (semibold), what it can read and
 **Allow**. While an allowed agent is connected (not during Play), a strip under the top bar like the play banner but
 neutral: `bg.raised` with a 1px `border.control`, Assist's `brand` sparkle, "<Agent> is connected. Its changes wait
 for you as cards in Assist." in `text.primary`, and a **Disconnect** text button at the right (`text.secondary`,
-`text.primary` on hover). An agent's Proposal is the Assist card above, captioned "PROPOSAL · <Agent>" after a
+`text.primary` on hover). An agent's Proposal is the Assist card above, captioned "Proposal · <Agent>" after a
 `brand` sparkle, drawn above the conversation; its rows mark additions with a `status.ok` plus, removals
-(delete, remove component) with a `status.error` minus, and other changes in `status.info`. Accept is disabled during
+(delete, remove component) with a `status.error` minus, and other changes in `status.info`. A card's head is a strip like a component's in
+the Inspector, with how many changes at the right; a waiting one has an `accent` border and two equal buttons. Accept is disabled during
 Play (the tooltip says cards wait until Stop); after either button, the line says what happened ("Accepted. Applied as
 one undo step, …"). While agents are connected, Assist's first line adds them after the provider
 ("Mock provider · Connected: Claude Code"). Project Settings has an **AI** section after Physics: the checkbox, an explanation in

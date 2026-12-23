@@ -295,6 +295,7 @@ struct EditorContext {
 
     // Project and assets (null when no project is open).
     const assets::Project* project = nullptr;
+    std::function<void()> openAssistSettings; // Preferences > AI
     std::function<void()> openProjectSettings; // Project Settings (collision layers, ...)
     assets::AssetDatabase* assets = nullptr;
     render::TextureCache* textures = nullptr;

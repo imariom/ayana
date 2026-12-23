@@ -2,6 +2,7 @@
 // screen by the name it gave ui::debugRect. `--debug-<name>` runs one on a copy of the Sandbox.
 #include "../../panels/Panel.h"
 #include "../EditorApp.h"
+#include "assist/AssistSession.h"
 #include "../Widgets.h"
 
 #include <ayana/core/Files.h>
@@ -51,7 +52,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type"};
 
 } // namespace
 
@@ -383,6 +384,31 @@ void EditorApp::debugWorkflow() {
         }
         w.then(12, [this] { m_ctx.shading3D = render::Shading::Lit; });
         w.then(4, [this, expect] { expect(m_world.shading == render::Shading::Lit && m_world.drawSky, "and Lit brings everything back"); });
+    }
+
+    if (name == "assist-type") {
+        const auto press = [](ImGuiKey k, bool shift) {
+            if (shift) w.then(1, [] { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true); ImGui::GetIO().AddKeyEvent(ImGuiKey_LeftShift, true); });
+            w.then(1, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            w.then(1, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+            if (shift) w.then(1, [] { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false); ImGui::GetIO().AddKeyEvent(ImGuiKey_LeftShift, false); });
+        };
+        w.then(1, [this] { showPanel("Assist"); });
+        w.then(6, [] {});
+        click("assist.prompt");
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("Create a cube called Crate"); });
+        w.then(2, [] {});
+        press(ImGuiKey_Enter, true);
+        w.then(4, [this, expect] { expect(m_assist && m_assist->entries().empty(), "Shift+Enter doesn't send"); });
+        w.then(1, [] { ImGui::GetIO().AddInputCharactersUTF8("at (2, 0, 0)"); });
+        w.then(2, [] {});
+        press(ImGuiKey_Enter, false);
+        w.then(4, [this, expect] {
+            expect(m_assist && !m_assist->entries().empty() && m_assist->entries().front().text == "Create a cube called Crate\nat (2, 0, 0)",
+                   "Enter sends both lines");
+        });
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("next"); });
+        w.then(4, [expect] { expect(ImGui::GetIO().WantTextInput, "and the next one can be typed at once"); });
     }
 
     if (name == "console-search") {

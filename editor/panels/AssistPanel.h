@@ -75,7 +75,7 @@ private:
     };
     // A Proposal card; true when one of its buttons was pressed (`accept` says which).
     struct CardView {
-        std::string caption; // "PROPOSAL · Assist"
+        std::string caption; // "Proposal · Assist"
         std::string title;
         const std::vector<std::string>* lines = nullptr;
         bool waiting = true;
@@ -89,6 +89,7 @@ private:
     void drawEmpty();
     void drawEntries();
     void drawComposer();
+    float composerHeight(float width) const; // as much as what's typed needs
 
     assist::AssistSession* m_session = nullptr;
     std::string m_blocked, m_blockedButton;
@@ -104,7 +105,8 @@ private:
     u64 m_pressedId = 0;
     bool m_pressedAccept = false;
 
-    char m_input[1024] = {};
+    char m_input[4096] = {};
+    bool m_focusInput = false;
     bool m_scrollToEnd = false;
     usize m_seenEntries = 0;
     usize m_seenText = 0;
