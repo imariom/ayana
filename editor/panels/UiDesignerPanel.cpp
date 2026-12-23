@@ -354,7 +354,7 @@ void UiDesignerPanel::draw(EditorContext& ctx) {
     m_canvasScale = s.get<scene::UiCanvas>(canvas)->scale;
 
     const float barH = 36.0f, statusH = 28.0f;
-    ImGui::SetCursorScreenPos({min.x + 10.0f, min.y + (barH - m.fieldHeight) * 0.5f});
+    ImGui::SetCursorScreenPos({min.x + 10.0f, min.y + (barH - m.inputHeight) * 0.5f});
     toolbar(ctx, canvas);
     if (!s.exists(canvas)) return; // the toolbar can change the scene
     if (previewing && ctx.playing) setPreview(ctx, false);
@@ -362,42 +362,109 @@ void UiDesignerPanel::draw(EditorContext& ctx) {
     statusLine(ctx, {min.x, min.y + avail.y - statusH}, avail.x);
 }
 
+// Add an element, what's shown and how; at the right the zoom and Preview.
 void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     scene::Scene& s = *ctx.scene;
-    const float h = m.fieldHeight;
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const auto chip = [&](const char* id, const char* icon, const std::string& label, bool active, const char* tip) {
-        const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi, label);
-        const bool iconOnly = icon && label.empty();
-        const ImVec2 size{iconOnly ? h + 4.0f : ts.x + (icon ? 40.0f : 22.0f), h};
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        const bool pressed = ImGui::InvisibleButton(id, size);
-        const bool hovered = ImGui::IsItemHovered();
-        dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, active ? c.bgSelected.u32() : hovered ? c.bgHover.u32() : c.bgRaised.u32(),
-                          m.radiusButton);
-        float x = p.x + 11.0f;
-        if (iconOnly) {
-            ui::drawIcon(dl, icon, {p.x + size.x * 0.5f, p.y + h * 0.5f}, m.iconSize,
-                         active ? c.accentText.u32() : c.textSecondary.u32());
-        } else if (icon) {
-            ui::drawIcon(dl, icon, {x + 7.0f, p.y + h * 0.5f}, m.iconSize, active ? c.accentText.u32() : c.textSecondary.u32());
-            x += 20.0f;
+    const float h = m.inputHeight, gap = 6.0f;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - 10.0f;
+
+    // The right end first: what's left is for the rest.
+    const char* previewLabel = previewing ? "Stop Preview" : "Preview";
+    const float pw = ui::textSize(fonts().semibold, m.fontUi, "Stop Preview").x + 40.0f;
+    float end = right - pw;
+    ImGui::SetCursorScreenPos({end, p.y});
+    if (ui::secondaryButton("##preview", previewing ? icons::kSquare : icons::kPlay, previewLabel, {pw, h})) setPreview(ctx, !previewing);
+    ui::debugRect("ui-designer.preview");
+    if (ImGui::IsItemHovered() && !ui::anyPopupOpen())
+        ImGui::SetTooltip("%s", previewing ? "Stop, and put back everything the preview changed (Esc)"
+                                           : "Try the UI here: click, Tab, type, drag. Scripts don't run; changes are undone when you stop");
+    const float zoomW = 2.0f * h + 52.0f + 8.0f;
+    if (end - gap - zoomW > p.x + 430.0f) { // the wheel does it too
+        float x = end - gap * 2.0f - zoomW;
+        end = x;
+        ImGui::SetCursorScreenPos({x, p.y});
+        if (ui::iconButton("##out", icons::kMinus, h, "Smaller (or the wheel)")) zoomTo(m_shown / 1.25f);
+        ImGui::SetCursorScreenPos({x += h + 4.0f, p.y});
+        if (ui::secondaryButton("##fit", nullptr, std::format("{:.0f}%", m_shown * ImGui::GetIO().DisplayFramebufferScale.x * 100.0f), {52.0f, h})) {
+            m_zoom = 0.0f;
+            m_pan = {};
         }
-        ui::drawText(dl, fonts().medium, m.fontUi, {x, IM_ROUND(p.y + (h - ts.y) * 0.5f)},
-                     active ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
-        if (hovered && tip && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip);
-        ImGui::SameLine(0.0f, 6.0f);
+        ui::debugRect("ui-designer.fit");
+        if (ImGui::IsItemHovered() && !ui::anyPopupOpen()) ImGui::SetTooltip("Show the whole canvas");
+        ImGui::SetCursorScreenPos({x + 52.0f + 4.0f, p.y});
+        if (ui::iconButton("##in", icons::kPlus, h, "Larger (or the wheel)")) zoomTo(m_shown * 1.25f);
+        ui::debugRect("ui-designer.in");
+    }
+
+    ImGui::SetCursorScreenPos(p);
+    ImGui::BeginDisabled(previewing || ctx.playing);
+    if (ui::secondaryButton("##add", icons::kPlus, "Element", {92.0f, h})) ui::openMenu("##kinds");
+    ImGui::EndDisabled();
+    ui::debugRect("ui-designer.add");
+    if (ImGui::IsItemHovered() && !ui::anyPopupOpen()) ImGui::SetTooltip("Add an element, inside the selected one");
+    float x = ImGui::GetItemRectMax().x + gap;
+    if (ui::beginPopup("##kinds", 160.0f)) {
+        for (const UiKind& k : uiKinds()) {
+            if (ui::iconMenuItem(k.icon, k.label)) createUiElement(ctx, k.create, isUiElement(s, ctx.selected) ? ctx.selected : canvas);
+            ui::debugRect(std::string("ui-designer.kind.") + k.label);
+        }
+        ui::endPopup();
+        if (!s.exists(canvas)) return;
+    }
+    const auto dropdown = [&](const char* id, const char* icon, const std::string& label, const char* tip) {
+        const float w = ui::textSize(fonts().regular, m.fontUi, label).x + (icon ? m.iconSize + 8.0f : 0.0f) + 42.0f;
+        if (x + w > end - gap) return false; // no room: it's in View, or the Hierarchy
+        ImGui::SetCursorScreenPos({x, p.y});
+        const bool pressed = ui::dropdownChip(id, icon, label, h, c.bgInput.u32(), c.borderControl.u32(), m.radiusInput, 0.0f);
+        ui::debugRect(std::string("ui-designer.") + (id + 2));
+        if (ImGui::IsItemHovered() && !ui::anyPopupOpen()) ImGui::SetTooltip("%s", tip);
+        x += w + gap;
         return pressed;
     };
-    // The document (mockup 09): the open .ui file, else the canvas; its menu lists the scene's canvases and the
-    // project's UI documents.
+    const std::string res = m_preset == 0 ? std::format("{:.0f} x {:.0f}", m_preview.x, m_preview.y) : std::string(kResolutions[m_preset].name);
+    if (dropdown("##view", icons::kEye, "View", "Snapping, guides, and how buttons are shown")) ui::openMenu("##views");
+    if (dropdown("##res", icons::kMonitorSmartphone, res, "Preview another screen size")) ui::openMenu("##resolutions");
+    // The document (mockup 09): the open .ui file, else the canvas.
     const bool document = ctx.sceneFile.ends_with(".ui");
-    if (chip("##doc", icons::kFile, document ? ctx.sceneFile : s.name(canvas), false, "The UI shown: a canvas or a UI document"))
-        ui::openMenu("##docs");
+    if (dropdown("##doc", icons::kFile, document ? ctx.sceneFile : s.name(canvas), "The UI shown: a canvas or a UI document")) ui::openMenu("##docs");
+
+    if (ui::beginPopup("##views", 210.0f)) {
+        ui::menuItem("Snap to 8 Units", nullptr, &snap);
+        ui::menuItem("Safe Area", nullptr, &safeArea);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Where TVs and phones may cut the edges");
+        ui::menuItem("Navigation Arrows", nullptr, &navigationArrows);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("From a selected button: where the keyboard and gamepad go");
+        ui::menuSeparator();
+        if (ui::beginMenu("Show Buttons")) {
+            static constexpr const char* kStates[] = {"Normal", "Hover", "Pressed", "Focused", "Disabled"};
+            if (ui::menuItem("As They Are", nullptr, stateShown < 0)) stateShown = -1;
+            ui::menuSeparator();
+            for (int i = 0; i < 5; ++i)
+                if (ui::menuItem(kStates[i], nullptr, stateShown == i)) stateShown = i;
+            ui::endMenu();
+        }
+        if (ui::beginMenu("Canvas Size")) {
+            for (const scene::UiScaleMode mode : {scene::UiScaleMode::ScaleWithScreen, scene::UiScaleMode::WholeSteps, scene::UiScaleMode::ConstantPixels})
+                if (ui::menuItem(scaleModeName(mode), nullptr, s.get<scene::UiCanvas>(canvas)->scaleMode == mode)) {
+                    s.get<scene::UiCanvas>(canvas)->scaleMode = mode;
+                    ctx.commands->markEdit("Change Scale Mode");
+                }
+            ui::endMenu();
+        }
+        ui::endPopup();
+    }
+    if (ui::beginPopup("##resolutions")) {
+        for (int i = 0; i < static_cast<int>(std::size(kResolutions)); ++i) {
+            const std::string label = i == 0 ? "The canvas's own size" : kResolutions[i].name;
+            if (ui::menuItem(label.c_str(), nullptr, m_preset == i)) m_preset = i;
+        }
+        ui::endPopup();
+    }
     if (ui::beginPopup("##docs")) {
-        ui::menuItem("Canvases in this scene", nullptr, false, false);
+        ui::menuHeading("Canvases in this scene");
         for (const EntityId e : s.all())
             if (s.has<scene::UiCanvas>(e) && scene::canvasOf(s, e) == e && ui::menuItem(s.name(e).c_str(), nullptr, e == canvas))
                 ctx.selectOnly(e);
@@ -406,76 +473,94 @@ void UiDesignerPanel::toolbar(EditorContext& ctx, EntityId canvas) {
             for (const assets::AssetInfo* a : ctx.assets->all())
                 if (a->type == assets::AssetType::Ui) docs.push_back(a->path);
             std::sort(docs.begin(), docs.end());
-            ui::menuSeparator();
-            ui::menuItem(docs.empty() ? "No UI documents yet" : "UI documents", nullptr, false, false);
+            if (!docs.empty()) {
+                ui::menuSeparator();
+                ui::menuHeading("UI documents");
+            }
             for (const std::string& d : docs)
                 if (ui::menuItem(d.c_str(), nullptr, document && d.ends_with(ctx.sceneFile))) ctx.openSceneAsset(d);
         }
         ui::endPopup();
     }
-    // Resolution.
-    const std::string res = m_preset == 0 ? std::format("{:.0f} x {:.0f} \xc2\xb7 canvas", m_preview.x, m_preview.y)
-                                          : std::string(kResolutions[m_preset].name);
-    if (chip("##res", icons::kMonitorSmartphone, res, false, "Preview another screen size")) ui::openMenu("##resolutions");
-    if (ui::beginPopup("##resolutions")) {
-        for (int i = 0; i < static_cast<int>(std::size(kResolutions)); ++i) {
-            const std::string label = i == 0 ? "The canvas's resolution" : kResolutions[i].name;
-            if (ui::menuItem(label.c_str(), nullptr, m_preset == i)) m_preset = i;
+}
+
+void UiDesignerPanel::zoomTo(float shown) {
+    const float before = m_shown;
+    m_zoom = std::clamp(shown, 0.05f, 8.0f);
+    m_pan = m_pan * (m_zoom / before); // around the middle
+}
+
+// What can be moved of the selection: not a canvas, a locked one, or what a layout places.
+std::vector<EntityId> UiDesignerPanel::movable(const EditorContext& ctx) const {
+    std::vector<EntityId> out;
+    const scene::Scene& s = *ctx.scene;
+    for (const EntityId e : ctx.selectedEntities())
+        if (s.has<scene::UiRect>(e) && !s.has<scene::UiCanvas>(e) && !uiLocked(s, e) && !scene::drivenByLayout(s, e)) out.push_back(e);
+    return out;
+}
+
+// One element to its parent's edge or middle, several to the edge or middle of them all. `axis` 0 across, 1 down;
+// `side` 0 the start, 1 the middle, 2 the end.
+void UiDesignerPanel::align(EditorContext& ctx, int axis, int side) {
+    scene::Scene& s = *ctx.scene;
+    const std::vector<EntityId> list = movable(ctx);
+    if (list.empty()) return;
+    const auto span = [axis](const vec4& r) { return axis == 0 ? vec2{r.x, r.x + r.z} : vec2{r.y, r.y + r.w}; };
+    vec2 to = span(list.size() == 1 ? scene::parentRect(s, list.front()) : s.get<scene::UiRect>(list.front())->rect);
+    if (list.size() > 1)
+        for (const EntityId e : list) {
+            const vec2 r = span(s.get<scene::UiRect>(e)->rect);
+            to = {std::min(to.x, r.x), std::max(to.y, r.y)};
         }
-        ui::endPopup();
+    for (const EntityId e : list) {
+        scene::UiRect& r = *s.get<scene::UiRect>(e);
+        const vec2 is = span(r.rect);
+        r.position[axis] += side == 0 ? to.x - is.x : side == 2 ? to.y - is.y : (to.x + to.y - is.x - is.y) * 0.5f;
     }
-    if (chip("##scale", nullptr, scaleModeName(s.get<scene::UiCanvas>(canvas)->scaleMode), false, "How the canvas fits the screen"))
-        ui::openMenu("##scales");
-    if (ui::beginPopup("##scales")) {
-        for (const scene::UiScaleMode mode : {scene::UiScaleMode::ScaleWithScreen, scene::UiScaleMode::WholeSteps,
-                                              scene::UiScaleMode::ConstantPixels})
-            if (ui::menuItem(scaleModeName(mode), nullptr, s.get<scene::UiCanvas>(canvas)->scaleMode == mode)) {
-                s.get<scene::UiCanvas>(canvas)->scaleMode = mode;
-                ctx.commands->markEdit("Change Scale Mode");
+    ctx.commands->markEdit(list.size() == 1 ? "Align UI Element" : "Align UI Elements");
+}
+
+// The six ways to align, over the canvas while something can be moved.
+void UiDesignerPanel::alignStrip(EditorContext& ctx, ImVec2 topRight) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const usize count = movable(ctx).size();
+    if (count == 0 || previewing || ctx.playing) return;
+    constexpr float kButton = 26.0f, kPad = 3.0f, kApart = 7.0f;
+    const ImVec2 size{kButton * 6.0f + kApart + kPad * 2.0f, kButton + kPad * 2.0f}, p{topRight.x - size.x, topRight.y};
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, c.bgPanel.u32(), m.radiusButton);
+    dl->AddRect(p, {p.x + size.x, p.y + size.y}, c.borderControl.u32(), m.radiusButton);
+    static constexpr const char* kNames[2][3] = {{"Left", "Center", "Right"}, {"Top", "Middle", "Bottom"}};
+    for (int axis = 0; axis < 2; ++axis)
+        for (int side = 0; side < 3; ++side) {
+            const ImVec2 at{p.x + kPad + kButton * static_cast<float>(axis * 3 + side) + (axis ? kApart : 0.0f), p.y + kPad};
+            ImGui::SetCursorScreenPos(at);
+            ImGui::PushID(axis * 3 + side);
+            const bool pressed = ImGui::InvisibleButton("##align", {kButton, kButton});
+            ImGui::PopID();
+            ui::debugRect(std::format("ui-designer.align.{}", kNames[axis][side]));
+            const bool hovered = ImGui::IsItemHovered();
+            if (hovered) {
+                dl->AddRectFilled(at, {at.x + kButton, at.y + kButton}, c.bgHover.u32(), m.radiusInput);
+                if (!ui::anyPopupOpen()) ImGui::SetTooltip("Align %s%s", kNames[axis][side], count == 1 ? " in its parent" : "");
             }
-        ui::endPopup();
-    }
-    if (chip("##snap", icons::kGrid, "Snap 8", snap, "Snap moves and resizes to 8 canvas units")) snap = !snap;
-    if (chip("##safe", icons::kFrame, "Safe area", safeArea, "Show where TVs and phones may cut the edges")) safeArea = !safeArea;
-    // Right-aligned: zoom, then Preview.
-    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x - 10.0f;
-    const std::string zoom = std::format("{:.0f}%", m_shown * ImGui::GetIO().DisplayFramebufferScale.x * 100.0f);
-    const float zw = ui::textSize(fonts().medium, m.fontUi, zoom).x + 22.0f;
-    const char* previewLabel = previewing ? "Stop Preview" : "Preview";
-    const float pw = ui::textSize(fonts().medium, m.fontUi, previewLabel).x + 40.0f;
-    static constexpr const char* kStates[] = {"Normal", "Hover", "Pressed", "Focused", "Disabled"};
-    const std::string stateLabel = std::string("State: ") + (stateShown < 0 ? "Live" : kStates[stateShown]);
-    const float sw = ui::textSize(fonts().medium, m.fontUi, stateLabel).x + 22.0f;
-    // From the right edge: Preview always, then the State preview, then zoom while there's room.
-    const float cursorX = ImGui::GetCursorScreenPos().x, rowY = ImGui::GetCursorScreenPos().y;
-    const float previewX = right - pw;
-    const float stateX = previewX - 6.0f - sw;
-    const float zoomX = stateX - 6.0f - (zw + 2.0f * (h + 10.0f) + 50.0f);
-    if (zoomX >= cursorX) {
-        ImGui::SetCursorScreenPos({zoomX, rowY});
-        if (chip("##fit", nullptr, "Fit", m_zoom == 0.0f, "Fit the canvas in the view")) m_zoom = 0.0f;
-        if (chip("##out", icons::kMinus, "", false, "Zoom out")) m_zoom = std::max(0.05f, m_shown / 1.25f);
-        chip("##zoom", nullptr, zoom, false, nullptr);
-        if (chip("##in", icons::kPlus, "", false, "Zoom in")) m_zoom = std::min(8.0f, m_shown * 1.25f);
-    }
-    if (stateX >= cursorX) {
-        ImGui::SetCursorScreenPos({stateX, rowY});
-        // The State preview (mockup 11).
-        if (chip("##state", nullptr, stateLabel, stateShown >= 0, "Show every button in one state")) ui::openMenu("##states");
-        if (ui::beginPopup("##states")) {
-            if (ui::menuItem("Live (as the pointer and keys make it)", nullptr, stateShown < 0)) stateShown = -1;
-            ui::menuSeparator();
-            for (int i = 0; i < 5; ++i)
-                if (ui::menuItem(kStates[i], nullptr, stateShown == i)) stateShown = i;
-            ui::endPopup();
+            // A line, and a long and a short bar against it.
+            const ImU32 ink = hovered ? c.textPrimary.u32() : c.iconDefault.u32();
+            const float edge = side == 0 ? 6.5f : side == 1 ? 13.0f : 19.5f;
+            const auto put = [&](float a0, float b0, float a1, float b1) { // a: along the axis, b: across it
+                if (axis == 0) dl->AddRectFilled({at.x + a0, at.y + b0}, {at.x + a1, at.y + b1}, ink);
+                else dl->AddRectFilled({at.x + b0, at.y + a0}, {at.x + b1, at.y + a1}, ink);
+            };
+            put(edge - 0.5f, 5.0f, edge + 0.5f, 21.0f);
+            const auto bar = [&](float length, float b) {
+                const float a = side == 0 ? edge + 2.0f : side == 1 ? edge - length * 0.5f : edge - 2.0f - length;
+                put(a, b, a + length, b + 4.0f);
+            };
+            bar(11.0f, 7.5f);
+            bar(7.0f, 14.5f);
+            if (pressed) align(ctx, axis, side);
         }
-    }
-    ImGui::SetCursorScreenPos({std::max(previewX, cursorX), rowY});
-    if (chip("##preview", previewing ? icons::kSquare : icons::kPlay, previewLabel, previewing,
-             previewing ? "Stop, and put back everything the preview changed (Esc)"
-                        : "Try the UI here: click, Tab, type, drag. Scripts don't run; changes are undone when you stop"))
-        setPreview(ctx, !previewing);
-    ImGui::NewLine();
 }
 
 void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min, ImVec2 size) {
@@ -484,13 +569,11 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
     scene::Scene& s = *ctx.scene;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (size.x < 20.0f || size.y < 20.0f) return;
-    const float fb = ImGui::GetIO().DisplayFramebufferScale.x;
     const float fit = std::min((size.x - 40.0f) / m_preview.x, (size.y - 40.0f) / m_preview.y);
     m_shown = m_zoom > 0.0f ? m_zoom : std::max(0.02f, fit);
     const ImVec2 shownSize{m_preview.x * m_shown, m_preview.y * m_shown};
-    m_origin = {IM_ROUND(min.x + (size.x - shownSize.x) * 0.5f), IM_ROUND(min.y + (size.y - shownSize.y) * 0.5f)};
+    m_origin = {IM_ROUND(min.x + (size.x - shownSize.x) * 0.5f + m_pan.x), IM_ROUND(min.y + (size.y - shownSize.y) * 0.5f + m_pan.y)};
     const ImVec2 end{m_origin.x + shownSize.x, m_origin.y + shownSize.y};
-    (void)fb;
 
     dl->PushClipRect(min, {min.x + size.x, min.y + size.y}, true);
     if (const ImTextureID tex = ui::texture(ctx.uiTexture)) dl->AddImage(tex, m_origin, end);
@@ -517,9 +600,27 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
                          ImVec2{m_origin.x + (r.x + r.z) * m_shown, m_origin.y + (r.y + r.w) * m_shown}};
     };
     ImGui::SetCursorScreenPos(min);
+    ImGui::SetNextItemAllowOverlap(); // the align buttons are over it
     ImGui::InvisibleButton("##designer", size);
     const bool hovered = ImGui::IsItemHovered();
+    const bool activated = ImGui::IsItemActivated(), active = ImGui::IsItemActive();
     const ImVec2 mouse = ImGui::GetIO().MousePos;
+    // The wheel zooms where the mouse is; the middle or right button moves the view. Seen from the next frame.
+    if (hovered && !previewing) {
+        if (const float wheel = ImGui::GetIO().MouseWheel; wheel != 0.0f) {
+            const vec2 at{(mouse.x - m_origin.x) / m_shown, (mouse.y - m_origin.y) / m_shown};
+            m_zoom = std::clamp(m_shown * std::pow(1.15f, wheel), 0.05f, 8.0f);
+            m_pan = {mouse.x - at.x * m_zoom - min.x - (size.x - m_preview.x * m_zoom) * 0.5f,
+                     mouse.y - at.y * m_zoom - min.y - (size.y - m_preview.y * m_zoom) * 0.5f};
+        }
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) || ImGui::IsMouseClicked(ImGuiMouseButton_Right)) m_panning = true;
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle) && !ImGui::IsMouseDown(ImGuiMouseButton_Right)) m_panning = false;
+    if (m_panning) {
+        if (m_zoom <= 0.0f) m_zoom = m_shown;
+        m_pan = m_pan + vec2{ImGui::GetIO().MouseDelta.x, ImGui::GetIO().MouseDelta.y};
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+    }
     // What a scroll view shows of an element (D-110): picked and outlined only there.
     const auto visible = [&](EntityId e, ImVec2 p) {
         const vec4 clip = scene::uiClip(s, e);
@@ -636,7 +737,7 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
     dl->PopClipRect();
 
     // Mouse: select, move, resize.
-    if (ImGui::IsItemActivated()) {
+    if (activated) {
         m_dragStart = mouse;
         m_grabs.clear();
         m_drag = Drag::None;
@@ -660,8 +761,9 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
                     m_grabs.push_back({s.guid(e), r->position, r->size, r->rect});
         }
     }
-    if (ImGui::IsItemActive() && m_drag != Drag::None && !m_grabs.empty()) drag(ctx);
-    if (!ImGui::IsItemActive()) m_drag = Drag::None;
+    if (active && m_drag != Drag::None && !m_grabs.empty()) drag(ctx);
+    if (!active) m_drag = Drag::None;
+    alignStrip(ctx, {min.x + size.x - 10.0f, min.y + 6.0f});
     // Keys: nudge.
     if (ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput && primary != scene::kNoEntity) {
         const float step = ImGui::GetIO().KeyShift ? kSnap : 1.0f;
@@ -759,7 +861,7 @@ void UiDesignerPanel::statusLine(EditorContext& ctx, ImVec2 min, float width) {
     const float y = IM_ROUND(min.y + 6.0f);
     ui::drawText(dl, fonts().regular, m.fontUi, {min.x + 14.0f, y}, c.textSecondary.u32(), what);
     const char* hint = m_showingArrows ? "Blue arrows: keyboard and gamepad navigation order"
-                                       : "Drag to move \xc2\xb7 handles resize \xc2\xb7 Alt: from the center \xc2\xb7 Arrows nudge 1 px, Shift 8 px";
+                                       : "Alt resizes from the center \xc2\xb7 Arrows nudge 1, Shift 8 \xc2\xb7 Right drag moves the view";
     const ImVec2 hs = ui::textSize(fonts().regular, m.fontUi, hint);
     if (hs.x + ui::textSize(fonts().regular, m.fontUi, what).x + 60.0f < width)
         ui::drawText(dl, fonts().regular, m.fontUi, {min.x + width - hs.x - 14.0f, y},

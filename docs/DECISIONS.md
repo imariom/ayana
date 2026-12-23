@@ -4149,6 +4149,15 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-342 The UI Designer: add, align, and move the view (2026-12-23, the owner's request)
+
+* The toolbar's chips looked alike whether they opened a list or switched something. Now lists have an arrow, and what's
+  switched (snapping, the safe area, the navigation arrows, buttons shown in one state, how the canvas scales) is in View.
+* **+ Element** adds any kind inside the selected element, without the Add Element panel.
+* Six **align** buttons are over the canvas while something can be moved: one element aligns in its parent, several with each
+  other. Its place changes, not its anchors.
+* The wheel zooms where the mouse is, and a drag with the right or middle button moves the view, as in the Scene view.
+
 ## D-341 The Tile Palette has three views, and an area's rules are rows (2026-12-23, the owner's request)
 
 * **Tiles, Terrains and Areas** are a switch at the top, in place of two buttons with only a picture. Tiles has everything to
