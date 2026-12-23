@@ -16,6 +16,9 @@ import probes;
 [[vk::binding(3, 1)]] Texture2D emissiveMap;
 [[vk::binding(4, 1)]] Texture2D occlusionMap; // in red: how much of the light from around reaches the surface
 [[vk::binding(5, 1)]] SamplerState mapSampler;
+#ifdef CUSTOM_SET // a project's shader (D-354) goes on in this set. It's here because Metal's slots follow the order of these lines
+#include "custom.slangh"
+#endif
 
 [[vk::binding(0, 2)]] Texture2DArray sunShadows; // depths seen from the sun, a cascade each
 [[vk::binding(1, 2)]] SamplerComparisonState shadowSampler;
@@ -81,6 +84,15 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
     o.material = object.material;
     o.emissive = object.emissive;
     o.occlusion = object.uvScale.zw;
+#ifdef CUSTOM_VERTEX // a project's shader moves it (custom.slangh, D-354)
+    Vertex v = { o.worldPos, o.normal, o.uv, o.color };
+    vertex(v);
+    o.worldPos = v.position;
+    o.position = mul(frame.viewProj, float4(v.position, 1.0));
+    o.normal = v.normal;
+    o.uv = v.uv;
+    o.color = v.color;
+#endif
     return o;
 }
 
@@ -283,6 +295,10 @@ float sunlight(float3 worldPos, float3 N) {
 
 // How much of the light arriving along -L a surface sends to the eye, along V.
 float3 reflected(float3 N, float3 V, float3 L, float3 albedo, float metallic, float roughness, float3 F0) {
+#ifdef CUSTOM_LIGHT // a project's shader says (custom.slangh, D-354)
+    Light l = { albedo, N, L, V, metallic, roughness };
+    return light(l);
+#else
     float3 H = normalize(V + L);
     float NdotL = saturate(dot(N, L));
     float NdotV = max(dot(N, V), 1e-4);
@@ -292,6 +308,7 @@ float3 reflected(float3 N, float3 V, float3 L, float3 albedo, float metallic, fl
     float3 specular = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
     float3 kd = (1.0 - F) * (1.0 - metallic);
     return (kd * albedo / PI + specular) * NdotL;
+#endif
 }
 
 // How much of a point or spot light gets to a surface that it's `away` from, `L` being the way to the light.

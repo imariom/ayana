@@ -62,7 +62,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -90,6 +90,9 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {4, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {5, DescriptorType::Sampler, ShaderStage::Fragment}};
     m_mapsLayout = ctx.device.createDescriptorSetLayout({maps});
+    std::vector<rhi::DescriptorBinding> withCustom(std::begin(maps), std::end(maps));
+    std::ranges::copy(Context::customBindings(), std::back_inserter(withCustom));
+    m_customLayout = ctx.device.createDescriptorSetLayout({withCustom});
     m_mapSampler = ctx.device.createSampler({.maxAnisotropy = 8}); // repeats, between mip levels too
     const rhi::DescriptorBinding view[] = {{0, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {1, DescriptorType::Sampler, ShaderStage::Fragment},
@@ -184,6 +187,7 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_flat);
     m_ctx.device.destroy(m_mapSampler);
     m_ctx.device.destroy(m_mapsLayout);
+    m_ctx.device.destroy(m_customLayout);
     for (auto& [id, m] : m_clothMeshes) dropClothMesh(m);
     for (auto& [key, m] : m_shapeMeshes) destroyMesh(m_ctx.device, m.mesh);
     m_ctx.destroyRing(m_objects);
@@ -405,7 +409,9 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     }
     writeJoints(world);
     m_materialSets.clear(); // the shadows' lists and the view's use the same sets
+    m_blocks.clear();
     releaseStaleTextureSets();
+    m_custom.sweep();
     m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f};
     fu.shadow = {};
     if (world.sun.shadows && world.sun.intensity > 0.0f && world.sun.shadowStrength > 0.0f) addShadows(passes, world, camera, width / height, fu);
@@ -935,12 +941,20 @@ Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
     key.doubleSided = m.asset.doubleSided;
     key.normalMapped = m.normal && has(mesh.streams(), VertexStreams::Tangents); // without tangents it can't be read
     key.textured = key.normalMapped || m.baseColor || m.metallicRoughness || m.emissive || m.occlusion || key.blend == MaterialBlend::Cutout;
+    if (const GpuShader* s = m.shaderFor(ShaderUse::Mesh)) {
+        key.shader = static_cast<u32>(s->id);
+        key.textured = true; // it has its textures in any case
+    }
     return key;
 }
 
-rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
-    const auto [it, isNew] = m_meshes.try_emplace(key.value());
-    if (!isNew) return it->second;
+rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* material) {
+    auto it = m_meshes.end(); // the project's shaders have theirs in m_custom
+    if (!key.shader) {
+        bool isNew = false;
+        std::tie(it, isNew) = m_meshes.try_emplace(key.value());
+        if (!isNew) return it->second;
+    }
     AYANA_PROFILE_SCOPE_IN(Render, "Make a pipeline");
     const auto shader = [&](rhi::ShaderStage stage, std::string_view entry) {
         return m_ctx.shader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), stage, entry, entry);
@@ -990,10 +1004,6 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
     if (key.colored) entry += "Colored";
     if (entry == "vs") entry = "vsMain";
     rhi::GraphicsPipelineDesc desc{
-        .vertexShader = shader(rhi::ShaderStage::Vertex, entry),
-        .fragmentShader = shader(rhi::ShaderStage::Fragment, key.normalMapped ? (cutout ? "fsMappedCutout" : "fsMapped")
-                                                             : key.textured   ? (cutout ? "fsTexturedCutout" : "fsTextured")
-                                                                              : "fsMain"),
         .vertexAttributes = input.attributes,
         .vertexBuffers = input.buffers,
         .setLayouts = std::span(layouts).first(key.posed ? 4 : 3),
@@ -1006,19 +1016,33 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key) {
         .debugName = "MeshPBR"};
     if (key.blend == MaterialBlend::Transparent) desc.blend = mixed;
     if (key.blend == MaterialBlend::Additive) desc.blend = added;
+    if (key.shader) {
+        const rhi::DescriptorSetLayoutHandle custom[] = {m_ctx.ringLayout, m_customLayout, m_viewLayout, m_jointLayout};
+        desc.setLayouts = std::span(custom).first(key.posed ? 4 : 3);
+        desc.debugName = "MeshCustom";
+        return m_custom.get(material->shader, ShaderUse::Mesh, key.value(), desc, entry, key.normalMapped ? (cutout ? "fsCustomMappedCutout" : "fsCustomMapped") : cutout ? "fsCustomCutout" : "fsCustom");
+    }
+    desc.vertexShader = shader(rhi::ShaderStage::Vertex, entry);
+    desc.fragmentShader = shader(rhi::ShaderStage::Fragment, key.normalMapped ? (cutout ? "fsMappedCutout" : "fsMapped")
+                                                             : key.textured   ? (cutout ? "fsTexturedCutout" : "fsTextured")
+                                                                              : "fsMain");
     return it->second = m_ctx.pipeline(desc);
 }
 
-u32 Scene3D::texturesOf(const GpuMaterial& m) {
-    const auto [known, isNew] = m_materialSets.try_emplace(&m);
+u32 Scene3D::texturesOf(const GpuMaterial& m, bool custom) {
+    const auto [known, isNew] = m_materialSets.try_emplace({&m, custom});
     if (!isNew) return known->second;
     const auto or_ = [](rhi::TextureHandle t, rhi::TextureHandle other) { return t ? t : other; };
-    const TextureSetKey key{or_(m.baseColor, m_ctx.white), or_(m.metallicRoughness, m_ctx.white), or_(m.normal, m_flat),
+    TextureSetKey key{or_(m.baseColor, m_ctx.white), or_(m.metallicRoughness, m_ctx.white), or_(m.normal, m_flat),
                             or_(m.emissive, m_ctx.white), or_(m.occlusion, m_ctx.white), rhi::TextureHandle{static_cast<u32>(m.sampling), 0}};
+    if (custom) {
+        std::ranges::copy(m.textures, key.begin() + 6);
+        key.back() = {1, 0};
+    }
     const auto [at, isNewSet] = m_textureSetAt.try_emplace(key, static_cast<u32>(m_textureSets.size()));
     known->second = at->second;
     if (!isNewSet) return at->second;
-    const rhi::DescriptorSetHandle set = m_ctx.device.createDescriptorSet(m_mapsLayout);
+    const rhi::DescriptorSetHandle set = m_ctx.device.createDescriptorSet(custom ? m_customLayout : m_mapsLayout);
     const rhi::DescriptorWrite writes[] = {{.binding = 0, .texture = key[0]},
                                            {.binding = 1, .texture = key[1]},
                                            {.binding = 2, .texture = key[2]},
@@ -1028,6 +1052,7 @@ u32 Scene3D::texturesOf(const GpuMaterial& m) {
                                                                     : m.sampling == GpuMaterial::Sampling::SpriteSmooth  ? m_spriteSmooth
                                                                                                                           : m_mapSampler}};
     m_ctx.device.updateDescriptorSet(set, writes);
+    if (custom) m_ctx.device.updateDescriptorSet(set, m_ctx.customWrites(m.textures));
     m_textureSets.emplace_back(key, set);
     return at->second;
 }
@@ -1035,7 +1060,10 @@ u32 Scene3D::texturesOf(const GpuMaterial& m) {
 void Scene3D::releaseStaleTextureSets() {
     const usize before = m_textureSets.size();
     std::erase_if(m_textureSets, [&](const auto& entry) { // a reloaded texture's
-        if (std::ranges::all_of(entry.first, [&](rhi::TextureHandle t) { return m_ctx.device.textureDesc(t) != nullptr; })) return false;
+        const TextureSetKey& key = entry.first;
+        bool gone = false;
+        for (usize i = 0; i + 1 < key.size(); ++i) gone |= i != 5 && key[i] && !m_ctx.device.textureDesc(key[i]); // the 6th and the last aren't textures
+        if (!gone) return false;
         m_ctx.device.destroy(entry.second);
         return true;
     });
@@ -1060,7 +1088,12 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
         Drawn d{&item, gm, keyOf(item, *gm)};
         d.key.samples = samples;
         d.key.wire = world.shading == Shading::Wireframe;
-        if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial);
+        if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial, d.key.shader != 0);
+        if (d.key.shader) {
+            const auto [block, isNew] = m_blocks.try_emplace({item.gpuMaterial, item.values.get()});
+            if (isNew) block->second = m_ctx.customBlock(*item.gpuMaterial, item.values.get());
+            d.block = block->second;
+        }
         d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
         d.distance = camera.orthoHeight > 0.0f ? dot(away, camera.forward()) : length(away);
@@ -1084,6 +1117,7 @@ bool Scene3D::findOccluders(const Camera& camera, bool samples) {
     std::vector<std::pair<float, const Drawn*>> large;
     for (const Drawn& d : m_solid) {
         if (d.key.blend != MaterialBlend::Opaque || d.key.posed) continue;
+        if (d.key.shader && d.item->gpuMaterial->shader->asset.vertex) continue; // it isn't where its mesh says
         const mat4& m = d.item->model;
         const vec3 half = (d.mesh->boundsMax - d.mesh->boundsMin) * 0.5f;
         const float sides[3] = {length(m.cols[0].xyz()) * half.x, length(m.cols[1].xyz()) * half.y, length(m.cols[2].xyz()) * half.z};
@@ -1154,7 +1188,8 @@ void Scene3D::addOcclusion(PassList& passes, const mat4& viewProj, const SceneTa
 void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view, bool culled, bool early) {
     const u32 offsets[1] = {frame};
     u64 arguments = 0; // in m_occlusion.draws()
-    std::optional<u32> bound, textures;
+    std::optional<u64> bound;
+    std::optional<std::pair<u32, u32>> textures; // the set, and its block
     for (usize i = 0; i < meshes.size();) {
         const Drawn& d = meshes[i];
         usize end = i + 1;
@@ -1165,14 +1200,23 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         if (bound != key.value()) {
             bound = key.value();
             textures.reset();
-            cmd.setPipeline(pipelineFor(key));
+            const rhi::PipelineHandle pipeline = pipelineFor(key, d.item->gpuMaterial);
+            if (!pipeline) { // the project's shader, which the driver didn't take
+                bound.reset();
+                if (culled) arguments += sizeof(rhi::DrawIndexedArguments);
+                i = end;
+                continue;
+            }
+            cmd.setPipeline(pipeline);
             cmd.bindDescriptorSet(0, culled ? m_occlusion.visible() : m_objects.set, offsets);
             if (view) cmd.bindDescriptorSet(2, view);
             if (key.posed) cmd.bindDescriptorSet(key.shadow || key.early ? 2 : 3, m_jointSet);
         }
-        if (key.textured && textures != d.textures) {
-            textures = d.textures;
-            cmd.bindDescriptorSet(1, m_textureSets[d.textures].second);
+        // The early pass draws the project's shaders as the engine would, so with its own kind of set.
+        if (const std::pair set{early && d.key.shader && key.textured ? texturesOf(*d.item->gpuMaterial) : d.textures, d.block}; key.textured && textures != set) {
+            textures = set;
+            const u32 block[1] = {set.second};
+            cmd.bindDescriptorSet(1, m_textureSets[set.first].second, key.shader ? std::span<const u32>(block) : std::span<const u32>());
         }
         bindVertices(cmd, *d.mesh, key.streams());
         cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);

@@ -412,6 +412,18 @@ i32 entity_paint_cells(Context& ctx, EntityId e, math::vec2 point, float radius,
 /// What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world.
 AYANA_FUNCTION(Group = Entity, Method = pixel_at)
 std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point);
+/// How bright this object's own light is at a point in the world, as lighting.at has it; 0 when it's in its shadow, too far
+/// or switched off. An error when it has no Light or Light 2D.
+AYANA_FUNCTION(Group = Entity, Method = light_at)
+float entity_light_at(Context& ctx, EntityId e, math::vec3 point);
+/// Gives a setting of its material's shader a value for this object only, in its Material Values: a number in x, a color in x, y
+/// and z. The others that share the material stay as they are. A name the shader doesn't
+/// have changes nothing.
+AYANA_FUNCTION(Group = Entity, Method = set_material_value)
+void entity_set_material_value(Context& ctx, EntityId e, std::string_view name, float x, float y = 0.0f, float z = 0.0f, float w = 1.0f);
+/// Takes back this object's own value for a setting of its material's shader, so the material's counts again.
+AYANA_FUNCTION(Group = Entity, Method = clear_material_value)
+void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name);
 /// Turns a bone of its Sprite Skin (D-299) by `degrees`, counter-clockwise, on top of what its clips do: to aim an arm or
 /// a head. It stays turned until it's set again; 0 lets the clips have it all. False when it has no such bone.
 AYANA_FUNCTION(Group = Entity, Method = turn_bone)
@@ -1038,6 +1050,18 @@ void input_reset_bindings(Context& ctx, std::optional<std::string_view> action =
 /// "pad_y"), or "": for a controls menu's "press a key".
 AYANA_FUNCTION(Group = input, Name = last_pressed)
 std::string input_last_pressed(Context& ctx);
+
+// --- lighting (TODO 5.1, D-351) -------------------------------------------------------------------------------
+
+/// How bright the lights make a point: 0 in the dark, 1 as in the middle of a white light of intensity 1. All that reach it
+/// are added up, less what their shadows take; ambient light doesn't count. In 2D, Shadow Casters 2D stop a light with
+/// Shadows; in 3D, colliders do. For guards that see you in the light, or plants that grow in it.
+AYANA_FUNCTION(Group = lighting, Name = at)
+float lighting_at(Context& ctx, math::vec3 point);
+
+/// The lights that reach a point, the brightest first. Empty in the dark.
+AYANA_FUNCTION(Group = lighting, Name = lights_at)
+std::vector<EntityId> lighting_lights_at(Context& ctx, math::vec3 point);
 
 // --- physics -----------------------------------------------------------------------------------------------
 

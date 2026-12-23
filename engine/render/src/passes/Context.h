@@ -1,7 +1,11 @@
 #pragma once
+#include <unordered_map>
+#include <memory>
+#include <array>
 
 #include "ayana/math/Math.h"
 #include "ayana/render/PassList.h"
+#include "ayana/render/MaterialCache.h"
 #include "ayana/render/Renderer.h"
 #include "ayana/rhi/Device.h"
 
@@ -61,6 +65,27 @@ struct StorageRing {
     u32 head = 0;
 };
 
+// The pipelines of the project's shaders (D-354), made when they're first drawn and let go of when a shader is made again.
+class CustomPipelines {
+public:
+    explicit CustomPipelines(rhi::Device& device) : m_device(device) {}
+    ~CustomPipelines();
+    CustomPipelines(const CustomPipelines&) = delete;
+    CustomPipelines& operator=(const CustomPipelines&) = delete;
+
+    // `variant`: what else tells its pipelines apart. `desc`'s shaders are the ones with these names in the shader's code. Null: it can't be made.
+    rhi::PipelineHandle get(const std::shared_ptr<const GpuShader>& shader, ShaderUse use, u64 variant, rhi::GraphicsPipelineDesc desc, std::string_view vertex, std::string_view fragment);
+    void sweep(); // the old ones
+
+private:
+    struct Of {
+        std::weak_ptr<const GpuShader> shader;
+        std::unordered_map<u64, rhi::PipelineHandle> pipelines;
+    };
+    rhi::Device& m_device;
+    std::unordered_map<u64, Of> m_all; // by GpuShader::id
+};
+
 // What the passes share: the per-frame buffers, the common layouts and samplers, and the pipelines, which it destroys.
 class Context {
 public:
@@ -72,6 +97,7 @@ public:
     rhi::Device& device;
     const rhi::Format outputFormat;
     RenderStats stats; // of the view being drawn
+    float time = 0.0f; // and its RenderWorld::time
 
     // --- Layouts: set 0 is one of the first two, textures come after ---
     rhi::DescriptorSetLayoutHandle uniformLayout; // a uniform block
@@ -105,6 +131,15 @@ public:
         return offset;
     }
 
+    // A material's numbers for its shader, in this frame's ring. An object's own `values` take the place of the material's. There's room for
+    // 1024 in a frame; after that they're all as the last one.
+    u32 customBlock(const GpuMaterial& material, const std::vector<MaterialSetting>* values, math::vec2 textureSize = {});
+    // The bindings of a project's shader (custom.slangh): the numbers, its textures and their sampler.
+    static constexpr u32 kFirstCustomBinding = 6;
+    static std::array<rhi::DescriptorBinding, 6> customBindings();
+    std::array<rhi::DescriptorWrite, 6> customWrites(const std::array<rhi::TextureHandle, ShaderAsset::kMaxTextures>& textures) const;
+    rhi::SamplerHandle repeat; // smooth
+
     void createRing(StorageRing& ring, u32 perFrame);
     void destroyRing(StorageRing& ring);
     // Space in this frame's region: `count` is lowered to what fits. Returns the first one's index.
@@ -121,6 +156,8 @@ private:
     u8* m_ringCpu = nullptr;
     u64 m_ringFrame = ~0ull;
     u32 m_ringHead = 0;
+    u64 m_customFrame = ~0ull;
+    u32 m_customCount = 0, m_customLast = 0;
 
     std::vector<rhi::ShaderHandle> m_shaders;
     std::vector<rhi::PipelineHandle> m_pipelines;

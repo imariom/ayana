@@ -11,6 +11,7 @@
 #include <ayana/render/Atlas.h>
 #include <ayana/render/MaterialCache.h>
 #include <ayana/scripting/NativeModule.h>
+#include <ayana/scripting/ShaderCompiler.h>
 #if AYANA_HAS_DOTNET
 #include <ayana/dotnet/CSharpScripts.h>
 #endif
@@ -114,7 +115,10 @@ std::vector<PackSource> compressedTextures(const assets::AssetDatabase& database
     using Key = render::MaterialCache::Key;
     std::set<Key> keys;
     const auto add = [&](const render::MaterialAsset& m) {
-        for (const Key& key : render::MaterialCache::texturesOf(m))
+        const std::optional<std::string> code = m.shader.empty() ? std::nullopt : readTextFile(database.absolutePath(m.shader));
+        std::vector<std::string> unused;
+        const render::ShaderAsset shader = render::parseShader(code.value_or(std::string()), unused);
+        for (const Key& key : render::MaterialCache::texturesOf(m, code ? &shader : nullptr))
             if (!key.first.empty()) keys.insert(key);
     };
     std::string error;
@@ -153,6 +157,39 @@ std::vector<PackSource> compressedTextures(const assets::AssetDatabase& database
     for (const std::string& file : std::set<std::string>(kept.begin(), kept.end()))
         if (!file.empty() && fs::is_regular_file(cache / file, ec)) out.push_back({"Imported/" + file, cache / file});
     return out;
+}
+
+// The project's own shaders (D-354), compiled for what the player draws with: a game has no compiler. False with `error` when one doesn't compile.
+bool compiledShaders(const assets::AssetDatabase& database, const fs::path& cache, std::vector<PackSource>& out, const std::function<void(const std::string&)>& step,
+                     std::string& error) {
+    scripting::useShaderCompiler();
+    std::set<std::string> kept;
+    for (const assets::AssetInfo* a : database.all()) {
+        if (a->type != assets::AssetType::Shader || a->extension != "shader") continue;
+        step(std::format("Compiling {}", a->path));
+        const std::string text = readTextFile(database.absolutePath(a->path)).value_or(std::string());
+        std::vector<std::string> wrong;
+        const render::ShaderAsset shader = render::parseShader(text, wrong);
+        if (!wrong.empty()) {
+            error = std::format("the shader {} doesn't compile: {}", a->path, wrong.front());
+            return false;
+        }
+        for (const render::ShaderUse use : {render::ShaderUse::Sprite, render::ShaderUse::Mesh}) {
+            if (use == render::ShaderUse::Sprite ? !shader.sprite : !shader.mesh) continue;
+            const std::string program = render::wrapShader(shader, text, use, a->path);
+            for (const char* target : {"metal", "spirv"}) {
+                if (!kMac && std::string_view(target) == "metal") continue; // on a Mac either backend can be asked for
+                std::string said;
+                if (!render::compiledShader(program, target, cache, said)) {
+                    error = std::format("the shader {} doesn't compile:\n{}", a->path, said);
+                    return false;
+                }
+                kept.insert(render::compiledShaderName(program, target));
+            }
+        }
+    }
+    for (const std::string& file : kept) out.push_back({"Imported/" + file, cache / file});
+    return true;
 }
 
 // Removes the half-made package unless everything went well.
@@ -274,6 +311,7 @@ Result packageGame(const Options& options) {
         ++result.assets;
     }
     for (PackSource& texture : compressedTextures(database, project->cacheDir(), step)) files.push_back(std::move(texture));
+    if (!compiledShaders(database, project->cacheDir(), files, step, error)) return fail(error);
     // Small textures packed together now, as other engines do, not while the game runs (D-274).
     step("Packing small textures together");
     const Staging atlases{output / ("." + name + ".atlases")};

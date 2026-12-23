@@ -26,6 +26,15 @@ enum class MaterialBlend : u32 {
 //   base_color = 0.8 0.2 0.1
 //   normal_texture = @<its id> Textures/bricks_n.png
 // Textures are multiplied by the numbers beside them.
+// A value for a setting of the material's shader (D-354): numbers, or a texture's path.
+struct MaterialSetting {
+    std::string name;
+    math::vec4 value{};
+    std::string texture;
+
+    bool operator==(const MaterialSetting&) const = default;
+};
+
 AYANA_STRUCT()
 struct MaterialAsset {
     AYANA_FIELD(Color)
@@ -62,6 +71,10 @@ struct MaterialAsset {
     float cutoff = 0.5f;
     AYANA_FIELD(Tooltip = "Draws the back of faces too: cloth, leaves, paper")
     bool doubleSided = false;
+    AYANA_FIELD(Asset = Shader, Tooltip = "Slang code of the project's that says how it looks, on sprites and meshes. None: the engine's own")
+    std::string shader;
+    AYANA_IGNORE()
+    std::vector<MaterialSetting> settings; // the shader's that aren't as it has them: `set.<name> = ...` in the file
 
     bool operator==(const MaterialAsset&) const = default;
 };

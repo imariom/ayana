@@ -758,6 +758,14 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
     }
     if (tileView) tileView = &extended;
+    // An object's own values for its material's shader (D-354).
+    const auto ownValues = [&](EntityId id) -> std::shared_ptr<const std::vector<render::MaterialSetting>> {
+        const MaterialValues* v = get<MaterialValues>(id);
+        if (!v || !v->enabled || v->values.empty()) return nullptr;
+        auto own = std::make_shared<std::vector<render::MaterialSetting>>();
+        for (const MaterialValue& m : v->values) own->push_back({m.name, m.value, {}});
+        return own;
+    };
     bool haveSun = false;
     bool haveAmbient = false;
     bool haveCamera3D = false;
@@ -773,10 +781,15 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             if (tex && !tex->failed) {
                 const mat4 w = moved(worldMatrix(id), layered.shift);
                 const SpritePlacement at = placeSprite(s, *tex, w);
-                const float reach = length(at.size) * 0.5f; // however it's turned
+                const render::GpuMaterial* look = materials && !s.material.empty() ? materials->get(s.material) : nullptr;
+                if (look && !look->shaderFor(render::ShaderUse::Sprite)) look = nullptr;
+                const auto own = look ? ownValues(id) : nullptr;
+                const float around = look && s.pixelsPerUnit > 0.0f ? 2.0f * look->shader->asset.margin / s.pixelsPerUnit : 0.0f; // it draws there too
+                const vec2 seen = at.size + vec2{length(w.cols[0].xyz()), length(w.cols[1].xyz())} * around;
+                const float reach = length(seen) * 0.5f; // however it's turned
                 const vec4 box{at.center.x - reach, at.center.y - reach, at.center.x + reach, at.center.y + reach};
                 eachParallaxCopy(layered.period, box, tileView, [&](vec2 copy) {
-                    if (tileView && !rectInView(at.center + copy, at.size, at.rotation, *tileView)) return;
+                    if (tileView && !rectInView(at.center + copy, seen, at.rotation, *tileView)) return;
                     render::SpriteDraw d;
                     d.texture = tex->texture;
                     d.filter = tex->filter;
@@ -796,6 +809,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
                     if (!s.normalMap.empty()) // D-278: laid out as the texture is
                         if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture;
+                    d.material = look;
+                    d.values = own;
                     d.only2D = s.in3D != Sprite3D::Unlit;
                     // Bent by its bones (D-299): its mesh's triangles, where they are now.
                     if (skin && skinReady(*skin)) {
@@ -841,6 +856,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
             const render::GpuMaterial* shared = materials && !mr->materialAsset.empty() ? materials->get(mr->materialAsset) : nullptr;
+            const auto own = shared && shared->shaderFor(render::ShaderUse::Mesh) ? ownValues(id) : nullptr;
+            const usize firstDraw = out.draws.size();
             const Breakable* broken = get<Breakable>(id);
             if (broken && broken->broken && broken->fracture && broken->state.size() == broken->fracture->pieces.size()) { // its pieces (D-293)
                 for (usize k = 0; k < broken->state.size(); ++k) {
@@ -885,6 +902,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     }
                 }
             }
+            if (own)
+                for (usize i = firstDraw; i < out.draws.size(); ++i) out.draws[i].values = own;
         }
         const Tilemap* tilemap = get<Tilemap>(id);
         if (tilemap && tilemap->enabled && textures) {
@@ -1129,7 +1148,17 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     .contrast = clamp(p->contrast, 0.0f, 2.0f), .saturation = clamp(p->saturation, 0.0f, 2.0f), .temperature = clamp(p->temperature, -1.0f, 1.0f),
                     .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)},
                     .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .temporal = p->temporalSmoothing,
-                    .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f)};
+                    .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f),
+                    .curve = p->toneCurve, .vignette = clamp(p->vignette, 0.0f, 1.0f), .vignetteSoftness = clamp(p->vignetteSoftness, 0.05f, 1.0f),
+                    .vignetteColor = {srgbToLinear(p->vignetteColor.x), srgbToLinear(p->vignetteColor.y), srgbToLinear(p->vignetteColor.z)},
+                    .grain = clamp(p->grain, 0.0f, 1.0f), .fringes = clamp(p->fringes, 0.0f, 2.0f)};
+        // The look's strip: as many squares side by side as each is high (D-353). Another shape isn't one.
+        if (const render::CachedTexture* t = textures && !p->look.empty() ? textures->get(p->look) : nullptr; t && !t->failed && t->height > 1 && t->height <= 64 && t->width == t->height * t->height) {
+            out.post.look = t->texture;
+            out.post.lookAt = {t->region.x, t->region.y};
+            out.post.lookSize = t->height;
+            out.post.lookAmount = clamp(p->lookAmount, 0.0f, 1.0f);
+        }
         break;
     }
 

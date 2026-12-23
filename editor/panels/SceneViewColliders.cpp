@@ -8,6 +8,7 @@
 #include "../app/Widgets.h"
 
 #include <ayana/scene/Components.h>
+#include <ayana/scene/LightQueries.h>
 #include <ayana/scene/Shadows2D.h>
 
 #include <imgui_internal.h>
@@ -49,6 +50,30 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         dl->AddPolyline(pts.data(), static_cast<int>(pts.size()),
                         selected ? c.gizmoShadow.u32() : c.gizmoShadow.withAlpha(0.55f).u32(), selected ? 2.0f : 1.25f,
                         ImDrawFlags_Closed);
+    }
+    // Solid shadows (D-351): what characters would stand on, in the shadow color, filled faintly.
+    for (const scene::EntityId e : ctx.scene->all()) {
+        const bool selected = ctx.isSelected(e);
+        if ((!all && !selected && !ctx.showColliders) || !ctx.scene->has<scene::SolidShadow2D>(e)) continue;
+        const auto halves = scene::solidShadow(*ctx.scene, e);
+        if (!halves) continue;
+        std::array<std::vector<ImVec2>, 2> pts;
+        for (usize side = 0; side < 2; ++side) {
+            const scene::ShadowHalf& h = (*halves)[side];
+            const float cs = std::cos(h.angle), sn = std::sin(h.angle);
+            for (const vec2 p : h.points) {
+                const vec2 s = cam.worldToScreen(h.origin + vec2{p.x * cs - p.y * sn, p.x * sn + p.y * cs}, view, ctx.framebufferScale);
+                pts[side].push_back({min.x + s.x, min.y + s.y});
+            }
+        }
+        // One shape of both halves: from the first's corner round the far end to the other's, without where they meet.
+        std::vector<ImVec2> whole(pts[0].begin(), pts[0].end() - 1);
+        whole.insert(whole.end(), pts[1].begin() + 3, pts[1].end());
+        whole.push_back(pts[1][0]);
+        dl->AddConvexPolyFilled(whole.data(), static_cast<int>(whole.size()), c.gizmoShadow.withAlpha(selected ? 0.22f : 0.12f).u32());
+        const ImU32 ink = selected ? c.gizmoShadow.u32() : c.gizmoShadow.withAlpha(0.55f).u32();
+        dl->AddLine(pts[0][0], pts[0][1], ink, selected ? 2.0f : 1.25f);
+        dl->AddLine(pts[1][0], pts[1].back(), ink, selected ? 2.0f : 1.25f);
     }
     dl->PopClipRect();
 }

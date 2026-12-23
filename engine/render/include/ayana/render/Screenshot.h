@@ -10,6 +10,9 @@
 namespace ayana::render {
 
 std::vector<u8> encodePng(const assets::ImageData& image); // empty when it can't
+// A color lookup strip that leaves every color as it is, to grade in an image editor (D-353): `size` squares side by side, red
+// across, green down, blue from square to square.
+assets::ImageData neutralLook(u32 size = 32);
 
 // Captures a texture (e.g. the swapchain image) to a PNG file.
 //   1. record(): inside the frame, before submit/present

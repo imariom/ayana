@@ -54,6 +54,8 @@ inline bool vec3Row(const char* label, math::vec3& v, float speed, const char* f
 }
 // A sorting layer by name (D-214); true when another was picked. Goes after the row's propertyLabel.
 bool sortingLayerCombo(EditorContext& ctx, std::string& layer);
+// A collision layer of the project, by name (D-351); empty: the object's own. True when another was picked.
+bool collisionLayerCombo(EditorContext& ctx, std::string& layer);
 // Whether a range is one to slide over: not 0 to 1000000, nor one so wide for its step that a slider can't hit a value.
 bool isSliderRange(double lo, double hi, double step);
 // A number, `width` wide: a slider with a small box beside it when its range is one for it, or else a box (D-317).

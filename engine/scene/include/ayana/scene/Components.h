@@ -85,6 +85,24 @@ struct MeshRenderer {
     bool castShadows = true;
 };
 
+// A value for a setting of its material's shader.
+AYANA_STRUCT()
+struct MaterialValue {
+    std::string name; // the setting's, as the shader has it
+    AYANA_FIELD(Step = 0.01, Tooltip = "A number is in the first, a color in the first three")
+    math::vec4 value{};
+
+    bool operator==(const MaterialValue&) const = default;
+};
+
+// This object's own values for the settings of its material's shader (D-354), in place of the material's: one enemy dissolves while the
+// others that share its material don't. Scripts change them with entity:set_material_value().
+AYANA_COMPONENT(DisplayName = "Material Values", Category = "Rendering", Icon = "sliders-horizontal")
+struct MaterialValues {
+    bool enabled = true;
+    std::vector<MaterialValue> values;
+};
+
 // A light for 3D scenes. Directional: the sun, the same everywhere, along the entity's local -Z axis (the first one counts).
 // Point: from where the entity is, in every direction. Spot: from there along its -Z axis, in a cone.
 AYANA_COMPONENT(DisplayName = "Light", Category = "Rendering", Icon = "sun")
@@ -176,7 +194,8 @@ struct Environment3D {
     float sunShafts = 0.0f;
 };
 
-// What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first one counts; without any, nothing is.
+// What's done to the finished picture (TODO 3.4, D-270). The first one counts; without any, nothing is. In a 2D scene: the
+// exposure, the color and the finish (TODO 5.2, D-353); the rest is for 3D.
 AYANA_COMPONENT(DisplayName = "Post Processing", Category = "Rendering", Icon = "sliders")
 struct PostProcessing3D {
     bool enabled = true;
@@ -198,6 +217,22 @@ struct PostProcessing3D {
     float tint = 0.0f;
     AYANA_FIELD(Color, Tooltip = "Times the whole picture")
     math::vec3 filter{1.0f, 1.0f, 1.0f}; // sRGB
+    AYANA_FIELD(DisplayName = "Tone Curve", Tooltip = "How light brighter than white fits in the picture. Filmic rolls it off as film does; Soft keeps colors as they are, for painted art; None cuts it off. Auto: Filmic in 3D, None in 2D")
+    render::ToneCurve toneCurve = render::ToneCurve::Auto;
+    AYANA_FIELD(Asset = Texture, Tooltip = "A lookup table: a strip of colors, graded in any image editor, that says what each color becomes. Assets > New Look makes one that changes nothing yet")
+    std::string look;
+    AYANA_FIELD(DisplayName = "Look Amount", Min = 0, Max = 1, Step = 0.01)
+    float lookAmount = 1.0f;
+    AYANA_FIELD(Category = "Lens", Min = 0, Max = 1, Step = 0.01, Tooltip = "Darker, or its color, towards the corners")
+    float vignette = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Vignette Softness", Min = 0.05, Max = 1, Step = 0.01, Tooltip = "How far in from the corners it begins")
+    float vignetteSoftness = 0.6f;
+    AYANA_FIELD(Advanced, Color, DisplayName = "Vignette Color")
+    math::vec3 vignetteColor{0.0f, 0.0f, 0.0f}; // sRGB
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "Film grain, new 24 times a second")
+    float grain = 0.0f;
+    AYANA_FIELD(DisplayName = "Color Fringes", Min = 0, Max = 2, Step = 0.01, Tooltip = "Red and blue come apart towards the edges, as in an old lens")
+    float fringes = 0.0f;
     AYANA_FIELD(Category = "Occlusion", DisplayName = "Ambient Occlusion", Min = 0, Max = 4, Step = 0.05, Tooltip = "Darker corners, and where things touch, in the light from around. 0: off")
     float ambientOcclusion = 0.0f;
     AYANA_FIELD(Advanced, DisplayName = "Occlusion Radius", Min = 0.01, Max = 20, Step = 0.05, Tooltip = "World units: how far away something still takes light")
@@ -361,6 +396,22 @@ struct ShadowCaster2D {
     std::vector<math::vec2> points;
 };
 
+// Makes the shadow of the object's Shadow Caster 2D solid while the game runs (TODO 5.1, D-351): characters and bodies stand
+// on it, on its collision layer. As the light or the object moves, the shadow turns about the object's corners and lifts
+// what's on it. It doesn't drag it along: a shadow has nothing to hold on to. LightQueries.h.
+AYANA_COMPONENT(DisplayName = "Solid Shadow 2D", Category = "Physics 2D", Icon = "layers")
+struct SolidShadow2D {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The Light 2D that throws it. None: the one with Shadows that's brightest on the object")
+    ecs::Entity light{};
+    AYANA_FIELD(CollisionLayer, Tooltip = "The collision layer the shadow is on: Project Settings says which layers it holds. None: the object's own, for every layer but that one")
+    std::string layer;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "World units past the object, at most. 0: as far as the light reaches")
+    float length = 0.0f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How little bodies slide on it")
+    float friction = 0.6f;
+};
+
 // A 2D sprite drawn from a texture asset. The texture is a sprite sheet of
 // columns x rows equal cells; `frameCount` cells starting at `firstFrame`
 // (row-major) play at `fps` (0 = a still image of `firstFrame`). With a 1 x 1 grid they count the frames in the
@@ -429,6 +480,8 @@ struct SpriteRenderer {
     float emissive = 0.0f;
     AYANA_FIELD(Advanced, Asset = Texture, DisplayName = "Normal Map", Tooltip = "2D lighting: which way each pixel faces, laid out as the texture is. Its import settings say it holds a normal map")
     std::string normalMap; // D-278
+    AYANA_FIELD(Asset = Material, Tooltip = "A material whose shader draws it: dissolves, outlines, water. Its other settings are for meshes")
+    std::string material; // D-354
     AYANA_FIELD(Advanced, DisplayName = "In 3D", Tooltip = "Lit: it takes the 3D light and casts shadows, cut out where it's see-through. Facing Camera: lit, and turned upright toward the camera, as characters in HD-2D games")
     Sprite3D in3D = Sprite3D::Unlit; // D-280
     AYANA_FIELD(Advanced, Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")

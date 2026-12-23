@@ -97,7 +97,7 @@ class BuiltManifestTests(unittest.TestCase):
         self.assertEqual((hit["kind"], hit["element"]["ref"]), ("optional", "RaycastHit"))
         self.assertEqual(self.types["RaycastHit"]["kind"], "struct")
         groups = {f["attributes"].get("Group") for f in self.m["functions"]}
-        self.assertEqual(groups, {"Entity", "scene", "input", "physics", "game", "audio", "ui", "global", "timer",
+        self.assertEqual(groups, {"Entity", "scene", "input", "lighting", "physics", "game", "audio", "ui", "global", "timer",
                                   "events", "save", "camera", "screen", "tween", "music", "draw", "path", "display", "text", "assets"})
         # Internal (M3-G steps 4 and 8): C ABI only, for each language's own timer / events / save layer.
         internal = sorted(f["name"] for f in self.m["functions"] if f["attributes"].get("Internal"))

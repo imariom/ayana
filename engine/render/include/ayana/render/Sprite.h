@@ -10,6 +10,9 @@
 
 namespace ayana::render {
 
+struct GpuMaterial;     // MaterialCache.h
+struct MaterialSetting; // MaterialAsset.h
+
 enum class SpriteFilter : u8 { Nearest, Linear };
 
 // How a sprite combines with what's already drawn (D-088).
@@ -54,6 +57,9 @@ struct SpriteDraw {
     // Not a quad but these triangles (D-299). Texture, filter, blend, order, depth, color, emissive and normal map are
     // this one's; center, size and rotation stand for where it is, for whoever culls.
     std::shared_ptr<const SpriteMesh> mesh;
+    // A material whose shader draws it (D-354), and this object's own values for the shader's settings.
+    const GpuMaterial* material = nullptr;
+    std::shared_ptr<const std::vector<MaterialSetting>> values;
 };
 
 // Sprites that stay the same from frame to frame, such as a block of tiles: the renderer keeps them on the GPU, by id,
@@ -79,6 +85,8 @@ struct SpriteBatch {
     u32 count = 0;
     bool chunk = false; // one sprite, which stands for part of a chunk
     bool mesh = false;  // one sprite, with a mesh of its own
+    const GpuMaterial* material = nullptr;
+    const std::vector<MaterialSetting>* values = nullptr;
 };
 
 // Sorts sprites by (order, sortY, depth) - stable, so equal sprites keep

@@ -8,6 +8,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/LightQueries.h"
 #include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/Navigation.h"
 #include "ayana/scene/PaintAreas.h"
@@ -1594,6 +1595,64 @@ std::optional<RaycastHit> physics_cast_box(Context& ctx, math::vec3 from, math::
                                           triggers, ignored(ignore));
     if (!hit) return std::nullopt;
     return RaycastHit{hit->entity, {hit->point.x, hit->point.y, 0.0f}, {hit->normal.x, hit->normal.y, 0.0f}, hit->fraction};
+}
+
+namespace {
+std::vector<scene::LightOn> lightsAt(Context& ctx, math::vec3 point) {
+    if (!ctx.scene) return {};
+    // Colliders stop 3D lights. The ray ends just short of the point: what's asked about is often on a surface.
+    const scene::Blocked3D blocked = [&](math::vec3 from, math::vec3 to) {
+        const math::vec3 way = to - from;
+        const float away = math::length(way);
+        if (away < 0.06f) return false;
+        return ctx.physics3D->raycast(from, to - way * (0.05f / away), {0xFFFF, false, scene::kNoEntity}).has_value();
+    };
+    return scene::LightField(*ctx.scene).at(point, ctx.physics3D && ctx.physics3D->running() ? blocked : scene::Blocked3D{});
+}
+} // namespace
+
+float lighting_at(Context& ctx, math::vec3 point) {
+    if (!finite(ctx, "lighting.at", point)) return 0.0f;
+    float sum = 0.0f;
+    for (const scene::LightOn& l : lightsAt(ctx, point)) sum += l.brightness;
+    return sum;
+}
+
+std::vector<EntityId> lighting_lights_at(Context& ctx, math::vec3 point) {
+    std::vector<EntityId> out;
+    if (!finite(ctx, "lighting.lights_at", point)) return out;
+    for (const scene::LightOn& l : lightsAt(ctx, point)) out.push_back(l.light);
+    return out;
+}
+
+void entity_set_material_value(Context& ctx, EntityId e, std::string_view name, float x, float y, float z, float w) {
+    if (!alive(ctx, e) || !finite(ctx, "set_material_value", {x, y, z}) || !finite(ctx, "set_material_value", {w})) return;
+    if (name.empty()) {
+        ctx.fail("set_material_value: which setting?");
+        return;
+    }
+    scene::MaterialValues* v = ctx.scene->get<scene::MaterialValues>(e);
+    if (!v) v = &ctx.scene->set(e, scene::MaterialValues{});
+    const auto it = std::ranges::find(v->values, name, &scene::MaterialValue::name);
+    if (it == v->values.end()) v->values.push_back({std::string(name), {x, y, z, w}});
+    else it->value = {x, y, z, w};
+}
+
+void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name) {
+    if (!alive(ctx, e)) return;
+    if (scene::MaterialValues* v = ctx.scene->get<scene::MaterialValues>(e)) std::erase_if(v->values, [&](const scene::MaterialValue& m) { return m.name == name; });
+}
+
+float entity_light_at(Context& ctx, EntityId e, math::vec3 point) {
+    if (!alive(ctx, e) || !finite(ctx, "light_at", point)) return 0.0f;
+    if (!ctx.scene->has<scene::Light2D>(e) && !ctx.scene->has<scene::Light>(e)) {
+        ctx.fail(std::format("light_at: '{}' has no Light or Light 2D", ctx.scene->name(e)));
+        return 0.0f;
+    }
+    float sum = 0.0f;
+    for (const scene::LightOn& l : lightsAt(ctx, point))
+        if (l.light == e) sum += l.brightness;
+    return sum;
 }
 
 std::vector<EntityId> physics_overlap_circle(Context& ctx, math::vec3 center, float radius,

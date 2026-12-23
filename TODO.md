@@ -635,21 +635,21 @@ Started 2026-12-23, at the owner's request (D-350). The order, the rules and wha
 
 What the owner's lantern-and-shadow game needs, each useful to any 2D game.
 
-- [ ] **5.1 Light and shadow as gameplay** `[LOOK]` `[M]`
+- [x] **5.1 Light and shadow as gameplay** `[LOOK]` `[M]` (D-351)
   - Why: stealth, horror and light puzzles ask "is this lit?", and a shadow can be a bridge
   - Current state: 2D shadows are worked out on the CPU as outlines and distances (`engine/scene/include/ayana/scene/Shadows2D.h`), for drawing only
   - Done when: a script asks how lit a point is and by which lights; a light's shadow of a caster is a solid that chosen layers stand on; a character on it is carried as the light moves, neither dropped nor crushed
   - Depends on: 4.7
   - Approach: the shadow of each outline cast from the light, clipped to its radius, as a kinematic Box2D body; queries from the same outlines
 
-- [ ] **5.2 A finished picture in 2D and 3D** `[LOOK]` `[M]`
+- [x] **5.2 A finished picture in 2D and 3D** `[LOOK]` `[M]` (D-353)
   - Why: grading is most of what makes a scene look finished, in every game
   - Current state: 3D has exposure, contrast, saturation and white balance (D-270); 2D has bloom only, and what's brighter than white clips (`engine/render/src/Renderer.cpp`, `Curve::None`)
   - Done when: 2D scenes grade as 3D ones do, with a curve that keeps bright colors; both have lookup tables, vignette, grain and color fringes; a scene without them looks exactly as before
   - Depends on: 3.4
   - Approach: one last pass for both views, with a pipeline without any of it when nothing is asked for
 
-- [ ] **5.3 Custom materials** `[LOOK]` `[L]`
+- [x] **5.3 Custom materials** `[LOOK]` `[L]` (D-354)
   - Why: a game's own surfaces: water, holograms, force fields, a drawn style
   - Current state: materials are settings, not code (D-238); sprites have no material; the shader compiler comes only with editors built from source (D-277)
   - Done when: a `.shader` file in Assets makes a sprite's or a mesh's surface, with its settings in the Inspector and in scripts; saving it shows at once; mistakes show in the Console; a packaged game has it compiled, without the compiler

@@ -862,6 +862,15 @@ TEST_CASE("the look of a 3D scene comes from its first Post Processing, and goes
     CHECK(world.post.contrast == 1.2f);
     CHECK(world.post.saturation == 2.0f);
     CHECK(world.post.filter.y == doctest::Approx(0.2140f).epsilon(0.001)); // sRGB to linear
+    // The finish (D-353): each counts by itself, within its limits; a look that isn't there is none.
+    s.set<scene::PostProcessing3D>(look, {});
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(!world.post.grades());
+    s.set<scene::PostProcessing3D>(look, {.look = "Looks/none.png", .vignette = 3.0f});
+    s.buildRenderWorld(world, nullptr, nullptr);
+    CHECK(world.post.grades());
+    CHECK(world.post.vignette == 1.0f);
+    CHECK(world.post.lookSize == 0);
     s.info(look).active = false;
     s.buildRenderWorld(world, nullptr, nullptr);
     CHECK(!world.post.grades());

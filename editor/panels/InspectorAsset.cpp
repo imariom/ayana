@@ -145,6 +145,31 @@ void InspectorPanel::finishMaterial(EditorContext& ctx) {
     ctx.materials->preview(path, nullptr); // back to the file, which says the same
 }
 
+namespace {
+void wrappedText(const std::string& text, const Color& color) {
+    ImGui::PushStyleColor(ImGuiCol_Text, color.vec4());
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+}
+// "edge_width" as "Edge Width".
+std::string labelOf(const std::string& name) {
+    std::string out;
+    bool start = true;
+    for (const char c : name) {
+        if (c == '_') {
+            out += ' ';
+            start = true;
+            continue;
+        }
+        out += start ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
+        start = false;
+    }
+    return out;
+}
+} // namespace
+
 void InspectorPanel::drawMaterial(EditorContext& ctx, const std::string& path) {
     const render::GpuMaterial* material = ctx.materials ? ctx.materials->get(path) : nullptr;
     const reflect::TypeInfo* type = reflect::registry().get<render::MaterialAsset>();
@@ -161,7 +186,50 @@ void InspectorPanel::drawMaterial(EditorContext& ctx, const std::string& path) {
             return !m.occlusionTexture.empty() || !m.baseColorTexture.empty() || !m.metallicRoughnessTexture.empty() || !m.normalTexture.empty() || !m.emissiveTexture.empty();
         return true;
     };
-    if (drawFields(ctx, *type, &edited, filter, [this](const reflect::FieldInfo& f) { m_materialChange = f.displayName; })) {
+    bool changed = drawFields(ctx, *type, &edited, filter, [this](const reflect::FieldInfo& f) { m_materialChange = f.displayName; });
+    // Its shader's settings (D-354): what the material says, else what the shader does.
+    if (const render::ShaderAsset* shader = ctx.materials->shaders.asset(edited.shader)) {
+        ImGui::Dummy({0.0f, 6.0f});
+        sectionDivider();
+        ui::text(edited.shader.substr(edited.shader.find_last_of('/') + 1), fonts().semibold, metrics().fontUi, colors().textPrimary.u32());
+        if (const std::string& wrong = ctx.materials->shaders.errors(edited.shader); !wrong.empty()) wrappedText(wrong, colors().statusError);
+        for (const render::ShaderSetting& s : shader->settings) {
+            using Kind = render::ShaderSetting::Kind;
+            const auto at = std::ranges::find(edited.settings, s.name, &render::MaterialSetting::name);
+            render::MaterialSetting value = at == edited.settings.end() ? render::MaterialSetting{s.name, s.value, {}} : *at;
+            const std::string label = labelOf(s.name);
+            bool set = false;
+            ImGui::PushID(s.name.c_str());
+            switch (s.kind) {
+            case Kind::Number: {
+                const bool limits = s.max > s.min;
+                set = floatRow(label.c_str(), value.value.x, limits ? (s.max - s.min) / 200.0f : 0.01f, limits ? s.min : -1.0e6f, limits ? s.max : 1.0e6f, "%.3g", s.hint);
+                break;
+            }
+            case Kind::Vector: set = vectorRow(label.c_str(), &value.value.x, 4, 0.01f, "%.3g", s.hint); break;
+            case Kind::Color: {
+                math::vec3 color = value.value.xyz();
+                set = colorRow(label.c_str(), color);
+                value.value = {color.x, color.y, color.z, 1.0f};
+                break;
+            }
+            case Kind::Toggle: {
+                int on = value.value.x > 0.5f ? 1 : 0;
+                set = choiceRow(label.c_str(), on, {"Off", "On"}, s.hint.empty() ? nullptr : s.hint.c_str());
+                value.value = {static_cast<float>(on), 0, 0, 0};
+                break;
+            }
+            case Kind::Texture: set = assetField(ctx, label.c_str(), value.texture, assets::AssetType::Texture, s.hint); break;
+            }
+            ImGui::PopID();
+            if (!set) continue;
+            if (at == edited.settings.end()) edited.settings.push_back(value);
+            else *at = value;
+            m_materialChange = label;
+            changed = true;
+        }
+    }
+    if (changed) {
         m_materialPath = path;
         m_materialEdit = edited;
         ctx.materials->preview(path, &edited);
@@ -227,6 +295,20 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
     } else if (asset.type != assets::AssetType::Model) {
         ImGui::EndDisabled(); // it only shows and opens
         drawAssetInfo(ctx, asset);
+        if (asset.extension == "shader" && ctx.materials) { // the project's own (D-354)
+            const render::ShaderAsset* shader = ctx.materials->shaders.asset(asset.path);
+            const std::string& wrong = ctx.materials->shaders.errors(asset.path);
+            if (shader) readonlyRow("Draws", nullptr, shader->sprite && shader->mesh ? "Sprites and meshes" : shader->sprite ? "Sprites" : "Meshes");
+            if (shader) readonlyRow("Settings", nullptr, std::to_string(shader->settings.size()).c_str());
+            if (!wrong.empty()) wrappedText(wrong, colors().statusError);
+            if (ui::secondaryButton("##newMaterial", icons::kPaintBucket, "New Material With It", {ImGui::GetContentRegionAvail().x, m.inputHeight}, !ctx.assetOps.newMaterial || ctx.playing)) {
+                render::MaterialAsset made;
+                made.shader = asset.path;
+                const usize slash = asset.path.find_last_of('/');
+                if (const std::string path = ctx.assetOps.newMaterial(slash == std::string::npos ? std::string() : asset.path.substr(0, slash), made); !path.empty()) ctx.selectedAsset = path;
+            }
+            ui::debugRect("shader-material");
+        }
         ImGui::BeginDisabled(false);
     } else {
         assets::ModelImport model = assets::ModelImport::from(asset.settings);

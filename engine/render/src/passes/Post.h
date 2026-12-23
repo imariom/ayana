@@ -65,16 +65,17 @@ public:
     explicit Output(Context& ctx);
     ~Output();
     void add(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, Curve curve);
-    // A 3D view with a look of its own. `time`: the world's, in seconds.
-    void addGraded(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, const PostProcess& look, float time);
+    // A view with a look of its own; `flat`: a 2D one. `time`: the world's, in seconds.
+    void addGraded(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, const PostProcess& look, float time, bool flat = false);
 
 private:
+    void useLook(rhi::TextureHandle look);
     void addMeter(PassList& passes, const SceneTarget& scene, const PostProcess& look, float time);
     Context& m_ctx;
     rhi::PipelineHandle m_filmic, m_plain, m_graded, m_meter;
     rhi::DescriptorSetLayoutHandle m_gradeLayout, m_meterLayout;
     rhi::DescriptorSetHandle m_gradeSet, m_meterSet;
-    rhi::TextureHandle m_meterSetFor;
+    rhi::TextureHandle m_meterSetFor, m_gradeSetFor;
     rhi::BufferHandle m_adapted; // the exposure that the eye got used to
     float m_meteredAt = -1.0f;   // below 0: it isn't used to anything yet
     u64 m_meteredFrame = 0;

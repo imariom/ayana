@@ -74,6 +74,7 @@ struct QueryFilter {
     bool triggers = false; // also sensors (D-129: off by default)
     u64 ignore = 0;        // skip bodies with this userData (0 = none), e.g. the caster's own object
     BodyId ignoreBody;     // and this one
+    std::span<const BodyId> ignoreBodies{}; // and these
     OneWay oneWay = OneWay::Solid; // FromAbove: shape casts and separations only
 };
 

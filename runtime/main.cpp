@@ -45,6 +45,7 @@
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/SceneFile.h>
 #include <ayana/scripting/SaveData.h>
+#include <ayana/scripting/ShaderCompiler.h>
 #include <ayana/scene/Localization.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <ayana/scripting/Api.h>
@@ -225,6 +226,7 @@ int main(int argc, char** argv) {
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
+        if (!packaged) scripting::useShaderCompiler(); // the project's own shaders (D-354); a package has them compiled
         materials.init(*device, assetDb);
         preloader.init(assetDb, jobs, &textures, &models, &materials);
         if (sound.init()) {

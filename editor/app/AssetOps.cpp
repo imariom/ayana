@@ -151,6 +151,23 @@ void EditorApp::installAssetOps() {
         a.start = "Idle";
         return newText(folder, "New Animator", ".animator", scene::writeAnimator(a), "Animator");
     };
+    ops.newLook = [newText](const std::string& folder) {
+        const std::vector<u8> png = render::encodePng(render::neutralLook());
+        return newText(folder, "New Look", ".png", std::string(png.begin(), png.end()), "Look");
+    };
+    ops.newShader = [newText](const std::string& folder) {
+        // A start that does something, for both kinds: a slow shimmer.
+        return newText(folder, "New Shader", ".shader",
+                       "// How a material that names this shader draws. Save it, and it's compiled and shown at once.\n"
+                       "//@ sprite, mesh\n"
+                       "//@ float amount = 0.3 0 1  How strong the shimmer is\n"
+                       "//@ color tint = 1 0.9 0.6  What color it has\n\n"
+                       "void surface(inout Surface s) {\n"
+                       "    float wave = 0.5 + 0.5 * sin(time() * 3.0 + s.uv.y * 12.0);\n"
+                       "    s.emissive += settings.tint * wave * settings.amount * s.alpha;\n"
+                       "}\n",
+                       "Shader");
+    };
     ops.newMaterial = [this, newText](const std::string& folder, const render::MaterialAsset& material) {
         return newText(folder, "New Material", ".material", render::writeMaterial(material, &m_assets), "Material");
     };

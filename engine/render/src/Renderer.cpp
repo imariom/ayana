@@ -122,6 +122,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     Impl& r = *m_impl;
     r.ensureTarget(width, height);
     r.ctx.stats = {};
+    r.ctx.time = world.time;
     PassList passes;
     r.ensureSamples(world.antiAlias && !world.post.temporal);
     r.scene3D.add(passes, world, camera, r.scene, r.bloom, r.shafts);
@@ -139,9 +140,11 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     Impl& r = *m_impl;
     r.ensureTarget(width, height);
     r.ctx.stats = {};
+    r.ctx.time = world.time;
     PassList passes;
     r.scene2D.add(passes, world, camera, r.scene, framebufferScale, r.bloom);
-    r.output.add(passes, r.scene, target, Output::Curve::None);
+    if (world.lighting2D && world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time, true); // D-353
+    else r.output.add(passes, r.scene, target, Output::Curve::None);
     r.sprites.addUi(passes, world, target, width, height);
     passes.run(cmd);
 }

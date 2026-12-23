@@ -10,7 +10,8 @@ namespace ayana::render {
 
 using namespace math;
 
-Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
+Sprites::Sprites(Context& ctx) : m_ctx(ctx), m_custom(ctx.device) {
+    m_customLayout = ctx.device.createDescriptorSetLayout({Context::customBindings()});
     ring = {.what = "sprites", .stride = sizeof(SpriteInstance), .perFrame = 32768, .maxPerFrame = 1u << 20,
             .uniformRange = sizeof(SpriteFrameUniforms)};
     ctx.createRing(ring, ring.perFrame);
@@ -91,6 +92,8 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx) {
 Sprites::~Sprites() {
     rhi::Device& d = m_ctx.device;
     for (auto& [key, set] : m_sets) d.destroy(set);
+    for (auto& [key, set] : m_customSets) d.destroy(set);
+    d.destroy(m_customLayout);
     m_ctx.destroyRing(ring);
     if (m_chunkSet) d.destroy(m_chunkSet);
     if (m_chunkBuffer) d.destroy(m_chunkBuffer);
@@ -114,6 +117,39 @@ void Sprites::releaseStaleSets() {
             ++it;
         }
     }
+    std::erase_if(m_customSets, [&](const auto& entry) {
+        if (std::ranges::none_of(entry.first, [&](rhi::TextureHandle t) { return t && !m_ctx.device.textureDesc(t); })) return false;
+        m_ctx.device.destroy(entry.second);
+        return true;
+    });
+    m_custom.sweep();
+}
+
+rhi::DescriptorSetHandle Sprites::customSet(const GpuMaterial& material) {
+    for (const auto& [textures, set] : m_customSets)
+        if (textures == material.textures) return set;
+    const rhi::DescriptorSetHandle set = m_ctx.device.createDescriptorSet(m_customLayout);
+    m_ctx.device.updateDescriptorSet(set, m_ctx.customWrites(material.textures));
+    return m_customSets.emplace_back(material.textures, set).second;
+}
+
+rhi::PipelineHandle Sprites::customPipeline(const SpriteBatch& b, const View& view) {
+    // Normal maps and tiles are drawn as always: the shader has no say in which way a sprite faces the 2D light.
+    if (view.normals || b.chunk || !b.material || !b.material->shaderFor(ShaderUse::Sprite)) return {};
+    const bool flat = &view.pipelines == &flat2D, is2D = flat || &view.pipelines == &in2D, samples = &view.pipelines == &in3DSamples, adds = b.blend == SpriteBlend::Additive;
+    const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_ctx.textureLayout, m_ctx.textureLayout, m_customLayout};
+    const rhi::BlendState blend[] = {adds ? rhi::BlendState{.enable = true, .srcColor = rhi::BlendFactor::SrcAlpha, .dstColor = rhi::BlendFactor::One, .srcAlpha = rhi::BlendFactor::Zero, .dstAlpha = rhi::BlendFactor::One}
+                                          : rhi::BlendState{.enable = true}};
+    rhi::GraphicsPipelineDesc desc{.setLayouts = layouts,
+                                   .cullMode = rhi::CullMode::None,
+                                   .depth = {!is2D, !is2D && !adds, is2D ? rhi::CompareOp::Always : rhi::CompareOp::GreaterEqual},
+                                   .colorFormats = kHdrFormats,
+                                   .blend = blend,
+                                   .depthFormat = flat ? rhi::Format::Unknown : kDepthFormat,
+                                   .sampleCount = samples ? 4u : 1u,
+                                   .debugName = "SpritesCustom"};
+    const u64 variant = (flat ? 0u : is2D ? 1u : samples ? 2u : 3u) | (adds ? 4u : 0u) | (b.mesh ? 8u : 0u);
+    return m_custom.get(b.material->shader, ShaderUse::Sprite, variant, desc, b.mesh ? "vsCustomMesh" : "vsCustom", "fsCustom");
 }
 
 void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
@@ -185,7 +221,8 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     };
     for (const SpriteBatch& b : batches) {
         if (view.normals && b.blend == SpriteBlend::Additive) continue; // a glow doesn't hide which way things face
-        const rhi::PipelineHandle pipeline = view.pipelines[static_cast<usize>(b.blend) + (b.mesh ? 2u : 0u)];
+        const rhi::PipelineHandle custom = customPipeline(b, view);
+        const rhi::PipelineHandle pipeline = custom ? custom : view.pipelines[static_cast<usize>(b.blend) + (b.mesh ? 2u : 0u)];
         if (pipeline != bound) {
             cmd.setPipeline(pipeline);
             bound = pipeline;
@@ -215,6 +252,11 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
         }
         cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
         cmd.bindDescriptorSet(2, !view.normals ? view.light : b.normalMap ? textureSet(b.normalMap, b.filter) : m_ctx.whiteSet);
+        if (custom) {
+            const rhi::TextureDesc* t = m_ctx.device.textureDesc(b.texture);
+            const u32 block[1] = {m_ctx.customBlock(*b.material, b.values, t ? vec2{static_cast<float>(t->width), static_cast<float>(t->height)} : vec2{1, 1})};
+            cmd.bindDescriptorSet(3, customSet(*b.material), block);
+        }
         cmd.draw(vertices * n, 1, vertices * first, 0);
         ++m_ctx.stats.drawCalls;
         m_ctx.stats.triangles += vertices == 1 ? n / 3 : 2 * n;

@@ -61,6 +61,9 @@ public:
 
 private:
     void drawUi(rhi::CommandList& cmd, const RenderWorld& world, u32 width, u32 height);
+    // The pipeline that draws a batch with its material's shader, and binds the shader's own set. Null: the engine's draws it.
+    rhi::PipelineHandle customPipeline(const SpriteBatch& batch, const View& view);
+    rhi::DescriptorSetHandle customSet(const GpuMaterial& material);
     rhi::DescriptorSetHandle textureSet(rhi::TextureHandle texture, SpriteFilter filter);
     void releaseStaleSets();
     void createChunkBuffer(u32 slots);
@@ -70,6 +73,9 @@ private:
     Context& m_ctx;
     rhi::PipelineHandle m_uiPipeline;
     std::unordered_map<u64, rhi::DescriptorSetHandle> m_sets; // (texture, filter) -> set
+    CustomPipelines m_custom;
+    rhi::DescriptorSetLayoutHandle m_customLayout;
+    std::vector<std::pair<std::array<rhi::TextureHandle, ShaderAsset::kMaxTextures>, rhi::DescriptorSetHandle>> m_customSets;
     std::vector<u32> m_order;
     std::vector<u32> m_slots; // each sorted sprite's first record: a mesh takes one a corner
 

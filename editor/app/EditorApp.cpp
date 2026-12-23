@@ -31,6 +31,7 @@
 
 #include <ayana/scene/Ui.h>
 #include <ayana/scripting/SaveData.h>
+#include <ayana/scripting/ShaderCompiler.h>
 #include <ayana/embedded/Inter-OFL.h>
 #include <ayana/embedded/Inter-Regular.h>
 #if defined(__APPLE__)
@@ -321,6 +322,7 @@ bool EditorApp::init() {
          m_options.frameStatsPath.empty()}); // measured without waiting for the display
     if (!m_swapchain) return false;
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
+    if (!scripting::useShaderCompiler()) log::warn("The shader compiler isn't here: a project's own shaders only draw if they were compiled before");
 #if defined(AYANA_SLANGC)
     // A development build reloads the engine's shaders when they're saved (TODO 4.4, D-277); an installed one has no
     // sources or compiler, and start() says no.

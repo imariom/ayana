@@ -709,8 +709,15 @@ void AssetsPanel::createItems(EditorContext& ctx) {
         if (const std::string path = ctx.assetOps.newMaterial(folder, {}); path.empty()) log::error("Couldn't create the material");
         else ctx.selectedAsset = path; // the Inspector shows it
     });
+    make("Shader", static_cast<bool>(ops.newShader), [&ctx, folder] {
+        if (const std::string path = ctx.assetOps.newShader(folder); path.empty()) log::error("Couldn't create the shader");
+        else ctx.selectedAsset = path;
+    });
     make("Animation Clip", static_cast<bool>(ops.newClip), [&ops, folder] {
         if (ops.newClip(folder).empty()) log::error("Couldn't create the animation clip");
+    });
+    make("Look", static_cast<bool>(ops.newLook), [&ops, folder] {
+        if (ops.newLook(folder).empty()) log::error("Couldn't create the look");
     });
     make("Animator", static_cast<bool>(ops.newAnimator), [&ops, folder] {
         if (ops.newAnimator(folder).empty()) log::error("Couldn't create the animator");

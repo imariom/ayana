@@ -34,10 +34,11 @@ std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites,
     for (u32 i = 0; i < sorted.size(); ++i) {
         const SpriteDraw& s = sprites[sorted[i]];
         if (s.chunk < 0 && !s.mesh && !batches.empty() && !batches.back().chunk && !batches.back().mesh && batches.back().texture == s.texture &&
-            batches.back().filter == s.filter && batches.back().blend == s.blend && batches.back().normalMap == s.normalMap) {
+            batches.back().filter == s.filter && batches.back().blend == s.blend && batches.back().normalMap == s.normalMap &&
+            batches.back().material == s.material && batches.back().values == s.values.get()) {
             ++batches.back().count;
         } else {
-            batches.push_back({s.texture, s.filter, s.blend, s.normalMap, i, 1, s.chunk >= 0, s.mesh != nullptr});
+            batches.push_back({s.texture, s.filter, s.blend, s.normalMap, i, 1, s.chunk >= 0, s.mesh != nullptr, s.material, s.values.get()});
         }
     }
     return batches;
