@@ -83,7 +83,7 @@ struct MeshRenderer {
     std::string materialAsset; // asset path, e.g. "Materials/bricks.material" (D-238)
     AYANA_FIELD(Tooltip = "Whether it stands in the way of light. Off for a lamp around its own light, for example")
     bool castShadows = true;
-    AYANA_FIELD(Advanced, DisplayName = "Takes Decals", Tooltip = "Whether decals show on it. Off for what moves through them. They never do on an animated character")
+    AYANA_FIELD(Advanced, DisplayName = "Takes Decals", Tooltip = "Whether decals show on it, and rain and snow. Off for what moves through them. They never do on an animated character")
     bool decals = true; // D-360
 };
 
@@ -242,6 +242,71 @@ struct Environment3D {
     math::vec3 fogDrift{0.4f, 0.0f, 0.1f};
     AYANA_FIELD(DisplayName = "Sun Shafts", Min = 0, Max = 4, Step = 0.05, Tooltip = "Rays of sunlight between what stands before the sun")
     float sunShafts = 0.0f;
+};
+
+AYANA_ENUM()
+enum class WeatherKind : u8 { Clear, Cloudy, Overcast, Fog, Rain, Storm, Snow };
+
+// Where a Weather is while the game runs (Weather.h).
+struct WeatherState {
+    struct Now {
+        float clouds = 0.0f, dark = 0.0f; // how much of the sky they cover, and how much of the light they take
+        float fog = 0.0f, rain = 0.0f, snow = 0.0f;
+        float wind = 1.0f, gusts = 0.4f, storm = 0.0f;
+        bool operator==(const Now&) const = default;
+    };
+    Now now, from, to;
+    float t = 1.0f; // from one to the other
+    float wet = 0.0f, white = 0.0f, flash = 0.0f, flashIn = 2.0f;
+    math::vec3 rainCome{}, snowCome{}; // how far it has fallen
+    u32 seed = 7;
+    bool started = false;
+};
+
+// The time of day and the weather (TODO 5.18, D-369): it turns the sun, and changes the light, the sky and the fog that the scene set. The first one counts. For 3D scenes.
+AYANA_COMPONENT(DisplayName = "Weather and Time", Category = "Rendering", Icon = "sun")
+struct Weather {
+    bool enabled = true;
+    AYANA_FIELD(Category = "Time", DisplayName = "Time of Day", Min = 0, Max = 24, Step = 0.05, Tooltip = "In hours: 6 is sunrise, 12 noon, 18 sunset. It turns the scene's Directional Light")
+    float hour = 10.0f;
+    AYANA_FIELD(DisplayName = "Day Length", Min = 0, Step = 0.5, Tooltip = "Minutes that a whole day takes while the game runs. 0: time stands still")
+    float dayLength = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Noon Height", Min = 1, Max = 90, Step = 1, Tooltip = "Degrees: how high the sun gets. Low in winter and far north")
+    float noonHeight = 55.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Sun Turn", Min = -180, Max = 180, Step = 1, Tooltip = "Degrees. At 0 the sun rises along the X axis")
+    float sunTurn = 0.0f;
+    AYANA_FIELD(Category = "Weather", DisplayName = "Weather", Tooltip = "What it's like. While the game runs, a new one comes slowly")
+    WeatherKind kind = WeatherKind::Clear;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "0: clear after all. 1: as much as there is")
+    float strength = 1.0f;
+    AYANA_FIELD(DisplayName = "Change Time", Min = 0, Step = 0.5, Tooltip = "Seconds until new weather is there. 0: at once")
+    float changeTime = 10.0f;
+    AYANA_FIELD(Step = 0.1, Tooltip = "The wind's velocity when it's clear, in units a second. Rain and storms make it stronger. It's also that of every Foliage")
+    math::vec3 wind{3.0f, 0.0f, 1.0f};
+    AYANA_FIELD(Tooltip = "Flashes in a storm. Scripts read Flash, for the thunder")
+    bool lightning = true;
+    AYANA_FIELD(Category = "Ground", DisplayName = "Wet Ground", Min = 0, Max = 1, Step = 0.05, Tooltip = "At least this wet, whatever the weather: after a rain")
+    float wetGround = 0.0f;
+    AYANA_FIELD(DisplayName = "Snow on Ground", Min = 0, Max = 1, Step = 0.05, Tooltip = "At least this white, whatever the weather: in winter")
+    float snowOnGround = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Soak Time", Min = 0, Step = 1, Tooltip = "Seconds of the heaviest rain or snow until the ground is wet, or white")
+    float soakTime = 15.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Dry Time", Min = 0, Step = 1, Tooltip = "Seconds until it's dry again, or the snow has melted")
+    float dryTime = 60.0f;
+    AYANA_FIELD(Category = "Now", ReadOnly, Tooltip = "0 at night, 1 when the sun is well up")
+    float daylight = 1.0f;
+    AYANA_FIELD(ReadOnly, Tooltip = "How much rain falls")
+    float raining = 0.0f;
+    AYANA_FIELD(ReadOnly, Tooltip = "How much snow falls")
+    float snowing = 0.0f;
+    AYANA_FIELD(ReadOnly, Tooltip = "How wet the ground is under the open sky")
+    float wetness = 0.0f;
+    AYANA_FIELD(ReadOnly, Tooltip = "How much snow lies there")
+    float whiteness = 0.0f;
+    AYANA_FIELD(ReadOnly, Tooltip = "How bright a flash of lightning is, for a moment")
+    float flash = 0.0f;
+    AYANA_IGNORE()
+    WeatherState state;
 };
 
 // What's done to the finished picture (TODO 3.4, D-270). The first one counts; without any, nothing is. In a 2D scene: the

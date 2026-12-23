@@ -18,7 +18,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 2](#milestone-2-minimum-viable-3d) | Minimum viable 3D | Done |
 | [Milestone 3](#milestone-3-remaining-3d-must-haves) | 3D must-haves | Done |
 | [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.5 (Flow) and 4.8 (web export), left out by the owner |
-| [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | In progress |
+| [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | Done |
 | [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | Waiting |
 
 **One feature, one task, one place.** A backlog item that gets planned moves into its milestone, and is removed from the
@@ -779,12 +779,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: instances culled in compute; wind in the vertex shader
   - Docs: manual 3d/foliage, tutorial meadow-in-the-wind, docs/samples/highland
 
-- [ ] **5.18 Weather and time of day** `[LOOK]` `[M]`
+- [x] **5.18 Weather and time of day** `[LOOK]` `[M]` (D-369)
   - Why: rain, snow, storms, sunrise
   - Current state: sky, clouds and fog are settings (D-255)
   - Done when: one component goes through the day and between kinds of weather: sky, sun, fog, rain, snow and wet ground, from scripts too
   - Depends on: 5.7, 5.8, 5.17
-  - Approach: drives what exists: Sky and Fog, the sun, 3D particles, and wetness in the materials
+  - Approach: drives what exists: Sky and Fog, the sun and the plants' wind; rain and snow of its own on the GPU, and wetness in every material
+  - Docs: manual 3d/weather, tutorial a-day-of-weather, docs/samples/lookout
 
 ## Backlog: good-to-have features
 

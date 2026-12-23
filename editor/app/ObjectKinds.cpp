@@ -22,7 +22,7 @@ ObjectKind objectKind(const scene::Scene& s, scene::EntityId id) {
     // Objects that the scene has no kind for, by what they have.
     if (s.has<scene::AudioSource>(id) || s.has<scene::AudioZone>(id)) return ObjectKind::Audio;
     if (s.has<scene::ParticleEmitter3D>(id) || s.has<scene::Water2D>(id) || s.has<scene::Haze2D>(id) || s.has<scene::Water3D>(id) || s.has<scene::Fluid>(id)) return ObjectKind::Effect;
-    if (s.has<scene::Environment3D>(id) || s.has<scene::GlobalIllumination>(id) || s.has<scene::ReflectionProbe>(id) || s.has<scene::GlobalIllumination2D>(id)) return ObjectKind::Light;
+    if (s.has<scene::Environment3D>(id) || s.has<scene::Weather>(id) || s.has<scene::GlobalIllumination>(id) || s.has<scene::ReflectionProbe>(id) || s.has<scene::GlobalIllumination2D>(id)) return ObjectKind::Light;
     if (s.has<scene::Decal>(id) || s.has<scene::Terrain3D>(id)) return ObjectKind::Mesh;
     return ObjectKind::Other;
 }
@@ -31,7 +31,7 @@ ObjectKind componentKind(const reflect::TypeInfo& t) {
     const auto is = [&t]<typename... T>() { return ((t.id == reflect::typeId<T>()) || ...); };
     using namespace scene;
     if (is.operator()<CameraComponent, CameraFollow2D>()) return ObjectKind::Camera;
-    if (is.operator()<Light, Light2D, GlobalIllumination, ReflectionProbe, GlobalIllumination2D, Environment3D, ShadowCaster2D>()) return ObjectKind::Light;
+    if (is.operator()<Light, Light2D, GlobalIllumination, ReflectionProbe, GlobalIllumination2D, Environment3D, Weather, ShadowCaster2D>()) return ObjectKind::Light;
     if (is.operator()<SpriteRenderer, SpriteSkin>()) return ObjectKind::Sprite;
     if (is.operator()<Tilemap>()) return ObjectKind::Tilemap;
     if (is.operator()<MeshRenderer, Decal, Terrain3D>()) return ObjectKind::Mesh;

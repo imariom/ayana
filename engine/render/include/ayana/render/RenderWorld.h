@@ -285,6 +285,15 @@ struct FoliageDraw {
     float gusts = 0.5f;
 };
 
+// The weather (TODO 5.18, D-369), for a 3D view: what falls, and what it does to surfaces under the open sky. All 0 to 1.
+inline constexpr math::vec3 kWeatherBox{28.0f, 18.0f, 28.0f}; // around the camera: what falls there is drawn. weather.slang has it too
+struct WeatherDraw {
+    float wet = 0.0f, white = 0.0f, rain = 0.0f, snow = 0.0f, stars = 0.0f;
+    math::vec3 rainWay{0, -13, 0}, snowWay{0, -1.4f, 0};  // units a second
+    math::vec3 rainCome{}, snowCome{};                    // how far it has fallen, around the box
+    bool any() const { return wet > 0.0f || white > 0.0f || rain > 0.0f || snow > 0.0f; }
+};
+
 // A reflection probe (TODO 5.7, D-358): what's around its middle, for the smooth surfaces in its box to mirror.
 struct ReflectionProbeDraw {
     u64 id = 0;                 // the same from frame to frame
@@ -433,6 +442,7 @@ struct RenderWorld {
     std::vector<HairDraw> hair;    // 3D only
     std::vector<FoliageDraw> foliage; // 3D only
     std::vector<math::vec4> pushers;  // what plants bend away from: where it is, and w how wide
+    WeatherDraw weather;              // 3D only
     GlobalLight2D globalLight2D;
     std::vector<PixelWorldDraw> pixelWorlds; // 2D (D-298)
     std::vector<math::vec2> occluders2D; // 2D: the shadow casters, as fans of triangles (three corners each), for it
@@ -471,6 +481,7 @@ struct RenderWorld {
         hair.clear();
         foliage.clear();
         pushers.clear();
+        weather = {};
         occluders2D.clear();
         pixelWorlds.clear();
         joints.clear();

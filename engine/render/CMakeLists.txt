@@ -34,6 +34,7 @@ add_library(ayana_render STATIC
     src/passes/Mist.cpp
     src/passes/Decals.cpp
     src/passes/Particles3D.cpp
+    src/passes/Weather.cpp
     src/passes/VirtualGeometry.cpp
     src/passes/GlobalIllumination.cpp
     src/passes/Reflections.cpp
@@ -93,6 +94,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/foliage.slang
         ${PROJECT_SOURCE_DIR}/shaders/gi2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang
+        ${PROJECT_SOURCE_DIR}/shaders/weather.slang
         ${PROJECT_SOURCE_DIR}/shaders/line.slang
         ${PROJECT_SOURCE_DIR}/shaders/grid.slang
         ${PROJECT_SOURCE_DIR}/shaders/meter.slang

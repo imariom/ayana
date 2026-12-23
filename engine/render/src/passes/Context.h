@@ -50,6 +50,9 @@ struct alignas(16) FrameUniforms {
     // Decals (D-360): the first one's number, the first cell's, how many; and LightGrid::start and scale of theirs.
     u32 decals[4]{};
     math::vec4 decalSlices;
+    // The weather (D-369): the map from above; how wet, how white, the stars, 1 + that map's layer; what falls: its velocity and how much, and how far it has come.
+    math::mat4 above;
+    math::vec4 weather, rain, snow, rainCome, snowCome;
 };
 
 // Mirrors ObjectData in shaders/common.slang: a mesh's, for its draw.

@@ -8,6 +8,7 @@
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Sprites.h"
 #include "ayana/scene/Terrain3D.h"
+#include "ayana/scene/Weather.h"
 #include "ayana/scene/Parallax.h"
 #include "ayana/scene/Particles.h"
 #include "ayana/scene/PixelWorld.h"
@@ -489,6 +490,9 @@ void Scene::update(float dt, bool simulate, bool particles) {
         updateParticles(e, e.state, particleOrigin(id), particles ? dt : 0.0f);
         if (simulate && e.state.finished && !wasFinished && e.whenDone != ParticleEmitter2D::ParticleDone::Nothing)
             m_finishedEffects.push_back(id);
+    });
+    m_world.view<Weather>().each([&](EntityId id, Weather& w) {
+        if (w.enabled && isActiveInHierarchy(id)) updateWeather(w, dt, simulate, particles); // D-369
     });
     // 3D particles (D-287): how many each emitter starts this frame and where; the GPU does the rest.
     m_world.view<ParticleEmitter3D>().each([&](EntityId id, ParticleEmitter3D& e) {
@@ -1238,6 +1242,12 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         out.groundAmbient = linear(e->ambientGround) * std::max(e->ambientStrength, 0.0f);
         break;
     }
+
+    for (const EntityId id : all()) // D-369
+        if (const Weather* w = get<Weather>(id); w && w->enabled && isActiveInHierarchy(id)) {
+            applyWeather(*w, out);
+            break;
+        }
 
     out.globalLight = {};
     for (const EntityId id : all()) {

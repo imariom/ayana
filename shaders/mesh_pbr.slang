@@ -340,9 +340,74 @@ float3 fresnelSchlick(float cosTheta, float3 F0) {
     return F0 + (1.0 - F0) * pow(saturate(1.0 - cosTheta), 5.0);
 }
 
+// The weather on a surface (D-369): how much of the sky is open above it, from the map seen from straight above.
+float openAbove(float3 worldPos, float3 face) {
+    const float texel = 96.0 / 2048.0; // Scene3D::addAbove
+    const float3 place = mul(frame.above, float4(worldPos + face * (texel * 1.5) + float3(0.0, texel, 0.0), 1.0)).xyz;
+    const float2 edge = abs(place.xy * 2.0 - 1.0);
+    if (max(edge.x, edge.y) > 0.99) return 1.0;
+    float open = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) open += sunShadows.SampleCmpLevelZero(shadowSampler, float3(place.xy + float2(x, y) * (1.5 / 2048.0), frame.weather.w - 1.0), place.z);
+    return open / 9.0;
+}
+float weatherChance(float2 p) {
+    float3 q = frac(float3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y) * q.z);
+}
+float weatherNoise(float2 p) {
+    const float2 cell = floor(p), f = frac(p), s = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(weatherChance(cell), weatherChance(cell + float2(1, 0)), s.x), lerp(weatherChance(cell + float2(0, 1)), weatherChance(cell + float2(1, 1)), s.x), s.y);
+}
+// Rings on water where drops land: how far they tilt it.
+float2 rings(float2 at) {
+    float2 tilt = float2(0.0);
+    for (uint layer = 0; layer < 2; ++layer) {
+        const float2 p = at * 2.6 + float(layer) * float2(0.37, 0.71), cell = floor(p);
+        const float t = frame.params.x * 1.3 + weatherChance(cell + float(layer) * 31.0) * 7.0, age = frac(t);
+        const float2 middle = 0.5 + 0.22 * (float2(weatherChance(cell + floor(t)), weatherChance(cell - floor(t) - 9.0)) * 2.0 - 1.0), from = p - cell - middle;
+        const float away = length(from), wave = (away - age * 0.45) * 42.0;
+        tilt += from / max(away, 1e-3) * (cos(clamp(wave, -4.7, 4.7)) * (1.0 - age) * smoothstep(0.5, 0.35, away));
+    }
+    return tilt;
+}
+void weathered(float3 worldPos, float3 face, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness) {
+    if (frame.weather.w <= 0.0 || frame.weather.x + frame.weather.y <= 0.0) return;
+    const float open = openAbove(worldPos, face);
+    if (open <= 0.0) return;
+    const float far = 1.0 - smoothstep(20.0, 60.0, length(worldPos - frame.cameraPos.xyz)); // small things are gone there, or they'd flicker
+    const float wet = frame.weather.x * open * smoothstep(-0.4, 0.5, face.y);
+    if (wet > 0.0) {
+        // Water fills the pores of what's rough, which makes it darker, and lies smoothly over it.
+        const float porous = saturate((roughness - 0.25) * 1.6) * (1.0 - metallic);
+        albedo *= lerp(1.0, 0.5, wet * porous);
+        roughness = lerp(roughness, min(roughness, 0.32), wet * 0.85);
+        const float level = smoothstep(0.985, 0.999, face.y), low = weatherNoise(worldPos.xz * 0.42) * 0.7 + weatherNoise(worldPos.xz * 1.7 + 5.0) * 0.3;
+        const float puddle = smoothstep(0.60, 0.68, low + (wet - 1.0) * 0.35) * level * saturate(wet * 2.0);
+        if (puddle > 0.0) {
+            const float2 tilt = rings(worldPos.xz) * (frame.rain.w * 0.16 * far);
+            N = normalize(lerp(N, normalize(float3(tilt.x, 1.0, tilt.y)), puddle));
+            albedo *= lerp(1.0, 0.7, puddle);
+            roughness = lerp(roughness, 0.05, puddle);
+            metallic *= 1.0 - puddle;
+        }
+    }
+    if (frame.weather.y > 0.0) { // it lies on what faces up, first in some places, last on what's steep
+        const float rough = weatherNoise(worldPos.xz * 1.3) * 0.6 + weatherNoise(worldPos.xz * 5.1) * 0.4 - 0.5;
+        const float need = lerp(1.2, 0.36, frame.weather.y), lies = max(face.y, N.y * 0.5 + face.y * 0.5);
+        const float snow = smoothstep(need - 0.08, need + 0.1, lies + rough * 0.3) * saturate(frame.weather.y * 6.0) * open;
+        albedo = lerp(albedo, float3(0.82, 0.86, 0.92), snow);
+        roughness = lerp(roughness, 0.75, snow);
+        metallic *= 1.0 - snow;
+        N = normalize(lerp(N, face, snow * 0.75));
+    }
+}
+
 // The decals on a surface (D-360), one over the other: they change what it's made of, before it's lit. Returns the light they give off. `added`: as ObjectData
 // has it, below 0 for one that takes none.
 float3 paint(float2 pixel, float3 worldPos, float3 face, float added, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness) {
+    if (added < 0.5 && added != -1.0) weathered(worldPos, face, N, albedo, metallic, roughness); // -2: a plant, which has the weather but no decals
     float3 glow = float3(0.0);
     if (frame.decals.z == 0 || added < 0.0) return glow;
     const float3 right = ddx(worldPos) * exp2(frame.post.w), down = ddy(worldPos) * exp2(frame.post.w);
