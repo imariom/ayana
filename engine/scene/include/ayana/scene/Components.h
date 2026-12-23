@@ -1155,6 +1155,11 @@ struct Animator2D {
     float fadeTime = 0.0f;
     AYANA_IGNORE()
     float fadeLeft = 0.0f;
+    // What a timeline has it show this frame, in place of its own (D-365): a state, and the seconds in it.
+    AYANA_IGNORE()
+    std::string shown;
+    AYANA_IGNORE()
+    float shownTime = 0.0f;
 };
 
 // Where one can walk in a 3D level (TODO 3.9, D-264): made from the 3D colliders that stand still, for walkers of one size, with Build in the
@@ -1244,6 +1249,15 @@ struct Animator3D {
     };
     AYANA_IGNORE()
     std::vector<Aim> aims;
+    // What a timeline has it show this frame (D-365), each over the one before: a clip of the model, the seconds it has played, and how much it
+    // counts. A clip without a name is what the component itself plays.
+    struct Shown {
+        std::string clip;
+        float seconds = 0.0f, part = 1.0f;
+        bool loop = true;
+    };
+    AYANA_IGNORE()
+    std::vector<Shown> shown;
     AYANA_IGNORE()
     std::string model;         // what they're from
     AYANA_IGNORE()
@@ -1718,6 +1732,31 @@ struct AudioSource {
 AYANA_COMPONENT(DisplayName = "Audio Listener", Category = "Audio", Icon = "volume")
 struct AudioListener {
     bool enabled = true;
+};
+
+// Plays a timeline (TODO 5.14, D-365): a cutscene or a scripted moment, as the Timeline panel laid it out.
+AYANA_COMPONENT(DisplayName = "Timeline", Category = "Scene", Icon = "film")
+struct TimelinePlayer {
+    bool enabled = true;
+    AYANA_FIELD(Asset = Timeline, Tooltip = "What it plays: cameras, movement, animations, sounds and events. Edit it in the Timeline panel")
+    std::string timeline;
+    AYANA_FIELD(Tooltip = "Plays when the game starts, or when the object appears. Off: a script plays it (play_timeline)")
+    bool playOnStart = true;
+    AYANA_FIELD(Tooltip = "Whether it starts again at its end")
+    bool loop = false;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How fast it plays: 1 as made, 0 stopped")
+    float speed = 1.0f;
+    // Runtime: whether it's playing, whether it ever has, whether its first moment is still to be shown, and the seconds into it.
+    AYANA_IGNORE()
+    bool playing = false;
+    AYANA_IGNORE()
+    bool begun = false;
+    AYANA_IGNORE()
+    bool fresh = false;
+    AYANA_IGNORE()
+    float time = 0.0f;
+    AYANA_IGNORE()
+    std::vector<u32> voices; // the sounds it has begun, to stop with it
 };
 
 AYANA_ENUM()

@@ -18,6 +18,7 @@
 #include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/Terrain.h>
+#include <ayana/scene/Timeline.h>
 #include <ayana/scripting/ScriptProperties.h>
 
 #include <algorithm>
@@ -264,6 +265,16 @@ struct EditorContext {
     int dimension = 0;  // 0 = 3D, 1 = 2D
     bool is2D() const { return dimension == 1; }
 
+    // The timeline that the Timeline panel previews (D-365): set each frame it does, and shown by EditorApp while the views are drawn.
+    struct TimelineShown {
+        std::string path;
+        const scene::Timeline* timeline = nullptr;
+        scene::EntityId owner = scene::kNoEntity;
+        float seconds = 0.0f;
+        int frame = -10; // ImGui's
+    } timeline;
+    std::function<std::vector<std::string>(scene::EntityId)> clipsOf; // an animated object's animations, or its 2D states
+
     // Asset thumbnails rendered once at startup (see EditorApp::renderThumbnails).
     std::array<rhi::TextureHandle, 9> thumbnailShapes; // the built-in meshes, by MeshId
     rhi::TextureHandle thumbnailMaterial;
@@ -342,6 +353,7 @@ struct EditorContext {
         // Sprite animation (M3-G step 18, D-190): a clip / an animator; the new asset's path, or "" on failure.
         std::function<std::string(const std::string& folder)> newClip;
         std::function<std::string(const std::string& folder)> newAnimator;
+        std::function<std::string(const std::string& folder)> newTimeline;
         std::function<std::string(const std::string& folder)> newLook; // a color lookup strip that changes nothing yet (D-353)
         // A material with these settings (D-239); the new asset's path, or "" on failure.
         std::function<std::string(const std::string& folder)> newShader; // a project's own (D-354)

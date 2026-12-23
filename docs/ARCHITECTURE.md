@@ -164,6 +164,7 @@ and renders through the scene's 2D game camera (else its perspective camera) str
 * `Layouts`: dock layouts as a small tree format, built-in presets, the user's saved layouts.
 * Panels (`editor/panels`): Hierarchy, Scene (+ `SceneViewTools.cpp`: picking, gizmos, the Rect tool, drops),
   Game, Inspector (+ `InspectorFields.cpp`: fields generated from reflection), Assets, Tile Palette, Console,
+  Timeline (its preview is `app/TimelinePreview`: the scene is changed only while the views are drawn, D-365),
   History and Assist (it draws an `assist::AssistSession`, owned by `app/Assist.cpp`, one per open project:
   the conversation, tool lines and Proposal cards; Accept applies through EditorCommands, M3-B1, D-195). Assist also
   shows agents' Proposal cards (below).

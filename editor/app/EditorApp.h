@@ -36,6 +36,7 @@
 #include "Layouts.h"
 #include "Preferences.h"
 #include "Recovery.h"
+#include "TimelinePreview.h"
 #include "checks/Checks.h"
 
 #include "assist/AgentHost.h"
@@ -604,6 +605,7 @@ private:
     bool m_gameRendererReady = false;
     render::RenderWorld m_gameWorld;
     NavigationView m_navigationView;
+    TimelinePreview m_timelinePreview; // D-365
     bool m_restartRequested = false;      // game.restart() from a script
     bool m_quitRequested = false; // game.quit(): Play stops after the frame
     void updateGameView();               // game camera -> script view size, Game view camera flag

@@ -81,6 +81,9 @@ public:
     void setPhysics(const Physics3D* physics) { m_physics = physics; } // what feet stand on. Null: they stay as they are
     using Event = AnimatorSystem2D::Event;
     std::vector<Event> update(Scene& scene, float dt); // the clips' events, in order
+    // One object as it is, or as a timeline has it, without time passing: what an editor shows (D-365). Then what hangs on joints.
+    void show(Scene& scene, EntityId e);
+    void followJoints(Scene& scene);
     void invalidate(std::string_view path = {}); // a model or an animator file changed; empty: all
     // Null when there's none, or it has nothing to animate, which is said once.
     const Rig* rig(const std::string& model);
@@ -99,6 +102,7 @@ private:
         math::vec3 along{};
         float turn = 0.0f; // to the left, radians
     };
+    const Rig* ready(Scene& scene, EntityId e);
     const AnimatorController2D* start(Animator3D& a); // its parameters and states, when it has an animator
     // Motion matching (D-291) in place of its clips, once its library is made (on a worker thread). False until then.
     bool match(Scene& scene, EntityId e, Animator3D& a, MotionMatcher& m, const Rig& rig, float dt);

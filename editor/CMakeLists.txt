@@ -150,6 +150,8 @@ add_executable(ayana-editor
     panels/HistoryPanel.cpp
     panels/SourceControlPanel.cpp
     panels/ProfilerPanel.cpp
+    panels/TimelinePanel.cpp
+    app/TimelinePreview.cpp
     panels/SlicerPanel.cpp
     panels/InspectorAsset.cpp
     panels/InspectorAssetInfo.cpp

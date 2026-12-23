@@ -491,7 +491,7 @@ const char* iconByName(std::string_view name) {
         {"rectangle", icons::kRectangleHorizontal}, {"toggle", icons::kToggleLeft},
         {"sliders", icons::kSlidersHorizontal}, {"text-input", icons::kTextCursorInput},
         {"scroll", icons::kScrollText}, {"columns", icons::kColumns3}, {"rows", icons::kRows2},
-        {"gauge", icons::kGauge}, {"waves", icons::kWaves}, {"play", icons::kPlay},     {"layout", icons::kLayoutTemplate}, {"component", icons::kComponent},
+        {"gauge", icons::kGauge}, {"film", icons::kFilm}, {"waves", icons::kWaves}, {"play", icons::kPlay},     {"layout", icons::kLayoutTemplate}, {"component", icons::kComponent},
     };
     for (const auto& [n, glyph] : kIcons)
         if (n == name) return glyph;
@@ -513,6 +513,7 @@ assets::AssetType assetTypeByName(std::string_view name) {
     if (name == "Shader") return assets::AssetType::Shader;
     if (name == "Sky") return assets::AssetType::Sky;
     if (name == "NavMesh") return assets::AssetType::NavMesh;
+    if (name == "Timeline") return assets::AssetType::Timeline;
     return assets::AssetType::Unknown;
 }
 

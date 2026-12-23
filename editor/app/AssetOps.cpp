@@ -151,6 +151,11 @@ void EditorApp::installAssetOps() {
         a.start = "Idle";
         return newText(folder, "New Animator", ".animator", scene::writeAnimator(a), "Animator");
     };
+    ops.newTimeline = [newText](const std::string& folder) {
+        scene::Timeline t;
+        t.length = 5.0f;
+        return newText(folder, "New Timeline", ".timeline", scene::writeTimeline(t), "Timeline");
+    };
     ops.newLook = [newText](const std::string& folder) {
         const std::vector<u8> png = render::encodePng(render::neutralLook());
         return newText(folder, "New Look", ".png", std::string(png.begin(), png.end()), "Look");
@@ -282,6 +287,10 @@ void EditorApp::openAsset(const std::string& path) {
     case AssetType::Animator: // the panel shows the asset that's selected
         m_ctx.selectedAsset = path;
         showPanel("Animator");
+        return;
+    case AssetType::Timeline:
+        m_ctx.selectedAsset = path;
+        showPanel("Timeline");
         return;
     case AssetType::Material: // its settings are in the Inspector
     case AssetType::NavMesh:  // and nothing else can read this one

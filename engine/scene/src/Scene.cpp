@@ -769,6 +769,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     bool haveSun = false;
     bool haveAmbient = false;
     bool haveCamera3D = false;
+    const EntityId shown = m_cameraEffects.shot.on && exists(m_cameraEffects.shot.to) ? m_cameraEffects.shot.to : kNoEntity; // D-365
     for (const EntityId id : all()) {
         if (!isActiveInHierarchy(id)) continue;
         const ParallaxDraw layered = parallaxAt(id);
@@ -950,8 +951,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             haveAmbient = true;
         }
         // The 3D view's bloom: its game camera's (the chosen one, else the first), so the Scene view shows it too.
-        if (const CameraComponent* cam = get<CameraComponent>(id); cam && cam->enabled && cam->mode != CameraComponent::Mode::Orthographic2D &&
-                                                                   (!haveCamera3D || id == m_cameraEffects.main)) {
+        if (const CameraComponent* cam = get<CameraComponent>(id); cam && (cam->enabled || id == shown) && cam->mode != CameraComponent::Mode::Orthographic2D &&
+                                                                   (!haveCamera3D || id == shown || (id == m_cameraEffects.main && shown == kNoEntity))) {
             out.bloomStrength3D = std::max(0.0f, cam->bloomStrength);
             out.bloomSpread3D = cam->bloomSpread;
             haveCamera3D = true;
@@ -1253,7 +1254,16 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     }
 }
 
+namespace {
+// The camera a timeline shows, or is on the way to; kNoEntity: the game's own.
+EntityId shotCamera(const Scene& scene) {
+    const Scene::CameraEffects::Shot& shot = scene.cameraEffects().shot;
+    return shot.on && scene.exists(shot.to) && scene.has<CameraComponent>(shot.to) ? shot.to : kNoEntity;
+}
+} // namespace
+
 EntityId Scene::mainCamera() const {
+    if (const EntityId shown = shotCamera(*this); shown != kNoEntity) return shown;
     const auto usable = [this](EntityId id) {
         const CameraComponent* cam = exists(id) ? get<CameraComponent>(id) : nullptr;
         return cam && cam->enabled && isActiveInHierarchy(id);
@@ -1272,7 +1282,9 @@ EntityId Scene::audioListener() const {
 
 namespace {
 // The 2D or the 3D camera the game uses: the chosen one if it is of that kind, else the first enabled one.
-EntityId mainCameraOf(const Scene& scene, bool flat) {
+EntityId mainCameraOf(const Scene& scene, bool flat, bool shots = true) {
+    if (const EntityId shown = shots ? shotCamera(scene) : kNoEntity; shown != kNoEntity)
+        return (scene.get<CameraComponent>(shown)->mode == CameraComponent::Mode::Orthographic2D) == flat ? shown : kNoEntity;
     const auto usable = [&](EntityId id) {
         const CameraComponent* cam = scene.exists(id) ? scene.get<CameraComponent>(id) : nullptr;
         return cam && cam->enabled && (cam->mode == CameraComponent::Mode::Orthographic2D) == flat && scene.isActiveInHierarchy(id);
@@ -1284,13 +1296,31 @@ EntityId mainCameraOf(const Scene& scene, bool flat) {
 }
 } // namespace
 
+namespace {
+// The camera that a timeline's blend comes from, or kNoEntity when it's not between two.
+EntityId blendsFrom(const Scene& scene, bool flat, EntityId to) {
+    const Scene::CameraEffects::Shot& shot = scene.cameraEffects().shot;
+    if (!shot.on || shot.part >= 1.0f) return kNoEntity;
+    const CameraComponent* cam = scene.exists(shot.from) ? scene.get<CameraComponent>(shot.from) : nullptr;
+    const EntityId from = cam ? shot.from : mainCameraOf(scene, flat, false);
+    if (from == to || from == kNoEntity) return kNoEntity;
+    return (scene.get<CameraComponent>(from)->mode == CameraComponent::Mode::Orthographic2D) == flat ? from : kNoEntity;
+}
+} // namespace
+
 bool Scene::mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const {
     const EntityId id = mainCameraOf(*this, true);
-    return id != kNoEntity && camera2D(id, out, viewportHeightPoints);
+    if (id == kNoEntity || !camera2D(id, out, viewportHeightPoints)) return false;
+    if (render::Camera2D from; camera2D(blendsFrom(*this, true, id), from, viewportHeightPoints)) {
+        const float p = m_cameraEffects.shot.part;
+        out.position = from.position + (out.position - from.position) * p;
+        out.zoom = from.zoom * std::pow(out.zoom / from.zoom, p); // looks even
+    }
+    return true;
 }
 
 bool Scene::camera2D(EntityId id, render::Camera2D& out, float viewportHeightPoints) const {
-    const CameraComponent* cam = get<CameraComponent>(id);
+    const CameraComponent* cam = exists(id) ? get<CameraComponent>(id) : nullptr;
     if (!cam || cam->mode != CameraComponent::Mode::Orthographic2D) return false;
     const mat4 w = worldMatrix(id);
     out.position = {w.cols[3].x + m_cameraEffects.offset.x, w.cols[3].y + m_cameraEffects.offset.y};
@@ -1308,6 +1338,20 @@ bool Scene::hasCamera2D() const {
 bool Scene::applyMainCamera(render::Camera& camera) const {
     const EntityId id = mainCameraOf(*this, false);
     if (id == kNoEntity) return false;
+    camera3D(id, camera);
+    if (const EntityId before = blendsFrom(*this, false, id); before != kNoEntity) {
+        render::Camera from = camera;
+        camera3D(before, from);
+        const float p = m_cameraEffects.shot.part;
+        camera.position = from.position + (camera.position - from.position) * p;
+        camera.rotation = slerp(from.rotation, camera.rotation, p);
+        camera.fovY = from.fovY + (camera.fovY - from.fovY) * p;
+        if (camera.orthoHeight > 0.0f && from.orthoHeight > 0.0f) camera.orthoHeight = from.orthoHeight + (camera.orthoHeight - from.orthoHeight) * p;
+    }
+    return true;
+}
+
+void Scene::camera3D(EntityId id, render::Camera& camera) const {
     const CameraComponent* cam = get<CameraComponent>(id);
     const mat4 w = worldMatrix(id);
     // The shake moves the camera along its own right and up; zoom narrows the view.
@@ -1323,7 +1367,6 @@ bool Scene::applyMainCamera(render::Camera& camera) const {
     camera.orthoHeight = cam->mode == CameraComponent::Mode::Orthographic3D ? std::max(0.001f, cam->viewHeight) / zoom : 0.0f;
     camera.nearPlane = cam->nearPlane;
     camera.farPlane = cam->farPlane;
-    return true;
 }
 
 Scene Scene::makeDefault() {

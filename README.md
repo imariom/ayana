@@ -285,6 +285,7 @@ samples/Expanse   a world of 100 cells streamed in around a flying camera (docs/
 samples/Boulders  900 rocks of 1.3 million triangles each and a model of its own, as virtualized geometry (docs/samples/boulders.md)
 samples/Atrium    a gallery lit by light that bounces, as the sun turns; upscaling on the keys 1 to 4 (docs/samples/atrium.md)
 samples/Contraption  a ball's course of doors, bridges, a lift and a seesaw, one of each 3D joint (docs/samples/contraption.md)
+samples/Threshold a cutscene: cameras, doors, fires, a walk and sounds on one timeline (docs/samples/threshold.md)
 samples/Surfaces  lacquer, velvet, wax and leaves, each beside the same thing plain (docs/samples/surfaces.md)
 samples/Stroll    the explorer steered by the stick, moved by motion matching (docs/samples/stroll.md)
 samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswept.md)

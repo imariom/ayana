@@ -170,6 +170,13 @@ public:
         EntityId main = kNoEntity;
         math::vec2 offset{};
         float zoom = 1.0f;
+        // A timeline's shot (D-365), before `main`: the view of `to`, or on the way there from `from`. kNoEntity is the game's own camera.
+        // These two needn't be enabled, so a shot's camera can be off and never be the game's.
+        struct Shot {
+            EntityId from = kNoEntity, to = kNoEntity;
+            float part = 1.0f;
+            bool on = false;
+        } shot;
     };
     CameraEffects& cameraEffects() { return m_cameraEffects; }
     const CameraEffects& cameraEffects() const { return m_cameraEffects; }
@@ -180,6 +187,7 @@ public:
 
     // Copies the main 3D camera's place, turn and lens into `camera` (with the camera effects).
     bool applyMainCamera(render::Camera& camera) const;
+    void camera3D(EntityId id, render::Camera& camera) const; // one object's, whichever is the main one
     // Where placed sounds are heard from: the first enabled Audio Listener in an active object, else the game camera
     // (D-209). kNoEntity with neither.
     EntityId audioListener() const;

@@ -18,6 +18,7 @@
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
 #include "../panels/AnimatorPanel.h"
+#include "../panels/TimelinePanel.h"
 #include <ayana/scene/Localization.h>
 #include <ayana/scripting/Api.h>
 #include "../panels/TilePalettePanel.h"
@@ -499,6 +500,9 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<TilePalettePanel>());
     m_panels.push_back(std::make_unique<AnimatorPanel>()); // M3-G step 18
     m_panels.back()->open = false;                          // closed until Window > Animator (D-190)
+    m_panels.push_back(std::make_unique<TimelinePanel>());
+    m_panels.back()->open = false;                          // closed until Window > Timeline, or a timeline is opened (D-365)
+    m_ctx.clipsOf = [this](scene::EntityId e) { return m_timelinePreview.clips(m_ctx, e); };
     m_panels.push_back(std::make_unique<ConsolePanel>());
     m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());
     m_panels.push_back(std::make_unique<ProfilerPanel>());
@@ -778,9 +782,10 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     }
     // Sprite animation files (D-190): Play reads the new version.
     for (const assets::AssetChange& c : changes)
-        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Model ||
+        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Timeline || c.type == assets::AssetType::Model ||
             c.type == assets::AssetType::Texture) { // an Aseprite file's tags are clips (D-282)
             m_scripts.invalidateAnimation(c.path);
+            m_timelinePreview.invalidate(c.path);
             if (c.kind == assets::AssetChange::Kind::Moved) m_scripts.invalidateAnimation(c.from);
         }
     // A prefab changed (saved from Open Prefab, applied, or edited outside): its instances follow,
@@ -1388,6 +1393,7 @@ void EditorApp::renderFrame() {
     if (!m_thumbnailsRendered) renderThumbnails(*cmd);
     if (!m_ctx.modelThumbnailRequests.empty()) renderModelThumbnails(*cmd);
 
+    m_timelinePreview.begin(m_ctx, m_scene); // the scene as a timeline has it, until the views are drawn (D-365)
     if (m_ctx.viewportTexture) {
         const math::vec4 view = m_camera2D.visibleRect(m_ctx.viewportWidth, m_ctx.viewportHeight, m_ctx.framebufferScale);
         if (m_project) m_world.sortingLayers = m_project->sortingLayers;
@@ -1499,6 +1505,8 @@ void EditorApp::renderFrame() {
         const rhi::TextureBarrier b[] = {{m_ctx.gameTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd->barrier(b);
     }
+
+    m_timelinePreview.end(m_scene);
 
     m_imgui->prepare(*cmd, ImGui::GetDrawData()); // texture uploads happen outside the render pass
     const rhi::TextureHandle backbuffer = [this] {
