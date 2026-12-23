@@ -269,7 +269,7 @@ front of the sprites (lower lights from the side more), and the normal map turns
 without one are lit as before.
 * Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters
   work at once. In C#: `Light2D.Shadows`, `Entity.ShadowCaster2D`.
-* **In the editor:** the **Edit Shape** tool (the shield, last on the 2D tool strip) edits a caster's own shape like
+* **In the editor:** the **Edit Shape** tool (the shield, on the Scene view's tool strip while such an object is selected) edits a caster's own shape like
   a collider's. On a polygon, drag a point, double-click an edge to add one, and press Delete to remove the
   selected point (three stay). An object with both a collider and a caster of its own gets a Collider | Shadow
   switch. **View > Show > Shadow Casters** outlines every caster. Each change is one undo step. A sprite's `emissive` (0 to 1) keeps it bright in
@@ -395,6 +395,8 @@ properties = {
     can_double_jump = true, -- boolean
     greeting = "hi",        -- string
     spawn_offset = vec(0, 1, 0),
+    volume = range(0.8, 0, 1),  -- a number from 0 to 1: a slider
+    lives = range(3, 1, 9, 1),  -- in steps of 1
 }
 
 function on_update(self, dt)
@@ -403,11 +405,17 @@ end
 ```
 
 * The editor reads the table **without running the script**, so the values must be literals (numbers,
-  booleans, strings, `vec(x, y, z)`); anything else stays usable at run time but isn't shown.
+  booleans, strings, `vec(x, y, z)`, `range(value, min, max, step)`); anything else stays usable at run time but isn't shown.
 * Each object's overrides are saved in the scene, and only those: changing a default in the script changes
   every object that didn't override it.
 * In Play, the overrides replace the defaults in `properties` right after the script loads, before
   `on_start` (and again after a hot reload).
+* **Sliders:** `range(value, min, max)` shows a slider with a number box beside it. When the script runs it's just the
+  value: it doesn't limit what the script sets. In C# it's `[Range(min, max)]` on a field, in C++ `AYANA_PROPERTY_RANGE`.
+  A range that's very wide for a slider (over 720, or over 20 with steps below 1) stays a box.
+* **While playing,** the Inspector shows each property as the script has it now, and changing one there changes it in the
+  running script at once, in Lua, C# and C++. As with every change made in Play, Stop brings the scene's values back,
+  unless **Keep Scripts' Values After Play** is on.
 
 ### Libraries
 
@@ -1391,7 +1399,8 @@ public class Spinner : Behaviour
 
   An engine error throws a `ScriptException`.
 * **Properties:** public fields of type `float`, `double`, `int`, `bool`, `string`, `Vector2` and
-  `Vector3`. The Inspector shows them and stores only what an object changes.
+  `Vector3`. The Inspector shows them and stores only what an object changes. `[Range(0, 20)] public float Speed = 6;`
+  shows a slider (an `int` moves in whole numbers; `[Range(0, 20, 0.5)]` sets the step).
 * **Errors:** an exception is logged at its file and line (click it in the Console), and that script pauses.
   Compile errors appear in the Console and the status bar, and Play doesn't start until they're fixed.
 * **Building:** the editor builds `Assets/**/*.cs` into `Library/ScriptAssemblies/Game.dll` when the
@@ -1458,6 +1467,7 @@ struct Spinner : Behaviour {
 AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner, label));
 ```
 
+* **Sliders:** `AYANA_PROPERTY_RANGE(Spinner, speed, 0, 360)` instead of `AYANA_PROPERTY` shows a slider.
 * **Callbacks:** `onEnable`, `onStart`, `onUpdate`, `onFixedUpdate`, `onLateUpdate`, `onDisable`, `onDestroy`,
   and the trigger and collision ones, as in [Lifecycle](#lifecycle).
 * **The API** is generated from the same manifest as Lua's and C#'s:

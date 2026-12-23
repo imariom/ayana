@@ -51,6 +51,7 @@ protected:
 
 private:
     void ensureTarget(EditorContext& ctx, u32 width, u32 height);
+    void contextMenu(EditorContext& ctx, ImVec2 min, ImVec2 max);
     void drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // World units along the top and left edges of the 2D view, as wide and high as rulerSize (0 when they're off).
     void drawRulers(EditorContext& ctx, ImVec2 min, ImVec2 max);

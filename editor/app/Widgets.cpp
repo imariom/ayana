@@ -1,5 +1,6 @@
 #include "Widgets.h"
 
+#include "CommandPalette.h"
 #include "ImGuiRenderer.h"
 
 #include "Fonts.h"
@@ -48,7 +49,7 @@ ImU32 hoverColor(bool hovered, bool held, ImU32 normal, ImU32 hover) {
     return (hovered || held) ? hover : normal;
 }
 
-bool iconButton(const char* id, const char* glyph, float size, const char* tooltip, bool active) {
+bool iconButton(const char* id, const char* glyph, float size, const char* tooltip, bool active, bool filled) {
     const ThemeColors& c = colors();
     if (size <= 0.0f) size = metrics().iconButton;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -56,7 +57,10 @@ bool iconButton(const char* id, const char* glyph, float size, const char* toolt
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (active) dl->AddRectFilled(pos, {pos.x + size, pos.y + size}, c.accent.u32(), metrics().radiusInput);
-    else if (hovered) dl->AddRectFilled(pos, {pos.x + size, pos.y + size}, c.bgHover.u32(), metrics().radiusInput);
+    else if (filled) {
+        dl->AddRectFilled(pos, {pos.x + size, pos.y + size}, (hovered ? c.buttonHover : c.button).u32(), metrics().radiusButton);
+        dl->AddRect(pos, {pos.x + size, pos.y + size}, c.buttonBorder.u32(), metrics().radiusButton);
+    } else if (hovered) dl->AddRectFilled(pos, {pos.x + size, pos.y + size}, c.bgHover.u32(), metrics().radiusInput);
     const ImU32 iconCol = active ? c.onAccent.u32() : (hovered ? c.textPrimary.u32() : c.iconDefault.u32());
     drawIcon(dl, glyph, {pos.x + size * 0.5f, pos.y + size * 0.5f}, metrics().iconSize, iconCol);
     if (tooltip && hovered && !anyPopupOpen()) ImGui::SetTooltip("%s", tooltip);
@@ -115,7 +119,7 @@ bool primaryButton(const char* id, const char* glyph, std::string_view label, Im
 
 bool secondaryButton(const char* id, const char* glyph, std::string_view label, ImVec2 size, bool disabled) {
     const ThemeColors& c = colors();
-    return labeledButton(id, glyph, label, size, c.bgTabActive.u32(), c.bgHover.u32(), c.borderControl.u32(),
+    return labeledButton(id, glyph, label, size, c.button.u32(), c.buttonHover.u32(), c.buttonBorder.u32(),
                          c.textPrimary.u32(), disabled);
 }
 
@@ -128,7 +132,7 @@ bool dashedButton(const char* id, const char* glyph, std::string_view label, flo
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{pos.x + w, pos.y + height};
-    if (hovered) dl->AddRectFilled(pos, max, c.bgHover.u32(), m.radiusButton);
+    dl->AddRectFilled(pos, max, (hovered ? c.buttonHover : c.button).u32(), m.radiusButton);
     // Dashed outline: short segments along a rounded-rect path.
     dl->PathRect({pos.x + 0.5f, pos.y + 0.5f}, {max.x - 0.5f, max.y - 0.5f}, m.radiusButton);
     ImVector<ImVec2> pts = dl->_Path;
@@ -225,17 +229,14 @@ bool checkbox(const char* id, bool& value) {
     if (pressed) value = !value;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max{pos.x + size, pos.y + size};
+    dl->AddRectFilled(pos, max, c.checkFill.u32(), metrics().radiusSmall);
+    dl->AddRect(pos, max, (ImGui::IsItemHovered() ? c.borderDashed : c.checkBorder).u32(), metrics().radiusSmall);
     if (value) {
-        dl->AddRectFilled(pos, max, c.brand.u32(), metrics().radiusSmall);
-        // check mark
         const float s = size;
         dl->AddPolyline(std::array{ImVec2{pos.x + s * 0.25f, pos.y + s * 0.52f}, ImVec2{pos.x + s * 0.43f, pos.y + s * 0.70f},
                                    ImVec2{pos.x + s * 0.76f, pos.y + s * 0.32f}}
                             .data(),
-                        3, c.onAccent.u32(), 2.0f);
-    } else {
-        dl->AddRectFilled(pos, max, c.bgInput.u32(), metrics().radiusSmall);
-        dl->AddRect(pos, max, c.borderDashed.u32(), metrics().radiusSmall);
+                        3, c.checkMark.u32(), 1.75f);
     }
     return pressed;
 }
@@ -257,7 +258,8 @@ void rowBackground(ImDrawList* dl, ImVec2 min, ImVec2 max, bool selected, bool h
     const float r = metrics().radiusSmall;
     if (selected) {
         dl->AddRectFilled(min, max, c.bgSelected.u32(), r);
-        dl->AddRect({min.x + 0.5f, min.y + 0.5f}, {max.x - 0.5f, max.y - 0.5f}, c.accent.u32(), r);
+        // "You are here", as the active tab's line (D-321).
+        dl->AddRectFilled(min, {min.x + 3.0f, max.y}, c.brand.u32(), r, ImDrawFlags_RoundLeft);
     } else if (hovered) {
         dl->AddRectFilled(min, max, c.bgHover.u32(), r);
     }
@@ -406,6 +408,36 @@ bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const 
     return changed;
 }
 
+bool slider(const char* id, float& v, float lo, float hi, float step, float width) {
+    constexpr float kHandle = 12.0f;
+    const ThemeColors& c = colors();
+    // ImGui's own slider, unseen: its dragging, clicking and keyboard. The track and handle are drawn over it.
+    for (const ImGuiCol col : {ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive, ImGuiCol_Border})
+        ImGui::PushStyleColor(col, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, kHandle);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {0.0f, (metrics().inputHeight - ImGui::GetFontSize()) * 0.5f});
+    ImGui::SetNextItemWidth(width);
+    float at = std::clamp(v, lo, hi);
+    bool changed = ImGui::SliderFloat(id, &at, lo, hi, "", ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_NoInput);
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(6);
+    if (changed) {
+        if (step > 0.0f) at = std::clamp(lo + std::round((at - lo) / step) * step, lo, hi);
+        changed = at != v;
+        v = at;
+    }
+    debugRect(std::string("slider.") + id);
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    const float t = std::clamp((v - lo) / (hi - lo), 0.0f, 1.0f), y = IM_ROUND((a.y + b.y) * 0.5f);
+    const float x0 = a.x + 2.0f + kHandle * 0.5f, x1 = b.x - 2.0f - kHandle * 0.5f, x = x0 + (x1 - x0) * t; // as SliderBehavior places it
+    const bool lit = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled({a.x + 2.0f, y - 1.5f}, {b.x - 2.0f, y + 1.5f}, ImGui::GetColorU32(c.sliderTrack.vec4()), 1.5f);
+    dl->AddRectFilled({a.x + 2.0f, y - 1.5f}, {x, y + 1.5f}, ImGui::GetColorU32((lit ? c.brand : c.sliderFill).vec4()), 1.5f);
+    dl->AddCircleFilled({x, y}, lit ? kHandle * 0.5f : kHandle * 0.5f - 1.0f, ImGui::GetColorU32((lit ? c.brand : c.sliderHandle).vec4()));
+    return changed;
+}
+
 bool searchField(const char* id, char* buffer, int bufferSize, const char* hint, float width, float height,
                  const char* key) {
     const ThemeColors& c = colors();
@@ -491,6 +523,36 @@ void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max) {
     }
 }
 
+void beginFloatingWindow(const char* name, ImVec2 size, ImVec2 minSize) {
+    const ThemeColors& c = colors();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImGuiWindow* was = ImGui::FindWindowByName(name);
+    const bool own = was && was->WasActive ? was->ViewportOwned : ImGui::GetPlatformIO().Viewports.Size > 1;
+    if (own) { // as in beginDialog
+        ImGuiWindowClass ownClass;
+        ownClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+        ImGui::SetNextWindowClass(&ownClass);
+    }
+    const ImVec2 room{vp->Size.x - 32.0f, vp->Size.y - 32.0f}; // the Hub's window can be smaller than it
+    ImGui::SetNextWindowSizeConstraints({ImMin(minSize.x, room.x), ImMin(minSize.y, room.y)}, own ? ImVec2{FLT_MAX, FLT_MAX} : room);
+    ImGui::SetNextWindowSize({ImMin(size.x, room.x), ImMin(size.y, room.y)}, ImGuiCond_Appearing);
+    ImGui::SetNextWindowPos({vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f}, ImGuiCond_Appearing, {0.5f, 0.5f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, own ? 0.0f : metrics().radiusDialog); // a system window is square
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgPanel.u32());
+    ImGui::PushStyleColor(ImGuiCol_Border, c.borderControl.u32());
+    ImGui::Begin(name, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRectFullScreen();
+    dialogShadow(dl, w->Pos, {w->Pos.x + w->Size.x, w->Pos.y + w->Size.y});
+    dl->PopClipRect();
+}
+
 bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool closeButton) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -503,7 +565,7 @@ bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool clos
         ownClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
         ImGui::SetNextWindowClass(&ownClass);
     }
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, m.radiusDialog);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, own ? 0.0f : m.radiusDialog); // a system window is square
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_PopupBg, c.bgPanel.u32());
     ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgPanel.u32());
@@ -542,11 +604,11 @@ bool beginDialog(const char* name, bool* open, ImGuiWindowFlags flags, bool clos
 
 namespace {
 
-constexpr int kMenuStyleVars = 4, kMenuStyleColors = 2;
+constexpr int kMenuStyleVars = 5, kMenuStyleColors = 2;
 constexpr float kMenuMinWidth = 180.0f;
 constexpr float kMenuPadX = 5.0f, kMenuPadY = 5.0f; // around the rows' highlights
-constexpr float kMenuTextInset = 10.0f;             // a label or shortcut from its highlight's edges
-constexpr float kMenuGutter = 30.0f;                // where labels start when a row has an icon or a check
+constexpr float kMenuTextInset = 11.0f;             // a label or shortcut from its highlight's edges
+constexpr float kMenuGutter = 28.0f;                // where labels start when a row has an icon or a check
 constexpr float kMenuRoom = 230.0f;                 // about what a menu takes, to pick the side it opens to
 constexpr float kMenuRoomBelow = 320.0f;            // with less below its button, it may open above
 constexpr float kMenuSubGap = 6.0f;                 // a menu below its button
@@ -566,8 +628,18 @@ bool g_menuMotion = false;
 std::unordered_map<ImGuiID, MenuMotion> g_openMenus;
 std::unordered_map<ImGuiID, MenuAnchor> g_menuAnchors;
 
+// A menu opened in the main window stays in it: moving up or left, or scrolling, when there's little room. ImGui would
+// give it a window of the system's instead, a square one with nothing behind it to blur (D-320).
+void keepMenuInside() {
+    const ImGuiViewport* main = ImGui::GetMainViewport();
+    if (ImGui::GetWindowViewport() == main) ImGui::SetNextWindowViewport(main->ID);
+}
+// In a panel's own small window a menu can still need one: square, as that window is.
+bool ownWindow() { return ImGui::GetCurrentWindow()->ViewportOwned; }
+
 // Before a menu window begins. Whole points, or a scrollbar shows.
 void pushMenuWindowStyle() {
+    keepMenuInside();
     const HubColors& h = hubColors();
     ImGui::PushStyleColor(ImGuiCol_PopupBg, h.menu.u32());
     ImGui::PushStyleColor(ImGuiCol_Border, h.menuBorder.u32());
@@ -575,6 +647,7 @@ void pushMenuWindowStyle() {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {14.0f, metrics().menuRow - metrics().fontMenu});
     ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, metrics().radiusMenu);
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 0.0f); // a long menu has arrows at its ends instead (menuArrows)
 }
 
 void popMenuWindowStyle() {
@@ -605,6 +678,53 @@ void menuShadow() {
     }
 }
 
+// A menu's background in a part of its window: what's behind it, blurred, under the menu's color (D-315).
+void menuGlass(ImDrawList* dl, ImVec2 min, ImVec2 max, ImDrawFlags corners) {
+    const HubColors& h = hubColors();
+    const float r = ownWindow() ? 0.0f : metrics().radiusMenu;
+    const ImGuiViewport* v = ImGui::GetWindowViewport();
+    const auto uv = [v](ImVec2 p) { return ImVec2{(p.x - v->Pos.x) / v->Size.x, (p.y - v->Pos.y) / v->Size.y}; };
+    dl->AddRectFilled(min, max, h.menu.u32(), r, corners);
+    dl->AddImageRounded(ImGuiRenderer::kFrosted, min, max, uv(min), uv(max), IM_COL32_WHITE, r, corners);
+    dl->AddRectFilled(min, max, h.menuGlass.u32(), r, corners);
+}
+
+void menuBackground() {
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    const ImVec2 max{w->Pos.x + w->Size.x, w->Pos.y + w->Size.y};
+    w->DrawList->PushClipRect(w->Pos, max, false);
+    menuGlass(w->DrawList, w->Pos, max, ImDrawFlags_RoundAll);
+    w->DrawList->AddRect(w->Pos, max, hubColors().menuBorder.u32(), ownWindow() ? 0.0f : metrics().radiusMenu);
+    w->DrawList->PopClipRect();
+}
+
+// A menu longer than its window has an arrow at the end with more rows; the mouse over it scrolls there.
+constexpr float kMenuArrow = 22.0f;
+bool menuArrow(const ImGuiWindow* w, bool down) { return down ? w->Scroll.y < w->ScrollMax.y - 0.5f : w->Scroll.y > 0.5f; }
+ImRect menuArrowRect(const ImGuiWindow* w, bool down) {
+    const float bottom = w->Pos.y + w->Size.y;
+    return {{w->Pos.x, down ? bottom - kMenuArrow : w->Pos.y}, {w->Pos.x + w->Size.x, down ? bottom : w->Pos.y + kMenuArrow}};
+}
+bool overMenuArrow(const ImGuiWindow* w) {
+    for (const bool down : {false, true})
+        if (menuArrow(w, down) && menuArrowRect(w, down).Contains(ImGui::GetIO().MousePos)) return true;
+    return false;
+}
+void menuArrows() {
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    for (const bool down : {false, true}) {
+        if (!menuArrow(w, down)) continue;
+        const ImRect r = menuArrowRect(w, down);
+        w->DrawList->PushClipRect(r.Min, r.Max, false);
+        menuGlass(w->DrawList, {r.Min.x + 1.0f, r.Min.y + (down ? 0.0f : 1.0f)}, {r.Max.x - 1.0f, r.Max.y - (down ? 1.0f : 0.0f)},
+                  down ? ImDrawFlags_RoundBottom : ImDrawFlags_RoundTop);
+        drawIcon(w->DrawList, down ? icons::kChevronDown : icons::kChevronUp, r.GetCenter(), 13.0f, hubColors().textPrimary.u32());
+        w->DrawList->PopClipRect();
+        if (r.Contains(ImGui::GetIO().MousePos) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+            ImGui::SetScrollY(w, std::clamp(w->Scroll.y + (down ? 600.0f : -600.0f) * ImGui::GetIO().DeltaTime, 0.0f, w->ScrollMax.y));
+    }
+}
+
 // Whether the current menu has a row with an icon or a check: then every label leaves room for it. Known after the
 // menu's first frame, which ImGui doesn't show (it measures the menu).
 bool* menuGutter(ImGuiWindow* w) { return w->StateStorage.GetBoolRef(ImHashStr("##menuGutter", 0, w->ID), false); }
@@ -619,10 +739,12 @@ void openedMenuWindow(MenuMotion from = {}) {
     }
     ImGui::PushFont(fonts().regular, metrics().fontMenu);
     menuShadow();
+    menuBackground();
 }
 
 // It fades in and grows from the corner under its button (D-304).
 void closingMenuWindow() {
+    menuArrows();
     ImGui::PopFont();
     ImGuiWindow* w = ImGui::GetCurrentWindow();
     const auto it = g_openMenus.find(w->ID);
@@ -678,7 +800,7 @@ struct MenuRow {
     const char* icon = nullptr;
     std::string_view label;
     const char* shortcut = nullptr;
-    bool checked = false, enabled = true, highlighted = false, danger = false, submenu = false;
+    bool checked = false, enabled = true, highlighted = false, submenu = false;
 };
 
 void drawMenuRow(const RowPlace& place, const MenuRow& row) {
@@ -687,21 +809,22 @@ void drawMenuRow(const RowPlace& place, const MenuRow& row) {
     ImDrawList* dl = place.window->DrawList;
     const ImRect r = rowRect(place);
     const float cy = (r.Min.y + r.Max.y) * 0.5f;
-    if (row.highlighted && row.enabled) dl->AddRectFilled(r.Min, r.Max, h.menuHover.u32(), metrics().radiusSmall);
-    const ImU32 text = (!row.enabled ? h.textFaint : row.danger ? h.danger : h.textPrimary).u32();
-    const ImU32 dim = (row.enabled ? h.textSecondary : h.textFaint).u32();
+    const bool lit = row.highlighted && row.enabled;
+    if (lit) dl->AddRectFilled(r.Min, r.Max, colors().brand.u32(), metrics().radiusMenuRow);
+    const ImU32 text = (lit ? colors().onAccent : row.enabled ? h.textPrimary : h.textFaint).u32();
+    const ImU32 dim = (lit ? colors().onAccent : row.enabled ? h.textSecondary : h.textFaint).u32();
     bool* gutter = menuGutter(place.window);
     *gutter |= row.checked || row.icon;
-    if (row.checked) drawIcon(dl, icons::kCheck, {r.Min.x + 15.0f, cy}, 13.0f, (row.enabled ? h.accentLine : h.textFaint).u32());
-    else if (row.icon) drawIcon(dl, row.icon, {r.Min.x + 15.0f, cy}, 13.0f, text);
+    if (row.checked) drawIcon(dl, icons::kCheck, {r.Min.x + 14.0f, cy}, 12.0f, text);
+    else if (row.icon) drawIcon(dl, row.icon, {r.Min.x + 14.0f, cy}, 13.0f, text);
     ImFont* font = fonts().regular;
     const ImVec2 ls = textSize(font, fs, row.label);
     drawText(dl, font, fs, {IM_ROUND(r.Min.x + (*gutter ? kMenuGutter : kMenuTextInset)), IM_ROUND(cy - ls.y * 0.5f)}, text, row.label);
     if (row.submenu) {
-        drawIcon(dl, icons::kChevronRight, {r.Max.x - 13.0f, cy}, 12.0f, dim);
+        drawIcon(dl, icons::kChevronRight, {r.Max.x - 13.0f, cy}, 13.0f, text);
     } else if (row.shortcut && *row.shortcut) {
-        const ImVec2 ss = textSize(font, fs - 1.0f, row.shortcut);
-        drawText(dl, font, fs - 1.0f, {IM_ROUND(r.Max.x - kMenuTextInset - ss.x), IM_ROUND(cy - ss.y * 0.5f)}, dim, row.shortcut);
+        const ImVec2 ss = textSize(font, fs, row.shortcut);
+        drawText(dl, font, fs, {IM_ROUND(r.Max.x - kMenuTextInset - ss.x), IM_ROUND(cy - ss.y * 0.5f)}, dim, row.shortcut);
     }
 }
 
@@ -714,6 +837,29 @@ bool rowHighlighted() {
 } // namespace
 
 bool anyPopupOpen() { return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); }
+
+std::string menuShortcut(std::string_view keys) {
+#if defined(__APPLE__)
+    std::string shown = displayShortcut(std::string(keys), true);
+    for (const auto& [key, sign] : {std::pair{"Del", "⌫"}, {"Space", "Space"}})
+        if (shown.ends_with(key)) shown.replace(shown.size() - std::strlen(key), std::string::npos, sign);
+    return shown;
+#else
+    std::string shown(keys);
+    if (const auto at = shown.find("Mod"); at != std::string::npos) shown.replace(at, 3, "Ctrl");
+    return shown;
+#endif
+}
+
+const char* revealLabel() {
+#if defined(__APPLE__)
+    return "Show in Finder";
+#elif defined(_WIN32)
+    return "Show in Explorer";
+#else
+    return "Show in File Manager";
+#endif
+}
 
 void setMenuMotion(bool on) { g_menuMotion = on; }
 
@@ -758,7 +904,7 @@ bool beginPopup(const char* id, float minWidth) {
 
 bool beginPopupContextItem(const char* id, ImGuiPopupFlags flags) {
     pushMenuWindowStyle();
-    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, FLT_MAX});
+    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, ImGui::GetMainViewport()->Size.y - 16.0f});
     if (!ImGui::BeginPopupContextItem(id, flags)) {
         popMenuWindowStyle();
         return false;
@@ -769,7 +915,7 @@ bool beginPopupContextItem(const char* id, ImGuiPopupFlags flags) {
 
 bool beginPopupContextWindow(const char* id, ImGuiPopupFlags flags) {
     pushMenuWindowStyle();
-    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, FLT_MAX});
+    ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, ImGui::GetMainViewport()->Size.y - 16.0f});
     if (!ImGui::BeginPopupContextWindow(id, flags)) {
         popMenuWindowStyle();
         return false;
@@ -786,6 +932,7 @@ void endPopup() {
 
 bool beginMenu(const char* label, bool enabled, const char* icon) {
     const RowPlace place = placeRow();
+    keepMenuInside();
     // A long list (a project's scenes) scrolls instead of leaving the screen.
     ImGui::SetNextWindowSizeConstraints({kMenuMinWidth, 0.0f}, {FLT_MAX, ImGui::GetMainViewport()->Size.y * 0.7f});
     pushInvisibleRow();
@@ -801,6 +948,7 @@ bool beginMenu(const char* label, bool enabled, const char* icon) {
 }
 
 void endMenu() {
+    menuArrows();
     ImGui::PopFont(); // no motion: moving between submenus should be instant
     ImGui::EndMenu();
 }
@@ -822,18 +970,22 @@ bool beginMenuBarMenu(const char* label, bool enabled) {
 }
 
 void endMenuBarMenu() {
+    menuArrows();
     ImGui::PopFont();
     ImGui::EndMenu();
     popMenuWindowStyle();
 }
 
-bool iconMenuItem(const char* icon, const char* label, const char* shortcut, bool checked, bool enabled, bool danger) {
+bool iconMenuItem(const char* icon, const char* label, const char* shortcut, bool checked, bool enabled) {
     const RowPlace place = placeRow();
+    const std::string keys = shortcut ? menuShortcut(shortcut) : std::string();
+    shortcut = shortcut ? keys.c_str() : nullptr;
     pushInvisibleRow();
-    const bool pressed = ImGui::MenuItemEx(label, kReserve, shortcut, checked, enabled);
+    // Under an arrow, a row can't be clicked.
+    const bool pressed = ImGui::MenuItemEx(label, kReserve, shortcut, checked, enabled && !overMenuArrow(place.window));
     ImGui::PopStyleColor(kInvisibleRowColors);
     drawMenuRow(place, {.icon = icon, .label = visibleLabel(label), .shortcut = shortcut, .checked = checked, .enabled = enabled,
-                        .highlighted = rowHighlighted(), .danger = danger});
+                        .highlighted = rowHighlighted()});
     if (g_debugRects) debugRect(std::string("menu.") + label);
     return pressed;
 }
@@ -849,17 +1001,13 @@ bool menuItem(const char* label, const char* shortcut, bool* checked, bool enabl
     return true;
 }
 
-bool dangerMenuItem(const char* label, const char* shortcut, bool enabled) {
-    return iconMenuItem(nullptr, label, shortcut, false, enabled, true);
-}
-
 void menuSeparator() {
-    // A 1 px line in a 9 px band between two rows.
+    // A 1 px line in an 11 px band between two rows, as wide as the labels.
     ImGuiWindow* w = ImGui::GetCurrentWindow();
-    const float y = IM_ROUND(w->DC.CursorPos.y - menuHalfGap() + 4.0f) + 0.5f;
-    w->DrawList->AddLine({w->WorkRect.Min.x + 4.0f, y}, {w->WorkRect.Max.x - 4.0f, y}, hubColors().menuLine.u32());
+    const float y = IM_ROUND(w->DC.CursorPos.y - menuHalfGap() + 5.0f) + 0.5f;
+    w->DrawList->AddLine({w->WorkRect.Min.x + kMenuTextInset, y}, {w->WorkRect.Max.x - kMenuTextInset, y}, hubColors().menuLine.u32());
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
-    ImGui::Dummy({0.0f, 9.0f});
+    ImGui::Dummy({0.0f, 11.0f});
     ImGui::PopStyleVar();
 }
 

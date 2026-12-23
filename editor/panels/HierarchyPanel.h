@@ -11,6 +11,13 @@
 
 namespace ayana::editor {
 
+// Parts of the menus for the selected objects, shared by the Hierarchy and the Scene view (D-315). `later` runs what
+// changes the scene once it's safe to.
+void editItems(EditorContext& ctx, const std::function<void(std::function<void()>)>& later); // Cut, Copy, Paste
+void placeItems(EditorContext& ctx);                                                         // Frame, Move to View, Align with View
+// Selects the objects that use `what`, or says in the Console that none does.
+void selectReferences(EditorContext& ctx, std::vector<scene::EntityId> found, const std::string& what);
+
 class HierarchyPanel final : public Panel {
 public:
     // `uiElements`: the UI Elements panel (polish 3.13): the scene's UI canvases and their elements only, with
@@ -31,7 +38,7 @@ private:
     void drawEntity(EditorContext& ctx, scene::EntityId id, int depth);
     bool row(EditorContext& ctx, const char* id, int depth, const char* icon, ImU32 iconColor, const char* label,
              bool selected, bool hasChildren, bool& expanded, bool bold = false, const char* trailing = nullptr,
-             float trailingInset = 0.0f, bool faint = false);
+             float trailingInset = 0.0f, bool faint = false, bool prefab = false);
     // UI Elements: the row's lock and eye (D-128). True when the click was on one of them.
     bool rowToggles(EditorContext& ctx, scene::EntityId id, ImRect rect, bool clicked);
     bool matchesFilter(const scene::Scene& s, scene::EntityId id) const;

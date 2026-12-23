@@ -311,20 +311,14 @@ bool buttonsRow(const char* label, std::initializer_list<const char*> names, int
         ImGui::PopID();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const bool on = value == i;
-        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, on ? c.bgSelected.u32() : hov ? c.bgHover.u32() : c.bgInput.u32(),
-                          m.radiusInput);
-        if (on) dl->AddRect(p, {p.x + w, p.y + m.inputHeight}, c.accent.u32(), m.radiusInput);
+        dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, (on ? c.brand : hov ? c.buttonHover : c.button).u32(), m.radiusButton);
+        if (!on) dl->AddRect(p, {p.x + w, p.y + m.inputHeight}, c.buttonBorder.u32(), m.radiusButton);
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, n);
         ui::drawText(dl, fonts().regular, m.fontUi, {IM_ROUND(p.x + (w - ts.x) * 0.5f), IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
-                     on ? c.textOnSelected.u32() : c.textPrimary.u32(), n);
+                     (on ? c.onAccent : c.textPrimary).u32(), n);
         ++i;
     }
     return changed;
-}
-
-// A sub-section header (Outline, Shadow): chevron, switch, title.
-bool subSection(const char* id, bool& open, bool* enabled, const char* glyph, const char* title) {
-    return componentHeader(id, open, enabled, glyph, colors().iconDefault.u32(), title, nullptr, 0, nullptr);
 }
 
 } // namespace
@@ -474,7 +468,7 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
     // Outline and Shadow: sections with switches (mockup 09).
     static bool outlineOpen = true, shadowOpen = true;
     const bool outlineBefore = text.outline;
-    if (subSection("##outline", outlineOpen, &text.outline, icons::kSquareDashed, "Outline")) {
+    if (partHeader("Outline", outlineOpen, &text.outline)) {
         ImGui::PushID("outline");
         field("outlineColor", "Color");
         field("outlineWidth", "Width");
@@ -483,7 +477,7 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
     if (text.outline != outlineBefore) touched("outline");
     bool shadowOn = text.shadow && text.shadowColor.w > 0.0f;
     const bool shadowBefore = shadowOn;
-    if (subSection("##shadow", shadowOpen, &shadowOn, icons::kLayers2, "Shadow")) {
+    if (partHeader("Shadow", shadowOpen, &shadowOn)) {
         ImGui::PushID("shadow");
         field("shadowColor", "Color");
         field("shadowOffset", "Offset");
@@ -569,7 +563,7 @@ void uiScriptAccess(EditorContext& ctx, scene::EntityId id) {
     }
     dl->PopClipRect();
     ImGui::SetCursorScreenPos({p.x + w - m.iconButton - 6.0f, p.y + 6.0f});
-    if (ui::iconButton("##copyCode", icons::kCopy, m.iconButton, "Copy")) ImGui::SetClipboardText(code.c_str());
+    if (ui::iconButton("##copyCode", icons::kCopy, m.iconButton, "Copy", false, true)) ImGui::SetClipboardText(code.c_str());
     ImGui::SetCursorScreenPos({p.x, p.y + h + 6.0f});
     ImGui::Dummy({0, 0});
 }
@@ -761,7 +755,7 @@ void callRow(EditorContext& ctx, const char* label, scene::UiCall& call, scene::
         ui::endCombo();
     }
     ImGui::SameLine(0.0f, 6.0f);
-    if (ui::iconButton("##remove", icons::kX, m.iconButton, "Remove")) remove = true;
+    if (ui::iconButton("##remove", icons::kX, m.iconButton, "Remove", false, true)) remove = true;
     ImGui::PopID();
     ImGui::PopID();
 }

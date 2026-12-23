@@ -9,7 +9,7 @@ constexpr Color H(std::uint32_t rgb) { return Color::hex(rgb); }
 ThemeColors makeShared() {
     ThemeColors c{};
     c.accent = H(0x6E6E7A); // Neutral (D-083); the themes below tune it
-    c.brand = H(0x7C5CFF); // violet, in a few places only (D-086)
+    c.brand = H(0x9184EE); // the Project Hub's violet, in a few places only (D-086, D-316)
     c.onAccent = H(0xFFFFFF);
     c.axisX = H(0xFF5A5A);
     c.axisY = H(0x5BE37D);
@@ -29,13 +29,16 @@ ThemeColors makeShared() {
     c.onionBefore = Color{255, 150, 150, 200}; // red before and green after, as animation tools do; pale, so that dark art shows
     c.onionAfter = Color{150, 255, 170, 200};
     c.terrainMark = H(0xFF4FD8); // a strong pink, which tiles rarely have
-    c.iconCamera = H(0x5AA9FF);
-    c.iconLight = H(0xFFC24B);
-    c.iconTerrain = H(0x3DDC97);
+    c.gizmoTrigger = H(0x5AA9FF);
+    c.kindCamera = H(0x5AA9FF);  // blue
+    c.kindLight = H(0xFFC24B);   // amber
+    c.kindSprite = H(0x45CFDE);  // cyan
+    c.kindTilemap = H(0x3DDC97); // green
+    c.kindMesh = H(0xF29A63);    // orange
+    c.kindEffect = H(0xBFD857);  // lime
+    c.kindAudio = H(0xFF8FC0);   // pink
+    c.kindUi = H(0xDB93EE);      // orchid
     c.iconFolder = H(0xB5B5BE);
-    c.iconFolderScene = H(0xE3A64A);
-    c.iconEnemy = H(0xFF6B6B);
-    c.iconRocks = H(0xC9A27A);
     c.iconCSharp = H(0xC4C4CC);
     c.iconLua = H(0x8FB8FF);
     c.iconCpp = H(0x6FD3A8);
@@ -109,7 +112,15 @@ ThemeColors makeLightGray() {
     c.bgInput = H(0xEEEEF0);
     c.bgHover = H(0xD2D2D8);
     c.accent = H(0x55555F);
-    c.brand = H(0x6A4BE0);
+    c.brand = H(0x7A6CE0);
+    c.kindCamera = H(0x1F66C4); // darker, to be seen on light gray
+    c.kindLight = H(0xA66A00);
+    c.kindSprite = H(0x0B7C8E);
+    c.kindTilemap = H(0x17804F);
+    c.kindMesh = H(0xB4521A);
+    c.kindEffect = H(0x5F7A0E);
+    c.kindAudio = H(0xBE3478);
+    c.kindUi = H(0x9636B4);
     c.iconFolder = H(0x4A4A55);
     c.iconCSharp = H(0x3F3F4A);
     c.chartGame = H(0x3F7AE0);
@@ -154,6 +165,20 @@ ThemeColors makeLightGray() {
     c.fieldY = H(0x2FAE55);
     c.fieldZ = H(0x2F7FD6);
     c.shadow = Color{0, 0, 0, 56}; // rgba(0,0,0,.22)
+    c.button = H(0xC8C8D0);
+    c.buttonHover = H(0xBCBCC5);
+    c.buttonBorder = H(0xA9A9B3);
+    c.checkFill = H(0xF6F6F8);
+    c.checkBorder = H(0x8A8A96);
+    c.checkMark = H(0x17171B);
+    c.sectionHeader = H(0xCDCDD3);
+    c.sectionHeaderHover = H(0xC5C5CC);
+    c.sectionLine = H(0xAEAEB7);
+    c.sectionBody = H(0xE8E8EB);
+    c.sectionPart = H(0xDADADF);
+    c.sliderFill = H(0x6E6E7A);
+    c.sliderTrack = H(0xBDBDC5);
+    c.sliderHandle = H(0x4A4A55);
     return c;
 }
 
@@ -189,6 +214,20 @@ ThemeColors makeDarkGray() {
     c.playBanner = H(0x46351A);
     c.playChrome = H(0x2A241B);
     c.shadow = Color{0, 0, 0, 128}; // rgba(0,0,0,.5)
+    c.button = H(0x54545D);
+    c.buttonHover = H(0x62626C);
+    c.buttonBorder = H(0x1F1F23);
+    c.checkFill = H(0x232327);
+    c.checkBorder = H(0x111113);
+    c.checkMark = H(0xFFFFFF);
+    c.sectionHeader = H(0x3B3B42);
+    c.sectionHeaderHover = H(0x43434B);
+    c.sectionLine = H(0x19191C);
+    c.sectionBody = H(0x2A2A2F);
+    c.sectionPart = H(0x323238);
+    c.sliderFill = H(0x9E9EAA);
+    c.sliderTrack = H(0x46464F);
+    c.sliderHandle = H(0xD6D6DD);
     return c;
 }
 
@@ -201,7 +240,7 @@ Color mix(Color a, Color b, float t) {
     return {ch(a.r, b.r), ch(a.g, b.g), ch(a.b, b.b), 255};
 }
 
-constexpr std::uint32_t kAccents[] = {0x6E6E7A, 0x7C5CFF, 0x3B82F6, 0x14A38B, 0xE8772E};
+constexpr std::uint32_t kAccents[] = {0x6E6E7A, 0x9184EE, 0x3B82F6, 0x14A38B, 0xE8772E};
 
 // Accent-derived tokens. Neutral is each theme's own values (D-083); the others derive from their color.
 void applyAccent(ThemeColors& c, ThemeMode mode, AccentPreset accent) {
@@ -245,10 +284,11 @@ HubColors makeHubDark() {
     h.imageEmpty = H(0x222226);
     h.button = H(0x44444C);
     h.buttonHover = H(0x4D4D56);
-    h.menu = H(0x333339);
-    h.menuBorder = H(0x4A4A52);
+    h.menu = H(0x38383D);
+    h.menuGlass = H(0x38383D).withAlpha(0.74f);
+    h.menuBorder = H(0x55555D);
     h.menuHover = H(0x3F3F47);
-    h.menuLine = H(0x404047);
+    h.menuLine = H(0x55555D);
     h.textPrimary = H(0xF0F0F3);
     h.textSecondary = H(0xA3A3AD);
     h.textMuted = H(0x8E8E98);
@@ -290,10 +330,11 @@ HubColors makeHubLight() {
     h.imageEmpty = H(0xDADADF);
     h.button = H(0xD3D3D9);
     h.buttonHover = H(0xC9C9D0);
-    h.menu = H(0xF6F6F8);
+    h.menu = H(0xF2F2F5);
+    h.menuGlass = H(0xF2F2F5).withAlpha(0.80f);
     h.menuBorder = H(0xC4C4CB);
     h.menuHover = H(0xE3E3E8);
-    h.menuLine = H(0xE0E0E4);
+    h.menuLine = H(0xD2D2D8);
     h.textPrimary = H(0x1C1C21);
     h.textSecondary = H(0x55555F);
     h.textMuted = H(0x6A6A74);
@@ -322,10 +363,10 @@ ThemeMetrics compactMetrics() {
     ThemeMetrics m = g_theme.metrics; // the user's density, then smaller fields and text
     m.fontMono = std::min(m.fontMono, 11.5f);
     m.inputHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
-    m.componentRow = 26.0f + (g_theme.comfortable ? 2.0f : 0.0f);
+    m.componentRow = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.rowHeight = 22.0f + (g_theme.comfortable ? 2.0f : 0.0f);
     m.fieldHeight = 24.0f + (g_theme.comfortable ? 2.0f : 0.0f);
-    m.checkboxSize = 14.0f;
+    m.checkboxSize = 13.0f;
     m.iconSize = 13.0f;
     m.iconButton = 22.0f;
     m.assetTile = 68.0f;
@@ -411,7 +452,7 @@ void applyImGuiStyle(const Theme& t) {
     s.WindowRounding = m.radiusPanel;
     s.ChildRounding = m.radiusInput;
     s.FrameRounding = m.radiusInput;
-    s.PopupRounding = m.radiusMenu;
+    s.PopupRounding = m.radiusTooltip; // tooltips and the color picker; menus set their own
     s.ScrollbarRounding = m.radiusInput;
     s.GrabRounding = m.radiusChip;
     s.TabRounding = m.radiusTab;
@@ -446,9 +487,9 @@ void applyImGuiStyle(const Theme& t) {
     col[ImGuiCol_CheckMark] = c.onAccent.vec4();
     col[ImGuiCol_SliderGrab] = c.accent.vec4();
     col[ImGuiCol_SliderGrabActive] = c.accent.vec4();
-    col[ImGuiCol_Button] = c.bgTabActive.vec4();
-    col[ImGuiCol_ButtonHovered] = c.bgHover.vec4();
-    col[ImGuiCol_ButtonActive] = c.bgHover.vec4();
+    col[ImGuiCol_Button] = c.button.vec4();
+    col[ImGuiCol_ButtonHovered] = c.buttonHover.vec4();
+    col[ImGuiCol_ButtonActive] = c.buttonHover.vec4();
     col[ImGuiCol_Header] = c.bgSelected.vec4();
     col[ImGuiCol_HeaderHovered] = c.bgHover.vec4();
     col[ImGuiCol_HeaderActive] = c.bgSelected.vec4();

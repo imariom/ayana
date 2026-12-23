@@ -662,6 +662,101 @@ void EditorCommands::duplicateSelected() {
     m_ctx.setSelection(copies, copies.back());
 }
 
+void EditorCommands::selectAll() {
+    const std::vector<EntityId> all = m_ctx.scene->all();
+    m_ctx.setSelection(all, all.empty() ? kNoEntity : all.back());
+}
+
+void EditorCommands::deselectAll() { m_ctx.selectOnly(kNoEntity); }
+
+void EditorCommands::invertSelection() {
+    std::vector<EntityId> others;
+    for (const EntityId e : m_ctx.scene->all())
+        if (!m_ctx.isSelected(e)) others.push_back(e);
+    const EntityId last = others.empty() ? kNoEntity : others.back();
+    m_ctx.setSelection(std::move(others), last);
+}
+
+void EditorCommands::selectChildren() {
+    const std::vector<EntityId> parents = m_ctx.selectedEntities();
+    std::vector<EntityId> below;
+    for (const EntityId e : m_ctx.scene->all())
+        if (std::ranges::any_of(parents, [&](EntityId p) { return p != e && m_ctx.scene->isDescendantOf(e, p); })) below.push_back(e);
+    if (below.empty()) return;
+    const EntityId last = below.back();
+    m_ctx.setSelection(std::move(below), last);
+}
+
+EntityId EditorCommands::createEmptyParent() {
+    const std::vector<EntityId> roots = m_ctx.selectedRoots();
+    if (roots.empty()) return kNoEntity;
+    scene::Scene& s = *m_ctx.scene;
+    beginCommand("Create Empty Parent");
+    const EntityId above = s.parent(roots.front());
+    const math::vec3 at = s.worldMatrix(roots.front()).cols[3].xyz();
+    const EntityId made = s.create(s.uniqueName("GameObject", above), above);
+    s.setParent(made, above, roots.front()); // in the first one's place
+    placeAt(made, at);
+    for (const EntityId e : roots) s.setParent(e, made);
+    select(made);
+    return made;
+}
+
+bool EditorCommands::canPlaceSelection() const {
+    const std::vector<EntityId> roots = m_ctx.selectedRoots();
+    return !roots.empty() && std::ranges::none_of(roots, [&](EntityId e) { return m_ctx.scene->kind(e) == scene::EntityKind::Ui; });
+}
+
+// In the world; its rotation and scale stay.
+void EditorCommands::placeAt(EntityId id, math::vec3 at) {
+    scene::Scene& s = *m_ctx.scene;
+    scene::Transform* t = s.get<scene::Transform>(id);
+    if (!t) return;
+    const EntityId parent = s.parent(id);
+    t->position = s.exists(parent) ? math::transformPoint(math::inverse(s.worldMatrix(parent)), at) : at;
+}
+
+void EditorCommands::moveToView() {
+    if (!canPlaceSelection()) return;
+    beginCommand("Move to View");
+    math::vec3 to = spawnPoint();
+    const math::vec3 from = m_ctx.scene->worldMatrix(m_ctx.selected).cols[3].xyz();
+    if (m_ctx.is2D()) to.z = from.z; // its depth is its own
+    for (const EntityId e : m_ctx.selectedRoots()) placeAt(e, m_ctx.scene->worldMatrix(e).cols[3].xyz() + to - from);
+}
+
+void EditorCommands::alignWithView() {
+    if (!canPlaceSelection() || m_ctx.is2D()) return;
+    beginCommand("Align with View");
+    for (const EntityId e : m_ctx.selectedRoots()) {
+        placeAt(e, m_ctx.camera->position);
+        m_ctx.scene->setWorldRotation(e, m_ctx.camera->rotation);
+    }
+}
+
+void EditorCommands::moveToGrid() {
+    if (!canPlaceSelection() || m_ctx.snapMove <= 0.0f) return;
+    beginCommand("Move to Grid");
+    for (const EntityId e : m_ctx.selectedRoots()) {
+        math::vec3 p = m_ctx.scene->worldMatrix(e).cols[3].xyz();
+        for (int i = 0; i < (m_ctx.is2D() ? 2 : 3); ++i) p[i] = std::round(p[i] / m_ctx.snapMove) * m_ctx.snapMove;
+        placeAt(e, p);
+    }
+}
+
+void EditorCommands::resetTransform(ResetPart part) {
+    if (!canPlaceSelection()) return;
+    static constexpr const char* kNames[] = {"Reset Position", "Reset Rotation", "Reset Scale", "Reset Transform"};
+    beginCommand(kNames[static_cast<int>(part)]);
+    for (const EntityId e : m_ctx.selectedEntities())
+        if (scene::Transform* t = m_ctx.scene->get<scene::Transform>(e)) {
+            const scene::Transform fresh;
+            if (part == ResetPart::Position || part == ResetPart::All) t->position = fresh.position;
+            if (part == ResetPart::Rotation || part == ResetPart::All) t->rotation = fresh.rotation;
+            if (part == ResetPart::Scale || part == ResetPart::All) t->scale = fresh.scale;
+        }
+}
+
 void EditorCommands::copySelected() {
     if (!hasSelection()) return;
     scene::Scene clip(m_ctx.scene->name());

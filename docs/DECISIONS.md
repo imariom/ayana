@@ -4149,6 +4149,123 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-324 The Scene view's tools follow the selection (2026-12-23)
+
+The 2D tool strip always had the five tile tools and Edit Shape, also with a character selected, and didn't show Move,
+Rotate, Scale and Rect at all, though their keys worked. The strip now starts with those five in both views, and under a
+line has the tools for what's selected: tile tools for a tilemap, Edit Shape for a collider or shadow caster, Bones and
+Weights for a Sprite Skin, the brush for a Scatter. The last two were only in the Inspector, where they stay too.
+
+A tool that isn't for the new selection is put away, so a click never paints with a tool that can't be seen. With nothing
+selected it waits, so a tile can be picked before its map. The tools come from one list, `taskTools`; a new one goes there.
+
+## D-323 The Inspector starts with what matters (2026-12-23)
+
+A sprite had 17 settings in one list and a particle emitter 40. Each component now shows the few that are used most, and the
+rest under More, closed at first and split into the parts they had (D-317). Which they are is said beside the field in the
+engine's headers, `AYANA_FIELD(Advanced)`, so a new field isn't hidden unless someone says so. Nothing is hidden silently: a closed More says how many of its settings aren't at their defaults.
+Preferences > Appearance > Show every setting opens them all, for those who know the engine.
+
+A component with only a few settings has no More; a Text and a Button keep their own sections. A camera also shows only
+what its mode uses.
+
+## D-322 One color per kind of object (2026-12-23)
+
+Cameras, lights, sprites, tilemaps, 3D objects, effects, audio and UI each have one icon color, in the Hierarchy, the
+Inspector, the Assets and FileSystem panels, the Scene view and the palette. Before, only cameras, lights and tilemaps had
+one, and the asset panels used the same colors for other things: sounds were a light's amber, textures a camera's blue.
+Components and assets take the color of the object they're for. Light gray has darker ones, as the bright ones could hardly
+be seen on it. It's in one place, `ObjectKinds`, and a color that no kind has stays free for a new kind.
+
+A prefab instance used to be told by its icon's color. It's a small dot on the icon now, as the color is taken.
+
+## D-321 A violet edge says "you are here" (2026-12-23)
+
+The selected row had a gray outline. It has a violet edge at its left instead, like the active tab's line, in every list:
+the owner's OK widens D-086's rule on where violet goes. Its background stays gray, so a list with many selected rows
+isn't a violet block.
+
+## D-320 Menus stay in the main window (2026-12-23)
+
+A menu too tall for the room under it became a window of the system's own, once panels could be windows (D-241): square
+behind its round corners, with nothing under it to blur, so the Hierarchy's long menu looked unlike the Scene view's short
+one. A menu opened in the main window is now kept in it. It moves up or left to fit, and scrolls when it's taller than the
+window. In a panel's own small window a menu may still need to be larger than the panel, so there it can be a system
+window, drawn square. Dialogs that are system windows are square too.
+
+## D-319 Dark checkboxes and visible buttons (2026-12-23)
+
+The owner asked for smaller checkboxes like a screenshot's, a dark box with a white check instead of a violet one, and for
+buttons whose background can be seen. Both are tokens for the whole editor, not only the Inspector, so there's one kind of
+each. This ends the violet checkboxes of D-086 and D-316. Icon buttons in panel headers and ⋮ stay without a background:
+they're many and small, and are found by their place.
+
+## D-318 Preferences in a floating window (2026-12-23)
+
+The owner asked for Preferences like Unity's: a window over the editor, not a page that takes all of it. This replaces the
+page of D-040 and its large cards.
+
+It's 840 by 580 at first and in the middle of the editor, moved by its top, resized by its edges, and leaves the editor
+usable: a theme or a grid setting shows its effect behind it. When panels can be windows of their own, so is it. The title
+is at the left of its top, the search and the close button at the right, the pages in a list, and each setting is a row
+like the Inspector's: a label, and its control beside it. What a setting does shows when the mouse is over its label.
+The AI page keeps that text in view, because it says what's sent and to whom (D-046).
+
+Switches are checkboxes now, as everywhere else in the editor. Esc clears the search, then closes the window.
+
+## D-317 The Inspector's sections and sliders, linked to running scripts (2026-12-23)
+
+The owner asked for a background for each component that sets its header apart from its content, thin headers as in Unity,
+and sliders where a number has a range, in scripts too.
+
+**Sections:** a component's header is a 22 px strip over the whole width, lighter than what's under it, with a dark line on
+top: arrow, icon, switch, name, language, and ⋮ at the right. What it shows has its own background. Long components
+are split by quieter strips (Shadows, Motion, Look), from `Category` on the first field of each part. Unity's other
+header buttons (help, presets) aren't there: Ayana has nothing behind them.
+
+**Sliders:** a field with both `Min` and `Max` gets a slider with a number box beside it, unless the range is too wide to
+slide over: more than 720, or more than 20 in steps below 1 (Light's Intensity, 0 to 1000 by 0.05). A narrow Inspector
+shows only the box.
+
+**Ranges in scripts:** `range(value, min, max, step)` in Lua, since the editor reads the table without running the script
+and a comment is easy to break; `[Range(min, max)]` in C#, as in Unity; `AYANA_PROPERTY_RANGE` in C++, a macro of
+its own because one with optional arguments isn't portable to MSVC. The range is part of the declaration
+(`scripting::PropertyDecl`), not of what scenes save.
+
+**While playing,** the Inspector showed the scene's values, and a change reached a script only when it was next loaded. Now it
+shows and sets the running script's own. For C# and C++ through two optional entry points (`ayana_set_properties`,
+`ayana_get_properties`): a module built before them still runs, without this.
+
+## D-316 The Hub's violet in the whole editor (2026-12-22)
+
+The owner asked for the Hub's softer violet (`#9184EE`, its buttons and window line) instead of the stronger `#7C5CFF` on
+active tabs, buttons, checkboxes and the highlighted menu row. `brand` is that color now, and so is the Violet accent
+preset. On light gray it's `#7A6CE0`, the shade the Hub uses there for lines: `brand` also colors the active tab's title,
+which couldn't be read in the lighter one. The logo keeps its own violets.
+
+## D-315 Menus like Unity's, on every system (2026-12-22)
+
+The owner asked for menus and submenus like Unity's on macOS, and for the same on Windows and Linux. This replaces the
+look of D-314's menus; there's still one piece of code for all of them.
+
+**Look:** frosted (what's behind shows through, blurred), 10 px corners, 24 px rows, the shortcut in the system's own
+symbols, and the row under the mouse in the brand violet. That's a new exception to D-086. On Windows and Linux the
+editor draws exactly the same menus, with that system's shortcuts (Ctrl+D) and words (Show in Explorer). Using each
+system's own menus was the alternative: they can't be the same everywhere, or be checked.
+
+**The blur** (`shaders/ui_blur.slang`) is the UI under the menu, drawn at a quarter of the size and blurred twice, only while
+a menu is open. A menu in its own window, or without a blur, is opaque.
+
+**Delete and Remove** aren't red anymore, as in Unity: both undo, and a red row in every menu draws the eye to the wrong one.
+
+**Contents:** grouped as Unity groups them, with only what works in Ayana (D-091). New: Paste as Child, Invert Selection, Select
+Children, Find References In Scene (any component's fields, through reflection), Empty Parent, Move to View, Align with
+View, Move to Closest Grid Point, Reset for each part of the Transform; Copy, Paste and Reset for a component and for one
+property. Not there, since Ayana doesn't have them: Isolate, Export Package, asset presets.
+
+**The Scene view** has a menu now. The right button also turns and pans the view, so the menu opens on a short click
+where the mouse didn't move. For the same reason a flat view turns into perspective when the mouse moves, not on the press.
+
 ## D-314 One design system for the panels and menus (2026-12-22)
 
 The owner asked for the panels and menus to be consistent. Panels had grown their own row heights, text sizes, empty

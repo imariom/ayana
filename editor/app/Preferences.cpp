@@ -5,6 +5,7 @@
 #include "Fonts.h"
 #include "Icons.h"
 #include "Widgets.h"
+#include "../panels/InspectorFields.h"
 #include "assist/Anthropic.h"
 #include "assist/OpenAI.h"
 
@@ -69,6 +70,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "code_font_size") codeFontSize = number(v, codeFontSize, 10.0f, 16.0f);
         else if (k == "play_tint") tintWhilePlaying = flag(v);
         else if (k == "reduce_motion") reduceMotion = flag(v);
+        else if (k == "all_settings") allSettings = flag(v);
         else if (k == "startup") startInHub = v != "last_project";
         else if (k == "recovery_copy") recoveryCopy = flag(v);
         else if (k == "autosave_minutes") autosaveMinutes = static_cast<int>(number(v, 0.0f, 0.0f, 60.0f));
@@ -121,6 +123,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "code_font_size=" << codeFontSize << '\n'
       << "play_tint=" << tintWhilePlaying << '\n'
       << "reduce_motion=" << reduceMotion << '\n'
+      << "all_settings=" << allSettings << '\n'
       << "startup=" << (startInHub ? "hub" : "last_project") << '\n'
       << "autosave_minutes=" << autosaveMinutes << '\n'
       << "recovery_copy=" << recoveryCopy << '\n'
@@ -197,36 +200,18 @@ ThemeMode resolveTheme(Preferences::ThemeChoice t, bool systemDark) {
 
 bool matches(std::string_view query, std::string_view text) { return query.empty() || fuzzyMatch(query, text).has_value(); }
 
-// An on/off switch (36 x 20). The accent stays for Play and primary buttons, as the mockup notes.
-bool toggleSwitch(const char* id, bool& value) {
-    const ThemeColors& c = colors();
-    const ImVec2 size{36.0f, 20.0f};
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const bool pressed = ImGui::InvisibleButton(id, size);
-    if (pressed) value = !value;
-    const bool hovered = ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImU32 track = value ? c.textPrimary.u32() : (hovered ? c.borderDashed.u32() : c.borderControl.u32());
-    dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, track, metrics().radiusSmall);
-    // A square knob: no corner inside a panel is rounder than 2 pt (D-312).
-    const float r = size.y * 0.5f - 3.0f;
-    const ImVec2 knob{value ? p.x + size.x - 3.0f - r : p.x + 3.0f + r, p.y + size.y * 0.5f};
-    dl->AddRectFilled({knob.x - r, knob.y - r}, {knob.x + r, knob.y + r}, value ? c.bgWindow.u32() : c.textMuted.u32(),
-                      metrics().radiusSmall * 0.5f);
-    return pressed;
-}
+constexpr float kLabelWidth = 190.0f; // where a row's control starts
+constexpr float kFieldWidth = 220.0f; // dropdowns and segmented choices
 
-// One settings row: a title and description on the left, a control on the right. Rows of a page
-// sit together in one card; blocks (theme cards, swatches, lists) stand between cards.
+// One settings row: its label on the left, the control beside it. What it does shows when the mouse is over the label;
+// on the AI page under the control, since it says what's sent where. Blocks (theme cards, swatches, lists) take the width.
 struct Row {
     int page = 0;
     const char* title = "";
     std::string description;
-    std::function<float()> width;          // the control's width (rows)
     std::function<void(ImVec2 at)> control; // draws the control with its top-left at `at`
     std::function<void(float width)> block; // a block instead of a row (draws at the cursor)
     const char* keywords = "";             // extra words for the search
-    float controlHeight = 28.0f;
 };
 
 } // namespace
@@ -243,6 +228,7 @@ void EditorApp::applyPreferences() {
     setAccent(m_prefs.accent);
     setDensity(m_prefs.comfortable);
     setCodeFontSize(m_prefs.codeFontSize);
+    inspector::showMoreSettings(m_prefs.allSettings);
     if (m_imgui) {
         m_imgui->setScale(m_prefs.uiScale);
         // Scripted runs keep every panel inside the window, where their screenshots and clicks are, unless they ask.
@@ -261,90 +247,64 @@ void EditorApp::setTitleDragRegion(platform::RectF drag, std::vector<platform::R
 
 void EditorApp::drawPreferences() {
     if (!m_prefsUi.open) return;
+    const ScopedMetrics compact(compactMetrics()); // the Inspector's rows and fields
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->Pos);
-    ImGui::SetNextWindowSize(vp->Size);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, c.bgWindow.u32());
-    ImGui::Begin("###Preferences", nullptr,
-                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-                     ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar(2);
-    // Above the docked editor, but not above its own combos' popups (they'd open behind the page).
-    if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+    ui::beginFloatingWindow("###Preferences", {840.0f, 580.0f}, {640.0f, 360.0f});
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    // Over the Hub, whose own window comes to the front when it's clicked; but not over this window's own dropdowns.
+    if ((m_showHub || ImGui::IsWindowAppearing()) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) ImGui::BringWindowToDisplayFront(window);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 o = vp->Pos;
-    const float W = vp->Size.x, H = vp->Size.y;
-    const float barH = m.topBarHeight;
-    const float sideW = 252.0f;
+    const ImVec2 o = window->Pos;
+    const float W = window->Size.x, H = window->Size.y;
+    constexpr float kHeader = 40.0f, kSide = 176.0f;
     bool close = false;
 
-    // --- Title strip: drag area, Done ---
+    // --- Title, search, close ---
     {
-        const ImVec2 doneSize{72.0f, m.topBarControl};
-        const ImVec2 doneAt{o.x + W - doneSize.x - (m_customChrome ? 3.0f * m.windowButtonWidth + 12.0f : 12.0f),
-                            o.y + (barH - doneSize.y) * 0.5f};
-        std::vector<ImRect> controls;
-        if (m_customChrome) drawWindowButtons({o.x + W, o.y}, controls);
-        ImGui::SetCursorScreenPos(doneAt);
-        if (ui::secondaryButton("##prefsDone", nullptr, "Done", doneSize)) close = true;
-        controls.push_back({doneAt, {doneAt.x + doneSize.x, doneAt.y + doneSize.y}});
-        if (m_integratedTitle || m_customChrome) {
-            std::vector<platform::RectF> rects;
-            for (const ImRect& r : controls) rects.push_back({r.Min.x - o.x, r.Min.y - o.y, r.GetWidth(), r.GetHeight()});
-            setTitleDragRegion({0.0f, 0.0f, W, barH}, rects);
-        }
+        const float cy = o.y + kHeader * 0.5f;
+        const float fs = m.fontUi + 2.0f;
+        const ImVec2 ts = ui::textSize(fonts().semibold, fs, "Preferences");
+        ui::drawText(dl, fonts().semibold, fs, {o.x + 14.0f, IM_ROUND(cy - ts.y * 0.5f)}, c.textPrimary.u32(), "Preferences");
+        constexpr float kSearch = 230.0f, kClose = 24.0f;
+        ImGui::SetCursorScreenPos({o.x + W - 10.0f - kClose, cy - kClose * 0.5f});
+        if (ui::iconButton("##prefsClose", icons::kX, kClose, "Close (Esc)")) close = true;
+        ImGui::SetCursorScreenPos({o.x + W - 18.0f - kClose - kSearch, cy - m.fieldHeight * 0.5f});
+        ui::searchField("##prefsSearch", m_prefsUi.search, sizeof(m_prefsUi.search), "Search settings", kSearch, m.fieldHeight);
+        dl->AddLine({o.x + 1.0f, o.y + kHeader}, {o.x + W - 1.0f, o.y + kHeader}, c.borderPanel.u32());
     }
 
-    // --- Sidebar: title, search, pages ---
-    dl->AddLine({o.x + sideW - 0.5f, o.y + barH}, {o.x + sideW - 0.5f, o.y + H}, c.borderPanel.u32());
+    // --- Pages ---
     std::string_view query = m_prefsUi.search;
-    {
-        float y = o.y + barH + 12.0f;
-        ui::drawText(dl, fonts().heading, m.fontHeading, {o.x + 20.0f, y}, c.textPrimary.u32(), "Preferences");
-        y += 40.0f;
-        ImGui::SetCursorScreenPos({o.x + 12.0f, y});
-        ui::searchField("##prefsSearch", m_prefsUi.search, sizeof(m_prefsUi.search), "Search settings", sideW - 24.0f,
-                        m.fieldHeight + 4.0f);
-        y += m.fieldHeight + 20.0f;
-        for (int i = 0; i < kPageCount; ++i) {
-            const ImVec2 p{o.x + 12.0f, y};
-            const ImVec2 size{sideW - 24.0f, 32.0f};
-            ImGui::SetCursorScreenPos(p);
-            ImGui::PushID(i);
-            if (ImGui::InvisibleButton("##page", size)) {
-                m_prefsUi.page = i;
-                m_prefsUi.search[0] = 0;
-                query = {};
-            }
-            const bool hovered = ImGui::IsItemHovered();
-            ImGui::PopID();
-            const bool active = query.empty() && m_prefsUi.page == i;
-            if (active) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, c.bgRaised.u32(), m.radiusButton);
-            else if (hovered) dl->AddRectFilled(p, {p.x + size.x, p.y + size.y}, c.bgHover.u32(), m.radiusButton);
-            ImFont* f = active ? fonts().semibold : fonts().regular;
-            const float fs = m.fontUi + 1.0f;
-            const ImVec2 ts = ui::textSize(f, fs, kPages[i]);
-            ui::drawText(dl, f, fs, {p.x + 12.0f, IM_ROUND(p.y + (size.y - ts.y) * 0.5f)},
-                         active ? c.textPrimary.u32() : c.textSecondary.u32(), kPages[i]);
-            y += size.y + 2.0f;
+    dl->AddLine({o.x + kSide, o.y + kHeader}, {o.x + kSide, o.y + H - 1.0f}, c.borderPanel.u32());
+    for (int i = 0; i < kPageCount; ++i) {
+        const ImVec2 p{o.x + 8.0f, o.y + kHeader + 8.0f + static_cast<float>(i) * (m.rowHeight + 1.0f)};
+        const ImVec2 q{o.x + kSide - 8.0f, p.y + m.rowHeight};
+        ImGui::SetCursorScreenPos(p);
+        ImGui::PushID(i);
+        if (ImGui::InvisibleButton("##page", {q.x - p.x, q.y - p.y})) {
+            m_prefsUi.page = i;
+            m_prefsUi.search[0] = 0;
+            query = {};
         }
+        ui::debugRect(std::string("prefs.") + kPages[i]);
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        const bool active = query.empty() && m_prefsUi.page == i;
+        ui::rowBackground(dl, p, q, active, hovered);
+        const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, kPages[i]);
+        ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 8.0f, IM_ROUND((p.y + q.y - ts.y) * 0.5f)}, (active ? c.textOnSelected : c.textPrimary).u32(), kPages[i]);
     }
 
     // --- The rows of every page ---
     const ThemeMode activeMode = theme().mode;
     std::vector<Row> rows;
-    auto comboWidth = [] { return 200.0f; };
     auto combo = [&](const char* id, const std::string& preview, const std::vector<std::string>& items, int current,
                      auto onPick) {
         return [=, this](ImVec2 at) {
             (void)this;
             ImGui::SetCursorScreenPos(at);
-            ImGui::SetNextItemWidth(comboWidth());
+            ImGui::SetNextItemWidth(kFieldWidth);
             if (ui::beginCombo(id, preview.c_str())) {
                 for (int i = 0; i < static_cast<int>(items.size()); ++i)
                     if (ui::comboItem(items[static_cast<usize>(i)].c_str(), i == current)) onPick(i);
@@ -354,10 +314,10 @@ void EditorApp::drawPreferences() {
     };
     auto toggleRow = [&](int page, const char* title, std::string desc, bool* value, const char* keywords = "",
                          std::function<void()> changed = {}) {
-        rows.push_back({page, title, std::move(desc), [] { return 36.0f; },
+        rows.push_back({page, title, std::move(desc), 
                         [value, title, changed, this](ImVec2 at) {
-                            ImGui::SetCursorScreenPos({at.x, at.y + 4.0f});
-                            if (toggleSwitch(title, *value)) {
+                            ImGui::SetCursorScreenPos({at.x, IM_ROUND(at.y + (metrics().inputHeight - metrics().checkboxSize) * 0.5f)});
+                            if (ui::checkbox(title, *value)) {
                                 if (changed) changed();
                                 saveSettings();
                             }
@@ -366,7 +326,7 @@ void EditorApp::drawPreferences() {
     };
     auto textRow = [&](int page, const char* title, std::string desc, std::string* value, const char* hint,
                        const char* keywords) {
-        rows.push_back({page, title, std::move(desc), [] { return 320.0f; },
+        rows.push_back({page, title, std::move(desc), 
                         [value, title, hint, this](ImVec2 at) {
                             char buf[512];
                             std::snprintf(buf, sizeof(buf), "%s", value->c_str());
@@ -390,55 +350,40 @@ void EditorApp::drawPreferences() {
         ImGui::Dummy({0.0f, 2.0f});
     };
     auto uiScaleRow = [&](int page) {
-        rows.push_back({page, "Interface scale", "For 4K monitors and TVs", [] { return 300.0f; },
+        rows.push_back({page, "Interface scale", "For 4K monitors and TVs", 
                         [this, page](ImVec2 at) {
                             // Applied on release: the slider would move under the mouse while scaling.
                             static float pending = 0.0f;
                             static int pendingPage = -1;
                             if (pendingPage != page) pending = m_prefs.uiScale;
-                            // A thin track with a round knob (mockup 08).
-                            const float trackW = 230.0f, knobR = 8.0f;
-                            const ImVec2 t0{at.x + knobR, at.y + 14.0f};
-                            ImGui::SetCursorScreenPos({at.x, at.y});
+                            ImGui::SetCursorScreenPos(at);
                             ImGui::PushID(page);
-                            ImGui::InvisibleButton("##uiScale", {trackW + knobR * 2.0f, 28.0f});
+                            ui::slider("##uiScale", pending, 0.75f, 2.0f, 0.05f, kFieldWidth); // 5% steps
                             const bool active = ImGui::IsItemActive();
-                            const bool hovered = ImGui::IsItemHovered();
-                            if (active)
-                                pending = 0.75f + std::clamp((ImGui::GetIO().MousePos.x - t0.x) / trackW, 0.0f, 1.0f) * 1.25f;
+                            const bool released = ImGui::IsItemDeactivated();
+                            ImGui::PopID();
                             pendingPage = active ? page : -1;
-                            {
-                                const ThemeColors& tc = colors();
-                                ImDrawList* d = ImGui::GetWindowDrawList();
-                                const float v = (active ? pending : m_prefs.uiScale);
-                                const float kx = t0.x + (v - 0.75f) / 1.25f * trackW;
-                                d->AddRectFilled({t0.x, t0.y - 2.0f}, {t0.x + trackW, t0.y + 2.0f}, tc.borderControl.u32(), 2.0f);
-                                d->AddRectFilled({t0.x, t0.y - 2.0f}, {kx, t0.y + 2.0f}, tc.textMuted.u32(), 2.0f);
-                                d->AddCircleFilled({kx, t0.y}, knobR, hovered || active ? tc.textPrimary.u32() : tc.textSecondary.u32(), 24);
-                            }
-                            if (ImGui::IsItemDeactivated() && pending != m_prefs.uiScale) {
-                                m_prefs.uiScale = std::round(pending * 20.0f) / 20.0f; // 5% steps
+                            const float shown = active || released ? pending : m_prefs.uiScale;
+                            if (released && pending != m_prefs.uiScale) {
+                                m_prefs.uiScale = std::round(pending * 20.0f) / 20.0f;
                                 applyPreferences();
                                 saveSettings();
                             }
-                            ImGui::PopID();
-                            const float shown = active ? std::round(pending * 20.0f) / 20.0f : m_prefs.uiScale;
                             const std::string pct = std::format("{:.0f}%", shown * 100.0f);
-                            ImDrawList* d = ImGui::GetWindowDrawList();
-                            const ImVec2 ts = ui::textSize(fonts().mono, metrics().fontMono + 1.0f, pct);
-                            ui::drawText(d, fonts().mono, metrics().fontMono + 1.0f, {at.x + 300.0f - ts.x, at.y + 14.0f - ts.y * 0.5f},
-                                         colors().textPrimary.u32(), pct);
+                            const ImVec2 ts = ui::textSize(fonts().mono, metrics().fontMono, pct);
+                            ui::drawText(ImGui::GetWindowDrawList(), fonts().mono, metrics().fontMono,
+                                         {at.x + kFieldWidth + 10.0f, IM_ROUND(at.y + (metrics().inputHeight - ts.y) * 0.5f)}, colors().textPrimary.u32(), pct);
                         },
                         {}, "zoom size dpi bigger smaller"});
     };
 
     // General
-    rows.push_back({0, "On startup", "What opens when you launch the editor", [] { return 230.0f; },
+    rows.push_back({0, "On startup", "What opens when you launch the editor", 
                     [this](ImVec2 at) {
                         int sel = m_prefs.startInHub ? 0 : 1;
                         static constexpr const char* labels[] = {"Project Hub", "Last project"};
                         ImGui::SetCursorScreenPos(at);
-                        if (ui::segmented("##startup", labels, sel, 30.0f, 112.0f)) {
+                        if (ui::segmented("##startup", labels, sel, metrics().inputHeight, (kFieldWidth - 6.0f) * 0.5f)) {
                             m_prefs.startInHub = sel == 0;
                             saveSettings();
                         }
@@ -452,8 +397,7 @@ void EditorApp::drawPreferences() {
             labels.push_back(minutes[i] == 0 ? "Off" : std::format("Every {} min", minutes[i]));
             if (minutes[i] == m_prefs.autosaveMinutes) cur = static_cast<int>(i);
         }
-        rows.push_back({0, "Autosave", "Saves the open scene when it has unsaved changes (not while playing)", comboWidth,
-                        combo("##autosave", labels[static_cast<usize>(cur)], labels, cur,
+        rows.push_back({0, "Autosave", "Saves the open scene when it has unsaved changes (not while playing)", combo("##autosave", labels[static_cast<usize>(cur)], labels, cur,
                               [this](int i) {
                                   m_prefs.autosaveMinutes = minutes[static_cast<usize>(i)];
                                   m_autosaveTimer = 0.0f;
@@ -465,7 +409,7 @@ void EditorApp::drawPreferences() {
               &m_prefs.recoveryCopy, "crash backup restore autosave");
 
     // Appearance
-    rows.push_back({1, "Theme", "", {}, {}, [&, this](float width) {
+    rows.push_back({1, "Theme", "", {}, [&, this](float width) {
                         sectionLabel("Theme");
                         struct Card {
                             const char* label;
@@ -475,7 +419,7 @@ void EditorApp::drawPreferences() {
                                                          {"Light gray", Preferences::ThemeChoice::LightGray},
                                                          {"Match system", Preferences::ThemeChoice::System}};
                         const float gap = 14.0f;
-                        const float cw = (width - gap * 3.0f) / 4.0f; // three cards, at the size four had
+                        const float cw = (std::min(width, 640.0f) - gap * 2.0f) / 3.0f;
                         const float ch = cw * 0.52f + 40.0f;
                         const ImVec2 start = ImGui::GetCursorScreenPos();
                         ImDrawList* d = ImGui::GetWindowDrawList();
@@ -539,7 +483,7 @@ void EditorApp::drawPreferences() {
                         ImGui::Dummy({width, 10.0f});
                         (void)activeMode;
                     }, "dark gray light system mode appearance color"});
-    rows.push_back({1, "Accent color", "", {}, {}, [&, this](float width) {
+    rows.push_back({1, "Accent color", "", {}, [&, this](float width) {
                         sectionLabel("Accent color");
                         const ImVec2 start = ImGui::GetCursorScreenPos();
                         ImDrawList* d = ImGui::GetWindowDrawList();
@@ -567,12 +511,12 @@ void EditorApp::drawPreferences() {
                         ImGui::Dummy({width, 12.0f});
                     }, "accent color neutral gray violet blue teal orange"});
     uiScaleRow(1);
-    rows.push_back({1, "Density", "Row height in panels and lists", [] { return 230.0f; },
+    rows.push_back({1, "Density", "Row height in panels and lists", 
                     [this](ImVec2 at) {
                         int sel = m_prefs.comfortable ? 1 : 0;
                         static constexpr const char* labels[] = {"Compact", "Comfortable"};
                         ImGui::SetCursorScreenPos(at);
-                        if (ui::segmented("##density", labels, sel, 30.0f, 112.0f)) {
+                        if (ui::segmented("##density", labels, sel, metrics().inputHeight, (kFieldWidth - 6.0f) * 0.5f)) {
                             m_prefs.comfortable = sel == 1;
                             applyPreferences();
                             saveSettings();
@@ -587,8 +531,7 @@ void EditorApp::drawPreferences() {
             labels.push_back(std::format("JetBrains Mono · {:g}", sizes[i]));
             if (sizes[i] == m_prefs.codeFontSize) cur = static_cast<int>(i);
         }
-        rows.push_back({1, "Code font", "Console, script fields and the Lua prompt", comboWidth,
-                        combo("##codeFont", std::format("JetBrains Mono · {:g}", m_prefs.codeFontSize), labels, cur,
+        rows.push_back({1, "Code font", "Console, script fields and the Lua prompt", combo("##codeFont", std::format("JetBrains Mono · {:g}", m_prefs.codeFontSize), labels, cur,
                               [this](int i) {
                                   m_prefs.codeFontSize = sizes[static_cast<usize>(i)];
                                   applyPreferences();
@@ -600,6 +543,8 @@ void EditorApp::drawPreferences() {
               &m_prefs.panelWindows, "undock float detach monitor window", [this] { applyPreferences(); });
     toggleRow(1, "Tint editor while playing", "Warm border so edits in play mode are never a surprise",
               &m_prefs.tintWhilePlaying, "play orange frame");
+    toggleRow(1, "Show every setting", "In the Inspector, a component's More is open at first", &m_prefs.allSettings,
+              "inspector more advanced component", [this] { applyPreferences(); });
     toggleRow(1, "Reduce motion", "Stops the text cursor blinking and other movement", &m_prefs.reduceMotion,
               "animation blink accessibility", [this] { applyPreferences(); });
 
@@ -622,8 +567,7 @@ void EditorApp::drawPreferences() {
             labels.push_back(std::format("{:g}{}", steps[i], unit));
             if (steps[i] == *value) cur = static_cast<int>(i);
         }
-        rows.push_back({2, title, desc, comboWidth,
-                        combo(id, std::format("{:g}{}", *value, unit), labels, cur,
+        rows.push_back({2, title, desc, combo(id, std::format("{:g}{}", *value, unit), labels, cur,
                               [this, value, steps](int i) {
                                   *value = steps[static_cast<usize>(i)];
                                   saveSettings();
@@ -636,7 +580,7 @@ void EditorApp::drawPreferences() {
     stepRow("##snapScale", "Scale step", "Added per step", &m_ctx.snapScale, {0.01f, 0.05f, 0.1f, 0.25f, 0.5f}, "");
 
     // Keyboard Shortcuts: every menu command, read-only for now.
-    rows.push_back({3, "Shortcuts", "", {}, {}, [&, this](float width) {
+    rows.push_back({3, "Shortcuts", "", {}, [&, this](float width) {
                         const bool mac = m_nativeMenus || m_integratedTitle;
                         struct Entry {
                             std::string label, menu, keys;
@@ -655,7 +599,7 @@ void EditorApp::drawPreferences() {
                         list.push_back({"Command Palette", "", displayShortcut("Mod+K", mac)});
                         const std::string_view q = m_prefsUi.search;
                         ImDrawList* d = ImGui::GetWindowDrawList();
-                        const float rowH = 34.0f;
+                        const float rowH = 26.0f;
                         int shown = 0;
                         ImVec2 p = ImGui::GetCursorScreenPos();
                         const ImVec2 top = p;
@@ -663,14 +607,14 @@ void EditorApp::drawPreferences() {
                             if (!q.empty() && !matches(q, e.menu + " " + e.label + " " + e.keys)) continue;
                             if (shown++ > 0) d->AddLine({p.x + 16.0f, p.y}, {p.x + width - 16.0f, p.y}, c.borderPanel.u32());
                             const float cy = p.y + rowH * 0.5f;
-                            const float fs = m.fontUi + 1.0f;
+                            const float fs = m.fontUi;
                             const ImVec2 ls = ui::textSize(fonts().regular, fs, e.label);
                             ui::drawText(d, fonts().regular, fs, {p.x + 16.0f, IM_ROUND(cy - ls.y * 0.5f)}, c.textPrimary.u32(), e.label);
-                            ui::drawText(d, fonts().regular, m.fontUi, {p.x + 280.0f, IM_ROUND(cy - ls.y * 0.5f)}, c.textMuted.u32(), e.menu);
+                            ui::drawText(d, fonts().regular, m.fontUi, {p.x + 250.0f, IM_ROUND(cy - ls.y * 0.5f)}, c.textMuted.u32(), e.menu);
                             const ImVec2 ks = ui::textSize(fonts().mono, m.fontMono + 0.5f, e.keys);
-                            const ImVec2 ka{p.x + width - 16.0f - ks.x - 14.0f, cy - 11.0f};
-                            d->AddRectFilled(ka, {ka.x + ks.x + 14.0f, cy + 11.0f}, c.bgRaised.u32(), m.radiusSmall);
-                            d->AddRect(ka, {ka.x + ks.x + 14.0f, cy + 11.0f}, c.borderControl.u32(), m.radiusSmall);
+                            const ImVec2 ka{p.x + width - 16.0f - ks.x - 14.0f, cy - 9.0f};
+                            d->AddRectFilled(ka, {ka.x + ks.x + 14.0f, cy + 9.0f}, c.bgRaised.u32(), m.radiusSmall);
+                            d->AddRect(ka, {ka.x + ks.x + 14.0f, cy + 9.0f}, c.borderControl.u32(), m.radiusSmall);
                             ui::drawText(d, fonts().mono, m.fontMono + 0.5f, {ka.x + 7.0f, IM_ROUND(cy - ks.y * 0.5f)},
                                          c.textSecondary.u32(), e.keys);
                             p.y += rowH;
@@ -702,22 +646,20 @@ void EditorApp::drawPreferences() {
             labels.push_back(b.name);
             if (b.name == m_prefs.rhi) cur = static_cast<int>(labels.size()) - 1;
         }
-        rows.push_back({7, "Graphics backend", std::format("Used at next launch (now: {})", m_device->info().backend == rhi::Backend::Vulkan ? "vulkan" : "metal"),
-                        comboWidth,
-                        combo("##rhi", labels[static_cast<usize>(cur)], labels, cur,
+        rows.push_back({7, "Graphics backend", std::format("Used at next launch (now: {})", m_device->info().backend == rhi::Backend::Vulkan ? "vulkan" : "metal"), combo("##rhi", labels[static_cast<usize>(cur)], labels, cur,
                               [this, labels](int i) {
                                   m_prefs.rhi = i == 0 ? std::string() : labels[static_cast<usize>(i)];
                                   saveSettings();
                               }),
                         {}, "metal vulkan rhi gpu renderer"});
     }
-    rows.push_back({7, "This computer", "What the editor and Play run on", [] { return 260.0f; },
+    rows.push_back({7, "This computer", "What the editor and Play run on", 
                     [this, muted = c.textSecondary.u32()](ImVec2 at) { // it was in the top bar (D-313)
                         const std::string text = std::format("{} · {}", m_ctx.targetLabel, m_device->info().adapterName);
-                        const float size = metrics().fontUi + 0.5f;
+                        const float size = metrics().fontUi;
                         const ImVec2 ts = ui::textSize(fonts().regular, size, text);
                         ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, size,
-                                     {at.x + 260.0f - ts.x, IM_ROUND(at.y + (metrics().inputHeight - ts.y) * 0.5f)}, muted, text);
+                                     {at.x, IM_ROUND(at.y + (metrics().inputHeight - ts.y) * 0.5f)}, muted, text);
                     },
                     {}, "system os platform graphics api gpu metal vulkan device info"});
     toggleRow(7, "GPU validation", "Debug layers for the graphics API (slower). Used at next launch",
@@ -745,11 +687,10 @@ void EditorApp::drawPreferences() {
                         cur == 0 ? std::string("The mock answers a few example requests and sends nothing")
                                  : std::format("Assist sends your requests and what it reads from the project to {}, with "
                                                "your key",
-                                               providers[static_cast<usize>(cur)]),
-                        [] { return 260.0f; },
+                                               providers[static_cast<usize>(cur)]), 
                         [this, providers, cur](ImVec2 at) {
                             ImGui::SetCursorScreenPos(at);
-                            ImGui::SetNextItemWidth(260.0f);
+                            ImGui::SetNextItemWidth(kFieldWidth);
                             if (ui::beginCombo("##aiProvider", providers[static_cast<usize>(cur)].c_str())) {
                                 for (int i = 0; i < 3; ++i)
                                     if (ui::comboItem(providers[static_cast<usize>(i)].c_str(), i == cur)) {
@@ -767,8 +708,7 @@ void EditorApp::drawPreferences() {
                                    int current, const char* note,
                                    std::function<void(int)> pickModel, std::string* effort, const char* effortNote,
                                    const char* keyTitle, const char* keywords) {
-            rows.push_back({10, "Model", note, comboWidth,
-                            combo(modelId, names[static_cast<usize>(current)], names, current,
+            rows.push_back({10, "Model", note, combo(modelId, names[static_cast<usize>(current)], names, current,
                                   [this, pickModel](int i) {
                                       pickModel(i);
                                       saveSettings();
@@ -777,15 +717,14 @@ void EditorApp::drawPreferences() {
                             {}, keywords});
             const std::vector<std::string> efforts{"Medium", "High"};
             const int level = *effort == "high" ? 1 : 0;
-            rows.push_back({10, "Effort", effortNote, comboWidth,
-                            combo(effortId, efforts[static_cast<usize>(level)], efforts, level,
+            rows.push_back({10, "Effort", effortNote, combo(effortId, efforts[static_cast<usize>(level)], efforts, level,
                                   [this, effort](int i) {
                                       *effort = i == 1 ? "high" : "medium";
                                       saveSettings();
                                       m_assistDirty = true;
                                   }),
                             {}, "reasoning effort thinking"});
-            rows.push_back({10, keyTitle, assistKeyStatus(), [] { return 400.0f; },
+            rows.push_back({10, keyTitle, assistKeyStatus(), 
                             [this](ImVec2 at) { drawAssistKeyField(at); }, {}, "api key secret keychain"});
         };
         if (cur == 1) {
@@ -811,23 +750,20 @@ void EditorApp::drawPreferences() {
     }
 
     // --- Content ---
-    const float contentX = o.x + sideW;
-    ImGui::SetCursorScreenPos({contentX, o.y + barH});
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, c.bgWindow.u32());
-    ImGui::BeginChild("##prefsContent", {W - sideW, H - barH}, ImGuiChildFlags_None);
+    ImGui::SetCursorScreenPos({o.x + kSide + 1.0f, o.y + kHeader + 1.0f});
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - m.fontUi) * 0.5f}); // fields as tall as their rows
+    ImGui::BeginChild("##prefsContent", {W - kSide - 2.0f, H - kHeader - 2.0f}, ImGuiChildFlags_None);
     {
-        const float maxW = 820.0f;
-        const float x0 = contentX + 44.0f;
-        const float width = std::min(maxW, W - sideW - 88.0f);
+        const float x0 = o.x + kSide + 17.0f;
+        const float width = W - kSide - 40.0f; // room for the scrollbar
         ImDrawList* d = ImGui::GetWindowDrawList();
-        ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y + 28.0f});
+        ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y + 12.0f});
         const bool searching = !query.empty();
-        const char* title = searching ? "Search results" : kPages[m_prefsUi.page];
-        ui::text(title, fonts().heading, 26.0f, c.textPrimary.u32());
-        ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y + 2.0f});
-        ui::text(searching ? std::format("Settings matching \"{}\"", query) : std::string(kPageBlurbs[m_prefsUi.page]),
-                 fonts().regular, m.fontUi + 1.5f, c.textSecondary.u32());
-        ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y + 18.0f});
+        ui::text(searching ? "Search results" : kPages[m_prefsUi.page], fonts().semibold, m.fontUi + 4.0f, c.textPrimary.u32());
+        ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y});
+        ui::text(searching ? std::format("Settings matching \"{}\"", query) : std::string(kPageBlurbs[m_prefsUi.page]), fonts().regular, m.fontUi, c.textMuted.u32());
+        ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y + 8.0f});
 
         auto shortcutMatches = [&](std::string_view q) {
             bool any = false;
@@ -851,7 +787,6 @@ void EditorApp::drawPreferences() {
             if (r.page == 3 ? shortcutMatches(query) : matches(query, std::string(r.title) + " " + r.description + " " + r.keywords + " " + kPages[r.page]))
                 visible.push_back(&r);
         }
-        const float rowH = 64.0f;
         int lastPage = -1;
         for (usize i = 0; i < visible.size();) {
             const Row& r = *visible[i];
@@ -872,38 +807,42 @@ void EditorApp::drawPreferences() {
                 ++i;
                 continue;
             }
-            // A card of consecutive rows (same page).
-            usize end = i;
-            while (end < visible.size() && !visible[end]->block && visible[end]->page == r.page) ++end;
-            const ImVec2 top{x0, ImGui::GetCursorScreenPos().y};
-            const float cardH = rowH * static_cast<float>(end - i);
-            d->AddRectFilled(top, {top.x + width, top.y + cardH}, c.bgPanel.u32(), m.radiusCard);
-            d->AddRect(top, {top.x + width, top.y + cardH}, c.borderPanel.u32(), m.radiusCard);
-            for (usize k = i; k < end; ++k) {
-                const Row& row = *visible[k];
-                const float y = top.y + rowH * static_cast<float>(k - i);
-                if (k > i) d->AddLine({top.x + 1.0f, y}, {top.x + width - 1.0f, y}, c.borderPanel.u32());
-                const float fs = m.fontUi + 1.5f;
-                ui::drawText(d, fonts().semibold, fs, {top.x + 20.0f, y + 13.0f}, c.textPrimary.u32(), row.title);
-                const float cw = row.width ? row.width() : 0.0f;
-                ImGui::PushClipRect({top.x, y}, {top.x + width - cw - 36.0f, y + rowH}, true);
-                ui::drawText(d, fonts().regular, m.fontUi + 0.5f, {top.x + 20.0f, y + 34.0f}, c.textMuted.u32(), row.description);
-                ImGui::PopClipRect();
-                ImGui::PushID(static_cast<int>(k));
-                if (row.control) row.control({top.x + width - 20.0f - cw, y + (rowH - row.controlHeight) * 0.5f});
-                ImGui::PopID();
+            const ImVec2 at{x0, ImGui::GetCursorScreenPos().y};
+            const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, r.title);
+            ui::drawText(d, fonts().regular, m.fontUi, {at.x, IM_ROUND(at.y + (m.inputHeight - ts.y) * 0.5f)}, c.textPrimary.u32(), r.title);
+            const bool told = r.page == 10; // AI: what's sent, and where the key is
+            if (!told && !r.description.empty() && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(at, {at.x + kLabelWidth - 6.0f, at.y + m.inputHeight})) {
+                ImGui::PushTextWrapPos(320.0f);
+                ImGui::SetTooltip("%s", r.description.c_str());
+                ImGui::PopTextWrapPos();
             }
-            ImGui::SetCursorScreenPos(top);
-            ImGui::Dummy({width, cardH + 16.0f});
-            i = end;
+            ImGui::PushID(static_cast<int>(i));
+            r.control({at.x + kLabelWidth, at.y});
+            ui::debugRect(std::string("pref.") + r.title, {at.x + kLabelWidth, at.y}, {at.x + kLabelWidth + m.checkboxSize, at.y + m.inputHeight});
+            ImGui::PopID();
+            float y = at.y + m.inputHeight + 4.0f;
+            if (told) {
+                ImGui::SetCursorScreenPos({at.x + kLabelWidth, y - 1.0f});
+                ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.u32());
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width - kLabelWidth);
+                ImGui::TextUnformatted(r.description.c_str());
+                ImGui::PopTextWrapPos();
+                ImGui::PopStyleColor();
+                y = ImGui::GetItemRectMax().y + 10.0f;
+            }
+            ImGui::SetCursorScreenPos(at);
+            ImGui::Dummy({width, y - at.y - ImGui::GetStyle().ItemSpacing.y});
+            ImGui::SetCursorScreenPos({x0, y});
+            ++i;
         }
-        if (visible.empty()) ui::text("No settings match.", fonts().regular, m.fontUi + 1.0f, c.textMuted.u32());
-        ImGui::Dummy({width, 32.0f});
+        if (visible.empty()) ui::text("No settings match.", fonts().regular, m.fontUi, c.textMuted.u32());
+        ImGui::Dummy({width, 16.0f});
     }
     ImGui::EndChild();
+    ImGui::PopStyleVar();
     ImGui::PopStyleColor();
 
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
         if (m_prefsUi.search[0]) m_prefsUi.search[0] = 0;
         else close = true;
     }

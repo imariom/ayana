@@ -37,7 +37,7 @@ it observes, prints every failure and exits with an error code when something is
   operations.
 * **3D view:** picking by triangle, framing, turning around the selection, local and world axes, the tool strip, and lights.
 * **2D tools:** tile painting, lights, particle effects, colliders, shadow shapes and water.
-* **Panels:** the Inspector, menus, the Assets and FileSystem panels, the command palette, tabs, the UI Designer
+* **Panels:** the Inspector, what follows the selection (icon colors, More, the Scene view's tools), menus, the Assets and FileSystem panels, the command palette, tabs, the UI Designer
   and its Inspector, Assist, fonts, the Profiler.
 * **AI agents (Ayana MCP):** an agent connecting over the real socket, the allow prompt, a Proposal's card, Accept as
   one undo step named after the agent, undo, Reject, and the run tools (`--debug-mcp`). `mcp_relay` drives the same

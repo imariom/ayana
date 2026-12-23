@@ -83,9 +83,16 @@ public:
         // OnAnimationEvent(name) on a started script that is on: its object's animator reached a clip's event
         // (M3-G step 18, D-190).
         virtual void animationEvent(u64 /*handle*/, std::string_view /*name*/) {}
+        // A running script's properties (D-317): what the Inspector changed, and what they are now (`source`: its class).
+        virtual void setScriptProperties(u64 /*handle*/, std::span<const scene::ScriptProperty> /*values*/) {}
+        virtual std::vector<scene::ScriptProperty> scriptProperties(u64 /*handle*/, std::string_view /*source*/) { return {}; }
         virtual void beginUpdate() {}    // once a frame, before any OnUpdate
         virtual void scriptsStarted(usize /*count*/) {} // after startScripts, with how many of its scripts run
     };
+    // The properties of a running script, by its entry's id: the editor's Inspector sets them and shows them (D-317).
+    // Empty when it doesn't run.
+    void setScriptProperties(scene::EntityId entity, const Guid& script, std::span<const scene::ScriptProperty> values);
+    std::vector<scene::ScriptProperty> scriptProperties(scene::EntityId entity, const Guid& script);
     // Adding one makes its language's scripts exist from the next sync() (or startScripts()). Removing one
     // forgets its scripts without calling them: the backend destroys its own.
     void addBackend(Backend* backend);

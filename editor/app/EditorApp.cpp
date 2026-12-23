@@ -122,6 +122,9 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-animator3d") o.debugAnimator3D = true;
         else if (a == "--debug-placing") o.debugPlacing = true;
         else if (a == "--debug-navigation") o.debugNavigation = true;
+        else if (a == "--debug-preferences") o.debugPreferences = true;
+        else if (a == "--debug-context") o.debugContext = true;
+        else if (a == "--debug-sliders") o.debugSliders = true;
         else if (a == "--debug-animator") o.debugAnimator = true;
         else if (a == "--debug-profiler") o.debugProfiler = true;
         else if (a == "--debug-sorting") o.debugSorting = true;
@@ -356,6 +359,10 @@ bool EditorApp::init() {
     m_ctx.scene = &m_scene;
     m_ctx.commands = &m_commands;
     m_ctx.prefabs = &m_prefabs;
+    m_ctx.liveScriptProperties = [this](scene::EntityId e, const Guid& script) { return m_scripts.scriptProperties(e, script); };
+    m_ctx.setLiveScriptProperties = [this](scene::EntityId e, const Guid& script, std::span<const scene::ScriptProperty> values) {
+        m_scripts.setScriptProperties(e, script, values);
+    };
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.setViewSide = [this](SceneViewSide side) { setViewSide(side); };
@@ -964,6 +971,12 @@ void EditorApp::frame(f32 dt) {
         }
     }
 
+    // A right click that doesn't move opens the Scene view's menu; one that does turns or pans the view.
+    if (m_input.mousePressed(platform::MouseButton::Right)) m_ctx.rightDragged = false;
+    else if (m_input.mouseDown(platform::MouseButton::Right) && std::abs(m_input.mouseDeltaX()) + std::abs(m_input.mouseDeltaY()) > 1.0f)
+        m_ctx.rightDragged = true;
+
+    if (std::exchange(m_ctx.inspectorRequest, false)) showPanel("Inspector");
     // Simulation
     if (m_ctx.is2D()) {
         const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -974,7 +987,8 @@ void EditorApp::frame(f32 dt) {
         const bool active = m_ctx.viewportHovered || m_ctx.flying;
         // Turning or flying leaves a flat view.
         if (const bool alt = m_input.keyDown(platform::Key::LeftAlt) || m_input.keyDown(platform::Key::RightAlt);
-            m_ctx.viewSide != SceneViewSide::Perspective && active && (m_input.mousePressed(platform::MouseButton::Right) || (alt && m_input.mousePressed(platform::MouseButton::Left))))
+            m_ctx.viewSide != SceneViewSide::Perspective && active &&
+            ((m_input.mouseDown(platform::MouseButton::Right) && m_ctx.rightDragged) || (alt && m_input.mousePressed(platform::MouseButton::Left))))
             setViewSide(SceneViewSide::Perspective);
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, active);
         if (!m_ctx.flying) m_ctx.flying = m_orbit.update(m_camera, m_input, active, [this] { return orbitPivot(); });
@@ -1112,6 +1126,9 @@ void EditorApp::frame(f32 dt) {
     if (m_options.debugAnimator) debugAnimator(m_timer.frameIndex());
     if (m_options.debugPlacing) debugPlacing(m_timer.frameIndex());
     if (m_options.debugNavigation) debugNavigation(m_timer.frameIndex());
+    if (m_options.debugPreferences) debugPreferences(m_timer.frameIndex());
+    if (m_options.debugContext) debugContext(m_timer.frameIndex());
+    if (m_options.debugSliders) debugSliders(m_timer.frameIndex());
     if (m_options.debugAnimator3D) debugAnimator3D(m_timer.frameIndex());
     if (m_options.debugProfiler) debugProfiler(m_timer.frameIndex());
     if (m_options.debugSorting) debugSorting(m_timer.frameIndex());

@@ -1,7 +1,10 @@
 #include "ImGuiRenderer.h"
 
+#include "Theme.h"
+
 #include <ayana/core/Log.h>
 #include <ayana/shaders/imgui.h>
+#include <ayana/shaders/ui_blur.h>
 
 #include <algorithm>
 #include <cstring>
@@ -12,6 +15,9 @@ namespace {
 
 constexpr u32 kUniformSlot = 256; // dynamic uniform offsets are 256-byte aligned
 constexpr u32 kKeepUnusedSets = rhi::kMaxFramesInFlight + 2;
+constexpr u32 kFrostShrink = 4;                     // the frosted picture is this much smaller each way
+constexpr float kFrostSteps[] = {1.0f, 2.0f};       // how far apart each round of blurring looks, in its pixels
+constexpr u32 kBlurPasses = 2 * static_cast<u32>(std::size(kFrostSteps)); // across and down, each round
 
 struct alignas(16) ImGuiFrameUniforms {
     float scaleTranslate[4];
@@ -32,12 +38,13 @@ rhi::TextureHandle ImGuiRenderer::textureHandle(ImTextureID id) {
 
 bool ImGuiRenderer::init(rhi::Device& device, rhi::Format colorFormat) {
     m_device = &device;
+    m_format = colorFormat;
     const auto msl = shaders::imgui::metalCode();
     const auto spirv = shaders::imgui::spirvCode();
     m_vs = device.createShader(rhi::shaderDesc(device, msl, spirv, rhi::ShaderStage::Vertex, "vsMain", "imgui.vs"));
     m_fs = device.createShader(rhi::shaderDesc(device, msl, spirv, rhi::ShaderStage::Fragment, "fsMain", "imgui.fs"));
     const rhi::DescriptorBinding frameBindings[] = {
-        {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Vertex}};
+        {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment}};
     m_frameLayout = device.createDescriptorSetLayout({frameBindings});
     const rhi::DescriptorBinding textureBindings[] = {
         {0, rhi::DescriptorType::SampledTexture, rhi::ShaderStage::Fragment},
@@ -70,7 +77,19 @@ bool ImGuiRenderer::init(rhi::Device& device, rhi::Format colorFormat) {
                                                 .colorFormats = formats,
                                                 .blend = blend,
                                                 .debugName = "ImGui"});
-    if (!m_vs || !m_fs || !m_pipeline) {
+    const auto blurMsl = shaders::ui_blur::metalCode();
+    const auto blurSpirv = shaders::ui_blur::spirvCode();
+    m_blurVs = device.createShader(rhi::shaderDesc(device, blurMsl, blurSpirv, rhi::ShaderStage::Vertex, "vsMain", "ui_blur.vs"));
+    m_blurFs = device.createShader(rhi::shaderDesc(device, blurMsl, blurSpirv, rhi::ShaderStage::Fragment, "fsMain", "ui_blur.fs"));
+    const rhi::BlendState noBlend[] = {{}};
+    m_blurPipeline = device.createGraphicsPipeline({.vertexShader = m_blurVs,
+                                                    .fragmentShader = m_blurFs,
+                                                    .setLayouts = layouts,
+                                                    .cullMode = rhi::CullMode::None,
+                                                    .colorFormats = formats,
+                                                    .blend = noBlend,
+                                                    .debugName = "UiBlur"});
+    if (!m_vs || !m_fs || !m_pipeline || !m_blurPipeline) {
         log::error("ImGui renderer: pipeline creation failed");
         return false;
     }
@@ -91,6 +110,9 @@ void ImGuiRenderer::shutdown() {
     for (auto& [id, v] : m_views) destroy(v);
     m_views.clear();
     if (m_pipeline) d.destroy(m_pipeline);
+    if (m_blurPipeline) d.destroy(m_blurPipeline);
+    if (m_blurVs) d.destroy(m_blurVs);
+    if (m_blurFs) d.destroy(m_blurFs);
     if (m_vs) d.destroy(m_vs);
     if (m_fs) d.destroy(m_fs);
     if (m_frameLayout) d.destroy(m_frameLayout);
@@ -109,6 +131,13 @@ ImGuiRenderer::View& ImGuiRenderer::view(ImGuiID window) {
     v.set = m_device->createDescriptorSet(m_frameLayout);
     const rhi::DescriptorWrite write[] = {{.binding = 0, .buffer = v.uniforms, .offset = 0, .range = sizeof(ImGuiFrameUniforms)}};
     m_device->updateDescriptorSet(v.set, write);
+    v.blurUniforms = m_device->createBuffer({.size = u64{kUniformSlot} * kBlurPasses * rhi::kMaxFramesInFlight,
+                                             .usage = rhi::BufferUsage::Uniform,
+                                             .memory = rhi::MemoryType::Upload,
+                                             .debugName = "UiBlurUniforms"});
+    v.blurSet = m_device->createDescriptorSet(m_frameLayout);
+    const rhi::DescriptorWrite blur[] = {{.binding = 0, .buffer = v.blurUniforms, .offset = 0, .range = sizeof(ImGuiFrameUniforms)}};
+    m_device->updateDescriptorSet(v.blurSet, blur);
     return v;
 }
 
@@ -117,6 +146,10 @@ void ImGuiRenderer::destroy(View& v) { // deferred until the GPU is done with it
         if (f.vertices) m_device->destroy(f.vertices);
         if (f.indices) m_device->destroy(f.indices);
     }
+    for (const rhi::TextureHandle t : v.frost)
+        if (t) m_device->destroy(t);
+    if (v.blurSet) m_device->destroy(v.blurSet);
+    if (v.blurUniforms) m_device->destroy(v.blurUniforms);
     if (v.set) m_device->destroy(v.set);
     if (v.uniforms) m_device->destroy(v.uniforms);
     v = {};
@@ -206,7 +239,7 @@ rhi::DescriptorSetHandle ImGuiRenderer::textureSet(rhi::TextureHandle texture) {
 
 void ImGuiRenderer::prepare(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID window) {
     View& v = view(window);
-    v.prepared = false;
+    v.prepared = v.frosted = false;
     if (!drawData) return;
     if (drawData->Textures)
         for (ImTextureData* tex : *drawData->Textures) updateTexture(cmd, *tex);
@@ -256,6 +289,59 @@ void ImGuiRenderer::prepare(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID
     u.scaleTranslate[3] = 1.0f - p.y * u.scaleTranslate[1];
     std::memcpy(static_cast<u8*>(d.mappedPointer(v.uniforms)) + u64{d.frameIndex()} * kUniformSlot, &u, sizeof(u));
     v.prepared = true;
+    // Is a menu open?
+    for (int i = 0; i < drawData->CmdLists.Size; ++i)
+        for (const ImDrawCmd& c : drawData->CmdLists[i]->CmdBuffer)
+            if (!c.UserCallback && c.GetTexID() == kFrosted) {
+                if (i > 0) drawFrost(cmd, v, drawData, i);
+                return;
+            }
+}
+
+// The first `lists` draw lists, small and blurred, into v.frost[0].
+void ImGuiRenderer::drawFrost(rhi::CommandList& cmd, View& v, ImDrawData* drawData, int lists) {
+    rhi::Device& d = *m_device;
+    const float fbW = drawData->DisplaySize.x * drawData->FramebufferScale.x, fbH = drawData->DisplaySize.y * drawData->FramebufferScale.y;
+    if (fbW < 1.0f || fbH < 1.0f) return;
+    const u32 w = std::max(1u, static_cast<u32>(fbW) / kFrostShrink), h = std::max(1u, static_cast<u32>(fbH) / kFrostShrink);
+    if (w != v.frostWidth || h != v.frostHeight) {
+        for (rhi::TextureHandle& t : v.frost) {
+            if (t) d.destroy(t);
+            t = d.createTexture({.width = w, .height = h, .format = m_format,
+                                 .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled, .debugName = "UiFrost"});
+        }
+        v.frostWidth = w;
+        v.frostHeight = h;
+    }
+    const auto toSampled = [&cmd](rhi::TextureHandle t) {
+        const rhi::TextureBarrier b[] = {{t, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+        cmd.barrier(b);
+    };
+    const ImVec4 bg = colors().bgWindow.vec4();
+    const rhi::ColorAttachment under{v.frost[0], rhi::LoadOp::Clear, rhi::StoreOp::Store, {bg.x, bg.y, bg.z, 1.0f}};
+    cmd.beginRenderPass({.colors = {&under, 1}, .depth = {}, .debugName = "UiUnderMenus"});
+    drawLists(cmd, v, drawData, lists, static_cast<float>(w), static_cast<float>(h));
+    cmd.endRenderPass();
+    toSampled(v.frost[0]);
+    auto* params = static_cast<u8*>(d.mappedPointer(v.blurUniforms)) + u64{d.frameIndex()} * kBlurPasses * kUniformSlot;
+    for (u32 pass = 0; pass < kBlurPasses; ++pass) {
+        const float reach = kFrostSteps[pass / 2];
+        const bool across = pass % 2 == 0;
+        const ImGuiFrameUniforms step{{across ? reach / static_cast<float>(w) : 0.0f, across ? 0.0f : reach / static_cast<float>(h), 0.0f, 0.0f}};
+        std::memcpy(params + u64{pass} * kUniformSlot, &step, sizeof(step));
+        const rhi::ColorAttachment to{v.frost[across ? 1 : 0], rhi::LoadOp::DontCare, rhi::StoreOp::Store, {}};
+        cmd.beginRenderPass({.colors = {&to, 1}, .depth = {}, .debugName = "UiBlur"});
+        cmd.setPipeline(m_blurPipeline);
+        cmd.setViewport({0.0f, 0.0f, static_cast<float>(w), static_cast<float>(h), 0.0f, 1.0f});
+        cmd.setScissor({0, 0, w, h});
+        const u32 offsets[] = {(d.frameIndex() * kBlurPasses + pass) * kUniformSlot};
+        cmd.bindDescriptorSet(0, v.blurSet, offsets);
+        cmd.bindDescriptorSet(1, textureSet(v.frost[across ? 0 : 1]));
+        cmd.draw(3);
+        cmd.endRenderPass();
+        toSampled(to.texture);
+    }
+    v.frosted = true;
 }
 
 void ImGuiRenderer::render(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID window) {
@@ -264,6 +350,11 @@ void ImGuiRenderer::render(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID 
     const ImVec2 fbScale = drawData->FramebufferScale;
     const float fbW = drawData->DisplaySize.x * fbScale.x, fbH = drawData->DisplaySize.y * fbScale.y;
     if (fbW <= 0.0f || fbH <= 0.0f) return;
+    drawLists(cmd, v, drawData, drawData->CmdLists.Size, fbW, fbH);
+}
+
+void ImGuiRenderer::drawLists(rhi::CommandList& cmd, const View& v, ImDrawData* drawData, int lists, float fbW, float fbH) {
+    const ImVec2 fbScale{fbW / drawData->DisplaySize.x, fbH / drawData->DisplaySize.y};
     rhi::Device& d = *m_device;
     const FrameBuffers& f = v.frames[d.frameIndex()];
     cmd.setPipeline(m_pipeline);
@@ -276,7 +367,8 @@ void ImGuiRenderer::render(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID 
     const ImVec2 clipOff = drawData->DisplayPos;
     u32 globalVtx = 0, globalIdx = 0;
     ImTextureID bound = ImTextureID_Invalid;
-    for (const ImDrawList* list : drawData->CmdLists) {
+    for (int i = 0; i < lists; ++i) {
+        const ImDrawList* list = drawData->CmdLists[i];
         for (const ImDrawCmd& c : list->CmdBuffer) {
             if (c.UserCallback) {
                 if (c.UserCallback != ImGui::GetPlatformIO().DrawCallback_ResetRenderState) c.UserCallback(list, &c);
@@ -288,7 +380,11 @@ void ImGuiRenderer::render(rhi::CommandList& cmd, ImDrawData* drawData, ImGuiID 
             const float y1 = std::min(fbH, (c.ClipRect.w - clipOff.y) * fbScale.y);
             if (x1 <= x0 || y1 <= y0) continue;
             cmd.setScissor({static_cast<i32>(x0), static_cast<i32>(y0), static_cast<u32>(x1 - x0), static_cast<u32>(y1 - y0)});
-            const ImTextureID id = c.GetTexID();
+            ImTextureID id = c.GetTexID();
+            if (id == kFrosted) {
+                if (!v.frosted) continue;
+                id = textureId(v.frost[0]);
+            }
             if (id != bound) {
                 const rhi::TextureHandle tex = textureHandle(id);
                 if (!tex) continue;

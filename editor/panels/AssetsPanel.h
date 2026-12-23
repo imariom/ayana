@@ -2,6 +2,7 @@
 
 #include "Panel.h"
 
+#include <functional>
 #include <string>
 #include <unordered_set>
 
@@ -34,7 +35,10 @@ private:
     // + UI Document and Add Font...; "All files" goes back to the folders.
     void drawUiAssets(EditorContext& ctx);
     bool m_allFiles = false;
-    static const char* revealLabel();
+    std::function<void()> m_later; // what a menu asked for, once the list is drawn
+    void createItems(EditorContext& ctx);
+    void folderMenu(EditorContext& ctx);
+    void projectItems(EditorContext& ctx, const assets::AssetInfo* a);
     static void report(const std::string& error);
     std::string m_renameTarget, m_deleteTarget;
     std::string m_makePrefabOf; // a model, asked for from its menu

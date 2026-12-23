@@ -76,6 +76,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
     // false then, so the native menu lets the key through to ImGui).
     auto editing = [] { return !ImGui::GetIO().WantTextInput; };
     auto withSelection = [this, editing] { return editing() && m_commands.hasSelection(); };
+    auto placeable = [this, editing] { return editing() && m_commands.canPlaceSelection(); };
     menus.push_back(submenu(
         "Edit", {item("Undo", "Mod+Z", [this] { m_commands.undo(); }, [this, editing] { return editing() && m_commands.canUndo(); }),
                  item("Redo", mac ? "Mod+Shift+Z" : "Mod+Y", [this] { m_commands.redo(); },
@@ -89,13 +90,13 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  item("Rename", "F2", [this] { m_ctx.renameRequest = true; }, withSelection),
                  item("Delete", "Del", [this] { deleteCommand(); }, withSelection),
                  sep(),
-                 item("Select All", "Mod+A",
-                      [this] {
-                          const std::vector<scene::EntityId> all = m_scene.all();
-                          m_ctx.setSelection(all, all.empty() ? scene::kNoEntity : all.back());
-                      },
-                      [this, editing] { return editing() && !ImGui::GetIO().WantTextInput && !m_scene.all().empty(); }),
+                 item("Select All", "Mod+A", [this] { m_commands.selectAll(); }, [this, editing] { return editing() && !m_scene.all().empty(); }),
+                 item("Deselect All", "Mod+Shift+A", [this] { m_commands.deselectAll(); }, withSelection),
+                 item("Invert Selection", {}, [this] { m_commands.invertSelection(); }, [this] { return !m_scene.all().empty(); }),
+                 item("Select Children", {}, [this] { m_commands.selectChildren(); }, withSelection), sep(),
                  item("Frame Selected", "F", [this] { frameSelected(); }, withSelection),
+                 item("Move to View", "Mod+Alt+F", [this] { m_commands.moveToView(); }, placeable),
+                 item("Align with View", {}, [this] { m_commands.alignWithView(); }, [this, placeable] { return placeable() && !m_ctx.is2D(); }), sep(),
                  item("Find in Scene...", "Mod+F", [this] { m_ctx.findRequest = true; }, editing),
                  item("Search...", "Mod+K", [this] { openPalette(); })}));
     // Assets
@@ -119,7 +120,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
          item("Open C# Project", {}, [this] { openCSharpProject(); }, [this] { return projectHasCSharp(); }),
          item("Show C++ Source", {}, [this] { if (m_project) m_platform->revealInFileManager((m_project->root / "Source").string()); },
               [this] { return projectHasCpp(); }), sep(),
-         item(mac ? "Show in Finder" : "Show in Explorer", {},
+         item(ui::revealLabel(), {},
               [this] { m_ctx.assetOps.reveal(m_ctx.selectedAsset.empty() ? m_ctx.currentAssetFolder : m_ctx.selectedAsset); },
               haveProject),
          sep(),
@@ -240,7 +241,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
             m_commands.create(what, asChild ? m_ctx.selected : scene::kNoEntity);
         };
     };
-    return {item("Empty Object", asChild ? "" : "Mod+Shift+E", make(C::Empty)),
+    return {item(asChild ? "Empty Child" : "Empty Object", asChild ? "" : "Mod+Shift+E", make(C::Empty)),
             submenu("3D Object", {item("Cube", {}, make(C::Cube)), item("Sphere", {}, make(C::Sphere))}),
             submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap))}),
             submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), item("Point Light", {}, make(C::PointLight)),
@@ -390,12 +391,6 @@ math::vec3 EditorApp::orbitPivot() const {
 
 namespace {
 
-std::string displayShortcut(const std::string& s) {
-    std::string out = s;
-    for (std::size_t pos = 0; (pos = out.find("Mod", pos)) != std::string::npos;) out.replace(pos, 3, "Ctrl");
-    return out;
-}
-
 ImGuiKeyChord parseChord(const std::string& s) {
     if (s.empty()) return ImGuiKey_None;
     ImGuiKeyChord mods = 0;
@@ -443,8 +438,7 @@ void drawItems(const std::vector<MenuItem>& items) {
             }
             continue;
         }
-        const std::string sc = displayShortcut(m.shortcut);
-        if (ui::menuItem(m.label.c_str(), sc.empty() ? nullptr : sc.c_str(), m.isChecked(), m.isEnabled()) && m.action)
+        if (ui::menuItem(m.label.c_str(), m.shortcut.empty() ? nullptr : m.shortcut.c_str(), m.isChecked(), m.isEnabled()) && m.action)
             m.action();
     }
 }

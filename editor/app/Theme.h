@@ -40,12 +40,19 @@ struct ThemeColors {
     Color textOnSelected;
     // Borders
     Color borderPanel, borderControl, borderDashed;
+    // The Inspector's sections (D-317): a component's header strip, its line on top, what's under it, and a quieter strip
+    // for a part of a component
+    Color sectionHeader, sectionHeaderHover, sectionLine, sectionBody, sectionPart;
+    // A slider's track, up to its handle and after it, and the handle
+    Color sliderFill, sliderTrack, sliderHandle;
     // Text & icons
     Color textPrimary, textSecondary, textMuted, textFaint, iconDefault, iconGrip;
     // Buttons / menus
     Color buttonStrong, buttonStrongText; // light: neutral filled button
+    Color button, buttonHover, buttonBorder; // a button in a panel or dialog: lighter than what's under it (D-319)
+    Color checkFill, checkBorder, checkMark; // a checkbox: a dark (light: white) box, on or off, and its check (D-319)
     // Accents
-    Color brand; // Ayana violet, used sparingly (D-086): logo, active tab (line and title), 3D|2D, checkboxes, focus, avatar
+    Color brand; // Ayana violet, used sparingly (D-086): logo, active tab (line and title), selected row's edge, 3D|2D, focus, avatar
     Color accent, accentText, onAccent;
     // Status
     Color statusOk, statusWarning, statusWarningRowBg, statusError, statusInfo, statusInfoText;
@@ -64,6 +71,7 @@ struct ThemeColors {
     Color gizmoLight; // a selected 2D light's radius and a particle emitter's outline (D-088)
     Color gizmoShadow; // Shadow Caster 2D outlines and the Edit Shape tool's shadow handles (D-142)
     Color gizmoWater;  // a selected Water 2D: its rectangle, waterline and reflected band (D-143)
+    Color gizmoTrigger; // a trigger's outline: apart from solid colliders' green
     Color gizmoCamera; // a selected camera's dead zone and bounds (D-218)
     Color gizmoWalk;   // a selected Navigation Mesh: where one can walk (D-264)
     Color gizmoSound;  // a selected Audio Source's near and far distances (D-209)
@@ -75,8 +83,9 @@ struct ThemeColors {
     Color onionBefore, onionAfter; // tints of the frames before and after the one shown, in the Animator (D-225)
     Color terrainMark; // the parts of a tile that are its terrain, in the Tile Palette (D-223)
     Color fieldX, fieldY, fieldZ;
-    // Object-type icon colors
-    Color iconCamera, iconLight, iconTerrain, iconFolder, iconFolderScene, iconEnemy, iconRocks;
+    // One color per kind of object, for its icon wherever it shows (ObjectKinds.h, D-322). Not the brand violet's hue.
+    Color kindCamera, kindLight, kindSprite, kindTilemap, kindMesh, kindEffect, kindAudio, kindUi;
+    Color iconFolder;
     Color iconCSharp, iconLua, iconCpp;
     // The Profiler's bars (D-208): the game's logic, physics, rendering, and the editor itself
     Color chartGame, chartPhysics, chartRender, chartOther;
@@ -107,13 +116,13 @@ struct ThemeMetrics {
     float fontTab = 11.5f;     // tab titles
     float headerButton = 20.0f; // panel header actions and "+"
     float rowHeight = 26.0f;
-    float componentRow = 30.0f;
+    float componentRow = 24.0f;
     float inputHeight = 27.0f;
     float fieldHeight = 30.0f; // search and command fields, filter chips, header name field
     float iconButton = 26.0f;
-    float menuRow = 28.0f;
+    float menuRow = 24.0f;
     float chipHeight = 27.0f;
-    float checkboxSize = 16.0f;
+    float checkboxSize = 14.0f;
     float avatarSize = 24.0f;
     float logoSize = 18.0f;
     float assetTile = 84.0f;
@@ -140,7 +149,9 @@ struct ThemeMetrics {
     float radiusOverlayChip = 2.0f;
     float radiusPill = 2.0f;
     float radiusDialog = 6.0f;
-    float radiusMenu = 3.0f; // the Hub's (D-314)
+    float radiusMenu = 10.0f;   // menus and dropdown lists (D-315)
+    float radiusTooltip = 3.0f;
+    float radiusMenuRow = 5.0f; // the row under the mouse in one
     // Default dock sizes (section 5)
     float hierarchyWidth = 260.0f;
     float inspectorWidth = 320.0f;
@@ -169,7 +180,7 @@ struct HubColors {
     Color selectedTint;                    // a chosen template or target: violet over the field
     Color chip, imageEmpty;                // target and tag chips; the Empty project's picture
     Color button, buttonHover;             // the row's ⋮ when it's shown
-    Color menu, menuBorder, menuHover, menuLine;
+    Color menu, menuGlass, menuBorder, menuHover, menuLine; // menuGlass: over what's blurred behind an open menu (D-315)
     Color textPrimary, textSecondary, textMuted, textFaint;
     Color accent, accentHover, onAccent, accentLine;
     Color windowBorder;                    // the 1 px line around the Hub and the splash

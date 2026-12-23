@@ -1,6 +1,8 @@
 // The panel checks (D-153): the command palette, dock tabs and splitters, the Inspector's number fields, context
 // menus, the FileSystem panel and the Assets panel's file operations. Each runs on a copy of the Sandbox and quits on
 // its own; with --screenshot it runs to its frame count instead, for the picture its comment names.
+#include "../ObjectKinds.h"
+#include "../References.h"
 #include "../../panels/AnimatorPanel.h"
 #include "../../panels/FileSystemPanel.h"
 #include "../../panels/ProfilerPanel.h"
@@ -10,6 +12,8 @@
 #include "../TabLayout.h"
 #include "../Widgets.h"
 
+#include <ayana/reflect/Registry.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Sprites.h>
 #include <ayana/assets/Import.h>
 #include <ayana/core/Log.h>
@@ -205,6 +209,208 @@ void EditorApp::debugNavigation(u64 frame) {
     if (frame == 40) m_commands.redo();
     if (frame == 44) check(!file().empty() && !m_navigationView.edges().empty(), "navigation: and redo brings it");
     if (frame == 46) {
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
+// --debug-preferences (D-318): the window floats over the editor, its pages and settings work, it's moved by its top, the
+// search finds a setting on another page, and Escape clears the search, then closes it.
+void EditorApp::debugPreferences(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static ImVec2 at{}, was{};
+    static bool grid = false;
+    ImGuiIO& io = ImGui::GetIO();
+    const ImGuiWindow* w = ImGui::FindWindowByName("###Preferences");
+    const auto click = [&](u64 start, std::string_view name) {
+        if (frame == start) {
+            const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+            if (check(r != rects.end(), std::format("preferences: '{}' is on screen", name))) at = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+        }
+        if (frame >= start && frame <= start + 5) io.AddMousePosEvent(at.x, at.y);
+        if (frame == start + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == start + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto escape = [&](u64 start) {
+        if (frame == start) io.AddKeyEvent(ImGuiKey_Escape, true);
+        if (frame == start + 1) io.AddKeyEvent(ImGuiKey_Escape, false);
+    };
+    if (frame == 5) {
+        ui::collectDebugRects(&rects);
+        openPreferences(1);
+    }
+    if (frame == 12) {
+        const ImVec2 room = ImGui::GetMainViewport()->Size;
+        if (!check(w && w->WasActive && w->Size.x < room.x * 0.8f && w->Size.y < room.y * 0.8f, "preferences: the window leaves the editor in view")) {
+            endCheck();
+            return;
+        }
+    }
+    click(14, "prefs.Scene View");
+    if (frame == 22) {
+        check(m_prefsUi.page == 2, "preferences: a click on the left shows its page");
+        grid = m_ctx.showGrid;
+    }
+    click(24, "pref.Show grid");
+    if (frame == 32) check(m_ctx.showGrid != grid, "preferences: a checkbox changes its setting at once");
+    if (frame == 34) {
+        was = w->Pos;
+        at = {w->Pos.x + 200.0f, w->Pos.y + 20.0f}; // between the title and the search
+    }
+    if (frame >= 34 && frame <= 38) io.AddMousePosEvent(at.x, at.y);
+    if (frame == 36) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    if (frame >= 39 && frame <= 43) io.AddMousePosEvent(at.x + 60.0f, at.y + 30.0f);
+    if (frame == 43) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    if (frame == 46) {
+        check(std::abs(w->Pos.x - was.x - 60.0f) < 2.0f && std::abs(w->Pos.y - was.y - 30.0f) < 2.0f, "preferences: dragging its top moves it");
+        std::snprintf(m_prefsUi.search, sizeof(m_prefsUi.search), "autosave");
+    }
+    if (frame == 50) check(std::ranges::find(rects, std::string_view("pref.Autosave"), &ui::DebugRect::name) != rects.end(), "preferences: the search finds a setting of another page");
+    escape(52);
+    if (frame == 56) check(m_prefsUi.open && !m_prefsUi.search[0], "preferences: Escape clears the search");
+    escape(58);
+    if (frame == 62) {
+        check(!m_prefsUi.open, "preferences: and then closes the window");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
+// --debug-context (the Sandbox): what follows the selection: an icon's color by the object's kind (D-322), a component's
+// first settings and More (D-323), and the Scene view's tools (D-324).
+void EditorApp::debugContext(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId sprite, map, light;
+    ImGuiIO& io = ImGui::GetIO();
+    const auto listed = [&](std::string_view name) { return std::ranges::find(rects, name, &ui::DebugRect::name) != rects.end(); };
+    const auto click = [&](u64 at, std::string_view name) {
+        if (frame < at || frame > at + 5) return;
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (r == rects.end()) {
+            if (frame == at) check(false, std::format("context: '{}' is on screen", name));
+            return;
+        }
+        io.AddMousePosEvent((r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f);
+        if (frame == at + 2) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == at + 4) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    if (frame == 5) {
+        m_ctx.dimension = 1;
+        const auto make = [&](EditorCommands::Create what) { return m_commands.create(what, scene::kNoEntity, math::vec3{}); };
+        sprite = make(EditorCommands::Create::Sprite);
+        m_scene.set<scene::Collider2D>(sprite, {});
+        map = m_scene.create("Map");
+        m_scene.set<scene::Tilemap>(map, {});
+        light = m_scene.create("Lamp");
+        m_scene.set<scene::Light2D>(light, {});
+        m_commands.markEdit("Set Up");
+        // A kind has one color: an object, its component and the assets it uses.
+        const auto of = [](const reflect::TypeInfo* t) { return t ? componentKind(*t) : ObjectKind::Other; };
+        const auto& r = reflect::registry();
+        check(objectKind(m_scene, sprite) == ObjectKind::Sprite && of(r.get<scene::SpriteRenderer>()) == ObjectKind::Sprite && assetKind(assets::AssetType::Texture) == ObjectKind::Sprite &&
+                  objectKind(m_scene, map) == ObjectKind::Tilemap && of(r.get<scene::Tilemap>()) == ObjectKind::Tilemap && objectKind(m_scene, light) == ObjectKind::Light &&
+                  of(r.get<scene::Light2D>()) == ObjectKind::Light,
+              "context: an object, its component and its assets are of one kind");
+        m_ctx.selectOnly(sprite);
+        ui::collectDebugRects(&rects);
+        return;
+    }
+    // The Inspector: what's used most, and the rest under More.
+    if (frame == 14)
+        check(listed("field.SpriteRenderer.texture") && listed("field.SpriteRenderer.order") && !listed("field.SpriteRenderer.pixelsPerUnit") && !listed("field.SpriteRenderer.columns"),
+              "context: a component starts with the settings used most");
+    click(16, "part.More");
+    if (frame == 26) {
+        check(listed("field.SpriteRenderer.columns") && listed("part.Animation"), "context: More shows the others, in their parts");
+        m_ctx.selectOnly(light);
+    }
+    // The Scene view's strip: a tool shows for what it's for, and is put away with it.
+    if (frame == 32) {
+        check(!listed("scene.task.brush") && !listed("scene.task.shape") && listed("scene.tool.1"), "context: a light has only the transform tools");
+        m_ctx.selectOnly(sprite);
+    }
+    if (frame == 38) check(listed("scene.task.shape") && !listed("scene.task.brush"), "context: a collider adds Edit Shape");
+    click(40, "scene.task.shape");
+    if (frame == 50) {
+        check(m_ctx.tileTool == kEditCollider, "context: a click on it takes it");
+        m_ctx.selectOnly(map);
+    }
+    if (frame == 56) check(m_ctx.tileTool == kTileSelect && listed("scene.task.brush") && listed("scene.task.pick") && !listed("scene.task.shape"), "context: a tilemap has the tile tools instead");
+    click(58, "scene.task.brush");
+    if (frame == 68) check(m_ctx.tileTool == kTileBrush, "context: the brush paints");
+    click(70, "scene.tool.1");
+    if (frame == 80) {
+        check(m_ctx.tileTool == kTileSelect && m_ctx.activeTool == 1, "context: a transform tool puts it away");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
+}
+
+// --debug-sliders (D-317; a Sandbox copy): a script's range() is a slider in the Inspector; dragging it is one undo step, and
+// while playing it reaches the running script, whose own changes show.
+void EditorApp::debugSliders(u64 frame) {
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId object;
+    static usize before = 0;
+    ImGuiIO& io = ImGui::GetIO();
+    static const char* kPath = "Scripts/sliders.lua";
+    // Drags the slider of a property's row: its left end is where the labels end, and the box takes 66 at the right.
+    const auto drag = [&](u64 at, std::string_view name, float from, float to) {
+        if (frame < at || frame > at + 6) return;
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        if (!check(r != rects.end(), std::format("sliders: '{}' is on screen", name))) return;
+        const float x0 = r->min.x + 96.0f + 8.0f, x1 = r->max.x - 66.0f - 8.0f, t = frame < at + 3 ? from : to;
+        io.AddMousePosEvent(x0 + (x1 - x0) * t, (r->min.y + r->max.y) * 0.5f);
+        if (frame == at + 1) io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        if (frame == at + 5) io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    };
+    const auto stored = [&](std::string_view name) {
+        const scene::Scripts* s = m_scene.get<scene::Scripts>(object);
+        const scene::ScriptProperty* p = s ? s->entries[0].findProperty(name) : nullptr;
+        return p ? p->number : -1.0;
+    };
+    const auto live = [&](std::string_view name) {
+        for (const scene::ScriptProperty& p : m_scripts.scriptProperties(object, m_scene.get<scene::Scripts>(object)->entries[0].id))
+            if (p.name == name) return p.number;
+        return -1.0;
+    };
+    if (frame == 5) {
+        std::ofstream(m_assets.absolutePath(kPath)) << "properties = { speed = range(5, 0, 20), lives = range(3, 1, 9, 1), clock = 0 }\n"
+                                                       "function on_update(self, dt) properties.clock += dt end\n";
+        m_ctx.assetOps.refresh();
+        ui::collectDebugRects(&rects);
+    }
+    if (frame == 10) {
+        object = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{});
+        scene::addScript(m_scene, object, scene::ScriptLanguage::Lua, kPath);
+        m_commands.markEdit("Add Script");
+        m_ctx.selectOnly(object);
+    }
+    if (frame == 18) before = m_commands.undoCount();
+    drag(20, "prop.speed", 0.25f, 1.0f);
+    if (frame == 32)
+        check(stored("speed") == 20.0 && m_commands.undoCount() == before + 1, std::format("sliders: dragging to the end sets the most, as one undo step ({})", stored("speed")));
+    drag(34, "prop.lives", 0.25f, 0.6f);
+    if (frame == 46) {
+        const double lives = stored("lives");
+        check(lives > 3.0 && lives < 9.0 && lives == std::floor(lives), std::format("sliders: a step of 1 gives whole numbers ({})", lives));
+        m_commands.undo();
+        m_commands.undo();
+    }
+    if (frame == 48) check(stored("speed") == -1.0 && stored("lives") == -1.0, "sliders: undo brings the script's own values back");
+    if (frame == 50) play();
+    if (frame == 70) check(live("speed") == 5.0 && live("clock") > 0.0, std::format("sliders: the running script's values are read ({})", live("clock")));
+    drag(72, "prop.speed", 0.25f, 0.0f);
+    if (frame == 84) {
+        check(live("speed") < 0.5 && live("speed") == stored("speed"), std::format("sliders: dragging while playing reaches the running script ({})", live("speed")));
+        check(live("clock") > 0.0, "sliders: and leaves its other values");
+        stop();
+    }
+    if (frame == 92) {
+        check(stored("speed") == -1.0, "sliders: Stop brings the scene's values back");
         ui::collectDebugRects(nullptr);
         endCheck();
     }
@@ -737,13 +943,13 @@ void EditorApp::debugTopBar(u64 frame) {
         // The panels' dropdowns and menus (D-314).
         {nullptr, [&] {
              for (const scene::EntityId e : m_ctx.scene->all())
-                 if (const auto* sprite = m_ctx.scene->get<scene::SpriteRenderer>(e); sprite && sprite->blend == render::SpriteBlend::Alpha) m_ctx.selectOnly(e);
+                 if (const auto* body = m_ctx.scene->get<scene::RigidBody2D>(e); body && body->type == physics::BodyType::Dynamic) m_ctx.selectOnly(e);
              showPanel("Inspector");
          }},
-        {"combo.Alpha", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "menus: a dropdown opens its list"); }},
-        {"menu.Additive", [&] {
-             const auto* sprite = m_ctx.scene->get<scene::SpriteRenderer>(m_ctx.selected);
-             check(sprite && sprite->blend == render::SpriteBlend::Additive && m_ctx.commands->canUndo(), "menus: picking a row sets the field, as an undo step");
+        {"combo.Dynamic", [&] { check(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "menus: a dropdown opens its list"); }},
+        {"menu.Kinematic", [&] {
+             const auto* body = m_ctx.scene->get<scene::RigidBody2D>(m_ctx.selected);
+             check(body && body->type == physics::BodyType::Kinematic && m_ctx.commands->canUndo(), "menus: picking a row sets the field, as an undo step");
              check(!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel), "menus: and closes the list");
              m_ctx.commands->create(EditorCommands::Create::Empty);
          }},
@@ -1090,37 +1296,169 @@ void EditorApp::debugInspector(u64 frame) {
     }
 }
 
-// --debug-menus (STYLE.md 7; with --screenshot, --frames 60): right-clicks the Hierarchy's first object and hovers
-// its "Create Child" row, so a context menu (shortcuts, separators, disabled rows, a submenu row) and its open
-// submenu show.
+// --debug-menus (STYLE.md 6, D-315; with --screenshot, --frames 60): right-clicks the Hierarchy's first object and hovers
+// its Prefab row, so a context menu and its open submenu show; then uses the Hierarchy's, a property's, a component's
+// and the Scene view's menus, and the commands that place objects, each one undo step.
 void EditorApp::debugMenus(u64 frame) {
     ImGuiIO& io = ImGui::GetIO();
-    static ImVec2 click;
+    static std::vector<ui::DebugRect> rects;
+    static scene::EntityId first, parent;
+    static usize before = 0;
+    static ImVec2 at{};
+    static bool known = false;
+    const auto near = [](math::vec3 a, math::vec3 b) { return math::length(a - b) < 0.001f; };
+    const auto button = [&](int which, u64 start) { // at `at`, kept there against the real cursor
+        if (frame >= start && frame <= start + 5 && known) io.AddMousePosEvent(at.x, at.y);
+        if (frame == start + 2) io.AddMouseButtonEvent(which, true);
+        if (frame == start + 4) io.AddMouseButtonEvent(which, false);
+    };
+    const auto choose = [&](u64 start, std::string_view name) {
+        if (frame == start) {
+            const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+            known = check(r != rects.end(), std::format("menus: '{}' is on screen", name));
+            if (known) at = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+        }
+        button(ImGuiMouseButton_Left, start);
+    };
+    const auto rightClick = [&](u64 start, ImVec2 where) {
+        if (frame == start) {
+            at = where;
+            known = true;
+        }
+        button(ImGuiMouseButton_Right, start);
+    };
+    const auto position = [&](scene::EntityId e) { return m_scene.worldMatrix(e).cols[3].xyz(); };
+    const auto oneStep = [&](bool ok, const char* what) {
+        check(ok && m_commands.undoCount() == before + 1, std::format("menus: {}, as one undo step ({})", what, m_commands.undoCount() - before));
+        before = m_commands.undoCount();
+    };
+
+    ImVec2 row{};
+    if (frame == 20) ui::collectDebugRects(&rects);
     if (frame == 30) {
-        ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
-        check(w != nullptr, "menus: the Hierarchy is open");
-        if (!w) {
+        const ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
+        if (!check(w != nullptr, "menus: the Hierarchy is open")) {
             endCheck();
             return;
         }
         const ImRect r = w->ContentRegionRect;
         // The second row: the first object (the first row is the scene itself, which has no context menu).
-        click = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight};
-        io.AddMousePosEvent(click.x, click.y);
-    } else if (frame >= 31 && frame <= 35) {
-        // The platform backend may move the mouse to the real cursor: keep it on the row while clicking.
-        io.AddMousePosEvent(click.x, click.y);
-        if (frame == 32) io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
-        if (frame == 34) io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
-    } else if (frame >= 38 && frame <= 60) {
-        // The first row of the menu (Create Child), which opens at the click.
-        io.AddMousePosEvent(click.x + 60.0f, click.y + 5.0f + metrics().menuRow * 0.5f);
-        if (frame == 40)
-            check(GImGui->OpenPopupStack.Size == 2,
-                  std::format("menus: a right-click opens the context menu and hovering Create Child its submenu ({} open)",
-                              GImGui->OpenPopupStack.Size));
-        if (frame == 41) endCheck();
+        row = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight};
     }
+    rightClick(30, row);
+    if (frame == 38) {
+        first = m_ctx.selected;
+        const auto r = std::ranges::find(rects, std::string_view("menu.Prefab"), &ui::DebugRect::name);
+        known = check(r != rects.end() && m_scene.exists(first), "menus: a right click selects the object and opens its menu");
+        if (known) at = {(r->min.x + r->max.x) * 0.5f, (r->min.y + r->max.y) * 0.5f};
+    }
+    if (frame >= 38 && frame <= 60 && known) io.AddMousePosEvent(at.x, at.y);
+    if (frame == 48)
+        check(GImGui->OpenPopupStack.Size == 2, std::format("menus: hovering Prefab opens its submenu ({} open)", GImGui->OpenPopupStack.Size));
+    if (frame == 61) before = m_commands.undoCount();
+    choose(62, "menu.Empty Parent");
+    if (frame == 72) {
+        parent = m_scene.parent(first);
+        oneStep(m_scene.exists(parent) && m_ctx.selected == parent && near(position(parent), position(first)), "Empty Parent puts the object in a new one where it stands");
+        m_commands.undo();
+    }
+    if (frame == 74) {
+        check(!m_scene.exists(m_scene.parent(first)), "menus: undo takes the parent away");
+        m_ctx.selectOnly(first);
+        before = m_commands.undoCount();
+        m_commands.moveToView();
+    }
+    if (frame == 76) {
+        const math::vec3 want = m_commands.spawnPoint(), p = position(first);
+        oneStep(std::abs(p.x - want.x) < 0.01f && std::abs(p.y - want.y) < 0.01f, "Move to View brings the object into view");
+        m_scene.transform(first).position = {1.3f, 0.7f, 0.0f};
+        m_commands.markEdit("Place");
+    }
+    if (frame == 78) {
+        before = m_commands.undoCount();
+        m_commands.moveToGrid();
+    }
+    if (frame == 80) {
+        const math::vec3 p = position(first);
+        const auto on = [&](float v) { return std::abs(v / m_ctx.snapMove - std::round(v / m_ctx.snapMove)) < 0.001f; };
+        oneStep(on(p.x) && on(p.y) && math::length(p - math::vec3{1.3f, 0.7f, p.z}) <= m_ctx.snapMove, "Move to Closest Grid Point lands on the grid");
+        m_commands.resetTransform(EditorCommands::ResetPart::Position);
+    }
+    if (frame == 82) {
+        oneStep(near(m_scene.transform(first).position, {}), "Reset Position");
+        m_scene.transform(first).scale = {3.0f, 2.0f, 1.0f};
+        m_commands.markEdit("Scale");
+    }
+    // A property's menu: its label is left of its fields.
+    const auto label = [&](std::string_view name) {
+        const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
+        return check(r != rects.end(), std::format("menus: '{}' is on screen", name)) ? ImVec2{r->min.x + 6.0f, (r->min.y + r->max.y) * 0.5f} : ImVec2{};
+    };
+    if (frame == 86) before = m_commands.undoCount();
+    rightClick(88, frame == 88 ? label("field.Transform.scale") : ImVec2{});
+    choose(96, "menu.Reset");
+    if (frame == 104) {
+        oneStep(near(m_scene.transform(first).scale, {1.0f, 1.0f, 1.0f}), "a property's Reset gives it its default");
+        m_scene.transform(first).scale = {4.0f, 5.0f, 1.0f};
+        m_commands.markEdit("Scale");
+    }
+    // A component's menu, from a right click on its header.
+    rightClick(108, frame == 108 ? label("header.Transform") : ImVec2{});
+    choose(116, "menu.Copy Component");
+    if (frame == 124) {
+        check(m_ctx.componentClip.type && m_ctx.componentClip.type->name == "Transform", "menus: Copy Component copies it");
+        m_scene.transform(first).scale = {1.0f, 1.0f, 1.0f};
+        m_commands.markEdit("Scale");
+    }
+    if (frame == 126) before = m_commands.undoCount();
+    rightClick(128, frame == 128 ? label("header.Transform") : ImVec2{});
+    choose(136, "menu.Paste Component Values");
+    if (frame == 144) oneStep(near(m_scene.transform(first).scale, {4.0f, 5.0f, 1.0f}), "Paste Component Values brings them back");
+    // The Scene view: a right click opens the menu, a drag with the right button turns or pans the view.
+    const ImGuiWindow* view = ImGui::FindWindowByName("###Scene");
+    const ImVec2 middle = view ? ImVec2{view->Pos.x + view->Size.x * 0.5f, view->Pos.y + view->Size.y * 0.5f} : ImVec2{};
+    const auto listed = [&](std::string_view name) { return std::ranges::find(rects, name, &ui::DebugRect::name) != rects.end(); };
+    rightClick(148, middle);
+    if (frame == 158) check(listed("menu.Move to Closest Grid Point"), "menus: a right click in the Scene view opens its menu");
+    if (frame == 159) ImGui::ClosePopupsOverWindow(nullptr, false);
+    if (frame == 166) {
+        check(!listed("menu.Move to Closest Grid Point"), "menus: which closes");
+        m_commands.selectAll();
+        const usize all = m_ctx.selectedEntities().size();
+        m_ctx.selectOnly(first);
+        m_commands.invertSelection();
+        check(all == m_scene.all().size() && m_ctx.selectedEntities().size() == all - 1 && !m_ctx.isSelected(first), "menus: Select All and Invert Selection");
+        m_commands.deselectAll();
+        check(!m_commands.hasSelection(), "menus: Deselect All");
+        // References are found through any component's fields.
+        const scene::EntityId follower = m_scene.create("Follower");
+        scene::CameraFollow2D follow;
+        follow.target = first;
+        m_scene.set(follower, follow);
+        check(std::ranges::count(objectsPointingTo(m_scene, first), follower) == 1,
+              "menus: Find References In Scene finds who points to an object");
+        check(objectsUsing(m_scene, "Textures/none.png").empty(), "menus: and nothing for an asset that isn't used");
+        m_imgui->setWindows(true); // panels can be windows of their own: a menu still isn't one (D-320)
+    }
+    if (frame == 170) {
+        const ImGuiWindow* w = ImGui::FindWindowByName("###Hierarchy");
+        const ImRect r = w->ContentRegionRect;
+        row = {r.Min.x + 90.0f, r.Min.y + metrics().fieldHeight + 16.0f + metrics().rowHeight * 6.0f}; // too low for all of it
+    }
+    rightClick(170, row);
+    if (frame == 182) {
+        const ImGuiWindow* menu = GImGui->OpenPopupStack.Size > 0 ? GImGui->OpenPopupStack[0].Window : nullptr;
+        const ImGuiViewport* main = ImGui::GetMainViewport();
+        check(menu && menu->Viewport == main && menu->Pos.y >= main->Pos.y && menu->Pos.y + menu->Size.y <= main->Pos.y + main->Size.y,
+              "menus: a long menu low in the window stays inside it");
+        ImGui::ClosePopupsOverWindow(nullptr, false);
+    }
+    if (frame == 184) {
+        m_imgui->setWindows(m_ctx.panelWindows);
+        ui::collectDebugRects(nullptr);
+        endCheck();
+    }
+    rects.clear();
 }
 
 // --debug-filesystem (the Sandbox; it adds Source/): the panel lists project.ayana and Assets/ and hides .meta

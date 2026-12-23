@@ -18,8 +18,9 @@
 namespace ayana::editor::ui {
 
 // --- Menus, context menus and dropdown lists (STYLE.md section 6, D-314) ---
-// One look for all of them: the Hub's menu colors and corners, 28 px rows, Inter 13, the shortcut at the right, "›" for
-// submenus. A menu where a row has an icon or a check leaves room for them at the left of every row; one without
+// One look for all of them, on every system (D-315): frosted, with round corners, 24 px rows, Inter 13, the shortcut at the
+// right, "›" for submenus, and the row under the mouse in the brand color. Shortcuts are given as in the menu bar's model
+// ("Mod+D", "Del") and shown the system's way (⌘D, ⌫; Ctrl+D, Del). A menu where a row has an icon or a check leaves room for them at the left of every row; one without
 // doesn't. They wrap Dear ImGui's popups, so hover-to-open submenus, keyboard navigation and closing behave as ImGui's do.
 // Pair each begin that returns true with its end: beginPopup*/endPopup, beginMenu/endMenu,
 // beginMenuBarMenu/endMenuBarMenu, beginCombo/endCombo.
@@ -40,10 +41,11 @@ bool menuItem(const char* label, const char* shortcut = nullptr, bool checked = 
 bool menuItem(const char* label, const char* shortcut, bool* checked, bool enabled = true); // toggles *checked
 // `icon` may be null; a checked row shows its check there.
 bool iconMenuItem(const char* icon, const char* label, const char* shortcut = nullptr, bool checked = false,
-                  bool enabled = true, bool danger = false);
-bool dangerMenuItem(const char* label, const char* shortcut = nullptr, bool enabled = true); // Delete, Remove: in red
+                  bool enabled = true);
 void menuSeparator();
 void menuHeading(std::string_view text); // a small label above a group of rows
+std::string menuShortcut(std::string_view keys); // "Mod+Shift+S" as this system writes it
+const char* revealLabel();                       // "Show in Finder" / "Show in Explorer" / "Show in File Manager"
 void setMenuMotion(bool on); // off: menus open at once (Reduce motion, checks, screenshots)
 // A dropdown field and its list: as ImGui::BeginCombo / Selectable / EndCombo, looking like the fields and the menus.
 bool beginCombo(const char* id, const char* preview, ImGuiComboFlags flags = 0);
@@ -51,6 +53,10 @@ bool comboItem(const char* label, bool selected = false);
 void endCombo();
 // True while any popup or menu is open: buttons don't show their tooltips over it.
 bool anyPopupOpen();
+
+// A slider from `lo` to `hi` (D-317): a thin track and a round handle, `width` wide and as tall as an input. `step`: only
+// multiples of it from `lo` on (0: any value). True when it moved.
+bool slider(const char* id, float& v, float lo, float hi, float step, float width);
 
 // --- Text & icons ---
 ImVec2 textSize(ImFont* font, float size, std::string_view text);
@@ -64,7 +70,7 @@ void text(std::string_view str, ImFont* font, float size, ImU32 color);
 
 // --- Buttons ---
 bool iconButton(const char* id, const char* icon, float size = 0.0f, const char* tooltip = nullptr,
-                bool active = false);
+                bool active = false, bool filled = false); // filled: with a button's background, as beside a field
 // Accent-filled button, one per screen.
 bool primaryButton(const char* id, const char* icon, std::string_view label, ImVec2 size);
 // Neutral raised button with a control border.
@@ -78,6 +84,10 @@ bool linkButton(const char* id, std::string_view label);
 // A modal dialog in the editor's style (STYLE.md: floating card, radius 6, soft shadow): BeginPopupModal
 // without ImGui's title bar, then our title row with a close button (sets *open = false when given).
 // End it with ImGui::EndPopup() like any popup.
+// A window that floats over the editor and leaves it usable (Preferences, D-318): moved by any empty place, resized by its
+// edges, `size` large at first and in the middle. Like a dialog, a window of the system's when panels can be. Pair with
+// ImGui::End(), always.
+void beginFloatingWindow(const char* name, ImVec2 size, ImVec2 minSize);
 bool beginDialog(const char* name, bool* open = nullptr, ImGuiWindowFlags flags = 0, bool closeButton = true);
 // The large soft shadow around a floating card at `min`..`max`, drawn only outside the card.
 void dialogShadow(ImDrawList* dl, ImVec2 min, ImVec2 max);

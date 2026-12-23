@@ -43,12 +43,16 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `void OnAnimationEvent(string name)` | The object's Animator 2D reached a clip's event (M3-G step 18): `name` as the clip names it. |
 | `string Name` | The object's name (a shortcut for Entity.Name). |
 | `Vector3 Position` | The object's position in world space (a shortcut for Entity.Position). |
+| `double Min` | The value at the slider's left end. |
+| `double Max` | The value at its right end. |
+| `double Step` | The slider stops only at multiples of this from Min on; 0 for any value. |
 
 ### Attributes
 
 | Attribute | Description |
 |---|---|
 | `[Expose]` | Makes a private field a script property (public fields are already). |
+| `[Range(double]` | The range of a number the Inspector shows: a slider from Min to Max. It doesn't limit what code sets. A Step of 0 takes any value (whole numbers for an int). |
 | `[Hide]` | Keeps a public field out of the Inspector. |
 
 ## Entity

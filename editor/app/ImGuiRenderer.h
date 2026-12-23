@@ -29,6 +29,11 @@ public:
     static ImTextureID textureId(rhi::TextureHandle texture);
     static rhi::TextureHandle textureHandle(ImTextureID id);
 
+    // What's under the open menus, blurred (D-315): an image with this id, its uv the place in the window (0 to 1), shows it.
+    // The first draw list with one starts the menus; every list before it is under them. Draw a plain color first: with
+    // nothing under it (a menu in a window of its own) the image is left out.
+    static constexpr ImTextureID kFrosted = ~ImTextureID{0} - 1;
+
 private:
     struct FrameBuffers {
         rhi::BufferHandle vertices, indices;
@@ -40,9 +45,17 @@ private:
         rhi::BufferHandle uniforms; // one ImGuiFrame slot per frame in flight
         rhi::DescriptorSetHandle set;
         bool prepared = false;
+        // The frosted picture: a quarter of the window's pixels each way, and one to blur through.
+        rhi::TextureHandle frost[2];
+        u32 frostWidth = 0, frostHeight = 0;
+        rhi::BufferHandle blurUniforms;
+        rhi::DescriptorSetHandle blurSet;
+        bool frosted = false; // it was made for this frame
     };
     View& view(ImGuiID window);
     void destroy(View& view);
+    void drawLists(rhi::CommandList& cmd, const View& view, ImDrawData* drawData, int lists, float width, float height);
+    void drawFrost(rhi::CommandList& cmd, View& view, ImDrawData* drawData, int lists);
     rhi::DescriptorSetHandle textureSet(rhi::TextureHandle texture);
     void updateTexture(rhi::CommandList& cmd, ImTextureData& tex);
     void destroyTexture(ImTextureData& tex);
@@ -50,6 +63,9 @@ private:
     rhi::Device* m_device = nullptr;
     rhi::ShaderHandle m_vs, m_fs;
     rhi::PipelineHandle m_pipeline;
+    rhi::ShaderHandle m_blurVs, m_blurFs;
+    rhi::PipelineHandle m_blurPipeline;
+    rhi::Format m_format{};
     rhi::DescriptorSetLayoutHandle m_frameLayout, m_textureLayout;
     rhi::SamplerHandle m_sampler;
     std::unordered_map<ImGuiID, View> m_views;

@@ -100,6 +100,8 @@ add_executable(ayana-editor
     app/EditorCommands.cpp
     app/NavigationMeshes.cpp
     app/UiKinds.cpp
+    app/ObjectKinds.cpp
+    app/References.cpp
     app/ScriptMethods.cpp
     app/EditorMenus.cpp
     app/Fonts.cpp
@@ -160,7 +162,7 @@ add_executable(ayana-editor
     panels/SpriteSkinEdit.cpp
     panels/TilePalettePanel.cpp
     panels/AnimatorPanel.cpp)
-ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
+ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang ${PROJECT_SOURCE_DIR}/shaders/ui_blur.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
 target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_imgui SDL3::SDL3-static)
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-editor PRIVATE ayana::dotnet) # C# scripts (D-057)

@@ -89,19 +89,19 @@ FileSystemPanel::FileIcon FileSystemPanel::iconFor(const std::string& name) {
     if (ext == "h" || ext == "hpp" || ext == "hh" || ext == "hxx" || ext == "inl") return {nullptr, "H", c.iconCpp.u32()};
     if (ext == "lua" || ext == "luau") return {nullptr, "Lua", c.iconLua.u32()};
     // Ayana's own formats, matching the Assets panel.
-    if (ext == "scene") return {icons::kCuboid, nullptr, c.iconFolderScene.u32()};
+    if (ext == "scene") return {icons::kCuboid, nullptr, c.accentText.u32()};
     if (ext == "prefab") return {icons::kPackage, nullptr, c.accentText.u32()};
-    if (ext == "ui") return {icons::kLayoutTemplate, nullptr, c.accentText.u32()};
-    if (ext == "ttf" || ext == "otf" || ext == "ttc") return {icons::kType, nullptr, c.iconDefault.u32()};
+    if (ext == "ui") return {icons::kLayoutTemplate, nullptr, c.kindUi.u32()};
+    if (ext == "ttf" || ext == "otf" || ext == "ttc") return {icons::kType, nullptr, c.kindUi.u32()};
     if (ext == "ayana") return {icons::kCog, nullptr, c.accentText.u32()};
     if (ext == "slang" || ext == "hlsl" || ext == "glsl" || ext == "metal" || ext == "wgsl")
         return {icons::kSparkles, nullptr, c.iconCpp.u32()};
     // Media.
     if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "tga" || ext == "bmp" || ext == "psd" || ext == "gif" ||
         ext == "webp" || ext == "hdr" || ext == "ktx2" || ext == "svg")
-        return {icons::kImage, nullptr, c.iconCamera.u32()};
-    if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return {icons::kVolume, nullptr, c.iconLight.u32()};
-    if (ext == "gltf" || ext == "glb" || ext == "obj" || ext == "fbx") return {icons::kBox, nullptr, c.iconTerrain.u32()};
+        return {icons::kImage, nullptr, c.kindSprite.u32()};
+    if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return {icons::kVolume, nullptr, c.kindAudio.u32()};
+    if (ext == "gltf" || ext == "glb" || ext == "obj" || ext == "fbx") return {icons::kBox, nullptr, c.kindMesh.u32()};
     if (ext == "ttf" || ext == "otf") return {icons::kFileText, nullptr, c.textSecondary.u32()};
     // Build and project files.
     if (lname == "cmakelists.txt" || ext == "cmake") return {icons::kHammer, nullptr, c.iconCpp.u32()};
@@ -304,17 +304,12 @@ void FileSystemPanel::drawFiltered(EditorContext& ctx, const fs::path& root) {
 void FileSystemPanel::contextMenu(EditorContext& ctx, const fs::path& abs, const std::string& rel, bool directory) {
     if (!ui::beginPopupContextItem("##fsctx")) return;
     if (!rel.empty()) m_selected = rel;
+    if (ui::menuItem(ui::revealLabel()) && ctx.revealFile) ctx.revealFile(abs.string());
     if (!directory && ui::menuItem("Open") && ctx.openFile) ctx.openFile(abs.string());
     if (directory && ui::menuItem(m_expanded.contains(rel) ? "Collapse" : "Expand")) {
         if (m_expanded.contains(rel)) m_expanded.erase(rel);
         else m_expanded.insert(rel);
     }
-#if defined(__APPLE__)
-    const char* revealLabel = "Show in Finder";
-#else
-    const char* revealLabel = "Show in Explorer";
-#endif
-    if (ui::menuItem(revealLabel) && ctx.revealFile) ctx.revealFile(abs.string());
     ui::menuSeparator();
     if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(abs.string().c_str());
     if (ui::menuItem("Copy Relative Path")) ImGui::SetClipboardText((rel.empty() ? "." : rel).c_str());

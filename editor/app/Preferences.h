@@ -28,6 +28,7 @@ struct Preferences {
     float codeFontSize = 11.5f;
     bool tintWhilePlaying = true;
     bool reduceMotion = false;
+    bool allSettings = false; // the Inspector's More open at first (D-323)
     // Scene View (defaults for new sessions)
     bool showGrid = true;
     bool onionSkin = false;

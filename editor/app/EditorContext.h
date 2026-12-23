@@ -18,9 +18,11 @@
 #include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/Terrain.h>
+#include <ayana/scripting/ScriptProperties.h>
 
 #include <algorithm>
 #include <functional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -276,7 +278,7 @@ struct EditorContext {
     // C# game code (D-057): the classes of the last successful build, for the Inspector's C# Script picker.
     struct ScriptClassInfo {
         std::string name;
-        std::vector<scene::ScriptProperty> properties; // with their default values
+        std::vector<scripting::PropertyDecl> properties; // with their default values
     };
     std::vector<ScriptClassInfo> csharpClasses;
     std::string csharpStatus; // why there are no classes ("" when there are)
@@ -320,6 +322,8 @@ struct EditorContext {
         std::function<std::string(const std::string& path, const std::string& text, const std::string& name)> writeText;
         std::function<void(const std::string& path)> reimport;      // "" = everything
         std::function<void()> refresh;
+        std::function<bool()> hasCSharpProject;
+        std::function<void()> openCSharpProject;
     } assetOps;
 
     std::string projectName = "Untitled";
@@ -332,6 +336,21 @@ struct EditorContext {
     std::function<std::vector<platform::MenuItem>(bool asChild)> createMenu;
 
     std::function<void()> frameSelected;
+    // What the Inspector's menus copied (D-315): a component, one property of one, a script, or a script's property.
+    struct ComponentClip {
+        const reflect::TypeInfo* type = nullptr;
+        const reflect::FieldInfo* field = nullptr; // one property: `value` is its component
+        std::shared_ptr<void> value;
+    };
+    ComponentClip componentClip, fieldClip;
+    std::optional<scene::ScriptEntry> scriptClip;
+    std::optional<scene::ScriptProperty> scriptValueClip;
+    // While playing: a running script's properties as they are now, and changing them in it (D-317).
+    std::function<std::vector<scene::ScriptProperty>(scene::EntityId, const Guid&)> liveScriptProperties;
+    std::function<void(scene::EntityId, const Guid&, std::span<const scene::ScriptProperty>)> setLiveScriptProperties;
+    bool addComponentRequest = false; // the Inspector opens its Add Component menu (then clears it)
+    bool inspectorRequest = false;    // the Inspector comes to the front (then cleared)
+    bool rightDragged = false;        // the mouse moved since its right button went down: it turned the view, and opens no menu
     SceneViewSide viewSide = SceneViewSide::Perspective; // change it with setViewSide
     std::function<void(SceneViewSide)> setViewSide;
     std::function<void(const std::string& assetPath)> openSceneAsset;

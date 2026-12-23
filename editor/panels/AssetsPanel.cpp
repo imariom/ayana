@@ -8,7 +8,10 @@
 
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
+#include "../app/ObjectKinds.h"
+#include "../app/References.h"
 #include "../app/Widgets.h"
+#include "HierarchyPanel.h"
 
 #include <ayana/core/Log.h>
 
@@ -136,7 +139,7 @@ bool tile(const char* id, float tileSize, bool selected, const std::string& name
     dl->PushClipRect(t0, t1, true);
     thumb(dl, t0, t1);
     dl->PopClipRect();
-    if (selected) dl->AddRect({p.x - 2, p.y - 2}, {p.x + tileSize + 2, p.y + tileH}, c.accent.u32(), m.radiusButton, 2.0f);
+    if (selected) dl->AddRectFilled({p.x - 2, p.y + tileH - 2.0f}, {p.x + tileSize + 2, p.y + tileH}, c.brand.u32()); // as an active tab's line
     // Name (clipped to the tile) and caption.
     dl->PushClipRect({p.x - 2, p.y}, {p.x + tileSize + 2, p.y + tileH}, true);
     const ImVec2 ns = ui::textSize(fonts().regular, m.fontUi, name);
@@ -179,17 +182,10 @@ ImU32 assetTypeColor(assets::AssetType t) {
     switch (t) {
     case AssetType::Folder: return c.iconFolder.u32();
     case AssetType::Script: return c.iconLua.u32();
-    case AssetType::Scene: return c.iconFolderScene.u32();
-    case AssetType::NavMesh:
-    case AssetType::Prefab: return c.accentText.u32();
-    case AssetType::Audio: return c.iconLight.u32();
     case AssetType::Shader: return c.iconCpp.u32();
-    case AssetType::Material:
-    case AssetType::Sky: return c.iconLight.u32();
-    case AssetType::Ui: return c.accentText.u32();
-    case AssetType::Animation:
-    case AssetType::Animator: return c.iconCamera.u32();
-    default: return c.iconDefault.u32();
+    case AssetType::Scene:
+    case AssetType::Prefab: return c.accentText.u32();
+    default: return kindColor(assetKind(t)).u32(); // as the objects it's for (D-322)
     }
 }
 
@@ -513,29 +509,11 @@ void AssetsPanel::draw(EditorContext& ctx) {
     // Right-click on empty space: create / import / reveal in this folder.
     if (m_folder != kEngineFolder && ctx.assets &&
         ui::beginPopupContextWindow("##folderCtx", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-        if (ui::menuItem("New Folder")) report(ctx.assetOps.newFolder(m_folder));
-        if (ui::menuItem("New Scene")) report(ctx.assetOps.newScene(m_folder));
-        if (ui::menuItem("New UI Document") && ctx.assetOps.newUi) report(ctx.assetOps.newUi(m_folder));
-        if (ui::menuItem("New Lua Script")) report(ctx.assetOps.newScript(m_folder));
-        if (ui::menuItem("New Material") && ctx.assetOps.newMaterial) {
-            if (const std::string path = ctx.assetOps.newMaterial(m_folder, {}); path.empty()) log::error("Couldn't create the material");
-            else ctx.selectedAsset = path; // the Inspector shows it
-        }
-        if (ui::menuItem("New Animation Clip") && ctx.assetOps.newClip && ctx.assetOps.newClip(m_folder).empty())
-            log::error("Couldn't create the animation clip");
-        if (ui::menuItem("New Animator") && ctx.assetOps.newAnimator && ctx.assetOps.newAnimator(m_folder).empty())
-            log::error("Couldn't create the animator");
-        if (ui::menuItem("New C# Script") && ctx.createCSharpScript && ctx.createCSharpScript("NewScript", m_folder).empty())
-            report("couldn't create the script");
-        if (ui::menuItem("New C++ Behaviour") && ctx.createCppBehaviour && ctx.createCppBehaviour("NewBehaviour").empty())
-            report("couldn't create the behaviour");
-        ui::menuSeparator();
-        if (ui::menuItem("Import...")) ctx.assetOps.importFiles(m_folder);
-        if (ui::menuItem(revealLabel())) ctx.assetOps.reveal(m_folder);
-        if (ui::menuItem("Refresh")) ctx.assetOps.refresh();
+        folderMenu(ctx);
         ui::endPopup();
     }
     ImGui::EndChild();
+    if (const std::function<void()> run = std::exchange(m_later, nullptr)) run(); // it may change the list
     publishSelection(ctx);
     ctx.currentAssetFolder = m_folder == kEngineFolder ? std::string() : m_folder;
     drawDialogs(ctx);
@@ -654,44 +632,108 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
     ImGui::EndChild();
 }
 
-const char* AssetsPanel::revealLabel() {
-#if defined(__APPLE__)
-    return "Show in Finder";
-#else
-    return "Show in File Manager";
-#endif
-}
-
 void AssetsPanel::report(const std::string& error) {
     if (!error.empty()) log::error("{}", error);
+}
+
+// Create: what can be made in the folder that's shown.
+void AssetsPanel::createItems(EditorContext& ctx) {
+    const auto& ops = ctx.assetOps;
+    const std::string folder = m_folder;
+    const auto make = [&](const char* label, bool can, std::function<void()> run) {
+        if (can && ui::menuItem(label)) m_later = std::move(run);
+    };
+    make("Folder", true, [&ops, folder] { report(ops.newFolder(folder)); });
+    ui::menuSeparator();
+    make("Scene", true, [&ops, folder] { report(ops.newScene(folder)); });
+    make("UI Document", static_cast<bool>(ops.newUi), [&ops, folder] { report(ops.newUi(folder)); });
+    ui::menuSeparator();
+    make("Material", static_cast<bool>(ops.newMaterial), [&ctx, folder] {
+        if (const std::string path = ctx.assetOps.newMaterial(folder, {}); path.empty()) log::error("Couldn't create the material");
+        else ctx.selectedAsset = path; // the Inspector shows it
+    });
+    make("Animation Clip", static_cast<bool>(ops.newClip), [&ops, folder] {
+        if (ops.newClip(folder).empty()) log::error("Couldn't create the animation clip");
+    });
+    make("Animator", static_cast<bool>(ops.newAnimator), [&ops, folder] {
+        if (ops.newAnimator(folder).empty()) log::error("Couldn't create the animator");
+    });
+    ui::menuSeparator();
+    make("C# Script", static_cast<bool>(ctx.createCSharpScript), [&ctx, folder] {
+        if (ctx.createCSharpScript("NewScript", folder).empty()) report("couldn't create the script");
+    });
+    make("Lua Script", true, [&ops, folder] { report(ops.newScript(folder)); });
+    make("C++ Behaviour", static_cast<bool>(ctx.createCppBehaviour), [&ctx] {
+        if (ctx.createCppBehaviour("NewBehaviour").empty()) report("couldn't create the behaviour");
+    });
+}
+
+// The end of both menus: bringing files in, and the project as a whole.
+void AssetsPanel::projectItems(EditorContext& ctx, const assets::AssetInfo* a) {
+    if (ui::menuItem("Refresh", "Mod+R")) m_later = [&ctx] { ctx.assetOps.refresh(); };
+    if (a && ui::menuItem("Reimport", nullptr, false, a->type != assets::AssetType::Folder)) m_later = [&ctx, path = a->path] { ctx.assetOps.reimport(path); };
+    if (ui::menuItem("Reimport All")) m_later = [&ctx] { ctx.assetOps.reimport({}); };
+    if (ctx.assetOps.hasCSharpProject && ctx.assetOps.hasCSharpProject()) {
+        ui::menuSeparator();
+        if (ui::menuItem("Open C# Project")) ctx.assetOps.openCSharpProject();
+    }
+}
+
+void AssetsPanel::folderMenu(EditorContext& ctx) {
+    if (ui::beginMenu("Create")) {
+        createItems(ctx);
+        ui::endMenu();
+    }
+    if (ui::menuItem(ui::revealLabel())) ctx.assetOps.reveal(m_folder);
+    if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(ctx.assets->absolutePath(m_folder).string().c_str());
+    ui::menuSeparator();
+    if (ui::menuItem("Import New Asset...", "Mod+I")) m_later = [&ctx, folder = m_folder] { ctx.assetOps.importFiles(folder); };
+    ui::menuSeparator();
+    projectItems(ctx, nullptr);
 }
 
 void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a) {
     if (!ui::beginPopupContextItem("##assetCtx")) return;
     m_selected = a.path;
-    if (a.type == assets::AssetType::Scene && ui::menuItem("Open Scene") && ctx.openSceneAsset) ctx.openSceneAsset(a.path);
-    if (assets::isPrefabLike(a.type)) {
-        const bool ui = a.type == assets::AssetType::Ui;
-        if (ui::menuItem(ui ? "Open in UI Designer" : "Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited like a scene
-        if (ui::menuItem(ui ? "Add to Scene" : "Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
+    const bool folder = a.type == assets::AssetType::Folder, prefab = assets::isPrefabLike(a.type), uiDoc = a.type == assets::AssetType::Ui;
+    if (ui::beginMenu("Create")) {
+        createItems(ctx);
+        ui::endMenu();
     }
+    if (ui::menuItem(ui::revealLabel())) ctx.assetOps.reveal(a.path);
+    if (ui::menuItem("Open")) {
+        if (folder) m_folder = a.path;
+        else if ((a.type == assets::AssetType::Scene || prefab) && ctx.openSceneAsset) ctx.openSceneAsset(a.path); // edited in the editor
+        else ctx.assetOps.openExternally(a.path);
+    }
+    if (prefab && ui::menuItem(uiDoc ? "Add to Scene" : "Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
     if (a.type == assets::AssetType::Model && ctx.assetOps.newModelPrefab && ui::menuItem("Make Prefab of Its Parts"))
         m_makePrefabOf = a.path; // once the list is drawn: making it changes the list
-    if (a.type == assets::AssetType::Folder && ui::menuItem("Open")) m_folder = a.path;
-    if (a.type != assets::AssetType::Folder && ui::menuItem("Open in Default App")) ctx.assetOps.openExternally(a.path);
-    if (ui::menuItem(revealLabel())) ctx.assetOps.reveal(a.path);
-    ui::menuSeparator();
-    if (ui::menuItem("Rename...")) {
-        m_renameTarget = a.path;
-        std::snprintf(m_nameBuf, sizeof(m_nameBuf), "%s", a.type == assets::AssetType::Folder ? a.name.c_str()
-                                                                                                : (a.name + "." + a.extension).c_str());
-        m_openRename = true;
-    }
-    if (ui::dangerMenuItem("Delete...")) {
+    if (ui::menuItem("Delete")) {
         m_deleteTarget = a.path;
         m_openDelete = true;
     }
-    if (a.type != assets::AssetType::Folder && ui::menuItem("Reimport")) ctx.assetOps.reimport(a.path);
+    if (ui::menuItem("Rename")) {
+        m_renameTarget = a.path;
+        std::snprintf(m_nameBuf, sizeof(m_nameBuf), "%s", folder ? a.name.c_str() : (a.name + "." + a.extension).c_str());
+        m_openRename = true;
+    }
+    if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(ctx.assets->absolutePath(a.path).string().c_str());
+    ui::menuSeparator();
+    if (ui::menuItem("Import New Asset...", "Mod+I")) m_later = [&ctx, folder = m_folder] { ctx.assetOps.importFiles(folder); };
+    if (!folder) {
+        ui::menuSeparator();
+        if (ui::menuItem("Find References In Scene")) selectReferences(ctx, objectsUsing(*ctx.scene, a.path), a.name);
+    }
+    ui::menuSeparator();
+    projectItems(ctx, &a);
+    if (!folder) {
+        ui::menuSeparator();
+        if (ui::menuItem("Properties...")) {
+            ctx.selectedAsset = a.path;
+            ctx.inspectorRequest = true;
+        }
+    }
     ui::endPopup();
 }
 
