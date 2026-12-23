@@ -139,14 +139,12 @@ void EditorApp::debugAnimator3D(u64 frame) {
         ImGui::SetWindowFocus("###Animator");
         before = m_commands.undoCount();
     }
-    const auto scrollDown = [&] {
-        if (ImGuiWindow* w = ImGui::FindWindowByName("###Animator")) ImGui::SetScrollY(w, w->ScrollMax.y);
-    };
-    if (frame >= 12 && frame < 60) scrollDown();
+    if (frame == 12 || frame == 36)
+        for (const auto& p : m_panels)
+            if (std::string_view(p->id()) == "Animator") static_cast<AnimatorPanel*>(p.get())->show(frame == 12 ? AnimatorPanel::View::Parameters : AnimatorPanel::View::Graph);
     click(20, "animator.add-event");
     if (frame == 30) {
         check(read().events.size() == 1 && m_commands.undoCount() == before + 1, "animator3d: Add Event writes one, as one undo step");
-        scrollDown();
     }
     if (frame == 32) m_commands.undo();
     if (frame == 34) check(read().events.empty() && read().states[0].points.size() == 2, "animator3d: undo takes it back, and leaves the blend");

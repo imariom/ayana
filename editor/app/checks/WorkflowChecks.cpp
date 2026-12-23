@@ -6,6 +6,7 @@
 
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
+#include <ayana/scene/Animation2D.h>
 
 #include <imgui_internal.h>
 
@@ -50,7 +51,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph"};
 
 } // namespace
 
@@ -255,6 +256,65 @@ void EditorApp::debugWorkflow() {
             });
             w.then(1, [this, expect, i] { expect(m_scene.size() == before, std::format("and undo takes the {} away", all[i].label)); });
         }
+    }
+
+    if (name == "graph") {
+        static std::string path;
+        static usize steps = 0;
+        const auto read = [this] {
+            std::vector<std::string> errors;
+            return scene::parseAnimator(readTextFile(m_assets.absolutePath(path)).value_or(std::string()), errors);
+        };
+        const auto to = [](std::string what, float x, float y) { w.then(2, [what, x, y] { w.move(what, x, y); }); };
+        const auto mouse = [](bool down) { w.then(2, [down] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down); }); };
+        w.then(1, [this] {
+            path = m_ctx.assetOps.newAnimator("");
+            std::vector<std::string> errors;
+            const auto a = scene::parseAnimator("param = speed float 0\nparam = grounded bool true\nstate = Idle 1 Animations/idle.anim\nstate = Run 1 Animations/run.anim\nstate = Jump 1 Animations/jump.anim\nstart = Idle\n"
+                                                "transition = Idle -> Run : speed > 0.1, grounded\ntransition = Run -> Idle : speed <= 0.1\ntransition = Any -> Jump : !grounded\n", errors);
+            m_ctx.assetOps.writeText(path, scene::writeAnimator(a), "Edit Animator");
+            m_ctx.selectedAsset = path;
+            openFloatingPanel("Animator", {1320.0f, 250.0f}, {1060.0f, 460.0f});
+        });
+        w.then(8, [this] { steps = m_commands.undoCount(); });
+        to("animator.state.Jump", 0.5f, 0.5f); // its edge shows a dot to draw an arrow from
+        to("animator.connect.Jump", 0.5f, 0.5f);
+        mouse(true);
+        to("animator.state.Idle", 0.4f, 0.4f);
+        to("animator.state.Idle", 0.5f, 0.5f);
+        mouse(false);
+        w.then(4, [this, expect, read] {
+            const auto a = read();
+            expect(a.transitions.size() == 4 && a.transitions[3].from == "Jump" && a.transitions[3].to == "Idle" && m_commands.undoCount() == steps + 1, "a drag from a state's edge to another makes a transition, as one undo step");
+        });
+        click("animator.add-condition");
+        w.then(4, [] {});
+        click("animator.condition.grounded");
+        w.then(4, [expect, read] {
+            const auto a = read();
+            expect(a.transitions.size() == 4 && scene::conditionsText(a.transitions[3].conditions) == "grounded", "the new one is selected, and + Condition adds one");
+        });
+        to("animator.state.Run", 0.5f, 0.5f);
+        mouse(true);
+        to("animator.state.Run", 0.6f, 0.9f);
+        to("animator.state.Run", 0.6f, 0.9f);
+        mouse(false);
+        w.then(4, [expect, read] {
+            const auto a = read();
+            expect(a.states[1].placed && a.states[0].placed && scene::parseAnimator(scene::writeAnimator(a), *std::make_unique<std::vector<std::string>>()) == a, "a dragged state's place is kept in the file");
+        });
+        w.then(1, [this] { deleteCommand(); });
+        w.then(4, [this, expect, read] {
+            const auto a = read();
+            expect(a.states.size() == 2 && a.transitions.size() == 2, "Delete removes the state and its transitions");
+            for (int i = 0; i < 4; ++i) m_commands.undo();
+        });
+        w.then(4, [expect, read] {
+            const auto a = read();
+            expect(a.states.size() == 3 && a.transitions.size() == 3 && !a.states[1].placed, "undo brings it all back");
+        });
+        doubleClick("animator.state.Run");
+        w.then(4, [expect] { expect(w.find("timeline-play") != nullptr, "a double click on a state edits its clip"); });
     }
 
     if (name == "git") {

@@ -387,6 +387,10 @@ AnimatorController2D parseAnimator(std::string_view text, std::vector<std::strin
             const usize at = value.find(w[1], w[0].size()) + w[1].size();
             s.clip = std::string(trim(value.substr(at)));
             states.push_back(std::move(s));
+        } else if (key == "at") { // for the editor's graph: at = Run 230 90
+            const auto state = std::ranges::find(states, w.empty() ? std::string_view() : std::string_view(w[0]), &A::State::name);
+            if (state == states.end() || w.size() != 3 || !number(w[1], state->x) || !number(w[2], state->y)) bad("a place is a state and where it is in the graph: at = Run 230 90");
+            else state->placed = true;
         } else if (key == "once" || key == "blend") {
             const usize colon = value.find(':');
             const auto head = words(value.substr(0, colon));
@@ -473,6 +477,7 @@ std::string writeAnimator(const AnimatorController2D& a) {
         for (const auto& s : states) {
             out += std::format("state = {} {}{}{}\n", s.name, fmt(s.speed), s.clip.empty() ? "" : " ", s.clip);
             if (!s.loop) out += "once = " + s.name + "\n";
+            if (s.placed) out += std::format("at = {} {:.0f} {:.0f}\n", s.name, s.x, s.y);
             if (!s.blend.empty()) out += std::format("blend = {} {} : {}\n", s.name, s.blend, blendText(s.points));
         }
         if (!start.empty()) out += "start = " + start + "\n";

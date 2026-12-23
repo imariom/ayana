@@ -4149,6 +4149,19 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-338 The Animator is a graph (2026-12-23, the owner's request)
+
+* An animator was three lists of small fields. Now its states are boxes on a canvas and its transitions the arrows between
+  them; Start leads to the first state and Any is every state. Parameters (and in 3D, events) are on the left and what's
+  selected on the right; a narrow panel shows one of the three at a time. A state shows its clip's first picture, and during
+  Play the one that's playing has a green edge and the parameters their values now.
+* A drag moves a state, a drag from the dot on its edge makes a transition, a clip dropped on the canvas makes a state, and a
+  double click edits a state's clip: the timeline is a view of its own, no longer under the lists. Each is one undo step.
+* **Conditions** are chosen (parameter, how, value) where they had to be typed. The files are as they were.
+* Where a state is goes in the file as `at = Run 230 90`, once something was moved or added; before that they're laid out by
+  how far they are from the start. Games don't read it. Removing a state now takes its transitions along, and renaming a
+  parameter changes the conditions, blends and layers that use it.
+
 ## D-337 A Git panel (2026-12-23)
 
 * Git was a branch and a number in the status bar, of the folder the editor was started in. Now it's the project's own

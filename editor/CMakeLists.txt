@@ -169,7 +169,7 @@ add_executable(ayana-editor
     panels/ColliderEdit.cpp
     panels/SpriteSkinEdit.cpp
     panels/TilePalettePanel.cpp
-    panels/AnimatorPanel.cpp)
+    panels/AnimatorGraph.cpp panels/AnimatorPanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang ${PROJECT_SOURCE_DIR}/shaders/ui_blur.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
 target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_imgui SDL3::SDL3-static)
 if(TARGET ayana_dotnet)

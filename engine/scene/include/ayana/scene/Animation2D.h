@@ -100,6 +100,8 @@ struct AnimatorController2D {
         };
         std::string blend;         // the parameter that mixes `points`, in rising order, in place of `clip`
         std::vector<Point> points;
+        float x = 0.0f, y = 0.0f; // where it is in the editor's graph, once it's been put somewhere
+        bool placed = false;
         bool operator==(const State&) const = default;
     };
     struct Condition {
