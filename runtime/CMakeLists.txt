@@ -6,6 +6,8 @@ endif()
 target_compile_definitions(ayana-player PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 ayana_link_backends(ayana-player)
 ayana_set_warnings(ayana-player)
+# Every packaged game holds this program. Without the names that nothing outside it can use, it's 3 MB smaller; crash reports show exported ones only (D-204).
+target_link_options(ayana-player PRIVATE $<$<AND:$<CONFIG:Release>,$<NOT:$<PLATFORM_ID:Windows>>>:LINKER:-x>)
 ayana_embed_info_plist(ayana-player NAME "Ayana Player" ID "dev.ayana.player" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)
 
 # The default sample (D-087): builds Emberwood's C# game code and plays a second of it headless, so

@@ -4165,6 +4165,7 @@ tooltip could open as a separate window with a dark background, which made it un
 * **The same materials and light** as every other mesh (`vsPlant` in `mesh_pbr`, `mesh_shadow` and `mesh_motion`), so lamps, fog, ambient occlusion and decals work. Normals of the engine's shapes point mostly
   up, so that a meadow is lit as the ground is and doesn't glitter.
 * **At most a million** on one ground. More are thinned out evenly, and the log says so.
+* **Games are smaller again:** the release player no longer holds the names of its private functions, 3 MB that only a debugger read. It had come close to the size limits of D-276.
 * **Shadows are off by default:** they cost about half as much again.
 * **Measured** (Apple M5, 1920 x 1080): 120,000 plants, 67,000 of them in view, take 1.6 ms of the GPU on Metal and 1.35 ms on Vulkan; with shadows 2.4 and 1.7 ms.
 * Not done: plants on anything but a Terrain, trails through the grass, shadows from lamps, plants in reflection probes and global illumination, normal maps and a project's own shaders on
