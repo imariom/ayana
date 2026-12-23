@@ -339,6 +339,7 @@ bool EditorApp::init() {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+    GImGui->ConfigDockingTabBarFlags |= ImGuiTabBarFlags_NoTabListScrollingButtons; // the wheel scrolls tabs (DockChrome, D-345)
     io.ConfigDragClickToInputText = true; // a click types into a number field, a drag changes it (D-084)
     io.ConfigWindowsMoveFromTitleBarOnly = true;
     io.ConfigDockingTransparentPayload = true;
@@ -2750,7 +2751,12 @@ void EditorApp::drawDockSpace() {
     }
     if (m_focusFrames > 0) {
         --m_focusFrames;
-        for (const std::string& id : m_focusPanels) ImGui::SetWindowFocus(("###" + id).c_str());
+        for (const std::string& id : m_focusPanels) {
+            const std::string name = "###" + id;
+            ImGui::SetWindowFocus(name.c_str());
+            const ImGuiWindow* w = ImGui::FindWindowByName(name.c_str());
+            if (w && w->DockNode && w->DockNode->TabBar) w->DockNode->TabBar->NextScrollToTabId = w->TabId; // its tab may be scrolled away (D-345)
+        }
     }
 }
 
