@@ -29,7 +29,7 @@ struct EditorContext;
 class EditorCommands {
 public:
     enum class Create {
-        Empty, Plane, Cube, Sphere, Capsule, Cylinder, Cone, Rock, Water, Fluid, Cloth, Hair,
+        Empty, Plane, Cube, Sphere, Capsule, Cylinder, Cone, Rock, Terrain, Water, Fluid, Cloth, Hair,
         Road, Scatter, NavigationMesh, WorldStreamer, GlobalIllumination, ReflectionProbe, PhysicsCube, Character, BreakableWall,
         Water2D, Haze2D, PixelWorld, GlobalIllumination2D, Decal, Sprite, Tilemap, DirectionalLight, PointLight, SpotLight, Environment, PostProcessing, Camera, AudioSource, AudioZone, Light2D, ParticleEmitter, ParticleEmitter3D,
         UiCanvas, UiPanel, UiImage, UiText, UiRow, UiColumn, UiGrid, UiButton, UiToggle, UiSlider, UiProgressBar, UiScrollView, UiTextInput, UiScrollbar, UiKeyboard

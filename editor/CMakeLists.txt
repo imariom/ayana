@@ -171,6 +171,7 @@ add_executable(ayana-editor
     panels/ColliderEdit.cpp
     panels/ShaderSettings.cpp
     panels/SpriteSkinEdit.cpp
+    panels/TerrainEdit.cpp
     panels/TilePalettePanel.cpp
     panels/AnimatorGraph.cpp panels/AnimatorPanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang ${PROJECT_SOURCE_DIR}/shaders/ui_blur.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)

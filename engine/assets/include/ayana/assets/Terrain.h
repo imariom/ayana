@@ -47,6 +47,7 @@ struct TerrainBrush {
     enum class Kind : u8 { Raise, Lower, Smooth, Flatten, Paint } kind = Kind::Raise;
     math::vec2 place{};
     float radius = 0.05f;
+    float stretch = 1.0f;  // its radius from row to row, times this: round on a ground that isn't square
     float soft = 0.7f;     // how much of the radius its edge takes
     float amount = 0.01f;  // Raise and Lower: of the whole height; the others: how far to the goal, 0 to 1
     float goal = 0.0f;     // Flatten: the height
@@ -68,6 +69,11 @@ void makeHills(TerrainData& t, const TerrainHills& hills);
 void layersByShape(TerrainData& t, float aspect);
 // Heights from a grey picture's rows of numbers from 0 to 1, stretched over it.
 void heightsFrom(TerrainData& t, std::span<const float> grey, u32 width, u32 height);
+
+// And from a picture file, PNG with 16 bits a color best: with 8 the slopes have steps. False if it can't be read.
+bool heightsFromPicture(TerrainData& t, std::string_view file);
+// The same ground with more points, or fewer.
+TerrainData resized(const TerrainData& t, u32 chunks);
 
 std::string writeTerrain(const TerrainData& t);
 std::optional<TerrainData> readTerrain(std::string_view file, std::string& error);

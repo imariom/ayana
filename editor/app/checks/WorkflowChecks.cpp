@@ -7,6 +7,7 @@
 #include "../TabLayout.h"
 #include "../Widgets.h"
 
+#include <ayana/render/TerrainCache.h>
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/Animation2D.h>
@@ -55,7 +56,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground"};
 
 } // namespace
 
@@ -424,6 +425,73 @@ void EditorApp::debugWorkflow() {
             shown([&] { main = m_scene.mainCamera(); });
             expect(main == shot && m_scene.mainCamera() != shot, "the Game view shows it while the preview is on");
         });
+    }
+
+    if (name == "ground") { // a terrain shaped and painted with the mouse (D-367)
+        static scene::EntityId land;
+        static usize steps = 0;
+        const auto ground = [this]() -> assets::TerrainData {
+            std::string error;
+            return assets::readTerrain(readTextFile(m_assets.absolutePath(m_scene.get<scene::Terrain3D>(land)->asset)).value_or(std::string()), error).value_or(assets::TerrainData::flat(1, 0.0f));
+        };
+        const auto aim = [this](float x, float y) {
+            w.then(2, [this, x, y] { ImGui::GetIO().AddMousePosEvent(m_ctx.viewportPos.x + m_ctx.viewportSize.x * x, m_ctx.viewportPos.y + m_ctx.viewportSize.y * y); });
+        };
+        const auto mouse = [](bool down) { w.then(2, [down] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down); }); };
+        const auto stroke = [aim, mouse](int frames) { // in the middle of the Scene view, which looks at the ground's middle
+            aim(0.48f, 0.5f);
+            mouse(true);
+            w.then(frames, [] {});
+            aim(0.5f, 0.5f);
+            mouse(false);
+        };
+        static const float flat = 10.0f / 60.0f;
+        w.then(1, [this] {
+            m_ctx.dimension = 0;
+            steps = m_commands.undoCount();
+            land = m_commands.create(EditorCommands::Create::Terrain, scene::kNoEntity, math::vec3{});
+        });
+        w.then(4, [this, expect, ground] {
+            const scene::Collider3D* c = m_scene.get<scene::Collider3D>(land);
+            expect(ground().points() == 257 && std::abs(ground().heightAt({0.5f, 0.5f}) - flat) < 1e-3f && c && c->shape == scene::ColliderShape3D::Terrain, "Create > 3D Object > Terrain makes a flat ground to stand on");
+            expect(m_commands.undoCount() == steps + 1 && m_ctx.isSelected(land), std::format("as one undo step, and selected ({})", m_commands.undoCount() - steps));
+            m_ctx.camera->position = {0, 60, 60};
+            m_ctx.camera->lookAt({0, 0, 0});
+        });
+        click("ground.raise");
+        stroke(20);
+        w.then(4, [this, expect, ground] {
+            expect(ground().heightAt({0.5f, 0.5f}) > flat + 0.01f && ground().heightAt({0.1f, 0.1f}) < flat + 1e-3f, std::format("dragging with Raise makes a hill there ({:.3f}), and only there", ground().heightAt({0.5f, 0.5f})));
+            expect(m_commands.undoCount() == steps + 2 && m_ctx.isSelected(land), "a stroke is one undo step, and keeps the terrain selected");
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, ground] {
+            expect(std::abs(ground().heightAt({0.5f, 0.5f}) - flat) < 1e-3f && std::abs(m_materials.terrains->data(m_scene.get<scene::Terrain3D>(land)->asset)->heightAt({0.5f, 0.5f}) - flat) < 1e-3f,
+                   "undo takes the hill away, in the file and in the view");
+            m_commands.redo();
+        });
+        w.then(4, [expect, ground] { expect(ground().heightAt({0.5f, 0.5f}) > flat + 0.01f, "redo brings it back"); });
+        click("ground.paint");
+        w.then(2, [this] { m_ctx.ground.layer = 2; });
+        stroke(30);
+        w.then(4, [expect, ground] { expect(ground().layerAt({0.5f, 0.5f}) == 2 && ground().layerAt({0.1f, 0.1f}) == 0, "dragging with Paint puts the chosen layer there"); });
+        click("ground.hills");
+        w.then(4, [] {});
+        click("ground.make-hills");
+        w.then(6, [this, expect, ground] {
+            const auto [low, high] = std::ranges::minmax(ground().heights);
+            expect(high - low > 30000 && ground().layerAt({0.5f, 0.5f}) < 4, std::format("Make Hills covers it with hills ({} to {})", low, high));
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, ground] {
+            expect(ground().layerAt({0.5f, 0.5f}) == 2, "which undoes too");
+            m_commands.redo();
+            ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+        });
+        w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false); });
+        w.then(1, [this] { m_ctx.ground.kind = EditorContext::GroundTool::Kind::Raise; });
+        aim(0.5f, 0.6f);
+        w.then(6, [] {});
     }
 
     if (name == "git") {

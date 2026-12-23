@@ -86,13 +86,13 @@ u32 TerrainData::layerAt(vec2 place) const {
 }
 
 TerrainArea dab(TerrainData& t, const TerrainBrush& b) {
-    if (!std::isfinite(b.place.x) || !std::isfinite(b.place.y) || !(b.radius > 0.0f)) return {};
+    if (!std::isfinite(b.place.x) || !std::isfinite(b.place.y) || !(b.radius > 0.0f) || !(b.stretch > 0.0f)) return {};
     const u32 n = t.points();
-    const float most = static_cast<float>(n - 1), r = b.radius * most, cx = b.place.x * most, cz = b.place.y * most;
-    const auto low = [&](float c) { return static_cast<u32>(std::clamp(std::floor(c - r), 0.0f, most)); };
-    const auto high = [&](float c) { return static_cast<u32>(std::clamp(std::ceil(c + r) + 1.0f, 0.0f, most + 1.0f)); };
-    TerrainArea area{low(cx), low(cz), high(cx), high(cz)};
-    if (cx + r < 0.0f || cz + r < 0.0f || cx - r > most || cz - r > most) return {};
+    const float most = static_cast<float>(n - 1), r = b.radius * most, rz = r * b.stretch, cx = b.place.x * most, cz = b.place.y * most;
+    const auto low = [&](float c, float by) { return static_cast<u32>(std::clamp(std::floor(c - by), 0.0f, most)); };
+    const auto high = [&](float c, float by) { return static_cast<u32>(std::clamp(std::ceil(c + by) + 1.0f, 0.0f, most + 1.0f)); };
+    TerrainArea area{low(cx, r), low(cz, rz), high(cx, r), high(cz, rz)};
+    if (cx + r < 0.0f || cz + rz < 0.0f || cx - r > most || cz - rz > most) return {};
     using Kind = TerrainBrush::Kind;
     std::vector<u16> before; // smoothing reads its neighbors as they were
     const u32 w = area.x1 - area.x0;
@@ -103,7 +103,7 @@ TerrainArea dab(TerrainData& t, const TerrainBrush& b) {
     const float hard = 1.0f - std::clamp(b.soft, 0.0f, 1.0f);
     for (u32 z = area.z0; z < area.z1; ++z)
         for (u32 x = area.x0; x < area.x1; ++x) {
-            const float dx = static_cast<float>(x) - cx, dz = static_cast<float>(z) - cz, away = std::sqrt(dx * dx + dz * dz) / r;
+            const float dx = (static_cast<float>(x) - cx) / r, dz = (static_cast<float>(z) - cz) / rz, away = std::sqrt(dx * dx + dz * dz);
             if (away >= 1.0f) continue;
             const float part = away <= hard ? 1.0f : smooth((1.0f - away) / (1.0f - hard));
             u16& h = t.heights[t.at(x, z)];
@@ -193,6 +193,30 @@ void heightsFrom(TerrainData& t, std::span<const float> grey, u32 width, u32 hei
             const float u = px - static_cast<float>(i), v = py - static_cast<float>(j);
             t.heights[t.at(x, z)] = packed(std::lerp(std::lerp(pixel(i, j), pixel(i + 1, j), u), std::lerp(pixel(i, j + 1), pixel(i + 1, j + 1), u), v));
         }
+}
+
+bool heightsFromPicture(TerrainData& t, std::string_view file) {
+    int w = 0, h = 0, channels = 0;
+    stbi_us* const p = stbi_load_16_from_memory(reinterpret_cast<const stbi_uc*>(file.data()), static_cast<int>(file.size()), &w, &h, &channels, 1);
+    if (!p) return false;
+    std::vector<float> grey(static_cast<usize>(w) * static_cast<usize>(h));
+    for (usize i = 0; i < grey.size(); ++i) grey[i] = static_cast<float>(p[i]) / 65535.0f;
+    stbi_image_free(p);
+    heightsFrom(t, grey, static_cast<u32>(w), static_cast<u32>(h));
+    return true;
+}
+
+TerrainData resized(const TerrainData& t, u32 chunks) {
+    TerrainData out = TerrainData::flat(chunks, 0.0f);
+    const float most = static_cast<float>(out.points() - 1);
+    for (u32 z = 0; z < out.points(); ++z)
+        for (u32 x = 0; x < out.points(); ++x) {
+            const vec2 place{static_cast<float>(x) / most, static_cast<float>(z) / most};
+            const float last = static_cast<float>(t.points() - 1);
+            out.heights[out.at(x, z)] = packed(t.heightAt(place));
+            out.layers[out.at(x, z)] = t.layers[t.at(static_cast<u32>(std::lround(place.x * last)), static_cast<u32>(std::lround(place.y * last)))];
+        }
+    return out;
 }
 
 // The magic, the chunks along a side, then packed with zlib: each height less the one before it, its low bytes and then its high ones, and the layers one after

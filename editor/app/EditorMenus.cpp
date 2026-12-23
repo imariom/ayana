@@ -302,7 +302,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
     return {item(asChild ? "Empty Child" : "Empty Object", asChild ? "" : "Mod+Shift+E", make(C::Empty)),
             submenu("3D Object", {item("Plane", {}, make(C::Plane)), item("Cube", {}, make(C::Cube)), item("Sphere", {}, make(C::Sphere)),
                                   item("Capsule", {}, make(C::Capsule)), item("Cylinder", {}, make(C::Cylinder)), item("Cone", {}, make(C::Cone)),
-                                  item("Rock", {}, make(C::Rock)), sep(),
+                                  item("Rock", {}, make(C::Rock)), item("Terrain", {}, make(C::Terrain)), sep(),
                                   item("Water", {}, make(C::Water)), item("Fluid", {}, make(C::Fluid)), item("Cloth", {}, make(C::Cloth)),
                                   item("Hair", {}, make(C::Hair)), item("Decal", {}, make(C::Decal)), sep(),
                                   item("Physics Cube", {}, make(C::PhysicsCube)), item("Character", {}, make(C::Character)),
