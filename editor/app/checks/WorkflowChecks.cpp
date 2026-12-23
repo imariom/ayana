@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search"};
 
 } // namespace
 
@@ -252,6 +252,22 @@ void EditorApp::debugWorkflow() {
             });
             w.then(1, [this, expect, i] { expect(m_scene.size() == before, std::format("and undo takes the {} away", all[i].label)); });
         }
+    }
+
+    if (name == "console-search") {
+        const auto shows = [](int n) { return w.find(std::format("console.shown.{}", n)) != nullptr; };
+        w.then(1, [this] {
+            showPanel("Console");
+            log::info("A teapot is ready");
+            log::warn("The TEAPOT is hot");
+            log::info("Nothing else");
+        });
+        w.then(4, [] {});
+        click("console.search");
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("teapot"); });
+        w.then(4, [expect, shows] { expect(shows(2), "a search keeps the messages with it, capitals or not"); });
+        w.then(1, [] { ImGui::GetIO().AddInputCharactersUTF8("zz"); });
+        w.then(4, [expect, shows] { expect(shows(0), "and none when no message has it"); });
     }
 
     if (name == "shortcuts") {

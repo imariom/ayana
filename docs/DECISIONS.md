@@ -4149,6 +4149,11 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-335 The Console searches its messages (2026-12-23)
+
+* A field at the right of the filters keeps the messages with that text in them, or in their file's name. It works along
+  with the filters, whose counts stay those of all messages.
+
 ## D-334 Keyboard shortcuts can be changed (2026-12-23, the owner's request)
 
 * **Preferences > Keyboard Shortcuts** lists every command of the menus, with keys or without, and the Scene view's five tools.
