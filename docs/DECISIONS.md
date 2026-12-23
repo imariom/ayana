@@ -4150,11 +4150,14 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
-## D-370 Startup limits that a busy CI machine doesn't trip (2026-12-23, TODO 4.9)
+## D-370 Startup limits, and what Milestone 5 cost (2026-12-23, TODO 4.9)
 
 * **First launch: 7.5 s for Meadow Dash and 10.5 s for The Lost Gate** (were 5 and 8). The rule is still D-276's, about twice what CI's macOS machine takes: the middle of 33 runs
-  is 3.7 and 5.2 s. They went from 2.8 to 6.1 s and from 3.8 to 8.6 s with no trend, and 4 of the 33 were over the old limit.
-* **It isn't measured a second time.** Packaging the same game again doesn't give a first launch: macOS remembers the program (0.48 s instead of 2.2 s on the M5), so it would always pass.
+  is 3.7 and 5.2 s. The machines vary a lot, from 2.8 to 6.1 s and from 3.8 to 8.6 s.
+* **Part of it is real.** With nothing cached, Meadow Dash's first launch takes 2.9 s on the M5, and took 2.2 s before Milestone 5. Later launches are the same, 0.28 s. Every shader
+  (112, 1.3 s) and pipeline (104, 0.9 s) is compiled when the renderer starts, also those that the game never uses. The higher limit doesn't excuse that: it's to be made faster.
+* **A first launch isn't measured a second time.** Packaging the same game again doesn't give another: macOS remembers the program and its shaders, so it would always pass. To compare
+  builds, give every copy its own bundle identifier and sign it again.
 * **Later launches keep their limits,** and are measured again after 20 s when they're over: a game that did get slower is over both times.
 
 ## D-369 Weather and time of day (2026-12-23, TODO 5.18)
