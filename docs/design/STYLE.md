@@ -304,6 +304,8 @@ type icon (14px) · title · × (18px hit area, `text.muted`, brightens on hover
 `text.muted`, icon + title + × (`text.faint`). Every tab shows its ×; there is no grip: the whole tab is the
 drag handle (owner's change, D-069). Titles are Inter 600 on every tab, 11.5px; no dividers
 between tabs (D-070). Header actions are 20px buttons with 13px icons. Dragging shows docking drop targets.
+Tabs never get narrower than their content: when they don't fit, the strip scrolls sideways with the wheel or a trackpad, and
+an 18px fade into `bg.tabstrip` shows the side with more. The + stays at the right (D-345).
 Right-clicking a tab opens its menu: Open in Its Own Window (or Dock), Close. An undocked panel is a window of its own (D-241): the
 same title as a docked tab, no system title bar, square corners.
 
