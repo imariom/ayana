@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-357 Lamplight, a game made of light and shadow (2026-12-23, TODO 5.6)
+
+* **Two characters, one lantern.** Ember carries it, Gloam can stand on the shadows it throws, and both have to reach the gate before the oil runs out.
+  It's 2D, with its own story and pictures drawn by its generator (`tools/samples/gen_lamplight.py`), until the owner has art made.
+* **Each part of 5.1 to 5.5 has a job:** solid shadows are the bridge and the ramp, on a collision layer that only Gloam's holds; `lighting.at` thins
+  Gloam in the light; the finish makes the night; Gloam is a shader of the project's own; levers in reach have the Outline style and the gate the
+  Glow; moonlight is cones with a pattern and beams, with haze between the hills and mist in the pit.
+* **The lantern's height is the puzzle.** Held up, it's above a crate's top and the shadow falls away: a bridge. Set down, the shadow climbs: a ramp.
+  This follows from the geometry; no script knows about it.
+* **In Lua,** as the scripts are short, and the test needs no compiler.
+* **The test plays it with keys** (`tests/samples/test_lamplight.py`), headless: to the end twice with the same result, and falling, losing and restarting.
+* Found by playing: a lift that rests above the floor isn't solid for someone already standing there (One Way holds only what comes from above), so
+  this one rests level with it.
+
 ## D-356 Cones, patterns, beams and haze in 2D (2026-12-23, TODO 5.5)
 
 * **A cone is a Light 2D's Angle,** not another component: 360 is round, as before. It points to the object's right, so turning the object

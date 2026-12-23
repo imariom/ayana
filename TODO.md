@@ -675,12 +675,13 @@ What the owner's lantern-and-shadow game needs, each useful to any 2D game.
   - Approach: shape and pattern in the light pass; beams from the light's own shadow row; haze as a layer of color between the sprites
   - Docs: manual/2d/atmosphere, tutorial misty-street
 
-- [ ] **5.6 A playable slice: the lantern and the shadow** `[LOOK]` `[M]`
+- [x] **5.6 A playable slice: the lantern and the shadow** `[LOOK]` `[M]` (D-357)
   - Why: proves 5.1 to 5.5 together, in a game
   - Current state: none
   - Done when: a level with two characters, a lantern with oil, crates to push and shadows to walk on, winnable, with a test that plays it
   - Depends on: 5.1 to 5.5
   - Approach: a sample with pictures drawn by its generator, until the owner has art made
+  - Docs: docs/samples/lamplight, tutorial lamplight
 
 ### Stage 2: surfaces and air (3D)
 

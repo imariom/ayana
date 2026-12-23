@@ -1,0 +1,287 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_lamplight.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 36d990e9f943709079a9ddc8a32a68c8 {
+  EntityInfo { name "Game" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Scripts { entries [ { id 39745c5fd62e2c06a0d2989f8a290c0e language Lua path @02d14a37fe3db4cdbec02f7a1b0edbad "Scripts/game.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 2fca820e847eb67e67328d0da0aec787 {
+  EntityInfo { name "Camera" }
+  Transform { position (-9 2.2 0) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Orthographic2D viewHeight 10 pixelsPerUnit 16 pixelPerfect false ambientColor (0.13 0.15 0.32) bloomStrength 0.35 bloomSpread 0.7 }
+  CameraFollow2D { target dd9874962a9020745bdcae07ae9b0822 offset (1.5 1.6) smoothing (0.25 0.3) useBounds true boundsMin (-16 -4) boundsMax (23 12) }
+}
+
+entity ab09f6ef04b388f63fda3954d55d97f9 {
+  EntityInfo { name "Night" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PostProcessing3D { exposure 0.1 contrast 1.08 saturation 1.1 toneCurve Soft vignette 0.55 vignetteSoftness 0.8 grain 0.12 }
+}
+
+entity f48630acd9ba6fcff2c833f70f351b17 {
+  EntityInfo { name "Sky" }
+  Transform { position (0 2 0) rotation (0 0 0 1) scale (60 40 1) }
+  SpriteRenderer { texture @970745014c993183491a605c40e09aa9 "Sprites/white.png" color (0.5 0.58 0.95 1) sortingLayer "Sky" order 0 pixelsPerUnit 4 }
+  Parallax2D { scroll (0 0) }
+}
+
+entity 0b0c06e8a74c38609e4f40b5f5ff1c85 {
+  EntityInfo { name "Moon" }
+  Transform { position (-6 5.4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @f86566f637a50a8470ef9f8cebc89e83 "Sprites/moon.png" color (1 1 1 1) sortingLayer "Sky" order 1 pixelsPerUnit 18 emissive 1 }
+  Parallax2D { scroll (0.03 0.1) }
+}
+
+entity 0881efbf5ddd799913c279e3ee9d22d1 {
+  EntityInfo { name "Far Hills" }
+  Transform { position (0 1.6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @b55d30112011220da642c649bb533eef "Sprites/ridge_far.png" color (0.42 0.48 0.74 1) sortingLayer "Far" order 0 pixelsPerUnit 14 }
+  Parallax2D { scroll (0.15 0.6) repeatX true }
+}
+
+entity b865e530b06b166cc969b1faef26e091 {
+  EntityInfo { name "Middle Hills" }
+  Transform { position (0 0.4 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @053f76457f6bfe97d71d941514d7b113 "Sprites/ridge_middle.png" color (0.3 0.36 0.56 1) sortingLayer "Middle" order 0 pixelsPerUnit 14 }
+  Parallax2D { scroll (0.35 0.8) repeatX true }
+}
+
+entity 551cc3c5a2f6c102d24e5886a43254a9 {
+  EntityInfo { name "Near Trees" }
+  Transform { position (0 -1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @043f135d0b7350ca49def7f9cef600fb "Sprites/ridge_near.png" color (0.18 0.22 0.36 1) sortingLayer "Near" order 0 pixelsPerUnit 14 }
+  Parallax2D { scroll (0.6 0.95) repeatX true }
+}
+
+entity c23c84db3c80774e3eb82528c0801da8 {
+  EntityInfo { name "Haze" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Haze2D { color (0.42 0.5 0.8) sortingLayer "Default" order -10 everyLayer true amount 0.22 lit 0.4 }
+}
+
+entity 0811755362b05048cb7fedb46647c492 {
+  EntityInfo { name "Mist" }
+  Transform { position (0 -2.4 0) rotation (0 0 0 1) scale (1 1 1) }
+  Haze2D { color (0.6 0.68 0.9) sortingLayer "Default" order 20 amount 0.55 thins 2.6 patches 0.8 patchSize 3.5 drift (0.35 0) }
+}
+
+entity 16a9b636c3b6a3849da3a04d949438c3 {
+  EntityInfo { name "Moonlight 1" }
+  Transform { position (-9 10.5 0) rotation (0 0 -0.829 0.5592) scale (1 1 1) }
+  Light2D { color (0.6 0.72 1) intensity 0.55 radius 13 falloff 0.9 angle 26 edge 0.6 pattern @03a609db525512c0cc3483d00777d769 "Sprites/leaves.png" beam 0.3 beamLayer "Default" beamOrder -5 }
+}
+
+entity 8bb705481912c9651be2d4dd95abfd79 {
+  EntityInfo { name "Moonlight 2" }
+  Transform { position (5.5 10.5 0) rotation (0 0 -0.829 0.5592) scale (1 1 1) }
+  Light2D { color (0.6 0.72 1) intensity 0.55 radius 13 falloff 0.9 angle 26 edge 0.6 pattern @03a609db525512c0cc3483d00777d769 "Sprites/leaves.png" beam 0.3 beamLayer "Default" beamOrder -5 }
+}
+
+entity de815bf8ce3995fdec745e61eecb479f {
+  EntityInfo { name "Moonlight 3" }
+  Transform { position (21 10.5 0) rotation (0 0 -0.829 0.5592) scale (1 1 1) }
+  Light2D { color (0.6 0.72 1) intensity 0.55 radius 13 falloff 0.9 angle 26 edge 0.6 pattern @03a609db525512c0cc3483d00777d769 "Sprites/leaves.png" beam 0.3 beamLayer "Default" beamOrder -5 }
+}
+
+entity b0ddb91c42a5e83b813f66794a472f8f {
+  EntityInfo { name "Ground A" tag "Ground" }
+  Transform { position (-9 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @bcd7f9a6b2f184a7d3e239cf0569a94c "Sprites/ground_a.png" color (1 1 1 1) order 0 pixelsPerUnit 16 }
+  Collider2D { shape Box size (14 6) }
+  ShadowCaster2D { }
+}
+
+entity eddd9186495c25f4fd15132fa31aecd1 {
+  EntityInfo { name "Ground B" tag "Ground" }
+  Transform { position (8.25 -3 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @1d7d601a423459cb6eb710a31a0bf4f3 "Sprites/ground_b.png" color (1 1 1 1) order 0 pixelsPerUnit 16 }
+  Collider2D { shape Box size (9.5 6) }
+  ShadowCaster2D { }
+}
+
+entity 9a60306eedc1dd6a0c44e7475aec0ead {
+  EntityInfo { name "Cliff" tag "Ground" }
+  Transform { position (18 -1.3125 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @5362935d7539f493501ce80850c9851b "Sprites/cliff.png" color (1 1 1 1) order 0 pixelsPerUnit 16 }
+  Collider2D { shape Box size (10 9.375) }
+  ShadowCaster2D { }
+}
+
+entity 60f9988bbd02fa22c097675656f56822 {
+  EntityInfo { name "Left Wall" }
+  Transform { position (-16.5 5 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider2D { shape Box size (1 30) }
+}
+
+entity 56893ca87356e599b85735dc46735213 {
+  EntityInfo { name "Right Wall" }
+  Transform { position (23.5 5 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider2D { shape Box size (1 30) }
+}
+
+entity 1617944da020b1ab3aa69f6c7e02d8c2 {
+  EntityInfo { name "Bridge" tag "Ground" }
+  Transform { position (0.75 -4.18 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @6bc0505cc3442d533150d3a1b695bdc8 "Sprites/bridge.png" color (1 1 1 1) order 1 pixelsPerUnit 16 }
+  Collider2D { shape Box size (5.5 0.36) }
+  RigidBody2D { type Kinematic }
+  Scripts { entries [ { id 8792215e1c0fd760d247b0aa9a8362b3 language Lua path @70dc6db143afd9ab0bdfa53cfce15ae3 "Scripts/mover.lua" className "" enabled true properties [ { name "lever" type String text "Bridge Lever" } { name "rise" type Number number 4 } ] } ] }
+}
+
+entity 0edac8afa544e49446eaa32acc0c309d {
+  EntityInfo { name "Lift" }
+  Transform { position (12.05 -0.21 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @a25756d1567cb18599694eea86690818 "Sprites/lift.png" color (1 1 1 1) order 1 pixelsPerUnit 16 }
+  Collider2D { shape Box size (1.75 0.36) oneWay true }
+  RigidBody2D { type Kinematic }
+  Scripts { entries [ { id 1aefc7af2a4435cb397969fc3a5d31ad language Lua path @70dc6db143afd9ab0bdfa53cfce15ae3 "Scripts/mover.lua" className "" enabled true properties [ { name "lever" type String text "Lift Lever" } { name "rise" type Number number 3.425 } { name "speed" type Number number 1.6 } { name "comes_back" type Bool flag true } ] } ] }
+}
+
+entity be24a4cbdfc1eadd031a38dfdc5ddc7c {
+  EntityInfo { name "Bridge Lever" }
+  Transform { position (4.5 0.31 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @08bc0afc2210d49ae1f96b73abff90ee "Sprites/lever.png" color (1 1 1 1) order 1 pixelsPerUnit 16 }
+  Scripts { entries [ { id fe7674be264b0f0952bcf600aa6ed044 language Lua path @55fb54ea17f9a91b283213fbbe4c16d4 "Scripts/lever.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 49862c93182677cfa87d039be69902df {
+  EntityInfo { name "Lift Lever" }
+  Transform { position (15.6 3.685 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @08bc0afc2210d49ae1f96b73abff90ee "Sprites/lever.png" color (1 1 1 1) order 1 pixelsPerUnit 16 }
+  Scripts { entries [ { id 8703b857d6b645cba946ea81a7995e75 language Lua path @55fb54ea17f9a91b283213fbbe4c16d4 "Scripts/lever.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 3bbd9fa01ce61efab06fa63b7f4a1e35 {
+  EntityInfo { name "Gate" }
+  Transform { position (20.5 4.855 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @4a52f58a1587126658aa8638d8e1bbfe "Sprites/gate.png" color (1 1 1 1) order 1 pixelsPerUnit 16 emissive 0.6 material "engine:Glow" }
+  Light2D { color (1 0.8 0.45) intensity 0.7 radius 4 }
+}
+
+entity 9aacdb71e5d1c27d8cad05e81a3dcb91 {
+  EntityInfo { name "Flask 1" }
+  Transform { position (9.8 0.7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @5d28516c0c7491ced271216e3017e55c "Sprites/flask.png" color (1 1 1 1) order 3 pixelsPerUnit 16 emissive 0.5 }
+  Scripts { entries [ { id 056e3f9d0cdc83253762d1d8faf2c1ea language Lua path @e774497fe42f193eb75e8276c31608ce "Scripts/flask.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 24e91d9c72b7507c18c83aaa140ec702 {
+  EntityInfo { name "Flask 2" }
+  Transform { position (-13.5 0.7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @5d28516c0c7491ced271216e3017e55c "Sprites/flask.png" color (1 1 1 1) order 3 pixelsPerUnit 16 emissive 0.5 }
+  Scripts { entries [ { id 9ae534f3d52f2f4873cae0a092a963f2 language Lua path @e774497fe42f193eb75e8276c31608ce "Scripts/flask.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 6229c016f97512856694d79daad3b08e {
+  EntityInfo { name "Crate 1" tag "Crate" }
+  Transform { position (-4.6 0.6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @01a157c7d681e238d9414ac04f3539b2 "Sprites/crate.png" color (1 1 1 1) order 2 pixelsPerUnit 15.8333 }
+  Collider2D { shape Box size (1.2 1.2) density 0.6 }
+  RigidBody2D { }
+  ShadowCaster2D { }
+  SolidShadow2D { light 8c4d52ab9bfaabbc7e809e18c3254a80 layer "Shadows" length 8.5 }
+  Scripts { entries [ { id fee4508349bb66231b604f17eddc8360 language Lua path @03dab3bdf42691aa926c9786210048d0 "Scripts/crate.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 832f925585e133c4d99862003a50d5ff {
+  EntityInfo { name "Crate 2" tag "Crate" }
+  Transform { position (6.4 0.6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @01a157c7d681e238d9414ac04f3539b2 "Sprites/crate.png" color (1 1 1 1) order 2 pixelsPerUnit 15.8333 }
+  Collider2D { shape Box size (1.2 1.2) density 0.6 }
+  RigidBody2D { }
+  ShadowCaster2D { }
+  SolidShadow2D { light 8c4d52ab9bfaabbc7e809e18c3254a80 layer "Shadows" length 8.5 }
+  Scripts { entries [ { id 0fb4fd18208a8de5f6b03839485bcd68 language Lua path @03dab3bdf42691aa926c9786210048d0 "Scripts/crate.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity dd9874962a9020745bdcae07ae9b0822 {
+  EntityInfo { name "Ember" tag "Player" layer 3 }
+  Transform { position (-10 0.61 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @0398717c30ad6d2420691fb97118d8bd "Sprites/ember.png" color (1 1 1 1) order 5 pixelsPerUnit 20 columns 4 }
+  Collider2D { shape Capsule size (0.6 1.2) friction 0 }
+  RigidBody2D { }
+  CharacterController2D { pushForce 20 }
+  Scripts { entries [ { id baf1d99ec45577c603b902684bf2f3ec language Lua path @302091e33192db501c00df7ab805a851 "Scripts/walker.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity a064a199936685eac7ab191e6b873a03 {
+  EntityInfo { name "Gloam" tag "Player" layer 2 }
+  Transform { position (-11.5 0.61 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @f8034cadc6a4ef918570ea113ea2d3a8 "Sprites/gloam.png" color (1 1 1 1) order 6 pixelsPerUnit 20 columns 4 material @67c10e1eb4ee7328e310e9ad5d5bb257 "Shaders/shade.material" }
+  Collider2D { shape Capsule size (0.6 1.2) friction 0 }
+  RigidBody2D { }
+  CharacterController2D { pushForce 0 }
+  Scripts { entries [ { id 32bcca4d45a18d74521d41d8df074e96 language Lua path @302091e33192db501c00df7ab805a851 "Scripts/walker.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 8c4d52ab9bfaabbc7e809e18c3254a80 {
+  EntityInfo { name "Lantern" }
+  Transform { position (-9.7 1.46 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @0a1b1e7912df1c3a33c148d9b457bf0c "Sprites/lantern.png" color (1 1 1 1) order 7 pixelsPerUnit 20 emissive 1 brightness 1.6 }
+  Light2D { color (1 0.72 0.38) intensity 1.6 radius 17 falloff 3.2 shadows true softness 0.12 shadowStrength 0.92 }
+  Scripts { entries [ { id 11245ec857ebdb96ed2a405d3409ac81 language Lua path @5bf541ceafc5294ea700d69100d7ce95 "Scripts/lantern.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 2f700eed48b2ccafe702f71732717689 {
+  EntityInfo { name "Marker" }
+  Transform { position (-10 1.7 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @0965aa5872235029e4adac126e98636c "Sprites/marker.png" color (1 1 1 1) order 30 pixelsPerUnit 24 emissive 1 }
+}
+
+entity 659d550397fee63b934af23118259b59 {
+  EntityInfo { name "Hud" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (640 360) order 0 }
+}
+
+entity 8cc5f755225fb7f23ff0597512e280a5 {
+  parent 659d550397fee63b934af23118259b59
+  EntityInfo { name "Oil Back" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) position (16 16) size (150 10) }
+  UiImage { color (0.06 0.07 0.14 0.85) }
+}
+
+entity 5874aa3ff94630da1d9cc577db4e2ed5 {
+  parent 8cc5f755225fb7f23ff0597512e280a5
+  EntityInfo { name "Oil" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0 0) position (2 2) size (-4 -4) }
+  UiProgressBar { value 1 fill 81ecd88b915010a5261a766580eded19 }
+}
+
+entity 81ecd88b915010a5261a766580eded19 {
+  parent 5874aa3ff94630da1d9cc577db4e2ed5
+  EntityInfo { name "Oil Fill" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
+  UiImage { color (1 0.74 0.3 1) }
+}
+
+entity 8c63177a3d878dee21c5a795a6a13434 {
+  parent 659d550397fee63b934af23118259b59
+  EntityInfo { name "Hint" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -20) size (560 34) }
+  UiText { text "" size 13 color (0.98 0.95 0.86 1) align Center verticalAlign Middle wrap true shadowColor (0.03 0.03 0.08 0.9) shadowOffset (1 1) }
+}
+
+entity fbeaa3748864228d1cec80367d91b103 {
+  parent 659d550397fee63b934af23118259b59
+  EntityInfo { name "End Panel" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (360 110) }
+  UiImage { color (0.06 0.07 0.14 0.9) }
+}
+
+entity dd17090ebebb578963bee3648e070d34 {
+  parent fbeaa3748864228d1cec80367d91b103
+  EntityInfo { name "End Text" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-20 -20) }
+  UiText { text "" size 18 color (0.98 0.95 0.86 1) align Center verticalAlign Middle wrap true shadowColor (0.03 0.03 0.08 0.9) shadowOffset (1 1) }
+}
