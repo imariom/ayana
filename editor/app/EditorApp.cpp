@@ -470,6 +470,10 @@ bool EditorApp::init() {
                 m_ctx.selected = e;
                 break;
             }
+    if (m_assets.find(m_options.selectName)) { // or an asset, by its path
+        m_ctx.selected = scene::kNoEntity;
+        m_ctx.selectedAsset = m_options.selectName;
+    }
 
     m_panels.push_back(std::make_unique<HierarchyPanel>());
     // The UI workspace (polish 3.13): shown with the UI Designer.

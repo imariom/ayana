@@ -111,10 +111,11 @@ bool shipped(const assets::AssetInfo& a) {
     return a.type != assets::AssetType::Folder && a.type != assets::AssetType::Unknown && a.extension != "cs";
 }
 
-// The compressed textures of the materials (D-266), made now unless the project's import cache has them: a game shouldn't spend its first minute on it.
-std::vector<PackSource> compressedTextures(const assets::AssetDatabase& database, const fs::path& cache, const std::function<void(const std::string&)>& step) {
+// The compressed textures of the materials (D-266) and the virtual models' clusters (D-362), made now unless the project's import cache has them: a game shouldn't spend its first minute on it.
+std::vector<PackSource> importedAssets(const assets::AssetDatabase& database, const fs::path& cache, const std::function<void(const std::string&)>& step) {
     using Key = render::MaterialCache::Key;
     std::set<Key> keys;
+    std::set<std::string> clusters;
     const auto add = [&](const render::MaterialAsset& m) {
         const std::optional<std::string> code = m.shader.empty() ? std::nullopt : readTextFile(database.absolutePath(m.shader));
         std::vector<std::string> unused;
@@ -128,10 +129,16 @@ std::vector<PackSource> compressedTextures(const assets::AssetDatabase& database
         std::vector<std::string> ignored;
         if (a->type == assets::AssetType::Material) add(render::parseMaterial(readTextFile(file).value_or(std::string()), &database, ignored));
         else if (a->type == assets::AssetType::Model)
-            if (const auto model = assets::importModel(file, assets::ModelImport::from(a->settings), cache, &error))
+            if (const auto model = assets::importModel(file, assets::ModelImport::from(a->settings), cache, &error)) {
                 for (const assets::ModelMaterial& m : model->materials) add(render::MaterialCache::settingsOf(a->path, m));
+                clusters.insert(model->kept.begin(), model->kept.end()); // D-362: whole, and by its parts
+                if (!model->kept.empty())
+                    if (const auto parts = assets::importModel(file, assets::ModelImport::from(a->settings), cache, &error, assets::ModelForm::Parts)) clusters.insert(parts->kept.begin(), parts->kept.end());
+            }
     }
-    if (keys.empty()) return {};
+    std::vector<PackSource> out;
+    for (const std::string& file : clusters) out.push_back({"Imported/" + file, cache / file});
+    if (keys.empty()) return out;
     step(std::format("Compressing {} textures", keys.size()));
     const std::vector<Key> all(keys.begin(), keys.end());
     std::vector<std::string> kept(all.size());
@@ -153,7 +160,6 @@ std::vector<PackSource> compressedTextures(const assets::AssetDatabase& database
         work();
         for (std::thread& t : threads) t.join();
     }
-    std::vector<PackSource> out;
     std::error_code ec;
     for (const std::string& file : std::set<std::string>(kept.begin(), kept.end()))
         if (!file.empty() && fs::is_regular_file(cache / file, ec)) out.push_back({"Imported/" + file, cache / file});
@@ -329,7 +335,7 @@ Result packageGame(const Options& options) {
         files.push_back({"Assets/" + a->path + ".meta", fs::path(file) += ".meta"}); // its id and import settings
         ++result.assets;
     }
-    for (PackSource& texture : compressedTextures(database, project->cacheDir(), step)) files.push_back(std::move(texture));
+    for (PackSource& texture : importedAssets(database, project->cacheDir(), step)) files.push_back(std::move(texture));
     if (!compiledShaders(database, project->cacheDir(), files, step, error)) return fail(error);
     // Small textures packed together now, as other engines do, not while the game runs (D-274).
     step("Packing small textures together");

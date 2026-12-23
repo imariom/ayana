@@ -5427,3 +5427,99 @@ entity 36b41f1442ccd48163a25d49e0ec6e6f {
   Transform { position (99.9198 1.0976 102.143) rotation (0.3331 0.7585 0.1352 0.5436) scale (2.919 1.4663 2.4392) }
   MeshRenderer { mesh Rock material { baseColor (0.4069 0.3833 0.3433) roughness 0.95 } }
 }
+
+entity f6b923b267b6877a8db548693c5d1a83 {
+  EntityInfo { name "Stone 0" }
+  Transform { position (54.7377 -0.3 10.6127) rotation (-0.0049 0.2429 0.0144 -0.9699) scale (2.0514 2.2137 2.0514) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 391468dc1e7acee7fc7ec6c95078aca4 {
+  EntityInfo { name "Stone 1" }
+  Transform { position (52.2707 -0.3 31.1752) rotation (-0.0037 0.7585 0.0332 -0.6508) scale (2.3926 2.9172 2.3926) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity fb87ecb8860fd0af25b329f2c132440c {
+  EntityInfo { name "Stone 2" }
+  Transform { position (35.0902 -0.3 23.9011) rotation (-0.0184 0.432 -0.0235 -0.9014) scale (1.7844 1.877 1.7844) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 29b76a8da837b8201d54a64102a5f4e5 {
+  EntityInfo { name "Stone 3" }
+  Transform { position (8.8256 -0.3 14.5377) rotation (-0.0158 0.9946 -0.0336 0.0964) scale (1.7696 2.0473 1.7696) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity f409ae7c5df4669978b4edbedabe5010 {
+  EntityInfo { name "Stone 4" }
+  Transform { position (-8.8256 -0.3 -14.5377) rotation (-0.0312 0.9834 0.0353 0.1754) scale (1.9241 2.2939 1.9241) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 497c4e04b12e279e8244434322d33148 {
+  EntityInfo { name "Stone 5" }
+  Transform { position (-35.0902 -0.3 -23.9011) rotation (-0.0323 0.8409 0 0.5402) scale (1.7839 1.926 1.7839) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 3fd3a2fee1c70fef4cdeb510215b8dd3 {
+  EntityInfo { name "Stone 6" }
+  Transform { position (-52.2707 -0.3 -31.1752) rotation (0.0196 0.6577 0.0164 -0.7528) scale (2.2978 2.9348 2.2978) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity d132e2e8364749eb381190a4dc032381 {
+  EntityInfo { name "Stone 7" }
+  Transform { position (-54.7377 -0.3 -10.6127) rotation (0.0439 0.9237 -0.0211 0.38) scale (1.6177 1.8871 1.6177) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 1daa361e83a4f35eeb69819e7008b821 {
+  EntityInfo { name "Stone 8" }
+  Transform { position (-62.9565 -0.3 12.3483) rotation (-0.0066 0.4443 0.0119 -0.8958) scale (1.7056 2.1048 1.7056) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 052957afec88737f2928839823893404 {
+  EntityInfo { name "Stone 9" }
+  Transform { position (-47.5057 -0.3 24.2575) rotation (0.0143 0.8078 -0.0003 0.5892) scale (1.634 1.9664 1.634) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 9358f2d54246b595a407ca3e5e51ea08 {
+  EntityInfo { name "Stone 10" }
+  Transform { position (-31.5782 -0.3 31.5317) rotation (0.0104 0.6125 -0.0148 0.7903) scale (1.9408 2.1957 1.9408) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 727e57a144b8bd57b1c22fcc47913962 {
+  EntityInfo { name "Stone 11" }
+  Transform { position (-14.5853 -0.3 8.4233) rotation (0.0078 0.7477 -0.0003 0.664) scale (2.0863 2.239 2.0863) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 5c2b80b770de419d9b43d6740bbf959b {
+  EntityInfo { name "Stone 12" }
+  Transform { position (14.5853 -0.3 -8.4233) rotation (-0.0446 0.9401 0.0123 -0.3376) scale (2.0921 2.6687 2.0921) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity bf031b7b3404d9c7eac6e68b3fcb9107 {
+  EntityInfo { name "Stone 13" }
+  Transform { position (31.5782 -0.3 -31.5317) rotation (0.0207 0.4799 0.0122 0.877) scale (1.9538 2.41 1.9538) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity 586eefe1743ffed2e8e50749e95624dc {
+  EntityInfo { name "Stone 14" }
+  Transform { position (47.5057 -0.3 -24.2575) rotation (0.0241 0.4865 0.0094 0.8733) scale (2.2638 2.4349 2.2638) }
+  MeshRenderer { model "Models/stone.glb" }
+}
+
+entity eabb279da12f6824a7d0620f045fe969 {
+  EntityInfo { name "Stone 15" }
+  Transform { position (62.9565 -0.3 -12.3483) rotation (0.0179 0.4169 0.0066 -0.9088) scale (2.0017 2.4827 2.0017) }
+  MeshRenderer { model "Models/stone.glb" }
+}

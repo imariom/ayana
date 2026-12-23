@@ -5,6 +5,7 @@
 
 #include <array>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -54,6 +55,8 @@ struct ModelLevel {
     float error = 0.0f; // how far its surface is from the mesh's, at most, in the mesh's units
 };
 
+struct VirtualSource; // VirtualMesh.h
+
 struct ModelMesh {
     std::vector<ModelVertex> vertices;
     // The streams that not every mesh has: empty, or one for each vertex (D-237).
@@ -63,6 +66,8 @@ struct ModelMesh {
     i32 skinIndex = -1; // which of the file's skins the joints are in
     std::vector<u32> indices; // triangle list, counter-clockwise front faces
     std::vector<ModelLevel> levels; // each simpler than the one before; from importModel
+    // A model imported as virtual geometry (D-362): its clusters. The rest is then a simpler mesh, for what can't draw them.
+    std::shared_ptr<const VirtualSource> clusters;
     u32 material = 0;
     i32 node = -1; // ModelForm::Parts: whose it is, in ModelData::nodes; its vertices are in that node's space
 };
@@ -113,6 +118,7 @@ struct ModelData {
     std::vector<ModelMaterial> materials;
     math::vec3 boundsMin{};
     math::vec3 boundsMax{};
+    std::vector<std::string> kept; // the files importModel left in its cache, relative to it: the clusters' and its own. Only with clusters
     std::vector<std::string> bufferFiles; // the other files a .gltf keeps its geometry in, relative to it
     usize triangleCount() const;
 };

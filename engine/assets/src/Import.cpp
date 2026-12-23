@@ -1,6 +1,7 @@
 #include "ayana/assets/Import.h"
 
 #include "ayana/assets/Aseprite.h"
+#include "ayana/assets/VirtualMesh.h"
 
 #include "ayana/core/Files.h"
 #include <algorithm>
@@ -194,12 +195,12 @@ std::optional<std::vector<u8>> readResult(const fs::path& cache, const std::stri
 }
 
 // Not being able to keep a result (a read-only project) only means making it again next time.
-void writeResult(const fs::path& cache, const std::string& key, const std::vector<u8>& payload) {
-    if (cache.empty()) return;
+bool writeInto(const fs::path& cache, const std::string& key, const std::string& head, const std::vector<u8>& payload) {
+    if (cache.empty()) return false;
     const fs::path file = resultFile(cache, key);
     std::error_code ec;
     fs::create_directories(file.parent_path(), ec);
-    if (ec) return;
+    if (ec) return false;
     if (const fs::path ignore = cache.parent_path() / ".gitignore"; cache.parent_path().filename() == "Library" && !fs::exists(ignore, ec))
         std::ofstream(ignore) << "# Ayana editor cache (per machine)\n*\n";
     static std::atomic<u32> counter{0};
@@ -209,16 +210,21 @@ void writeResult(const fs::path& cache, const std::string& key, const std::vecto
         ".{:x}-{}.tmp", fs::file_time_type::clock::now().time_since_epoch().count(), counter.fetch_add(1));
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        out << kMagic << contentHash(payload);
+        out << head;
         out.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
         out.close();
         if (!out) {
             fs::remove(temp, ec);
-            return;
+            return false;
         }
     }
     fs::rename(temp, file, ec);
-    if (ec) fs::remove(temp, ec);
+    if (!ec) return true;
+    fs::remove(temp, ec);
+    return false;
+}
+void writeResult(const fs::path& cache, const std::string& key, const std::vector<u8>& payload) {
+    writeInto(cache, key, std::string(kMagic) + contentHash(payload), payload);
 }
 
 std::string keyOf(std::span<const u8> source, const std::string& recipe) {
@@ -269,6 +275,17 @@ void writeModel(Writer& w, const ModelData& model) {
         w.array(std::span<const std::array<u16, 4>>(m.colors));
         w.value(m.skinIndex);
         w.value(m.node);
+        w.value(static_cast<u32>(m.clusters && !m.clusters->file.empty()));
+        if (!m.clusters || m.clusters->file.empty()) continue;
+        const VirtualSource& c = *m.clusters; // its geometry has a file of its own
+        w.array(std::span<const VirtualMesh::Cluster>(c.clusters));
+        w.array(std::span<const VirtualMesh::Level>(c.levels));
+        w.array(std::span<const VirtualSource::Piece>(c.pieces));
+        w.value(c.boxMin);
+        w.value(c.boxMax);
+        w.value(c.sourceTriangles);
+        w.value(c.vertexCount);
+        w.value(c.indexCount);
     }
     w.value(static_cast<u64>(model.nodes.size()));
     for (const ModelNode& n : model.nodes) {
@@ -296,7 +313,7 @@ void writeModel(Writer& w, const ModelData& model) {
     w.value(model.boundsMax);
 }
 
-std::optional<ModelData> readModel(Reader& r) {
+std::optional<ModelData> readModel(Reader& r, const fs::path& cache, const std::string& key) {
     ModelData model;
     for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
         ModelMaterial& m = model.materials.emplace_back();
@@ -334,6 +351,25 @@ std::optional<ModelData> readModel(Reader& r) {
         m.colors = r.array<std::array<u16, 4>>();
         m.skinIndex = r.value<i32>();
         m.node = r.value<i32>();
+        if (r.value<u32>() == 0) continue;
+        auto c = std::make_shared<VirtualSource>();
+        c->clusters = r.array<VirtualMesh::Cluster>();
+        c->levels = r.array<VirtualMesh::Level>();
+        c->pieces = r.array<VirtualSource::Piece>();
+        c->boxMin = r.value<math::vec3>();
+        c->boxMax = r.value<math::vec3>();
+        c->sourceTriangles = r.value<u64>();
+        c->vertexCount = r.value<u32>();
+        c->indexCount = r.value<u32>();
+        // Its file, whole and used now. A game's pack can't be marked, and needn't be.
+        const std::string name = std::format("{}-{}", key, model.meshes.size() - 1);
+        c->file = resultFile(cache, name);
+        const std::optional<u64> size = fileSize(c->file);
+        if (c->pieces.empty() || size != c->pieces.back().from + c->pieces.back().bytes) return std::nullopt;
+        std::error_code ec;
+        fs::last_write_time(c->file, fs::file_time_type::clock::now(), ec);
+        model.kept.push_back(resultFile({}, name).generic_string());
+        m.clusters = std::move(c);
     }
     for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
         ModelNode& n = model.nodes.emplace_back();
@@ -360,6 +396,7 @@ std::optional<ModelData> readModel(Reader& r) {
     model.boundsMin = r.value<math::vec3>();
     model.boundsMax = r.value<math::vec3>();
     if (!r.ok()) return std::nullopt;
+    if (!model.kept.empty()) model.kept.push_back(resultFile({}, key).generic_string());
     return model;
 }
 
@@ -425,6 +462,7 @@ ModelImport ModelImport::from(const ImportSettings& settings) {
     m.scale = number<float>(valueOf(settings, "model.scale"), 1.0f);
     if (!std::isfinite(m.scale) || m.scale <= 0.0f) m.scale = 1.0f;
     m.levels = valueOf(settings, "model.detail_levels") != "off";
+    m.clusters = valueOf(settings, "model.virtual") == "on";
     m.textures = textureQuality(valueOf(settings, "model.texture_compression"));
     return m;
 }
@@ -432,6 +470,7 @@ ModelImport ModelImport::from(const ImportSettings& settings) {
 void ModelImport::store(ImportSettings& settings) const {
     setValue(settings, "model.scale", scale == 1.0f ? std::string() : std::format("{}", scale));
     setValue(settings, "model.detail_levels", levels ? "" : "off");
+    setValue(settings, "model.virtual", clusters ? "on" : "");
     setValue(settings, "model.texture_compression", textures == TextureQuality::Normal ? "" : toString(textures));
 }
 
@@ -685,8 +724,9 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         fail(error, "the file can't be read");
         return std::nullopt;
     }
+    const bool clusters = settings.clusters && form != ModelForm::Animated;
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 10 scale {}{}{}", settings.scale, settings.levels ? "" : " no levels", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
+    const std::string key = keyOf(*bytes, std::format("model 11 scale {}{}{}{}", settings.scale, settings.levels ? "" : " no levels", clusters ? " virtual 1" : "", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;
@@ -696,7 +736,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
             current = now && contentHash(*now) == hash;
         }
         if (current && r.ok())
-            if (std::optional<ModelData> model = readModel(r)) return model;
+            if (std::optional<ModelData> model = readModel(r, cache, key)) return model;
     }
     std::optional<ModelData> model = loadModel(source, error, form);
     if (!model) return std::nullopt;
@@ -716,8 +756,23 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         model->boundsMin = model->boundsMin * settings.scale;
         model->boundsMax = model->boundsMax * settings.scale;
     }
-    if (settings.levels)
-        for (ModelMesh& mesh : model->meshes) makeLevels(mesh);
+    for (usize i = 0; i < model->meshes.size(); ++i) {
+        ModelMesh& mesh = model->meshes[i];
+        if (clusters && mesh.skin.empty() && mesh.indices.size() / 3 >= kFewestVirtualTriangles) { // D-362
+            VirtualMesh made = buildVirtualMesh(mesh);
+            makeOrdinary(mesh, made);
+            VirtualSource split = sourceOf(std::move(made));
+            const std::string name = std::format("{}-{}", key, i);
+            if (writeInto(cache, name, {}, split.bytes)) { // read from there, part by part
+                split.file = resultFile(cache, name);
+                split.bytes = {};
+                model->kept.push_back(resultFile({}, name).generic_string());
+            }
+            mesh.clusters = std::make_shared<const VirtualSource>(std::move(split));
+        } else if (settings.levels) {
+            makeLevels(mesh);
+        }
+    }
     Writer w;
     w.value(static_cast<u64>(model->bufferFiles.size()));
     for (const std::string& file : model->bufferFiles) {
@@ -727,6 +782,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
     }
     writeModel(w, *model);
     writeResult(cache, key, w.bytes());
+    if (!model->kept.empty()) model->kept.push_back(resultFile({}, key).generic_string());
     return model;
 }
 

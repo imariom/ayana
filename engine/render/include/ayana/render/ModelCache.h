@@ -30,6 +30,7 @@ struct CachedModel {
     std::vector<assets::ModelJoint> joints; // what the vertices follow,
     std::vector<std::string> clips;         // and its animations' names
     usize triangles = 0;
+    usize virtualTriangles = 0; // of the parts drawn as virtualized geometry (D-362), in full; `triangles` has their simpler mesh's
     usize levels = 0;           // how many simpler versions it has (of the part with the most)
     u64 revision = 0;           // another one each time the file is loaded
     bool failed = false;
@@ -73,6 +74,7 @@ private:
     const assets::AssetInfo* modelAt(std::string_view path) const;
     Parts* partsOf(std::string_view path);
     Imports::Result import(const std::string& path, assets::ModelForm form) const;
+    void startImport(const std::string& path, assets::ModelForm form);
     void finish(const std::string& path, CachedModel& out, Imports::Result result);
     void finishParts(const std::string& path, Parts& out, Imports::Result result);
     void addPart(CachedModel& out, const assets::ModelData& model, const assets::ModelMesh& mesh, const std::string& path);
@@ -86,6 +88,7 @@ private:
     std::unordered_map<std::string, CachedModel> m_animated;
     std::unordered_map<std::string, Parts> m_parts;
     Imports m_imports;
+    JobSystem* m_jobs = nullptr; // as preload() was last given
     u64 m_loads = 0;
 };
 

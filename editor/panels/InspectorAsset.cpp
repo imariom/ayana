@@ -292,6 +292,12 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             model.levels = levels == 0;
             apply(model, "Detail levels");
         }
+        int clusters = model.clusters ? 1 : 0;
+        if (choiceRow("Geometry", clusters, {"Ordinary", "Virtual"},
+                      "Virtual: for models of a hundred thousand triangles and more. It's cut into clusters, each drawn at the detail its pixels need and read from the disk when it comes near")) {
+            model.clusters = clusters == 1;
+            apply(model, "Virtual geometry");
+        }
         int quality = static_cast<int>(model.textures);
         if (choiceRow("Textures", quality, {"Normal", "Fast", "Best", "None"}, kCompressionTip)) {
             model.textures = static_cast<assets::TextureQuality>(quality);
@@ -300,6 +306,7 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
         if (const render::CachedModel* mesh = ctx.models ? ctx.models->get(asset.path) : nullptr; mesh && !mesh->failed) {
             const math::vec3 s = mesh->boundsMax - mesh->boundsMin;
             readonlyRow("Size", nullptr, std::format("{:.2f} x {:.2f} x {:.2f}", s.x, s.y, s.z).c_str());
+            if (mesh->virtualTriangles) readonlyRow("Virtual triangles", nullptr, std::to_string(mesh->virtualTriangles).c_str());
             readonlyRow("Triangles", nullptr, std::to_string(mesh->triangles).c_str());
             readonlyRow("Detail levels", nullptr, mesh->levels ? std::format("{} simpler", mesh->levels).c_str() : "None");
         }

@@ -4,6 +4,7 @@
 #include "ayana/math/Math.h"
 #include "ayana/rhi/Device.h"
 
+#include <memory>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -77,6 +78,7 @@ struct GpuMesh {
     u32 levelFor(float error) const;
     MeshLevel level(u32 i) const { return i == 0 ? MeshLevel{0, indexCount, 0.0f} : levels[i - 1]; }
     math::vec3 boundsMin{}, boundsMax{}; // of its vertices, as they are: skinning can move them out
+    std::shared_ptr<const assets::VirtualSource> clusters; // virtualized geometry (D-362): the scene pass draws these in its place, where it can
     VertexStreams streams() const {
         return (tangentBuffer ? VertexStreams::Tangents : VertexStreams::None) | (skinBuffer ? VertexStreams::Skin : VertexStreams::None) |
                (colorBuffer ? VertexStreams::Colors : VertexStreams::None);

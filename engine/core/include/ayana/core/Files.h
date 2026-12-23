@@ -16,6 +16,8 @@ namespace ayana {
 
 // The whole file, from a mounted pack or the disk. nullopt if it can't be read. Safe to call from any thread.
 std::optional<std::vector<u8>> readFile(const std::filesystem::path& path);
+// A part of it; nullopt too if the file ends before that.
+std::optional<std::vector<u8>> readFile(const std::filesystem::path& path, u64 from, u64 size);
 std::optional<std::string> readTextFile(const std::filesystem::path& path);
 
 // Its size in bytes. nullopt if there's no such file.
