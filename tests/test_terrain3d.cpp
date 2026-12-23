@@ -9,6 +9,7 @@
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
