@@ -4149,6 +4149,18 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-330 Files are moved and selected as in Finder and Explorer (2026-12-23, the owner's request)
+
+* **Several at once:** Ctrl (Cmd) click adds one, Shift click takes all between, and Select All takes the folder. Delete asks
+  once for all of them.
+* **Moving:** files and folders drag onto a folder, in the tree or the list. An asset keeps its Guid, so what uses it still
+  finds it, and the open scene's paths are updated. A name that's taken there isn't replaced: that file stays, and it says so.
+* Several assets dragged into the Scene view are all placed, as one undo step. Files dropped on the panel from outside are
+  imported into the folder that's shown.
+* **Delete, F2 and Select All** are about the files while such a panel has the focus. Before, Delete there deleted the scene's
+  selected object.
+* It's all in `editor/app/FileOps`, by absolute path, so FileSystem can use it too.
+
 ## D-329 Every asset shows in the Inspector (2026-12-23, the owner's request)
 
 Only textures, models and materials did, as they have settings. The others now show what they hold:

@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets"};
 
 } // namespace
 
@@ -158,6 +158,38 @@ void EditorApp::debugWorkflow() {
         });
         doubleClick("asset.#builtin/Cube");
         w.then(4, [this, expect] { expect(m_scene.size() == before + 2, "a double click adds a Cube"); });
+    }
+
+    if (name == "move-assets") {
+        static usize steps = 0;
+        const auto key = [](ImGuiKey k, bool down) { w.then(1, [k, down] { ImGui::GetIO().AddKeyEvent(k, down); }); };
+        const auto exists = [this](const char* path) { return m_assets.find(path) != nullptr; };
+        folder("Audio");
+        click("asset.Audio/coin.wav");
+        key(ImGuiMod_Shift, true);
+        click("asset.Audio/hit.wav");
+        key(ImGuiMod_Shift, false);
+        w.then(1, [this] { steps = m_commands.undoCount(); });
+        drag("asset.Audio/hit.wav", "folder.Fonts");
+        w.then(4, [this, expect, exists] {
+            expect(exists("Fonts/coin.wav") && exists("Fonts/hit.wav") && !exists("Audio/coin.wav"), "two selected files dropped on a folder move there");
+            expect(m_commands.undoCount() == steps + 1, "in one undo step");
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, exists] {
+            expect(exists("Audio/coin.wav") && exists("Audio/hit.wav") && !exists("Fonts/coin.wav"), "and undo moves them back");
+            expect(!m_ctx.files.move({m_assets.absolutePath("Audio")}, m_assets.absolutePath("Audio")).empty(), "a folder doesn't move into itself");
+            expect(!m_ctx.files.remove({m_assets.root()}).empty() && std::filesystem::exists(m_assets.root()), "and Assets can't be deleted");
+        });
+        folder("Audio");
+        click("asset.Audio/coin.wav");
+        w.then(3, [this] { deleteCommand(); });
+        click("dialog.ok");
+        w.then(4, [this, expect, exists] {
+            expect(!exists("Audio/coin.wav") && exists("Audio/hit.wav"), "Delete deletes the selected file, not an object");
+            m_commands.undo();
+        });
+        w.then(4, [expect, exists] { expect(exists("Audio/coin.wav"), "and undo brings it back"); });
     }
 
     if (name == "asset-info") {

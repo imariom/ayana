@@ -188,7 +188,55 @@ void AssetsPanel::onHeaderAction(EditorContext&, int index) {
     if (index == 1) m_listView = true;
 }
 
-void AssetsPanel::drawFolderRow(EditorContext&, const std::string& path, const std::string& label, int depth,
+bool AssetsPanel::isSelected(const std::string& path) const {
+    return m_selected == path || std::ranges::find(m_selection, path) != m_selection.end();
+}
+
+void AssetsPanel::click(const std::string& path) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const auto from = std::ranges::find(m_order, m_selected), to = std::ranges::find(m_order, path);
+    if (io.KeyShift && from != m_order.end() && to != m_order.end()) { // all between; the one it started from stays that
+        m_selection = {std::min(from, to), std::max(from, to) + 1};
+        return;
+    }
+    if (io.KeyCtrl) { // Cmd on macOS
+        if (const auto it = std::ranges::find(m_selection, path); it == m_selection.end()) {
+            m_selection.push_back(path);
+            m_selected = path;
+        } else {
+            m_selection.erase(it);
+            if (m_selected == path) m_selected = m_selection.empty() ? std::string() : m_selection.back();
+        }
+        return;
+    }
+    m_selected = path;
+    m_selection = {path};
+}
+
+std::vector<std::filesystem::path> AssetsPanel::selectedFiles(EditorContext& ctx, const std::string& with) const {
+    std::vector<std::filesystem::path> out;
+    if (!ctx.assets || !ctx.assets->isOpen()) return out;
+    if (!with.empty()) out.push_back(ctx.assets->absolutePath(with)); // first: what a field takes
+    if (with.empty() || isSelected(with))
+        for (const std::string& p : m_selection)
+            if (p != with && ctx.assets->find(p)) out.push_back(ctx.assets->absolutePath(p));
+    return out;
+}
+
+// Delete, Rename and Select All are about the files while this panel has the focus.
+void AssetsPanel::panelCommands(EditorContext& ctx) {
+    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) return;
+    ctx.panelCommands.selectAll = [this] {
+        m_selection = m_order;
+        if (!m_order.empty() && !isSelected(m_selected)) m_selected = m_order.front();
+    };
+    const std::vector<std::filesystem::path> files = selectedFiles(ctx, {});
+    if (files.empty()) return;
+    ctx.panelCommands.remove = [this, files] { m_dialogs.remove(files); };
+    if (files.size() == 1) ctx.panelCommands.rename = [this, file = files[0]] { m_dialogs.rename(file); };
+}
+
+void AssetsPanel::drawFolderRow(EditorContext& ctx, const std::string& path, const std::string& label, int depth,
                                 bool hasChildren, const char* icon, ImU32 iconColor) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -198,6 +246,11 @@ void AssetsPanel::drawFolderRow(EditorContext&, const std::string& path, const s
     ImGui::PushID(path.c_str());
     const bool clicked = ImGui::InvisibleButton("##f", {w, rh});
     const bool hovered = ImGui::IsItemHovered();
+    ui::debugRect("folder." + path);
+    if (path != kEngineFolder && ctx.assets) {
+        if (!path.empty()) dragFiles(ctx, {ctx.assets->absolutePath(path)});
+        dropFilesInto(ctx, ctx.assets->absolutePath(path), m_later);
+    }
     ImGui::PopID();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const bool selected = m_folder == path && m_search[0] == 0;
@@ -315,15 +368,12 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         return;
     }
 
-    // Files drag into the Scene view, the Hierarchy and Inspector asset fields.
-    auto dragSource = [&](const AssetInfo& a) {
-        if (a.type == AssetType::Folder) return;
-        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
-            ImGui::SetDragDropPayload(kPayloadAsset, a.path.data(), a.path.size());
-            ui::PathFont pathFont;
-            ImGui::TextUnformatted(a.path.c_str());
-            ImGui::EndDragDropSource();
-        }
+    m_order.clear();
+    for (const AssetInfo* a : entries) m_order.push_back(a->path);
+    // Files drag into the Scene view, the Hierarchy and Inspector asset fields, and everything into other folders.
+    const auto dragAndDrop = [&](const AssetInfo& a) {
+        dragFiles(ctx, selectedFiles(ctx, a.path));
+        if (a.type == AssetType::Folder) dropFilesInto(ctx, ctx.assets->absolutePath(a.path), m_later);
     };
     if (m_listView) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
@@ -333,7 +383,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
             const float w = ImGui::GetContentRegionAvail().x;
             const float rh = m.rowHeight;
             ImGui::PushID(a->path.c_str());
-            if (ImGui::InvisibleButton("##row", {w, rh})) m_selected = a->path;
+            if (ImGui::InvisibleButton("##row", {w, rh})) click(a->path);
             ui::debugRect("asset." + a->path);
             const bool hovered = ImGui::IsItemHovered();
             if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) m_later = [this, &ctx, asset = *a] { openAsset(ctx, asset); };
@@ -341,10 +391,10 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
                 ui::PathFont pathFont;
                 ImGui::SetTooltip("%s", a->path.c_str());
             }
-            dragSource(*a);
+            dragAndDrop(*a);
             itemContextMenu(ctx, *a);
             ImGui::PopID();
-            const bool sel = m_selected == a->path;
+            const bool sel = isSelected(a->path);
             ui::rowBackground(dl, p, {p.x + w, p.y + rh}, sel, hovered);
             const float cy = p.y + rh * 0.5f;
             ui::drawIcon(dl, assetTypeIcon(a->type), {p.x + 14.0f, cy}, m.iconSize, assetTypeColor(a->type));
@@ -375,9 +425,9 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
         place();
         bool dbl = false;
         ImGui::PushID(a->path.c_str());
-        if (tile("##tile", tileSize, m_selected == a->path, a->name,
+        if (tile("##tile", tileSize, isSelected(a->path), a->name,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, *a, t0, t1); }, dbl))
-            m_selected = a->path;
+            click(a->path);
         ui::debugRect("asset." + a->path);
         if (ImGui::IsItemHovered()) {
             ui::PathFont pathFont;
@@ -389,7 +439,7 @@ void AssetsPanel::drawContents(EditorContext& ctx) {
                 ImGui::SetTooltip("%s", a->path.c_str());
             }
         }
-        dragSource(*a);
+        dragAndDrop(*a);
         itemContextMenu(ctx, *a);
         ImGui::PopID();
         if (dbl) m_later = [this, &ctx, asset = *a] { openAsset(ctx, asset); };
@@ -446,6 +496,15 @@ void AssetsPanel::draw(EditorContext& ctx) {
     }
     // A folder that disappeared on disk falls back to the root.
     if (!m_folder.empty() && m_folder != kEngineFolder && ctx.assets && !ctx.assets->find(m_folder)) m_folder.clear();
+
+    if (!m_selected.empty() && std::ranges::find(m_selection, m_selected) == m_selection.end()) m_selection = {m_selected}; // set from elsewhere
+    std::erase_if(m_selection, [&](const std::string& p) { return p != m_selected && ctx.assets && !ctx.assets->find(p); });
+    panelCommands(ctx);
+    // Files dropped on the panel from Finder or Explorer are copied into the folder that's shown.
+    if (!ctx.droppedFiles.empty() && ctx.assets && ctx.assets->isOpen() && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+        m_later = [&ctx, files = std::exchange(ctx.droppedFiles, {}), folder = ctx.assets->absolutePath(m_folder == kEngineFolder ? "" : m_folder)] {
+            ctx.files.import(files, folder);
+        };
 
     if (ctx.uiWorkspace && !m_allFiles) {
         drawUiAssets(ctx);
@@ -592,25 +651,22 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
     const float tileSize = m.assetTile, spacing = 10.0f;
     const int perRow = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + spacing) / (tileSize + spacing)));
     int shown = 0;
+    m_order.clear();
+    for (const Item& it : items) m_order.push_back(it.asset->path);
     for (const Item& it : items) {
         if (shown++ % perRow != 0) ImGui::SameLine(0.0f, spacing);
         const assets::AssetInfo& a = *it.asset;
         bool dbl = false;
         ImGui::PushID(a.path.c_str());
-        if (tile("##tile", tileSize, m_selected == a.path, it.name,
+        if (tile("##tile", tileSize, isSelected(a.path), it.name,
                  [&](ImDrawList* dl, ImVec2 t0, ImVec2 t1) { drawAssetThumbnail(dl, ctx, a, t0, t1); }, dbl))
-            m_selected = a.path;
+            click(a.path);
         ui::debugRect("asset." + a.path);
         if (ImGui::IsItemHovered()) {
             ui::PathFont pathFont;
             ImGui::SetTooltip("%s\n%s", a.path.c_str(), it.detail.c_str());
         }
-        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) { // onto the canvas or the UI Elements tree
-            ImGui::SetDragDropPayload(kPayloadAsset, a.path.data(), a.path.size());
-            ui::PathFont pathFont;
-            ImGui::TextUnformatted(a.path.c_str());
-            ImGui::EndDragDropSource();
-        }
+        dragFiles(ctx, selectedFiles(ctx, a.path)); // onto the canvas or the UI Elements tree
         itemContextMenu(ctx, a);
         ImGui::PopID();
         if (dbl) m_later = [this, &ctx, asset = a] { openAsset(ctx, asset); };
@@ -691,7 +747,9 @@ void AssetsPanel::folderMenu(EditorContext& ctx) {
 
 void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a) {
     if (!ui::beginPopupContextItem("##assetCtx")) return;
+    if (!isSelected(a.path)) m_selection = {a.path};
     m_selected = a.path;
+    const bool several = m_selection.size() > 1;
     const bool folder = a.type == assets::AssetType::Folder, prefab = assets::isPrefabLike(a.type), uiDoc = a.type == assets::AssetType::Ui;
     if (ui::beginMenu("Create")) {
         createItems(ctx);
@@ -702,15 +760,8 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
     if (prefab && ui::menuItem(uiDoc ? "Add to Scene" : "Instantiate", nullptr, false, !ctx.playing)) ctx.commands->instantiatePrefab(a.path);
     if (a.type == assets::AssetType::Model && ctx.assetOps.newModelPrefab && ui::menuItem("Make Prefab of Its Parts"))
         m_makePrefabOf = a.path; // once the list is drawn: making it changes the list
-    if (ui::menuItem("Delete")) {
-        m_deleteTarget = a.path;
-        m_openDelete = true;
-    }
-    if (ui::menuItem("Rename")) {
-        m_renameTarget = a.path;
-        std::snprintf(m_nameBuf, sizeof(m_nameBuf), "%s", folder ? a.name.c_str() : (a.name + "." + a.extension).c_str());
-        m_openRename = true;
-    }
+    if (ui::menuItem(several ? std::format("Delete {} Files", m_selection.size()).c_str() : "Delete", "Del")) m_dialogs.remove(selectedFiles(ctx, a.path));
+    if (ui::menuItem("Rename", "F2", false, !several)) m_dialogs.rename(ctx.assets->absolutePath(a.path));
     if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(ctx.assets->absolutePath(a.path).string().c_str());
     ui::menuSeparator();
     if (ui::menuItem("Import New Asset...", "Mod+I")) m_later = [&ctx, folder = m_folder] { ctx.assetOps.importFiles(folder); };
@@ -731,54 +782,10 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
 }
 
 void AssetsPanel::drawDialogs(EditorContext& ctx) {
-    const ThemeMetrics& m = metrics();
     if (const std::function<void()> run = std::exchange(m_later, nullptr)) run(); // it may change the list
     if (const std::string model = std::exchange(m_makePrefabOf, {}); !model.empty())
         if (const std::string made = ctx.assetOps.newModelPrefab(model); !made.empty()) m_selected = made;
-    if (m_openRename) {
-        ImGui::OpenPopup("Rename Asset");
-        m_openRename = false;
-    }
-    if (m_openDelete) {
-        ImGui::OpenPopup("Delete Asset");
-        m_openDelete = false;
-    }
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.0f, 14.0f});
-    ImGui::SetNextWindowSize({380.0f, 0.0f});
-    if (ui::beginDialog("Rename Asset", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
-        ImGui::TextDisabled("%s", m_renameTarget.c_str());
-        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::SetNextItemWidth(-1.0f);
-        const bool enter = ImGui::InputText("##newname", m_nameBuf, sizeof(m_nameBuf),
-                                            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
-        ImGui::TextDisabled("Scenes that use this asset by path are not updated (M2).");
-        ImGui::Dummy({0, 6.0f});
-        if (ui::secondaryButton("##cancel", nullptr, "Cancel", {80.0f, m.inputHeight})) ImGui::CloseCurrentPopup();
-        ImGui::SameLine();
-        if (ui::primaryButton("##ok", nullptr, "Rename", {90.0f, m.inputHeight}) || enter) {
-            report(ctx.assetOps.rename(m_renameTarget, m_nameBuf));
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-    ImGui::SetNextWindowSize({380.0f, 0.0f});
-    if (ui::beginDialog("Delete Asset", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
-#if defined(__APPLE__)
-        ImGui::TextWrapped("Move %s to the Trash?", m_deleteTarget.c_str());
-#else
-        ImGui::TextWrapped("Delete %s permanently?", m_deleteTarget.c_str());
-#endif
-        ImGui::Dummy({0, 6.0f});
-        if (ui::secondaryButton("##cancel", nullptr, "Cancel", {80.0f, m.inputHeight})) ImGui::CloseCurrentPopup();
-        ImGui::SameLine();
-        if (ui::primaryButton("##ok", nullptr, "Delete", {90.0f, m.inputHeight})) {
-            report(ctx.assetOps.remove(m_deleteTarget));
-            if (m_selected == m_deleteTarget) m_selected.clear();
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-    ImGui::PopStyleVar();
+    m_dialogs.draw(ctx);
 }
 
 } // namespace ayana::editor

@@ -450,6 +450,7 @@ private:
     void openFloatingPanel(const std::string& id, ImVec2 topRight, ImVec2 size);
     std::vector<platform::MenuItem> viewSideItems();
     void rebuildMenus(); // after the list of saved layouts changes
+    void installFileOps(); // FileOps.cpp
     void openAsset(const std::string& path);
     void playPreview(const std::string& path);
     audio::Voice m_previewVoice;

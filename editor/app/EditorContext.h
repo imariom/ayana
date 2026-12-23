@@ -37,6 +37,7 @@ struct ProfilerData;
 
 // Drag and drop payload types.
 inline constexpr const char* kPayloadEntity = "AYANA_ENTITY"; // scene::EntityId
+inline constexpr const char* kPayloadFile = "AYANA_FILE";     // other files: EditorContext::draggedFiles
 inline constexpr const char* kPayloadAsset = "AYANA_ASSET";   // asset path (chars, no terminator)
 
 // The 2D tool strip: Select, the tile tools, and Edit Collider (D-135).
@@ -301,6 +302,24 @@ struct EditorContext {
     std::string selectedAsset;       // the Assets panel's selection (asset path), for the Assets menu
     std::string currentAssetFolder;  // the folder the Assets panel shows ("" = root)
 
+    // Any files of the project, by absolute path (FileOps.cpp, D-330). Each is one undo step; they return an error or "".
+    struct FileOps {
+        std::function<bool(const std::filesystem::path&)> fixed; // can't be renamed, moved or deleted
+        std::function<std::string(const std::filesystem::path& file, const std::string& name)> rename;
+        std::function<std::string(const std::vector<std::filesystem::path>&)> remove;
+        std::function<std::string(const std::vector<std::filesystem::path>&, const std::filesystem::path& folder)> move;
+        // A folder, or an empty file when the name has an extension. Where it is, or empty.
+        std::function<std::filesystem::path(const std::filesystem::path& folder, const std::string& name)> create;
+        std::function<void(const std::vector<std::filesystem::path>& from, const std::filesystem::path& folder)> import;
+    } files;
+    std::vector<std::filesystem::path> draggedFiles; // the ones dragged now, or last
+    // What Delete, Rename and Select All do while a panel of files has the focus, instead of the scene's objects. The panel
+    // sets them each frame.
+    struct PanelCommands {
+        std::function<void()> remove, rename, selectAll;
+    } panelCommands;
+    std::vector<std::filesystem::path> droppedFiles; // dropped on the window from Finder or Explorer; the panel under the mouse takes them
+
     // Asset file operations (EditorApp, AssetOps.cpp). Paths are asset paths
     // relative to the Assets folder; functions return an error message or "".
     struct AssetOps {
@@ -308,7 +327,7 @@ struct EditorContext {
         std::function<void(const std::string& path)> reveal;        // Finder / Explorer
         std::function<void(const std::string& path)> openExternally;
         std::function<std::string(const std::string& path, const std::string& newName)> rename;
-        std::function<std::string(const std::string& path)> remove;  // Trash where available
+        std::function<std::string(const std::string& path)> remove;  // to the Trash once the project closes
         std::function<std::string(const std::string& folder)> newFolder;
         std::function<std::string(const std::string& folder)> newScene;
         std::function<std::string(const std::string& folder)> newUi; // a UI document (D-104)

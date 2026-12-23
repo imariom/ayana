@@ -954,7 +954,10 @@ void EditorApp::frame(f32 dt) {
         const bool isKey = e.type == platform::EventType::KeyDown || e.type == platform::EventType::KeyUp ||
                            e.type == platform::EventType::TextInput;
         if (isKey && io.WantTextInput && !m_ctx.flying) continue; // typing into a field
-        if (e.type == platform::EventType::FileDropped && m_showHub) hubFileDropped(e.text);
+        if (e.type == platform::EventType::FileDropped) {
+            if (m_showHub) hubFileDropped(e.text);
+            else m_ctx.droppedFiles.emplace_back(e.text);
+        }
         if (m_options.debugClickSearch && e.type == platform::EventType::MouseButtonDown)
             log::info("debug-click-search: mouse down at ({:.0f}, {:.0f})", e.x, e.y);
         if (m_options.checkName.empty() || m_options.debugClickSearch) m_input.handle(e);
@@ -1716,6 +1719,7 @@ void EditorApp::stepFrame() {
 
 void EditorApp::drawUi() {
     dispatchMenuShortcuts();
+    m_ctx.panelCommands = {}; // a panel of files with the focus sets them again
     drawTopBar();
     if (m_ctx.playing) drawPlayBanner();
     else drawAgentBanner();

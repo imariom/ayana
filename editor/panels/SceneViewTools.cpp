@@ -918,16 +918,26 @@ void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             if (!(engine && ctx.commands->createBuiltin(path, scene::kNoEntity, at) != scene::kNoEntity) &&
                 !ctx.commands->setMaterial(pick(ctx, min, max, mouse), engine ? std::string() : path))
                 log::info("Drop a material on an object that shows a mesh");
-        } else if (a && a->type == assets::AssetType::Texture) {
-            ctx.commands->createSprite(path, scene::kNoEntity, at);
-        } else if (a && a->type == assets::AssetType::Audio) {
-            ctx.commands->createAudioSource(path);
-        } else if (a && a->type == assets::AssetType::Model) {
-            ctx.commands->createModel(path, scene::kNoEntity, at);
-        } else if (a && assets::isPrefabLike(a->type)) {
-            ctx.commands->instantiatePrefab(path, scene::kNoEntity, at);
-        } else if (a) {
-            log::info("{} files can't be placed in a scene", assets::toString(a->type));
+        } else if (a) { // every file that was dragged, beside each other
+            std::vector<std::string> paths;
+            for (const std::filesystem::path& f : ctx.draggedFiles) paths.push_back(f.lexically_relative(ctx.assets->root()).generic_string());
+            if (std::ranges::find(paths, path) == paths.end()) paths = {path};
+            if (paths.size() > 1) ctx.commands->beginStep(std::format("Place {} assets", paths.size()));
+            for (const std::string& each : paths) {
+                const assets::AssetInfo* asset = ctx.assets->find(each);
+                if (!asset) continue;
+                const vec3 where = at;
+                at.x += 1.5f;
+                switch (asset->type) {
+                case assets::AssetType::Texture: ctx.commands->createSprite(each, scene::kNoEntity, where); break;
+                case assets::AssetType::Audio: ctx.commands->createAudioSource(each); break;
+                case assets::AssetType::Model: ctx.commands->createModel(each, scene::kNoEntity, where); break;
+                case assets::AssetType::Prefab:
+                case assets::AssetType::Ui: ctx.commands->instantiatePrefab(each, scene::kNoEntity, where); break;
+                default: log::info("{} can't be placed in a scene", each);
+                }
+            }
+            if (paths.size() > 1) ctx.commands->endStep();
         }
     }
     ImGui::EndDragDropTarget();

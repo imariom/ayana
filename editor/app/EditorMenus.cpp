@@ -87,10 +87,17 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  item("Paste", "Mod+V", [this] { m_commands.paste(m_ctx.scene->parent(m_ctx.selected)); },
                       [this, editing] { return editing() && m_commands.canPaste(); }),
                  item("Duplicate", "Mod+D", [this] { m_commands.duplicateSelected(); }, withSelection),
-                 item("Rename", "F2", [this] { m_ctx.renameRequest = true; }, withSelection),
-                 item("Delete", "Del", [this] { deleteCommand(); }, withSelection),
+                 item("Rename", "F2", [this] {
+                     if (m_ctx.panelCommands.rename) m_ctx.panelCommands.rename();
+                     else m_ctx.renameRequest = true;
+                 }, [this, editing, withSelection] { return m_ctx.panelCommands.rename ? editing() : withSelection(); }),
+                 item("Delete", "Del", [this] { deleteCommand(); },
+                      [this, editing, withSelection] { return m_ctx.panelCommands.remove ? editing() : withSelection(); }),
                  sep(),
-                 item("Select All", "Mod+A", [this] { m_commands.selectAll(); }, [this, editing] { return editing() && !m_scene.all().empty(); }),
+                 item("Select All", "Mod+A", [this] {
+                     if (m_ctx.panelCommands.selectAll) m_ctx.panelCommands.selectAll();
+                     else m_commands.selectAll();
+                 }, [this, editing] { return editing() && (m_ctx.panelCommands.selectAll || !m_scene.all().empty()); }),
                  item("Deselect All", "Mod+Shift+A", [this] { m_commands.deselectAll(); }, withSelection),
                  item("Invert Selection", {}, [this] { m_commands.invertSelection(); }, [this] { return !m_scene.all().empty(); }),
                  item("Select Children", {}, [this] { m_commands.selectChildren(); }, withSelection), sep(),
@@ -226,6 +233,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
 }
 
 void EditorApp::deleteCommand() {
+    if (m_ctx.panelCommands.remove) return m_ctx.panelCommands.remove();
     // A tool with something of its own selected (the Edit Shape tool's polygon point) takes it first.
     if (!(m_ctx.deleteInTool && m_ctx.deleteInTool())) m_commands.deleteSelected();
 }
