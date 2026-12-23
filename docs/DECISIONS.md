@@ -4167,6 +4167,8 @@ tooltip could open as a separate window with a dark background, which made it un
 * **Measured** on an Apple M5, Release, 1920 x 1080, with the sun and 16 lamps, all with shadows: 1.1 to 1.4 ms in all.
 * Not done: particles, hair and unlit sprites in 3D take no fog, as before. The fog's own color doesn't follow global illumination. The sky overhead
   takes what fog there is up to Light Distance, where the plain fog spares it: a scene with thick fog wants Thins with Height.
+* **A packaged game may take 21 MB on disk,** 18 before (D-276, the 2D sample game; its download stays under 7): every game carries the engine's shaders for both
+  graphics systems, and milestone 5's drawing (this fog, richer surfaces, reflections, upscaling) adds about 2.5 MB of them.
 
 ## D-358 Reflections (2026-12-23, TODO 5.7)
 
