@@ -1,6 +1,7 @@
 // Checks of what people do in the panels (D-326): each is a list of steps, a few frames apart, that click and drag what's on
 // screen by the name it gave ui::debugRect. `--debug-<name>` runs one on a copy of the Sandbox.
 #include "../../panels/Panel.h"
+#include "../../panels/TimelinePanel.h"
 #include "../EditorApp.h"
 #include "assist/AssistSession.h"
 #include "../TabLayout.h"
@@ -54,7 +55,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene"};
 
 } // namespace
 
@@ -318,6 +319,111 @@ void EditorApp::debugWorkflow() {
         });
         doubleClick("animator.state.Run");
         w.then(4, [expect] { expect(w.find("timeline-play") != nullptr, "a double click on a state edits its clip"); });
+    }
+
+    if (name == "cutscene") { // the Timeline panel (D-365)
+        static std::string path;
+        static scene::EntityId crate, shot;
+        static usize steps = 0;
+        const auto read = [this] {
+            std::vector<std::string> errors;
+            return scene::parseTimeline(readTextFile(m_assets.absolutePath(path)).value_or(std::string()), errors);
+        };
+        // The scene as the views show it: what `look` finds there, with everything put back after.
+        const auto shown = [this](const std::function<void()>& look) {
+            m_timelinePreview.begin(m_ctx, m_scene);
+            look();
+            m_timelinePreview.end(m_scene);
+        };
+        const auto to = [](std::string what, float x, float y = 0.5f) { w.then(2, [what, x, y] { w.move(what, x, y); }); };
+        const auto mouse = [](bool down) { w.then(2, [down] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down); }); };
+        if (m_assets.find("Timelines/opening.timeline")) { // samples/Threshold: a picture of it for the documentation, with --screenshot
+            w.then(1, [this] {
+                m_ctx.selectedAsset = "Timelines/opening.timeline";
+                openFloatingPanel("Timeline", {1000.0f, 380.0f}, {240.0f, 420.0f});
+            });
+            to("cutscene.ruler", 0.68f);
+            mouse(true);
+            mouse(false);
+            click("cutscene.item.6.1");
+            w.then(2000, [] {});
+            return;
+        }
+        w.then(1, [this] {
+            crate = m_commands.create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{});
+            shot = m_commands.create(EditorCommands::Create::Camera, scene::kNoEntity, math::vec3{0, 1, 9});
+            m_scene.info(crate).name = "Moving Crate";
+            m_scene.info(shot).name = "Side Shot";
+            m_commands.markEdit("Name Them");
+            path = m_ctx.assetOps.newTimeline("");
+            m_ctx.selectedAsset = path;
+            m_ctx.selectOnly(crate);
+            openFloatingPanel("Timeline", {900.0f, 300.0f}, {260.0f, 480.0f});
+        });
+        w.then(8, [this] { steps = m_commands.undoCount(); });
+        click("cutscene.add-track");
+        w.then(4, [] {});
+        click("track.position");
+        w.then(4, [] {});
+        click("cutscene.add-item"); // at the playhead, which is at the start
+        w.then(4, [this, expect, read] {
+            const auto t = read();
+            expect(t.tracks.size() == 1 && t.tracks[0].object == "Moving Crate" && t.tracks[0].field == "position" && t.tracks[0].items.size() == 1 && m_commands.undoCount() == steps + 2,
+                   "+ Track adds the selected object's position, and + Key a key, each one undo step");
+        });
+        click("cutscene.ruler"); // 2.5 of 5 seconds
+        w.then(3, [this, expect] {
+            expect(m_ctx.timeline.seconds == 2.5f && ImGui::GetFrameCount() - m_ctx.timeline.frame <= 1, "a click on the ruler puts the playhead there and shows that moment");
+            m_scene.transform(crate).position = {4, 0, 0};
+            m_commands.markEdit("Move");
+        });
+        w.then(4, [this, expect] { expect(ImGui::GetFrameCount() - m_ctx.timeline.frame > 1, "moving the object ends the preview, so that it's seen where it goes"); });
+        doubleClick("cutscene.lane.0");
+        w.then(4, [expect, read] {
+            const auto t = read();
+            expect(t.tracks[0].items.size() == 2 && t.tracks[0].items[1].at == 2.5f && t.tracks[0].items[1].value.x == 4.0f, "a double click on the lane adds a key there, of how the object is now");
+        });
+        to("cutscene.ruler", 0.25f);
+        mouse(true);
+        mouse(false);
+        w.then(3, [this, expect, shown] {
+            float x = 0.0f;
+            shown([&] { x = m_scene.transform(crate).position.x; });
+            expect(std::abs(x - 2.0f) < 0.05f && m_scene.transform(crate).position.x == 4.0f, std::format("between the keys the views show it halfway ({}), and the scene itself stays", x));
+        });
+        hover("cutscene.item.0.1");
+        mouse(true);
+        to("cutscene.lane.0", 0.7f);
+        to("cutscene.lane.0", 0.8f);
+        mouse(false);
+        w.then(4, [expect, read] {
+            const auto t = read();
+            expect(t.tracks[0].items.size() == 2 && t.tracks[0].items[1].at == 4.0f, "a key is dragged to another time, on steps of 0.05 s");
+        });
+        w.then(1, [this] { deleteCommand(); });
+        w.then(4, [this, expect, read] {
+            expect(read().tracks[0].items.size() == 1 && m_scene.exists(crate), "Delete removes the key, not the object");
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, read] {
+            expect(read().tracks[0].items.size() == 2, "undo brings it back");
+            m_ctx.selectOnly(shot);
+        });
+        click("cutscene.add-track");
+        w.then(4, [] {});
+        click("track.camera");
+        w.then(4, [] {});
+        doubleClick("cutscene.lane.1");
+        to("cutscene.ruler", 0.9f);
+        mouse(true);
+        mouse(false);
+        w.then(3, [this, expect, shown, read] {
+            const auto t = read();
+            expect(t.tracks.size() == 2 && t.tracks[1].items.size() == 1 && t.tracks[1].items[0].name == "Side Shot", "a camera track shows the selected camera");
+            scene::EntityId main;
+            shown([&] { main = m_scene.mainCamera(); });
+            expect(main == shot && m_scene.mainCamera() != shot, "the Game view shows it while the preview is on");
+        });
     }
 
     if (name == "git") {

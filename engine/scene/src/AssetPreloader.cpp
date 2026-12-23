@@ -5,6 +5,7 @@
 #include "ayana/scene/Animation2D.h"
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/SceneFile.h"
+#include "ayana/scene/Timeline.h"
 
 #include <algorithm>
 #include <map>
@@ -32,10 +33,10 @@ void collect(const reflect::TypeInfo& type, const void* object, std::set<std::st
     for (const reflect::FieldInfo& f : type.fields) collectValue(f, *f.type, f.get(const_cast<void*>(object)), out);
 }
 
-// Files that name others: scenes, prefabs, UI documents, animators (their clips) and clips (their sheet).
+// Files that name others: scenes, prefabs, UI documents, timelines (their sounds), animators (their clips) and clips (their sheet).
 bool namesOthers(assets::AssetType t) {
     using enum assets::AssetType;
-    return t == Scene || t == Animator || t == Animation || assets::isPrefabLike(t);
+    return t == Scene || t == Animator || t == Animation || t == Timeline || assets::isPrefabLike(t);
 }
 
 } // namespace
@@ -80,6 +81,10 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
         std::vector<std::string> ignored; // whoever plays a broken file reports it
         if (file.type == assets::AssetType::Animator) {
             for (const auto& state : parseAnimator(readTextFile(source).value_or(std::string()), ignored).states) refs.push_back(state.clip);
+        } else if (file.type == assets::AssetType::Timeline) {
+            for (const auto& track : parseTimeline(readTextFile(source).value_or(std::string()), ignored).tracks)
+                if (track.kind == Timeline::Track::Kind::Sound)
+                    for (const auto& sound : track.items) refs.push_back(sound.name);
         } else if (file.type == assets::AssetType::Animation) {
             refs.push_back(parseClip(readTextFile(source).value_or(std::string()), ignored).texture);
         } else {

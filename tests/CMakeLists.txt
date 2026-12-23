@@ -40,7 +40,7 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp test_light_gameplay.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_timeline.cpp test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp test_light_gameplay.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
@@ -156,6 +156,9 @@ if(TARGET ayana-player)
     add_test(NAME sample_contraption
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_contraption.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_contraption PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_threshold
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_threshold.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_threshold PROPERTIES LABELS sample TIMEOUT 240)
     add_test(NAME sample_breeze
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_breeze.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_breeze PROPERTIES LABELS sample TIMEOUT 240)
@@ -255,7 +258,7 @@ foreach(_check palette topbar tabs inspector context sliders preferences menus f
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
-foreach(_check browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git graph assist-type project-settings scroll-tabs)
+foreach(_check browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git graph assist-type project-settings scroll-tabs cutscene)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's

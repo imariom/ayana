@@ -189,6 +189,7 @@ struct ScriptSystem::Impl final : api::Host {
     scene::AnimatorSystem2D animators; // Animator 2D (M3-G step 18)
     scene::NavigationSystem navigation;  // walks on Navigation Meshes (TODO 3.9)
     scene::AnimatorSystem3D animators3D; // Animator 3D (TODO 3.6)
+    scene::TimelineSystem timelines;     // Timeline (TODO 5.14)
     std::string languageAtStart;       // text.set_language is undone at shutdown (the editor's Stop, D-191)
 
     // An animator reached a clip's event: on_animation_event on the object's started scripts that are on.
@@ -2483,6 +2484,8 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->animators.setLoader(m->loader);
     m->ctx.animators = &m->animators;
     m->ctx.animators3D = &m->animators3D;
+    m->timelines.setLoader(m->loader);
+    m->ctx.timelines = &m->timelines;
     m->animators3D.setPhysics(m->ctx.physics3D);
     m->ctx.navigation = &m->navigation;
     m->navigation.setPhysics(m->ctx.physics3D);
@@ -2725,6 +2728,9 @@ void ScriptSystem::update(float dt) {
         m->runTimers(); // M3-G step 4: due timers, before on_update
         m->runTweens(); // M3-G step 12: then the tweens, so on_update sees where they are
         m->runWalkers(dt); // M3-G step 17: and the walking objects
+        api::deliverTimelineEvents(m->ctx, m->timelines.update(*m->scene, dt, [this](EntityId e) { // D-365: and the timelines
+                                       if (m->simulation) m->simulation->syncTransform(*m->scene, e);
+                                   }));
         m->navigation.update(*m->scene, dt);
     }
     m->run(m->existing(), Backend::Phase::Update, dt);
@@ -2897,6 +2903,7 @@ void ScriptSystem::invalidateAnimation(std::string_view path) {
     if (!m) return;
     m->animators.invalidate(path);
     m->animators3D.invalidate(path);
+    m->timelines.invalidate(path);
 }
 
 math::vec4 ScriptSystem::screenFade() const {

@@ -184,6 +184,8 @@ public:
         std::string name;
     };
     std::vector<Event> update(Scene& scene, float dt);
+    // One object as it is, or as a timeline has it, without time passing: what an editor shows (D-365).
+    void show(Scene& scene, EntityId id);
     // Forgets a file read before (it changed on disk); empty: every file.
     void invalidate(std::string_view path = {});
 
@@ -200,7 +202,9 @@ public:
     const AnimationClip2D* clip(const std::string& path);
 
 private:
+    void step(Scene& scene, EntityId id, float dt, std::vector<Event>& events);
     void poseSkins(Scene& scene);
+    void poseSkin(Scene& scene, EntityId id, SpriteSkin& skin);
 
     TextLoader m_loader;
     std::unordered_map<std::string, std::unique_ptr<AnimatorController2D>> m_animators;

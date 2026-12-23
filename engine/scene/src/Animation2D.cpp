@@ -740,6 +740,78 @@ bool setAnimatorParam(const AnimatorController2D& animator, AnimatorParams& para
     return true;
 }
 
+void AnimatorSystem2D::step(Scene& scene, EntityId id, float dt, std::vector<Event>& events) {
+    Animator2D& a = *scene.get<Animator2D>(id);
+    const AnimatorController2D* ctrl = animator(a.animator);
+    if (!ctrl) return;
+    if (a.loaded != a.animator) { // a new animator: its parameters' starting values, its start state
+        a.loaded = a.animator;
+        a.params.clear();
+        for (const auto& p : ctrl->params) a.params.emplace_back(p.name, p.value);
+        enter(a, ctrl->start);
+    }
+    // Transitions: "Any" first, then the current state's, in file order; one a frame.
+    const std::string shown = std::exchange(a.shown, {}); // by a timeline (D-365), which knows when: no transitions, no time of its own
+    if (!shown.empty()) {
+        if (shown != a.state) enter(a, shown);
+        a.time = a.shownTime;
+        a.fadeLeft = 0.0f;
+    }
+    const AnimatorController2D::State* st = ctrl->state(a.state);
+    const AnimationClip2D* stClip = st ? clip(st->clip) : nullptr;
+    for (const bool any : {true, false}) {
+        if (!shown.empty()) break;
+        const AnimatorController2D::Transition* taken = nullptr;
+        for (const auto& t : ctrl->transitions)
+            if ((any ? t.from == "Any" && t.to != a.state : t.from == a.state) &&
+                conditionsHold(*ctrl, a.params, t.conditions, stClip && a.time * std::max(0.0f, st->speed) >= stClip->length())) {
+                taken = &t;
+                break;
+            }
+        if (!taken) continue;
+        for (const auto& c : taken->conditions) // triggers are used up
+            if (const auto* p = ctrl->param(c.param); p && p->type == AnimatorController2D::Param::Type::Trigger)
+                if (float* v = paramSlot(a, c.param)) *v = 0.0f;
+        enter(a, taken->to);
+        st = ctrl->state(a.state);
+        stClip = st ? clip(st->clip) : nullptr;
+        break;
+    }
+    if (!st || !stClip) return;
+    const float before = a.time * st->speed;
+    const float step = shown.empty() ? std::max(0.0f, dt) * std::max(0.0f, a.speed) : 0.0f;
+    a.time += step;
+    a.fadeTime += step;
+    a.fadeLeft = std::max(0.0f, a.fadeLeft - step);
+    const float now = a.time * st->speed;
+    // Events: each clip frame reached since last time, in order (several in one long frame, through loops).
+    const i64 n = stClip->steps();
+    const auto stepAt = [&](float t) {
+        const i64 k = stClip->fps > 0.0f ? static_cast<i64>(std::floor(t * stClip->fps + 1e-4f)) : 0;
+        return stClip->loop ? k : std::min(k, n - 1);
+    };
+    const i64 from = a.clipIndex < 0 ? -1 : stepAt(before), to = stepAt(now);
+    for (i64 k = from + 1; k <= to && k - from <= 4 * n; ++k)
+        for (const auto& e : stClip->events)
+            if (e.frame == static_cast<i32>(k % n)) events.push_back({id, e.name});
+    a.clipIndex = static_cast<i32>(to % std::max<i64>(n, 1));
+    // The Sprite Renderer shows the frame (a still image of it: the animator is its clock).
+    if (SpriteRenderer* sprite = stClip->pictures ? scene.get<SpriteRenderer>(id) : nullptr) {
+        if (!stClip->texture.empty()) sprite->texture = stClip->texture;
+        sprite->columns = stClip->columns;
+        sprite->rows = stClip->rows;
+        sprite->firstFrame = clipFrameAt(*stClip, now);
+        sprite->frameCount = 1;
+        sprite->fps = 0.0f;
+    }
+}
+
+void AnimatorSystem2D::show(Scene& scene, EntityId id) {
+    std::vector<Event> ignored;
+    if (scene.has<Animator2D>(id)) step(scene, id, 0.0f, ignored);
+    if (SpriteSkin* skin = scene.get<SpriteSkin>(id)) poseSkin(scene, id, *skin);
+}
+
 std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, float dt) {
     AYANA_PROFILE_SCOPE_IN(Game, "Animation");
     std::vector<Event> events;
@@ -748,64 +820,7 @@ std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, floa
         if (a.enabled && scene.isActiveInHierarchy(id)) ids.push_back(id);
     });
     std::sort(ids.begin(), ids.end(), [](EntityId x, EntityId y) { return x.bits() < y.bits(); }); // a fixed order
-    for (const EntityId id : ids) {
-        Animator2D& a = *scene.get<Animator2D>(id);
-        const AnimatorController2D* ctrl = animator(a.animator);
-        if (!ctrl) continue;
-        if (a.loaded != a.animator) { // a new animator: its parameters' starting values, its start state
-            a.loaded = a.animator;
-            a.params.clear();
-            for (const auto& p : ctrl->params) a.params.emplace_back(p.name, p.value);
-            enter(a, ctrl->start);
-        }
-        // Transitions: "Any" first, then the current state's, in file order; one a frame.
-        const AnimatorController2D::State* st = ctrl->state(a.state);
-        const AnimationClip2D* stClip = st ? clip(st->clip) : nullptr;
-        for (const bool any : {true, false}) {
-            const AnimatorController2D::Transition* taken = nullptr;
-            for (const auto& t : ctrl->transitions)
-                if ((any ? t.from == "Any" && t.to != a.state : t.from == a.state) &&
-                    conditionsHold(*ctrl, a.params, t.conditions, stClip && a.time * std::max(0.0f, st->speed) >= stClip->length())) {
-                    taken = &t;
-                    break;
-                }
-            if (!taken) continue;
-            for (const auto& c : taken->conditions) // triggers are used up
-                if (const auto* p = ctrl->param(c.param); p && p->type == AnimatorController2D::Param::Type::Trigger)
-                    if (float* v = paramSlot(a, c.param)) *v = 0.0f;
-            enter(a, taken->to);
-            st = ctrl->state(a.state);
-            stClip = st ? clip(st->clip) : nullptr;
-            break;
-        }
-        if (!st || !stClip) continue;
-        const float before = a.time * st->speed;
-        const float step = std::max(0.0f, dt) * std::max(0.0f, a.speed);
-        a.time += step;
-        a.fadeTime += step;
-        a.fadeLeft = std::max(0.0f, a.fadeLeft - step);
-        const float now = a.time * st->speed;
-        // Events: each clip frame reached since last time, in order (several in one long frame, through loops).
-        const i64 n = stClip->steps();
-        const auto stepAt = [&](float t) {
-            const i64 k = stClip->fps > 0.0f ? static_cast<i64>(std::floor(t * stClip->fps + 1e-4f)) : 0;
-            return stClip->loop ? k : std::min(k, n - 1);
-        };
-        const i64 from = a.clipIndex < 0 ? -1 : stepAt(before), to = stepAt(now);
-        for (i64 k = from + 1; k <= to && k - from <= 4 * n; ++k)
-            for (const auto& e : stClip->events)
-                if (e.frame == static_cast<i32>(k % n)) events.push_back({id, e.name});
-        a.clipIndex = static_cast<i32>(to % std::max<i64>(n, 1));
-        // The Sprite Renderer shows the frame (a still image of it: the animator is its clock).
-        if (SpriteRenderer* sprite = stClip->pictures ? scene.get<SpriteRenderer>(id) : nullptr) {
-            if (!stClip->texture.empty()) sprite->texture = stClip->texture;
-            sprite->columns = stClip->columns;
-            sprite->rows = stClip->rows;
-            sprite->firstFrame = clipFrameAt(*stClip, now);
-            sprite->frameCount = 1;
-            sprite->fps = 0.0f;
-        }
-    }
+    for (const EntityId id : ids) step(scene, id, dt, events);
     poseSkins(scene);
     return events;
 }
@@ -813,28 +828,30 @@ std::vector<AnimatorSystem2D::Event> AnimatorSystem2D::update(Scene& scene, floa
 // Sprite Skins (D-299): the bones as their Animator 2D's state's clip has them, faded from the state before, with the
 // scripts' turns on top.
 void AnimatorSystem2D::poseSkins(Scene& scene) {
-    scene.world().view<SpriteSkin>().each([&](EntityId id, SpriteSkin& skin) {
-        if (!skin.enabled || skin.bones.empty() || !scene.isActiveInHierarchy(id)) {
-            skin.pose.clear();
-            return;
-        }
-        const Animator2D* a = scene.get<Animator2D>(id);
-        const AnimatorController2D* ctrl = a && a->enabled && !a->loaded.empty() ? animator(a->loaded) : nullptr;
-        const auto clipOf = [&](const std::string& state, float time, float& seconds) -> const AnimationClip2D* {
-            const AnimatorController2D::State* st = ctrl ? ctrl->state(state) : nullptr;
-            const AnimationClip2D* c = st ? clip(st->clip) : nullptr;
-            seconds = st ? time * st->speed : 0.0f;
-            return c && !c->bones.empty() ? c : nullptr;
-        };
-        float now = 0.0f, then = 0.0f;
-        const AnimationClip2D* playing = a ? clipOf(a->state, a->time, now) : nullptr;
-        const AnimationClip2D* before = a && a->fadeLeft > 0.0f ? clipOf(a->fadeFrom, a->fadeTime, then) : nullptr;
-        if (!playing && !before && skin.turns.empty()) {
-            skin.pose.clear();
-            return;
-        }
-        poseSpriteSkin(skin, playing, now, before, then, before ? 1.0f - a->fadeLeft / kBoneFade : 1.0f);
-    });
+    scene.world().view<SpriteSkin>().each([&](EntityId id, SpriteSkin& skin) { poseSkin(scene, id, skin); });
+}
+
+void AnimatorSystem2D::poseSkin(Scene& scene, EntityId id, SpriteSkin& skin) {
+    if (!skin.enabled || skin.bones.empty() || !scene.isActiveInHierarchy(id)) {
+        skin.pose.clear();
+        return;
+    }
+    const Animator2D* a = scene.get<Animator2D>(id);
+    const AnimatorController2D* ctrl = a && a->enabled && !a->loaded.empty() ? animator(a->loaded) : nullptr;
+    const auto clipOf = [&](const std::string& state, float time, float& seconds) -> const AnimationClip2D* {
+        const AnimatorController2D::State* st = ctrl ? ctrl->state(state) : nullptr;
+        const AnimationClip2D* c = st ? clip(st->clip) : nullptr;
+        seconds = st ? time * st->speed : 0.0f;
+        return c && !c->bones.empty() ? c : nullptr;
+    };
+    float now = 0.0f, then = 0.0f;
+    const AnimationClip2D* playing = a ? clipOf(a->state, a->time, now) : nullptr;
+    const AnimationClip2D* before = a && a->fadeLeft > 0.0f ? clipOf(a->fadeFrom, a->fadeTime, then) : nullptr;
+    if (!playing && !before && skin.turns.empty()) {
+        skin.pose.clear();
+        return;
+    }
+    poseSpriteSkin(skin, playing, now, before, then, before ? 1.0f - a->fadeLeft / kBoneFade : 1.0f);
 }
 
 bool AnimatorSystem2D::setParam(Scene& scene, EntityId e, std::string_view name, float value,

@@ -755,6 +755,70 @@ void entity_play_clip(Context& ctx, EntityId e, std::string_view clip, std::opti
     if (!ctx.animators3D->play(*ctx.scene, e, clip, fade, error)) ctx.fail("play_clip: " + error);
 }
 
+void deliverTimelineEvents(Context& ctx, const std::vector<scene::TimelineSystem::Event>& events) {
+    using Event = scene::TimelineSystem::Event;
+    for (const Event& ev : events) {
+        if (ev.kind == Event::Kind::Sound) {
+            constexpr audio::Group groups[] = {audio::Group::Effects, audio::Group::Music, audio::Group::Voice};
+            scene::TimelinePlayer* p = ctx.scene->exists(ev.entity) ? ctx.scene->get<scene::TimelinePlayer>(ev.entity) : nullptr;
+            if (!ctx.audio || !p) continue;
+            const audio::Voice voice = ctx.audio->play(ev.name, {.volume = ev.volume, .group = groups[static_cast<usize>(ev.group)]});
+            if (voice.id != 0) p->voices.push_back(voice.id);
+        } else if (ctx.host) {
+            CallbackValue who;
+            who.kind = CallbackValue::Kind::Entity;
+            who.entity = ev.entity;
+            ctx.host->emit(ev.kind == Event::Kind::Finished ? "timeline_finished" : ev.name, who);
+        }
+    }
+}
+
+namespace {
+scene::TimelinePlayer* timelineOf(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return nullptr;
+    scene::TimelinePlayer* p = ctx.scene->get<scene::TimelinePlayer>(e);
+    if (!p) ctx.fail(std::format("{}: '{}' has no Timeline", what, ctx.scene->name(e)));
+    else if (!ctx.timelines) ctx.fail(std::format("{}: no game is running", what));
+    return ctx.timelines ? p : nullptr;
+}
+void stopTimelineSounds(Context& ctx, scene::TimelinePlayer& p) {
+    for (const u32 voice : std::exchange(p.voices, {}))
+        if (ctx.audio) ctx.audio->stop({voice});
+}
+} // namespace
+
+void entity_play_timeline(Context& ctx, EntityId e, float from) {
+    scene::TimelinePlayer* p = timelineOf(ctx, e, "play_timeline");
+    if (!p || !finite(ctx, "play_timeline", {from})) return;
+    if (!ctx.timelines->timeline(p->timeline)) return ctx.fail(std::format("play_timeline: '{}' has no timeline to play", ctx.scene->name(e)));
+    stopTimelineSounds(ctx, *p);
+    ctx.timelines->play(*p, from);
+}
+
+void entity_stop_timeline(Context& ctx, EntityId e) {
+    scene::TimelinePlayer* p = timelineOf(ctx, e, "stop_timeline");
+    if (!p) return;
+    stopTimelineSounds(ctx, *p);
+    ctx.timelines->stop(*ctx.scene, e);
+}
+
+void entity_finish_timeline(Context& ctx, EntityId e) {
+    scene::TimelinePlayer* p = timelineOf(ctx, e, "finish_timeline");
+    if (!p) return;
+    stopTimelineSounds(ctx, *p);
+    deliverTimelineEvents(ctx, ctx.timelines->finish(*ctx.scene, e, [&ctx](EntityId moved) { syncBody(ctx, moved); }));
+}
+
+bool entity_timeline_playing(Context& ctx, EntityId e) {
+    const scene::TimelinePlayer* p = timelineOf(ctx, e, "timeline_playing");
+    return p && p->playing;
+}
+
+float entity_timeline_time(Context& ctx, EntityId e) {
+    const scene::TimelinePlayer* p = timelineOf(ctx, e, "timeline_time");
+    return p ? p->time : 0.0f;
+}
+
 float entity_clip_time(Context& ctx, EntityId e) {
     const scene::Animator3D* a = alive(ctx, e) ? ctx.scene->get<scene::Animator3D>(e) : nullptr;
     return a && !a->runs.empty() && !a->runs[0].tracks.empty() ? a->runs[0].tracks.back().time : 0.0f;

@@ -28,6 +28,7 @@
 #include "ayana/scene/Animation3D.h"
 #include "ayana/scene/DebugDraw.h"
 #include "ayana/scene/Terrain.h"
+#include "ayana/scene/Timeline.h"
 #include "ayana/scene/Ui.h"
 
 #include <optional>
@@ -204,6 +205,7 @@ struct Context {
     // Sprite animation (M3-G step 18): ScriptSystem's animators.
     scene::AnimatorSystem2D* animators = nullptr;
     scene::AnimatorSystem3D* animators3D = nullptr; // TODO 3.6
+    scene::TimelineSystem* timelines = nullptr;     // TODO 5.14
     // Display settings and strings (M3-G step 19): what the host reported, changed by requests (each setter counts
     // one in displayVersion, which the host compares with the last it applied).
     DisplaySettings display;
@@ -282,6 +284,9 @@ void updateMusic(Context& ctx);
 void advanceSquashes(Context& ctx);
 // Gameplay rewind (D-285): what each recording object is like now, once a frame after physics.
 void recordRewinds(Context& ctx);
+
+// Timelines (D-365): tells scripts of the events they reached (events.on), and plays the sounds.
+void deliverTimelineEvents(Context& ctx, const std::vector<scene::TimelineSystem::Event>& events);
 
 // The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
 math::vec2 cameraShakeOffset(const Context& ctx);
@@ -619,6 +624,27 @@ float entity_anim_time(Context& ctx, EntityId e);
 /// if the model has none by that name.
 AYANA_FUNCTION(Group = Entity, Method = play_clip)
 void entity_play_clip(Context& ctx, EntityId e, std::string_view clip, std::optional<float> fade = std::nullopt);
+
+/// Plays the object's Timeline, from its start or from a time in seconds. Its named events go to events.on, and
+/// "timeline_finished" when it ends, each with this object.
+AYANA_FUNCTION(Group = Entity, Method = play_timeline)
+void entity_play_timeline(Context& ctx, EntityId e, float from = 0.0f);
+
+/// Stops the object's Timeline where it is, with its sounds. The game's own camera shows again.
+AYANA_FUNCTION(Group = Entity, Method = stop_timeline)
+void entity_stop_timeline(Context& ctx, EntityId e);
+
+/// Skips to the end of the object's Timeline: everything is as its end has it, and its events still to come happen now. Its sounds stop.
+AYANA_FUNCTION(Group = Entity, Method = finish_timeline)
+void entity_finish_timeline(Context& ctx, EntityId e);
+
+/// Whether the object's Timeline is playing.
+AYANA_FUNCTION(Group = Entity, Method = timeline_playing)
+bool entity_timeline_playing(Context& ctx, EntityId e);
+
+/// How far the object's Timeline is, in seconds.
+AYANA_FUNCTION(Group = Entity, Method = timeline_time)
+float entity_timeline_time(Context& ctx, EntityId e);
 
 /// Seconds the object's Animator 3D has been playing its clip, without starting over when it loops (it runs at the component's speed).
 AYANA_FUNCTION(Group = Entity, Method = clip_time)

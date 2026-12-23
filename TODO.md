@@ -747,12 +747,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: Jolt's constraints, with the 2D joints' names and script functions
   - Docs: manual 3d/joints-3d, tutorial contraption, docs/samples/contraption
 
-- [ ] **5.14 Cinematic timeline** `[LOOK]` `[L]`
+- [x] **5.14 Cinematic timeline** `[LOOK]` `[L]` (D-365)
   - Why: cutscenes, intros, scripted moments
   - Current state: the timeline widget edits clips only. Was in the backlog
   - Done when: cameras, animation, sounds, any component's field and events are arranged on tracks, scrubbed in the editor and played from a script
   - Depends on: 1.11
   - Approach: a `.timeline` asset, tracks through reflection, the editor's timeline widget
+  - Docs: manual 3d/timelines, tutorial cutscene, docs/samples/threshold
 
 - [ ] **5.15 Sound with space** `[LOOK]` `[M]`
   - Why: a cave echoes, a door muffles

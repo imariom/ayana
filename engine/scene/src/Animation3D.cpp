@@ -356,6 +356,10 @@ float shortWay(float angle) { return std::remainder(angle, math::kTwoPi); }
 } // namespace
 
 void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& rig, float dt, std::vector<Event>& events) {
+    // While a timeline shows another clip all the way (D-365), its own waits.
+    const std::vector<Animator3D::Shown> held = std::exchange(a.shown, {});
+    const float passing = dt;
+    if (!held.empty() && held.back().part >= 1.0f && !held.back().clip.empty()) dt = 0.0f;
     const AnimatorController2D* ctrl = a.animator.empty() ? nullptr : start(a);
     if (!a.animator.empty() && !ctrl) return;
     if (!ctrl) {
@@ -480,7 +484,26 @@ void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& 
         blendPose(out, shown, std::clamp(counts, 0.0f, 1.0f), rig.from(layer.joint));
     }
 
-    if (FootPlacement* feet = scene.get<FootPlacement>(e); feet && feet->enabled) placeFeet(scene, e, *feet, rig, out, dt);
+    if (!held.empty()) {
+        const Pose own = out;
+        for (const Animator3D::Shown& h : held) {
+            const assets::ModelClip* clip = h.clip.empty() ? nullptr : rig.clip(h.clip);
+            Pose at = clip ? rest : own;
+            if (clip) {
+                sampleClip(*clip, clipTime(*clip, h.seconds, h.loop), at);
+                if (root >= 0) { // Root Motion: it stays where the clip began, and the timeline's own keys move the object
+                    Pose first = rest;
+                    sampleClip(*clip, 0.0f, first);
+                    const auto r = static_cast<usize>(root);
+                    const vec3 now = math::transformPoint(base, at.places[r].position), start = math::transformPoint(base, first.places[r].position);
+                    at.places[r].position = math::transformPoint(toBase, {start.x, now.y, start.z});
+                }
+            }
+            blendPose(out, at, h.part);
+        }
+    }
+
+    if (FootPlacement* feet = scene.get<FootPlacement>(e); feet && feet->enabled) placeFeet(scene, e, *feet, rig, out, passing);
     if (!a.aims.empty()) {
         const mat4 toModel = math::inverse(scene.worldMatrix(e));
         for (const Animator3D::Aim& aim : a.aims) {
@@ -569,26 +592,42 @@ void AnimatorSystem3D::placeFeet(const Scene& scene, EntityId e, FootPlacement& 
     }
 }
 
+// The object's model, when it's to be animated. Another one than before begins afresh.
+const Rig* AnimatorSystem3D::ready(Scene& scene, EntityId e) {
+    Animator3D* a = scene.get<Animator3D>(e);
+    const MeshRenderer* mesh = a ? scene.get<MeshRenderer>(e) : nullptr;
+    if (!mesh || !a->enabled || !scene.isActiveInHierarchy(e)) return nullptr;
+    if (a->model != mesh->model) {
+        a->model = mesh->model;
+        a->runs.clear();
+        a->loaded.clear();
+        a->joints.clear();
+        a->nodes.clear();
+    }
+    return rig(mesh->model);
+}
+
+void AnimatorSystem3D::show(Scene& scene, EntityId e) {
+    std::vector<Event> ignored;
+    if (const Rig* r = ready(scene, e)) pose(scene, e, *scene.get<Animator3D>(e), *r, 0.0f, ignored);
+}
+
 std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, float dt) {
     std::vector<Event> events;
     if (scene.world().count<Animator3D>() == 0) return events;
     for (const EntityId e : scene.all()) {
-        Animator3D* a = scene.get<Animator3D>(e);
-        const MeshRenderer* mesh = a ? scene.get<MeshRenderer>(e) : nullptr;
-        if (!mesh || !a->enabled || !scene.isActiveInHierarchy(e)) continue;
-        if (a->model != mesh->model) {
-            a->model = mesh->model;
-            a->runs.clear();
-            a->loaded.clear();
-            a->joints.clear();
-            a->nodes.clear();
-        }
-        const Rig* r = rig(mesh->model);
+        const Rig* r = ready(scene, e);
         if (!r) continue;
-        if (MotionMatcher* m = scene.get<MotionMatcher>(e); m && m->enabled && match(scene, e, *a, *m, *r, dt)) continue;
+        Animator3D* a = scene.get<Animator3D>(e);
+        if (MotionMatcher* m = scene.get<MotionMatcher>(e); m && m->enabled && a->shown.empty() && match(scene, e, *a, *m, *r, dt)) continue;
         pose(scene, e, *a, *r, dt, events);
     }
-    if (scene.world().count<JointFollower>() == 0) return events;
+    followJoints(scene);
+    return events;
+}
+
+void AnimatorSystem3D::followJoints(Scene& scene) {
+    if (scene.world().count<JointFollower>() == 0) return;
     for (const EntityId e : scene.all()) {
         const JointFollower* f = scene.get<JointFollower>(e);
         if (!f || !f->enabled || f->joint.empty()) continue;
@@ -608,7 +647,6 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
             scene.setWorldRotation(e, quat::fromBasis(math::normalize(x), math::normalize(y), math::normalize(z)) *
                                           quat::fromEuler({math::radians(f->turn.x), math::radians(f->turn.y), math::radians(f->turn.z)}));
     }
-    return events;
 }
 
 bool AnimatorSystem3D::match(Scene& scene, EntityId e, Animator3D& a, MotionMatcher& m, const Rig& rig, float dt) {

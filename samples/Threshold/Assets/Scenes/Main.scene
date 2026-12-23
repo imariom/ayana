@@ -1,0 +1,465 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_threshold.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity d31bd6ec6d7451440464116f756251d2 {
+  EntityInfo { name "Cutscene" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  TimelinePlayer { timeline @092bc228d320f66ed55abc89ef1f7561 "Timelines/opening.timeline" }
+  Scripts { entries [ { id 0bf8ea7db79214f991de15e73212e310 language Lua path @66e8466f91b5628fa860a9831af51abc "Scripts/show.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 81cb108673a817b3186f2f7fdbcd7103 {
+  EntityInfo { name "Main Camera" }
+  Transform { position (0 2.6 -0.8) rotation (-0.1219 0 0 0.9925) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 50 farPlane 150 bloomStrength 0.35 }
+  Scripts { entries [ { id 26840a4ca1c23b0dc570964cb8bfddaf language Lua path @bb0bfb7f5938cff585d3847f7cd2e587 "Scripts/follow.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 98b5803d6291f5213c8712f8576f4820 {
+  EntityInfo { name "Shot Wide" }
+  Transform { position (0 7 16) rotation (-0.1132 0 0 0.9936) scale (1 1 1) }
+  CameraComponent { enabled false mode Perspective fovYDegrees 45 farPlane 150 bloomStrength 0.35 }
+}
+
+entity 06d661803fcd3e529d338e1f04463bcd {
+  EntityInfo { name "Shot Side" }
+  Transform { position (3.7 1.1 -0.5) rotation (0.0054 0.788 -0.0069 0.6156) scale (1 1 1) }
+  CameraComponent { enabled false mode Perspective fovYDegrees 38 farPlane 150 bloomStrength 0.35 }
+}
+
+entity bab393bd613fea1b33e678be3afabaac {
+  EntityInfo { name "Shot Door" }
+  Transform { position (0.9 0.7 -2.6) rotation (0.1304 0.0346 -0.0046 0.9908) scale (1 1 1) }
+  CameraComponent { enabled false mode Perspective fovYDegrees 48 farPlane 150 bloomStrength 0.35 }
+}
+
+entity db40129f419a60a98e971544e74f3f97 {
+  EntityInfo { name "Shot Face" }
+  Transform { position (1.1 1.9 -12.4) rotation (-0.0038 0.9952 0.0435 0.0871) scale (1 1 1) }
+  CameraComponent { enabled false mode Perspective fovYDegrees 36 farPlane 150 bloomStrength 0.35 }
+}
+
+entity b708e14cfbdb0e2e4dd2b2039cd25d96 {
+  EntityInfo { name "Explorer" }
+  Transform { position (0 0 6) rotation (0 1 0 0) scale (1 1 1) }
+  MeshRenderer { model @6d97507b5d78e05b9b47f9774f0a09cb "Models/explorer.glb" material { baseColor (1 1 1) } }
+  Animator3D { clip "Idle" }
+  Scripts { entries [ { id 7d0a618f8dfe26b122ac33530afe5314 language Lua path @b4c714a40920c88d7c8bb7e796bb0985 "Scripts/walk.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 9b3be6570954fc64c2c2037156f1ac7e {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -0.55 0) rotation (0 0 0 1) scale (60 1 60) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 1 metallic 0 } }
+}
+
+entity 718606daf1e335a93ee01c218c54cf48 {
+  EntityInfo { name "Moon" }
+  Transform { position (0 0 0) rotation (-0.4525 0.2828 0 0.8457) scale (1 1 1) }
+  Light { color (0.55 0.68 1) intensity 1.5 shadowDistance 40 }
+}
+
+entity 0f207d1ce960a1e873b9304905b518c6 {
+  EntityInfo { name "Night" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.01 0.015 0.04) skyHorizon (0.05 0.07 0.13) ambientSky (0.12 0.16 0.3) ambientGround (0.04 0.04 0.06) ambientStrength 1 clouds 0.15 cloudColor (0.12 0.15 0.25) fogColor (0.03 0.04 0.08) fogDensity 0.02 }
+}
+
+entity ed9519fab18b7e3c08eea2d5577d7730 {
+  EntityInfo { name "Post Processing" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PostProcessing3D { ambientOcclusion 1 contrast 1.06 vignette 0.3 }
+}
+
+entity eeb82808a08b819b0c84e9b8d2163fea {
+  EntityInfo { name "Slab 0" }
+  Transform { position (0.0193 -0.0511 8.4) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2444 0.2444 0.2749) roughness 0.9 metallic 0 } }
+}
+
+entity 5b0d209b3807e64bff4e842c5a9cc33f {
+  EntityInfo { name "Slab 1" }
+  Transform { position (0.0192 -0.0473 7) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2651 0.2651 0.2982) roughness 0.9 metallic 0 } }
+}
+
+entity 90acb48127240fa79b0e67f82d2fbfbb {
+  EntityInfo { name "Slab 2" }
+  Transform { position (-0.0028 -0.0467 5.6) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2059 0.2059 0.2316) roughness 0.9 metallic 0 } }
+}
+
+entity 7c39f19a7e7321802a81c4578e49bd49 {
+  EntityInfo { name "Slab 3" }
+  Transform { position (0.0321 -0.0716 4.2) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2461 0.2461 0.2768) roughness 0.9 metallic 0 } }
+}
+
+entity a0d49c01e9e8b8a167d5828e0a02c210 {
+  EntityInfo { name "Slab 4" }
+  Transform { position (-0.0203 -0.0587 2.8) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2344 0.2344 0.2637) roughness 0.9 metallic 0 } }
+}
+
+entity 993e42ccb43b8be15ae4fa5b669e631c {
+  EntityInfo { name "Slab 5" }
+  Transform { position (-0.039 -0.0685 1.4) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2412 0.2412 0.2713) roughness 0.9 metallic 0 } }
+}
+
+entity 2c27ddc7d893118d883a0c0b626341e9 {
+  EntityInfo { name "Slab 6" }
+  Transform { position (0.0333 -0.052 0) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2221 0.2221 0.2499) roughness 0.9 metallic 0 } }
+}
+
+entity e332a61d92adba214e3ce42dbe3eef81 {
+  EntityInfo { name "Slab 7" }
+  Transform { position (0.0238 -0.0708 -1.4) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2143 0.2143 0.2411) roughness 0.9 metallic 0 } }
+}
+
+entity bff456ed072772273be464dd501e1e42 {
+  EntityInfo { name "Slab 8" }
+  Transform { position (-0.0299 -0.0749 -2.8) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.244 0.244 0.2745) roughness 0.9 metallic 0 } }
+}
+
+entity 194c7d915d87587f728bd870d6b16f4e {
+  EntityInfo { name "Slab 9" }
+  Transform { position (-0.0232 -0.0685 -4.2) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2605 0.2605 0.293) roughness 0.9 metallic 0 } }
+}
+
+entity a757d55155a811745ed211a528a6b90f {
+  EntityInfo { name "Slab 10" }
+  Transform { position (0.0298 -0.0663 -5.6) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2677 0.2677 0.3011) roughness 0.9 metallic 0 } }
+}
+
+entity a1fb67cc879649a213824ce1d1a7af1a {
+  EntityInfo { name "Slab 11" }
+  Transform { position (0.0031 -0.0547 -7) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2663 0.2663 0.2996) roughness 0.9 metallic 0 } }
+}
+
+entity 8ab2e607041488895ce17af72d8dc14b {
+  EntityInfo { name "Slab 12" }
+  Transform { position (0.0353 -0.0543 -8.4) rotation (0 0 0 1) scale (3.6 0.12 1.34) }
+  MeshRenderer { mesh Cube material { baseColor (0.2173 0.2173 0.2444) roughness 0.9 metallic 0 } }
+}
+
+entity 4ddfee2853c91117506803ff26147444 {
+  EntityInfo { name "Wall Left" }
+  Transform { position (-7.2 3.5 -10) rotation (0 0 0 1) scale (10 7 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.3 0.34) roughness 0.9 metallic 0 } }
+}
+
+entity 898dabb69aeaf68c36beeec442afaa30 {
+  EntityInfo { name "Wall Right" }
+  Transform { position (7.2 3.5 -10) rotation (0 0 0 1) scale (10 7 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.3 0.34) roughness 0.9 metallic 0 } }
+}
+
+entity b27c50104ee79685ab99c171218a1d93 {
+  EntityInfo { name "Lintel" }
+  Transform { position (0 5.9 -10) rotation (0 0 0 1) scale (4.4 2.2 1.2) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.3 0.34) roughness 0.9 metallic 0 } }
+}
+
+entity 1e72dc1c4327896f8e06b3abf08789b1 {
+  EntityInfo { name "Threshold Stone" }
+  Transform { position (0 0 -10) rotation (0 0 0 1) scale (4.4 0.1 1.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.24 0.24 0.27) roughness 0.9 metallic 0 } }
+}
+
+entity 571cb6fd57aba43bd257f0232ea76d16 {
+  EntityInfo { name "Post Left" }
+  Transform { position (-2.35 2.6 -9.6) rotation (0 0 0 1) scale (0.5 5.2 1) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity f16b6418e4597004cc5e9657d4bb0bf6 {
+  EntityInfo { name "Post Right" }
+  Transform { position (2.35 2.6 -9.6) rotation (0 0 0 1) scale (0.5 5.2 1) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity c8fd3d72ffc6adf1065eefdb5ace7dc4 {
+  EntityInfo { name "Crown" }
+  Transform { position (0 5.3 -9.5) rotation (0 0 0 1) scale (5.6 0.45 1.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity a82ebe012d780a52b9eee2bc3931aaa2 {
+  EntityInfo { name "Left Hinge" }
+  Transform { position (-2.1 0 -10) rotation (0 0 0 1) scale (1 1 1) }
+}
+
+entity d27bd9a63631af0f70706c5716307910 {
+  EntityInfo { name "Right Hinge" }
+  Transform { position (2.1 0 -10) rotation (0 0 0 1) scale (1 1 1) }
+}
+
+entity da7981ca9008af24fea7d4562efd981c {
+  parent a82ebe012d780a52b9eee2bc3931aaa2
+  EntityInfo { name "Left Door" }
+  Transform { position (1.04 2.45 0) rotation (0 0 0 1) scale (2.08 4.75 0.22) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.25 0.11) roughness 0.45 metallic 0.8 } }
+}
+
+entity 802a28ea5c506a4558fd73065612d330 {
+  parent a82ebe012d780a52b9eee2bc3931aaa2
+  EntityInfo { name "Left Panel 0" }
+  Transform { position (1.04 0.75 0.13) rotation (0 0 0 1) scale (1.6 0.85 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.294 0.175 0.077) roughness 0.4 metallic 0.8 } }
+}
+
+entity 5f382018e0b5696d3d2f3722da5348a1 {
+  parent a82ebe012d780a52b9eee2bc3931aaa2
+  EntityInfo { name "Left Panel 1" }
+  Transform { position (1.04 1.88 0.13) rotation (0 0 0 1) scale (1.6 0.85 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.294 0.175 0.077) roughness 0.4 metallic 0.8 } }
+}
+
+entity 0334210ced7ceeeec55e8a3a6ee9b051 {
+  parent a82ebe012d780a52b9eee2bc3931aaa2
+  EntityInfo { name "Left Panel 2" }
+  Transform { position (1.04 3.01 0.13) rotation (0 0 0 1) scale (1.6 0.85 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.294 0.175 0.077) roughness 0.4 metallic 0.8 } }
+}
+
+entity cc8722acd34a04c02fccb6614687f2ee {
+  parent a82ebe012d780a52b9eee2bc3931aaa2
+  EntityInfo { name "Left Panel 3" }
+  Transform { position (1.04 4.14 0.13) rotation (0 0 0 1) scale (1.6 0.85 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.294 0.175 0.077) roughness 0.4 metallic 0.8 } }
+}
+
+entity 28408d3da73d0bbe38ad649c84f60b3d {
+  parent d27bd9a63631af0f70706c5716307910
+  EntityInfo { name "Right Door" }
+  Transform { position (-1.04 2.45 0) rotation (0 0 0 1) scale (2.08 4.75 0.22) }
+  MeshRenderer { mesh Cube material { baseColor (0.42 0.25 0.11) roughness 0.45 metallic 0.8 } }
+}
+
+entity 6607b6ed27aca9203c4e648b853eefd6 {
+  parent d27bd9a63631af0f70706c5716307910
+  EntityInfo { name "Right Panel 0" }
+  Transform { position (-1.04 0.75 0.13) rotation (0 0 0 1) scale (1.6 0.85 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.294 0.175 0.077) roughness 0.4 metallic 0.8 } }
+}
+
+entity 7d848d078c0bfeff6ba7fb22fa30b276 {
+  parent d27bd9a63631af0f70706c5716307910
+  EntityInfo { name "Right Panel 1" }
+  Transform { position (-1.04 1.88 0.13) rotation (0 0 0 1) scale (1.6 0.85 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.294 0.175 0.077) roughness 0.4 metallic 0.8 } }
+}
+
+entity 2242f979d5756f999cb29571d9c905a6 {
+  parent d27bd9a63631af0f70706c5716307910
+  EntityInfo { name "Right Panel 2" }
+  Transform { position (-1.04 3.01 0.13) rotation (0 0 0 1) scale (1.6 0.85 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.294 0.175 0.077) roughness 0.4 metallic 0.8 } }
+}
+
+entity df34b4c00fc87e63307b45fa3742404c {
+  parent d27bd9a63631af0f70706c5716307910
+  EntityInfo { name "Right Panel 3" }
+  Transform { position (-1.04 4.14 0.13) rotation (0 0 0 1) scale (1.6 0.85 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.294 0.175 0.077) roughness 0.4 metallic 0.8 } }
+}
+
+entity 1acdb030f92a640bdfec803e38d5256a {
+  EntityInfo { name "Hall Floor" }
+  Transform { position (0 -0.03 -16) rotation (0 0 0 1) scale (8 0.1 11) }
+  MeshRenderer { mesh Cube material { baseColor (0.24 0.24 0.27) roughness 0.9 metallic 0 } }
+}
+
+entity 4579dca005c2737e2cd9cda5293c53e4 {
+  EntityInfo { name "Hall Back" }
+  Transform { position (0 3 -21.5) rotation (0 0 0 1) scale (8 6.4 0.6) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.3 0.34) roughness 0.9 metallic 0 } }
+}
+
+entity cf4aec6ca871eb5ec84810adf5b09515 {
+  EntityInfo { name "Hall Left" }
+  Transform { position (-4.2 3 -16) rotation (0 0 0 1) scale (0.6 6.4 11.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.3 0.34) roughness 0.9 metallic 0 } }
+}
+
+entity de8f641ad4895a24adf4df0918490f57 {
+  EntityInfo { name "Hall Right" }
+  Transform { position (4.2 3 -16) rotation (0 0 0 1) scale (0.6 6.4 11.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.3 0.34) roughness 0.9 metallic 0 } }
+}
+
+entity e31d7655a638ecd068394bd418d23006 {
+  EntityInfo { name "Hall Roof" }
+  Transform { position (0 6.1 -16) rotation (0 0 0 1) scale (9 0.4 11.6) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.3 0.34) roughness 0.9 metallic 0 } }
+}
+
+entity 3f0011c5e3a427e34df92e032008a265 {
+  EntityInfo { name "Inner Light" }
+  Transform { position (0 3.2 -14) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (1 0.78 0.45) intensity 0 range 24 }
+}
+
+entity f708082e27610f5b9ae1e91d5f8ab6c8 {
+  EntityInfo { name "Orb" }
+  Transform { position (0 3.4 -17) rotation (0 0 0 1) scale (0.5 0.5 0.5) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @e94ce89055dcbd66c7085533dc2296fa "Materials/flame.material" }
+}
+
+entity 5baf17067c4ca0d2f24b767a8f38068c {
+  EntityInfo { name "Fires 0" active false }
+  Transform { position (0 0 3.2) rotation (0 0 0 1) scale (1 1 1) }
+}
+
+entity 1d8325129a958acd2fc56c61ebdb1b9f {
+  EntityInfo { name "Stand Left 0" }
+  Transform { position (-2.5 0.55 3.2) rotation (0 0 0 1) scale (0.28 1.1 0.28) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity b61cde26671937ad9c99e154bf4ac0ea {
+  EntityInfo { name "Bowl Left 0" }
+  Transform { position (-2.5 1.16 3.2) rotation (0 0 0 1) scale (0.62 0.16 0.62) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.42 0.25 0.11) metallic 0.8 roughness 0.5 } }
+}
+
+entity c67e89aeb379cd85e2d870590bdc9cb1 {
+  parent 5baf17067c4ca0d2f24b767a8f38068c
+  EntityInfo { name "Flame Left 0" }
+  Transform { position (-2.5 1.4 0) rotation (0 0 0 1) scale (0.2 0.36 0.2) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @e94ce89055dcbd66c7085533dc2296fa "Materials/flame.material" }
+  Light { kind Point color (1 0.55 0.22) intensity 14 range 9 }
+}
+
+entity 9a373fe1793724f120f86d4b5b37b340 {
+  EntityInfo { name "Stand Right 0" }
+  Transform { position (2.5 0.55 3.2) rotation (0 0 0 1) scale (0.28 1.1 0.28) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity 1252f589766c3ad30642d08fd5a7d5d5 {
+  EntityInfo { name "Bowl Right 0" }
+  Transform { position (2.5 1.16 3.2) rotation (0 0 0 1) scale (0.62 0.16 0.62) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.42 0.25 0.11) metallic 0.8 roughness 0.5 } }
+}
+
+entity 54e084473e32a5f55383edffc14e89af {
+  parent 5baf17067c4ca0d2f24b767a8f38068c
+  EntityInfo { name "Flame Right 0" }
+  Transform { position (2.5 1.4 0) rotation (0 0 0 1) scale (0.2 0.36 0.2) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @e94ce89055dcbd66c7085533dc2296fa "Materials/flame.material" }
+  Light { kind Point color (1 0.55 0.22) intensity 14 range 9 }
+}
+
+entity 7c1b29ec31aac17eab9c1c75faeb1e74 {
+  EntityInfo { name "Fires 1" active false }
+  Transform { position (0 0 -0.4) rotation (0 0 0 1) scale (1 1 1) }
+}
+
+entity 8e1d6346f103f3102c16eeac23e9da60 {
+  EntityInfo { name "Stand Left 1" }
+  Transform { position (-2.5 0.55 -0.4) rotation (0 0 0 1) scale (0.28 1.1 0.28) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity a23eed8c2b79968c483a39c17a1bf65f {
+  EntityInfo { name "Bowl Left 1" }
+  Transform { position (-2.5 1.16 -0.4) rotation (0 0 0 1) scale (0.62 0.16 0.62) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.42 0.25 0.11) metallic 0.8 roughness 0.5 } }
+}
+
+entity 60ab4cb2c6429f1c5354d7503928af55 {
+  parent 7c1b29ec31aac17eab9c1c75faeb1e74
+  EntityInfo { name "Flame Left 1" }
+  Transform { position (-2.5 1.4 0) rotation (0 0 0 1) scale (0.2 0.36 0.2) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @e94ce89055dcbd66c7085533dc2296fa "Materials/flame.material" }
+  Light { kind Point color (1 0.55 0.22) intensity 14 range 9 }
+}
+
+entity 21e8b91ef0dd448fc10713f543b2e4af {
+  EntityInfo { name "Stand Right 1" }
+  Transform { position (2.5 0.55 -0.4) rotation (0 0 0 1) scale (0.28 1.1 0.28) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity 413dd611c8dfa25e31048cedb227fe63 {
+  EntityInfo { name "Bowl Right 1" }
+  Transform { position (2.5 1.16 -0.4) rotation (0 0 0 1) scale (0.62 0.16 0.62) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.42 0.25 0.11) metallic 0.8 roughness 0.5 } }
+}
+
+entity 33ef598a35ba11ae694438095d8241f5 {
+  parent 7c1b29ec31aac17eab9c1c75faeb1e74
+  EntityInfo { name "Flame Right 1" }
+  Transform { position (2.5 1.4 0) rotation (0 0 0 1) scale (0.2 0.36 0.2) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @e94ce89055dcbd66c7085533dc2296fa "Materials/flame.material" }
+  Light { kind Point color (1 0.55 0.22) intensity 14 range 9 }
+}
+
+entity 66a24175bc2a4267e1c8d745fb747394 {
+  EntityInfo { name "Fires 2" active false }
+  Transform { position (0 0 -4) rotation (0 0 0 1) scale (1 1 1) }
+}
+
+entity 2cedebf5953c18128bdc955e0c2d3ecd {
+  EntityInfo { name "Stand Left 2" }
+  Transform { position (-2.5 0.55 -4) rotation (0 0 0 1) scale (0.28 1.1 0.28) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity 04d14cd916af18b00cc2c6a59e966c68 {
+  EntityInfo { name "Bowl Left 2" }
+  Transform { position (-2.5 1.16 -4) rotation (0 0 0 1) scale (0.62 0.16 0.62) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.42 0.25 0.11) metallic 0.8 roughness 0.5 } }
+}
+
+entity a33c6d406d2ff1fe75f793fe381622ee {
+  parent 66a24175bc2a4267e1c8d745fb747394
+  EntityInfo { name "Flame Left 2" }
+  Transform { position (-2.5 1.4 0) rotation (0 0 0 1) scale (0.2 0.36 0.2) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @e94ce89055dcbd66c7085533dc2296fa "Materials/flame.material" }
+  Light { kind Point color (1 0.55 0.22) intensity 14 range 9 }
+}
+
+entity 8a3438519ead05b348c0c92230caf356 {
+  EntityInfo { name "Stand Right 2" }
+  Transform { position (2.5 0.55 -4) rotation (0 0 0 1) scale (0.28 1.1 0.28) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.16 0.19) roughness 0.9 metallic 0 } }
+}
+
+entity a9bd6566a51a7a0068bfe6188e980b08 {
+  EntityInfo { name "Bowl Right 2" }
+  Transform { position (2.5 1.16 -4) rotation (0 0 0 1) scale (0.62 0.16 0.62) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.42 0.25 0.11) metallic 0.8 roughness 0.5 } }
+}
+
+entity 8c58a2f0063e4021b2bece6355fe54e5 {
+  parent 66a24175bc2a4267e1c8d745fb747394
+  EntityInfo { name "Flame Right 2" }
+  Transform { position (2.5 1.4 0) rotation (0 0 0 1) scale (0.2 0.36 0.2) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @e94ce89055dcbd66c7085533dc2296fa "Materials/flame.material" }
+  Light { kind Point color (1 0.55 0.22) intensity 14 range 9 }
+}
+
+entity cc1199b6b6e37709eee22e1d1924a0ec {
+  EntityInfo { name "Hud" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 0 }
+}
+
+entity 3f81ac60d47050acc45e3225b5778b48 {
+  parent cc1199b6b6e37709eee22e1d1924a0ec
+  EntityInfo { name "Title" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 -210) size (1100 120) }
+  UiText { text "THRESHOLD" size 72 color (1 0.9 0.72 1) align Center verticalAlign Middle shadowColor (0 0 0 0.8) shadowOffset (2 2) }
+}

@@ -1,0 +1,67 @@
+length = 15
+
+track = camera
+shot = 0 0 Shot Wide
+shot = 3.5 0 Shot Side
+shot = 7 1.5 Shot Door
+shot = 11.5 0 Shot Face
+shot = 14 0
+
+track = field Shot Wide : position
+key = 0 out 0 7 16
+key = 3.5 linear 0 4.6 12.5
+
+track = field Shot Side : position
+key = 3.5 linear 3.7 1.1 -0.5
+key = 7 linear 3.7 1.1 -6.2
+
+track = field Shot Face : position
+key = 11.5 out 1.1 1.9 -12.4
+key = 15 linear 0.8 1.6 -11
+
+track = field Explorer : position
+key = 0 linear 0 0 6
+key = 8 linear 0 0 -6
+
+track = clip Explorer
+clip = 0 0 loop Walk
+clip = 7.8 0.4 loop Idle
+clip = 14 0.3 loop
+
+track = field Left Hinge : rotation
+key = 8.8 smooth 0 0 0
+key = 12.8 linear 0 105 0
+
+track = field Right Hinge : rotation
+key = 8.8 smooth 0 0 0
+key = 12.8 linear 0 -105 0
+
+track = field Inner Light : Light.intensity
+key = 8.8 smooth 0
+key = 12.5 linear 110
+
+track = active Fires 0
+active = 1.4 on
+
+track = active Fires 1
+active = 3.4 on
+
+track = active Fires 2
+active = 5.4 on
+
+track = active Title
+active = 12.2 on
+active = 14.6 off
+
+track = sound effects
+sound = 1.4 0.5 Sounds/flare.wav
+sound = 3.4 0.5 Sounds/flare.wav
+sound = 5.4 0.5 Sounds/flare.wav
+sound = 8.8 0.9 Sounds/door.wav
+
+track = sound music
+sound = 11.6 0.6 Sounds/chord.wav
+
+track = event
+event = 8.8 doors_move
+event = 12.8 doors_open

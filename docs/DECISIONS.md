@@ -4150,6 +4150,27 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-365 Cinematic timelines (2026-12-23, TODO 5.14)
+
+* **A `.timeline` asset, played by a Timeline component.** The asset is text like a clip's or an animator's: tracks, each with its items by time in seconds. Six
+  kinds: camera shots, a field's keys, an object on or off, animations, sounds, events.
+* **Objects go by name,** not by the ids in a scene, so that one timeline works in several scenes and can be read and written by hand. A name is looked for under
+  the timeline's own object first, then in the whole scene; "Door/Handle" tells two Handles apart. A track whose object was renamed says so in the panel.
+* **A field track takes any number, switch, choice or color** of a component through reflection, and position, rotation and scale as the Inspector shows them, under the
+  parent. (Tweens' `position` is the world's; here a door's keys must hold when the house is moved.) Rotation is three angles, so that a wheel can turn twice.
+* **What a timeline shows depends only on the time.** Scrubbing back and forth, skipping, and playing give the same picture. For animations it tells an Animator 3D or 2D
+  each frame which clip is at which second, over what the animator itself plays, which waits meanwhile. A clip without a name gives it back.
+* **A shot is a camera object.** It needn't be enabled, so the shots' cameras can be off and never be the game's by accident. A blend goes between two cameras' places,
+  turns and lenses; no name is the game's own camera, which also comes back when the timeline ends or its object goes.
+* **Scripts** have play_timeline, stop_timeline, finish_timeline (a Skip button: the end's state, and the events on the way, not the sounds), timeline_playing and
+  timeline_time. Events arrive through `events.on`, like those that scripts send each other, and "timeline_finished" at the end. No new callback in three languages.
+* **The editor's preview changes the scene only while its pictures are drawn,** and puts everything back before anything else runs. So it can't be saved, undone or copied by
+  accident. The price: the gizmo stays where the object really is. Changing an object that a track moves ends the preview.
+* **A panel of its own,** Timeline, with a new widget for many tracks; the Animator's (D-224) is one row of frames. Every edit is one undo step.
+* **Measured** (Apple M5, Release): a hundred field tracks among 5,100 objects take 0.006 ms a frame. Looking every name up each frame took 25 ms in a debug build, against
+  0.07 now, so they're remembered.
+* Not done: recording by moving objects in the Scene view, selecting several keys, curves drawn by hand, sounds at a place (5.15), putting back how things were at the end.
+
 ## D-364 Joints in 3D, and a body's axes locked one by one (2026-12-23, TODO 5.13)
 
 * **One Joint 3D component with a Kind,** as Joint 2D has (D-187), and with its names: Hinge, Distance, Spring and Rope, and besides them Fixed, Ball and Slider.
