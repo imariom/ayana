@@ -4149,6 +4149,13 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-331 FileSystem edits files too (2026-12-23, the owner's request)
+
+It only showed them. Its menu now has Create (a folder, or an empty text, Markdown, Lua or C++ file, whose name is asked for at
+once), Rename and Delete; files drag into folders, and several can be selected, all as in Assets (D-330). An asset dragged from
+here can be dropped in the scene as well. The project's folder, `project.ayana`, Assets and Library (the editor's cache) can't be
+renamed, moved or deleted, so the menu doesn't offer it for them.
+
 ## D-330 Files are moved and selected as in Finder and Explorer (2026-12-23, the owner's request)
 
 * **Several at once:** Ctrl (Cmd) click adds one, Shift click takes all between, and Select All takes the folder. Delete asks

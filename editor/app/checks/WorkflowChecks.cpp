@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files"};
 
 } // namespace
 
@@ -190,6 +190,30 @@ void EditorApp::debugWorkflow() {
             m_commands.undo();
         });
         w.then(4, [expect, exists] { expect(exists("Audio/coin.wav"), "and undo brings it back"); });
+    }
+
+    if (name == "edit-files") {
+        const auto onDisk = [this](const char* rel) { return std::filesystem::exists(m_project->root / rel); };
+        w.then(1, [this] { showPanel("FileSystem"); });
+        w.then(6, [] {});
+        click("file.Assets", ImGuiMouseButton_Right);
+        click("menu.Create");
+        click("menu.Folder");
+        w.then(4, [expect, onDisk] { expect(onDisk("Assets/New Folder"), "Create > Folder makes one"); });
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("Levels"); });
+        click("dialog.ok");
+        w.then(4, [expect, onDisk] { expect(onDisk("Assets/Levels") && !onDisk("Assets/New Folder"), "and asks for its name"); });
+        w.then(4, [this] { m_ctx.fileSystemReveal = (m_project->root / "Assets/Audio/coin.wav").string(); });
+        w.then(4, [] {});
+        drag("file.Assets/Audio/coin.wav", "file.Assets");
+        w.then(4, [this, expect, onDisk] {
+            expect(onDisk("Assets/coin.wav") && onDisk("Assets/coin.wav.meta") && !onDisk("Assets/Audio/coin.wav"), "a file dropped on a folder moves there, with its .meta");
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, onDisk] {
+            expect(onDisk("Assets/Audio/coin.wav"), "and undo moves it back");
+            expect(m_ctx.files.fixed(m_project->root / "Assets"), "and Assets itself stays where it is");
+        });
     }
 
     if (name == "asset-info") {

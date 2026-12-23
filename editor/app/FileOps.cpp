@@ -238,6 +238,14 @@ void dragFiles(EditorContext& ctx, const std::vector<fs::path>& files) {
     ImGui::EndDragDropSource();
 }
 
+void scrollWhileDragging() {
+    if (!ImGui::GetDragDropPayload() || !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) return;
+    constexpr float kEdge = 24.0f, kSpeed = 420.0f; // points a second, at the very edge
+    const float y = ImGui::GetIO().MousePos.y - ImGui::GetWindowPos().y, bottom = ImGui::GetWindowHeight() - y;
+    const float push = y < kEdge ? y / kEdge - 1.0f : bottom < kEdge ? 1.0f - bottom / kEdge : 0.0f;
+    if (push != 0.0f) ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + push * kSpeed * ImGui::GetIO().DeltaTime, 0.0f, ImGui::GetScrollMaxY()));
+}
+
 void dropFilesInto(EditorContext& ctx, const fs::path& folder, std::function<void()>& later) {
     if (!ImGui::BeginDragDropTarget()) return;
     const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadAsset);

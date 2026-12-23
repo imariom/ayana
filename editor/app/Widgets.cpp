@@ -396,7 +396,10 @@ void debugRect(std::string_view name, ImVec2 min, ImVec2 max) {
     if (g_debugRects) g_debugRects->push_back({std::string(name), min, max});
 }
 void debugRect(std::string_view name) {
-    if (g_debugRects) g_debugRects->push_back({std::string(name), ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
+    if (!g_debugRects) return;
+    ImRect r(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); // the part that can be seen, and clicked
+    r.ClipWith(ImGui::GetCurrentWindow()->ClipRect);
+    if (r.GetWidth() > 0.0f && r.GetHeight() > 0.0f) g_debugRects->push_back({std::string(name), r.Min, r.Max});
 }
 
 namespace {

@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <format>
 #include <string_view>
+#include <utility>
 
 namespace ayana::editor {
 namespace fs = std::filesystem;
@@ -143,9 +145,67 @@ void FileSystemPanel::reveal(const fs::path& root, const std::string& absolutePa
     m_filter[0] = 0;
 }
 
+void FileSystemPanel::click(const std::string& rel) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const auto from = std::ranges::find(m_lastRows, m_selected), to = std::ranges::find(m_lastRows, rel);
+    if (io.KeyShift && !m_selected.empty() && from != m_lastRows.end() && to != m_lastRows.end()) { // all between
+        m_selection = {std::min(from, to), std::max(from, to) + 1};
+        std::erase(m_selection, ""); // not the project itself
+        return;
+    }
+    if (io.KeyCtrl && !m_selection.empty()) { // Cmd on macOS
+        if (const auto it = std::ranges::find(m_selection, rel); it == m_selection.end()) {
+            m_selection.push_back(rel);
+            m_selected = rel;
+        } else {
+            m_selection.erase(it);
+            if (m_selected == rel) m_selected = m_selection.empty() ? std::string() : m_selection.back();
+        }
+        return;
+    }
+    m_selected = rel;
+    m_selection = {rel};
+}
+
+std::vector<fs::path> FileSystemPanel::selectedFiles(const std::string& with) const {
+    std::vector<fs::path> out;
+    if (!with.empty()) out.push_back(m_root / fs::path(with));
+    if (with.empty() || std::ranges::find(m_selection, with) != m_selection.end())
+        for (const std::string& rel : m_selection)
+            if (rel != with) out.push_back(m_root / fs::path(rel));
+    return out;
+}
+
+// Makes it, shows it, and asks for its name.
+void FileSystemPanel::create(EditorContext& ctx, const fs::path& folder, const char* name) {
+    const fs::path made = ctx.files.create(folder, name);
+    if (made.empty()) return;
+    reveal(m_root, made.string());
+    m_dialogs.rename(made);
+}
+
+void FileSystemPanel::panelCommands(EditorContext& ctx) {
+    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) return;
+    ctx.panelCommands.selectAll = [this] { // what's in the folder of the one that's selected
+        const std::string folder = m_selected.substr(0, m_selected.find_last_of('/') == std::string::npos ? 0 : m_selected.find_last_of('/'));
+        m_selection.clear();
+        for (const std::string& rel : m_lastRows)
+            if (!rel.empty() && fs::path(rel).parent_path().generic_string() == folder) m_selection.push_back(rel);
+        if (!m_selection.empty() && std::ranges::find(m_selection, m_selected) == m_selection.end()) m_selected = m_selection.front();
+    };
+    std::vector<fs::path> files = selectedFiles({});
+    std::erase_if(files, [&](const fs::path& f) { return ctx.files.fixed(f); });
+    if (files.empty()) { // nothing to delete, but not the scene's object either
+        ctx.panelCommands.remove = [] {};
+        return;
+    }
+    ctx.panelCommands.remove = [this, files] { m_dialogs.remove(files); };
+    if (files.size() == 1) ctx.panelCommands.rename = [this, file = files[0]] { m_dialogs.rename(file); };
+}
+
 void FileSystemPanel::draw(EditorContext& ctx) {
     const ThemeMetrics& m = metrics();
-    m_visible.clear();
+    m_lastRows = std::exchange(m_visible, {});
     if (!ctx.project) {
         ui::emptyState(icons::kFolderTree, "No project open", "Open a project to see its files.");
         return;
@@ -156,6 +216,15 @@ void FileSystemPanel::draw(EditorContext& ctx) {
         m_folders.clear();
         m_expanded = {""};
         m_selected.clear();
+        m_selection.clear();
+    }
+    if (!m_selected.empty() && std::ranges::find(m_selection, m_selected) == m_selection.end()) m_selection = {m_selected}; // revealed
+    panelCommands(ctx);
+    if (!ctx.droppedFiles.empty() && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) { // from Finder or Explorer
+        std::error_code ec;
+        fs::path into = m_selected.empty() ? root : root / fs::path(m_selected);
+        if (!fs::is_directory(into, ec)) into = into.parent_path();
+        m_later = [&ctx, files = std::exchange(ctx.droppedFiles, {}), into] { ctx.files.import(files, into); };
     }
     if (!ctx.fileSystemReveal.empty()) {
         reveal(root, ctx.fileSystemReveal);
@@ -179,7 +248,14 @@ void FileSystemPanel::draw(EditorContext& ctx) {
         if (m_expanded.contains("")) drawTree(ctx, root, "", 1);
     }
     ImGui::PopStyleVar();
+    scrollWhileDragging();
     ImGui::EndChild();
+    if (const std::function<void()> run = std::exchange(m_later, nullptr)) {
+        run();
+        m_folders.clear(); // read again at once
+        m_matchesAt = -1.0;
+    }
+    m_dialogs.draw(ctx);
 }
 
 void FileSystemPanel::drawTree(EditorContext& ctx, const fs::path& dir, const std::string& rel, int depth) {
@@ -208,11 +284,14 @@ void FileSystemPanel::drawRow(EditorContext& ctx, const fs::path& abs, const std
         ImGui::SetScrollHereY(0.5f);
         m_scrollTo.clear();
     }
+    ui::debugRect("file." + rel);
+    if (!ctx.files.fixed(abs)) dragFiles(ctx, selectedFiles(rel));
+    if (e.directory && rel != "Library" && !rel.starts_with("Library/")) dropFilesInto(ctx, abs, m_later);
     contextMenu(ctx, abs, rel, e.directory);
     ImGui::PopID();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const bool selected = m_selected == rel && !rel.empty();
+    const bool selected = !rel.empty() && std::ranges::find(m_selection, rel) != m_selection.end();
     ui::rowBackground(dl, p, {p.x + w, p.y + rh}, selected, hovered);
     const float x = p.x + 8.0f + static_cast<float>(depth) * m.treeIndent; // as the Hierarchy's rows
     const float cy = p.y + rh * 0.5f;
@@ -247,7 +326,7 @@ void FileSystemPanel::drawRow(EditorContext& ctx, const fs::path& abs, const std
         ImGui::SetTooltip("The editor's cache for this machine: builds, generated files (not version-controlled)");
 
     if (clicked) {
-        if (!rel.empty()) m_selected = rel;
+        if (!rel.empty() && !onChevron) click(rel);
         if (onChevron) {
             if (expanded) m_expanded.erase(rel);
             else m_expanded.insert(rel);
@@ -303,12 +382,37 @@ void FileSystemPanel::drawFiltered(EditorContext& ctx, const fs::path& root) {
 
 void FileSystemPanel::contextMenu(EditorContext& ctx, const fs::path& abs, const std::string& rel, bool directory) {
     if (!ui::beginPopupContextItem("##fsctx")) return;
+    if (!rel.empty() && std::ranges::find(m_selection, rel) == m_selection.end()) m_selection = {rel};
     if (!rel.empty()) m_selected = rel;
+    const bool several = m_selection.size() > 1, fixed = ctx.files.fixed(abs), cache = rel == "Library" || rel.starts_with("Library/");
+    if (!cache && ui::beginMenu("Create")) { // beside a file, or in a folder
+        const fs::path folder = directory ? abs : abs.parent_path();
+        const auto make = [&](const char* label, const char* name) {
+            if (ui::menuItem(label)) m_later = [this, &ctx, folder, name] { create(ctx, folder, name); };
+        };
+        make("Folder", "New Folder");
+        ui::menuSeparator();
+        make("Text File", "New Text.txt");
+        make("Markdown File", "New Document.md");
+        make("Empty Lua Script", "new_script.lua");
+        make("Empty C++ Header", "NewHeader.h");
+        make("Empty C++ Source", "NewSource.cpp");
+        ui::endMenu();
+    }
     if (ui::menuItem(ui::revealLabel()) && ctx.revealFile) ctx.revealFile(abs.string());
     if (!directory && ui::menuItem("Open") && ctx.openFile) ctx.openFile(abs.string());
     if (directory && ui::menuItem(m_expanded.contains(rel) ? "Collapse" : "Expand")) {
         if (m_expanded.contains(rel)) m_expanded.erase(rel);
         else m_expanded.insert(rel);
+    }
+    if (!fixed) {
+        ui::menuSeparator();
+        if (ui::menuItem(several ? std::format("Delete {} Files", m_selection.size()).c_str() : "Delete", "Del")) {
+            std::vector<fs::path> files = selectedFiles(rel);
+            std::erase_if(files, [&](const fs::path& f) { return ctx.files.fixed(f); });
+            m_dialogs.remove(std::move(files));
+        }
+        if (ui::menuItem("Rename", "F2", false, !several)) m_dialogs.rename(abs);
     }
     ui::menuSeparator();
     if (ui::menuItem("Copy Path")) ImGui::SetClipboardText(abs.string().c_str());

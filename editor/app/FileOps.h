@@ -32,4 +32,7 @@ void dragFiles(EditorContext& ctx, const std::vector<std::filesystem::path>& fil
 // After a folder's item: files dropped on it move there, through `later` (the move changes the list being drawn).
 void dropFilesInto(EditorContext& ctx, const std::filesystem::path& folder, std::function<void()>& later);
 
+// Inside a scrolling list: scrolls it while something is dragged near its top or bottom.
+void scrollWhileDragging();
+
 } // namespace ayana::editor

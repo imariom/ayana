@@ -542,6 +542,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
     const float folderW = 160.0f;
     ImGui::BeginChild("##folders", {folderW, 0}, ImGuiChildFlags_None);
     drawFolderTree(ctx);
+    scrollWhileDragging();
     ImGui::EndChild();
     {
         const ImVec2 p = ImGui::GetItemRectMax();
@@ -551,6 +552,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
     ImGui::SameLine(0.0f, 16.0f);
     ImGui::BeginChild("##contents", {0, 0}, ImGuiChildFlags_None);
     drawContents(ctx);
+    scrollWhileDragging();
     // Right-click on empty space: create / import / reveal in this folder.
     if (m_folder != kEngineFolder && ctx.assets &&
         ui::beginPopupContextWindow("##folderCtx", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
