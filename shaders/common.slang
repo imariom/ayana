@@ -50,6 +50,12 @@ public struct FrameData {
     public float4 mistAhead;      // and what tells how far ahead a place was in it
     public uint4 decals;          // decals (D-360): the first one's number, the first cell's, how many
     public float4 decalSlices;    // as lightSlices, of their cells
+    public float4x4 above;        // the weather (D-369): world to the picture and depth of what's under the open sky, seen from above
+    public float4 weather;        // x = how wet that is, y = how much snow lies there, z = the stars' strength, w = 1 + its layer in the sun's shadow maps (0: none)
+    public float4 rain;           // xyz = its velocity, w = how much of it
+    public float4 snow;
+    public float4 rainCome;       // how far it has fallen
+    public float4 snowCome;
 };
 
 public struct ObjectData {

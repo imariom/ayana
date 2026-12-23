@@ -1,0 +1,1707 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_lookout.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 81cb108673a817b3186f2f7fdbcd7103 {
+  EntityInfo { name "Main Camera" }
+  Transform { position (1.2 2.5 10.4) rotation (-0.0697 0.0348 0.0024 0.997) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 48 farPlane 300 bloomStrength 0.3 }
+  Scripts { entries [ { id 26840a4ca1c23b0dc570964cb8bfddaf language Lua path @bb0bfb7f5938cff585d3847f7cd2e587 "Scripts/follow.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 60bea9c034854ca91cf5354241986455 {
+  EntityInfo { name "Weather" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Weather { hour 9 dayLength 4 changeTime 6 soakTime 8 dryTime 25 noonHeight 48 sunTurn -35 }
+  Scripts { entries [ { id e452d0f1c7561837df934af4547ccedf language Lua path @5b25e1a0dc455884f4b9d71f0918fd69 "Scripts/weather.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity ce7feee8522096df5394ac877709e7eb {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Light { color (1 0.95 0.86) intensity 2.6 shadowDistance 45 }
+}
+
+entity 27bae58f13d46a0b9a5c230c0740c53a {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { clouds 0.25 fogDensity 0.004 sunShafts 0.5 }
+}
+
+entity ed9519fab18b7e3c08eea2d5577d7730 {
+  EntityInfo { name "Post Processing" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PostProcessing3D { ambientOcclusion 1 screenReflections 0.8 autoExposure true autoRange 1.2 vignette 0.2 }
+}
+
+entity b708e14cfbdb0e2e4dd2b2039cd25d96 {
+  EntityInfo { name "Explorer" }
+  Transform { position (-0.6 0.35 -0.6) rotation (0 1 0 0) scale (1 1 1) }
+  MeshRenderer { model @6d97507b5d78e05b9b47f9774f0a09cb "Models/explorer.glb" material { baseColor (1 1 1) } }
+  Animator3D { clip "Idle" }
+  Collider3D { shape Capsule radius 0.27 height 1.3 offset (0 0.65 0) friction 0 }
+  CharacterController3D { }
+  AudioSource { clip @4748d99c842624816f4648851e942afd "Sounds/step.wav" volume 0.4 space Position3D nearDistance 4 farDistance 20 playOnStart false }
+  Scripts { entries [ { id 7d0a618f8dfe26b122ac33530afe5314 language Lua path @b4c714a40920c88d7c8bb7e796bb0985 "Scripts/walk.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 9b3be6570954fc64c2c2037156f1ac7e {
+  EntityInfo { name "Ground" }
+  Transform { position (0 -0.52 0) rotation (0 0 0 1) scale (160 1 160) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.24 0.09) roughness 1 metallic 0 } }
+  Collider3D { }
+}
+
+entity 28b75f3e0a806b258c2415d01c7416ee {
+  EntityInfo { name "Porch" }
+  Transform { position (0 0.12 -1.2) rotation (0 0 0 1) scale (8 0.26 3.4) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.8 metallic 0 } }
+  Collider3D { }
+}
+
+entity c11d149e0285d7c8469f3b4f36249eb0 {
+  EntityInfo { name "Step" }
+  Transform { position (-0.6 0.02 0.75) rotation (0 0 0 1) scale (2 0.2 0.6) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.8 metallic 0 } }
+  Collider3D { }
+}
+
+entity 40e9130cddb783f169e930b4e75541c2 {
+  EntityInfo { name "Front Left" }
+  Transform { position (-2.75 1.55 -3) rotation (0 0 0 1) scale (2.5 2.7 0.25) }
+  MeshRenderer { mesh Cube material { baseColor (0.4 0.25 0.14) roughness 0.9 metallic 0 } }
+  Collider3D { }
+}
+
+entity 1bac31d2efc45b8e4ddf53a9789a2d26 {
+  EntityInfo { name "Front Right" }
+  Transform { position (2.2 1.55 -3) rotation (0 0 0 1) scale (3.6 2.7 0.25) }
+  MeshRenderer { mesh Cube material { baseColor (0.4 0.25 0.14) roughness 0.9 metallic 0 } }
+  Collider3D { }
+}
+
+entity cd3ad970f9455dfdecb1c6da2d5c4636 {
+  EntityInfo { name "Over Door" }
+  Transform { position (-0.55 2.62 -3) rotation (0 0 0 1) scale (1.9 0.56 0.25) }
+  MeshRenderer { mesh Cube material { baseColor (0.4 0.25 0.14) roughness 0.9 metallic 0 } }
+  Collider3D { }
+}
+
+entity be9e013325e4bbfe03c9c8b6c58eabb9 {
+  EntityInfo { name "Door" }
+  Transform { position (-0.55 1.3 -3.02) rotation (0 0 0 1) scale (1.8 2.1 0.12) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.12 0.08) roughness 0.5 metallic 0 } }
+  Collider3D { }
+}
+
+entity 73795aa5c7984f16e869c435f33989a9 {
+  EntityInfo { name "Left" }
+  Transform { position (-4 1.55 -5) rotation (0 0 0 1) scale (0.25 2.7 4) }
+  MeshRenderer { mesh Cube material { baseColor (0.4 0.25 0.14) roughness 0.9 metallic 0 } }
+  Collider3D { }
+}
+
+entity d944e293fbe47317fa09f09761643157 {
+  EntityInfo { name "Right" }
+  Transform { position (4 1.55 -5) rotation (0 0 0 1) scale (0.25 2.7 4) }
+  MeshRenderer { mesh Cube material { baseColor (0.4 0.25 0.14) roughness 0.9 metallic 0 } }
+  Collider3D { }
+}
+
+entity 62229de13249aba86fbdd05c586aaa14 {
+  EntityInfo { name "Back" }
+  Transform { position (0 1.55 -7) rotation (0 0 0 1) scale (8.2 2.7 0.25) }
+  MeshRenderer { mesh Cube material { baseColor (0.4 0.25 0.14) roughness 0.9 metallic 0 } }
+  Collider3D { }
+}
+
+entity a814a50d0254aab9885aa16408afba43 {
+  EntityInfo { name "Window" }
+  Transform { position (2.2 1.65 -2.86) rotation (0 0 0 1) scale (1.5 1 0.06) }
+  MeshRenderer { mesh Cube castShadows false materialAsset @235c9f6c67d46ded5d07e71ce98b0642 "Materials/window.material" }
+}
+
+entity 06890a4ffa60c6b2232b047d6f004272 {
+  EntityInfo { name "Roof Front" }
+  Transform { position (0 3.45 -1.75) rotation (0.1478 0 0 0.989) scale (9.2 0.16 5.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.28 0.13 0.1) roughness 0.85 metallic 0 } }
+  Collider3D { }
+}
+
+entity 24beae42e561282b645763bbebcc4bf6 {
+  EntityInfo { name "Roof Back" }
+  Transform { position (0 3.45 -6.55) rotation (-0.1478 0 0 0.989) scale (9.2 0.16 5.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.28 0.13 0.1) roughness 0.85 metallic 0 } }
+  Collider3D { }
+}
+
+entity b7a53e73ea1cf80a342b24d3f71a1716 {
+  EntityInfo { name "Bench" }
+  Transform { position (2.4 0.62 -2.3) rotation (0 0 0 1) scale (1.8 0.1 0.5) }
+  MeshRenderer { mesh Cube material { baseColor (0.4 0.25 0.14) roughness 0.7 metallic 0 } }
+  Collider3D { }
+}
+
+entity 1e5e70e961245697155fca2ba88e305f {
+  EntityInfo { name "Bench Left" }
+  Transform { position (1.7 0.42 -2.3) rotation (0 0 0 1) scale (0.1 0.35 0.45) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.9 metallic 0 } }
+  Collider3D { }
+}
+
+entity 002bfb98fbe984769d77e41a66af336c {
+  EntityInfo { name "Bench Right" }
+  Transform { position (3.1 0.42 -2.3) rotation (0 0 0 1) scale (0.1 0.35 0.45) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.9 metallic 0 } }
+  Collider3D { }
+}
+
+entity 8c4f4af9288c0a10bdc75007e14d63e7 {
+  EntityInfo { name "Crate" }
+  Transform { position (-3 0.6 -2.2) rotation (0 0.1564 0 0.9877) scale (0.7 0.7 0.7) }
+  MeshRenderer { mesh Cube material { baseColor (0.5 0.35 0.2) roughness 0.8 metallic 0 } }
+  Collider3D { }
+}
+
+entity e9c4001261a8808cf028e2b5ca429256 {
+  EntityInfo { name "Barrel" }
+  Transform { position (4.7 0.45 0.4) rotation (0 0 0 1) scale (0.7 0.9 0.7) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.16 0.2 0.24) roughness 0.4 metallic 0.8 } }
+  Collider3D { shape Capsule }
+}
+
+entity c4203d6793838353897ba61eb2a5a40d {
+  EntityInfo { name "Lamp Post" }
+  Transform { position (5.4 1.25 3.6) rotation (0 0 0 1) scale (0.12 2.5 0.12) }
+  MeshRenderer { mesh Cube material { baseColor (0.06 0.06 0.07) roughness 0.4 metallic 0 } }
+  Collider3D { }
+}
+
+entity e9a638360966474d64dc268ea0531353 {
+  EntityInfo { name "Yard Lamp" }
+  Transform { position (5.4 2.6 3.6) rotation (0 0 0 1) scale (0.2 0.2 0.2) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @8e2f2df8e64f265c58315ee8c742bd2e "Materials/lamp.material" }
+  Light { kind Point color (1 0.66 0.34) intensity 0 range 13 }
+  Scripts { entries [ { id aa862774e13529b6ea4cb52987d35c0a language Lua path @5a73b74806e6d09ce358bbf4fd323692 "Scripts/lamp.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 315b6c17048b3788112bcea7f5d60eec {
+  EntityInfo { name "Porch Lamp" }
+  Transform { position (-1.9 2.5 -1.4) rotation (0 0 0 1) scale (0.2 0.2 0.2) }
+  MeshRenderer { mesh Sphere castShadows false materialAsset @8e2f2df8e64f265c58315ee8c742bd2e "Materials/lamp.material" }
+  Light { kind Point color (1 0.66 0.34) intensity 0 range 9 }
+  Scripts { entries [ { id aa862774e13529b6ea4cb52987d35c0a language Lua path @5a73b74806e6d09ce358bbf4fd323692 "Scripts/lamp.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 679c62b25def3d4de8c0d6d5b6c8d7ad {
+  EntityInfo { name "Rain Sound" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  AudioSource { clip @d252596b12dfe9cce7f92d4110da9e15 "Sounds/rain.wav" volume 0 loop true }
+}
+
+entity baf3d6082dcad788984107cac61bedfe {
+  EntityInfo { name "Thunder" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  AudioSource { clip @8f95f01f5e47e667ca604ea71855bef5 "Sounds/thunder.wav" volume 0.8 playOnStart false }
+}
+
+entity cc1199b6b6e37709eee22e1d1924a0ec {
+  EntityInfo { name "Hud" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 0 }
+}
+
+entity 9bc13ad6012a4fe97bde52bf7f92f3fc {
+  parent cc1199b6b6e37709eee22e1d1924a0ec
+  EntityInfo { name "Hint" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 0.5) position (0 -46) size (1100 60) }
+  UiText { text "" size 20 color (1 1 1 0.85) align Center verticalAlign Middle shadowColor (0 0 0 0.8) shadowOffset (1 1) }
+}
+
+entity cbb7b1a6c656bb7d846f710f1e2ed0cb {
+  EntityInfo { name "Post -3.8" }
+  Transform { position (-3.8 1.45 0.3) rotation (0 0 0 1) scale (0.16 2.5 0.16) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.8 metallic 0 } }
+  Collider3D { }
+}
+
+entity c4ca8ec20320decbcae05a7d9876af8d {
+  EntityInfo { name "Post -1.7" }
+  Transform { position (-1.7 1.45 0.3) rotation (0 0 0 1) scale (0.16 2.5 0.16) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.8 metallic 0 } }
+  Collider3D { }
+}
+
+entity f3e626fea804ec81973d46b2ba10b614 {
+  EntityInfo { name "Post 0.6" }
+  Transform { position (0.6 1.45 0.3) rotation (0 0 0 1) scale (0.16 2.5 0.16) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.8 metallic 0 } }
+  Collider3D { }
+}
+
+entity ef89cc358a98fadae80dba4929ad3f5c {
+  EntityInfo { name "Post 3.8" }
+  Transform { position (3.8 1.45 0.3) rotation (0 0 0 1) scale (0.16 2.5 0.16) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.8 metallic 0 } }
+  Collider3D { }
+}
+
+entity b4b390d16a25c4cdae3b307725295863 {
+  EntityInfo { name "Stone 0 0" }
+  Transform { position (-5.2 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3088 0.3002 0.2831) roughness 0.85 metallic 0 } }
+}
+
+entity 3ec389a7c5b6f3b0685ca5ae380c84c7 {
+  EntityInfo { name "Stone 0 1" }
+  Transform { position (-5.2 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3749 0.3645 0.3437) roughness 0.85 metallic 0 } }
+}
+
+entity 4da4bdf87d79e597caf8e38bd8175532 {
+  EntityInfo { name "Stone 0 2" }
+  Transform { position (-5.2 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.368 0.3578 0.3373) roughness 0.85 metallic 0 } }
+}
+
+entity bad3b6ae9248f34d461d73a200fe11a2 {
+  EntityInfo { name "Stone 0 3" }
+  Transform { position (-5.2 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3484 0.3387 0.3193) roughness 0.85 metallic 0 } }
+}
+
+entity 5f5786b6c0e5db3ba9d5aafea7470c37 {
+  EntityInfo { name "Stone 0 4" }
+  Transform { position (-5.2 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3152 0.3065 0.2889) roughness 0.85 metallic 0 } }
+}
+
+entity cee7a6c3e20202a146eea98f0f44a208 {
+  EntityInfo { name "Stone 1 0" }
+  Transform { position (-3.9 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3879 0.3771 0.3555) roughness 0.85 metallic 0 } }
+}
+
+entity ff08f81c9eb74dd76e7e7240a3f6eb76 {
+  EntityInfo { name "Stone 1 1" }
+  Transform { position (-3.9 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3898 0.379 0.3573) roughness 0.85 metallic 0 } }
+}
+
+entity 7baac15c195e5fe706c5ca144dccbb91 {
+  EntityInfo { name "Stone 1 2" }
+  Transform { position (-3.9 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3526 0.3428 0.3232) roughness 0.85 metallic 0 } }
+}
+
+entity 0e3383da10e3d40b3d7377c56bf70031 {
+  EntityInfo { name "Stone 1 3" }
+  Transform { position (-3.9 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3516 0.3419 0.3223) roughness 0.85 metallic 0 } }
+}
+
+entity 40dbf59b0212006f928efd9ab9f51e81 {
+  EntityInfo { name "Stone 1 4" }
+  Transform { position (-3.9 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3177 0.3089 0.2913) roughness 0.85 metallic 0 } }
+}
+
+entity 6f29c683e0f43b711192b9f5acb1c3da {
+  EntityInfo { name "Stone 2 0" }
+  Transform { position (-2.6 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.2884 0.2804 0.2644) roughness 0.85 metallic 0 } }
+}
+
+entity 43cd41f47508206baa615cdd7a6b7292 {
+  EntityInfo { name "Stone 2 1" }
+  Transform { position (-2.6 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3348 0.3255 0.3069) roughness 0.85 metallic 0 } }
+}
+
+entity c26b795864b5e4bc214ad4d3a6d13458 {
+  EntityInfo { name "Stone 2 2" }
+  Transform { position (-2.6 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3618 0.3517 0.3316) roughness 0.85 metallic 0 } }
+}
+
+entity af22be75a37a4d1df470df08beb5e41d {
+  EntityInfo { name "Stone 2 3" }
+  Transform { position (-2.6 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.2967 0.2885 0.272) roughness 0.85 metallic 0 } }
+}
+
+entity 42550e47edced1c91e8fef5e6717613c {
+  EntityInfo { name "Stone 2 4" }
+  Transform { position (-2.6 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.388 0.3772 0.3557) roughness 0.85 metallic 0 } }
+}
+
+entity 7fd311ff83ccb3de850f97d84a533a06 {
+  EntityInfo { name "Stone 3 0" }
+  Transform { position (-1.3 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3173 0.3085 0.2908) roughness 0.85 metallic 0 } }
+}
+
+entity d7e61df8d29d5dbea2513ca035f2dbd2 {
+  EntityInfo { name "Stone 3 1" }
+  Transform { position (-1.3 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3173 0.3085 0.2909) roughness 0.85 metallic 0 } }
+}
+
+entity 9b31018c6fd674d56853b6d910756f9a {
+  EntityInfo { name "Stone 3 2" }
+  Transform { position (-1.3 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.2933 0.2852 0.2689) roughness 0.85 metallic 0 } }
+}
+
+entity d6b7ebece0fe6b1c3a8b98b59d6b9918 {
+  EntityInfo { name "Stone 3 3" }
+  Transform { position (-1.3 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.4137 0.4022 0.3792) roughness 0.85 metallic 0 } }
+}
+
+entity 3734856d133c5470392cc72ccbd6f98b {
+  EntityInfo { name "Stone 3 4" }
+  Transform { position (-1.3 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3811 0.3705 0.3493) roughness 0.85 metallic 0 } }
+}
+
+entity 734c6f52af7a07f6e30647bf1a0ae367 {
+  EntityInfo { name "Stone 4 0" }
+  Transform { position (0 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3983 0.3872 0.3651) roughness 0.85 metallic 0 } }
+}
+
+entity 9ffce9d4db95501091ab8fdc7caafac0 {
+  EntityInfo { name "Stone 4 1" }
+  Transform { position (0 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3656 0.3554 0.3351) roughness 0.85 metallic 0 } }
+}
+
+entity f6a0749dedaada590bd92e98e9dbf21c {
+  EntityInfo { name "Stone 4 2" }
+  Transform { position (0 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.2923 0.2842 0.2679) roughness 0.85 metallic 0 } }
+}
+
+entity 11ec3840ff86c79691896b784871d6af {
+  EntityInfo { name "Stone 4 3" }
+  Transform { position (0 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3294 0.3203 0.302) roughness 0.85 metallic 0 } }
+}
+
+entity 1994afcc02c918ab2f9fc481d6ec719b {
+  EntityInfo { name "Stone 4 4" }
+  Transform { position (0 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3507 0.341 0.3215) roughness 0.85 metallic 0 } }
+}
+
+entity d722ab87ec599900535c446ab33cda1b {
+  EntityInfo { name "Stone 5 0" }
+  Transform { position (1.3 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3026 0.2942 0.2774) roughness 0.85 metallic 0 } }
+}
+
+entity abbcbcb212e9e26c6b9a5e0c4e7792dd {
+  EntityInfo { name "Stone 5 1" }
+  Transform { position (1.3 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.4079 0.3966 0.374) roughness 0.85 metallic 0 } }
+}
+
+entity d2f53fc04f5bd0bfd21e5d2a08f78a82 {
+  EntityInfo { name "Stone 5 2" }
+  Transform { position (1.3 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3344 0.3251 0.3066) roughness 0.85 metallic 0 } }
+}
+
+entity f96d9c7ea1727bb248936363ecc22156 {
+  EntityInfo { name "Stone 5 3" }
+  Transform { position (1.3 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3075 0.299 0.2819) roughness 0.85 metallic 0 } }
+}
+
+entity af4ce0fda1d13ffaa57acba6ea31aabc {
+  EntityInfo { name "Stone 5 4" }
+  Transform { position (1.3 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.391 0.3801 0.3584) roughness 0.85 metallic 0 } }
+}
+
+entity 13aadf10572530fdbdd4a392fcb6dd84 {
+  EntityInfo { name "Stone 6 0" }
+  Transform { position (2.6 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3037 0.2953 0.2784) roughness 0.85 metallic 0 } }
+}
+
+entity 4688a1aa15dd8e952c428ed8bfabf2f9 {
+  EntityInfo { name "Stone 6 1" }
+  Transform { position (2.6 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.4049 0.3937 0.3712) roughness 0.85 metallic 0 } }
+}
+
+entity 1e640a58e343c559baa5df56b0ca32a4 {
+  EntityInfo { name "Stone 6 2" }
+  Transform { position (2.6 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3451 0.3355 0.3163) roughness 0.85 metallic 0 } }
+}
+
+entity 046155525e999c9b61894d624e58ba72 {
+  EntityInfo { name "Stone 6 3" }
+  Transform { position (2.6 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3576 0.3476 0.3278) roughness 0.85 metallic 0 } }
+}
+
+entity 092392dae05a0d72716432fd8b2a8724 {
+  EntityInfo { name "Stone 6 4" }
+  Transform { position (2.6 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3312 0.322 0.3036) roughness 0.85 metallic 0 } }
+}
+
+entity 1db5e8055fc61b035674360489c21e60 {
+  EntityInfo { name "Stone 7 0" }
+  Transform { position (3.9 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3491 0.3394 0.32) roughness 0.85 metallic 0 } }
+}
+
+entity d4da1df3a85da5e2620dbea1fc70cb50 {
+  EntityInfo { name "Stone 7 1" }
+  Transform { position (3.9 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3116 0.3029 0.2856) roughness 0.85 metallic 0 } }
+}
+
+entity 8205f3d39ab69328245fdef23aacc194 {
+  EntityInfo { name "Stone 7 2" }
+  Transform { position (3.9 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.2927 0.2845 0.2683) roughness 0.85 metallic 0 } }
+}
+
+entity d978867a90316d06afe56ffe7ad91086 {
+  EntityInfo { name "Stone 7 3" }
+  Transform { position (3.9 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3971 0.3861 0.364) roughness 0.85 metallic 0 } }
+}
+
+entity 435f682366cf6612dd7a8990a5c2f39b {
+  EntityInfo { name "Stone 7 4" }
+  Transform { position (3.9 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3176 0.3088 0.2911) roughness 0.85 metallic 0 } }
+}
+
+entity e419b6632ba73d6875e8773c27e1e862 {
+  EntityInfo { name "Stone 8 0" }
+  Transform { position (5.2 0 1.8) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3863 0.3756 0.3541) roughness 0.85 metallic 0 } }
+}
+
+entity 11020fffe5c4671a09966a3651bc3259 {
+  EntityInfo { name "Stone 8 1" }
+  Transform { position (5.2 0 2.85) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3143 0.3055 0.2881) roughness 0.85 metallic 0 } }
+}
+
+entity 39625fcd439a52959184472d26dd622d {
+  EntityInfo { name "Stone 8 2" }
+  Transform { position (5.2 0 3.9) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.4101 0.3987 0.3759) roughness 0.85 metallic 0 } }
+}
+
+entity de747c62f309d7409b3fda6641899838 {
+  EntityInfo { name "Stone 8 3" }
+  Transform { position (5.2 0 4.95) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.4006 0.3895 0.3673) roughness 0.85 metallic 0 } }
+}
+
+entity 988f1b14a28a7b5e23c5040ecde1db64 {
+  EntityInfo { name "Stone 8 4" }
+  Transform { position (5.2 0 6) rotation (0 0 0 1) scale (1.24 0.06 0.99) }
+  MeshRenderer { mesh Cube material { baseColor (0.3831 0.3725 0.3512) roughness 0.85 metallic 0 } }
+}
+
+entity 8adf9ed294f252d9ced018b795d34c6b {
+  EntityInfo { name "Trunk 0" }
+  Transform { position (21.0289 0.6 -27.4151) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 5ca202ea5bec72bea9352e049b542972 {
+  EntityInfo { name "Pine 0 0" }
+  Transform { position (21.0289 2.3838 -27.4151) rotation (0 0 0 1) scale (2.906 2.906 2.906) }
+  MeshRenderer { mesh Cone material { baseColor (0.0572 0.1471 0.0736) roughness 1 } }
+}
+
+entity 83432f891649767a983b6bf1912787a5 {
+  EntityInfo { name "Pine 0 1" }
+  Transform { position (21.0289 4.0444 -27.4151) rotation (0 0 0 1) scale (2.2141 2.906 2.2141) }
+  MeshRenderer { mesh Cone material { baseColor (0.0572 0.1471 0.0736) roughness 1 } }
+}
+
+entity 825a6a013cd01bf6f907811030915252 {
+  EntityInfo { name "Pine 0 2" }
+  Transform { position (21.0289 5.7049 -27.4151) rotation (0 0 0 1) scale (1.5222 2.906 1.5222) }
+  MeshRenderer { mesh Cone material { baseColor (0.0572 0.1471 0.0736) roughness 1 } }
+}
+
+entity bc445fc439f65b09031ff26743259dc1 {
+  EntityInfo { name "Trunk 1" }
+  Transform { position (-2.4962 0.6 -40.2421) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 90b69cf2fe77cf7f8dfcc83c60ad1ac4 {
+  EntityInfo { name "Pine 1 0" }
+  Transform { position (-2.4962 1.9609 -40.2421) rotation (0 0 0 1) scale (2.0178 2.0178 2.0178) }
+  MeshRenderer { mesh Cone material { baseColor (0.088 0.2264 0.1132) roughness 1 } }
+}
+
+entity bebcbc8b53b3fb506345d841bd3c5d69 {
+  EntityInfo { name "Pine 1 1" }
+  Transform { position (-2.4962 3.1139 -40.2421) rotation (0 0 0 1) scale (1.5374 2.0178 1.5374) }
+  MeshRenderer { mesh Cone material { baseColor (0.088 0.2264 0.1132) roughness 1 } }
+}
+
+entity e79a42df3081a489852041c946a57dac {
+  EntityInfo { name "Pine 1 2" }
+  Transform { position (-2.4962 4.2669 -40.2421) rotation (0 0 0 1) scale (1.0569 2.0178 1.0569) }
+  MeshRenderer { mesh Cone material { baseColor (0.088 0.2264 0.1132) roughness 1 } }
+}
+
+entity 1c438213a2c35b2d2d79cae244ab158d {
+  EntityInfo { name "Trunk 2" }
+  Transform { position (24.0462 0.6 -18.2506) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 560b5a856c5b7be94e2f4446c8c904e7 {
+  EntityInfo { name "Pine 2 0" }
+  Transform { position (24.0462 2.0922 -18.2506) rotation (0 0 0 1) scale (2.2936 2.2936 2.2936) }
+  MeshRenderer { mesh Cone material { baseColor (0.0699 0.1797 0.0898) roughness 1 } }
+}
+
+entity 7cf66ab9478f4bdb9886bd40074368f9 {
+  EntityInfo { name "Pine 2 1" }
+  Transform { position (24.0462 3.4028 -18.2506) rotation (0 0 0 1) scale (1.7475 2.2936 1.7475) }
+  MeshRenderer { mesh Cone material { baseColor (0.0699 0.1797 0.0898) roughness 1 } }
+}
+
+entity 197aadd30bbcfbf1708c9132522d35a8 {
+  EntityInfo { name "Pine 2 2" }
+  Transform { position (24.0462 4.7134 -18.2506) rotation (0 0 0 1) scale (1.2014 2.2936 1.2014) }
+  MeshRenderer { mesh Cone material { baseColor (0.0699 0.1797 0.0898) roughness 1 } }
+}
+
+entity e00102e5d9597aa521f309b29c1c9ac3 {
+  EntityInfo { name "Trunk 3" }
+  Transform { position (-13.5743 0.6 -44.5246) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity d09ab6ca5c8e7e170592faa774f718ad {
+  EntityInfo { name "Pine 3 0" }
+  Transform { position (-13.5743 2.1093 -44.5246) rotation (0 0 0 1) scale (2.3295 2.3295 2.3295) }
+  MeshRenderer { mesh Cone material { baseColor (0.0535 0.1377 0.0688) roughness 1 } }
+}
+
+entity da957f96b0d375387c65921eceea915a {
+  EntityInfo { name "Pine 3 1" }
+  Transform { position (-13.5743 3.4404 -44.5246) rotation (0 0 0 1) scale (1.7748 2.3295 1.7748) }
+  MeshRenderer { mesh Cone material { baseColor (0.0535 0.1377 0.0688) roughness 1 } }
+}
+
+entity d91ba9abbdb007690cececba7e0b54dc {
+  EntityInfo { name "Pine 3 2" }
+  Transform { position (-13.5743 4.7715 -44.5246) rotation (0 0 0 1) scale (1.2202 2.3295 1.2202) }
+  MeshRenderer { mesh Cone material { baseColor (0.0535 0.1377 0.0688) roughness 1 } }
+}
+
+entity 24dc18784813e229b63b046bdb8a05fc {
+  EntityInfo { name "Trunk 4" }
+  Transform { position (-34.5187 0.6 -24.1679) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 5839d4e9690774afd1ec292cfb2a848c {
+  EntityInfo { name "Pine 4 0" }
+  Transform { position (-34.5187 2.5943 -24.1679) rotation (0 0 0 1) scale (3.3479 3.3479 3.3479) }
+  MeshRenderer { mesh Cone material { baseColor (0.0716 0.1841 0.0921) roughness 1 } }
+}
+
+entity 1a43434232283d91bd034d5de024e821 {
+  EntityInfo { name "Pine 4 1" }
+  Transform { position (-34.5187 4.5074 -24.1679) rotation (0 0 0 1) scale (2.5508 3.3479 2.5508) }
+  MeshRenderer { mesh Cone material { baseColor (0.0716 0.1841 0.0921) roughness 1 } }
+}
+
+entity 68a53953fbb0dd329e7ab3773daf86a4 {
+  EntityInfo { name "Pine 4 2" }
+  Transform { position (-34.5187 6.4205 -24.1679) rotation (0 0 0 1) scale (1.7537 3.3479 1.7537) }
+  MeshRenderer { mesh Cone material { baseColor (0.0716 0.1841 0.0921) roughness 1 } }
+}
+
+entity c06d127ada66bacff1551f9f3307f585 {
+  EntityInfo { name "Trunk 5" }
+  Transform { position (-0.6902 0.6 -31.1593) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 88b7cbf1ea100a6b90bac493fec08a09 {
+  EntityInfo { name "Pine 5 0" }
+  Transform { position (-0.6902 2.3985 -31.1593) rotation (0 0 0 1) scale (2.9369 2.9369 2.9369) }
+  MeshRenderer { mesh Cone material { baseColor (0.061 0.157 0.0785) roughness 1 } }
+}
+
+entity 2700886b6a66f600322b5b03de374a7d {
+  EntityInfo { name "Pine 5 1" }
+  Transform { position (-0.6902 4.0768 -31.1593) rotation (0 0 0 1) scale (2.2377 2.9369 2.2377) }
+  MeshRenderer { mesh Cone material { baseColor (0.061 0.157 0.0785) roughness 1 } }
+}
+
+entity 96beff4f99f93367ec6a1c39b5b37680 {
+  EntityInfo { name "Pine 5 2" }
+  Transform { position (-0.6902 5.755 -31.1593) rotation (0 0 0 1) scale (1.5384 2.9369 1.5384) }
+  MeshRenderer { mesh Cone material { baseColor (0.061 0.157 0.0785) roughness 1 } }
+}
+
+entity 46aeb4597438a78244b7978962b02149 {
+  EntityInfo { name "Trunk 6" }
+  Transform { position (8.8647 0.6 -30.5518) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 259ab6947beae300ca2b41517b2ffced {
+  EntityInfo { name "Pine 6 0" }
+  Transform { position (8.8647 2.2981 -30.5518) rotation (0 0 0 1) scale (2.726 2.726 2.726) }
+  MeshRenderer { mesh Cone material { baseColor (0.0595 0.1529 0.0764) roughness 1 } }
+}
+
+entity 9a36603afd29e2ffc263492ff6855f3b {
+  EntityInfo { name "Pine 6 1" }
+  Transform { position (8.8647 3.8558 -30.5518) rotation (0 0 0 1) scale (2.077 2.726 2.077) }
+  MeshRenderer { mesh Cone material { baseColor (0.0595 0.1529 0.0764) roughness 1 } }
+}
+
+entity 42b03fb45df2d254e6a68cecc5597b18 {
+  EntityInfo { name "Pine 6 2" }
+  Transform { position (8.8647 5.4135 -30.5518) rotation (0 0 0 1) scale (1.4279 2.726 1.4279) }
+  MeshRenderer { mesh Cone material { baseColor (0.0595 0.1529 0.0764) roughness 1 } }
+}
+
+entity e5e02c04087e40a437fa8021306b1bf8 {
+  EntityInfo { name "Trunk 7" }
+  Transform { position (-19.5093 0.6 -18.8735) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 2e695af7e6bbc3a0f058550361aa685b {
+  EntityInfo { name "Pine 7 0" }
+  Transform { position (-19.5093 2.5417 -18.8735) rotation (0 0 0 1) scale (3.2375 3.2375 3.2375) }
+  MeshRenderer { mesh Cone material { baseColor (0.0658 0.1693 0.0847) roughness 1 } }
+}
+
+entity ef153b1b65228ca24cadf3b840316816 {
+  EntityInfo { name "Pine 7 1" }
+  Transform { position (-19.5093 4.3916 -18.8735) rotation (0 0 0 1) scale (2.4667 3.2375 2.4667) }
+  MeshRenderer { mesh Cone material { baseColor (0.0658 0.1693 0.0847) roughness 1 } }
+}
+
+entity b5c6ea4797da02aa33af76e41f69d60f {
+  EntityInfo { name "Pine 7 2" }
+  Transform { position (-19.5093 6.2416 -18.8735) rotation (0 0 0 1) scale (1.6958 3.2375 1.6958) }
+  MeshRenderer { mesh Cone material { baseColor (0.0658 0.1693 0.0847) roughness 1 } }
+}
+
+entity 02de36f51bff80f6223f61d686bba22c {
+  EntityInfo { name "Trunk 8" }
+  Transform { position (5.8445 0.6 -22.6405) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 701f033b00699e5460142e6221946007 {
+  EntityInfo { name "Pine 8 0" }
+  Transform { position (5.8445 1.8826 -22.6405) rotation (0 0 0 1) scale (1.8535 1.8535 1.8535) }
+  MeshRenderer { mesh Cone material { baseColor (0.055 0.1415 0.0707) roughness 1 } }
+}
+
+entity 88fd643e2b6d43db30afe9dc8a5ce947 {
+  EntityInfo { name "Pine 8 1" }
+  Transform { position (5.8445 2.9418 -22.6405) rotation (0 0 0 1) scale (1.4122 1.8535 1.4122) }
+  MeshRenderer { mesh Cone material { baseColor (0.055 0.1415 0.0707) roughness 1 } }
+}
+
+entity 944dca6f704adec9eacb2bce005cd553 {
+  EntityInfo { name "Pine 8 2" }
+  Transform { position (5.8445 4.0009 -22.6405) rotation (0 0 0 1) scale (0.9709 1.8535 0.9709) }
+  MeshRenderer { mesh Cone material { baseColor (0.055 0.1415 0.0707) roughness 1 } }
+}
+
+entity c09570fa96d7174098a9f0a4ce332aca {
+  EntityInfo { name "Trunk 9" }
+  Transform { position (29.5003 0.6 -30.5974) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 33c7263831f459651b01bf2bb74b0e5a {
+  EntityInfo { name "Pine 9 0" }
+  Transform { position (29.5003 2.0999 -30.5974) rotation (0 0 0 1) scale (2.3098 2.3098 2.3098) }
+  MeshRenderer { mesh Cone material { baseColor (0.0788 0.2027 0.1013) roughness 1 } }
+}
+
+entity f57a872918158c2c0cccfe8acc188918 {
+  EntityInfo { name "Pine 9 1" }
+  Transform { position (29.5003 3.4198 -30.5974) rotation (0 0 0 1) scale (1.7598 2.3098 1.7598) }
+  MeshRenderer { mesh Cone material { baseColor (0.0788 0.2027 0.1013) roughness 1 } }
+}
+
+entity a488356881e19b1439b608a320462bd3 {
+  EntityInfo { name "Pine 9 2" }
+  Transform { position (29.5003 4.7397 -30.5974) rotation (0 0 0 1) scale (1.2099 2.3098 1.2099) }
+  MeshRenderer { mesh Cone material { baseColor (0.0788 0.2027 0.1013) roughness 1 } }
+}
+
+entity 373cf2f09fc74a8cbd81a059a4efc203 {
+  EntityInfo { name "Trunk 10" }
+  Transform { position (19.2026 0.6 -39.7948) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity e7b2f7822d66e5c128be1e9e8cd4fdd7 {
+  EntityInfo { name "Pine 10 0" }
+  Transform { position (19.2026 2.5666 -39.7948) rotation (0 0 0 1) scale (3.2899 3.2899 3.2899) }
+  MeshRenderer { mesh Cone material { baseColor (0.0682 0.1753 0.0876) roughness 1 } }
+}
+
+entity ac99f35ba67034b4ac8253f785fc8cab {
+  EntityInfo { name "Pine 10 1" }
+  Transform { position (19.2026 4.4466 -39.7948) rotation (0 0 0 1) scale (2.5066 3.2899 2.5066) }
+  MeshRenderer { mesh Cone material { baseColor (0.0682 0.1753 0.0876) roughness 1 } }
+}
+
+entity 95a59afde869e0ef765dfdfa3adf8e8d {
+  EntityInfo { name "Pine 10 2" }
+  Transform { position (19.2026 6.3265 -39.7948) rotation (0 0 0 1) scale (1.7233 3.2899 1.7233) }
+  MeshRenderer { mesh Cone material { baseColor (0.0682 0.1753 0.0876) roughness 1 } }
+}
+
+entity f2d95d46fe5578d7c21aa1eb39742f77 {
+  EntityInfo { name "Trunk 11" }
+  Transform { position (47.7684 0.6 -23.2412) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity b8c947695a4d6b6faf7c8f686c75e87e {
+  EntityInfo { name "Pine 11 0" }
+  Transform { position (47.7684 2.2724 -23.2412) rotation (0 0 0 1) scale (2.6721 2.6721 2.6721) }
+  MeshRenderer { mesh Cone material { baseColor (0.0865 0.2224 0.1112) roughness 1 } }
+}
+
+entity 734527771d1cc7605c67d4eb344db1b7 {
+  EntityInfo { name "Pine 11 1" }
+  Transform { position (47.7684 3.7993 -23.2412) rotation (0 0 0 1) scale (2.0359 2.6721 2.0359) }
+  MeshRenderer { mesh Cone material { baseColor (0.0865 0.2224 0.1112) roughness 1 } }
+}
+
+entity d8372749e165ed5a7fae299e77dbab61 {
+  EntityInfo { name "Pine 11 2" }
+  Transform { position (47.7684 5.3262 -23.2412) rotation (0 0 0 1) scale (1.3997 2.6721 1.3997) }
+  MeshRenderer { mesh Cone material { baseColor (0.0865 0.2224 0.1112) roughness 1 } }
+}
+
+entity 252615de56beff5a6fefd6654c3760fa {
+  EntityInfo { name "Trunk 12" }
+  Transform { position (-0.6041 0.6 -25.3889) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity d0beb5b788024a6fcca9858676791c9b {
+  EntityInfo { name "Pine 12 0" }
+  Transform { position (-0.6041 1.9978 -25.3889) rotation (0 0 0 1) scale (2.0953 2.0953 2.0953) }
+  MeshRenderer { mesh Cone material { baseColor (0.0862 0.2217 0.1109) roughness 1 } }
+}
+
+entity 48dbdb16630330136cb433e461608ca0 {
+  EntityInfo { name "Pine 12 1" }
+  Transform { position (-0.6041 3.1951 -25.3889) rotation (0 0 0 1) scale (1.5964 2.0953 1.5964) }
+  MeshRenderer { mesh Cone material { baseColor (0.0862 0.2217 0.1109) roughness 1 } }
+}
+
+entity 22b2798e17878fefbaa37cc4d2136c94 {
+  EntityInfo { name "Pine 12 2" }
+  Transform { position (-0.6041 4.3924 -25.3889) rotation (0 0 0 1) scale (1.0975 2.0953 1.0975) }
+  MeshRenderer { mesh Cone material { baseColor (0.0862 0.2217 0.1109) roughness 1 } }
+}
+
+entity 57b75a69e0e4cf6f070f51d146631ca8 {
+  EntityInfo { name "Trunk 13" }
+  Transform { position (-12.4173 0.6 -11.6208) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity f525bdec8ac5fb479ba9aee16843ee77 {
+  EntityInfo { name "Pine 13 0" }
+  Transform { position (-12.4173 2.4442 -11.6208) rotation (0 0 0 1) scale (3.0329 3.0329 3.0329) }
+  MeshRenderer { mesh Cone material { baseColor (0.0823 0.2116 0.1058) roughness 1 } }
+}
+
+entity 8cd99516dee29b0b6249495d000f1d77 {
+  EntityInfo { name "Pine 13 1" }
+  Transform { position (-12.4173 4.1773 -11.6208) rotation (0 0 0 1) scale (2.3108 3.0329 2.3108) }
+  MeshRenderer { mesh Cone material { baseColor (0.0823 0.2116 0.1058) roughness 1 } }
+}
+
+entity 4a70b463bdbc641ff471b9eab0f25efd {
+  EntityInfo { name "Pine 13 2" }
+  Transform { position (-12.4173 5.9104 -11.6208) rotation (0 0 0 1) scale (1.5886 3.0329 1.5886) }
+  MeshRenderer { mesh Cone material { baseColor (0.0823 0.2116 0.1058) roughness 1 } }
+}
+
+entity 0dd9410067424165033fe22ea075c5ed {
+  EntityInfo { name "Trunk 14" }
+  Transform { position (-1.7891 0.6 -40.5957) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 74086a9dca01274dce3409e454132cf5 {
+  EntityInfo { name "Pine 14 0" }
+  Transform { position (-1.7891 1.8417 -40.5957) rotation (0 0 0 1) scale (1.7677 1.7677 1.7677) }
+  MeshRenderer { mesh Cone material { baseColor (0.0624 0.1605 0.0803) roughness 1 } }
+}
+
+entity f76c525d3f59dc2b214b8a0f3f2307a3 {
+  EntityInfo { name "Pine 14 1" }
+  Transform { position (-1.7891 2.8518 -40.5957) rotation (0 0 0 1) scale (1.3468 1.7677 1.3468) }
+  MeshRenderer { mesh Cone material { baseColor (0.0624 0.1605 0.0803) roughness 1 } }
+}
+
+entity a179cfa5dc5ef37c6c71dc9348139061 {
+  EntityInfo { name "Pine 14 2" }
+  Transform { position (-1.7891 3.8619 -40.5957) rotation (0 0 0 1) scale (0.9259 1.7677 0.9259) }
+  MeshRenderer { mesh Cone material { baseColor (0.0624 0.1605 0.0803) roughness 1 } }
+}
+
+entity 2c77d812e9da3c73951a2f7811e70cc0 {
+  EntityInfo { name "Trunk 15" }
+  Transform { position (-14.2956 0.6 -24.2873) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 1ed5a9d2fbd608992be2306335d29306 {
+  EntityInfo { name "Pine 15 0" }
+  Transform { position (-14.2956 1.9365 -24.2873) rotation (0 0 0 1) scale (1.9667 1.9667 1.9667) }
+  MeshRenderer { mesh Cone material { baseColor (0.0552 0.1419 0.0709) roughness 1 } }
+}
+
+entity a3fb4ebc64cc18675805f425ab30fd23 {
+  EntityInfo { name "Pine 15 1" }
+  Transform { position (-14.2956 3.0603 -24.2873) rotation (0 0 0 1) scale (1.4984 1.9667 1.4984) }
+  MeshRenderer { mesh Cone material { baseColor (0.0552 0.1419 0.0709) roughness 1 } }
+}
+
+entity e167a4ccfba96750228890ed89f10068 {
+  EntityInfo { name "Pine 15 2" }
+  Transform { position (-14.2956 4.1841 -24.2873) rotation (0 0 0 1) scale (1.0302 1.9667 1.0302) }
+  MeshRenderer { mesh Cone material { baseColor (0.0552 0.1419 0.0709) roughness 1 } }
+}
+
+entity 5eb69eb94fa913b3bf7ee00734fc797e {
+  EntityInfo { name "Trunk 16" }
+  Transform { position (-17.7438 0.6 -40.2415) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 61c97b6a7c04d75b001b1838c975f89a {
+  EntityInfo { name "Pine 16 0" }
+  Transform { position (-17.7438 2.5868 -40.2415) rotation (0 0 0 1) scale (3.3322 3.3322 3.3322) }
+  MeshRenderer { mesh Cone material { baseColor (0.0812 0.2088 0.1044) roughness 1 } }
+}
+
+entity c81957cc121fed66dddcd9d9623c623c {
+  EntityInfo { name "Pine 16 1" }
+  Transform { position (-17.7438 4.4909 -40.2415) rotation (0 0 0 1) scale (2.5388 3.3322 2.5388) }
+  MeshRenderer { mesh Cone material { baseColor (0.0812 0.2088 0.1044) roughness 1 } }
+}
+
+entity c38f22bf6cc1c97eb5e752a465ad8a54 {
+  EntityInfo { name "Pine 16 2" }
+  Transform { position (-17.7438 6.395 -40.2415) rotation (0 0 0 1) scale (1.7454 3.3322 1.7454) }
+  MeshRenderer { mesh Cone material { baseColor (0.0812 0.2088 0.1044) roughness 1 } }
+}
+
+entity 1dc7439a072d2c883ad5ba149b3784fb {
+  EntityInfo { name "Trunk 17" }
+  Transform { position (-1.1734 0.6 -21.3024) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 34369882fd586f4b02b981be46dd6e90 {
+  EntityInfo { name "Pine 17 0" }
+  Transform { position (-1.1734 2.5671 -21.3024) rotation (0 0 0 1) scale (3.2909 3.2909 3.2909) }
+  MeshRenderer { mesh Cone material { baseColor (0.0727 0.187 0.0935) roughness 1 } }
+}
+
+entity e3a6f6f187fa6e639d3c7ce64c421d1e {
+  EntityInfo { name "Pine 17 1" }
+  Transform { position (-1.1734 4.4476 -21.3024) rotation (0 0 0 1) scale (2.5074 3.2909 2.5074) }
+  MeshRenderer { mesh Cone material { baseColor (0.0727 0.187 0.0935) roughness 1 } }
+}
+
+entity c117182ec7cfb6e5e6830ae12f2d95b0 {
+  EntityInfo { name "Pine 17 2" }
+  Transform { position (-1.1734 6.3281 -21.3024) rotation (0 0 0 1) scale (1.7238 3.2909 1.7238) }
+  MeshRenderer { mesh Cone material { baseColor (0.0727 0.187 0.0935) roughness 1 } }
+}
+
+entity 69a151f0f3cb5e87443a77fd38cf18ec {
+  EntityInfo { name "Trunk 18" }
+  Transform { position (8.0244 0.6 -12.367) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity b181badf44bcc936165b8f47486a61da {
+  EntityInfo { name "Pine 18 0" }
+  Transform { position (8.0244 1.9697 -12.367) rotation (0 0 0 1) scale (2.0363 2.0363 2.0363) }
+  MeshRenderer { mesh Cone material { baseColor (0.0848 0.218 0.109) roughness 1 } }
+}
+
+entity 95a57c10048b919c106154146d375049 {
+  EntityInfo { name "Pine 18 1" }
+  Transform { position (8.0244 3.1333 -12.367) rotation (0 0 0 1) scale (1.5515 2.0363 1.5515) }
+  MeshRenderer { mesh Cone material { baseColor (0.0848 0.218 0.109) roughness 1 } }
+}
+
+entity 90767704e73b958e6c191a25fb511b72 {
+  EntityInfo { name "Pine 18 2" }
+  Transform { position (8.0244 4.2969 -12.367) rotation (0 0 0 1) scale (1.0666 2.0363 1.0666) }
+  MeshRenderer { mesh Cone material { baseColor (0.0848 0.218 0.109) roughness 1 } }
+}
+
+entity 7a5e180f853a49995342cf4af653dfcb {
+  EntityInfo { name "Trunk 19" }
+  Transform { position (30.4955 0.6 -34.2959) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 68afd52ef3c5c49414d021400ac118d8 {
+  EntityInfo { name "Pine 19 0" }
+  Transform { position (30.4955 2.2811 -34.2959) rotation (0 0 0 1) scale (2.6903 2.6903 2.6903) }
+  MeshRenderer { mesh Cone material { baseColor (0.0689 0.1772 0.0886) roughness 1 } }
+}
+
+entity 5ea673f88fe3b094005253e867381c11 {
+  EntityInfo { name "Pine 19 1" }
+  Transform { position (30.4955 3.8184 -34.2959) rotation (0 0 0 1) scale (2.0497 2.6903 2.0497) }
+  MeshRenderer { mesh Cone material { baseColor (0.0689 0.1772 0.0886) roughness 1 } }
+}
+
+entity 47ec90103d8c42be5f9a3c27248cca2b {
+  EntityInfo { name "Pine 19 2" }
+  Transform { position (30.4955 5.3557 -34.2959) rotation (0 0 0 1) scale (1.4092 2.6903 1.4092) }
+  MeshRenderer { mesh Cone material { baseColor (0.0689 0.1772 0.0886) roughness 1 } }
+}
+
+entity 9ba8b6779a07c01c0543c930baedefdd {
+  EntityInfo { name "Trunk 20" }
+  Transform { position (8.6735 0.6 -40.4373) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 6250f5fbd5df157d12778cb628a6d874 {
+  EntityInfo { name "Pine 20 0" }
+  Transform { position (8.6735 2.0464 -40.4373) rotation (0 0 0 1) scale (2.1974 2.1974 2.1974) }
+  MeshRenderer { mesh Cone material { baseColor (0.0731 0.1879 0.0939) roughness 1 } }
+}
+
+entity 179528abc0f4a3c2c3248bab3f35c03f {
+  EntityInfo { name "Pine 20 1" }
+  Transform { position (8.6735 3.302 -40.4373) rotation (0 0 0 1) scale (1.6742 2.1974 1.6742) }
+  MeshRenderer { mesh Cone material { baseColor (0.0731 0.1879 0.0939) roughness 1 } }
+}
+
+entity f61a01fab9ed3484328e61ce49b9cb19 {
+  EntityInfo { name "Pine 20 2" }
+  Transform { position (8.6735 4.5577 -40.4373) rotation (0 0 0 1) scale (1.151 2.1974 1.151) }
+  MeshRenderer { mesh Cone material { baseColor (0.0731 0.1879 0.0939) roughness 1 } }
+}
+
+entity 12c9a500e0fb52a3711e9aa16815de46 {
+  EntityInfo { name "Trunk 21" }
+  Transform { position (-21.6767 0.6 -34.208) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 8664a3e1e5c182bee27ffca26a2bfdc2 {
+  EntityInfo { name "Pine 21 0" }
+  Transform { position (-21.6767 1.8082 -34.208) rotation (0 0 0 1) scale (1.6972 1.6972 1.6972) }
+  MeshRenderer { mesh Cone material { baseColor (0.0789 0.2028 0.1014) roughness 1 } }
+}
+
+entity 108834849b40718367776a6f66ffac42 {
+  EntityInfo { name "Pine 21 1" }
+  Transform { position (-21.6767 2.778 -34.208) rotation (0 0 0 1) scale (1.2931 1.6972 1.2931) }
+  MeshRenderer { mesh Cone material { baseColor (0.0789 0.2028 0.1014) roughness 1 } }
+}
+
+entity 51e0da3ade89c319182314433498bff4 {
+  EntityInfo { name "Pine 21 2" }
+  Transform { position (-21.6767 3.7478 -34.208) rotation (0 0 0 1) scale (0.889 1.6972 0.889) }
+  MeshRenderer { mesh Cone material { baseColor (0.0789 0.2028 0.1014) roughness 1 } }
+}
+
+entity d737b244a410f7db74c775bfbbb94592 {
+  EntityInfo { name "Trunk 22" }
+  Transform { position (14.0146 0.6 -8.004) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity fe999afd1c07bc497e19d639f87565f5 {
+  EntityInfo { name "Pine 22 0" }
+  Transform { position (14.0146 2.2749 -8.004) rotation (0 0 0 1) scale (2.6774 2.6774 2.6774) }
+  MeshRenderer { mesh Cone material { baseColor (0.0773 0.1987 0.0994) roughness 1 } }
+}
+
+entity fc8c3eda5cd4053eae4aed1c25bd89ee {
+  EntityInfo { name "Pine 22 1" }
+  Transform { position (14.0146 3.8049 -8.004) rotation (0 0 0 1) scale (2.0399 2.6774 2.0399) }
+  MeshRenderer { mesh Cone material { baseColor (0.0773 0.1987 0.0994) roughness 1 } }
+}
+
+entity 403427c83c16ff25798e14c7452574a0 {
+  EntityInfo { name "Pine 22 2" }
+  Transform { position (14.0146 5.3348 -8.004) rotation (0 0 0 1) scale (1.4024 2.6774 1.4024) }
+  MeshRenderer { mesh Cone material { baseColor (0.0773 0.1987 0.0994) roughness 1 } }
+}
+
+entity 7cae62bcc353690659053dca7682bb09 {
+  EntityInfo { name "Trunk 23" }
+  Transform { position (27.1076 0.6 -23.9149) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 0da1e19414ffea462df85bfcfbdb2db8 {
+  EntityInfo { name "Pine 23 0" }
+  Transform { position (27.1076 2.0058 -23.9149) rotation (0 0 0 1) scale (2.1121 2.1121 2.1121) }
+  MeshRenderer { mesh Cone material { baseColor (0.0681 0.1752 0.0876) roughness 1 } }
+}
+
+entity 84d67f1d2e38bdc936d2e5e7cf82e6d3 {
+  EntityInfo { name "Pine 23 1" }
+  Transform { position (27.1076 3.2127 -23.9149) rotation (0 0 0 1) scale (1.6092 2.1121 1.6092) }
+  MeshRenderer { mesh Cone material { baseColor (0.0681 0.1752 0.0876) roughness 1 } }
+}
+
+entity e245835d7401e1abc30b2436c6312a7c {
+  EntityInfo { name "Pine 23 2" }
+  Transform { position (27.1076 4.4196 -23.9149) rotation (0 0 0 1) scale (1.1063 2.1121 1.1063) }
+  MeshRenderer { mesh Cone material { baseColor (0.0681 0.1752 0.0876) roughness 1 } }
+}
+
+entity 03028b9697399d414f66bd11c3460244 {
+  EntityInfo { name "Trunk 24" }
+  Transform { position (43.9361 0.6 -24.5699) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity d273ee57d7189322be4d2965c15fbbe6 {
+  EntityInfo { name "Pine 24 0" }
+  Transform { position (43.9361 1.9068 -24.5699) rotation (0 0 0 1) scale (1.9043 1.9043 1.9043) }
+  MeshRenderer { mesh Cone material { baseColor (0.0562 0.1444 0.0722) roughness 1 } }
+}
+
+entity 60c789845331e7efb2a2b74095fa9053 {
+  EntityInfo { name "Pine 24 1" }
+  Transform { position (43.9361 2.995 -24.5699) rotation (0 0 0 1) scale (1.4509 1.9043 1.4509) }
+  MeshRenderer { mesh Cone material { baseColor (0.0562 0.1444 0.0722) roughness 1 } }
+}
+
+entity 7f5e1a56451a7129d51692df48c65f3c {
+  EntityInfo { name "Pine 24 2" }
+  Transform { position (43.9361 4.0832 -24.5699) rotation (0 0 0 1) scale (0.9975 1.9043 0.9975) }
+  MeshRenderer { mesh Cone material { baseColor (0.0562 0.1444 0.0722) roughness 1 } }
+}
+
+entity cdab82adad1e576ef822a0e10179723f {
+  EntityInfo { name "Trunk 25" }
+  Transform { position (-12.9981 0.6 -9.1265) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 926799a81b010f2edae21f092d7c3d24 {
+  EntityInfo { name "Pine 25 0" }
+  Transform { position (-12.9981 2.1575 -9.1265) rotation (0 0 0 1) scale (2.4307 2.4307 2.4307) }
+  MeshRenderer { mesh Cone material { baseColor (0.0579 0.1489 0.0745) roughness 1 } }
+}
+
+entity d83d500273805471dcd08032080d6257 {
+  EntityInfo { name "Pine 25 1" }
+  Transform { position (-12.9981 3.5465 -9.1265) rotation (0 0 0 1) scale (1.852 2.4307 1.852) }
+  MeshRenderer { mesh Cone material { baseColor (0.0579 0.1489 0.0745) roughness 1 } }
+}
+
+entity d9dd521580e359c0cb19bc0085e0bf7c {
+  EntityInfo { name "Pine 25 2" }
+  Transform { position (-12.9981 4.9354 -9.1265) rotation (0 0 0 1) scale (1.2732 2.4307 1.2732) }
+  MeshRenderer { mesh Cone material { baseColor (0.0579 0.1489 0.0745) roughness 1 } }
+}
+
+entity 025544a8e7387f55d3f5efa892c938d5 {
+  EntityInfo { name "Trunk 26" }
+  Transform { position (30.1099 0.6 -24.8739) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 6ecfc90ef303a65cd567b56401cc21ea {
+  EntityInfo { name "Pine 26 0" }
+  Transform { position (30.1099 1.9012 -24.8739) rotation (0 0 0 1) scale (1.8926 1.8926 1.8926) }
+  MeshRenderer { mesh Cone material { baseColor (0.0732 0.1883 0.0942) roughness 1 } }
+}
+
+entity bd3502c87f7ee1dfc83d64d3599dde6f {
+  EntityInfo { name "Pine 26 1" }
+  Transform { position (30.1099 2.9827 -24.8739) rotation (0 0 0 1) scale (1.442 1.8926 1.442) }
+  MeshRenderer { mesh Cone material { baseColor (0.0732 0.1883 0.0942) roughness 1 } }
+}
+
+entity d628f2a30780878f00e878ebb77600e9 {
+  EntityInfo { name "Pine 26 2" }
+  Transform { position (30.1099 4.0642 -24.8739) rotation (0 0 0 1) scale (0.9913 1.8926 0.9913) }
+  MeshRenderer { mesh Cone material { baseColor (0.0732 0.1883 0.0942) roughness 1 } }
+}
+
+entity 22dc6cf01eaf2ebefe7394d878455c8e {
+  EntityInfo { name "Trunk 27" }
+  Transform { position (-13.1759 0.6 -27.3357) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 4b0207198cc85d43636ee60a482541b5 {
+  EntityInfo { name "Pine 27 0" }
+  Transform { position (-13.1759 1.9757 -27.3357) rotation (0 0 0 1) scale (2.0489 2.0489 2.0489) }
+  MeshRenderer { mesh Cone material { baseColor (0.0589 0.1514 0.0757) roughness 1 } }
+}
+
+entity 45c00b97222780fac1db51f84f13d111 {
+  EntityInfo { name "Pine 27 1" }
+  Transform { position (-13.1759 3.1465 -27.3357) rotation (0 0 0 1) scale (1.5611 2.0489 1.5611) }
+  MeshRenderer { mesh Cone material { baseColor (0.0589 0.1514 0.0757) roughness 1 } }
+}
+
+entity 9052ba091f6b593633a371b23d4175d8 {
+  EntityInfo { name "Pine 27 2" }
+  Transform { position (-13.1759 4.3173 -27.3357) rotation (0 0 0 1) scale (1.0733 2.0489 1.0733) }
+  MeshRenderer { mesh Cone material { baseColor (0.0589 0.1514 0.0757) roughness 1 } }
+}
+
+entity e1327422be39834b6fb78fd6ab494f0b {
+  EntityInfo { name "Trunk 28" }
+  Transform { position (-19.5673 0.6 -20.0889) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 4176b48f36ed76bc08e1dad9654140dd {
+  EntityInfo { name "Pine 28 0" }
+  Transform { position (-19.5673 2.368 -20.0889) rotation (0 0 0 1) scale (2.8728 2.8728 2.8728) }
+  MeshRenderer { mesh Cone material { baseColor (0.0737 0.1895 0.0947) roughness 1 } }
+}
+
+entity 9c9e596efc3d4e19b44bb4b70390d7a4 {
+  EntityInfo { name "Pine 28 1" }
+  Transform { position (-19.5673 4.0096 -20.0889) rotation (0 0 0 1) scale (2.1888 2.8728 2.1888) }
+  MeshRenderer { mesh Cone material { baseColor (0.0737 0.1895 0.0947) roughness 1 } }
+}
+
+entity aa9a3b044f0b134a7432dffa39b01bb1 {
+  EntityInfo { name "Pine 28 2" }
+  Transform { position (-19.5673 5.6511 -20.0889) rotation (0 0 0 1) scale (1.5048 2.8728 1.5048) }
+  MeshRenderer { mesh Cone material { baseColor (0.0737 0.1895 0.0947) roughness 1 } }
+}
+
+entity 1c8f2590a36440135d74160380b7aa6e {
+  EntityInfo { name "Trunk 29" }
+  Transform { position (-37.0829 0.6 -21.1934) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 4d1eed748d0d0d04f5c21616bb37817c {
+  EntityInfo { name "Pine 29 0" }
+  Transform { position (-37.0829 2.4991 -21.1934) rotation (0 0 0 1) scale (3.1481 3.1481 3.1481) }
+  MeshRenderer { mesh Cone material { baseColor (0.0823 0.2117 0.1058) roughness 1 } }
+}
+
+entity 02d7cbdda6530773fad67442685a15c6 {
+  EntityInfo { name "Pine 29 1" }
+  Transform { position (-37.0829 4.298 -21.1934) rotation (0 0 0 1) scale (2.3986 3.1481 2.3986) }
+  MeshRenderer { mesh Cone material { baseColor (0.0823 0.2117 0.1058) roughness 1 } }
+}
+
+entity 93acc8ba648ae6020d9275fe4c07d872 {
+  EntityInfo { name "Pine 29 2" }
+  Transform { position (-37.0829 6.0969 -21.1934) rotation (0 0 0 1) scale (1.649 3.1481 1.649) }
+  MeshRenderer { mesh Cone material { baseColor (0.0823 0.2117 0.1058) roughness 1 } }
+}
+
+entity cfe431b11a2c4eb01c7ce5f73c62001d {
+  EntityInfo { name "Trunk 30" }
+  Transform { position (9.4789 0.6 -10.8754) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 42c7608aa173621b58f112e70a55ac39 {
+  EntityInfo { name "Pine 30 0" }
+  Transform { position (9.4789 2.1711 -10.8754) rotation (0 0 0 1) scale (2.4593 2.4593 2.4593) }
+  MeshRenderer { mesh Cone material { baseColor (0.0549 0.1413 0.0706) roughness 1 } }
+}
+
+entity 8bc67ca9f2ebfc1d5c73771ab0368526 {
+  EntityInfo { name "Pine 30 1" }
+  Transform { position (9.4789 3.5764 -10.8754) rotation (0 0 0 1) scale (1.8738 2.4593 1.8738) }
+  MeshRenderer { mesh Cone material { baseColor (0.0549 0.1413 0.0706) roughness 1 } }
+}
+
+entity 664af7ad651655f603b695e1405c68e8 {
+  EntityInfo { name "Pine 30 2" }
+  Transform { position (9.4789 4.9818 -10.8754) rotation (0 0 0 1) scale (1.2882 2.4593 1.2882) }
+  MeshRenderer { mesh Cone material { baseColor (0.0549 0.1413 0.0706) roughness 1 } }
+}
+
+entity 3f0ef551c465be195773c30270e2dae8 {
+  EntityInfo { name "Trunk 31" }
+  Transform { position (12.3283 0.6 -15.9874) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 67170ec1ba71c009738876b56c2c69b4 {
+  EntityInfo { name "Pine 31 0" }
+  Transform { position (12.3283 2.3692 -15.9874) rotation (0 0 0 1) scale (2.8753 2.8753 2.8753) }
+  MeshRenderer { mesh Cone material { baseColor (0.0622 0.16 0.08) roughness 1 } }
+}
+
+entity 955653c7afaed99f6c73bc2ab1c141c0 {
+  EntityInfo { name "Pine 31 1" }
+  Transform { position (12.3283 4.0122 -15.9874) rotation (0 0 0 1) scale (2.1907 2.8753 2.1907) }
+  MeshRenderer { mesh Cone material { baseColor (0.0622 0.16 0.08) roughness 1 } }
+}
+
+entity 93084945cb0f4ce59f634bbda2f46707 {
+  EntityInfo { name "Pine 31 2" }
+  Transform { position (12.3283 5.6552 -15.9874) rotation (0 0 0 1) scale (1.5061 2.8753 1.5061) }
+  MeshRenderer { mesh Cone material { baseColor (0.0622 0.16 0.08) roughness 1 } }
+}
+
+entity 4dc1c4cf60de08b3d309085b7ca6e209 {
+  EntityInfo { name "Trunk 32" }
+  Transform { position (11.6886 0.6 -21.3952) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity b42204d7357f0c7a69d282758971c8f4 {
+  EntityInfo { name "Pine 32 0" }
+  Transform { position (11.6886 1.8335 -21.3952) rotation (0 0 0 1) scale (1.7504 1.7504 1.7504) }
+  MeshRenderer { mesh Cone material { baseColor (0.0675 0.1735 0.0867) roughness 1 } }
+}
+
+entity cbac908b989c850218a292d1de206e24 {
+  EntityInfo { name "Pine 32 1" }
+  Transform { position (11.6886 2.8338 -21.3952) rotation (0 0 0 1) scale (1.3336 1.7504 1.3336) }
+  MeshRenderer { mesh Cone material { baseColor (0.0675 0.1735 0.0867) roughness 1 } }
+}
+
+entity e41809d253d027ab8c7280c56d00e2ed {
+  EntityInfo { name "Pine 32 2" }
+  Transform { position (11.6886 3.834 -21.3952) rotation (0 0 0 1) scale (0.9169 1.7504 0.9169) }
+  MeshRenderer { mesh Cone material { baseColor (0.0675 0.1735 0.0867) roughness 1 } }
+}
+
+entity 95c4df01654d0e21dd718bc377154d0f {
+  EntityInfo { name "Trunk 33" }
+  Transform { position (-20.7564 0.6 -39.3661) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 8ea5b1ff7e3804a814932b5681763d13 {
+  EntityInfo { name "Pine 33 0" }
+  Transform { position (-20.7564 2.036 -39.3661) rotation (0 0 0 1) scale (2.1756 2.1756 2.1756) }
+  MeshRenderer { mesh Cone material { baseColor (0.0719 0.1848 0.0924) roughness 1 } }
+}
+
+entity c26b1539b4175d95e820a09880a5f345 {
+  EntityInfo { name "Pine 33 1" }
+  Transform { position (-20.7564 3.2792 -39.3661) rotation (0 0 0 1) scale (1.6576 2.1756 1.6576) }
+  MeshRenderer { mesh Cone material { baseColor (0.0719 0.1848 0.0924) roughness 1 } }
+}
+
+entity 2fb94a5c1a05c4edaf7da2b3c7404c84 {
+  EntityInfo { name "Pine 33 2" }
+  Transform { position (-20.7564 4.5225 -39.3661) rotation (0 0 0 1) scale (1.1396 2.1756 1.1396) }
+  MeshRenderer { mesh Cone material { baseColor (0.0719 0.1848 0.0924) roughness 1 } }
+}
+
+entity 9e127b4dc240a8760ffd3f0c817170c3 {
+  EntityInfo { name "Trunk 34" }
+  Transform { position (5.7101 0.6 -44.055) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 8bb050af5a27bf86552c7ffa3fa04a8f {
+  EntityInfo { name "Pine 34 0" }
+  Transform { position (5.7101 1.8789 -44.055) rotation (0 0 0 1) scale (1.8456 1.8456 1.8456) }
+  MeshRenderer { mesh Cone material { baseColor (0.0756 0.1945 0.0973) roughness 1 } }
+}
+
+entity d66af0c9cd2965cf7acae4a3bb4a730a {
+  EntityInfo { name "Pine 34 1" }
+  Transform { position (5.7101 2.9335 -44.055) rotation (0 0 0 1) scale (1.4062 1.8456 1.4062) }
+  MeshRenderer { mesh Cone material { baseColor (0.0756 0.1945 0.0973) roughness 1 } }
+}
+
+entity 0f19a38eb7d632d82c69aa20c9e1a7be {
+  EntityInfo { name "Pine 34 2" }
+  Transform { position (5.7101 3.9881 -44.055) rotation (0 0 0 1) scale (0.9667 1.8456 0.9667) }
+  MeshRenderer { mesh Cone material { baseColor (0.0756 0.1945 0.0973) roughness 1 } }
+}
+
+entity 18d110bff1bf9d1c9adc8aac7a4b6361 {
+  EntityInfo { name "Trunk 35" }
+  Transform { position (0.8007 0.6 -37.2354) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity f3d916112ae7e27c276c580cc6753095 {
+  EntityInfo { name "Pine 35 0" }
+  Transform { position (0.8007 2.5737 -37.2354) rotation (0 0 0 1) scale (3.3047 3.3047 3.3047) }
+  MeshRenderer { mesh Cone material { baseColor (0.0644 0.1657 0.0829) roughness 1 } }
+}
+
+entity ea3dca5543a91210bc5eb3d141fb07e4 {
+  EntityInfo { name "Pine 35 1" }
+  Transform { position (0.8007 4.4621 -37.2354) rotation (0 0 0 1) scale (2.5179 3.3047 2.5179) }
+  MeshRenderer { mesh Cone material { baseColor (0.0644 0.1657 0.0829) roughness 1 } }
+}
+
+entity efaf23c37d775bd109b9f284994346c7 {
+  EntityInfo { name "Pine 35 2" }
+  Transform { position (0.8007 6.3505 -37.2354) rotation (0 0 0 1) scale (1.7311 3.3047 1.7311) }
+  MeshRenderer { mesh Cone material { baseColor (0.0644 0.1657 0.0829) roughness 1 } }
+}
+
+entity 4bda706efaa6b6795e34b7339d8f4036 {
+  EntityInfo { name "Trunk 36" }
+  Transform { position (15.3909 0.6 -27.7413) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity dfc9ef82806738d145c1d0090e610572 {
+  EntityInfo { name "Pine 36 0" }
+  Transform { position (15.3909 2.2485 -27.7413) rotation (0 0 0 1) scale (2.6219 2.6219 2.6219) }
+  MeshRenderer { mesh Cone material { baseColor (0.055 0.1413 0.0707) roughness 1 } }
+}
+
+entity fa4da9993f903c8d189d914f91c3d74c {
+  EntityInfo { name "Pine 36 1" }
+  Transform { position (15.3909 3.7468 -27.7413) rotation (0 0 0 1) scale (1.9977 2.6219 1.9977) }
+  MeshRenderer { mesh Cone material { baseColor (0.055 0.1413 0.0707) roughness 1 } }
+}
+
+entity 9b1c5fa15aff5c1b7f83d202a0207c4a {
+  EntityInfo { name "Pine 36 2" }
+  Transform { position (15.3909 5.245 -27.7413) rotation (0 0 0 1) scale (1.3734 2.6219 1.3734) }
+  MeshRenderer { mesh Cone material { baseColor (0.055 0.1413 0.0707) roughness 1 } }
+}
+
+entity 9535e202c8a1ba94d5911b97ad3e0d03 {
+  EntityInfo { name "Trunk 37" }
+  Transform { position (34.6276 0.6 -35.7615) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 39e9baab28d0af23e9d3ea63608aa772 {
+  EntityInfo { name "Pine 37 0" }
+  Transform { position (34.6276 2.0842 -35.7615) rotation (0 0 0 1) scale (2.2768 2.2768 2.2768) }
+  MeshRenderer { mesh Cone material { baseColor (0.0647 0.1665 0.0832) roughness 1 } }
+}
+
+entity 57b7caccaf455dbf52cb4d0485116bde {
+  EntityInfo { name "Pine 37 1" }
+  Transform { position (34.6276 3.3852 -35.7615) rotation (0 0 0 1) scale (1.7347 2.2768 1.7347) }
+  MeshRenderer { mesh Cone material { baseColor (0.0647 0.1665 0.0832) roughness 1 } }
+}
+
+entity c8710bbbd95c3fc62232270451be7640 {
+  EntityInfo { name "Pine 37 2" }
+  Transform { position (34.6276 4.6862 -35.7615) rotation (0 0 0 1) scale (1.1926 2.2768 1.1926) }
+  MeshRenderer { mesh Cone material { baseColor (0.0647 0.1665 0.0832) roughness 1 } }
+}
+
+entity 2ca238e24664fe6f629f1433a8d31f23 {
+  EntityInfo { name "Trunk 38" }
+  Transform { position (17.7682 0.6 -8.4783) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 810047d80d6e73e9f9703921e0403f2f {
+  EntityInfo { name "Pine 38 0" }
+  Transform { position (17.7682 1.8609 -8.4783) rotation (0 0 0 1) scale (1.8079 1.8079 1.8079) }
+  MeshRenderer { mesh Cone material { baseColor (0.0553 0.1423 0.0711) roughness 1 } }
+}
+
+entity 309cbf2890db3defa7e58b1f69f1fb58 {
+  EntityInfo { name "Pine 38 1" }
+  Transform { position (17.7682 2.894 -8.4783) rotation (0 0 0 1) scale (1.3774 1.8079 1.3774) }
+  MeshRenderer { mesh Cone material { baseColor (0.0553 0.1423 0.0711) roughness 1 } }
+}
+
+entity 2f069290207bd07ad032661dd4914f79 {
+  EntityInfo { name "Pine 38 2" }
+  Transform { position (17.7682 3.927 -8.4783) rotation (0 0 0 1) scale (0.947 1.8079 0.947) }
+  MeshRenderer { mesh Cone material { baseColor (0.0553 0.1423 0.0711) roughness 1 } }
+}
+
+entity f47d33e7fefcf802e290fa7c08a85c0c {
+  EntityInfo { name "Trunk 39" }
+  Transform { position (29.1193 0.6 -30.1196) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 87adb98bd89dcdc42f21955099c1a60b {
+  EntityInfo { name "Pine 39 0" }
+  Transform { position (29.1193 2.1584 -30.1196) rotation (0 0 0 1) scale (2.4327 2.4327 2.4327) }
+  MeshRenderer { mesh Cone material { baseColor (0.0764 0.1965 0.0983) roughness 1 } }
+}
+
+entity 7d788a4608465d9d6c6c54477f08ddfb {
+  EntityInfo { name "Pine 39 1" }
+  Transform { position (29.1193 3.5486 -30.1196) rotation (0 0 0 1) scale (1.8535 2.4327 1.8535) }
+  MeshRenderer { mesh Cone material { baseColor (0.0764 0.1965 0.0983) roughness 1 } }
+}
+
+entity 149879c159c8ddaad915c8393447ef54 {
+  EntityInfo { name "Pine 39 2" }
+  Transform { position (29.1193 4.9387 -30.1196) rotation (0 0 0 1) scale (1.2743 2.4327 1.2743) }
+  MeshRenderer { mesh Cone material { baseColor (0.0764 0.1965 0.0983) roughness 1 } }
+}
+
+entity 52288f538b6ece9f2e10488b7850759c {
+  EntityInfo { name "Trunk 40" }
+  Transform { position (-36.183 0.6 -18.3512) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity e127225f99a5215aced47b22b08337ee {
+  EntityInfo { name "Pine 40 0" }
+  Transform { position (-36.183 2.1541 -18.3512) rotation (0 0 0 1) scale (2.4236 2.4236 2.4236) }
+  MeshRenderer { mesh Cone material { baseColor (0.0724 0.1862 0.0931) roughness 1 } }
+}
+
+entity 693212d7560d5b9a1ec70c8a3d85c158 {
+  EntityInfo { name "Pine 40 1" }
+  Transform { position (-36.183 3.539 -18.3512) rotation (0 0 0 1) scale (1.8466 2.4236 1.8466) }
+  MeshRenderer { mesh Cone material { baseColor (0.0724 0.1862 0.0931) roughness 1 } }
+}
+
+entity bbe8518c3808d5e1c8a18329b247bbe7 {
+  EntityInfo { name "Pine 40 2" }
+  Transform { position (-36.183 4.924 -18.3512) rotation (0 0 0 1) scale (1.2695 2.4236 1.2695) }
+  MeshRenderer { mesh Cone material { baseColor (0.0724 0.1862 0.0931) roughness 1 } }
+}
+
+entity 97ccb0c186114de36ba54e2024597a34 {
+  EntityInfo { name "Trunk 41" }
+  Transform { position (-7.5328 0.6 -25.5489) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 73e898d3cf27f18ccfd6c8ea951256b1 {
+  EntityInfo { name "Pine 41 0" }
+  Transform { position (-7.5328 1.9804 -25.5489) rotation (0 0 0 1) scale (2.0588 2.0588 2.0588) }
+  MeshRenderer { mesh Cone material { baseColor (0.0544 0.1398 0.0699) roughness 1 } }
+}
+
+entity 142424ea73a3b27d9e882a6cf58e6d24 {
+  EntityInfo { name "Pine 41 1" }
+  Transform { position (-7.5328 3.1569 -25.5489) rotation (0 0 0 1) scale (1.5686 2.0588 1.5686) }
+  MeshRenderer { mesh Cone material { baseColor (0.0544 0.1398 0.0699) roughness 1 } }
+}
+
+entity a72b295752142f8d01728d0617931092 {
+  EntityInfo { name "Pine 41 2" }
+  Transform { position (-7.5328 4.3333 -25.5489) rotation (0 0 0 1) scale (1.0784 2.0588 1.0784) }
+  MeshRenderer { mesh Cone material { baseColor (0.0544 0.1398 0.0699) roughness 1 } }
+}
+
+entity 4bcb19103d49f66f6396498c0162e137 {
+  EntityInfo { name "Trunk 42" }
+  Transform { position (-3.6479 0.6 -20.9506) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity c920c1198bb1e80ea92fcef36076d003 {
+  EntityInfo { name "Pine 42 0" }
+  Transform { position (-3.6479 2.3633 -20.9506) rotation (0 0 0 1) scale (2.863 2.863 2.863) }
+  MeshRenderer { mesh Cone material { baseColor (0.084 0.2159 0.108) roughness 1 } }
+}
+
+entity 011c05788fc6c36e435de12189b89845 {
+  EntityInfo { name "Pine 42 1" }
+  Transform { position (-3.6479 3.9994 -20.9506) rotation (0 0 0 1) scale (2.1813 2.863 2.1813) }
+  MeshRenderer { mesh Cone material { baseColor (0.084 0.2159 0.108) roughness 1 } }
+}
+
+entity a6a4887b5d4c20d3cce5c9090e2854e9 {
+  EntityInfo { name "Pine 42 2" }
+  Transform { position (-3.6479 5.6354 -20.9506) rotation (0 0 0 1) scale (1.4997 2.863 1.4997) }
+  MeshRenderer { mesh Cone material { baseColor (0.084 0.2159 0.108) roughness 1 } }
+}
+
+entity cc138e586187579be13c5651731774e9 {
+  EntityInfo { name "Trunk 43" }
+  Transform { position (15.8356 0.6 -25.0237) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity d5d108e74bc16f7f2957538c2667d7af {
+  EntityInfo { name "Pine 43 0" }
+  Transform { position (15.8356 1.9891 -25.0237) rotation (0 0 0 1) scale (2.0772 2.0772 2.0772) }
+  MeshRenderer { mesh Cone material { baseColor (0.0673 0.1732 0.0866) roughness 1 } }
+}
+
+entity 44234510d487c3744377747238ea5890 {
+  EntityInfo { name "Pine 43 1" }
+  Transform { position (15.8356 3.1761 -25.0237) rotation (0 0 0 1) scale (1.5826 2.0772 1.5826) }
+  MeshRenderer { mesh Cone material { baseColor (0.0673 0.1732 0.0866) roughness 1 } }
+}
+
+entity 0faa8db99a079671c17d092c8fe29849 {
+  EntityInfo { name "Pine 43 2" }
+  Transform { position (15.8356 4.3631 -25.0237) rotation (0 0 0 1) scale (1.0881 2.0772 1.0881) }
+  MeshRenderer { mesh Cone material { baseColor (0.0673 0.1732 0.0866) roughness 1 } }
+}
+
+entity f535278dabfb60faf05e711f17a42db0 {
+  EntityInfo { name "Trunk 44" }
+  Transform { position (-1.171 0.6 -33.8372) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity 38d39477632ef5577bd7e3f9a6287a11 {
+  EntityInfo { name "Pine 44 0" }
+  Transform { position (-1.171 2.5705 -33.8372) rotation (0 0 0 1) scale (3.2981 3.2981 3.2981) }
+  MeshRenderer { mesh Cone material { baseColor (0.0558 0.1435 0.0717) roughness 1 } }
+}
+
+entity 68631879c19594894daf64814aaf877f {
+  EntityInfo { name "Pine 44 1" }
+  Transform { position (-1.171 4.4551 -33.8372) rotation (0 0 0 1) scale (2.5128 3.2981 2.5128) }
+  MeshRenderer { mesh Cone material { baseColor (0.0558 0.1435 0.0717) roughness 1 } }
+}
+
+entity 211f603008eb0ded135ecdac82d02b54 {
+  EntityInfo { name "Pine 44 2" }
+  Transform { position (-1.171 6.3397 -33.8372) rotation (0 0 0 1) scale (1.7276 3.2981 1.7276) }
+  MeshRenderer { mesh Cone material { baseColor (0.0558 0.1435 0.0717) roughness 1 } }
+}
+
+entity 1d01f73984043dd172a7ef6a9ba01cf3 {
+  EntityInfo { name "Trunk 45" }
+  Transform { position (-1.5525 0.6 -29.2058) rotation (0 0 0 1) scale (0.3 1.4 0.3) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.2 0.12 0.07) roughness 1 } }
+}
+
+entity bc5bb506cbc789631dc4a53c44b6a7f7 {
+  EntityInfo { name "Pine 45 0" }
+  Transform { position (-1.5525 2.3737 -29.2058) rotation (0 0 0 1) scale (2.8849 2.8849 2.8849) }
+  MeshRenderer { mesh Cone material { baseColor (0.0868 0.2232 0.1116) roughness 1 } }
+}
+
+entity cbd97ed224e3866543e9c889d584947b {
+  EntityInfo { name "Pine 45 1" }
+  Transform { position (-1.5525 4.0222 -29.2058) rotation (0 0 0 1) scale (2.198 2.8849 2.198) }
+  MeshRenderer { mesh Cone material { baseColor (0.0868 0.2232 0.1116) roughness 1 } }
+}
+
+entity 3ac11e7f2988718d3b43c75cccbf95a2 {
+  EntityInfo { name "Pine 45 2" }
+  Transform { position (-1.5525 5.6707 -29.2058) rotation (0 0 0 1) scale (1.5111 2.8849 1.5111) }
+  MeshRenderer { mesh Cone material { baseColor (0.0868 0.2232 0.1116) roughness 1 } }
+}
+
+entity f23392b1589c529c93540a11e7cd6ff9 {
+  EntityInfo { name "Hill 0" }
+  Transform { position (-73.6384 -4 -19.7314) rotation (0 0 0 1) scale (51.7898 38.6876 41.4318) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity d171894f51e41d0e8ad6c7a979654ae1 {
+  EntityInfo { name "Hill 1" }
+  Transform { position (-67.4281 -4 -33.6184) rotation (0 0 0 1) scale (56.8959 37.3786 45.5167) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity 3ff8fd95f1ad4c95bf3982fe4ef7b4b7 {
+  EntityInfo { name "Hill 2" }
+  Transform { position (-59.4663 -4 -46.4602) rotation (0 0 0 1) scale (43.3967 42.1669 34.7174) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity b71625ceea3bb1a4f0c32d9bfc7d588a {
+  EntityInfo { name "Hill 3" }
+  Transform { position (-47.4666 -4 -55.5763) rotation (0 0 0 1) scale (51.5236 40.1464 41.2189) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity 8f12689fc49965884848f4f60b464d4b {
+  EntityInfo { name "Hill 4" }
+  Transform { position (-37.6744 -4 -67.9664) rotation (0 0 0 1) scale (59.7626 22.1405 47.8101) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity c53cae5ccc7604ea6803aeb9839d7ecc {
+  EntityInfo { name "Hill 5" }
+  Transform { position (-21.8015 -4 -69.1454) rotation (0 0 0 1) scale (44.8581 30.6069 35.8865) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity 270bed08ef8fc8904a3d5ddc79b3ef5f {
+  EntityInfo { name "Hill 6" }
+  Transform { position (-7.4386 -4 -70.7735) rotation (0 0 0 1) scale (50.1714 23.7494 40.1371) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity 7cd0d3d8686be9d12d63f9eb2bb2966c {
+  EntityInfo { name "Hill 7" }
+  Transform { position (6.9412 -4 -72.0874) rotation (0 0 0 1) scale (58.7575 38.3318 47.006) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity 34c929ba85f6553928d9208e57edd46b {
+  EntityInfo { name "Hill 8" }
+  Transform { position (21.5474 -4 -70.4785) rotation (0 0 0 1) scale (40.3808 43.032 32.3046) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity 460125c99e0423af76217980e033a3b7 {
+  EntityInfo { name "Hill 9" }
+  Transform { position (36.0883 -4 -66.4663) rotation (0 0 0 1) scale (42.528 29.3765 34.0224) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity e63979cfd214c444ac7f5df6033bf2f9 {
+  EntityInfo { name "Hill 10" }
+  Transform { position (48.2943 -4 -57.5549) rotation (0 0 0 1) scale (52.9959 27.7391 42.3967) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity 5d7606c0fd665d3784e15cc5dd6f4204 {
+  EntityInfo { name "Hill 11" }
+  Transform { position (60.7381 -4 -48.3133) rotation (0 0 0 1) scale (45.0865 27.5933 36.0692) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity e9cc089b8176d3f2abea7e9605a03153 {
+  EntityInfo { name "Hill 12" }
+  Transform { position (68.3963 -4 -34.8497) rotation (0 0 0 1) scale (41.375 36.9856 33.1) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}
+
+entity 2818a8d3f80ee65a9c3182782f5e8c1f {
+  EntityInfo { name "Hill 13" }
+  Transform { position (68.995 -4 -19.134) rotation (0 0 0 1) scale (51.1553 28.103 40.9243) }
+  MeshRenderer { mesh Sphere material { baseColor (0.13 0.2 0.1) roughness 1 } }
+}

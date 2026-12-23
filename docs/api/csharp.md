@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -180,7 +180,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `AudioZone?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `Decal?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `Foliage?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Haze2D?`, `Joint2D?`, `Joint3D?`, `JointFollower?`, `Light?`, `Light2D?`, `MaterialValues?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `ReflectionProbe?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Terrain3D?`, `Tilemap?`, `TimelinePlayer?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `AudioZone?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `Decal?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `Foliage?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Haze2D?`, `Joint2D?`, `Joint3D?`, `JointFollower?`, `Light?`, `Light2D?`, `MaterialValues?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `ReflectionProbe?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Terrain3D?`, `Tilemap?`, `TimelinePlayer?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `Weather?`, `WorldStreamer?`
 
 ## Assets
 
@@ -1696,6 +1696,33 @@ A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, 
 | `Push` | `float` | get, set |  |
 | `Opacity` | `float` | get, set |  |
 
+### Weather
+
+The time of day and the weather (TODO 5.18, D-369): it turns the sun, and changes the light, the sky and the fog that the scene set. The first one counts. For 3D scenes.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Hour` | `float` | get, set |  |
+| `DayLength` | `float` | get, set |  |
+| `NoonHeight` | `float` | get, set |  |
+| `SunTurn` | `float` | get, set |  |
+| `Kind` | `WeatherKind` | get, set |  |
+| `Strength` | `float` | get, set |  |
+| `ChangeTime` | `float` | get, set |  |
+| `Wind` | `Vector3` | get, set |  |
+| `Lightning` | `bool` | get, set |  |
+| `WetGround` | `float` | get, set |  |
+| `SnowOnGround` | `float` | get, set |  |
+| `SoakTime` | `float` | get, set |  |
+| `DryTime` | `float` | get, set |  |
+| `Daylight` | `float` | get |  |
+| `Raining` | `float` | get |  |
+| `Snowing` | `float` | get |  |
+| `Wetness` | `float` | get |  |
+| `Whiteness` | `float` | get |  |
+| `Flash` | `float` | get |  |
+
 ### WorldStreamer
 
 World streaming (TODO 4.13, D-288): a world too large to load whole, in square cells, each a scene of its own in `folder` named cell_X_Z.scene (X and Z count cells from the origin, along x and z), placed in world coordinates. While the game runs, the cells within Load Distance of what it streams around come in, read on worker threads, and those past Unload Distance go, keeping how their objects were for when they come back.
@@ -1914,3 +1941,7 @@ What happens to an element that scripts can answer (polish 3.17).
 A 2D water surface (D-143): its rectangle shows what's above its top edge, mirrored, moved by ripples, tinted and fading with depth. Put it on the water's sprite or an empty object; the rectangle scales with the object.
 
 `Rectangle`, `Ellipse`
+
+### WeatherKind
+
+`Clear`, `Cloudy`, `Overcast`, `Fog`, `Rain`, `Storm`, `Snow`

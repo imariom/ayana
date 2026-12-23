@@ -48,6 +48,18 @@ float clouds(float3 dir) {
     return smoothstep(edge * 0.75 + 0.12, edge * 0.75 + 0.36, sum) * smoothstep(0.01, 0.16, dir.y);
 }
 
+// The stars of a clear night (D-369): one in some of the cells that a direction falls into, on the sides of a cube.
+float stars(float3 dir) {
+    if (frame.weather.z <= 0.0 || dir.y <= 0.0) return 0.0;
+    const float3 a = abs(dir);
+    const float2 p = (a.y >= a.x && a.y >= a.z ? dir.xz / a.y : a.x >= a.z ? dir.yz / a.x + 7.0 : dir.xy / a.z + 19.0) * 85.0, cell = floor(p);
+    const float own = hash(cell);
+    if (own < 0.93) return 0.0;
+    const float2 middle = 0.25 + 0.5 * float2(hash(cell + 3.7), hash(cell + 8.1));
+    const float away = length(p - cell - middle), size = 0.05 + 0.11 * frac(own * 173.0);
+    return smoothstep(size, 0.0, away) * (0.25 + 1.6 * pow(frac(own * 731.0), 4.0)) * frame.weather.z * smoothstep(0.02, 0.3, dir.y);
+}
+
 // Fog lies before the sky near the horizon, as before things far away.
 float3 throughFog(float3 color, float3 dir, float2 ndc) {
     const float side = pow(1.0 - saturate(dir.y), 5.0);
@@ -86,6 +98,6 @@ float4 fsMain(VSOut i) : SV_Target {
         color = lerp(color, lit, cover * 0.9);
         sun *= 1.0 - cover * 0.95;
     }
-    color += sun;
+    color += sun + float3(0.85, 0.92, 1.0) * (stars(dir) * (1.0 - cover) * 0.6);
     return float4(throughFog(color, dir, i.ndc), 0.0); // nothing in the way: the sun's rays come from here (shafts.slang)
 }

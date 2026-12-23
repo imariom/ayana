@@ -4,6 +4,7 @@
 #include "Occlusion.h"
 #include "Fluid.h"
 #include "Foliage.h"
+#include "Weather.h"
 #include "Hair.h"
 #include "GlobalIllumination.h"
 #include "Decals.h"
@@ -96,6 +97,7 @@ private:
     void releaseStaleTextureSets();
     void sortMeshes(const RenderWorld& world, const Camera& camera, const Frustum& view, bool samples);
     // The sun's shadow maps: fits them to the view, adds their passes, and tells `fu` where they are.
+    void addAbove(PassList& passes, const Camera& camera, FrameUniforms& fu); // D-369
     void addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Writes the objects' data, in drawing order, for this frame's draws. Returns the first one's number; `count`: how many fit.
     u32 writeObjects(std::span<const Drawn> meshes, u32& count);
@@ -160,6 +162,10 @@ private:
     FluidPass m_fluid;         // D-294
     HairPass m_hair;           // D-295
     Foliage m_foliage;         // D-368
+    Weather m_weather;         // D-369
+    const WeatherDraw* m_falls = nullptr; // this view's
+    bool m_open = false;       // there's a map of what's under the open sky: the layer after the sun's
+    std::vector<Drawn> m_roofs; // what keeps rain and snow away
     void drawPlants(rhi::CommandList& cmd, u32 slot, Foliage::Into into, u32 frame, rhi::DescriptorSetHandle view, bool wire = false);
     std::vector<Drawn> m_virtualDraws; // this view's solid ones that it draws; as ordinary meshes in the early pass
     // Last frame's early depth, for particles that bounce: whether it was drawn, its size, and the camera it was seen with.
@@ -201,6 +207,7 @@ private:
         u32 layers = 0;
     };
     ShadowMap makeShadowMap(u32 size, u32 layers);
+    void needShadowLayers(u32 layers); // of the sun's
     void destroyShadowMap(ShadowMap& map);
     rhi::DescriptorSetHandle viewSet(ShadowMap& map, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open, rhi::TextureHandle early, rhi::TextureHandle before); // made again when a buffer has grown
     void addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);

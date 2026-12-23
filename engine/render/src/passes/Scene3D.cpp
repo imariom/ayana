@@ -68,7 +68,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx), m_weather(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -441,8 +441,12 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f};
     if (!m_capture) m_foliage.begin(world); // D-368
     fu.shadow = {};
+    m_open = world.weather.any() && world.shading == Shading::Lit;
+    fu.weather = {0.0f, 0.0f, world.weather.stars, 0.0f};
     if (world.sun.shadows && world.sun.intensity > 0.0f && world.sun.shadowStrength > 0.0f) addShadows(passes, world, camera, width / height, fu);
-    ShadowMap& shadows = fu.shadow.x > 0.0f ? m_shadowMap : m_noShadow;
+    m_falls = &world.weather;
+    if (m_open) addAbove(passes, camera, fu); // D-369
+    ShadowMap& shadows = fu.shadow.x > 0.0f || m_open ? m_shadowMap : m_noShadow;
     {
         if (m_noShadowReady) passes.keep(m_noShadow.texture, rhi::ResourceState::ShaderRead);
         else // once: it's made without content
@@ -597,6 +601,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         if (!m_capture) m_hair.draw(cmd, world, frame, samples); // D-295
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
                     samples);
+        if (m_open && !m_capture) m_weather.draw(cmd, world.weather, frame, m_frameSet, m_shadowMap.texture, samples); // D-369
         if (grid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
     if (!world.fluids.empty() && !m_capture) m_fluid.draw(passes, world, scene, frame); // D-294: over the scene, before it's smoothed
@@ -973,6 +978,56 @@ void Scene3D::destroyShadowMap(ShadowMap& map) {
     map = {};
 }
 
+void Scene3D::needShadowLayers(u32 layers) {
+    if (m_shadowMap.layers == layers) return;
+    destroyShadowMap(m_shadowMap);
+    m_shadowMap = makeShadowMap(kShadowSize, layers);
+}
+
+// The depths of all that casts shadows around the camera, seen from straight above: what's highest at each place is under the open sky, and the rest has a roof (D-369).
+void Scene3D::addAbove(PassList& passes, const Camera& camera, FrameUniforms& fu) {
+    constexpr float kWide = 96.0f, kTexel = kWide / static_cast<float>(kShadowSize), kUp = 120.0f, kDown = 120.0f; // mesh_pbr.slang has the first
+    const auto layer = static_cast<u32>(fu.shadow.x);
+    needShadowLayers(layer + 1);
+    const WeatherDraw& w = *m_falls;
+    // In whole pixels, so that roofs' edges keep still.
+    const float x = std::floor(camera.position.x / kTexel) * kTexel, z = std::floor(camera.position.z / kTexel) * kTexel, y = std::floor(camera.position.y);
+    const mat4 toAbove = math::lookAt({0, 0, 0}, {0, -1, 0}, {0, 0, -1}); // right is x, up is -z
+    const mat4 view = orthographicReverseZ(x - kWide * 0.5f, x + kWide * 0.5f, -z - kWide * 0.5f, -z + kWide * 0.5f, -(y + kUp), -(y - kDown)) * toAbove;
+    const mat4 toPicture{{0.5f, 0, 0, 0}, {0, -0.5f, 0, 0}, {0, 0, 1, 0}, {0.5f, 0.5f, 0, 1}};
+    fu.above = toPicture * view;
+    fu.weather = {w.wet, w.white, w.stars, static_cast<float>(layer + 1)};
+    fu.rain = vec4(w.rainWay, w.rain);
+    fu.snow = vec4(w.snowWay, w.snow);
+    fu.rainCome = vec4(w.rainCome, 0.0f);
+    fu.snowCome = vec4(w.snowCome, 0.0f);
+    m_roofs.clear();
+    const Frustum sees(view);
+    for (const DrawItem& item : m_draws) {
+        const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
+        if (!gm || !casts(item)) continue;
+        if (const Box box = boxOf(item, *gm); !sees.sees(item.model, box.min, box.max)) continue;
+        m_roofs.push_back(shadowOf(item, *gm));
+        if (gm->clusters)
+            if (const float scale = std::max({length(item.model.cols[0].xyz()), length(item.model.cols[1].xyz()), length(item.model.cols[2].xyz())}); scale > 0.0f)
+                m_roofs.back().level = gm->levelFor(kTexel / scale);
+    }
+    std::ranges::stable_sort(m_roofs, {}, &Drawn::order);
+    m_ctx.stats.shadowMeshes += static_cast<u32>(m_roofs.size());
+    FrameUniforms light{};
+    light.viewProj = view;
+    passes.add({.name = "Above",
+                .color = {},
+                .depth = {.texture = m_shadowMap.texture, .store = rhi::StoreOp::Store, .layer = layer},
+                .width = kShadowSize,
+                .height = kShadowSize,
+                .record = [this, frame = m_ctx.uniforms(light)](rhi::CommandList& cmd) {
+        u32 n = 0;
+        const u32 first = writeObjects(m_roofs, n);
+        drawMeshes(cmd, std::span(m_roofs).first(n), first, frame, {});
+    }});
+}
+
 void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu) {
     AYANA_PROFILE_SCOPE_IN(Render, "Fit the shadows");
     const vec3 toSun = normalize(world.sun.direction) * -1.0f;
@@ -995,10 +1050,7 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
     if (!std::isfinite(reach)) return; // nothing casts any
     const std::vector<Cascade> cascades = fitCascades(camera, aspect, world.sun.direction, world.sun.cascades, world.sun.shadowDistance, kShadowSize, reach);
     const auto count = static_cast<u32>(cascades.size());
-    if (m_shadowMap.layers != count) {
-        destroyShadowMap(m_shadowMap);
-        m_shadowMap = makeShadowMap(kShadowSize, count);
-    }
+    needShadowLayers(count + (m_open ? 1 : 0));
     // From -1 to 1 with y up, to a texture's 0 to 1 with y down.
     const mat4 toPicture{{0.5f, 0, 0, 0}, {0, -0.5f, 0, 0}, {0, 0, 1, 0}, {0.5f, 0.5f, 0, 1}};
     fu.shadow = vec4(static_cast<float>(count), world.sun.shadowStrength, world.sun.shadowDistance, 1.0f / static_cast<float>(kShadowSize));

@@ -212,7 +212,7 @@ void Foliage::cull(PassList& passes, const RenderWorld& world, u32 slot, const V
                 PartUniforms b{};
                 b.look.baseColor = vec4(p.material.baseColor, 1.0f);
                 b.look.material = {p.material.metallic, kind.parts.empty() ? 0.75f : p.material.roughness, 0.0f, 0.0f};
-                b.look.uvScale = {1.0f, 1.0f, 0.0f, -1.0f}; // decals stay on the ground
+                b.look.uvScale = {1.0f, 1.0f, 0.0f, -2.0f}; // decals stay on the ground, and the weather doesn't
                 Drawing drawing{.mesh = p.mesh, .look = p.look, .part = 0, .argument = 0, .rich = false, .textured = false, .cutout = false, .doubleSided = false};
                 if (p.look) {
                     const MaterialAsset& m = p.look->asset;
@@ -223,7 +223,7 @@ void Foliage::cull(PassList& passes, const RenderWorld& world, u32 slot, const V
                     b.look.baseColor = vec4(m.baseColor, drawing.cutout ? m.opacity : 1.0f);
                     b.look.material = {m.metallic, m.roughness, 0.0f, 0.0f};
                     b.look.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
-                    b.look.uvScale = {m.tiling.x, m.tiling.y, m.occlusionStrength, -1.0f};
+                    b.look.uvScale = {m.tiling.x, m.tiling.y, m.occlusionStrength, -2.0f};
                     b.look.coat = {m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth};
                     b.look.sheen = vec4(m.sheen, m.sheenRoughness);
                     b.look.through = vec4(m.throughColor, 0.0f);

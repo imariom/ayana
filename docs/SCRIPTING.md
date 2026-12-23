@@ -1263,6 +1263,25 @@ end
 What grows on it is a **Foliage** (D-368), and its wind is a field like any other: `ground.Foliage.wind = vec(12, 0, 4)` for a storm, `ground.Foliage.gusts` for how much it comes and
 goes. Plants bend away from characters and moving bodies by themselves. Changing `seed`, or a kind's density or size, grows all of them again, so don't do that every frame.
 
+### The weather and the time of day
+
+**Weather and Time** (D-369) is a component like any other: set what it should be, and it gets there by itself.
+
+```lua
+local sky = scene.find("Weather").Weather
+
+sky.kind = "Storm"      -- Clear, Cloudy, Overcast, Fog, Rain, Storm or Snow; it takes changeTime seconds
+sky.strength = 0.5      -- half of it
+sky.hour = 21.5         -- half past nine in the evening
+sky.dayLength = 20      -- a day takes 20 minutes; 0: time stands still
+
+if sky.daylight < 0.3 then light_the_lamps() end        -- 0 at night, 1 by day
+rain_sound.AudioSource.volume = sky.raining             -- also snowing, wetness and whiteness
+if sky.flash > 0.5 then thunder_soon() end              -- lightning, for a moment
+```
+
+In C#: `sky.Kind = WeatherKind.Storm`, `sky.Daylight`.
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file

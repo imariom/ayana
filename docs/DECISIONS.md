@@ -4150,6 +4150,24 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-369 Weather and time of day (2026-12-23, TODO 5.18)
+
+* **One component, Weather and Time,** with an hour and a kind of weather: Clear, Cloudy, Overcast, Fog, Rain, Storm or Snow. It changes what the scene set, for the picture only:
+  the Directional Light, Sky and Fog and the plants' wind keep their own values. At noon in clear weather everything is as the scene has it, so a scene is lit first and gets its weather later.
+* **The sun goes round** from its rise at 6 to its set at 18, as high as Noon Height. At night the same light is the moon's, from the other side. They change places when neither
+  shines, so there's one light with shadows at any time. The night sky has stars.
+* **In a game, new weather comes slowly,** from wherever the last had got to. The ground soaks, dries, turns white and melts at its own pace. In the editor it's shown as set, all of it at once.
+* **Scripts set the fields and read others:** Daylight, Raining, Snowing, Wetness, Whiteness and Flash. No events and no sounds of its own: a script lights the lamps, and lets thunder follow a flash.
+* **What's under a roof stays dry.** One more layer of the sun's shadow maps holds the depths of 96 by 96 units around the camera, seen from straight above. Rain, splashes, wetness and snow ask it. What casts
+  no shadow is no roof.
+* **Rain and snow aren't particles** (the plan said 3D particles, D-287). Each drop's place in a box around the camera is worked out in the vertex shader from its number and from how far all have fallen. So there's nothing to
+  simulate or keep, they're there at once when the camera jumps, and the box can't run empty.
+* **Wet and white surfaces are in `mesh_pbr`,** before the lighting: water darkens what's rough, smooths it, and stands in puddles on what's level, with rings where drops land; snow lies on what faces up. So it works
+  for every material, a project's own shaders and the Terrain too, and nothing has to be set up. Animated characters and objects whose Takes Decals is off have none of it.
+* **Measured** (Apple M5, 1920 x 1080): 0.35 ms of the GPU in the worst storm; nothing when it's clear and dry.
+* Not done: weather in 2D scenes (particles do it, D-139), rain on windows and on the camera, drops lit by lamps, tracks in the snow, snow with a thickness, a wind that also moves Cloth and Hair, reflection probes
+  that follow the time of day by themselves (Keep Up to Date does), clouds that cast shadows, and the real sun of a place and a date.
+
 ## D-368 Foliage (2026-12-23, TODO 5.17)
 
 * **A Foliage sits beside a Terrain** and has up to four kinds of plants, as many as the ground has layers. Each is a shape made by the engine (a tuft of grass or a flower, no files

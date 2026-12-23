@@ -288,6 +288,7 @@ samples/Contraption  a ball's course of doors, bridges, a lift and a seesaw, one
 samples/Threshold a cutscene: cameras, doors, fires, a walk and sounds on one timeline (docs/samples/threshold.md)
 samples/Hollow    a music box behind a door and a spring in an echoing cave: sound with space (docs/samples/hollow.md)
 samples/Highland  a mountain valley to walk around: one Terrain with painted grass, rock, snow and gravel, and a meadow that sways (docs/samples/highland.md)
+samples/Lookout   a cabin where a day takes four minutes: rain, storms, snow, night and lamps, on one Weather and Time (docs/samples/lookout.md)
 samples/Surfaces  lacquer, velvet, wax and leaves, each beside the same thing plain (docs/samples/surfaces.md)
 samples/Stroll    the explorer steered by the stick, moved by motion matching (docs/samples/stroll.md)
 samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswept.md)

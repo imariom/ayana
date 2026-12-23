@@ -233,6 +233,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::PointLight: base = "Point Light"; break;
     case Create::SpotLight: base = "Spot Light"; break;
     case Create::Environment: base = "Sky and Fog"; break;
+    case Create::Weather: base = "Weather"; break;
     case Create::PostProcessing: base = "Post Processing"; break;
     case Create::Camera: base = "Camera"; break;
     case Create::AudioSource: base = "Audio Source"; break;
@@ -368,6 +369,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         break;
     }
     case Create::Environment: s.set<scene::Environment3D>(e); break;
+    case Create::Weather: s.set<scene::Weather>(e); break;
     case Create::PostProcessing: s.set<scene::PostProcessing3D>(e); break;
     case Create::Camera: s.set<scene::CameraComponent>(e); break;
     case Create::AudioSource: s.set<scene::AudioSource>(e); break;
