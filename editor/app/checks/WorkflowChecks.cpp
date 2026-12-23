@@ -59,7 +59,7 @@ constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "ass
 bool EditorApp::isWorkflowCheck(std::string_view name) { return std::ranges::find(kChecks, name) != std::end(kChecks); }
 
 void EditorApp::debugWorkflow() {
-    Workflow& w = g_flow;
+    static Workflow& w = g_flow; // static: the steps use it without capturing it, which MSVC asks for otherwise
     if (m_timer.frameIndex() < 5) return;
     if (w.started) {
         if (!w.tick()) {
@@ -415,8 +415,10 @@ void EditorApp::debugWorkflow() {
         const auto at = [this](ProjectPage page) { return m_projectUi.open && m_projectUi.page == static_cast<int>(page); };
         w.then(1, [this] { openProjectSettings(ProjectPage::Game); });
         w.then(8, [expect, at] { expect(at(ProjectPage::Game), "it opens on the page asked for"); });
-        for (const auto& [label, page] : {std::pair{"Input", ProjectPage::Input}, {"Physics", ProjectPage::Physics}, {"Collision Layers", ProjectPage::CollisionLayers},
-                                          {"Sorting Layers", ProjectPage::SortingLayers}, {"AI", ProjectPage::Ai}}) {
+        static constexpr std::pair<const char*, ProjectPage> kPages[] = {{"Input", ProjectPage::Input}, {"Physics", ProjectPage::Physics},
+                                                                         {"Collision Layers", ProjectPage::CollisionLayers},
+                                                                         {"Sorting Layers", ProjectPage::SortingLayers}, {"AI", ProjectPage::Ai}};
+        for (const auto& [label, page] : kPages) {
             click(std::string("project.") + label);
             w.then(5, [expect, at, page, label] { expect(at(page), std::format("a click shows {}", label)); });
         }

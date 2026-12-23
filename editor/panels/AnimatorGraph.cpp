@@ -445,7 +445,7 @@ void AnimatorPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
     };
     small("Start", kStart, m_startAt);
     small("Any", "Any", m_anyAt);
-    std::string open;
+    std::string opened;
     for (State& s : g.states) {
         const ImVec2 a = screen({s.x, s.y}), b = a + kNode * m_zoom;
         ImGui::PushID(s.name.c_str());
@@ -456,7 +456,7 @@ void AnimatorPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
         const bool hovered = ImGui::IsMouseHoveringRect(a, b + ImVec2(8.0f, 0.0f)) && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
         if (hovered) on = s.name;
         if (ImGui::IsItemClicked(ImGuiMouseButton_Left) || ImGui::IsItemClicked(ImGuiMouseButton_Right)) select(s.name);
-        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) open = s.name;
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) opened = s.name;
         if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) menu = true;
         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f)) {
             m_dragNode = s.name;
@@ -535,8 +535,8 @@ void AnimatorPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
     if (ui::iconButton("##fit", icons::kMaximize, 26.0f, "Show all of it", false, true)) m_fit = true;
 
     // --- Menus and keys ---
-    if (!open.empty()) {
-        const auto s = std::ranges::find(g.states, open, &State::name);
+    if (!opened.empty()) {
+        const auto s = std::ranges::find(g.states, opened, &State::name);
         if (s != g.states.end() && !m_live.in3D && !s->clip.empty()) m_view = View::Clip;
         else if (!m_wide) m_view = View::Settings;
     }
