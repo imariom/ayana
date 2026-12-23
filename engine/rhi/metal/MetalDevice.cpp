@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <memory>
 #include <semaphore>
 #include <string>
@@ -445,13 +446,15 @@ public:
         ScopedPool pool;
         NS::Error* error = nullptr;
         MTL::Library* lib = nullptr;
-        if (desc.format == ShaderCodeFormat::MetalSource) {
+        // The build embeds libraries when it can (D-371); a shader that the editor compiled live is source.
+        const bool library = desc.format == ShaderCodeFormat::MetalLibrary || (desc.code.size() > 4 && std::memcmp(desc.code.data(), "MTLB", 4) == 0);
+        if (desc.format == ShaderCodeFormat::MetalSource && !library) {
             std::string source(reinterpret_cast<const char*>(desc.code.data()), desc.code.size());
             MTL::CompileOptions* opts = MTL::CompileOptions::alloc()->init();
             opts->setLanguageVersion(MTL::LanguageVersion3_0);
             lib = m_device->newLibrary(nsString(source), opts, &error);
             opts->release();
-        } else if (desc.format == ShaderCodeFormat::MetalLibrary) {
+        } else if (library && desc.format != ShaderCodeFormat::SpirV) {
             dispatch_data_t data = dispatch_data_create(desc.code.data(), desc.code.size(), nullptr,
                                                         DISPATCH_DATA_DESTRUCTOR_DEFAULT);
             lib = m_device->newLibrary(data, &error);

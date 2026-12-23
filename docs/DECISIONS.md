@@ -4150,6 +4150,16 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-371 Metal shaders are compiled when the engine is built (2026-12-23)
+
+* **A first launch was slower with every shader added,** as the system compiled their source then (D-370). ayana_add_shaders now embeds compiled Metal libraries. Meadow Dash's first
+  launch, with nothing cached, takes 1.6 s on the M5: it was 2.9 s, and 2.3 s before Milestone 5. Later launches are the same.
+* **It costs 0.9 MB of a game's download,** 6.6 to 7.5 MB for Meadow Dash. Its limit is 9 MB now, and The Lost Gate's 15 (12.6): about 20% over, as D-276 says.
+* **It needs Apple's Metal Toolchain,** which Xcode no longer includes: `xcodebuild -downloadComponent MetalToolchain`. Configuring looks for it. Without it the source is embedded as
+  before, and says so. `AYANA_METAL_LIBRARIES` chooses by hand.
+* **Shaders reloaded live in the editor, and a project's own, stay source.** The Metal device tells which it has from the code's first bytes.
+* **Still to gain:** 104 pipelines are made at startup (0.9 s of a first launch), also those that a game doesn't use.
+
 ## D-370 Startup limits, and what Milestone 5 cost (2026-12-23, TODO 4.9)
 
 * **First launch: 7.5 s for Meadow Dash and 10.5 s for The Lost Gate** (were 5 and 8). The rule is still D-276's, about twice what CI's macOS machine takes: the middle of 33 runs

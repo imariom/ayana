@@ -4,13 +4,28 @@
 # generated header, so shaders ship inside the binary:
 #
 #   #include <ayana/shaders/<name>.h>
-#   ayana::shaders::<name>::metalCode()   // MSL source bytes (std::span)
+#   ayana::shaders::<name>::metalCode()   // a Metal library, or MSL source without Apple's Metal Toolchain (D-371)
 #   ayana::shaders::<name>::spirvCode()   // SPIR-V, all entry points, names kept (Vulkan)
 #
 # Every [shader("...")]-attributed entry point in the module is compiled.
 # Targets: Metal source and SPIR-V. DXIL / WGSL are added here later the same way.
 
 set(AYANA_SHADER_EMBED_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/EmbedFile.cmake)
+set(AYANA_METAL_LIBRARY_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/MetalLibrary.cmake)
+
+# Metal shaders are compiled here when Apple's Metal Toolchain is installed (`xcodebuild -downloadComponent MetalToolchain`),
+# so a game's first launch doesn't have to (D-371). Without it the source is embedded, and the system compiles it.
+if(APPLE AND NOT DEFINED AYANA_METAL_LIBRARIES)
+    file(WRITE ${CMAKE_BINARY_DIR}/metal_check.metal "kernel void check() {}\n")
+    execute_process(COMMAND xcrun -sdk macosx metal -std=metal3.0 -c ${CMAKE_BINARY_DIR}/metal_check.metal -o ${CMAKE_BINARY_DIR}/metal_check.air
+                    RESULT_VARIABLE _metal_result OUTPUT_QUIET ERROR_QUIET)
+    if(_metal_result EQUAL 0)
+        set(AYANA_METAL_LIBRARIES ON CACHE BOOL "Compile the Metal shaders at build time (needs Apple's Metal Toolchain)")
+    else()
+        message(STATUS "Ayana: no Metal Toolchain, so Metal shaders are compiled at a game's first launch, which takes longer "
+                       "(xcodebuild -downloadComponent MetalToolchain)")
+    endif()
+endif()
 
 function(ayana_add_shaders target)
     cmake_parse_arguments(ARG "" "" "SOURCES;INCLUDE_DIRS" ${ARGN})
@@ -41,6 +56,16 @@ function(ayana_add_shaders target)
                 set(_out ${_outdir}/${_name}.spv)
                 set(_flags -target spirv -fvk-use-entrypoint-name)
             endif()
+            set(_embed ${_out})
+            if(_target STREQUAL "metal" AND AYANA_METAL_LIBRARIES)
+                set(_embed ${_outdir}/${_name}.metallib)
+                add_custom_command(
+                    OUTPUT ${_embed}
+                    COMMAND ${CMAKE_COMMAND} -DINPUT=${_out} -DOUTPUT=${_embed} -DTARGET=${CMAKE_OSX_DEPLOYMENT_TARGET} -P ${AYANA_METAL_LIBRARY_SCRIPT}
+                    DEPENDS ${_out} ${AYANA_METAL_LIBRARY_SCRIPT}
+                    COMMENT "Metal: ${_name}.metal -> library"
+                    VERBATIM)
+            endif()
             set(_part ${_outdir}/ayana/shaders/${_name}_${_target}.h)
             add_custom_command(
                 OUTPUT ${_out}
@@ -51,10 +76,10 @@ function(ayana_add_shaders target)
                 VERBATIM)
             add_custom_command(
                 OUTPUT ${_part}
-                COMMAND ${CMAKE_COMMAND} -DINPUT=${_out} -DOUTPUT=${_part}
+                COMMAND ${CMAKE_COMMAND} -DINPUT=${_embed} -DOUTPUT=${_part}
                         -DNAMESPACE=ayana::shaders::${_ident} -DNAME=${_target} -DMODULE=${_name}
                         -P ${AYANA_SHADER_EMBED_SCRIPT}
-                DEPENDS ${_out} ${AYANA_SHADER_EMBED_SCRIPT}
+                DEPENDS ${_embed} ${AYANA_SHADER_EMBED_SCRIPT}
                 COMMENT "Embedding shader ${_name} (${_target})"
                 VERBATIM)
             list(APPEND _headers ${_part})
