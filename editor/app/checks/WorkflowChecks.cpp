@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info"};
 
 } // namespace
 
@@ -158,6 +158,30 @@ void EditorApp::debugWorkflow() {
         });
         doubleClick("asset.#builtin/Cube");
         w.then(4, [this, expect] { expect(m_scene.size() == before + 2, "a double click adds a Cube"); });
+    }
+
+    if (name == "asset-info") {
+        const auto pick = [this](const std::string& path) {
+            w.then(1, [this, path] {
+                m_ctx.selectedAsset = path;
+                showPanel("Inspector");
+            });
+        };
+        const auto shown = [expect](const std::string& rect, const std::string& what) {
+            w.then(12, [expect, rect, what] { expect(w.find(rect) != nullptr, what); });
+        };
+        pick("Scripts/player.lua");
+        shown("asset.open", "a script shows in the Inspector");
+        pick("Fonts/Inter-Regular.ttf");
+        shown("asset.open", "and a font");
+        pick("Prefabs/Slime.prefab");
+        shown("asset.open", "and a prefab");
+        pick("Audio/music.wav");
+        shown("asset.wave", "and a sound");
+        click("asset.play");
+        w.then(3, [this, expect] { expect(m_ctx.previewing == "Audio/music.wav" || !m_audio.initialized(), "Play plays it"); });
+        click("asset.play");
+        w.then(3, [this, expect] { expect(m_ctx.previewing.empty(), "and Stop stops it"); });
     }
 
     if (name == "about") {

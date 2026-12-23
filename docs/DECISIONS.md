@@ -4149,6 +4149,15 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-329 Every asset shows in the Inspector (2026-12-23, the owner's request)
+
+Only textures, models and materials did, as they have settings. The others now show what they hold:
+
+* a **sound** its waveform, length and channels, with Play; a **font** samples in it; a **script** or shader its first lines;
+  a **scene**, prefab or UI document how many objects it has; a **clip** or **animator** its frames, states and parameters.
+* For each: how many objects in the open scene use it, with **Select Users**, and **Open**, which does what a double click does.
+* It's read once for each version of the file. A sound is decoded on another thread (`audio::describeAudio`).
+
 ## D-328 About is a window (2026-12-23, the owner's request)
 
 About Ayana only wrote a line in the Console. It's now a small window like Preferences: the logo, the version, the system, the

@@ -60,6 +60,19 @@ audio::AudioEngine::Options silent() {
 
 } // namespace
 
+TEST_CASE("audio: a file's length, channels and waveform can be read without playing it") {
+    const auto file = writeTone("ayana_describe.wav", 0.5f, 22050);
+    const auto d = audio::describeAudio(file, 40);
+    REQUIRE(d);
+    CHECK(d->seconds == doctest::Approx(0.5f).epsilon(0.01));
+    CHECK(d->channels == 1);
+    CHECK(d->sampleRate == 22050);
+    REQUIRE(d->peaks.size() == 40);
+    for (const float p : d->peaks) CHECK(p == doctest::Approx(16000.0f / 32768.0f).epsilon(0.05));
+    std::filesystem::remove(file);
+    CHECK_FALSE(audio::describeAudio(file, 40));
+}
+
 TEST_CASE("audio plays a sound to the end and frees the voice") {
     const auto file = writeTone("ayana_test_tone.wav", 0.1f);
     audio::AudioEngine a;

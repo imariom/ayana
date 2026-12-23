@@ -295,6 +295,41 @@ void EditorApp::openDiagnostic(const Diagnostic& d) {
 // The FileSystem panel's double-click. Scenes and prefabs under Assets/ open in the editor; code, text and
 // build files go to the script editor (Preferences > External Tools), images to the image editor; anything
 // else (and everything without a configured tool) to the system's default app.
+// What a double click on an asset does: it opens in the editor when that has a place for it, or else in the app for such
+// files (D-326).
+void EditorApp::openAsset(const std::string& path) {
+    using assets::AssetType;
+    const assets::AssetInfo* a = m_assets.find(path);
+    if (!a) return;
+    switch (a->type) {
+    case AssetType::Scene:
+    case AssetType::Prefab:
+    case AssetType::Ui: openScene(m_assets.absolutePath(path).string()); return;
+    case AssetType::Animation:
+    case AssetType::Animator: // the panel shows the asset that's selected
+        m_ctx.selectedAsset = path;
+        showPanel("Animator");
+        return;
+    case AssetType::Material: // its settings are in the Inspector
+    case AssetType::NavMesh:  // and nothing else can read this one
+        m_ctx.selectedAsset = path;
+        m_ctx.inspectorRequest = true;
+        return;
+    case AssetType::Audio: playPreview(path); return;
+    default: m_ctx.openFile(m_assets.absolutePath(path).string());
+    }
+}
+
+void EditorApp::playPreview(const std::string& path) {
+    const bool same = m_ctx.previewing == path;
+    m_audio.stop(m_previewVoice);
+    m_previewVoice = {};
+    m_ctx.previewing.clear();
+    if (same) return;
+    m_previewVoice = m_audio.play(path);
+    if (m_previewVoice.valid()) m_ctx.previewing = path;
+}
+
 void EditorApp::openFile(const std::string& absolutePath) {
     const fs::path file = absolutePath;
     std::string ext = file.extension().string();

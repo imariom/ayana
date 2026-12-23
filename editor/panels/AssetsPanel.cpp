@@ -618,43 +618,15 @@ void AssetsPanel::drawUiAssets(EditorContext& ctx) {
     ImGui::EndChild();
 }
 
-// A double click, and Open in the menu: in the editor when it has a place for it, or else in the app for such files (D-326).
+// A double click, and Open in the menu (EditorApp::openAsset for all but folders).
 void AssetsPanel::openAsset(EditorContext& ctx, const assets::AssetInfo& a) {
-    using assets::AssetType;
-    switch (a.type) {
-    case AssetType::Folder:
+    if (a.type == assets::AssetType::Folder) {
         m_folder = a.path;
         m_search[0] = 0;
         return;
-    case AssetType::Scene:
-    case AssetType::Prefab:
-    case AssetType::Ui:
-        if (ctx.openSceneAsset) ctx.openSceneAsset(a.path);
-        return;
-    case AssetType::Animation:
-    case AssetType::Animator: // the panel shows the asset that's selected
-        ctx.selectedAsset = m_published = m_selected = a.path;
-        if (ctx.showPanel) ctx.showPanel("Animator");
-        return;
-    case AssetType::Material: // its settings are in the Inspector
-    case AssetType::NavMesh:  // and nothing else can read this one
-        ctx.selectedAsset = m_published = m_selected = a.path;
-        ctx.inspectorRequest = true;
-        return;
-    case AssetType::Audio: { // plays; again stops
-        if (!ctx.audio) return;
-        const bool same = m_previewPath == a.path && ctx.audio->isPlaying(m_preview);
-        ctx.audio->stop(m_preview);
-        m_preview = {};
-        m_previewPath.clear();
-        if (same) return;
-        m_preview = ctx.audio->play(a.path);
-        m_previewPath = a.path;
-        return;
     }
-    default:
-        if (ctx.openFile) ctx.openFile(ctx.assets->absolutePath(a.path).string());
-    }
+    m_selected = a.path;
+    if (ctx.openAsset) ctx.openAsset(a.path);
 }
 
 void AssetsPanel::report(const std::string& error) {

@@ -148,6 +148,7 @@ add_executable(ayana-editor
     panels/ProfilerPanel.cpp
     panels/SlicerPanel.cpp
     panels/InspectorAsset.cpp
+    panels/InspectorAssetInfo.cpp
     panels/InspectorFields.cpp
     panels/InspectorPanel.cpp
     panels/InspectorScripts.cpp

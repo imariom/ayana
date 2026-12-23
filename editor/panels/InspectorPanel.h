@@ -2,6 +2,8 @@
 
 #include "Panel.h"
 
+#include <future>
+#include <optional>
 #include <functional>
 
 #include <ayana/reflect/Type.h>
@@ -35,6 +37,21 @@ private:
     // An asset picked in the Assets panel: its import settings (InspectorAsset.cpp, D-205).
     bool showsAsset(EditorContext& ctx);
     void drawAsset(EditorContext& ctx);
+    void drawAssetInfo(EditorContext& ctx, const assets::AssetInfo& a); // one without settings (InspectorAssetInfo.cpp, D-329)
+    void readFacts(EditorContext& ctx, const assets::AssetInfo& a);
+    struct AssetFacts { // read once for each version of the file
+        std::string path;
+        u64 revision = 0;
+        std::vector<std::pair<const char*, std::string>> rows;
+        std::string problem;
+        std::string text; // a script's first lines
+        usize more = 0;   // and how many aren't shown
+        std::future<std::optional<audio::AudioDescription>> sound;
+        std::vector<float> peaks;
+        float seconds = 0.0f;
+        usize usedBy = 0;
+        double countedAt = -1.0;
+    } m_facts;
     std::string m_lastAsset;
     scene::EntityId m_lastSelected = scene::kNoEntity;
     bool m_showAsset = false;

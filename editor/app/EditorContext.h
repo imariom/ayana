@@ -28,6 +28,8 @@
 #include <utility>
 #include <vector>
 
+struct ImFont;
+
 namespace ayana::editor {
 
 class EditorCommands;
@@ -355,6 +357,10 @@ struct EditorContext {
     std::function<void(SceneViewSide)> setViewSide;
     std::function<void(const std::string& assetPath)> openSceneAsset;
     std::function<void(const std::string& id)> showPanel; // opens a panel where it was, and brings it to the front
+    std::function<void(const std::string& assetPath)> openAsset;   // what a double click does (D-326); not for folders
+    std::function<void(const std::string& assetPath)> playPreview; // plays a sound, or stops it if it's playing
+    std::string previewing;                                        // the sound that's playing so; empty: none
+    std::function<ImFont*(const std::string& assetPath)> fontPreview; // null until it's loaded, or if it can't be shown
     std::function<void()> openSlicer; // the Sprite Slicer, on the selected texture (D-213)
     // Any file in the project, by absolute path (the FileSystem panel): scenes and prefabs open in the editor,
     // code and text in the script editor (Preferences > External Tools), the rest in the system's default app.

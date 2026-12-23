@@ -10,6 +10,7 @@
 #include <miniaudio.h>
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -297,6 +298,33 @@ u64 AudioEngine::readFrames(float* out, u64 frameCount) {
     ma_uint64 read = 0;
     ma_engine_read_pcm_frames(&m->engine, out, frameCount, &read);
     return read;
+}
+
+std::optional<AudioDescription> describeAudio(const std::filesystem::path& file, usize buckets) {
+    const std::optional<std::vector<u8>> bytes = readFile(file);
+    if (!bytes || bytes->empty()) return std::nullopt;
+    ma_decoder decoder;
+    const ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0); // the file's own channels and rate
+    if (ma_decoder_init_memory(bytes->data(), bytes->size(), &config, &decoder) != MA_SUCCESS) return std::nullopt;
+    AudioDescription out{.channels = decoder.outputChannels, .sampleRate = decoder.outputSampleRate};
+    // The length isn't in every file, so peaks are kept for each few frames first, and shared out at the end.
+    constexpr ma_uint64 kStep = 256;
+    std::vector<float> fine, chunk(kStep * out.channels);
+    u64 frames = 0;
+    for (ma_uint64 read = 0; ma_decoder_read_pcm_frames(&decoder, chunk.data(), kStep, &read), read > 0; frames += read) {
+        float peak = 0.0f;
+        for (usize i = 0; i < read * out.channels; ++i) peak = std::max(peak, std::abs(chunk[i]));
+        fine.push_back(std::min(peak, 1.0f));
+    }
+    ma_decoder_uninit(&decoder);
+    if (frames == 0 || out.sampleRate == 0) return std::nullopt;
+    out.seconds = static_cast<float>(static_cast<double>(frames) / out.sampleRate);
+    out.peaks.resize(buckets);
+    for (usize i = 0; i < buckets; ++i) {
+        const usize from = i * fine.size() / buckets, to = std::max(from + 1, (i + 1) * fine.size() / buckets);
+        out.peaks[i] = *std::max_element(fine.begin() + static_cast<std::ptrdiff_t>(from), fine.begin() + static_cast<std::ptrdiff_t>(std::min(to, fine.size())));
+    }
+    return out;
 }
 
 } // namespace ayana::audio

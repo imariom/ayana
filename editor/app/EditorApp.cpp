@@ -403,6 +403,9 @@ bool EditorApp::init() {
     m_ctx.resetLayout = [this] { requestLayout(m_currentLayout); };
     m_ctx.requestQuit = [this] { requestQuit(); };
     m_ctx.showPanel = [this](const std::string& id) { showPanel(id); };
+    m_ctx.openAsset = [this](const std::string& path) { openAsset(path); };
+    m_ctx.playPreview = [this](const std::string& path) { playPreview(path); };
+    m_ctx.fontPreview = [this](const std::string& path) { return m_fontPicker.preview(m_assets.absolutePath(path)); };
     m_ctx.openSlicer = [this] { showPanel("SpriteSlicer"); };
     m_ctx.openSceneAsset = [this](const std::string& asset) { openScene(m_assets.absolutePath(asset).string()); };
     m_ctx.openDiagnostic = [this](const Diagnostic& d) { openDiagnostic(d); };
@@ -1188,6 +1191,7 @@ void EditorApp::frame(f32 dt) {
     m_ctx.gameVisible = false; // the Game panel sets it again if its tab is shown
     m_ctx.uiVisible = false;   // and the UI Designer
     m_fontPicker.loadPendingFonts(); // fonts can't be added to ImGui mid-frame
+    if (!m_ctx.previewing.empty() && !m_audio.isPlaying(m_previewVoice)) m_ctx.previewing.clear();
     syncHubWindow();
     ImGui::NewFrame();
     {
