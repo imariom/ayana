@@ -719,12 +719,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: extra lobes, each its own pipeline, so other materials cost the same
   - Docs: manual 3d/rich-surfaces, tutorial candle-and-velvet, docs/samples/surfaces
 
-- [ ] **5.11 Your own models as virtualized geometry** `[LOOK]` `[L]`
+- [x] **5.11 Your own models as virtualized geometry** `[LOOK]` `[L]` (D-362)
   - Why: scanned and sculpted models without making simpler ones by hand
   - Current state: only the built-in Rock is one (D-289)
   - Done when: a model marked Virtual in its import settings is drawn as clusters, with its textures, and read level by level from disk
   - Depends on: 4.14
   - Approach: clusters made at import and kept in the cache; textures and normal maps in the cluster path
+  - Docs: manual 3d/virtualized-geometry, tutorial scanned-model, docs/samples/boulders
 
 - [ ] **5.12 Upscaling** `[LOOK]` `[L]`
   - Why: pays for the rest of this stage on weaker machines

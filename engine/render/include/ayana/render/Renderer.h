@@ -26,6 +26,8 @@ struct RenderStats {
     // and whether a virtual mesh is still being made (it isn't drawn until it's ready).
     u32 virtualClusters = 0, virtualTriangles = 0;
     bool virtualBuilding = false;
+    bool virtualLoading = false; // a finer level is still being read (D-362)
+    u64 virtualBytes = 0;        // of the GPU's memory that virtual meshes take, with the levels they've needed
     // Fluid particles (D-294), as the GPU last told (some frames ago), of the first fluid: how many there are, how many are
     // in its basin, and the highest and the lowest of them.
     u32 fluidParticles = 0, fluidInside = 0;

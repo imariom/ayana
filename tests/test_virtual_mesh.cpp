@@ -1,5 +1,8 @@
 // Virtualized geometry's hierarchy (TODO 4.14, D-289): clusters of a mesh at every level of detail, and the choice the
 // GPU makes among them, worked out here on the CPU.
+#include "BumpyModel.h"
+
+#include <ayana/assets/Import.h>
 #include <ayana/render/Mesh.h>
 #include <ayana/render/RenderWorld.h>
 #include <ayana/render/VirtualMesh.h>
@@ -7,7 +10,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <filesystem>
 #include <map>
+#include <random>
 
 using namespace ayana;
 using namespace ayana::render;
@@ -76,6 +82,82 @@ TEST_CASE("virtual mesh: a cut at an error is a whole mesh, coarser as the error
     const MeshData& shape = rockShape();
     CHECK(shape.indices.size() == u64{1280} * 3);
     for (const Vertex& v : shape.vertices) CHECK(math::length(v.position) < 1.4f);
+}
+
+TEST_CASE("virtual mesh: each level's geometry comes before the finer ones', in pieces that say what they are") {
+    VirtualMeshData m = buildVirtualMesh(makeRock(5));
+    const VirtualMeshData whole = m;
+    for (usize l = 0; l < m.levels.size(); ++l) {
+        const auto& level = m.levels[l];
+        for (u32 i = 0; i < level.indexCount; ++i) CHECK_MESSAGE(m.indices[level.firstIndex + i] < level.firstVertex + level.vertexCount, "level ", l);
+        if (l > 0) CHECK(m.levels[l - 1].firstIndex == level.firstIndex + level.indexCount);
+    }
+    CHECK(m.levels.back().firstIndex == 0);
+    const assets::VirtualSource s = assets::sourceOf(std::move(m));
+    CHECK(s.vertexCount == whole.vertices.size());
+    std::vector<assets::VirtualVertex> vertices(s.vertexCount);
+    std::vector<u32> indices(s.indexCount);
+    u32 level = ~0u;
+    for (const auto& p : s.pieces) {
+        CHECK(p.level <= level);
+        level = p.level;
+        const auto bytes = s.read(p);
+        REQUIRE(bytes);
+        if (p.indices) std::memcpy(indices.data() + p.first, bytes->data(), bytes->size());
+        else std::memcpy(vertices.data() + p.first, bytes->data(), bytes->size());
+    }
+    CHECK(indices == whole.indices);
+    CHECK(std::memcmp(vertices.data(), whole.vertices.data(), vertices.size() * sizeof(vertices[0])) == 0);
+    for (const math::vec3 n : {math::vec3{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {0, -1, 0}, {0.5f, -0.3f, -0.8f}, {-0.6f, 0.7f, 0.1f}})
+        CHECK(math::length(assets::unfoldNormal(assets::foldNormal(n)) - math::normalize(n)) < 1e-3f);
+}
+
+TEST_CASE("virtual mesh: a model imported as one keeps its clusters in a file, and is a simpler mesh besides (D-362)") {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("ayana_virtual_import-" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir);
+    bumpy::write(dir, "ball", {.around = 256});
+    bumpy::write(dir, "small", {.around = 64});
+    assets::ImportSettings text;
+    assets::ModelImport{.clusters = true}.store(text);
+    const assets::ModelImport on = assets::ModelImport::from(text);
+    CHECK(on.clusters);
+    std::string error;
+    for (int again = 0; again < 3; ++again) { // made; from the cache; and made again, as its file is gone
+        CAPTURE(again);
+        const auto model = assets::importModel(dir / "ball.gltf", on, dir / "cache", &error);
+        REQUIRE_MESSAGE(model, error);
+        REQUIRE(model->meshes.size() == 1);
+        const assets::ModelMesh& mesh = model->meshes[0];
+        REQUIRE(mesh.clusters);
+        const assets::VirtualSource& s = *mesh.clusters;
+        CHECK(s.sourceTriangles == bumpy::triangles(256));
+        CHECK(s.bytes.empty());
+        REQUIRE(fs::exists(s.file));
+        CHECK(fs::file_size(s.file) == u64{s.vertexCount} * 32 + u64{s.indexCount} * 4);
+        CHECK(model->kept.size() == 2);
+        for (const std::string& file : model->kept) CHECK(fs::exists(dir / "cache" / file));
+        for (const auto& p : s.pieces) CHECK(s.read(p));
+        CHECK(mesh.indices.size() / 3 <= 20'000);
+        CHECK(mesh.tangents.size() == mesh.vertices.size());
+        CHECK_FALSE(mesh.levels.empty());
+        for (const auto& l : mesh.levels)
+            for (const u32 i : l.indices) REQUIRE(i < mesh.vertices.size());
+        for (const auto& v : mesh.vertices) { // on the ball, with its picture where it was
+            const float around = std::atan2(-v.position.z, v.position.x) / math::kTwoPi, u = v.uv.x * 0.5f - around;
+            if (std::abs(v.position.y) < 0.9f) CHECK(std::abs(u - std::round(u)) < 1e-3f);
+        }
+        if (again == 1) fs::remove(s.file);
+    }
+    // None for a small one, an animated one, or without a place to keep it: then it's in memory.
+    CHECK_FALSE(assets::importModel(dir / "small.gltf", on, dir / "cache")->meshes[0].clusters);
+    CHECK_FALSE(assets::importModel(dir / "ball.gltf", on, dir / "cache", nullptr, assets::ModelForm::Animated)->meshes[0].clusters);
+    CHECK_FALSE(assets::importModel(dir / "ball.gltf", {}, dir / "cache")->meshes[0].clusters);
+    const auto unkept = assets::importModel(dir / "ball.gltf", on, {});
+    REQUIRE(unkept->meshes[0].clusters);
+    CHECK(unkept->kept.empty());
+    CHECK(unkept->meshes[0].clusters->read(unkept->meshes[0].clusters->pieces.back()));
+    fs::remove_all(dir);
 }
 
 TEST_CASE("mesh: every built-in shape faces outward and fits its collider's size") {

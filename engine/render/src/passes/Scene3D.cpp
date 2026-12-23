@@ -218,7 +218,7 @@ Scene3D::~Scene3D() {
 }
 
 const GpuMesh* Scene3D::mesh(MeshId id) {
-    if (id == MeshId::Rock) return m_virtual.regular(id);
+    if (id == MeshId::Rock) return m_virtual.rock();
     const auto i = static_cast<usize>(id);
     return i < m_shapes.size() && m_shapes[i].vertexBuffer ? &m_shapes[i] : nullptr;
 }
@@ -488,15 +488,22 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     other.invViewProj = inverse(fu.steady);
     const u32 steadyFrame = m_temporal ? m_ctx.uniforms(other) : frame;
     sortMeshes(world, camera, Frustum(fu.viewProj), scene.hdrSamples.valid());
-    m_virtual.forget();
-    if (!m_virtualDraws.empty()) { // which of the rocks' clusters to draw (D-289)
+    m_virtual.begin(passes);
+    if (!m_virtualDraws.empty()) { // which of their clusters to draw (D-289, D-362)
         std::vector<VirtualGeometry::Instance> instances;
-        instances.reserve(m_virtualDraws.size());
-        for (const Drawn& d : m_virtualDraws) instances.push_back({d.item->model, objectOf(*d.item, false, m_firstJoint, beforeOf(*d.item))});
         const bool flat = camera.orthoHeight > 0.0f;
-        m_virtual.select(passes, MeshId::Rock, instances,
-                         {.frustum = Frustum(fu.viewProj), .eye = camera.position, .flat = flat,
-                          .pixelsPerError = flat ? height / camera.orthoHeight : height / (2.0f * std::tan(camera.fovY * 0.5f)), .allowed = world.detailPixels});
+        const VirtualGeometry::View view{.frustum = Frustum(fu.viewProj), .eye = camera.position, .flat = flat,
+                                         .pixelsPerError = flat ? height / camera.orthoHeight : height / (2.0f * std::tan(camera.fovY * 0.5f)), .allowed = world.detailPixels};
+        for (usize i = 0; i < m_virtualDraws.size();) { // each mesh's with one look together, whatever level they'd be drawn at as ordinary ones
+            const Drawn& first = m_virtualDraws[i];
+            const PipelineKey& k = first.key;
+            instances.clear();
+            for (; i < m_virtualDraws.size() && m_virtualDraws[i].mesh == first.mesh && m_virtualDraws[i].textures == first.textures && m_virtualDraws[i].key.value() == k.value(); ++i)
+                instances.push_back({m_virtualDraws[i].item->model, objectOf(*m_virtualDraws[i].item, false, m_firstJoint, beforeOf(*m_virtualDraws[i].item))});
+            m_virtual.select(passes, *first.mesh,
+                             {.textured = k.textured, .normalMapped = k.normalMapped, .colored = k.colored, .doubleSided = k.doubleSided, .mirrored = k.mirrored, .rich = k.rich, .samples = k.samples, .wire = k.wire},
+                             k.textured ? m_textureSets[first.textures].second : rhi::DescriptorSetHandle{}, instances, view);
+        }
         const VirtualGeometry::Drawn drawn = m_virtual.drawn();
         m_ctx.stats.meshes += static_cast<u32>(m_virtualDraws.size());
         m_ctx.stats.triangles += drawn.triangles;
@@ -504,6 +511,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_ctx.stats.virtualTriangles = drawn.triangles;
     }
     m_ctx.stats.virtualBuilding = m_virtual.building();
+    m_ctx.stats.virtualLoading = m_virtual.loading();
+    m_ctx.stats.virtualBytes = m_virtual.bytes();
     if (!m_capture) {
         m_view = m_viewsFrame == m_ctx.device.frameNumber() ? m_view + 1 : 0;
         m_viewsFrame = m_ctx.device.frameNumber();
@@ -567,7 +576,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             const u32 firstSolid = writeObjects(m_solid, solid);
             drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         }
-        m_virtual.draw(cmd, frame, set, samples, world.shading == Shading::Wireframe);
+        m_virtual.draw(cmd, frame, set);
         if (!m_capture) m_hair.draw(cmd, world, frame, samples); // D-295
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
                     samples);
@@ -975,9 +984,9 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
             if (!gm || !casts(item)) continue;
             if (const Box box = boxOf(item, *gm); !view.sees(item.model, box.min, box.max)) continue;
             list.push_back(shadowOf(item, *gm));
-            // The rock (D-289): the view draws its clusters, not a level of this mesh, so its shadow needn't match one.
+            // Virtualized geometry (D-289): the view draws its clusters, not a level of this mesh, so its shadow needn't match one.
             // Off by a texel of this map at most: no finer than the map can show.
-            if (item.mesh == MeshId::Rock && !item.gpuMesh)
+            if (gm->clusters)
                 if (const float scale = std::max({length(item.model.cols[0].xyz()), length(item.model.cols[1].xyz()), length(item.model.cols[2].xyz())}); scale > 0.0f)
                     list.back().level = gm->levelFor(cascades[i].texel / scale);
         }
@@ -1178,9 +1187,8 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
         d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
         d.distance = camera.orthoHeight > 0.0f ? dot(away, camera.forward()) : length(away);
-        // Virtualized geometry draws the rock (D-289), with its material's factors: textures would split its one draw.
-        const bool virtualized = item.mesh == MeshId::Rock && !item.gpuMesh && !d.key.blended() && !d.key.textured && !d.key.posed &&
-                                 d.key.blend == MaterialBlend::Opaque && !d.key.doubleSided && !d.key.mirrored;
+        // Its clusters (D-289, D-362), but for what only the ordinary mesh can do: holes, blending, a pose, the project's shaders.
+        const bool virtualized = gm->clusters && d.key.blend == MaterialBlend::Opaque && !d.key.posed && !d.key.shader;
         (virtualized ? m_virtualDraws : d.key.blended() ? m_blended : m_solid).push_back(d);
         if (d.key.shader && item.gpuMaterial->shader->asset.shell && !d.key.blended() && !d.key.wire && world.shading == Shading::Lit) {
             d.key.shell = true;
@@ -1190,6 +1198,7 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
     }
     // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
     std::ranges::stable_sort(m_solid, {}, &Drawn::order);
+    std::ranges::stable_sort(m_virtualDraws, {}, &Drawn::order);
     std::ranges::stable_sort(m_blended, std::greater{}, &Drawn::distance);
 }
 

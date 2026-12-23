@@ -83,6 +83,7 @@ struct TextureImport {
 struct ModelImport {
     float scale = 1.0f; // model.scale: e.g. 0.01 for a model made in centimeters
     bool levels = true; // model.detail_levels off: no simpler versions for a distance
+    bool clusters = false; // model.virtual on: drawn as virtualized geometry (D-362), unless it's animated
     TextureQuality textures = TextureQuality::Normal; // model.texture_compression: of the images inside it
     bool operator==(const ModelImport&) const = default;
 

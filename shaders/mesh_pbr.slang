@@ -61,13 +61,13 @@ static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
 
-// Virtualized geometry (D-289), in place of the joints: a mesh's vertices (two float4 each: position and normal.x, then
-// normal.yz and uv), its clusters' indices, the clusters, and those a view draws with their objects (virtual_geometry.slang).
+// Virtualized geometry (D-289), in place of the joints: a mesh's vertices (assets::VirtualVertex, two uint4 each: position and
+// the folded normal, then uv and color), its clusters' indices, the clusters, and those a view draws with their objects (virtual_geometry.slang).
 struct VirtualCluster {
     float4 group, refined, bounds, errors;
     uint firstIndex, triangles, level, pad;
 };
-[[vk::binding(1, 3)]] StructuredBuffer<float4> virtualVertices;
+[[vk::binding(1, 3)]] StructuredBuffer<uint4> virtualVertices;
 [[vk::binding(2, 3)]] StructuredBuffer<uint> virtualIndices;
 [[vk::binding(3, 3)]] StructuredBuffer<VirtualCluster> virtualClusters;
 [[vk::binding(4, 3)]] StructuredBuffer<uint2> virtualVisible;
@@ -139,19 +139,54 @@ struct VSOutVirtual {
     nointerpolation uint object : TEXCOORD1;
 };
 
+float3 unfolded(uint folded) { // assets::foldNormal
+    const float2 at = float2(folded & 0xffff, folded >> 16) / 65535.0 * 2.0 - 1.0;
+    const float z = 1.0 - abs(at.x) - abs(at.y), back = max(-z, 0.0);
+    return normalize(float3(at + select(at >= 0.0, float2(-back), float2(back)), z));
+}
+
 [shader("vertex")]
 VSOutVirtual vsVirtual(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     uint2 seen = virtualVisible[instance];
     VirtualCluster c = virtualClusters[seen.x];
     bool there = corner / 3 < c.triangles;
     uint v = virtualIndices[c.firstIndex + (there ? corner : 0)];
-    float4 a = virtualVertices[v * 2], b = virtualVertices[v * 2 + 1];
+    uint4 a = virtualVertices[v * 2];
     ObjectData object = objects[seen.y];
     VSOutVirtual o;
-    float4 world = mul(object.model, float4(a.xyz, 1.0));
+    float4 world = mul(object.model, float4(asfloat(a.xyz), 1.0));
     o.worldPos = world.xyz;
     o.position = there ? mul(frame.viewProj, world) : float4(0.0, 0.0, 0.0, 1.0); // one it doesn't have: all in one place
-    o.normal = mul(object.normalMatrix, float4(a.w, b.xy, 0.0)).xyz;
+    o.normal = mul(object.normalMatrix, float4(unfolded(a.w), 0.0)).xyz;
+    o.object = seen.y;
+    return o;
+}
+
+// The same for a model with textures or colors of its own (D-362).
+struct VSOutVirtualFull {
+    float4 position : SV_Position;
+    float3 worldPos : POSITION1;
+    float3 normal : NORMAL;
+    float2 uv : TEXCOORD0;
+    float4 color : COLOR1;
+    nointerpolation uint object : TEXCOORD1;
+};
+
+[shader("vertex")]
+VSOutVirtualFull vsVirtualFull(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
+    uint2 seen = virtualVisible[instance];
+    VirtualCluster c = virtualClusters[seen.x];
+    bool there = corner / 3 < c.triangles;
+    uint v = virtualIndices[c.firstIndex + (there ? corner : 0)];
+    uint4 a = virtualVertices[v * 2], b = virtualVertices[v * 2 + 1];
+    ObjectData object = objects[seen.y];
+    VSOutVirtualFull o;
+    float4 world = mul(object.model, float4(asfloat(a.xyz), 1.0));
+    o.worldPos = world.xyz;
+    o.position = there ? mul(frame.viewProj, world) : float4(0.0, 0.0, 0.0, 1.0);
+    o.normal = mul(object.normalMatrix, float4(unfolded(a.w), 0.0)).xyz;
+    o.uv = asfloat(b.xy) * object.uvScale.xy + asfloat(object.joints.zw);
+    o.color = float4(b.z & 0xffff, b.z >> 16, b.w & 0xffff, b.w >> 16) / 65535.0;
     o.object = seen.y;
     return o;
 }
@@ -792,8 +827,7 @@ void rich(VSOut i) {
 #endif
 }
 
-[shader("fragment")]
-float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
+float4 plain(VSOut i, bool front) {
     rich(i);
     float3 N = facing(i, front);
     const float3 face = N;
@@ -802,6 +836,11 @@ float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
     const float3 glow = paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
     float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face)) + i.emissive.rgb + glow;
     return float4(throughFog(color, i.worldPos, i.occlusion.y), i.baseColor.a * i.color.a);
+}
+
+[shader("fragment")]
+float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
+    return plain(i, front);
 }
 
 // `face`: the surface's own normal; `N`: with its normal map.
@@ -817,10 +856,14 @@ float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     return float4(throughFog(color, i.worldPos, i.occlusion.y), base.a);
 }
 
-[shader("fragment")]
-float4 fsTextured(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
+float4 withPictures(VSOut i, bool front) {
     float3 N = facing(i, front);
     return textured(i, N, N, i.baseColor * i.color * baseColorMap.Sample(mapSampler, i.uv));
+}
+
+[shader("fragment")]
+float4 fsTextured(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
+    return withPictures(i, front);
 }
 
 [shader("fragment")]
@@ -846,9 +889,13 @@ float3 mappedNormal(VSOutMapped i, bool front) {
     return outside(i.base, front) ? N : -N;
 }
 
+float4 withNormalMap(VSOutMapped i, bool front) {
+    return textured(i.base, mappedNormal(i, front), facing(i.base, front), i.base.baseColor * i.base.color * baseColorMap.Sample(mapSampler, i.base.uv));
+}
+
 [shader("fragment")]
 float4 fsMapped(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
-    return textured(i.base, mappedNormal(i, front), facing(i.base, front), i.base.baseColor * i.base.color * baseColorMap.Sample(mapSampler, i.base.uv));
+    return withNormalMap(i, front);
 }
 
 [shader("fragment")]
@@ -856,4 +903,53 @@ float4 fsMappedCutout(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
     float4 base = i.base.baseColor * i.base.color * baseColorMap.Sample(mapSampler, i.base.uv);
     if (base.a < i.base.emissive.a) discard;
     return textured(i.base, mappedNormal(i, front), facing(i.base, front), float4(base.rgb, 1.0));
+}
+
+// Virtualized geometry with textures or colors (D-362): what the ordinary vertex shaders pass on is read here.
+VSOut whole(VSOutVirtualFull i) {
+    ObjectData object = virtualObjects[i.object];
+    VSOut o;
+    o.position = i.position;
+    o.worldPos = i.worldPos;
+    o.normal = i.normal;
+    o.uv = i.uv;
+    o.color = i.color;
+    o.baseColor = object.baseColor;
+    o.material = object.material;
+    o.emissive = object.emissive;
+    o.occlusion = object.uvScale.zw;
+#ifdef RICH
+    o.coat = object.coat;
+    o.sheen = object.sheen;
+    o.through = object.through;
+#endif
+    return o;
+}
+
+// The way the picture goes across a surface, from how it changes over the pixels: clusters have no tangents.
+VSOutMapped withTangent(VSOut base) {
+    const float3 px = ddx(base.worldPos), py = ddy(base.worldPos);
+    const float2 ux = ddx(base.uv), uy = ddy(base.uv);
+    const float side = ux.x * uy.y - uy.x * ux.y < 0.0 ? -1.0 : 1.0;
+    const float3 across = (px * uy.y - py * ux.y) * side, up = (px * uy.x - py * ux.x) * side; // up the picture: v counts down
+    VSOutMapped o;
+    o.base = base;
+    const float size = length(across);
+    o.tangent = float4(size > 1e-20 ? across / size : float3(0.0), dot(cross(normalize(base.normal), across), up) < 0.0 ? -1.0 : 1.0);
+    return o;
+}
+
+[shader("fragment")]
+float4 fsVirtualColored(VSOutVirtualFull i, bool front : SV_IsFrontFace) : SV_Target {
+    return plain(whole(i), front);
+}
+
+[shader("fragment")]
+float4 fsVirtualTextured(VSOutVirtualFull i, bool front : SV_IsFrontFace) : SV_Target {
+    return withPictures(whole(i), front);
+}
+
+[shader("fragment")]
+float4 fsVirtualMapped(VSOutVirtualFull i, bool front : SV_IsFrontFace) : SV_Target {
+    return withNormalMap(withTangent(whole(i)), front);
 }

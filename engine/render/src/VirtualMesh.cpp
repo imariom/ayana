@@ -1,102 +1,21 @@
 #include "ayana/render/VirtualMesh.h"
 
-#include <meshoptimizer.h>
-#define CLUSTERLOD_IMPLEMENTATION
-#include <clusterlod.h> // meshoptimizer's own (MIT), from its demo folder
-
 #include <algorithm>
-#include <cfloat>
 #include <cmath>
+#include <cstring>
 #include <map>
-#include <numeric>
 
 namespace ayana::render {
 
 using namespace math;
 
 VirtualMeshData buildVirtualMesh(const LargeMesh& mesh) {
-    VirtualMeshData out;
-    out.sourceTriangles = mesh.indices.size() / 3;
-    out.vertices.reserve(mesh.vertices.size() * 8);
-    out.boxMin = vec3(FLT_MAX);
-    out.boxMax = vec3(-FLT_MAX);
-    for (const Vertex& v : mesh.vertices) {
-        out.vertices.insert(out.vertices.end(), {v.position.x, v.position.y, v.position.z, v.normal.x, v.normal.y, v.normal.z, v.uv.x, v.uv.y});
-        out.boxMin = min(out.boxMin, v.position);
-        out.boxMax = max(out.boxMax, v.position);
-    }
-    if (mesh.indices.empty()) return out;
-
-    struct Built {
-        std::vector<clodGroup> groups;
-        struct Cluster {
-            int group = 0, refined = -1;
-            clodBounds bounds{};
-            std::vector<u32> indices;
-        };
-        std::vector<Cluster> clusters;
-    } built;
-    clodConfig config = clodDefaultConfig(128);
-    config.max_vertices = 128;
-    std::vector<float> positions; // the simplifier may move them: its own copy
-    positions.reserve(mesh.vertices.size() * 3);
-    for (const Vertex& v : mesh.vertices) positions.insert(positions.end(), {v.position.x, v.position.y, v.position.z});
-    clodMesh input{};
-    input.indices = mesh.indices.data();
-    input.index_count = mesh.indices.size();
-    input.vertex_count = mesh.vertices.size();
-    input.vertex_positions = positions.data();
-    input.vertex_positions_stride = sizeof(float) * 3;
-    clodBuild(config, input, &built, [](void* context, clodGroup group, const clodCluster* clusters, size_t count) -> int {
-        Built& b = *static_cast<Built*>(context);
-        const int id = static_cast<int>(b.groups.size());
-        b.groups.push_back(group);
-        for (size_t i = 0; i < count; ++i)
-            b.clusters.push_back({id, clusters[i].refined, clusters[i].bounds, std::vector<u32>(clusters[i].indices, clusters[i].indices + clusters[i].index_count)});
-        return id;
-    });
-
-    // By level (the depth of the group a cluster is in), then into one list each. Those that couldn't be simplified
-    // further go with the last level, whatever their depth: every view draws them, however few levels it has.
-    int deepest = 0;
-    for (const clodGroup& g : built.groups) deepest = std::max(deepest, g.depth);
-    const auto bucket = [&](const Built::Cluster& c) {
-        const clodGroup& g = built.groups[static_cast<usize>(c.group)];
-        return g.simplified.error >= FLT_MAX ? deepest : g.depth;
-    };
-    std::stable_sort(built.clusters.begin(), built.clusters.end(), [&](const Built::Cluster& a, const Built::Cluster& b) { return bucket(a) < bucket(b); });
-    const auto sphere = [](const clodBounds& b) { return vec4(b.center[0], b.center[1], b.center[2], b.radius); };
-    for (const Built::Cluster& c : built.clusters) {
-        const clodGroup& g = built.groups[static_cast<usize>(c.group)];
-        const auto level = static_cast<u32>(bucket(c));
-        while (out.levels.size() <= level) out.levels.push_back({static_cast<u32>(out.clusters.size()), 0, static_cast<u32>(out.indices.size()), 0, 0.0f, FLT_MAX});
-        VirtualMeshData::Level& l = out.levels[level];
-        VirtualMeshData::Cluster cluster;
-        cluster.group = sphere(g.simplified);
-        cluster.refined = c.refined >= 0 ? sphere(built.groups[static_cast<usize>(c.refined)].simplified) : vec4(0, 0, 0, -1);
-        cluster.bounds = sphere(c.bounds);
-        cluster.errors = {g.simplified.error, c.refined >= 0 ? built.groups[static_cast<usize>(c.refined)].simplified.error : -1.0f, 0, 0};
-        cluster.firstIndex = static_cast<u32>(out.indices.size());
-        cluster.triangles = static_cast<u32>(c.indices.size() / 3);
-        cluster.level = static_cast<u32>(g.depth); // its own, for which of its finer ones are there
-        out.indices.insert(out.indices.end(), c.indices.begin(), c.indices.end());
-        out.clusters.push_back(cluster);
-        ++l.clusterCount;
-        l.indexCount += static_cast<u32>(c.indices.size());
-        l.largestError = std::max(l.largestError, std::min(g.simplified.error, 1e30f));
-        l.smallestRefined = std::min(l.smallestRefined, c.refined >= 0 ? cluster.errors.y : 0.0f);
-    }
-    return out;
-}
-
-std::vector<u32> cutAt(const VirtualMeshData& mesh, float error) {
-    std::vector<u32> out;
-    for (const VirtualMeshData::Cluster& c : mesh.clusters) {
-        const bool coarse = c.errors.x > error;                       // its group, simplified, would be too far off
-        const bool fine = c.refined.w < 0.0f || c.errors.y <= error; // and it isn't
-        if (coarse && fine) out.insert(out.end(), mesh.indices.begin() + c.firstIndex, mesh.indices.begin() + c.firstIndex + c.triangles * 3);
-    }
-    return out;
+    static_assert(sizeof(Vertex) == sizeof(assets::ModelVertex));
+    assets::ModelMesh m;
+    m.vertices.resize(mesh.vertices.size());
+    std::memcpy(m.vertices.data(), mesh.vertices.data(), mesh.vertices.size() * sizeof(Vertex));
+    m.indices = mesh.indices;
+    return assets::buildVirtualMesh(m, false);
 }
 
 namespace {

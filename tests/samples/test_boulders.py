@@ -1,23 +1,43 @@
 #!/usr/bin/env python3
 """The Boulders sample (TODO 4.14, D-289): its files are what tools/samples/gen_boulders.py writes, and played headless
-for a few seconds its 900 rocks load and the camera glides, without an error.
+for a few seconds its 900 rocks and 16 standing stones load and the camera glides, without an error.
 
     test_boulders.py PLAYER REPO_DIR
 """
 
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zlib
+
+
+def pixels(data: bytes) -> bytes:
+    """A PNG's header and decompressed rows: zlib builds differ in what they write for the same rows (Windows'
+    Python has its own), so pictures compare by what they show."""
+    head, body, at = b"", b"", 8
+    while at < len(data):
+        size, kind = struct.unpack(">I4s", data[at:at + 8])
+        if kind == b"IHDR":
+            head = data[at + 8:at + 8 + size]
+        elif kind == b"IDAT":
+            body += data[at + 8:at + 8 + size]
+        at += 12 + size
+    return head + zlib.decompress(body)
 
 
 def same(a: str, b: str) -> bool:
-    """Whether two text files say the same, whatever their line endings (a Windows checkout may have CRLF)."""
+    """Whether two files say the same: text whatever its line endings (a Windows checkout may have CRLF),
+    pictures by their pixels."""
     if not os.path.exists(b):
         return False
     with open(a, "rb") as fa, open(b, "rb") as fb:
-        return fa.read().replace(b"\r\n", b"\n") == fb.read().replace(b"\r\n", b"\n")
+        x, y = fa.read(), fb.read()
+    if a.endswith(".png"):
+        return pixels(x) == pixels(y)
+    return x == y if a.endswith(".glb") else x.replace(b"\r\n", b"\n") == y.replace(b"\r\n", b"\n")
 
 
 def main(player: str, repo: str) -> int:

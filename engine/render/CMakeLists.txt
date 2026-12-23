@@ -44,9 +44,7 @@ add_library(ayana_render STATIC
     src/VirtualMesh.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
-target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb meshoptimizer)
-# Virtualized geometry (D-289): meshoptimizer's cluster LOD builder lives in its demo folder (MIT, as the library).
-target_include_directories(ayana_render SYSTEM PRIVATE ${meshoptimizer_SOURCE_DIR}/src ${meshoptimizer_SOURCE_DIR}/demo)
+target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb)
 ayana_set_warnings(ayana_render)
 
 # The styles that come with the engine (D-355), as text: they're compiled as a project's own shaders are.

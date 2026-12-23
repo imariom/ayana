@@ -11,6 +11,7 @@ terrains (the rules in a picture's .meta file) paint the same tiles as when it's
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -105,6 +106,26 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
         if shaders != 2 * (2 if mac else 1):  # the project's and the one style it names, which is for meshes; for Metal and Vulkan
             raise SystemExit(f"FAILED: {shaders} compiled shaders in the pack")
         print("textures and shaders ok")
+
+    # A virtual model's clusters go in, so that the game reads them level by level (D-362).
+    with scratch_dir("ayana-packaged-") as tmp:
+        project, out = os.path.join(tmp, "project"), os.path.join(tmp, "out")
+        shutil.copytree(os.path.join(source, "samples", "Boulders"), project)
+        run([builder, project, "--output", out])
+        shutil.rmtree(project)
+        made = os.listdir(out)[0]
+        game = os.path.join(out, made)
+        with open(os.path.join(game, "Contents", "Resources", "game.pak") if mac else os.path.join(game, "game.pak"), "rb") as f:
+            clusters = len(set(re.findall(rb"Imported/[0-9a-f]{2}/[0-9a-f]{32}-0\.bin", f.read())))
+        if clusters != 2:  # the whole model's, and its one part's
+            raise SystemExit(f"FAILED: {clusters} files of clusters in the pack, not 2")
+        name = os.path.splitext(made)[0] if mac else made
+        program = os.path.join(game, "Contents", "MacOS", name) if mac else os.path.join(game, name + exe)
+        shot = ["--frames", "60", "--screenshot", os.path.join(tmp, "shot.png")] if window else ["--headless", "--max-seconds", "2"]
+        r = run([program, *shot, "--save-dir", os.path.join(tmp, "save"), "--crash-dir", os.path.join(tmp, "crashes")], cwd=tmp)
+        if any(w in r.stdout + r.stderr for w in (" ERROR ", " WARN ")):
+            raise SystemExit(f"FAILED: virtual models:\n{(r.stdout + r.stderr)[-3000:]}")
+        print("virtual models ok")
 
     with scratch_dir("ayana-packaged-") as tmp:
         project, out = os.path.join(tmp, "project"), os.path.join(tmp, "out")

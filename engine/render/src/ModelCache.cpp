@@ -1,6 +1,7 @@
 #include "ayana/render/ModelCache.h"
 
 #include "ayana/assets/Import.h"
+#include "ayana/assets/VirtualMesh.h"
 #include "ayana/core/Log.h"
 
 #include <cstring>
@@ -54,8 +55,13 @@ ModelCache::Imports::Result ModelCache::import(const std::string& path, assets::
 
 void ModelCache::preload(const std::string& path, JobSystem& jobs, assets::ModelForm form) {
     const bool here = form == assets::ModelForm::Parts ? m_parts.contains(path) : form == assets::ModelForm::Animated ? m_animated.contains(path) : m_models.contains(path);
+    m_jobs = &jobs;
     if (!m_device || !m_database || here) return;
-    m_imports.start(taskOf(path, form), jobs,
+    startImport(path, form);
+}
+
+void ModelCache::startImport(const std::string& path, assets::ModelForm form) {
+    m_imports.start(taskOf(path, form), *m_jobs,
                     [source = m_database->absolutePath(path), settings = settingsOf(path), cache = m_database->cacheFolder(),
                      form](std::string& error) { return assets::importModel(source, settings, cache, &error, form); });
 }
@@ -82,6 +88,12 @@ void ModelCache::addPart(CachedModel& out, const assets::ModelData& model, const
     std::vector<Vertex> vertices(mesh.vertices.size());
     std::memcpy(vertices.data(), mesh.vertices.data(), vertices.size() * sizeof(Vertex));
     part.mesh = uploadMesh(*m_device, vertices, mesh.indices, path, mesh.tangents, mesh.skin, mesh.colors, mesh.levels);
+    if (mesh.clusters) { // D-362: the ordinary mesh may be a little smaller
+        part.mesh.clusters = mesh.clusters;
+        part.mesh.boundsMin = mesh.clusters->boxMin;
+        part.mesh.boundsMax = mesh.clusters->boxMax;
+        out.virtualTriangles += mesh.clusters->sourceTriangles;
+    }
     part.index = mesh.material;
     part.material.baseColor = src.baseColor.xyz();
     part.material.metallic = src.metallic;
@@ -99,7 +111,7 @@ void ModelCache::addPart(CachedModel& out, const assets::ModelData& model, const
 void ModelCache::finish(const std::string& path, CachedModel& out, Imports::Result result) {
     release(out);
     out.failed = true;
-    out.triangles = out.levels = 0;
+    out.triangles = out.levels = out.virtualTriangles = 0;
     std::optional<assets::ModelData>& model = result.value;
     if (!model) {
         log::error("Model {}: {}", path, result.error);
@@ -217,6 +229,8 @@ void ModelCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
         if (removed) {
             release(it->second);
             m_models.erase(it);
+        } else if (m_jobs && settingsOf(c.path).clusters) {
+            startImport(c.path, assets::ModelForm::Whole); // it takes a while: the old one stays until update() has the new one
         } else {
             finish(it->first, it->second, import(it->first, assets::ModelForm::Whole));
             log::info("Reloaded model {}", c.path);

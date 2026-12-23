@@ -4150,6 +4150,31 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-362 Your own models as virtualized geometry (2026-12-23, TODO 5.11)
+
+* **An import setting of the model, Geometry: Virtual** (`model.virtual on` in its .meta). Off by default: it takes time to import and room in the cache, and
+  small models gain nothing. Meshes under 5,000 triangles stay ordinary, and so does a model that plays animations.
+* **Made at import,** on a worker thread, by the builder of D-289, which moved to `ayana_assets` for it. Normals and vertex colors now count when a group is
+  simplified, and the two sides of a seam in the picture are never joined. The built-in rock goes the same way, without a file.
+* **Read level by level:** the clusters' geometry has a file of its own in the import cache, the simplest level first, in pieces of 4 MB at most with a hash each. A
+  vertex lies with the simplest level that uses it, so what a level needs is always the start of the file. The simplest levels are read when the model is first
+  drawn; a finer one on a worker thread when an instance comes near enough to need it, and the finest that's there stands in until then. The GPU's buffers grow
+  with the levels, shrink when the finest haven't been needed for 300 frames, and go when the model hasn't been drawn for 600. A damaged piece stops the
+  reading, with a warning, and the model stays as it is.
+* **Textures and normal maps in the cluster path.** A vertex takes 32 bytes: position, a folded normal, uv and color. Tangents aren't stored: the fragment shader
+  has them from how position and uv change between pixels. One indirect draw for each mesh and look, each with its own list of clusters. Two-sided, mirrored,
+  vertex-colored and rich (D-361) materials work.
+* **The rest draws an ordinary mesh** cut from the same clusters: at most a sixteenth of the triangles, or 20,000 if that's more, with its own simpler levels. It's
+  for shadows, the early depth, picking, colliders, and materials the clusters can't do: cutout, see-through and the project's shaders.
+* **Packaged games** have the clusters and the import results in them (`Imported/`), and read the clusters from the pack in the same way.
+* Tested on Metal and Vulkan: against the ordinary model with all its triangles, near and far and for each kind of material; memory grows as the view comes near
+  and shrinks after; a damaged file. Far away, where the full model has hundreds of triangles to a pixel, it's held to what the ordinary levels of detail (D-267) reach.
+* **Measured** on an Apple M5, Release, 1920 x 1080, copies of a textured ball of a million triangles, over two or three runs. A hundred as cliffs around the view:
+  6 to 7 ms, against 10 with ordinary levels of detail and 70 without any. A hundred small ones in a field: 4.4 to 5.1 ms against 3.5 to 3.9, as the usual
+  levels do well there and the clusters aren't hidden by what's in front. The clusters took 6 MB for the field and 41 MB with the finest level in. So it's for large, detailed models that are near on one side and far on
+  the other, not for everything.
+* Not done: hiding clusters behind others, shadows from clusters, posed models, and reading only the part of a level that's near.
+
 ## D-361 Clear coat, sheen, and light that passes through (2026-12-23, TODO 5.10)
 
 * **Three more settings of a material,** off by default, that add to what it has: **Clear Coat** (lacquer that lies smooth over the normal map's bumps),

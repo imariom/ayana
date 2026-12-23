@@ -97,6 +97,13 @@ std::optional<std::vector<u8>> readFile(const fs::path& path) {
     return bytes;
 }
 
+std::optional<std::vector<u8>> readFile(const fs::path& path, u64 from, u64 size) {
+    const std::optional<u64> all = fileSize(path);
+    if (!all || from > *all || size > *all - from) return std::nullopt;
+    if (const auto [pack, inside] = find(path); pack) return readRange(pack->file, pack->files.find(inside)->second.offset + from, size);
+    return readRange(path, from, size);
+}
+
 std::optional<u64> fileSize(const fs::path& path) {
     if (const auto [pack, inside] = find(path); pack) {
         const auto it = pack->files.find(inside);

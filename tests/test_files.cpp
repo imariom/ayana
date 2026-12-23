@@ -47,6 +47,14 @@ TEST_CASE("files: a mounted pack reads like a folder") {
     CHECK_FALSE(readFile(pack / "Sub").has_value());
     CHECK_FALSE(readFile(pack / "c.txt").has_value());
     CHECK_FALSE(inPack(dir.path / "game.pak2" / "b.txt"));
+    for (const fs::path& file : {pack / "b.txt", dir.path / "b"}) { // a part of one
+        const auto part = readFile(file, 2, 3);
+        REQUIRE(part);
+        CHECK(std::string(part->begin(), part->end()) == "con");
+        CHECK(readFile(file, 6, 0));
+        CHECK_FALSE(readFile(file, 4, 3));
+        CHECK_FALSE(readFile(file, 7, 0));
+    }
     CHECK(text(dir.path / "b") == "second"); // the disk still works
     CHECK_FALSE(readFile(dir.path).has_value());
     const auto files = packedFiles(pack / "Sub");

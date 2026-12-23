@@ -11,5 +11,8 @@ glides low between them (D-289). Open `samples/Boulders` in the Project Hub and 
   triangles that is; it stays near two million however many rocks there are.
 * **How far off a simpler cluster may be** is half a pixel, as for the whole-mesh levels of detail (D-267): never
   enough to see it change.
+* **The 16 standing stones are a model of the project's own** (D-362), `Models/stone.glb`, with a color picture and a normal map. In
+  its import settings **Geometry** is **Virtual**. It has only 43,000 triangles, as a larger file doesn't belong in the repository: use a scan
+  of a few million the same way.
 * It's written by `tools/samples/gen_boulders.py`; the `sample_boulders` test checks the files are what it writes and
   that playing it loads them without an error.
