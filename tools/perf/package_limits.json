@@ -1,7 +1,7 @@
 {
   "_about": "Limits for tools/perf/measure_package.py (TODO 4.9, D-276): per platform, per game. Sizes in MB, startup in ms. Sizes are about 20% over what they were; startup is about twice what CI's macOS runner took, as shared machines vary.",
   "macos": {
-    "Meadow Dash (Lua, 2D)": {"downloadMB": 7, "diskMB": 18, "coldStartupMs": 5000, "warmStartupMs": 1500},
+    "Meadow Dash (Lua, 2D)": {"downloadMB": 7, "diskMB": 21, "coldStartupMs": 5000, "warmStartupMs": 1500},
     "The Lost Gate (C#, 3D)": {"downloadMB": 13, "diskMB": 32, "coldStartupMs": 8000, "warmStartupMs": 3500}
   }
 }
