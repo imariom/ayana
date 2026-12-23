@@ -830,7 +830,8 @@ TEST_CASE("the sky and fog of a 3D scene come from its first Sky and Fog, and go
     scene::Scene s;
     const scene::EntityId off = s.create("Off"), sky = s.create("Sky"), other = s.create("Other");
     s.set<scene::Environment3D>(off, {.enabled = false, .fogDensity = 0.9f});
-    s.set<scene::Environment3D>(sky, {.skyTop = {1.0f, 0.5f, 0.0f}, .clouds = 3.0f, .ambientSky = {1, 1, 1}, .ambientStrength = 2.0f, .fogDensity = 0.02f, .sunShafts = -1.0f});
+    s.set<scene::Environment3D>(sky, {.skyTop = {1.0f, 0.5f, 0.0f}, .clouds = 3.0f, .ambientSky = {1, 1, 1}, .ambientStrength = 2.0f, .fogDensity = 0.02f, .sunShafts = -1.0f, .fogLight = 3.0f, .fogLightRange = 0.0f, .fogPatches = 4.0f});
+    s.set<scene::Light>(s.create("Lamp"), {.kind = scene::Light::Kind::Point, .inFog = 2.5f});
     s.set<scene::Environment3D>(other, {.fogDensity = 0.5f});
     render::RenderWorld world;
     const render::RenderWorld plain;
@@ -840,11 +841,17 @@ TEST_CASE("the sky and fog of a 3D scene come from its first Sky and Fog, and go
     CHECK(world.environment.skyTop.y == doctest::Approx(0.2140f).epsilon(0.001)); // sRGB to linear
     CHECK(world.environment.clouds == 1.0f);
     CHECK(world.environment.sunShafts == 0.0f);
+    CHECK(world.environment.fogLight == 3.0f); // D-359
+    CHECK(world.environment.fogLightRange == 1.0f);
+    CHECK(world.environment.fogPatches == 1.0f);
+    REQUIRE(world.lights.size() == 1);
+    CHECK(world.lights[0].inFog == 2.5f);
     CHECK(world.skyAmbient.x == doctest::Approx(2.0f));
     s.destroy(sky);
     s.destroy(other);
     s.buildRenderWorld(world, nullptr, nullptr);
     CHECK(world.environment.fogDensity == 0.0f);
+    CHECK(world.environment.fogLight == 0.0f);
     CHECK(world.environment.skyTop == plain.environment.skyTop);
     CHECK(world.skyAmbient == plain.skyAmbient);
 }

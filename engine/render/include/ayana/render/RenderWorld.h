@@ -94,6 +94,7 @@ struct DirectionalLight {
     u32 cascades = 3;              // 1 to 4: more are sharper near the camera, and each draws the scene once more
     float shadowDistance = 60.0f;  // from the camera; further off there are none
     float shadowStrength = 1.0f;   // how much of the sun's light they take
+    float inFog = 1.0f;            // how strong it is in the fog (D-359)
 };
 
 // What's around a 3D scene (D-255): the sky, and the fog in front of it. Colors are linear.
@@ -111,6 +112,10 @@ struct Environment {
     float fogFalloff = 0.0f;   // how fast it thins above that (and thickens below), per unit of height; 0: the same everywhere
     float sunGlow = 0.0f;      // how much of the sun's color it takes when looking towards the sun
     float sunShafts = 0.0f;    // rays from the sun between what stands before it
+    // Light in the fog (D-359): how strong the sun and the lamps are in it, 0 for none, and how far from the camera.
+    float fogLight = 0.0f, fogLightRange = 60.0f;
+    float fogPatches = 0.0f, fogPatchSize = 6.0f; // how uneven it is there, 0 to 1, and how large its patches are
+    math::vec3 fogDrift{0.4f, 0.0f, 0.1f};        // where to, in units a second
     // A picture of all that's around (D-259), in place of the colors and clouds above, and of skyAmbient and groundAmbient.
     const GpuSky* picture = nullptr;
     float pictureTurn = 0.0f;     // radians, to the left
@@ -168,6 +173,7 @@ struct LocalLight {
     float shadowStrength = 1.0f;
     float shadowStart = 0.1f;  // what's nearer casts none: the lamp itself
     u64 id = 0;                // the same from frame to frame, so it keeps its maps; 0: its place in the list
+    float inFog = 1.0f;        // how strong it is in the fog (D-359)
 };
 
 // A cloth (TODO 4.17, D-292): a grid of `columns` x `rows` points in the world, row by row from the top, drawn as a

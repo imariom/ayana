@@ -2,7 +2,8 @@
 """Writes the Atrium sample (TODO 4.15, D-290): a gallery lit by light that bounces. The sun turns slowly, so its patches
 of light sweep through the windows and over the floor, and the red and green walls tint what's beside them; a warm lamp
 lights the far corner. Everything in it is lit by Global Illumination's probes rather than a flat ambient light. The
-polished floor and the metal ball mirror the room (TODO 5.7, D-358): what's in the picture from it, the rest from a reflection probe.
+polished floor and the metal ball mirror the room (TODO 5.7, D-358): what's in the picture from it, the rest from a reflection probe. Dust in
+the air (fog with light in it, TODO 5.8, D-359) shows the sun's beams.
 
     python tools/samples/gen_atrium.py
 
@@ -88,7 +89,8 @@ def scene() -> str:
         entity("Sun Light", "  Light { color (1 0.93 0.8) intensity 4 shadowDistance 40 }", "  Rotator { axis (0 1 0) degreesPerSecond 4 }",
                rot=aim((0.35, -0.55, 1.0))),  # in through the windows, onto the floor
         entity("Lamp", "  Light { kind Point color (1 0.7 0.4) intensity 6 range 7 }", pos=(4.5, 3.2, 3.5)),
-        entity("Sky", "  Environment3D { skyTop (0.3 0.5 0.85) skyHorizon (0.75 0.82 0.9) ambientSky (0.55 0.65 0.8) ambientGround (0.3 0.28 0.25) }"),
+        entity("Sky", "  Environment3D { skyTop (0.3 0.5 0.85) skyHorizon (0.75 0.82 0.9) ambientSky (0.55 0.65 0.8) ambientGround (0.3 0.28 0.25) "
+               "fogColor (0.3 0.31 0.33) fogDensity 0.02 fogLight 8 fogLightRange 30 fogPatches 0.6 fogPatchSize 2 }"),
         entity("Bounced Light", "  GlobalIllumination { size (16 6 14) spacing 0.6 intensity 1 }", pos=(0, H / 2, 0)),
         entity("Reflections", f"  ReflectionProbe {{ size {vec(W, H, D)} always true }}",  # kept up to date, as the sun turns
                "  PostProcessing3D { screenReflections 1 }", pos=(0, H / 2, 0)),

@@ -114,6 +114,7 @@ pass that reads something no earlier pass wrote. The passes are in `engine/rende
 |---|---|
 | `Scene3D` | sky, meshes by material (`MaterialCache`, D-238) and sprites, and the 3D grid, which the scene hides and bloom doesn't touch |
 | `Reflections` | before the main view: the pictures of reflection probes, from the scene drawn in six directions, folded into tiles from sharp to rough (D-358). `mesh_pbr.slang` reads them, and `Screen` keeps the last picture for what's mirrored from the screen |
+| `Mist` | before the scene, when Sky and Fog has light in the fog: how much the sun and the lamps light each box of the view, in compute, then added up from the camera on (D-359). `mesh_pbr.slang` and `sky.slang` look up what's before them |
 | `Scene2D` | sprites with the water, haze (`Haze2D`) and light beams between them (D-356), and the 2D grid, after `Lights2D` and the reflections of `Water2D` |
 | `Bloom`, `Output` (`Post.h`) | what follows either scene: the halo, then the curve and sRGB into the target |
 | `Sprites` | draws sprites and tile chunks for the others, and adds the game's UI |

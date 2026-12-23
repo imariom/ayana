@@ -11,6 +11,7 @@ and press Play, or `ayana-player --project samples/Atrium`.
 * **The Reflections object** has a Reflection Probe as large as the room (D-358): the polished floor and the metal ball mirror the walls and the
   windows by it. Keep Up to Date is on, as the sun moves. Its Post Processing 3D has Screen Reflections, which add what's in the picture, such
   as the plinth in the floor. Turn off one, then the other.
+* **The beams at the windows** are the sun in the fog (D-359): the Sky object has Light in Fog at 8, and Fog Patches make it look like dust.
 * **The Sun Light turns** (a Rotator, 4 degrees a second); the bounced light follows it within a second.
 * It's written by `tools/samples/gen_atrium.py`; the `sample_atrium` test checks the files are what it writes and that
   playing it loads them without an error.

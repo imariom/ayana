@@ -695,12 +695,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: boxes with a captured cube map each, blended; then a screen-space trace over the early depth, falling back to them
   - Docs: manual 3d/reflections, tutorial polished-floor, docs/samples/atrium
 
-- [ ] **5.8 Volumetric fog and light** `[LOOK]` `[L]`
+- [x] **5.8 Volumetric fog and light** `[LOOK]` `[L]` (D-359)
   - Why: beams from any lamp, mist that light falls through
   - Current state: fog has no light in it but the sun's glow; shafts are the sun's only, in screen space (D-255)
   - Done when: lamps and the sun light the fog, with their shadows in it, in under 2 ms at 1080p
   - Depends on: 3.2, 3.11
   - Approach: a grid over the view filled in compute from the lights' lists and shadow maps, smoothed over frames
+  - Docs: manual 3d/volumetric-fog, tutorial lamps-in-the-mist, docs/samples/atrium
 
 - [ ] **5.9 Decals** `[LOOK]` `[M]`
   - Why: dirt, cracks, posters, blood and bullet holes break up clean surfaces

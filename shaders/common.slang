@@ -43,6 +43,11 @@ public struct FrameData {
     public float4 probePlace[8];  // reflection probes: xyz = where they are, w = strength (0: none here)
     public float4 probeHalf[8];   // xyz = half their boxes, w = how far from its sides they fade
     public float4 probeTurn[8];   // world to box, a quaternion
+    public float4 mist;           // light in the fog (D-359): x = its strength (0: none), y = how far ahead, z = this frame's share, w = patches
+    public float4 mistNow;        // where in its boxes this frame looks, w = the sun's strength in it
+    public float4 mistMore;       // x = 1 / the patches' size, yzw = how far they've drifted
+    public float4x4 mistView;     // the last one's viewProj
+    public float4 mistAhead;      // and what tells how far ahead a place was in it
 };
 
 public struct ObjectData {
@@ -75,11 +80,11 @@ public float4 fullscreenPosition(uint vid, out float2 uv) {
 }
 
 // The fog between the eye and a place `away` units off along `dir`: its color, and in w how much of it hides the place (D-255).
-public float4 fogBetween(FrameData frame, float3 dir, float away) {
+public float4 fogBetween(FrameData frame, float3 dir, float away, float after = 0.0) { // `after`: without what's nearer than that
     float density = frame.fogColor.w;
     if (density <= 0.0) return float4(0.0);
     // It thins with height as e^(-k * height), which adds up exactly along a straight line.
-    float k = frame.fog.z, start = min(frame.fog.x, away);
+    float k = frame.fog.z, start = min(max(frame.fog.x, after), away);
     float from = frame.cameraPos.y + dir.y * start - frame.fog.y, climb = dir.y * (away - start) * k;
     float part = abs(climb) > 1e-4 ? (1.0 - exp(-clamp(climb, -30.0, 30.0))) / climb : 1.0;
     float amount = 1.0 - exp(-density * exp(-clamp(from * k, -10.0, 30.0)) * part * (away - start));

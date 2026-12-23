@@ -25,7 +25,7 @@ using namespace math;
 namespace {
 // Mirrors LocalLight in shaders/mesh_pbr.slang.
 struct alignas(16) LightInstance {
-    vec4 position, color, direction, shadow;
+    vec4 position, color, direction, shadow, more;
 };
 // Mirrors Line in shaders/line.slang.
 struct alignas(16) LineInstance {
@@ -63,7 +63,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -71,7 +71,7 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     const auto gridFs = ctx.shader(shaders::grid::metalCode(), shaders::grid::spirvCode(), ShaderStage::Fragment, "fsMain", "grid.fs");
 
     const rhi::DescriptorSetLayoutHandle frameLayouts[] = {ctx.uniformLayout};
-    const rhi::DescriptorSetLayoutHandle skyLayouts[] = {ctx.uniformLayout, ctx.textureLayout};
+    const rhi::DescriptorSetLayoutHandle skyLayouts[] = {ctx.uniformLayout, ctx.textureLayout, ctx.textureLayout};
     for (const u32 samples : {1u, 4u})
         m_sky[samples / 4] = ctx.pipeline({.vertexShader = skyVs,
                           .fragmentShader = skyFs,
@@ -109,7 +109,8 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {11, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {12, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {13, DescriptorType::SampledTexture, ShaderStage::Fragment},
-                                           {14, DescriptorType::Sampler, ShaderStage::Fragment}};
+                                           {14, DescriptorType::Sampler, ShaderStage::Fragment},
+                                           {15, DescriptorType::SampledTexture, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
@@ -186,6 +187,7 @@ Scene3D::~Scene3D() {
     destroyShadowMap(m_localMaps);
     m_ctx.device.destroy(m_shadowSampler);
     if (m_skySet) m_ctx.device.destroy(m_skySet);
+    if (m_mistSet) m_ctx.device.destroy(m_mistSet);
     m_ctx.device.destroy(m_noSky);
     m_ctx.device.destroy(m_skySampler);
     m_ctx.device.destroy(m_viewLayout);
@@ -446,9 +448,17 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     if (reflects) m_reflectBefore = fu.steady;
     if (pictured) passes.keep(m_screen.before(), rhi::ResourceState::ShaderRead);
     m_reflections.fill(fu, world);
+    m_mist.fill(fu, world, camera, !m_capture); // light in the fog (D-359)
+    const rhi::TextureHandle mist = m_mist.on() ? m_mist.picture() : m_ctx.white;
+    if (mist != m_mistSetFor) {
+        if (m_mistSet) m_ctx.device.destroy(m_mistSet);
+        m_mistSet = m_ctx.textureSet(mist, m_ctx.linearClamp);
+        m_mistSetFor = mist;
+    }
     m_gi.update(passes, world, m_draws, fu); // global illumination's probes (D-290), before the view set: it may make them again
     const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white, reflects ? m_screen.depth() : m_ctx.white, pictured ? m_screen.before() : m_ctx.white); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
+    if (m_mist.on()) m_mist.add(passes, {shadows.texture, lampMaps, m_shadowSampler, &m_lights, &m_lightCells, &m_shadowViews}, frame);
     // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
     if (!m_capture) {
         m_particles3D.forgetOthers(world);
@@ -536,8 +546,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .resolve = keepDepth && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &camera, &scene, frame, blendedFrame, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet](rhi::CommandList& cmd) {
-        if (world.drawSky) fullscreen(cmd, m_sky[samples], frame, skySet);
+                .record = [this, &world, &camera, &scene, frame, blendedFrame, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet, mistSet = m_mistSet](rhi::CommandList& cmd) {
+        if (world.drawSky) fullscreen(cmd, m_sky[samples], frame, skySet, mistSet);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0;
         if (m_culled) { // they were written for the shader that looked at them
@@ -735,7 +745,8 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
 
 rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open, rhi::TextureHandle early, rhi::TextureHandle before) {
     const rhi::TextureHandle probes = m_reflections.ready() ? m_reflections.atlas() : m_ctx.white;
-    if (m.set && m.probes == probes && m.early == early && m.before == before && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
+    const rhi::TextureHandle mist = m_mist.on() ? m_mist.picture() : m_ctx.white;
+    if (m.set && m.mist == mist && m.probes == probes && m.early == early && m.before == before && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
         m.giLight == m_gi.light())
         return m.set;
     m.giLight = m_gi.light();
@@ -746,6 +757,7 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
     m.local = local;
     m.open = open;
     m.probes = probes;
+    m.mist = mist;
     m.early = early;
     m.before = before;
     m.views = m_shadowViews.buffer;
@@ -765,7 +777,8 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
                                            {.binding = 11, .texture = probes},
                                            {.binding = 12, .texture = early},
                                            {.binding = 13, .texture = before},
-                                           {.binding = 14, .sampler = m_ctx.linearClamp}};
+                                           {.binding = 14, .sampler = m_ctx.linearClamp},
+                                           {.binding = 15, .texture = mist}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
     return m.set;
 }
@@ -799,7 +812,7 @@ void Scene3D::addLights(const RenderWorld& world, const Camera& camera, float as
         const LocalShadows::Lit& lit = m_localShadows.lights()[i];
         shadows |= lit.maps > 0;
         *out++ = {vec4(l.position, l.range), vec4(l.color, l.cosOuter), vec4(l.direction, 1.0f / std::max(l.cosInner - l.cosOuter, 1e-4f)),
-                  lit.maps ? vec4(static_cast<float>(lit.first), l.shadowStrength, lit.maps == 6 ? 1.0f : 0.0f, lit.texel) : vec4(0, 0, 0, 0)};
+                  lit.maps ? vec4(static_cast<float>(lit.first), l.shadowStrength, lit.maps == 6 ? 1.0f : 0.0f, lit.texel) : vec4(0, 0, 0, 0), vec4(l.inFog, 0, 0, 0)};
     }
     m_lamps = shadows;
     if (shadows) {
@@ -967,11 +980,12 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
     }
 }
 
-void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture) {
+void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture, rhi::DescriptorSetHandle second) {
     const u32 offsets[1] = {frame};
     cmd.setPipeline(pipeline);
     cmd.bindDescriptorSet(0, m_frameSet, offsets);
     if (texture) cmd.bindDescriptorSet(1, texture);
+    if (second) cmd.bindDescriptorSet(2, second);
     cmd.draw(3);
     ++m_ctx.stats.drawCalls;
 }

@@ -4150,6 +4150,24 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-359 Light in the fog (2026-12-23, TODO 5.8)
+
+* **It's a setting of Sky and Fog,** Light in Fog, not another component: the fog is the same one, with its density, floor and height, and the sun and the
+  lamps are added to it. At 0, the default, nothing changes and nothing is computed. A light's own In Fog makes it stronger there, or leaves it out.
+* **The view is cut into 160 x 90 x 64 boxes,** finer near the camera, up to Light Distance; from there on the plain fog continues. Compute shaders light
+  each box by the view's own light lists and shadow maps, so nothing is drawn again for it. The boxes are tiles in one texture, as the RHI has no 3D ones.
+* **Each frame looks at another place in each box,** and counts for a tenth, over what the box saw before, found again by where it was in the last view.
+  So one shadow lookup per box is enough. A light that goes out fades from the fog in about 20 frames.
+* **Looked up with a cubic curve,** as plain blending showed the boxes in narrow beams. That costs 0.35 ms at 1080p, less than more boxes would.
+* **It's lit as fog is:** light spreads in all directions, more of it onwards (Henyey-Greenstein, 0.3). At 1 it's as bright as it would be; Light in Fog goes
+  to 20, as thin fog needs help to show beams.
+* **Sun Shafts stay** for scenes with thin or no fog: they cost less, but work only with the sun in the picture.
+* Tested by pixel on Metal and Vulkan: beams, what stops them, the sun through a hole, both kinds of camera, a camera that moves, and that without lights
+  it's the plain fog, near and past its range.
+* **Measured** on an Apple M5, Release, 1920 x 1080, with the sun and 16 lamps, all with shadows: 1.1 to 1.4 ms in all.
+* Not done: particles, hair and unlit sprites in 3D take no fog, as before. The fog's own color doesn't follow global illumination. The sky overhead
+  takes what fog there is up to Light Distance, where the plain fog spares it: a scene with thick fog wants Thins with Height.
+
 ## D-358 Reflections (2026-12-23, TODO 5.7)
 
 * **Three sources, in this order:** what's on the screen, then Reflection Probes, then the sky. Each takes over by how much the one before it knows.

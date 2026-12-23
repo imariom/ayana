@@ -740,6 +740,11 @@ What's around a 3D scene (D-255): the sky's colors and clouds, the light that co
 | `FogFloor` | `float` | get, set |  |
 | `FogFalloff` | `float` | get, set |  |
 | `SunGlow` | `float` | get, set |  |
+| `FogLight` | `float` | get, set | D-359 |
+| `FogLightRange` | `float` | get, set |  |
+| `FogPatches` | `float` | get, set |  |
+| `FogPatchSize` | `float` | get, set |  |
+| `FogDrift` | `Vector3` | get, set |  |
 | `SunShafts` | `float` | get, set |  |
 
 ### Fluid
@@ -889,6 +894,7 @@ A light for 3D scenes. Directional: the sun, the same everywhere, along the enti
 | `Range` | `float` | get, set |  |
 | `SpotAngle` | `float` | get, set |  |
 | `SpotSoftness` | `float` | get, set |  |
+| `InFog` | `float` | get, set |  |
 | `Shadows` | `bool` | get, set |  |
 | `ShadowStrength` | `float` | get, set |  |
 | `ShadowStart` | `float` | get, set |  |

@@ -43,6 +43,10 @@ struct alignas(16) FrameUniforms {
     math::vec4 reflect;
     math::mat4 reflectBefore;
     math::vec4 probePlace[8], probeHalf[8], probeTurn[8];
+    // Light in the fog (D-359): its strength, how far, this frame's share, patches; where in the boxes, the sun's strength; the patches; and the last frame's view.
+    math::vec4 mist, mistNow, mistMore;
+    math::mat4 mistView;
+    math::vec4 mistAhead;
 };
 
 // Mirrors ObjectData in shaders/common.slang: a mesh's, for its draw.
