@@ -3,6 +3,8 @@
 
 #include <doctest/doctest.h>
 
+#include <format>
+
 using namespace ayana;
 using math::vec3;
 using test::Picture;
