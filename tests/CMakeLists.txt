@@ -143,6 +143,10 @@ if(TARGET ayana-player)
     add_test(NAME sample_boulders
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_boulders.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_boulders PROPERTIES LABELS sample TIMEOUT 240)
+    # The lantern-and-shadow game (TODO 5.6, D-357): played to its end with keys.
+    add_test(NAME sample_lamplight
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_lamplight.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_lamplight PROPERTIES LABELS sample TIMEOUT 600)
     add_test(NAME sample_atrium
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_atrium.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_atrium PROPERTIES LABELS sample TIMEOUT 240)
