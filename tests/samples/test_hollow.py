@@ -11,13 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-
-def same(a: str, b: str) -> bool:
-    """Whether two text files say the same, whatever their line endings (a Windows checkout may have CRLF)."""
-    if not os.path.exists(b):
-        return False
-    with open(a, "rb") as fa, open(b, "rb") as fb:
-        return fa.read().replace(b"\r\n", b"\n") == fb.read().replace(b"\r\n", b"\n")
+from compare import same
 
 
 def main(player: str, repo: str) -> int:
