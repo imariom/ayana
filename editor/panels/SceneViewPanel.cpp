@@ -315,6 +315,19 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
             dl->AddCircle(center, std::max(sound->nearDistance, sound->farDistance) * unit, soundColor, 96, 1.5f);
             dl->AddCircleFilled(center, 3.5f, soundColor);
         }
+        if (const scene::AudioZone* zone = ctx.scene->get<scene::AudioZone>(e)) { // where it's all there, and how far it's heard (D-366)
+            const math::vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
+            const math::vec2 x = scale.x > 1e-6f ? math::vec2{w.cols[0].x, w.cols[0].y} / scale.x : math::vec2{1, 0}, y = scale.y > 1e-6f ? math::vec2{w.cols[1].x, w.cols[1].y} / scale.y : math::vec2{0, 1};
+            for (const float more : {0.0f, std::max(zone->fade, 0.0f)}) {
+                const ImU32 tint = c.gizmoSound.withAlpha(more > 0.0f ? 0.5f : 1.0f).u32();
+                if (zone->shape == scene::AudioZoneShape::Ball) {
+                    dl->AddCircle(center, (std::abs(zone->radius) * std::max(scale.x, scale.y) + more) * unit, tint, 96, more > 0.0f ? 1.0f : 1.5f);
+                    continue;
+                }
+                const math::vec2 a = x * (std::abs(zone->size.x) * scale.x * 0.5f + more), b = y * (std::abs(zone->size.y) * scale.y * 0.5f + more), mid{pos.x, pos.y};
+                dl->AddQuad(toScreen(mid - a - b), toScreen(mid + a - b), toScreen(mid + a + b), toScreen(mid - a + b), tint, more > 0.0f ? 1.0f : 1.5f);
+            }
+        }
         if (const scene::Water2D* water = ctx.scene->get<scene::Water2D>(e)) {
             // Its rectangle (as the renderer places it: scaled, not turned), the waterline heavier, and dashes up
             // to how high its reflection reaches (D-143).

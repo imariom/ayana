@@ -534,6 +534,9 @@ shows both distances as circles in the 2D Scene view.
 
 It's heard from the game camera. Put an **Audio Listener** on another object, such as the player, to hear it from there.
 
+**Surroundings** (D-366): an **Audio Zone** makes placed sounds echo, or muffles them, while the listener is in it: `cave.AudioZone.echo = 0.8`. An Audio Source's
+**Wall Muffle** says how muffled it is when a collider stands between it and the listener. Sounds played Everywhere are never changed.
+
 ```lua
 -- A waterfall that's only heard nearby (or set this in the Inspector).
 function on_start(self)

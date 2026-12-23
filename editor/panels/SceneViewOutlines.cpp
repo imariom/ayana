@@ -91,6 +91,33 @@ void SceneViewPanel::drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max) 
             lines.line(math::transformPoint(w, {0, 0, 1}), tip);
             for (const vec3 side : {vec3{0.12f, 0, -0.6f}, vec3{-0.12f, 0, -0.6f}, vec3{0, 0.12f, -0.6f}, vec3{0, -0.12f, -0.6f}}) lines.line(tip, math::transformPoint(w, side));
         }
+        if (const scene::AudioZone* zone = s.get<scene::AudioZone>(e); zone && zone->enabled && selected) { // where it's all there, and how far it's heard (D-366)
+            const mat4 w = s.worldMatrix(e);
+            const vec3 cols[3] = {w.cols[0].xyz(), w.cols[1].xyz(), w.cols[2].xyz()}, middle = w.cols[3].xyz();
+            const vec3 scale{math::length(cols[0]), math::length(cols[1]), math::length(cols[2])};
+            if (std::min({scale.x, scale.y, scale.z}) < 1e-6f) continue;
+            const vec3 x = cols[0] / scale.x, y = cols[1] / scale.y, z = cols[2] / scale.z;
+            for (const float more : {0.0f, std::max(zone->fade, 0.0f)}) {
+                lines.color = c.gizmoSound.withAlpha(more > 0.0f ? 0.4f : 1.0f).u32();
+                lines.thick = more > 0.0f ? 1.0f : 1.5f;
+                if (zone->shape == scene::AudioZoneShape::Ball) {
+                    const float r = std::abs(zone->radius) * std::max({scale.x, scale.y, scale.z}) + more;
+                    lines.arc(middle, x * r, y * r, math::kTwoPi);
+                    lines.arc(middle, y * r, z * r, math::kTwoPi);
+                    lines.arc(middle, z * r, x * r, math::kTwoPi);
+                    continue;
+                }
+                const vec3 half = vec3{std::abs(zone->size.x) * scale.x, std::abs(zone->size.y) * scale.y, std::abs(zone->size.z) * scale.z} * 0.5f + vec3{more, more, more};
+                const auto corner = [&](usize i, float depth) { return middle + x * (i & 1 ? half.x : -half.x) + y * (i & 2 ? half.y : -half.y) + z * depth; };
+                if (zone->shape == scene::AudioZoneShape::Rectangle2D) {
+                    for (const auto& [from, to] : {std::pair<usize, usize>{0, 1}, {1, 3}, {3, 2}, {2, 0}}) lines.line(corner(from, 0.0f), corner(to, 0.0f));
+                } else {
+                    std::array<vec3, 8> corners;
+                    for (usize i = 0; i < 8; ++i) corners[i] = corner(i, i & 4 ? half.z : -half.z);
+                    lines.box(corners);
+                }
+            }
+        }
         if (const scene::Joint3D* j = s.get<scene::Joint3D>(e); j && j->enabled && selected) { // where it holds, and what it turns about or moves along (D-364)
             using Kind = scene::JointKind3D;
             const mat4 w = s.worldMatrix(e);

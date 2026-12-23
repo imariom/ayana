@@ -937,6 +937,16 @@ void EditorApp::debugLights(u64 frame) {
     case 76:
         check(m_world.decals.empty(), "lights: undo removes the decal");
         m_commands.redo();
+        { // an Audio Zone (D-366), made and taken back
+            const usize before = m_commands.undoCount();
+            const scene::EntityId zone = m_commands.create(EditorCommands::Create::AudioZone);
+            const scene::AudioZone* z = m_ctx.scene->get<scene::AudioZone>(zone);
+            check(z && z->shape == scene::AudioZoneShape::Box, "sound: Create > Audio Zone makes a box in a 3D scene");
+            m_commands.endFrame();
+            check(m_commands.undoCount() == before + 1, "sound: as one undo step");
+            m_commands.undo();
+            check(!m_ctx.scene->exists(zone), "sound: undo removes it");
+        }
         break;
     case 88:
         check(m_world.decals.size() == 1, "lights: redo brings the decal back");

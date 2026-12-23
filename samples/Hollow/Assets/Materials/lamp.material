@@ -1,0 +1,4 @@
+base_color = 1 0.75 0.4
+roughness = 1
+emissive = 1 0.6 0.25
+emissive_strength = 3

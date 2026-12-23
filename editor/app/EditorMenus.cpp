@@ -323,7 +323,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                     }));
                 return effects;
             }()),
-            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
+            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)), item("Audio Zone", {}, make(C::AudioZone)),
             submenu("UI", {item("Canvas", {}, make(C::UiCanvas)), item("Panel", {}, make(C::UiPanel)),
                            item("Image", {}, make(C::UiImage)), item("Text", {}, make(C::UiText)),
                            item("Button", {}, make(C::UiButton)), item("Toggle", {}, make(C::UiToggle)),

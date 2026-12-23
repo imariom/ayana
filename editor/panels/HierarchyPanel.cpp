@@ -28,7 +28,7 @@ namespace ayana::editor {
 const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
     const scene::EntityKind kind = s.kind(id);
     if (kind == scene::EntityKind::Empty) {
-        if (s.has<scene::AudioSource>(id)) return icons::kVolume;
+        if (s.has<scene::AudioSource>(id) || s.has<scene::AudioZone>(id)) return icons::kVolume;
         if (s.has<scene::ParticleEmitter3D>(id)) return icons::kSparkles;
         if (s.has<scene::Environment3D>(id)) return icons::kSun;
         if (s.has<scene::ReflectionProbe>(id)) return icons::kBox;

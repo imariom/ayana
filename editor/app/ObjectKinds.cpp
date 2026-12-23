@@ -20,7 +20,7 @@ ObjectKind objectKind(const scene::Scene& s, scene::EntityId id) {
     case scene::EntityKind::Empty: break;
     }
     // Objects that the scene has no kind for, by what they have.
-    if (s.has<scene::AudioSource>(id)) return ObjectKind::Audio;
+    if (s.has<scene::AudioSource>(id) || s.has<scene::AudioZone>(id)) return ObjectKind::Audio;
     if (s.has<scene::ParticleEmitter3D>(id) || s.has<scene::Water2D>(id) || s.has<scene::Haze2D>(id) || s.has<scene::Water3D>(id) || s.has<scene::Fluid>(id)) return ObjectKind::Effect;
     if (s.has<scene::Environment3D>(id) || s.has<scene::GlobalIllumination>(id) || s.has<scene::ReflectionProbe>(id) || s.has<scene::GlobalIllumination2D>(id)) return ObjectKind::Light;
     if (s.has<scene::Decal>(id)) return ObjectKind::Mesh;

@@ -297,7 +297,7 @@ EntityId Scene::copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, E
                  "scene components aren't registered");
     // Runtime handles don't carry over.
     if (RigidBody2D* rb = get<RigidBody2D>(id)) rb->body = {};
-    if (AudioSource* a = get<AudioSource>(id)) a->voice = 0;
+    if (AudioSource* a = get<AudioSource>(id)) a->voice = 0, a->behind = -1.0f;
     if (ParticleEmitter2D* p = get<ParticleEmitter2D>(id)) p->state = {};
 
     Hierarchy& h = m_world.get<Hierarchy>(id);
