@@ -14,7 +14,7 @@ public struct FrameData {
     public float4 cameraPos;     // xyz, w = 1 for an orthographic one
     public float4 lightDir;      // xyz = direction the light travels (normalized), w = intensity
     public float4 lightColor;    // rgb
-    public float4 skyColor;      // rgb, hemispheric ambient (up)
+    public float4 skyColor;      // rgb, hemispheric ambient (up), w = render::Shading: 1 without light, 2 only edges, in this color
     public float4 groundColor;   // rgb, hemispheric ambient (down)
     public float4 params;        // x = time, y = viewport width, z = viewport height, w = exposure
     public float4x4 cascades[4];  // the sun's shadow maps: world to their picture (0 to 1, down) and depth
