@@ -710,6 +710,10 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
             usize n = scene::renameAssetReferences(m_scene, c.from, c.path);
             if (m_ctx.playing) n += scene::renameAssetReferences(m_sceneBeforePlay, c.from, c.path);
             m_commands.renameAssetReferences(c.from, c.path);
+            if (m_project && (m_project->startScene == c.from || m_project->icon == c.from)) { // what the game starts with
+                (m_project->startScene == c.from ? m_project->startScene : m_project->icon) = c.path;
+                assets::saveProject(*m_project);
+            }
             if (n) m_commands.setDirty();
             if (m_assets.isOpen() && m_scenePath == m_assets.absolutePath(c.from).string()) {
                 m_scenePath = m_assets.absolutePath(c.path).string();
@@ -1207,6 +1211,7 @@ void EditorApp::frame(f32 dt) {
         else drawUi();
         drawPreferences();
         drawAbout();
+        if (!m_showHub) drawBuildGame();
         // Scatters and Roads whose rules changed this frame place their things again (D-296): in the same undo step.
         if (!m_ctx.playing && !m_showHub && m_ctx.scene && scene::anyStale(*m_ctx.scene)) {
             // In a scene just opened, it's part of opening it: no step to undo, and nothing to save.

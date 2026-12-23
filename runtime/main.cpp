@@ -161,13 +161,26 @@ int main(int argc, char** argv) {
 
     platform::WindowDesc desc;
     desc.title = "Ayana Player";
-    if (packaged)
-        if (const auto project = assets::openProject(options.projectPath)) desc.title = project->name;
     desc.width = 1280;
     desc.height = 720;
+    bool fullscreen = false;
+    std::string icon;
+    if (const auto project = assets::openProject(options.projectPath)) { // as Build Game's window says (D-333)
+        if (packaged) desc.title = project->name;
+        if (!scripted) {
+            desc.width = static_cast<i32>(project->windowWidth);
+            desc.height = static_cast<i32>(project->windowHeight);
+            fullscreen = project->startFullscreen;
+        }
+        if (!project->icon.empty()) icon = (project->assetsDir() / project->icon).string();
+    }
     desc.surface = backend->surface;
     auto window = platform->createWindow(desc);
     if (!window) return 1;
+    if (!icon.empty())
+        if (const auto bytes = readFile(icon))
+            if (const auto image = assets::decodeImage(*bytes)) window->setIcon(image->width, image->height, image->rgba);
+    if (fullscreen) window->setFullscreen(true);
 
     auto device = rhi::createDevice(*backend);
     if (!device) return 1; // the backend logged why (no loader, no Vulkan 1.3 device, ...)

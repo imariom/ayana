@@ -4149,6 +4149,17 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-333 Build Game has a window (2026-12-23, the owner's request)
+
+* **File > Build Game...** opens a small window: the game's name, version, icon, start scene, its window's size and whether it
+  starts in full screen. They're the project's (`game_version`, `icon` and `window` in project.ayana), written when they aren't
+  the usual ones.
+* The steps show in it as they're done, then the game's size with Show in Finder and Run, or what went wrong. Closing it leaves
+  the build running. It no longer opens Finder by itself.
+* **The icon** is any texture of the project, made square, and pixel art enlarged by whole pixels. macOS gets an `icon.icns`,
+  Windows an icon in the program, and the player's window shows it on Windows and Linux.
+* Moving or renaming the start scene or the icon in the editor updates the project file. It didn't for the start scene before.
+
 ## D-332 Create makes everything the engine has (2026-12-23, the owner's request)
 
 * **New built-in meshes:** Plane, Capsule, Cylinder and Cone, beside Cube, Sphere and Rock. `render::shapeOf` has the shape of

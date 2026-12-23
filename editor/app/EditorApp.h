@@ -57,6 +57,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <chrono>
 #include <optional>
 #include <string>
@@ -626,6 +627,19 @@ private:
     };
     std::future<CppBuildJob> m_cppBuild;
     std::future<packaging::Result> m_gameBuild;
+    struct BuildSteps { // written by the build's thread
+        std::mutex mutex;
+        std::vector<std::string> names;
+    };
+    struct BuildUi {
+        bool open = false;
+        std::shared_ptr<BuildSteps> steps;
+        double started = 0.0;
+        std::optional<packaging::Result> result; // of the last build
+        bool sizeEdited = false;                 // the window's size is being dragged or typed
+    } m_buildUi;
+    void drawBuildGame();
+    bool drawGameSettings();
     bool m_cppBuildQueued = false;
     bool m_cppFailed = false;
     // Source/ as of the last build attempt. min(), not {}: libstdc++'s file clock counts from 2174, so a zero time is

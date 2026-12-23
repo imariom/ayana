@@ -1,6 +1,6 @@
 # Turning a project into a standalone game (D-207): a library for the editor, and ayana-build for scripts and CI.
 # Editor-side: neither is part of a game.
-add_library(ayana_packaging STATIC src/Package.cpp)
+add_library(ayana_packaging STATIC src/Package.cpp src/Icon.cpp)
 add_library(ayana::packaging ALIAS ayana_packaging)
 target_include_directories(ayana_packaging PUBLIC include)
 target_link_libraries(ayana_packaging PUBLIC ayana::assets PRIVATE ayana::scripting)
