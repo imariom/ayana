@@ -176,7 +176,8 @@ struct Environment3D {
     float sunShafts = 0.0f;
 };
 
-// What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first one counts; without any, nothing is.
+// What's done to the finished picture (TODO 3.4, D-270). The first one counts; without any, nothing is. In a 2D scene: the
+// exposure, the color and the finish (TODO 5.2, D-353); the rest is for 3D.
 AYANA_COMPONENT(DisplayName = "Post Processing", Category = "Rendering", Icon = "sliders")
 struct PostProcessing3D {
     bool enabled = true;
@@ -198,6 +199,22 @@ struct PostProcessing3D {
     float tint = 0.0f;
     AYANA_FIELD(Color, Tooltip = "Times the whole picture")
     math::vec3 filter{1.0f, 1.0f, 1.0f}; // sRGB
+    AYANA_FIELD(DisplayName = "Tone Curve", Tooltip = "How light brighter than white fits in the picture. Filmic rolls it off as film does; Soft keeps colors as they are, for painted art; None cuts it off. Auto: Filmic in 3D, None in 2D")
+    render::ToneCurve toneCurve = render::ToneCurve::Auto;
+    AYANA_FIELD(Asset = Texture, Tooltip = "A lookup table: a strip of colors, graded in any image editor, that says what each color becomes. Assets > New Look makes one that changes nothing yet")
+    std::string look;
+    AYANA_FIELD(DisplayName = "Look Amount", Min = 0, Max = 1, Step = 0.01)
+    float lookAmount = 1.0f;
+    AYANA_FIELD(Category = "Lens", Min = 0, Max = 1, Step = 0.01, Tooltip = "Darker, or its color, towards the corners")
+    float vignette = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Vignette Softness", Min = 0.05, Max = 1, Step = 0.01, Tooltip = "How far in from the corners it begins")
+    float vignetteSoftness = 0.6f;
+    AYANA_FIELD(Advanced, Color, DisplayName = "Vignette Color")
+    math::vec3 vignetteColor{0.0f, 0.0f, 0.0f}; // sRGB
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "Film grain, new 24 times a second")
+    float grain = 0.0f;
+    AYANA_FIELD(DisplayName = "Color Fringes", Min = 0, Max = 2, Step = 0.01, Tooltip = "Red and blue come apart towards the edges, as in an old lens")
+    float fringes = 0.0f;
     AYANA_FIELD(Category = "Occlusion", DisplayName = "Ambient Occlusion", Min = 0, Max = 4, Step = 0.05, Tooltip = "Darker corners, and where things touch, in the light from around. 0: off")
     float ambientOcclusion = 0.0f;
     AYANA_FIELD(Advanced, DisplayName = "Occlusion Radius", Min = 0.01, Max = 20, Step = 0.05, Tooltip = "World units: how far away something still takes light")

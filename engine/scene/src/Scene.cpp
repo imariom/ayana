@@ -1129,7 +1129,17 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     .contrast = clamp(p->contrast, 0.0f, 2.0f), .saturation = clamp(p->saturation, 0.0f, 2.0f), .temperature = clamp(p->temperature, -1.0f, 1.0f),
                     .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)},
                     .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .temporal = p->temporalSmoothing,
-                    .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f)};
+                    .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f),
+                    .curve = p->toneCurve, .vignette = clamp(p->vignette, 0.0f, 1.0f), .vignetteSoftness = clamp(p->vignetteSoftness, 0.05f, 1.0f),
+                    .vignetteColor = {srgbToLinear(p->vignetteColor.x), srgbToLinear(p->vignetteColor.y), srgbToLinear(p->vignetteColor.z)},
+                    .grain = clamp(p->grain, 0.0f, 1.0f), .fringes = clamp(p->fringes, 0.0f, 2.0f)};
+        // The look's strip: as many squares side by side as each is high (D-353). Another shape isn't one.
+        if (const render::CachedTexture* t = textures && !p->look.empty() ? textures->get(p->look) : nullptr; t && !t->failed && t->height > 1 && t->height <= 64 && t->width == t->height * t->height) {
+            out.post.look = t->texture;
+            out.post.lookAt = {t->region.x, t->region.y};
+            out.post.lookSize = t->height;
+            out.post.lookAmount = clamp(p->lookAmount, 0.0f, 1.0f);
+        }
         break;
     }
 

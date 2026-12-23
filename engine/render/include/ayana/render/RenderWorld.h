@@ -118,6 +118,14 @@ struct Environment {
 };
 
 // What's done to the finished picture of a 3D view (D-270). As it is here, nothing.
+AYANA_ENUM()
+enum class ToneCurve : u8 {
+    Auto,   // Filmic in 3D, None in 2D
+    Filmic, // bright light rolls off as on film; colors shift a little
+    Soft,   // colors as they are, and only the brightest bend to white: for painted and drawn art
+    None,   // brighter than white is cut off
+};
+
 struct PostProcess {
     float exposure = 0.0f;  // stops
     bool autoExposure = false;
@@ -132,8 +140,17 @@ struct PostProcess {
     // Depth of field (TODO 4.1, D-281): sharp within focusRange around focusDistance (world units from the camera), more
     // blurred further from it, up to `blur` times a hundredth of the picture's height. 0: none.
     float blur = 0.0f, focusDistance = 10.0f, focusRange = 4.0f;
+    // The finish (TODO 5.2, D-353), in 2D views too, as is the color above.
+    ToneCurve curve = ToneCurve::Auto;
+    rhi::TextureHandle look;       // a lookup table: a strip of squares, `lookSize` of them, each as many pixels wide and high
+    math::vec2 lookAt{};           // where it is in the texture, which it may share: 0 to 1
+    u32 lookSize = 0;              // 0: none
+    float lookAmount = 1.0f;
+    float vignette = 0.0f, vignetteSoftness = 0.6f;
+    math::vec3 vignetteColor{};    // linear
+    float grain = 0.0f, fringes = 0.0f;
     bool grades() const {
-        return exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
+        return curve != ToneCurve::Auto || (lookSize > 1 && lookAmount > 0.0f) || vignette > 0.0f || grain > 0.0f || fringes > 0.0f || exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
     }
 };
 

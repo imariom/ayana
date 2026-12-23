@@ -151,6 +151,10 @@ void EditorApp::installAssetOps() {
         a.start = "Idle";
         return newText(folder, "New Animator", ".animator", scene::writeAnimator(a), "Animator");
     };
+    ops.newLook = [newText](const std::string& folder) {
+        const std::vector<u8> png = render::encodePng(render::neutralLook());
+        return newText(folder, "New Look", ".png", std::string(png.begin(), png.end()), "Look");
+    };
     ops.newMaterial = [this, newText](const std::string& folder, const render::MaterialAsset& material) {
         return newText(folder, "New Material", ".material", render::writeMaterial(material, &m_assets), "Material");
     };

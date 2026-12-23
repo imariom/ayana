@@ -642,7 +642,7 @@ What the owner's lantern-and-shadow game needs, each useful to any 2D game.
   - Depends on: 4.7
   - Approach: the shadow of each outline cast from the light, clipped to its radius, as a kinematic Box2D body; queries from the same outlines
 
-- [ ] **5.2 A finished picture in 2D and 3D** `[LOOK]` `[M]`
+- [x] **5.2 A finished picture in 2D and 3D** `[LOOK]` `[M]` (D-353)
   - Why: grading is most of what makes a scene look finished, in every game
   - Current state: 3D has exposure, contrast, saturation and white balance (D-270); 2D has bloom only, and what's brighter than white clips (`engine/render/src/Renderer.cpp`, `Curve::None`)
   - Done when: 2D scenes grade as 3D ones do, with a curve that keeps bright colors; both have lookup tables, vignette, grain and color fringes; a scene without them looks exactly as before

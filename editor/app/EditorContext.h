@@ -342,6 +342,7 @@ struct EditorContext {
         // Sprite animation (M3-G step 18, D-190): a clip / an animator; the new asset's path, or "" on failure.
         std::function<std::string(const std::string& folder)> newClip;
         std::function<std::string(const std::string& folder)> newAnimator;
+        std::function<std::string(const std::string& folder)> newLook; // a color lookup strip that changes nothing yet (D-353)
         // A material with these settings (D-239); the new asset's path, or "" on failure.
         std::function<std::string(const std::string& folder, const render::MaterialAsset& material)> newMaterial;
         // The parts of a model as a prefab beside it (D-243); the new asset's path, or "" on failure, which is logged.

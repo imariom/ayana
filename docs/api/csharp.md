@@ -1065,7 +1065,7 @@ A world where every cell is sand, water, fire, wood, stone or smoke, and behaves
 
 ### PostProcessing3D
 
-What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first one counts; without any, nothing is.
+What's done to the finished picture (TODO 3.4, D-270). The first one counts; without any, nothing is. In a 2D scene: the exposure, the color and the finish (TODO 5.2, D-353); the rest is for 3D.
 
 | Property | Type | Access | Description |
 |---|---|---|---|
@@ -1079,6 +1079,14 @@ What's done to the finished picture of a 3D scene (TODO 3.4, D-270). The first o
 | `Temperature` | `float` | get, set |  |
 | `Tint` | `float` | get, set |  |
 | `Filter` | `Vector3` | get, set | sRGB |
+| `ToneCurve` | `ToneCurve` | get, set |  |
+| `Look` | `string` | get, set |  |
+| `LookAmount` | `float` | get, set |  |
+| `Vignette` | `float` | get, set |  |
+| `VignetteSoftness` | `float` | get, set |  |
+| `VignetteColor` | `Vector3` | get, set | sRGB |
+| `Grain` | `float` | get, set |  |
+| `Fringes` | `float` | get, set |  |
 | `AmbientOcclusion` | `float` | get, set |  |
 | `OcclusionRadius` | `float` | get, set |  |
 | `TemporalSmoothing` | `bool` | get, set |  |
@@ -1662,6 +1670,12 @@ How a sprite combines with what's already drawn (D-088).
 ### TextVAlign
 
 `Top`, `Middle`, `Bottom`
+
+### ToneCurve
+
+What's done to the finished picture of a 3D view (D-270). As it is here, nothing.
+
+`Auto`, `Filmic`, `Soft`, `None`
 
 ### UiAlign
 

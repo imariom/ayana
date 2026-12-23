@@ -4149,6 +4149,22 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-353 A finished picture, in 2D too (2026-12-23, TODO 5.2)
+
+* **Post Processing works in 2D scenes:** its exposure, color and finish. One pass does it for both kinds of view. A scene without
+  the component goes through the old pass and keeps its pixels, and the Scene view's full brightness leaves it out.
+* **A Tone Curve,** for light that's brighter than white: Filmic, as 3D had; None, as 2D had; and Soft, which leaves colors as they
+  are up to four fifths of white and bends the rest towards it, keeping their hue (after Khronos's PBR Neutral, without its
+  toe). Filmic shifts every color a little, which is wrong for art painted in just the colors it should have. Auto is what each kind had.
+* **A Look is a picture:** the strip of squares that image editors and other engines use, 16 to 64 of them. Any image editor
+  can grade it beside a screenshot. Read texel by texel, encoded as the file is and mixed by hand between the eight around
+  a color, so a strip that changes nothing gives back every color exactly. Assets > New Look writes one.
+* **Vignette, grain and color fringes.** The vignette takes a color, as painted night scenes go to purple and not to black. Grain is new 24
+  times a second and strongest in the middle tones, as film's.
+* Tested on Metal and Vulkan against worked-out colors: each alone, a strip with two channels swapped, whole and by half.
+* **Measured** on an Apple M5, Release, 1920 x 1080: 0.30 ms with everything but a look, 0.08 ms without the component.
+* Not done: `.cube` files, and looks that fade from one to another.
+
 ## D-351 Light and shadow as gameplay (2026-12-23, TODO 5.1)
 
 * **Worked out from the lights and the casters, not read back from the picture:** `scene::LightField` gathers a scene's lights and

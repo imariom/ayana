@@ -141,7 +141,8 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     r.ctx.stats = {};
     PassList passes;
     r.scene2D.add(passes, world, camera, r.scene, framebufferScale, r.bloom);
-    r.output.add(passes, r.scene, target, Output::Curve::None);
+    if (world.lighting2D && world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time, true); // D-353
+    else r.output.add(passes, r.scene, target, Output::Curve::None);
     r.sprites.addUi(passes, world, target, width, height);
     passes.run(cmd);
 }

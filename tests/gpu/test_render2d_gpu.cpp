@@ -1,8 +1,10 @@
 #include <ayana/render/Renderer.h>
+#include <ayana/render/Screenshot.h>
 #include <ayana/rhi/Device.h>
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -330,4 +332,116 @@ TEST_CASE("copyBufferToTexture updates a region of a texture") {
     d.destroy(upload);
     d.destroy(readback);
     d.destroy(tex);
+}
+
+TEST_CASE("the finish of a 2D picture: nothing without it; curves, a look, a vignette, grain and fringes (D-353)") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f;
+    constexpr u32 w = 160, h = 90;
+    using C = std::array<int, 3>;
+    const auto encode = [](float c) { return static_cast<int>(std::lround((c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f) * 255.0f)); };
+    const auto shot = [&](math::vec3 clear, const render::PostProcess& look) {
+        render::RenderWorld world;
+        world.drawGrid = false;
+        world.clearColor = clear;
+        world.post = look;
+        return render2D(gpu, world, cam, w, h);
+    };
+    const auto at = [](const std::vector<u8>& px, u32 x, u32 y) { const usize i = (usize{y} * w + x) * 4; return C{px[i + 2], px[i + 1], px[i]}; };
+    const auto near = [](C a, C b, int by) { return std::abs(a[0] - b[0]) <= by && std::abs(a[1] - b[1]) <= by && std::abs(a[2] - b[2]) <= by; };
+    const math::vec3 plain{0.2f, 0.4f, 0.05f};
+    const C asItIs{encode(0.2f), encode(0.4f), encode(0.05f)};
+    CHECK(near(at(shot(plain, {}), 80, 45), asItIs, 1));
+
+    // Curves: Soft leaves colors as they are, and keeps the hue of what's brighter than white, where None cuts it off.
+    CHECK(near(at(shot(plain, {.curve = render::ToneCurve::Soft}), 80, 45), asItIs, 1));
+    const C cut = at(shot({4.0f, 2.0f, 0.5f}, {}), 80, 45), soft = at(shot({4.0f, 2.0f, 0.5f}, {.curve = render::ToneCurve::Soft}), 80, 45);
+    CHECK(cut[1] == 255); // orange has become yellow
+    CHECK(soft[0] > soft[1] + 20);
+    CHECK(soft[1] > soft[2] + 20);
+    // The color settings reach 2D: one stop is twice the light.
+    CHECK(near(at(shot(plain, {.exposure = 1.0f}), 80, 45), {encode(0.4f), encode(0.8f), encode(0.1f)}, 1));
+
+    // A look: the neutral strip changes nothing; one with red and blue swapped does that; half of it is halfway.
+    const auto strip = [&](bool swapped) {
+        assets::ImageData image = render::neutralLook(16);
+        if (swapped)
+            for (usize i = 0; i < image.rgba.size(); i += 4) std::swap(image.rgba[i], image.rgba[i + 2]);
+        return d.createTexture({.width = image.width, .height = image.height, .format = rhi::Format::RGBA8UnormSrgb, .usage = rhi::TextureUsage::Sampled, .initialData = image.rgba.data()});
+    };
+    const rhi::TextureHandle same = strip(false), swapped = strip(true);
+    for (const math::vec3 c : {plain, math::vec3{0.9f, 0.01f, 0.3f}, math::vec3{0.003f, 0.02f, 0.6f}}) {
+        const C want{encode(c.x), encode(c.y), encode(c.z)};
+        CHECK(near(at(shot(c, {.look = same, .lookSize = 16}), 80, 45), want, 1));
+        CHECK(near(at(shot(c, {.look = swapped, .lookSize = 16}), 80, 45), {want[2], want[1], want[0]}, 1));
+        CHECK(near(at(shot(c, {.look = swapped, .lookSize = 16, .lookAmount = 0.5f}), 80, 45), {(want[0] + want[2]) / 2, want[1], (want[0] + want[2]) / 2}, 2));
+    }
+    d.destroy(same);
+    d.destroy(swapped);
+
+    // A vignette: nothing in the middle, darker outwards, its color in the corners.
+    const std::vector<u8> v = shot({0.5f, 0.5f, 0.5f}, {.vignette = 1.0f, .vignetteSoftness = 0.8f, .vignetteColor = {0.2f, 0, 0}});
+    CHECK(near(at(v, 80, 45), {encode(0.5f), encode(0.5f), encode(0.5f)}, 1));
+    CHECK(at(v, 120, 45)[1] < at(v, 100, 45)[1]);
+    CHECK(at(v, 159, 0)[1] < 90);
+    CHECK(at(v, 159, 0)[0] > at(v, 159, 0)[1]);
+    CHECK(near(at(v, 0, 0), at(v, 159, 89), 1));
+
+    // Grain: around the color, not all alike, and gone in black and white.
+    const std::vector<u8> g = shot({0.2f, 0.2f, 0.2f}, {.grain = 1.0f});
+    double sum = 0, square = 0;
+    for (u32 i = 0; i < w * h; ++i) sum += g[usize{i} * 4], square += double(g[usize{i} * 4]) * g[usize{i} * 4];
+    const double mean = sum / (w * h), spread = std::sqrt(square / (w * h) - mean * mean);
+    CHECK(mean == doctest::Approx(encode(0.2f)).epsilon(0.02));
+    CHECK(spread > 8.0);
+    CHECK(at(shot({0, 0, 0}, {.grain = 1.0f}), 33, 21) == C{0, 0, 0});
+    CHECK(at(shot({1, 1, 1}, {.grain = 1.0f}), 33, 21) == C{255, 255, 255});
+
+    // Fringes: a white bar's sides turn red and blue away from the middle, and stay white in it.
+    render::RenderWorld bars;
+    bars.drawGrid = false;
+    bars.clearColor = {0, 0, 0};
+    const std::array<u8, 4> white{255, 255, 255, 255};
+    const rhi::TextureHandle tex = d.createTexture({.width = 1, .height = 1, .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled, .initialData = white.data()});
+    render::SpriteDraw bar;
+    bar.texture = tex;
+    bar.center = {7.0f, 0.0f};
+    bar.size = {0.6f, 9.0f};
+    bars.sprites = {bar};
+    bars.post.fringes = 2.0f;
+    const std::vector<u8> f = render2D(gpu, bars, cam, w, h);
+    int colored = 0;
+    for (u32 x = 140; x < 160; ++x) colored += std::abs(at(f, x, 45)[0] - at(f, x, 45)[2]) > 60;
+    CHECK(colored >= 2);
+    CHECK(near(at(f, 80, 45), {0, 0, 0}, 0));
+    d.destroy(tex);
+}
+
+TEST_CASE("the finish of a 2D picture: what it costs" * doctest::skip()) { // run in Release: --no-skip
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    render::Camera2D cam;
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0.3f, 0.2f, 0.4f};
+    const auto cost = [&](const render::PostProcess& look) {
+        world.post = look;
+        double sum = 0.0;
+        int frames = 0;
+        gpu.device->setTimings(true);
+        for (int i = 0; i < 60; ++i) {
+            world.time = static_cast<float>(i) / 60.0f;
+            (void)render2D(gpu, world, cam, 1920, 1080);
+            if (i < 20) continue;
+            for (const rhi::GpuPassTime& p : gpu.device->gpuTimes().passes)
+                if (p.name == "Resolve") sum += p.ms, ++frames;
+        }
+        return frames ? sum / frames : 0.0;
+    };
+    const double none = cost({}), all = cost({.exposure = 0.5f, .contrast = 1.1f, .curve = render::ToneCurve::Soft, .vignette = 0.5f, .grain = 0.3f, .fringes = 0.5f});
+    MESSAGE("the last pass at 1920 x 1080: " << none << " ms plain, " << all << " ms with everything but a look");
 }

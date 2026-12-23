@@ -34,6 +34,16 @@ void ScreenshotCapture::record(rhi::Device& device, rhi::CommandList& cmd, rhi::
     cmd.copyTextureToBuffer(texture, m_buffer, 0);
 }
 
+assets::ImageData neutralLook(u32 size) {
+    assets::ImageData image{size * size, size, {}};
+    image.rgba.reserve(usize{size} * size * size * 4);
+    const auto part = [size](u32 k) { return static_cast<u8>((k * 255 + (size - 1) / 2) / (size - 1)); };
+    for (u32 g = 0; g < size; ++g)
+        for (u32 b = 0; b < size; ++b)
+            for (u32 r = 0; r < size; ++r) image.rgba.insert(image.rgba.end(), {part(r), part(g), part(b), 255});
+    return image;
+}
+
 bool ScreenshotCapture::writePng(rhi::Device& device, const std::string& path) {
     if (!m_buffer) return false;
     const auto* src = static_cast<const u8*>(device.mappedPointer(m_buffer));
