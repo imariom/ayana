@@ -250,6 +250,10 @@ WGSL outputs will be added to the same header with the backends that need them. 
 `ayana::shaders::code()` (core `ShaderCode.h`) first: an editor built from source compiles a saved shader again with
 `slangc` and replaces its code there, then each `Renderer` makes its passes again (`editor/app/ShaderReload`, D-277).
 
+A project's own `.shader` files (D-354) are compiled while the editor runs: `render::wrapShader` puts one into `sprite.slang` or
+`mesh_pbr.slang` with `shaders/custom*.slangh`, `scripting::compileShader` runs `slangc`, and `render::ShaderCache` keeps the
+result in the import cache. Packaging puts the compiled code in the game, which has no compiler.
+
 Convention: shaders declare resources in `(set, binding)` order with `[[vk::binding(b, s)]]`. Slang then numbers
 Metal resources per kind (buffers, textures, samplers) in that order, and the Metal backend derives the same
 numbers from the pipeline's descriptor set layouts. Vertex buffers use the top of the Metal buffer table

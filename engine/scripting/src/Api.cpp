@@ -1625,6 +1625,24 @@ std::vector<EntityId> lighting_lights_at(Context& ctx, math::vec3 point) {
     return out;
 }
 
+void entity_set_material_value(Context& ctx, EntityId e, std::string_view name, float x, float y, float z, float w) {
+    if (!alive(ctx, e) || !finite(ctx, "set_material_value", {x, y, z}) || !finite(ctx, "set_material_value", {w})) return;
+    if (name.empty()) {
+        ctx.fail("set_material_value: which setting?");
+        return;
+    }
+    scene::MaterialValues* v = ctx.scene->get<scene::MaterialValues>(e);
+    if (!v) v = &ctx.scene->set(e, scene::MaterialValues{});
+    const auto it = std::ranges::find(v->values, name, &scene::MaterialValue::name);
+    if (it == v->values.end()) v->values.push_back({std::string(name), {x, y, z, w}});
+    else it->value = {x, y, z, w};
+}
+
+void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name) {
+    if (!alive(ctx, e)) return;
+    if (scene::MaterialValues* v = ctx.scene->get<scene::MaterialValues>(e)) std::erase_if(v->values, [&](const scene::MaterialValue& m) { return m.name == name; });
+}
+
 float entity_light_at(Context& ctx, EntityId e, math::vec3 point) {
     if (!alive(ctx, e) || !finite(ctx, "light_at", point)) return 0.0f;
     if (!ctx.scene->has<scene::Light2D>(e) && !ctx.scene->has<scene::Light>(e)) {

@@ -715,7 +715,31 @@ void EditorApp::debugMaterial(u64 frame) {
                   return m && !m->parts.empty() && d.gpuMesh == &m->parts.front().mesh;
               }), "material: and the renderer draws it");
         break;
-    case 70: ui::collectDebugRects(nullptr); endCheck(); break;
+    case 70: { // a project's shader (D-354): from Assets > New to the picture
+        path = m_ctx.assetOps.newShader("Materials");
+        if (!check(path.ends_with(".shader"), "material: New Shader makes one ('" + path + "')")) return endCheck();
+        const std::string made = m_ctx.assetOps.newMaterial("Materials", {.shader = path});
+        m_scene.get<scene::MeshRenderer>(cube)->materialAsset = made;
+        m_ctx.selectedAsset = made; // the Inspector shows the shader's settings, for the screenshot
+        break;
+    }
+    case 130: { // compiled in the background by now
+        const auto custom = [&] {
+            return std::ranges::any_of(m_world.draws, [](const render::DrawItem& d) { return d.gpuMaterial && d.gpuMaterial->shaderFor(render::ShaderUse::Mesh); });
+        };
+        check(m_materials.shaders.errors(path).empty(), "material: the new shader compiles as it is: " + m_materials.shaders.errors(path));
+        check(custom(), "material: and draws the object");
+        m_checks.expectErrors(1); // the mistake, in the Console
+        std::ofstream(m_assets.absolutePath(path), std::ios::binary) << "void surface(inout Surface s) {\n    s.colour = 1.0;\n}\n";
+        pollAssets(1.0f);
+        break;
+    }
+    case 190:
+        check(m_materials.shaders.errors(path).starts_with(path + ":2:"), "material: a mistake is told with its line: " + m_materials.shaders.errors(path));
+        check(std::ranges::any_of(m_world.draws, [](const render::DrawItem& d) { return d.gpuMaterial && d.gpuMaterial->shader; }), "material: and the one before still draws");
+        ui::collectDebugRects(nullptr);
+        endCheck();
+        break;
     default: break;
     }
     rects.clear(); // only this frame's

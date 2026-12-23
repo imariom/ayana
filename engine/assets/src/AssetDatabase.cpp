@@ -90,7 +90,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return AssetType::Audio;
     if (ext == "scene") return AssetType::Scene;
     if (ext == "prefab") return AssetType::Prefab;
-    if (ext == "slang") return AssetType::Shader;
+    if (ext == "slang" || ext == "shader") return AssetType::Shader;           // .shader: how a material draws (D-354)
     if (ext == "ttf" || ext == "otf" || ext == "ttc") return AssetType::Font; // D-101
     if (ext == "ui") return AssetType::Ui;                                     // a UI document (D-104)
     if (ext == "anim") return AssetType::Animation;                            // a sprite animation clip (D-190)

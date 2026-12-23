@@ -500,6 +500,7 @@ assets::AssetType assetTypeByName(std::string_view name) {
     if (name == "Animation") return assets::AssetType::Animation;
     if (name == "Animator") return assets::AssetType::Animator;
     if (name == "Material") return assets::AssetType::Material;
+    if (name == "Shader") return assets::AssetType::Shader;
     if (name == "Sky") return assets::AssetType::Sky;
     if (name == "NavMesh") return assets::AssetType::NavMesh;
     return assets::AssetType::Unknown;

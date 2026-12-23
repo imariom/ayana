@@ -54,7 +54,8 @@ private:
         bool posed = false;        // its vertices follow joints
         bool early = false;        // depth and motion, for Screen
         bool wire = false;         // only its edges
-        u32 value() const { return static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u); }
+        u32 shader = 0;            // the project's that draws it (GpuShader::id, D-354); 0: the engine's
+        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -65,11 +66,13 @@ private:
         u32 textures = 0;      // which of m_textureSets, for a textured one
         float distance = 0.0f; // from the camera, for blended ones
         u32 level = 0;         // of detail
+        u32 block = 0;         // where its shader's numbers are, for one of the project's
         // Drawn in one call with `o`: only what's in the object's own data may differ.
-        auto order() const { return std::tuple(key.value(), textures, mesh->vertexBuffer.index, level); } // like ones next to each other
-        bool alike(const Drawn& o) const { return mesh == o.mesh && level == o.level && textures == o.textures && key.value() == o.key.value(); }
+        auto order() const { return std::tuple(key.value(), textures, mesh->vertexBuffer.index, level, block); } // like ones next to each other
+        bool alike(const Drawn& o) const { return mesh == o.mesh && level == o.level && textures == o.textures && block == o.block && key.value() == o.key.value(); }
     };
-    using TextureSetKey = std::array<rhi::TextureHandle, 6>; // the 6th: the sampling, in its index (D-280)
+    // The engine's five; the sampling, in its index (D-280); the project's shader's own; and 1 in the last one's index when there's such a shader.
+    using TextureSetKey = std::array<rhi::TextureHandle, 11>;
     struct TextureSetLess {
         bool operator()(const TextureSetKey& a, const TextureSetKey& b) const {
             return std::ranges::lexicographical_compare(a, b, {}, &id, &id);
@@ -79,8 +82,8 @@ private:
 
     const GpuMesh* mesh(MeshId id); // the rock: once it's made
     static PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh);
-    rhi::PipelineHandle pipelineFor(PipelineKey key);
-    u32 texturesOf(const GpuMaterial& material); // its place in m_textureSets
+    rhi::PipelineHandle pipelineFor(PipelineKey key, const GpuMaterial* material = nullptr);
+    u32 texturesOf(const GpuMaterial& material, bool custom = false); // its place in m_textureSets; custom: for its own shader
     void releaseStaleTextureSets();
     void sortMeshes(const RenderWorld& world, const Camera& camera, const Frustum& view, bool samples);
     // The sun's shadow maps: fits them to the view, adds their passes, and tells `fu` where they are.
@@ -108,13 +111,16 @@ private:
     Context& m_ctx;
     Sprites& m_sprites;
     rhi::PipelineHandle m_sky[2], m_grid, m_line, m_lineOnTop; // the sky: with 1 and with 4 samples
-    std::unordered_map<u32, rhi::PipelineHandle> m_meshes; // by PipelineKey::value()
+    std::unordered_map<u64, rhi::PipelineHandle> m_meshes; // by PipelineKey::value()
+    CustomPipelines m_custom;                              // those of the project's shaders
+    rhi::DescriptorSetLayoutHandle m_customLayout;         // m_mapsLayout and what such a shader has
+    std::map<std::pair<const GpuMaterial*, const std::vector<MaterialSetting>*>, u32> m_blocks; // this view's numbers
     rhi::DescriptorSetLayoutHandle m_mapsLayout; // a material's four textures and their sampler
     rhi::SamplerHandle m_mapSampler;
     rhi::TextureHandle m_flat; // a normal map without bumps
     std::vector<std::pair<TextureSetKey, rhi::DescriptorSetHandle>> m_textureSets;
     std::map<TextureSetKey, u32, TextureSetLess> m_textureSetAt; // where each is
-    std::unordered_map<const GpuMaterial*, u32> m_materialSets;  // this view's
+    std::map<std::pair<const GpuMaterial*, bool>, u32> m_materialSets;  // this view's
     std::vector<SpriteDraw> m_sprites3D;   // the world's, from the furthest plane to the nearest
     Screen m_screen;
     // How things were in the last frame, for temporal smoothing.

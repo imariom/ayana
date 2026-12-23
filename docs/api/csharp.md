@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Joint2D](#joint2d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Tilemap](#tilemap), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -103,6 +103,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `BreakAt(Vector3 point, Vector3? push = null)` | `bool` | Breaks its Breakable (D-293) at a point in the world, the pieces that come loose going off at `push` units a second. Broken already: the pieces still standing near the point come loose. False when it has no Breakable, or 3D physics isn't running. |
 | `CellAt(Vector3 point)` | `Vector2` | The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object). |
 | `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
+| `ClearMaterialValue(string name)` | `void` | Takes back this object's own value for a setting of its material's shader, so the material's counts again. |
 | `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
 | `ClipLength(string clip = "")` | `float` | How long one of the animations of the object's model is, in seconds (without a name: the one it's playing). 0 if there's none. |
 | `ClipTime()` | `float` | Seconds the object's Animator 3D has been playing its clip, without starting over when it loops (it runs at the component's speed). |
@@ -138,6 +139,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Rewind(float seconds)` | `float` | Puts the object back where it was `seconds` ago (as far as it's kept): its place, turn, scale and velocity; what came after is forgotten. Called each frame while a key is held, it plays the object backwards. How far it went back. |
 | `SetAnimBool(string param, bool value)` | `void` | Sets a bool parameter of the object's Animator 2D or 3D. |
 | `SetAnimFloat(string param, float value)` | `void` | Sets a float or int parameter of the object's Animator 2D or 3D (an int is rounded). |
+| `SetMaterialValue(string name, float x, float y = 0.0f, float z = 0.0f, float w = 1.0f)` | `void` | Gives a setting of its material's shader a value for this object only, in its Material Values: a number in x, a color in x, y and z. The others that share the material stay as they are. A name the shader doesn't have changes nothing. |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
 | `SetTerrain(int x, int y, string terrain, string? layer = null)` | `void` | Makes cell (x, y) a terrain of the tileset's ("" erases it): picks the tile that fits, and fits the cells around it. |
 | `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
@@ -170,7 +172,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Joint2D?`, `JointFollower?`, `Light?`, `Light2D?`, `MaterialValues?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Tilemap?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `WorldStreamer?`
 
 ## Assets
 
@@ -890,6 +892,14 @@ A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive s
 | `ShadowStrength` | `float` | get, set |  |
 | `Height` | `float` | get, set | D-278 |
 
+### MaterialValues
+
+This object's own values for the settings of its material's shader (D-354), in place of the material's: one enemy dissolves while the others that share its material don't. Scripts change them with entity:set_material_value().
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+
 ### MeshRenderer
 
 A built-in mesh, or a model asset when `model` is set. For models the imported materials are used and `material.baseColor` tints them.
@@ -1211,6 +1221,7 @@ Makes the shadow of the object's Shadow Caster 2D solid while the game runs (TOD
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Emissive` | `float` | get, set |  |
 | `NormalMap` | `string` | get, set | D-278 |
+| `Material` | `string` | get, set | D-354 |
 | `In3D` | `Sprite3D` | get, set | D-280 |
 | `Brightness` | `float` | get, set |  |
 | `PixelsPerUnit` | `float` | get, set | art pixels per world unit |

@@ -416,6 +416,14 @@ std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point);
 /// or switched off. An error when it has no Light or Light 2D.
 AYANA_FUNCTION(Group = Entity, Method = light_at)
 float entity_light_at(Context& ctx, EntityId e, math::vec3 point);
+/// Gives a setting of its material's shader a value for this object only, in its Material Values: a number in x, a color in x, y
+/// and z. The others that share the material stay as they are. A name the shader doesn't
+/// have changes nothing.
+AYANA_FUNCTION(Group = Entity, Method = set_material_value)
+void entity_set_material_value(Context& ctx, EntityId e, std::string_view name, float x, float y = 0.0f, float z = 0.0f, float w = 1.0f);
+/// Takes back this object's own value for a setting of its material's shader, so the material's counts again.
+AYANA_FUNCTION(Group = Entity, Method = clear_material_value)
+void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name);
 /// Turns a bone of its Sprite Skin (D-299) by `degrees`, counter-clockwise, on top of what its clips do: to aim an arm or
 /// a head. It stays turned until it's set again; 0 lets the clips have it all. False when it has no such bone.
 AYANA_FUNCTION(Group = Entity, Method = turn_bone)

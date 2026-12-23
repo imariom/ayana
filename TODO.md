@@ -649,7 +649,7 @@ What the owner's lantern-and-shadow game needs, each useful to any 2D game.
   - Depends on: 3.4
   - Approach: one last pass for both views, with a pipeline without any of it when nothing is asked for
 
-- [ ] **5.3 Custom materials** `[LOOK]` `[L]`
+- [x] **5.3 Custom materials** `[LOOK]` `[L]` (D-354)
   - Why: a game's own surfaces: water, holograms, force fields, a drawn style
   - Current state: materials are settings, not code (D-238); sprites have no material; the shader compiler comes only with editors built from source (D-277)
   - Done when: a `.shader` file in Assets makes a sprite's or a mesh's surface, with its settings in the Inspector and in scripts; saving it shows at once; mistakes show in the Console; a packaged game has it compiled, without the compiler

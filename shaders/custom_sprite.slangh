@@ -1,0 +1,78 @@
+// A sprite drawn by a project's shader (D-354): sprite.slang's, with a margin around it for what reaches out of it.
+
+struct VSOutCustom {
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;   // 0 to 1 across the frame; outside it in the margin
+    float4 color : COLOR;
+    nointerpolation float4 frameRect : TEXCOORD1; // of the texture
+    nointerpolation float emissive : TEXCOORD2;
+    float3 worldPos : TEXCOORD3;
+};
+
+VSOutCustom customCorner(float3 world, float2 uv, float4 color, float4 rect, float emissive) {
+    Vertex v = { world, float3(0, 0, 1), uv, color };
+#ifdef CUSTOM_VERTEX
+    vertex(v);
+#endif
+    VSOutCustom o;
+    o.position = mul(frame.viewProj, float4(v.position, 1.0));
+    o.uv = v.uv;
+    o.color = v.color;
+    o.frameRect = rect;
+    o.emissive = emissive;
+    o.worldPos = v.position;
+    return o;
+}
+
+[shader("vertex")]
+VSOutCustom vsCustom(uint vid : SV_VulkanVertexID) {
+    SpriteData inst = sprites[vid / 6];
+    const float2 corners[6] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1) };
+    float2 inFrame = max(abs(inst.uvRect.zw - inst.uvRect.xy) * custom.info.zw, 1.0); // its size in the texture's pixels
+    const float2 c = 0.5 + (corners[vid % 6] - 0.5) * (1.0 + 2.0 * custom.info.y / inFrame);
+    float2 local = (c - 0.5) * inst.size;
+    float s = sin(inst.rotDepth.x), k = cos(inst.rotDepth.x);
+    float2 world = inst.center + float2(local.x * k - local.y * s, local.x * s + local.y * k);
+    return customCorner(float3(world, inst.rotDepth.y), float2(c.x, 1.0 - c.y), inst.color, inst.uvRect, inst.emissive);
+}
+
+// Bent by its bones: its corners are in the texture already, so its frame is all of it.
+[shader("vertex")]
+VSOutCustom vsCustomMesh(uint vid : SV_VulkanVertexID) {
+    SpriteData inst = sprites[vid];
+    return customCorner(float3(inst.center, inst.rotDepth.y), inst.uvRect.xy, inst.color, float4(0, 0, 1, 1), inst.emissive);
+}
+
+static float4 customFrame; // of the pixel being drawn
+
+// The sprite's own picture at another place: nothing outside its frame, so a neighbor on the sheet never shows.
+float4 image(float2 uv) {
+    float4 texel = spriteTexture.SampleLevel(spriteSampler, lerp(customFrame.xy, customFrame.zw, saturate(uv)), 0.0);
+    return all(uv >= 0.0) && all(uv <= 1.0) ? texel : float4(0.0);
+}
+// One of its pixels, as a step in uv.
+float2 onePixel() { return 1.0 / max(abs(customFrame.zw - customFrame.xy) * custom.info.zw, 1.0); }
+
+[shader("fragment")]
+float4 fsCustom(VSOutCustom i) : SV_Target {
+    customFrame = i.frameRect;
+    float4 texel = image(i.uv);
+    Surface s;
+    s.uv = i.uv;
+    s.color = texel.rgb * i.color.rgb;
+    s.alpha = texel.a * i.color.a;
+    s.emissive = float3(0.0);
+    s.light = lerp(lightTexture.SampleLevel(lightSampler, i.position.xy * frame.params.zw, 0.0).rgb, float3(1.0), i.emissive);
+    s.normal = float3(0, 0, 1);
+    s.metallic = 0.0;
+    s.roughness = 1.0;
+    s.occlusion = 1.0;
+    s.worldPos = i.worldPos;
+    s.toEye = float3(0, 0, 1);
+    s.pixel = i.position.xy;
+    s.tint = i.color;
+    surface(s);
+    if (s.alpha <= frame.params.x)
+        discard;
+    return float4(max(s.color * s.light + s.emissive, 0.0), saturate(s.alpha));
+}

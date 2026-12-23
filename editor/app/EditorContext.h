@@ -344,6 +344,7 @@ struct EditorContext {
         std::function<std::string(const std::string& folder)> newAnimator;
         std::function<std::string(const std::string& folder)> newLook; // a color lookup strip that changes nothing yet (D-353)
         // A material with these settings (D-239); the new asset's path, or "" on failure.
+        std::function<std::string(const std::string& folder)> newShader; // a project's own (D-354)
         std::function<std::string(const std::string& folder, const render::MaterialAsset& material)> newMaterial;
         // The parts of a model as a prefab beside it (D-243); the new asset's path, or "" on failure, which is logged.
         std::function<std::string(const std::string& model)> newModelPrefab;

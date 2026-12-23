@@ -4149,6 +4149,27 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-354 A project's own shaders (2026-12-23, TODO 5.3)
+
+* **A `.shader` file is one function, `surface()`, in Slang.** It's put into the engine's own sprite and mesh shaders, so lights, shadows,
+  skinning and fog go on working, and a shader is a few lines. `vertex()` moves corners, and `light()` says how a mesh answers a light, for drawn
+  looks. What it can use is in `shaders/custom.slangh`. The alternative, whole vertex and fragment programs, would break with every engine change.
+* **Settings are comments,** `//@ float amount = 0.3 0 1  How much is gone`: up to 15 numbers, colors, vectors and toggles, and 4 textures.
+  The Inspector shows them on the material (`shader = `, `set.amount = ` in its file). A sprite has a Material now; only its shader counts there.
+* **Material Values** holds one object's own values, so one enemy dissolves while others with its material don't. Scripts: `set_material_value` and
+  `clear_material_value`. Objects with the same values are still drawn together. At most 1024 blocks of values a frame.
+* **Compiled by slangc as a separate program,** in the background, when a shader is first used or saved: 0.3 to 0.6 seconds. The last version that
+  worked keeps drawing. A mistake is a Console row that opens the file at its line. The result is in the import cache under a hash of the
+  program and the engine's shaders, so an old one is never used.
+* **The installed editor ships slangc** and the engine's shaders, 38 MB, without its optional LLVM part. That was "build tool only" before. A
+  packaged game has the compiled code and no compiler.
+* **On Metal, slots follow the order of declaration,** so `custom.slangh` is included in the middle of `mesh_pbr.slang`, after the material's maps.
+* Tested on Metal and Vulkan: settings, own values, margins, textures, cutting out, moving, light, a mistake and its repair, and no compiler.
+* **Measured** on an Apple M5, Release, 1920 x 1080, 2000 sprites: 0.15 ms with a project's shader that changes nothing, 0.13 ms with the engine's
+  (Vulkan: 0.16 and 0.13).
+* Not done: shadows and the early depth pass draw the mesh as if it had no shader (neither moved nor cut out by it), and so do 2D normal maps.
+  Tiles, particles and sprites that are lit in 3D don't take a shader. Culling uses the mesh's own bounds.
+
 ## D-353 A finished picture, in 2D too (2026-12-23, TODO 5.2)
 
 * **Post Processing works in 2D scenes:** its exposure, color and finish. One pass does it for both kinds of view. A scene without

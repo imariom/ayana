@@ -301,3 +301,20 @@ TEST_CASE("light queries from scripts") {
     CHECK(lua.execute("scene.find('Lantern'):light_at(vec(0, 0, 0))").text == "1");
     CHECK_FALSE(lua.execute("scene.find('Crate'):light_at(vec(0, 0, 0))").ok);
 }
+
+TEST_CASE("scripts give an object its own values for its material's shader") { // D-354
+    Scene s;
+    const EntityId e = crate(s, "Crate", {0, 0}, {1, 1});
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    REQUIRE(lua.execute("scene.find('Crate'):set_material_value('amount', 0.5)").ok);
+    REQUIRE(lua.execute("scene.find('Crate'):set_material_value('amount', 0.7)").ok);
+    REQUIRE(lua.execute("scene.find('Crate'):set_material_value('edge', 1, 0.5, 0.1)").ok);
+    REQUIRE(s.has<MaterialValues>(e));
+    REQUIRE(s.get<MaterialValues>(e)->values.size() == 2);
+    CHECK(s.get<MaterialValues>(e)->values[0].value.x == 0.7f);
+    CHECK(s.get<MaterialValues>(e)->values[1].value.z == 0.1f);
+    CHECK_FALSE(lua.execute("scene.find('Crate'):set_material_value('', 1)").ok);
+    REQUIRE(lua.execute("scene.find('Crate'):clear_material_value('amount')").ok);
+    CHECK(s.get<MaterialValues>(e)->values.size() == 1);
+}

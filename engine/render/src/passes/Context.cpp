@@ -44,6 +44,61 @@ Context::Context(rhi::Device& d, rhi::Format format) : device(d), outputFormat(f
                                .initialData = pixel.data(),
                                .debugName = "White"});
     whiteSet = textureSet(white, linearClamp);
+    repeat = d.createSampler({});
+}
+
+CustomPipelines::~CustomPipelines() {
+    for (auto& [id, of] : m_all)
+        for (auto& [variant, p] : of.pipelines)
+            if (p) m_device.destroy(p);
+}
+
+void CustomPipelines::sweep() {
+    std::erase_if(m_all, [&](auto& entry) {
+        if (!entry.second.shader.expired()) return false;
+        for (auto& [variant, p] : entry.second.pipelines)
+            if (p) m_device.destroy(p); // once the frames that use it are done
+        return true;
+    });
+}
+
+rhi::PipelineHandle CustomPipelines::get(const std::shared_ptr<const GpuShader>& shader, ShaderUse use, u64 variant, rhi::GraphicsPipelineDesc desc, std::string_view vertex,
+                                         std::string_view fragment) {
+    Of& of = m_all[shader->id];
+    of.shader = shader;
+    const auto [it, isNew] = of.pipelines.try_emplace(variant);
+    if (!isNew) return it->second;
+    const std::span<const u8> code = shader->code[static_cast<usize>(use)];
+    const auto make = [&](rhi::ShaderStage stage, std::string_view entry) { return m_device.createShader({.stage = stage, .format = m_device.info().shaderFormat, .code = code, .entryPoint = entry, .debugName = shader->path}); };
+    desc.vertexShader = make(rhi::ShaderStage::Vertex, vertex);
+    desc.fragmentShader = make(rhi::ShaderStage::Fragment, fragment);
+    if (desc.vertexShader && desc.fragmentShader) it->second = m_device.createGraphicsPipeline(desc);
+    if (!it->second) log::error("Shader {}: the graphics driver doesn't take it", shader->path);
+    if (desc.vertexShader) m_device.destroy(desc.vertexShader); // the pipeline has what it needs
+    if (desc.fragmentShader) m_device.destroy(desc.fragmentShader);
+    return it->second;
+}
+
+std::array<rhi::DescriptorBinding, 6> Context::customBindings() {
+    using enum rhi::DescriptorType;
+    const auto fragment = rhi::ShaderStage::Fragment;
+    return {{{6, UniformBufferDynamic, rhi::ShaderStage::AllGraphics}, {7, SampledTexture, fragment}, {8, SampledTexture, fragment}, {9, SampledTexture, fragment}, {10, SampledTexture, fragment}, {11, Sampler, fragment}}};
+}
+
+std::array<rhi::DescriptorWrite, 6> Context::customWrites(const std::array<rhi::TextureHandle, ShaderAsset::kMaxTextures>& textures) const {
+    const auto or_ = [&](rhi::TextureHandle t) { return t ? t : white; };
+    return {{uniformWrite(6, (ShaderAsset::kMaxValues + 1) * sizeof(math::vec4)), {.binding = 7, .texture = or_(textures[0])}, {.binding = 8, .texture = or_(textures[1])},
+             {.binding = 9, .texture = or_(textures[2])}, {.binding = 10, .texture = or_(textures[3])}, {.binding = 11, .sampler = repeat}}};
+}
+
+u32 Context::customBlock(const GpuMaterial& material, const std::vector<MaterialSetting>* values, math::vec2 textureSize) {
+    if (const u64 frame = device.frameNumber(); frame != m_customFrame) {
+        if (m_customCount > 1024) log::warn("{} objects have shader settings of their own in one frame: at most 1024 are drawn with them", m_customCount);
+        m_customFrame = frame;
+        m_customCount = 0;
+    }
+    if (++m_customCount > 1024) return m_customLast;
+    return m_customLast = uniforms(material.block(values ? std::span(*values) : std::span<const MaterialSetting>(), time, textureSize));
 }
 
 Context::~Context() {
@@ -52,6 +107,7 @@ Context::~Context() {
     for (const rhi::PipelineHandle p : m_pipelines) device.destroy(p);
     for (const rhi::ShaderHandle s : m_shaders) device.destroy(s);
     for (const auto layout : {uniformLayout, ringLayout, textureLayout}) device.destroy(layout);
+    device.destroy(repeat);
     device.destroy(nearestClamp);
     device.destroy(linearClamp);
     device.destroy(m_uniformRing);

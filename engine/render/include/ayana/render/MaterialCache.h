@@ -4,6 +4,7 @@
 #include "ayana/assets/Import.h"
 #include "ayana/render/BackgroundImports.h"
 #include "ayana/render/MaterialAsset.h"
+#include "ayana/render/ShaderAsset.h"
 #include "ayana/render/SkyCache.h"
 #include "ayana/rhi/Device.h"
 
@@ -25,6 +26,14 @@ struct GpuMaterial {
     MaterialAsset asset;
     rhi::TextureHandle baseColor, metallicRoughness, normal, emissive, occlusion;
     enum class Sampling : u8 { Repeat, SpritePixelated, SpriteSmooth } sampling = Sampling::Repeat; // lit sprites' clamp (D-280)
+    // The project's shader that draws it (D-354), null for the engine's; its settings' numbers and its textures, in its order.
+    std::shared_ptr<const GpuShader> shader;
+    std::array<math::vec4, ShaderAsset::kMaxValues> values{};
+    std::array<rhi::TextureHandle, ShaderAsset::kMaxTextures> textures{};
+    // The shader when it draws those, else null.
+    const GpuShader* shaderFor(ShaderUse use) const { return shader && shader->draws(use) ? shader.get() : nullptr; }
+    // The numbers as the shader reads them, with an object's own in place of the material's.
+    std::array<math::vec4, ShaderAsset::kMaxValues + 1> block(std::span<const MaterialSetting> own, float time, math::vec2 textureSize = {}) const;
 };
 
 // The project's material assets (D-238), loaded on first use and again when a file changes. Their textures are its own, not
@@ -44,17 +53,18 @@ public:
     // As TextureCache's (D-206): a material's textures load on worker threads.
     void preload(const std::string& path, JobSystem& jobs);
     void preloadModel(const std::string& model, u32 index, const assets::ModelMaterial& material, JobSystem& jobs);
-    bool loadingModel(const std::string& model, const assets::ModelMaterial& material) const;
-    bool loading(const std::string& path) const;
+    bool loadingModel(const std::string& model, const assets::ModelMaterial& material);
+    bool loading(const std::string& path);
     void update();
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
 
     // What's made of textures, for who prepares a project's (packaging): a texture's path and what it's used for, those of a material, and the
     // settings of a model's own.
     using Key = std::pair<std::string, assets::TextureUse>;
-    static std::array<Key, 5> texturesOf(const MaterialAsset& m);
+    static std::vector<Key> texturesOf(const MaterialAsset& m, const ShaderAsset* shader); // the first five: the engine's own
     static MaterialAsset settingsOf(const std::string& model, const assets::ModelMaterial& material);
 
+    ShaderCache shaders; // the materials' own (D-354)
     SkyCache skies; // the same files' life, so whoever has materials has these
 
 private:
@@ -64,7 +74,7 @@ private:
     using Reader = std::function<std::optional<assets::PackedTexture>(std::string& error)>;
     Reader readerOf(const Key& key) const;
     void preloadTextures(const MaterialAsset& material, JobSystem& jobs);
-    bool loadingTextures(const MaterialAsset& material) const;
+    bool loadingTextures(const MaterialAsset& material);
     MaterialAsset parse(const std::string& path) const;
     void resolve(GpuMaterial& m);
     rhi::TextureHandle texture(const Key& key);

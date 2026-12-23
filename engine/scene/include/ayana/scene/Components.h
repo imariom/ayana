@@ -85,6 +85,24 @@ struct MeshRenderer {
     bool castShadows = true;
 };
 
+// A value for a setting of its material's shader.
+AYANA_STRUCT()
+struct MaterialValue {
+    std::string name; // the setting's, as the shader has it
+    AYANA_FIELD(Step = 0.01, Tooltip = "A number is in the first, a color in the first three")
+    math::vec4 value{};
+
+    bool operator==(const MaterialValue&) const = default;
+};
+
+// This object's own values for the settings of its material's shader (D-354), in place of the material's: one enemy dissolves while the
+// others that share its material don't. Scripts change them with entity:set_material_value().
+AYANA_COMPONENT(DisplayName = "Material Values", Category = "Rendering", Icon = "sliders-horizontal")
+struct MaterialValues {
+    bool enabled = true;
+    std::vector<MaterialValue> values;
+};
+
 // A light for 3D scenes. Directional: the sun, the same everywhere, along the entity's local -Z axis (the first one counts).
 // Point: from where the entity is, in every direction. Spot: from there along its -Z axis, in a cone.
 AYANA_COMPONENT(DisplayName = "Light", Category = "Rendering", Icon = "sun")
@@ -462,6 +480,8 @@ struct SpriteRenderer {
     float emissive = 0.0f;
     AYANA_FIELD(Advanced, Asset = Texture, DisplayName = "Normal Map", Tooltip = "2D lighting: which way each pixel faces, laid out as the texture is. Its import settings say it holds a normal map")
     std::string normalMap; // D-278
+    AYANA_FIELD(Asset = Material, Tooltip = "A material whose shader draws it: dissolves, outlines, water. Its other settings are for meshes")
+    std::string material; // D-354
     AYANA_FIELD(Advanced, DisplayName = "In 3D", Tooltip = "Lit: it takes the 3D light and casts shadows, cut out where it's see-through. Facing Camera: lit, and turned upright toward the camera, as characters in HD-2D games")
     Sprite3D in3D = Sprite3D::Unlit; // D-280
     AYANA_FIELD(Advanced, Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")

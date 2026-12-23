@@ -62,6 +62,16 @@ def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool
                 print("FAILED: the sandbox doesn't hide the source folder")
                 return 1
 
+        # What a project's own shaders are compiled with (D-354).
+        for target in ("metal", "spirv"):
+            made = os.path.join(tmp, "sprite." + target)
+            r = subprocess.run([*prefix, os.path.join(data, "slang", "bin", "slangc" + exe), os.path.join(data, "shaders", "sprite.slang"),
+                                "-target", target, "-o", made], capture_output=True, text=True, cwd=tmp, timeout=120)
+            if r.returncode != 0 or not os.path.isfile(made):
+                print("FAILED: the shader compiler:", r.stdout[-2000:], r.stderr[-2000:])
+                return 1
+        print("the shader compiler ok")
+
         def play(name: str, *args: str) -> None:
             r = subprocess.run([*prefix, player, "--headless", "--max-seconds", "1", "--report", "json", *args],
                                capture_output=True, text=True, cwd=tmp, timeout=600)

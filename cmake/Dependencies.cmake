@@ -49,9 +49,10 @@ if(AYANA_BUILD_PLATFORM)
             "SDL_WERROR OFF")
 endif()
 
-# --- Slang shader compiler (Apache-2.0 WITH LLVM-exception), build tool only --
-# Prebuilt release archive per host, pinned by SHA256. Only `slangc` and its
-# runtime libraries are used at build time; nothing from Slang ships.
+# --- Slang shader compiler (Apache-2.0 WITH LLVM-exception) --
+# Prebuilt release archive per host, pinned by SHA256. `slangc` and its runtime
+# libraries compile the engine's shaders at build time, and ship with the editor
+# for the projects' own (D-354). A game has nothing from Slang.
 set(AYANA_SLANG_VERSION 2026.23)
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")

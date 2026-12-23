@@ -1,0 +1,53 @@
+// A mesh drawn by a project's shader (D-354): mesh_pbr.slang's vertices, light, shadows and fog around the project's surface.
+
+// The material's color texture at another place.
+float4 image(float2 uv) { return baseColorMap.Sample(mapSampler, uv); }
+// One of its pixels, as a step in uv.
+float2 onePixel() {
+    float2 texels;
+    baseColorMap.GetDimensions(texels.x, texels.y);
+    return 1.0 / texels;
+}
+
+float4 customSurface(VSOut i, float3 N, float3 face, bool cutout) {
+    float4 base = i.baseColor * i.color * baseColorMap.Sample(mapSampler, i.uv);
+    float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
+    Surface s;
+    s.uv = i.uv;
+    s.color = base.rgb;
+    s.alpha = base.a;
+    s.emissive = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
+    s.light = float3(1.0);
+    s.normal = N;
+    s.metallic = i.material.x * mr.b;
+    s.roughness = i.material.y * mr.g;
+    s.occlusion = 1.0 + i.occlusion.x * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
+    s.worldPos = i.worldPos;
+    s.toEye = toEye(frame, i.worldPos);
+    s.pixel = i.position.xy;
+    s.tint = i.baseColor;
+    surface(s);
+    if (cutout && s.alpha < i.emissive.a) discard;
+    float3 color = shade(i.position.xy, i.worldPos, face, normalize(s.normal), max(s.color, 0.0), saturate(s.metallic), s.roughness,
+                         sunlight(i.worldPos, face), saturate(s.occlusion)) + s.emissive;
+    return float4(throughFog(max(color, 0.0), i.worldPos, i.occlusion.y), cutout ? 1.0 : saturate(s.alpha));
+}
+
+[shader("fragment")]
+float4 fsCustom(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
+    float3 N = facing(i, front);
+    return customSurface(i, N, N, false);
+}
+[shader("fragment")]
+float4 fsCustomCutout(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
+    float3 N = facing(i, front);
+    return customSurface(i, N, N, true);
+}
+[shader("fragment")]
+float4 fsCustomMapped(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
+    return customSurface(i.base, mappedNormal(i, front), facing(i.base, front), false);
+}
+[shader("fragment")]
+float4 fsCustomMappedCutout(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
+    return customSurface(i.base, mappedNormal(i, front), facing(i.base, front), true);
+}

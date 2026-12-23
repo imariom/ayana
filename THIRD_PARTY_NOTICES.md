@@ -9,7 +9,7 @@ pinned in `cmake/Dependencies.cmake`; vendored files live in the paths listed.
 | [SDL3](https://github.com/libsdl-org/SDL) | `release-3.4.20` | zlib | Window, input, gamepad | Yes |
 | [Dear ImGui](https://github.com/ocornut/imgui) | `v1.93.1-docking` + `cmake/patches/imgui-dock-splitter-limits.patch` (see D-016) | MIT | Editor UI | Editor only |
 | [metal-cpp](https://developer.apple.com/metal/cpp/) | `metal-cpp_26.zip`, SHA256 `4df3c078…a3a4` | Apache-2.0 | Metal C++ bindings | Yes (headers) |
-| [Slang](https://github.com/shader-slang/slang) | v2026.23 prebuilt, SHA256 per host | Apache-2.0 WITH LLVM-exception | Shader compiler (build time) | No |
+| [Slang](https://github.com/shader-slang/slang) | v2026.23 prebuilt, SHA256 per host | Apache-2.0 WITH LLVM-exception | Shader compiler: at build time, and in the installed editor for a project's own shaders (D-354). Its license is in `share/ayana/slang` | With the editor, not in games |
 | [stb](https://github.com/nothings/stb) (`stb_image.h`, `stb_image_write.h`) | commit `6b5799b` | MIT or public domain | Image import, PNG screenshots | Yes |
 | [MikkTSpace](https://github.com/mmikk/MikkTSpace) | commit `3e895b4` | zlib | Tangents of imported models | Yes |
 | [Box2D](https://github.com/erincatto/box2d) | v3.2.0 | MIT | 2D physics | Yes |

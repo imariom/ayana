@@ -58,6 +58,7 @@ struct DrawItem {
     // `shapeKey` while it's drawn; it must stay as it is while it has that key. Used when there's no gpuMesh.
     const MeshData* shape = nullptr;
     u64 shapeKey = 0;
+    std::shared_ptr<const std::vector<MaterialSetting>> values; // this object's own, for its material's shader (D-354)
 };
 
 // A 3D particle emitter (TODO 4.12, D-287): the GPU keeps its particles by `id`, emits `spawn` new ones from slot `head` of

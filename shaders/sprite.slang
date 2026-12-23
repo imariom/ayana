@@ -32,6 +32,9 @@ struct SpriteData {
 // sprite's normal map.
 [[vk::binding(0, 2)]] Texture2D lightTexture;
 [[vk::binding(1, 2)]] SamplerState lightSampler;
+#ifdef CUSTOM_SET // a project's shader (D-354)
+#include "custom.slangh"
+#endif
 
 struct VSOut {
     float4 position : SV_Position;

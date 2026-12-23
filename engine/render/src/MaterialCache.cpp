@@ -6,6 +6,7 @@
 #include "ayana/core/Log.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 
@@ -14,11 +15,13 @@ namespace ayana::render {
 void MaterialCache::init(rhi::Device& device, const assets::AssetDatabase& database) {
     m_device = &device;
     m_database = &database;
+    shaders.init(database, device.info().shaderFormat == rhi::ShaderCodeFormat::SpirV ? "spirv" : "metal");
     skies.init(device, database);
 }
 
 void MaterialCache::shutdown() {
     skies.shutdown();
+    shaders.shutdown();
     m_imports.clear();
     m_tasks.clear();
     m_materials.clear();
@@ -28,9 +31,43 @@ void MaterialCache::shutdown() {
     m_device = nullptr;
 }
 
-std::array<MaterialCache::Key, 5> MaterialCache::texturesOf(const MaterialAsset& m) {
+std::vector<MaterialCache::Key> MaterialCache::texturesOf(const MaterialAsset& m, const ShaderAsset* shader) {
     using enum assets::TextureUse;
-    return {Key{m.baseColorTexture, Color}, Key{m.metallicRoughnessTexture, Data}, Key{m.normalTexture, Normal}, Key{m.emissiveTexture, Color}, Key{m.occlusionTexture, Data}};
+    std::vector<Key> out{Key{m.baseColorTexture, Color}, Key{m.metallicRoughnessTexture, Data}, Key{m.normalTexture, Normal}, Key{m.emissiveTexture, Color}, Key{m.occlusionTexture, Data}};
+    if (shader)
+        for (const ShaderSetting& s : shader->settings) {
+            if (s.kind != ShaderSetting::Kind::Texture) continue;
+            const auto it = std::ranges::find(m.settings, s.name, &MaterialSetting::name);
+            out.emplace_back(it == m.settings.end() ? std::string() : it->texture, s.raw ? Data : Color);
+        }
+    return out;
+}
+
+namespace {
+float linear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+math::vec4 asRead(const ShaderSetting& s, math::vec4 v) {
+    return s.kind == ShaderSetting::Kind::Color ? math::vec4{linear(v.x), linear(v.y), linear(v.z), v.w} : v;
+}
+// Where a setting's number is among the shader's.
+std::optional<usize> placeOf(const ShaderAsset& shader, std::string_view name) {
+    usize at = 0;
+    for (const ShaderSetting& s : shader.settings) {
+        if (s.kind == ShaderSetting::Kind::Texture) continue;
+        if (s.name == name) return at;
+        ++at;
+    }
+    return std::nullopt;
+}
+} // namespace
+
+std::array<math::vec4, ShaderAsset::kMaxValues + 1> GpuMaterial::block(std::span<const MaterialSetting> own, float time, math::vec2 textureSize) const {
+    std::array<math::vec4, ShaderAsset::kMaxValues + 1> out{};
+    std::ranges::copy(values, out.begin());
+    if (!shader) return out;
+    for (const MaterialSetting& o : own)
+        if (const std::optional<usize> at = placeOf(shader->asset, o.name)) out[*at] = asRead(*shader->asset.find(o.name), o.value);
+    out.back() = {time, shader->asset.margin, textureSize.x, textureSize.y};
+    return out;
 }
 
 MaterialAsset MaterialCache::parse(const std::string& path) const {
@@ -127,12 +164,23 @@ rhi::TextureHandle MaterialCache::texture(const Key& key) {
 }
 
 void MaterialCache::resolve(GpuMaterial& m) {
-    const std::array<Key, 5> keys = texturesOf(m.asset);
+    m.shader = m.asset.shader.empty() ? nullptr : shaders.get(m.asset.shader);
+    const std::vector<Key> keys = texturesOf(m.asset, m.shader ? &m.shader->asset : nullptr);
     m.baseColor = texture(keys[0]);
     m.metallicRoughness = texture(keys[1]);
     m.normal = texture(keys[2]);
     m.emissive = texture(keys[3]);
     m.occlusion = texture(keys[4]);
+    m.textures = {};
+    for (usize i = 5; i < keys.size(); ++i) m.textures[i - 5] = texture(keys[i]);
+    m.values = {};
+    if (!m.shader) return;
+    for (const ShaderSetting& s : m.shader->asset.settings) {
+        const std::optional<usize> at = placeOf(m.shader->asset, s.name);
+        if (!at) continue;
+        const auto it = std::ranges::find(m.asset.settings, s.name, &MaterialSetting::name);
+        m.values[*at] = asRead(s, it == m.asset.settings.end() ? s.value : it->value);
+    }
 }
 
 const GpuMaterial* MaterialCache::get(std::string_view path) {
@@ -171,7 +219,7 @@ void MaterialCache::preloadModel(const std::string& model, u32 index, const asse
 }
 
 void MaterialCache::preloadTextures(const MaterialAsset& material, JobSystem& jobs) {
-    for (const Key& key : texturesOf(material)) {
+    for (const Key& key : texturesOf(material, shaders.asset(material.shader))) {
         if (key.first.empty() || m_textures.contains(key) || m_imports.pending(taskName(key))) continue;
         Reader read = readerOf(key);
         if (!read) continue;
@@ -180,21 +228,24 @@ void MaterialCache::preloadTextures(const MaterialAsset& material, JobSystem& jo
     }
 }
 
-bool MaterialCache::loadingModel(const std::string& model, const assets::ModelMaterial& material) const {
+bool MaterialCache::loadingModel(const std::string& model, const assets::ModelMaterial& material) {
     return !m_tasks.empty() && loadingTextures(settingsOf(model, material));
 }
 
-bool MaterialCache::loadingTextures(const MaterialAsset& material) const {
-    return std::ranges::any_of(texturesOf(material), [&](const Key& key) { return m_imports.pending(taskName(key)); });
+bool MaterialCache::loadingTextures(const MaterialAsset& material) {
+    return std::ranges::any_of(texturesOf(material, shaders.asset(material.shader)), [&](const Key& key) { return m_imports.pending(taskName(key)); });
 }
 
-bool MaterialCache::loading(const std::string& path) const {
+bool MaterialCache::loading(const std::string& path) {
     if (m_tasks.empty() || !m_database || m_materials.contains(path)) return false;
     std::vector<std::string> ignored;
     return loadingTextures(parseMaterial(readTextFile(m_database->absolutePath(path)).value_or(std::string()), m_database, ignored));
 }
 
 void MaterialCache::update() {
+    for (const std::string& changed : shaders.update()) // compiled, or gone: its materials are drawn another way
+        for (auto& [path, m] : m_materials)
+            if (m->asset.shader == changed) resolve(*m);
     const std::vector<std::string> finished = m_imports.finished();
     if (finished.empty()) return;
     const Key key = m_tasks.extract(finished.front()).mapped(); // one a frame
@@ -216,6 +267,7 @@ void MaterialCache::forgetTextures(const std::function<bool(const std::string&)>
 
 void MaterialCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
     skies.onAssetsChanged(changes);
+    shaders.onAssetsChanged(changes);
     bool again = false; // what a material's textures are may have changed, or where they are
     for (const assets::AssetChange& c : changes) {
         const std::string& was = c.kind == assets::AssetChange::Kind::Moved ? c.from : c.path;
