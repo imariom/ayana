@@ -4149,6 +4149,7 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+
 ## D-353 A finished picture, in 2D too (2026-12-23, TODO 5.2)
 
 * **Post Processing works in 2D scenes:** its exposure, color and finish. One pass does it for both kinds of view. A scene without
@@ -4164,6 +4165,16 @@ tooltip could open as a separate window with a dark background, which made it un
 * Tested on Metal and Vulkan against worked-out colors: each alone, a strip with two channels swapped, whole and by half.
 * **Measured** on an Apple M5, Release, 1920 x 1080: 0.30 ms with everything but a look, 0.08 ms without the component.
 * Not done: `.cube` files, and looks that fade from one to another.
+
+## D-352 Barriers within a compute pass are for compute alone (2026-12-17, merged 2026-12-23)
+
+* **The bug:** on Intel's Gen11 graphics (UHD, driver 31.0.101.2145) The Lost Gate lost the GPU within 25 to 140 frames: Windows reset it, and every
+  submit after that failed with `VK_ERROR_DEVICE_LOST` (-4). It came from the depth pyramid of occlusion culling (D-269): each level waits for the one before
+  it, and each wait was the backend's barrier for everything, so the graphics caches were flushed again and again in the middle of compute work. Neither
+  shader hung by itself, and without the pyramid, or without occlusion culling, nothing did.
+* **The fix:** between dispatches, Vulkan's barriers name the compute stage and shader reads and writes only, for images too. A compute pass still begins
+  and ends with a full barrier, so what came before it and what comes after it wait as they did.
+* **No copies within a pass** (checked): they'd need more than these barriers. Nothing did that, and Metal couldn't.
 
 ## D-351 Light and shadow as gameplay (2026-12-23, TODO 5.1)
 
@@ -4201,6 +4212,14 @@ tooltip could open as a separate window with a dark background, which made it un
 * **TODO.md has an index,** and one place for each feature: a backlog item that's planned moves into its milestone. Four
   did; the three that Milestone 4 partly covered now say what's left.
 * Decisions from here use numbers from D-350, as editor work goes on beside this in another branch.
+
+## D-345 Tabs that don't fit scroll sideways (2026-12-23, the owner's request)
+
+* ImGui made them narrower, down to 80 points, so titles ran under their close buttons and past the panel's edge. A tab now
+  keeps its width, and the strip scrolls: a trackpad sideways, or a mouse's wheel over it. It fades out where there are more.
+* What's shown is scrolled into sight: by a click on its tab, by a menu or a shortcut, or when the panel gets narrower.
+* The + after the Scene view's tabs stays where it is, and tabs scroll beside it: it's a trailing tab of ImGui's.
+* There are no arrow buttons: ImGui's select the next tab, which isn't scrolling, and take room from the tabs.
 
 ## D-344 Project Settings is a window with pages (2026-12-23, the owner's request)
 
