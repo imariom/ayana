@@ -29,12 +29,12 @@ public struct FrameData {
     public float4 fogColor;       // rgb, w = density
     public float4 fog;            // x = where it starts, y = its floor, z = how fast it thins above that, w = the sun's glow in it
     public float4 picture;        // x = 1: the sky is a picture, y = its last mip level, z = how bright it looks, w = how much it lights
-    public float4 turn;           // xy = the cosine and sine of how far it's turned
+    public float4 turn;           // xy = the cosine and sine of how far it's turned; zw = temporal smoothing's jitter in pixels, y down
     public float4 around[9];      // the light it gives from all sides (assets::ImportedSky::around)
     public float4x4 steady;       // viewProj without temporal smoothing's jitter
     public float4x4 before;       // and the last picture's
-    public float4 post;           // x = ambient occlusion's strength, y = its radius, z = 1 when there's a last picture
-    public float4 focus;          // depth of field (D-281): x = the focus distance, y = its range, z = the largest blur in pixels
+    public float4 post;           // x = ambient occlusion's strength, y = its radius, z = 1 when there's a last picture, w = added to textures' mip levels when the picture is brought to a larger size (D-363)
+    public float4 focus;          // depth of field (D-281): x = the focus distance, y = its range, z = the largest blur in pixels; w = how much to sharpen (D-363)
     public float4 giLow;          // global illumination's probes (D-290): the first's place, w = their brightness (0: none)
     public float4 giSpacing;      // how far apart they are
     public uint4 giCounts;        // how many along each side, w = all

@@ -1,7 +1,7 @@
 // A mesh drawn by a project's shader (D-354): mesh_pbr.slang's vertices, light, shadows and fog around the project's surface.
 
 // The material's color texture at another place.
-float4 image(float2 uv) { return baseColorMap.Sample(mapSampler, uv); }
+float4 image(float2 uv) { return baseColorMap.SampleBias(mapSampler, uv, frame.post.w); }
 float4 smoothImage(float2 uv) { return image(uv); }
 // One of its pixels, as a step in uv.
 float2 onePixel() {
@@ -14,18 +14,18 @@ float2 onePixel() {
 float pixelSize(float3 position) { return abs(mul(frame.viewProj, float4(position, 1.0)).w) * 2.0 / (abs(frame.proj[1][1]) * frame.params.z); }
 
 float4 customSurface(VSOut i, float3 N, float3 face, bool cutout) {
-    float4 base = i.baseColor * i.color * baseColorMap.Sample(mapSampler, i.uv);
-    float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
+    float4 base = i.baseColor * i.color * baseColorMap.SampleBias(mapSampler, i.uv, frame.post.w);
+    float4 mr = metallicRoughnessMap.SampleBias(mapSampler, i.uv, frame.post.w);
     Surface s;
     s.uv = i.uv;
     s.color = base.rgb;
     s.alpha = base.a;
-    s.emissive = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
+    s.emissive = emissiveMap.SampleBias(mapSampler, i.uv, frame.post.w).rgb * i.emissive.rgb;
     s.light = float3(1.0);
     s.normal = N;
     s.metallic = i.material.x * mr.b;
     s.roughness = i.material.y * mr.g;
-    s.occlusion = 1.0 + i.occlusion.x * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
+    s.occlusion = 1.0 + i.occlusion.x * (occlusionMap.SampleBias(mapSampler, i.uv, frame.post.w).r - 1.0);
     s.worldPos = i.worldPos;
     s.toEye = toEye(frame, i.worldPos);
     s.pixel = i.position.xy;

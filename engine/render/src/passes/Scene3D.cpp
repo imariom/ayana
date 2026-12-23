@@ -374,26 +374,30 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
     m_draws = m_resolved;
 }
 
-void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom, Shafts& shafts) {
+void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, const SceneTarget& full, Bloom& bloom, Shafts& shafts) {
     resolveDraws(world, camera);
     const auto width = static_cast<float>(scene.width), height = static_cast<float>(scene.height);
     FrameUniforms fu;
     fu.view = camera.view();
     fu.proj = camera.projection(width / height);
-    m_temporal = world.post.temporal && !m_capture;
+    const bool upscales = &scene != &full;
+    const float up = static_cast<float>(full.height) / height;
+    m_temporal = (world.post.temporal || upscales) && !m_capture;
     fu.steady = fu.proj * fu.view;
-    const bool history = m_temporal && m_screen.hasHistory();
+    const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, scene.width != full.width || scene.height != full.height);
     fu.before = history ? m_viewProjBefore : fu.steady;
-    fu.post = vec4(m_capture ? 0.0f : world.post.occlusion, world.post.occlusionRadius, history ? 1.0f : 0.0f, 0.0f);
-    fu.focus = vec4(world.post.focusDistance, world.post.focusRange, world.post.blur * height / 100.0f, 0.0f); // D-281
+    fu.post = vec4(m_capture ? 0.0f : world.post.occlusion, world.post.occlusionRadius, history ? 1.0f : 0.0f, upscales ? -std::log2(up) : 0.0f); // as sharp textures as at full size
+    fu.focus = vec4(world.post.focusDistance, world.post.focusRange, world.post.blur * static_cast<float>(full.height) / 100.0f, world.post.sharpness); // D-281
+    math::vec2 jitter{};
     if (m_temporal) { // each frame from another place in the pixel: Halton's, which fill it evenly
         const auto halton = [](u32 i, u32 base) {
             float f = 1.0f, r = 0.0f;
             for (; i > 0; i /= base) r += static_cast<float>(i % base) * (f /= static_cast<float>(base));
             return r;
         };
-        m_jitter = m_jitter % 8 + 1;
-        fu.proj = math::translation({(halton(m_jitter, 2) - 0.5f) * 2.0f / width, (halton(m_jitter, 3) - 0.5f) * 2.0f / height, 0.0f}) * fu.proj;
+        m_jitter = m_jitter % static_cast<u32>(std::lround(8.0f * up * up)) + 1; // the smaller, the more places there are to fill
+        jitter = {halton(m_jitter, 2) - 0.5f, halton(m_jitter, 3) - 0.5f};
+        fu.proj = math::translation({jitter.x * 2.0f / width, jitter.y * 2.0f / height, 0.0f}) * fu.proj;
         m_viewProjBefore = fu.steady;
     } else if (!m_capture) {
         m_screen.forgetHistory();
@@ -416,7 +420,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.fog = vec4(e.fogStart, e.fogFloor, e.fogFalloff, e.sunGlow);
     const rhi::TextureHandle sky = e.picture ? e.picture->texture : m_noSky;
     fu.picture = vec4(e.picture ? 1.0f : 0.0f, e.picture ? static_cast<float>(e.picture->mips - 1) : 0.0f, e.pictureStrength, e.pictureLight);
-    fu.turn = vec4(std::cos(e.pictureTurn), std::sin(e.pictureTurn), 0.0f, 0.0f);
+    fu.turn = vec4(std::cos(e.pictureTurn), std::sin(e.pictureTurn), jitter.x, -jitter.y);
     if (e.picture)
         for (usize i = 0; i < 9; ++i) fu.around[i] = vec4(e.picture->around[i], 0.0f);
     if (sky != m_skySetFor) {
@@ -451,8 +455,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool early = opens || m_temporal || focuses || bounces || reflects;
     // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
     const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
-    if (early) m_screen.prepare(scene.width, scene.height, opens, m_temporal, focuses);
-    if (!m_capture) m_screen.prepareBefore(scene.width, scene.height, reflects);
+    if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, opens, m_temporal, focuses);
+    if (!m_capture) m_screen.prepareBefore(full.width, full.height, reflects);
     const bool pictured = reflects && m_screen.hasBefore();
     fu.reflect = vec4(0.0f, reflects ? world.post.reflections : 0.0f, pictured ? 1.0f : 0.0f, 0.0f);
     fu.reflectBefore = m_reflectBefore;
@@ -486,6 +490,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const u32 blendedFrame = opens ? m_ctx.uniforms(other) : frame;
     other.viewProj = fu.steady; // and for what comes after the smoothing: it holds still
     other.invViewProj = inverse(fu.steady);
+    other.params.y = static_cast<float>(full.width);
+    other.params.z = static_cast<float>(full.height);
     const u32 steadyFrame = m_temporal ? m_ctx.uniforms(other) : frame;
     sortMeshes(world, camera, Frustum(fu.viewProj), scene.hdrSamples.valid());
     m_virtual.begin(passes);
@@ -583,18 +589,20 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         if (grid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
     if (!world.fluids.empty() && !m_capture) m_fluid.draw(passes, world, scene, frame); // D-294: over the scene, before it's smoothed
-    if (m_temporal) m_screen.addTemporal(passes, scene, frame); // before what spreads light, or that would flicker
-    if (reflects) m_screen.keepBefore(passes, scene, frame); // what the next picture's surfaces mirror (D-358)
-    if (focuses) m_screen.addDepthOfField(passes, scene, frame); // and bloom spreads the blurred light
-    if (shines) shafts.add(passes, scene, world, camera);
+    // Before what spreads light, or that would flicker. What comes after is drawn at full size.
+    if (upscales) m_screen.addUpscale(passes, scene, full, frame, after);
+    else if (m_temporal) m_screen.addTemporal(passes, scene, frame);
+    if (reflects) m_screen.keepBefore(passes, full, frame); // what the next picture's surfaces mirror (D-358)
+    if (focuses) m_screen.addDepthOfField(passes, full, frame); // and bloom spreads the blurred light
+    if (shines) shafts.add(passes, full, world, camera);
     // Bloom comes before the grid, so editor lines don't glow. The scene still hides them.
-    if (blooms) bloom.add(passes, scene, world.bloomStrength3D, world.bloomSpread3D);
+    if (blooms) bloom.add(passes, full, world.bloomStrength3D, world.bloomSpread3D);
     if (after)
         passes.add({.name = "Overlay3D",
-                    .color = {scene.hdr, rhi::LoadOp::Load},
-                    .depth = {scene.depth, rhi::LoadOp::Load},
-                    .width = scene.width,
-                    .height = scene.height,
+                    .color = {full.hdr, rhi::LoadOp::Load},
+                    .depth = {full.depth, rhi::LoadOp::Load},
+                    .width = full.width,
+                    .height = full.height,
                     .record = [this, &world, steadyFrame, gridAfter](rhi::CommandList& cmd) {
                         if (gridAfter) fullscreen(cmd, m_grid, steadyFrame);
                         drawLines(cmd, world.lines, steadyFrame);
@@ -607,7 +615,7 @@ void Scene3D::updateReflections(rhi::CommandList& cmd, const RenderWorld& world,
     m_capture = true;
     for (const Reflections::Shot& shot : shots) {
         PassList passes;
-        add(passes, world, shot.camera, m_reflections.target(), bloom, shafts);
+        add(passes, world, shot.camera, m_reflections.target(), m_reflections.target(), bloom, shafts);
         m_reflections.store(passes, shot);
         passes.run(cmd);
     }

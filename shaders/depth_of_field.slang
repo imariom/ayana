@@ -46,8 +46,11 @@ float4 fsMain(VSOut i) : SV_Target {
     uint2 full;
     scene.GetDimensions(full.x, full.y);
     int2 size = int2(full), at = int2(i.position.xy);
+    uint2 of; // the depth, which may be smaller (D-363)
+    depths.GetDimensions(of.x, of.y);
+    const float2 smaller = float2(of) / float2(full);
     float4 here = scene.Load(int3(at, 0));
-    float zHere = ahead(depths.Load(int3(at, 0)));
+    float zHere = ahead(depths.Load(int3(int2((float2(at) + 0.5) * smaller), 0)));
     float blurHere = blurAt(zHere);
     if (frame.focus.z < 0.5)
         return here;
@@ -57,7 +60,7 @@ float4 fsMain(VSOut i) : SV_Target {
         float r = sqrt(float(k) / float(kTaps)) * frame.focus.z;
         float angle = float(k) * kGoldenAngle;
         int2 p = clamp(at + int2(round(float2(cos(angle), sin(angle)) * r)), 0, size - 1);
-        float z = ahead(depths.Load(int3(p, 0)));
+        float z = ahead(depths.Load(int3(int2((float2(p) + 0.5) * smaller), 0)));
         float blur = blurAt(z);
         // Behind what's here, a thing can't be blurred over it by more than what's here is.
         if (z > zHere) blur = min(blur, blurHere * 2.0);

@@ -291,6 +291,10 @@ struct PostProcessing3D {
     float screenReflections = 0.0f; // D-358
     AYANA_FIELD(Category = "Smoothing", DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
     bool temporalSmoothing = false;
+    AYANA_FIELD(DisplayName = "3D Size", Min = 0.5, Max = 1, Step = 0.05, Tooltip = "How large the 3D picture is drawn before it's brought to full size from several frames: 0.5 is half as wide and high, a quarter of the pixels. Faster where the graphics card has much to do for each pixel. Below 1 it smooths edges too")
+    float renderScale = 1.0f; // D-363
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.05, Tooltip = "How much a picture that was drawn smaller is sharpened")
+    float sharpness = 0.5f;
     AYANA_FIELD(Category = "Focus", DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")
     float depthOfField = 0.0f; // D-281
     AYANA_FIELD(DisplayName = "Focus Distance", Min = 0, Step = 0.1, Tooltip = "World units from the camera to what's sharpest")

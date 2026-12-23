@@ -16,15 +16,21 @@ public:
     ~Screen();
 
     static constexpr rhi::Format kMotionFormat = rhi::Format::RG32Float;
-    void prepare(u32 width, u32 height, bool occlusion, bool temporal, bool focus = false); // makes the textures there's need for
+    // `fullWidth`, `fullHeight`: what it's upscaled to (D-363); else the same.
+    void prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool occlusion, bool temporal, bool focus = false); // makes the textures there's need for
     rhi::TextureHandle depth() const { return m_depth; }
     rhi::TextureHandle motion() const { return m_motion; }
     rhi::TextureHandle occlusion() const { return m_smooth; }
 
     void addOcclusion(PassList& passes, u32 frame); // `frame`: the offset of the FrameUniforms
     // The scene so far with those before it, back into it. Whether there's a last picture: hasHistory(), before this.
-    bool hasHistory() const { return m_historyFrame != 0 && m_ctx.device.frameNumber() <= m_historyFrame + 4; }
+    // One of another size, or made without upscaling when there is now, is thrown away by prepare(): that's none.
+    bool hasHistory(u32 fullWidth, u32 fullHeight, bool upscaling) const {
+        return m_historyFrame != 0 && m_ctx.device.frameNumber() <= m_historyFrame + 4 && fullWidth == m_fullWidth && fullHeight == m_fullHeight && upscaling == m_upscaling;
+    }
     void addTemporal(PassList& passes, const SceneTarget& scene, u32 frame);
+    // The same, from a smaller picture into a full one (D-363), and its depth too if there's something to be drawn onto it.
+    void addUpscale(PassList& passes, const SceneTarget& small, const SceneTarget& full, u32 frame, bool depth);
     void forgetHistory() { m_historyFrame = 0; }
     // The last picture, for reflections (D-358): made when it's asked for, and gone when it isn't.
     void prepareBefore(u32 width, u32 height, bool wanted);
@@ -50,6 +56,14 @@ private:
     std::array<rhi::DescriptorSetHandle, 2> m_temporalSets, m_copySets; // into each of m_history, and from it
     rhi::TextureHandle m_temporalFor; // the scene's picture that they read
     u32 m_width = 0, m_height = 0, m_latest = 0;
+    u32 m_fullWidth = 0, m_fullHeight = 0;
+    bool m_upscaling = false;
+    rhi::DescriptorSetLayoutHandle m_upscaleLayout;
+    rhi::PipelineHandle m_upscale, m_sharpen, m_depthUp;
+    std::array<rhi::TextureHandle, 2> m_ages; // beside m_history, when it's upscaled into
+    std::array<rhi::DescriptorSetHandle, 2> m_upscaleSets, m_sharpenSets;
+    rhi::DescriptorSetHandle m_depthUpSet;
+    rhi::TextureHandle m_upscaleFor; // the small picture they read
     rhi::TextureHandle m_before, m_beforeFor;
     rhi::DescriptorSetHandle m_beforeSet; // from the scene
     u32 m_beforeWidth = 0, m_beforeHeight = 0;

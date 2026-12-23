@@ -78,6 +78,17 @@ double apart(const Picture& a, const Picture& b) { // on average
     for (usize i = 0; i < a.p.size(); ++i) sum += std::abs(int{a.p[i][1]} - int{b.p[i][1]});
     return sum / static_cast<double>(a.p.size());
 }
+// `fine`, which is `more` times as large, at 1 / `more` of its size: mean light, not mean bytes.
+Picture smaller(const Picture& fine, u32 more) {
+    Picture out{fine.w / more, fine.h / more, {}};
+    for (u32 y = 0; y < out.h; ++y)
+        for (u32 x = 0; x < out.w; ++x) {
+            double sum = 0;
+            for (u32 k = 0; k < more * more; ++k) sum += std::pow(fine.green(x * more + k % more, y * more + k / more) / 255.0, 2.2);
+            out.p.push_back({0, static_cast<u8>(std::lround(std::pow(sum / (more * more), 1 / 2.2) * 255.0)), 0, 255});
+        }
+    return out;
+}
 usize unlike(const Picture& a, const Picture& b, int by) {
     usize n = 0;
     for (usize i = 0; i < a.p.size(); ++i) n += std::abs(int{a.p[i][1]} - int{b.p[i][1]}) > by;
@@ -136,14 +147,7 @@ TEST_CASE("temporal smoothing: still pictures come close to one drawn with many 
     for (int i = 0; i < 12; ++i) s.box({-2.4f + static_cast<float>(i) * 0.4f, 0, -3}, {0.06f, 4, 0.06f}, {0.8f, 0.8f, 0.8f}, {0, 0, 0.15f}); // bars about a pixel wide
     s.camera.position = {0, 0.3f, 3};
     constexpr u32 kW = 160, kH = 100, kMore = 8;
-    const Picture fine = s.draw(kW * kMore, kH * kMore);
-    Picture truth{kW, kH, std::vector<std::array<u8, 4>>(kW * kH)};
-    for (u32 y = 0; y < kH; ++y)
-        for (u32 x = 0; x < kW; ++x) { // mean light, not mean bytes
-            double sum = 0;
-            for (u32 k = 0; k < kMore * kMore; ++k) sum += std::pow(fine.green(x * kMore + k % kMore, y * kMore + k / kMore) / 255.0, 2.2);
-            truth.p[y * kW + x] = {0, static_cast<u8>(std::lround(std::pow(sum / (kMore * kMore), 1 / 2.2) * 255.0)), 0, 255};
-        }
+    const Picture truth = smaller(s.draw(kW * kMore, kH * kMore), kMore);
     const double rough = apart(s.draw(kW, kH), truth);
     s.world.post.temporal = true;
     const double first = apart(s.draw(kW, kH), truth), smooth = apart(s.draw(kW, kH, 40), truth);
@@ -154,7 +158,100 @@ TEST_CASE("temporal smoothing: still pictures come close to one drawn with many 
     CHECK(apart(s.draw(kW, kH), truth) == rough); // and it's off again
 }
 
+TEST_CASE("upscaling (D-363): from half the size, close to the full picture") {
+    Stage s;
+    if (!s.ok) return;
+    s.box({0, 0, -1}, {1.5f, 1.5f, 1.5f}, {0.9f, 0.9f, 0.9f}, {0.3f, 0.5f, 0.2f});
+    for (int i = 0; i < 12; ++i) s.box({-2.4f + static_cast<float>(i) * 0.4f, 0, -3}, {0.06f, 4, 0.06f}, {0.8f, 0.8f, 0.8f}, {0, 0, 0.15f}); // bars about a pixel wide: half of one in the small picture
+    s.camera.position = {0, 0.3f, 3};
+    constexpr u32 kW = 161, kH = 101, kMore = 8; // odd, so the small one isn't exactly half
+    const Picture truth = smaller(s.draw(kW * kMore, kH * kMore), kMore);
+    const double rough = apart(s.draw(kW, kH), truth);
+    s.world.post.temporal = true;
+    const double fullSize = apart(s.draw(kW, kH, 60), truth);
+    const float sun = s.world.sun.intensity;
+    s.world.sun.intensity = 0.0f;
+    const Picture lateFull = s.draw(kW, kH, 12), darkFull = s.draw(kW, kH, 120);
+    MESSAGE("at full size, 12 frames after a light went out: ", apart(lateFull, darkFull));
+    s.world.sun.intensity = sun;
+    s.world.post.temporal = false;
+    for (const float scale : {0.5f, 0.67f, 0.85f}) {
+        s.world.post = {.scale = scale, .sharpness = 0.0f};
+        const double first = apart(s.draw(kW, kH), truth), then = apart(s.draw(kW, kH, 60), truth);
+        // From one frame to the next it holds still.
+        Picture a = s.draw(kW, kH, 1);
+        double flicker = 0;
+        for (int i = 0; i < 8; ++i) {
+            Picture b = s.draw(kW, kH, 1);
+            flicker = std::max(flicker, apart(a, b));
+            a = std::move(b);
+        }
+        // Another size: what was gathered is kept, so nothing is seen of it.
+        s.world.post.scale = scale == 0.5f ? 0.75f : 0.5f;
+        CHECK(apart(s.draw(kW, kH, 1), a) < 0.6);
+        s.world.post.scale = scale;
+        s.world.post.sharpness = 1.0f;
+        const double sharp = apart(s.draw(kW, kH, 60), truth);
+        MESSAGE(scale, ": off by ", first, " at first, ", then, " then, ", sharp, " sharpened; ", flicker, " between frames; at full size ", rough, " without smoothing and ", fullSize, " with it");
+        CHECK(then < first * 0.6);
+        CHECK(then < rough);
+        CHECK(flicker < 0.6);
+        // A light that goes out is soon gone from the picture.
+        s.world.sun.intensity = 0.0f;
+        const Picture late = s.draw(kW, kH, 12), later = s.draw(kW, kH, 12), dark = s.draw(kW, kH, 120);
+        MESSAGE("   12 and 24 frames after a light went out: ", apart(late, dark), " and ", apart(later, dark));
+        CHECK(apart(late, dark) < 2.5);
+        CHECK(apart(later, dark) < 1.3);
+        s.world.sun.intensity = sun;
+        s.world.post = {};
+        CHECK(apart(s.draw(kW, kH), truth) == rough); // and it's off again
+    }
+}
+
+TEST_CASE("upscaling: what's drawn after it is at full size, and hidden by what's in front") {
+    Stage s;
+    if (!s.ok) return;
+    s.box({0, 0, 0}, {1, 1, 1}, {0.0f, 0.0f, 0.6f});
+    s.camera.position = {0, 0, 4};
+    s.camera.lookAt({0, 0, 0});
+    constexpr u32 kW = 200, kH = 120;
+    s.world.lines = {{{-3, 0.1f, -1}, {0, 1, 0}}, {{3, 0.1f, -1}, {0, 1, 0}}}; // behind the box
+    const Picture full = s.draw(kW, kH);
+    s.world.post.scale = 0.5f;
+    const Picture up = s.draw(kW, kH, 30);
+    usize fullLine = 0, upLine = 0, inside = 0;
+    for (usize i = 0; i < full.p.size(); ++i) {
+        fullLine += full.p[i][1] > 150;
+        upLine += up.p[i][1] > 150;
+    }
+    for (u32 y = 45; y < 75; ++y) inside += up.green(kW / 2, y) > 150;
+    CHECK(fullLine > 100);
+    CHECK(std::abs(static_cast<int>(fullLine) - static_cast<int>(upLine)) < 12);
+    CHECK(inside == 0);
+    // The grid, on a floor that's as high as it is: whole lines, as at full size.
+    s.world.lines.clear();
+    s.world.draws.clear();
+    s.box({0, -0.5f, 0}, {40, 1, 40}, {0.0f, 0.0f, 0.3f});
+    s.camera.position = {1, 1.6f, 4};
+    s.camera.lookAt({0, 0, 0});
+    s.world.post = {};
+    s.world.drawGrid = false;
+    const Picture bare = s.draw(kW, kH);
+    s.world.drawGrid = true;
+    const Picture gridFull = s.draw(kW, kH);
+    s.world.post.scale = 0.5f;
+    const Picture gridUp = s.draw(kW, kH, 30);
+    const usize wanted = unlike(gridFull, bare, 30), got = unlike(gridUp, bare, 30);
+    INFO(got, " pixels of the grid, at full size ", wanted);
+    CHECK(wanted > 200);
+    CHECK(got > wanted * 9 / 10);
+}
+
 TEST_CASE("temporal smoothing: what moves leaves no trail, whether it, the camera or its joints move") {
+    float scale = 1.0f;
+    SUBCASE("at full size") {}
+    SUBCASE("upscaled from half") { scale = 0.5f; }
+    CAPTURE(scale);
     Stage s;
     if (!s.ok) return;
     // A tall box that its one joint can move, before bars.

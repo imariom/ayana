@@ -727,12 +727,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: clusters made at import and kept in the cache; textures and normal maps in the cluster path
   - Docs: manual 3d/virtualized-geometry, tutorial scanned-model, docs/samples/boulders
 
-- [ ] **5.12 Upscaling** `[LOOK]` `[L]`
+- [x] **5.12 Upscaling** `[LOOK]` `[L]` (D-363)
   - Why: pays for the rest of this stage on weaker machines
   - Current state: temporal smoothing at full size only (D-271). Was half of the backlog's "Upscaling and ray tracing"
   - Done when: 3D is drawn at 50 to 100% and brought to full size, sharp and steady, on both backends, faster than drawn in full
   - Depends on: 3.4
   - Approach: temporal upscaling after AMD's FSR (MIT), on the motion and depth there are
+  - Docs: manual 3d/upscaling, tutorial faster-on-weaker-machines, docs/samples/atrium
 
 ### Stage 3: how it moves, plays and sounds
 

@@ -330,7 +330,7 @@ float3 fresnelSchlick(float cosTheta, float3 F0) {
 float3 paint(float2 pixel, float3 worldPos, float3 face, float added, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness) {
     float3 glow = float3(0.0);
     if (frame.decals.z == 0 || added < 0.0) return glow;
-    const float3 right = ddx(worldPos), down = ddy(worldPos);
+    const float3 right = ddx(worldPos) * exp2(frame.post.w), down = ddy(worldPos) * exp2(frame.post.w);
     const float away = dot(worldPos - frame.cameraPos.xyz, -frame.view[2].xyz);
     const uint slice = away > frame.decalSlices.x ? min(1 + uint(log(away / frame.decalSlices.x) * frame.decalSlices.y), kLightCells.z - 1) : 0;
     const uint2 tile = min(uint2(pixel / frame.params.yz * float2(kLightCells.xy)), kLightCells.xy - 1);
@@ -590,7 +590,7 @@ float4 onScreen(float2 pixel, float3 worldPos, float3 face, float3 R, float roug
     const float reach = min(1.0, min(abs(along.x) > 1e-6 ? side.x : 1.0, abs(along.y) > 1e-6 ? side.y : 1.0));
     if (reach <= 0.0) return float4(0.0);
     const int steps = 40;
-    const float grain = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715)))); // another start for each pixel, so steps don't show
+    const float grain = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))) + dot(frame.turn.zw, float2(1.0, 3.0))); // another start for each pixel, so steps don't show, and for each picture that's smoothed with others
     float before = 0.0, t = 0.0;
     float behindBefore = 0.0, goneBefore = 0.0;
     for (int k = 0; k < steps; ++k) {
@@ -846,9 +846,9 @@ float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
 // `face`: the surface's own normal; `N`: with its normal map.
 float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     rich(i);
-    float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
-    float3 glow = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
-    float open = 1.0 + i.occlusion.x * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);
+    float4 mr = metallicRoughnessMap.SampleBias(mapSampler, i.uv, frame.post.w);
+    float3 glow = emissiveMap.SampleBias(mapSampler, i.uv, frame.post.w).rgb * i.emissive.rgb;
+    float open = 1.0 + i.occlusion.x * (occlusionMap.SampleBias(mapSampler, i.uv, frame.post.w).r - 1.0);
     float3 albedo = base.rgb;
     float metallic = i.material.x * mr.b, roughness = i.material.y * mr.g;
     glow += paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
@@ -858,7 +858,7 @@ float4 textured(VSOut i, float3 N, float3 face, float4 base) {
 
 float4 withPictures(VSOut i, bool front) {
     float3 N = facing(i, front);
-    return textured(i, N, N, i.baseColor * i.color * baseColorMap.Sample(mapSampler, i.uv));
+    return textured(i, N, N, i.baseColor * i.color * baseColorMap.SampleBias(mapSampler, i.uv, frame.post.w));
 }
 
 [shader("fragment")]
@@ -868,7 +868,7 @@ float4 fsTextured(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
 
 [shader("fragment")]
 float4 fsTexturedCutout(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
-    float4 base = i.baseColor * i.color * baseColorMap.Sample(mapSampler, i.uv);
+    float4 base = i.baseColor * i.color * baseColorMap.SampleBias(mapSampler, i.uv, frame.post.w);
     if (base.a < i.emissive.a) discard;
     float3 N = facing(i, front);
     return textured(i, N, N, float4(base.rgb, 1.0));
@@ -878,7 +878,7 @@ float3 mappedNormal(VSOutMapped i, bool front) {
     float3 N = normalize(i.base.normal);
     float3 T = i.tangent.xyz - N * dot(N, i.tangent.xyz);
     float3 texel;
-    texel.xy = normalMap.Sample(mapSampler, i.base.uv).xy * 2.0 - 1.0;
+    texel.xy = normalMap.SampleBias(mapSampler, i.base.uv, frame.post.w).xy * 2.0 - 1.0;
     texel.z = sqrt(saturate(1.0 - dot(texel.xy, texel.xy))); // a compressed one has only two, and they say the third
     texel.xy *= i.base.material.z;
     float len = length(T);
@@ -890,7 +890,7 @@ float3 mappedNormal(VSOutMapped i, bool front) {
 }
 
 float4 withNormalMap(VSOutMapped i, bool front) {
-    return textured(i.base, mappedNormal(i, front), facing(i.base, front), i.base.baseColor * i.base.color * baseColorMap.Sample(mapSampler, i.base.uv));
+    return textured(i.base, mappedNormal(i, front), facing(i.base, front), i.base.baseColor * i.base.color * baseColorMap.SampleBias(mapSampler, i.base.uv, frame.post.w));
 }
 
 [shader("fragment")]
@@ -900,7 +900,7 @@ float4 fsMapped(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
 
 [shader("fragment")]
 float4 fsMappedCutout(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
-    float4 base = i.base.baseColor * i.base.color * baseColorMap.Sample(mapSampler, i.base.uv);
+    float4 base = i.base.baseColor * i.base.color * baseColorMap.SampleBias(mapSampler, i.base.uv, frame.post.w);
     if (base.a < i.base.emissive.a) discard;
     return textured(i.base, mappedNormal(i, front), facing(i.base, front), float4(base.rgb, 1.0));
 }

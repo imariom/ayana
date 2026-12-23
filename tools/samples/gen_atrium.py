@@ -193,7 +193,9 @@ def scene() -> str:
                "fogColor (0.3 0.31 0.33) fogDensity 0.02 fogLight 8 fogLightRange 30 fogPatches 0.6 fogPatchSize 2 }"),
         entity("Bounced Light", "  GlobalIllumination { size (16 6 14) spacing 0.6 intensity 1 }", pos=(0, H / 2, 0)),
         entity("Reflections", f"  ReflectionProbe {{ size {vec(W, H, D)} always true }}",  # kept up to date, as the sun turns
-               "  PostProcessing3D { screenReflections 1 }", pos=(0, H / 2, 0)),
+               "  PostProcessing3D { screenReflections 1 }",
+               '  Scripts { entries [ { id 61747269756d00000000000000000001 language Lua path @' + guid("asset", "Scripts/size.lua") +
+               ' "Scripts/size.lua" className "" enabled true properties [ ] } ] }', pos=(0, H / 2, 0)),
         entity("Mosaic", "  Decal { material \"Decals/Mosaic.material\" size (3.4 3.4 0.3) }", pos=(-1.6, 0, -1.2), rot=turn((1, 0, 0), -90)),
         entity("Crack", "  Decal { material \"Decals/Crack.material\" size (2.4 2.4 0.3) }", pos=(-1.75, 3.1, -D / 2)),
         entity("Camera", "  CameraComponent { mode Perspective fovYDegrees 62 farPlane 200 }",
@@ -201,6 +203,17 @@ def scene() -> str:
     ]
     return ("# Ayana scene (docs/DECISIONS.md D-034)\n# Written by tools/samples/gen_atrium.py: change it there.\n"
             'ayana-scene 2\nname "Main"\n\n' + "\n\n".join(things) + "\n")
+
+
+SIZE_SCRIPT = """-- How large the 3D picture is drawn before it's brought to full size (D-363): 1 full, 2 three quarters, 3 two thirds, 4 half.
+local sizes = { 1, 0.75, 0.67, 0.5 }
+
+function on_update(self, dt)
+    for key, size in sizes do
+        if input.pressed(tostring(key)) then self.PostProcessing3D.renderScale = size end
+    end
+end
+"""
 
 
 def write(path: str, text: str) -> None:
@@ -226,6 +239,8 @@ def decal(name: str, picture: bytes, normals: bytes, settings: str) -> None:
 def main() -> None:
     write("Assets/Scenes/Main.scene", scene())
     write("Assets/Scenes/Main.scene.meta", f"ayana-meta 1\nguid {guid('asset', 'Scenes/Main.scene')}\n")
+    write("Assets/Scripts/size.lua", SIZE_SCRIPT)
+    write("Assets/Scripts/size.lua.meta", f"ayana-meta 1\nguid {guid('asset', 'Scripts/size.lua')}\n")
     decal("Mosaic", *mosaic(), "roughness = 0.55\n")
     decal("Crack", *crack(), "roughness = 1\n")
     write("project.ayana", "# Ayana project settings (key = value)\nname = Atrium\nstart_scene = Scenes/Main.scene\n"

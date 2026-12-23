@@ -1,6 +1,7 @@
 // Smooth, steady edges from several pictures (TODO 3.4): each is taken a part of a pixel to the side of the last, and they're added up where they show the same.
 
 import common;
+#include "temporal.slangh"
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
 [[vk::binding(1, 0)]] Texture2D<float4> now;
@@ -20,28 +21,6 @@ VSOut vsMain(uint vid : SV_VertexID) {
     o.position = fullscreenPosition(vid, uv);
     o.uv = uv;
     return o;
-}
-
-// Brightness and two colors: what changes when something else shows, changes there most. Very bright ones count less, or they'd flicker.
-float3 pack(float3 c) {
-    c = max(c, 0.0);
-    c /= 1.0 + max(c.r, max(c.g, c.b));
-    return float3(dot(c, float3(0.25, 0.5, 0.25)), dot(c, float3(0.5, 0.0, -0.5)), dot(c, float3(-0.25, 0.5, -0.25)));
-}
-float3 unpack(float3 c) {
-    float3 rgb = max(float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z), 0.0);
-    return rgb / max(1.0 - max(rgb.r, max(rgb.g, rgb.b)), 1e-4);
-}
-
-// Catmull-Rom in five reads: bilinear ones would blur a little more each frame.
-float3 historyAt(float2 uv, float2 size) {
-    float2 at = uv * size, middle = floor(at - 0.5) + 0.5, f = at - middle;
-    float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
-    float2 w12 = w1 + w2, t0 = (middle - 1.0) / size, t3 = (middle + 2.0) / size, t12 = (middle + w2 / w12) / size;
-    float4 sum = float4(history.SampleLevel(linearSampler, float2(t12.x, t0.y), 0).rgb, 1.0) * (w12.x * w0.y) + float4(history.SampleLevel(linearSampler, float2(t0.x, t12.y), 0).rgb, 1.0) * (w0.x * w12.y) +
-                 float4(history.SampleLevel(linearSampler, t12, 0).rgb, 1.0) * (w12.x * w12.y) + float4(history.SampleLevel(linearSampler, float2(t3.x, t12.y), 0).rgb, 1.0) * (w3.x * w12.y) +
-                 float4(history.SampleLevel(linearSampler, float2(t12.x, t3.y), 0).rgb, 1.0) * (w12.x * w3.y);
-    return max(sum.rgb / sum.a, 0.0);
 }
 
 [shader("fragment")]
@@ -66,22 +45,13 @@ float4 fsMain(VSOut i) : SV_Target {
             }
         }
     if (frame.post.z < 0.5) return float4(unpack(current), solid); // there's no last picture
-    float2 moved;
-    if (closest > 0.0) {
-        moved = motions.Load(int3(nearest, 0));
-    } else { // the sky: as the camera turned
-        float2 ndc = i.uv * float2(2.0, -2.0) + float2(-1.0, 1.0);
-        float4 sky = mul(frame.invViewProj, float4(ndc, 0.0, 1.0));
-        sky /= sky.w;
-        float4 a = mul(frame.steady, sky), b = mul(frame.before, sky);
-        moved = b.w > 0.0 ? (a.xy / a.w - b.xy / b.w) * float2(0.5, -0.5) : float2(9.0, 9.0);
-    }
+    float2 moved = movedAt(frame.invViewProj, frame.steady, frame.before, motions, i.uv, closest, nearest);
     float2 then = i.uv - moved;
     if (any(then < 0.0) || any(then > 1.0)) return float4(unpack(current), solid); // it wasn't in the picture
     mean /= 9.0;
     float3 spread = sqrt(max(square / 9.0 - mean * mean, 0.0)) * 1.25 + 0.002;
     // Only what could be here now, going by the pixels around: that's what keeps moving things from leaving a trail.
-    float3 past = pack(historyAt(then, float2(size))), off = past - mean;
+    float3 past = pack(historyAt(history, linearSampler, then, float2(size))), off = past - mean;
     float3 parts = abs(off / spread);
     float most = max(parts.x, max(parts.y, parts.z));
     if (most > 1.0) past = mean + off / most;

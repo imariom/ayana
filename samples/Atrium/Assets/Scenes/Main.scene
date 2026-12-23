@@ -129,6 +129,7 @@ entity acc76afe5f1377a2daf86376b8a4a7ea {
   Transform { position (0 2.25 0) rotation (0 0 0 1) scale (1 1 1) }
   ReflectionProbe { size (12 4.5 9) always true }
   PostProcessing3D { screenReflections 1 }
+  Scripts { entries [ { id 61747269756d00000000000000000001 language Lua path @fcf7394d9b6e598e1b04993efa4b02a5 "Scripts/size.lua" className "" enabled true properties [ ] } ] }
 }
 
 entity 27f71b9fbcf296d88b8385a9428a8547 {
