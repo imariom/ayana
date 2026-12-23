@@ -23,4 +23,7 @@ if(NOT MSVC)
     set_source_files_properties(src/VirtualMesh.cpp PROPERTIES COMPILE_OPTIONS -O2) # in debug builds too, as meshoptimizer
 endif()
 set_source_files_properties(src/CgltfImpl.c ${mikktspace_SOURCE_DIR}/mikktspace.c PROPERTIES COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>")
+if(AYANA_SANITIZE) # MikkTSpace turns a number by 32 - 0 bits, which C leaves open; every processor makes the right thing of it
+    set_property(SOURCE ${mikktspace_SOURCE_DIR}/mikktspace.c APPEND PROPERTY COMPILE_OPTIONS -fno-sanitize=shift-exponent)
+endif()
 ayana_set_warnings(ayana_assets)
