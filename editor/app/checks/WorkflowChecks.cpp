@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts"};
 
 } // namespace
 
@@ -252,6 +252,40 @@ void EditorApp::debugWorkflow() {
             });
             w.then(1, [this, expect, i] { expect(m_scene.size() == before, std::format("and undo takes the {} away", all[i].label)); });
         }
+    }
+
+    if (name == "shortcuts") {
+        const auto press = [](std::vector<ImGuiKey> keys) {
+            for (const ImGuiKey k : keys) w.then(1, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            for (const ImGuiKey k : keys) w.then(1, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+        };
+        w.then(1, [this] {
+            m_prefs.shortcuts.clear();
+            openPreferences();
+            m_prefsUi.page = 3;
+        });
+        w.then(3, [] {});
+        click("keys.Scene View/Move");
+        w.then(2, [this, expect] { expect(m_prefsUi.capture == "Scene View/Move", "a click on a command's keys waits for new ones"); });
+        press({ImGuiKey_E});
+        w.then(2, [this, expect] {
+            expect(shortcutOf("Scene View/Move") == "E" && m_ctx.toolKeys[1] == "E", "the key pressed is the command's");
+            expect(shortcutOf("Scene View/Rotate").empty() && !m_prefsUi.shortcutNote.empty(), "and the command that had it has none, which it says");
+            setShortcut("File/Save", "Mod+Alt+S");
+            Preferences kept;
+            const auto file = std::filesystem::temp_directory_path() / "ayana-shortcuts-check.cfg";
+            expect(m_prefs.save(file) && (kept.load(file), true) && kept.shortcuts == m_prefs.shortcuts, "they're kept in the preferences");
+            std::filesystem::remove(file);
+            expect(ui::menuShortcut("Mod+S") == ui::menuShortcut("=Mod+Alt+S"), "other menus show the new keys too");
+        });
+        click("keys.reset-all");
+        w.then(2, [this, expect] { expect(m_prefs.shortcuts.empty() && m_ctx.toolKeys[1] == "W", "Reset All brings back the usual ones"); });
+        w.then(1, [this] { m_prefsUi.open = false; });
+        w.then(4, [this, expect] {
+            expect(parseShortcut("Mod+Shift+F5") == (ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_F5) && parseShortcut("Hello") == ImGuiKey_None, "shortcuts are read");
+            for (const auto& [command, keys] : m_defaultKeys)
+                if (!keys.empty()) expect(parseShortcut(keys) != ImGuiKey_None, std::format("{} has keys that work ({})", command, keys));
+        });
     }
 
     if (name == "asset-info") {

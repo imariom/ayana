@@ -229,7 +229,60 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         }
         menus.push_back(submenu("Help", std::move(help)));
     }
+    applyShortcuts(menus);
     return menus;
+}
+
+// Gives each command the keys chosen in Preferences, and notes what they were (D-334).
+void EditorApp::applyShortcuts(std::vector<MenuItem>& menus) {
+    m_defaultKeys.clear();
+    std::map<std::string, std::string, std::less<>> shown; // what the panels' own menus write -> what it is now
+    const std::function<void(MenuItem&, const std::string&)> walk = [&](MenuItem& m, const std::string& path) {
+        if (m.separator) return;
+        for (MenuItem& child : m.children) walk(child, path + "/" + child.label);
+        if (!m.children.empty() || !m.action) return;
+        m_defaultKeys[path] = m.shortcut;
+        const auto changed = m_prefs.shortcuts.find(path);
+        if (changed != m_prefs.shortcuts.end()) {
+            if (!m.shortcut.empty()) shown[m.shortcut] = changed->second;
+            m.shortcut = changed->second;
+            if (isTypingKey(m.shortcut)) // not while typing
+                m.enabled = [was = m.enabled] { return !ImGui::GetIO().WantTextInput && (!was || was()); };
+        }
+        if (!m_prefsUi.capture.empty()) m.shortcut.clear(); // its keys are being chosen: none may run
+    };
+    for (MenuItem& top : menus) walk(top, top.label);
+    for (usize i = 0; i < kToolShortcuts.size(); ++i) {
+        const auto changed = m_prefs.shortcuts.find(kToolShortcuts[i].command);
+        m_ctx.toolKeys[i] = changed == m_prefs.shortcuts.end() ? kToolShortcuts[i].keys : changed->second;
+        m_defaultKeys[kToolShortcuts[i].command] = kToolShortcuts[i].keys;
+        if (!m_prefsUi.capture.empty()) m_ctx.toolKeys[i].clear();
+    }
+    ui::setChangedShortcuts(std::move(shown));
+}
+
+// `keys` for a command, taken from the one that had them. "": none. Keys as they were at first aren't kept as a change.
+void EditorApp::setShortcut(const std::string& command, const std::string& keys) {
+    const auto set = [this](const std::string& c, const std::string& k) {
+        if (const auto usual = m_defaultKeys.find(c); usual != m_defaultKeys.end() && usual->second == k) m_prefs.shortcuts.erase(c);
+        else m_prefs.shortcuts[c] = k;
+    };
+    m_prefsUi.shortcutNote.clear();
+    if (!keys.empty())
+        for (const auto& [other, usual] : m_defaultKeys)
+            if (other != command && parseShortcut(shortcutOf(other)) == parseShortcut(keys)) {
+                set(other, {});
+                m_prefsUi.shortcutNote = std::format("{} had these keys. It has none now.", other.substr(other.rfind('/') + 1));
+            }
+    set(command, keys);
+    saveSettings();
+    rebuildMenus();
+}
+
+std::string EditorApp::shortcutOf(const std::string& command) const {
+    if (const auto changed = m_prefs.shortcuts.find(command); changed != m_prefs.shortcuts.end()) return changed->second;
+    const auto usual = m_defaultKeys.find(command);
+    return usual == m_defaultKeys.end() ? std::string() : usual->second;
 }
 
 void EditorApp::deleteCommand() {
@@ -404,40 +457,6 @@ math::vec3 EditorApp::orbitPivot() const {
 
 namespace {
 
-ImGuiKeyChord parseChord(const std::string& s) {
-    if (s.empty()) return ImGuiKey_None;
-    ImGuiKeyChord mods = 0;
-    std::string key;
-    std::size_t start = 0;
-    while (true) {
-        const std::size_t plus = s.find('+', start + 1);
-        const std::string tok = s.substr(start, plus == std::string::npos ? std::string::npos : plus - start);
-        if (plus == std::string::npos) {
-            key = tok;
-            break;
-        }
-        if (tok == "Mod" || tok == "Ctrl") mods |= ImGuiMod_Ctrl;
-        else if (tok == "Alt") mods |= ImGuiMod_Alt;
-        else if (tok == "Shift") mods |= ImGuiMod_Shift;
-        start = plus + 1;
-    }
-    ImGuiKey k = ImGuiKey_None;
-    if (key.size() == 1) {
-        const char ch = key[0];
-        if (ch >= 'A' && ch <= 'Z') k = static_cast<ImGuiKey>(ImGuiKey_A + (ch - 'A'));
-        else if (ch >= 'a' && ch <= 'z') k = static_cast<ImGuiKey>(ImGuiKey_A + (ch - 'a'));
-        else if (ch >= '0' && ch <= '9') k = static_cast<ImGuiKey>(ImGuiKey_0 + (ch - '0'));
-        else if (ch == ',') k = ImGuiKey_Comma;
-    } else if (key == "Del") k = ImGuiKey_Delete;
-    else if (key == "Space") k = ImGuiKey_Space;
-    else if (key == "Enter") k = ImGuiKey_Enter;
-    else if (key.size() >= 2 && key[0] == 'F') {
-        const int n = std::atoi(key.c_str() + 1);
-        if (n >= 1 && n <= 12) k = static_cast<ImGuiKey>(ImGuiKey_F1 + (n - 1));
-    }
-    return k == ImGuiKey_None ? ImGuiKey_None : (mods | k);
-}
-
 void drawItems(const std::vector<MenuItem>& items) {
     for (const MenuItem& m : items) {
         if (m.separator) {
@@ -451,7 +470,7 @@ void drawItems(const std::vector<MenuItem>& items) {
             }
             continue;
         }
-        if (ui::menuItem(m.label.c_str(), m.shortcut.empty() ? nullptr : m.shortcut.c_str(), m.isChecked(), m.isEnabled()) && m.action)
+        if (ui::menuItem(m.label.c_str(), m.shortcut.empty() ? nullptr : ("=" + m.shortcut).c_str(), m.isChecked(), m.isEnabled()) && m.action)
             m.action();
     }
 }
@@ -460,7 +479,7 @@ void dispatch(const std::vector<MenuItem>& items) {
     for (const MenuItem& m : items) {
         if (!m.children.empty()) dispatch(m.children);
         if (m.separator || !m.action || m.shortcut.empty() || !m.isEnabled()) continue;
-        const ImGuiKeyChord chord = parseChord(m.shortcut);
+        const ImGuiKeyChord chord = parseShortcut(m.shortcut);
         if (chord != ImGuiKey_None && ImGui::IsKeyChordPressed(chord)) m.action();
     }
 }

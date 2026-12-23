@@ -888,7 +888,13 @@ bool rowHighlighted() {
 
 bool anyPopupOpen() { return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); }
 
+static std::map<std::string, std::string, std::less<>> g_changedShortcuts;
+void setChangedShortcuts(std::map<std::string, std::string, std::less<>> usualToNow) { g_changedShortcuts = std::move(usualToNow); }
+
 std::string menuShortcut(std::string_view keys) {
+    if (keys.starts_with('=')) keys.remove_prefix(1); // exactly these
+    else if (const auto now = g_changedShortcuts.find(keys); now != g_changedShortcuts.end()) keys = now->second;
+    if (keys.empty()) return {};
 #if defined(__APPLE__)
     std::string shown = displayShortcut(std::string(keys), true);
     for (const auto& [key, sign] : {std::pair{"Del", "⌫"}, {"Space", "Space"}})

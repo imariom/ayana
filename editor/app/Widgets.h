@@ -4,6 +4,7 @@
 
 #include <ayana/rhi/Types.h>
 #include <imgui.h>
+#include <map>
 #include <string>
 
 #include <initializer_list>
@@ -44,6 +45,8 @@ bool iconMenuItem(const char* icon, const char* label, const char* shortcut = nu
                   bool enabled = true);
 void menuSeparator();
 void menuHeading(std::string_view text); // a small label above a group of rows
+// Shortcuts that people have changed: a menu that writes the usual keys shows the ones they are now (D-334).
+void setChangedShortcuts(std::map<std::string, std::string, std::less<>> usualToNow);
 std::string menuShortcut(std::string_view keys); // "Mod+Shift+S" as this system writes it
 const char* revealLabel();                       // "Show in Finder" / "Show in Explorer" / "Show in File Manager"
 void setMenuMotion(bool on); // off: menus open at once (Reduce motion, checks, screenshots)

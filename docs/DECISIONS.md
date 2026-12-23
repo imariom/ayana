@@ -4149,6 +4149,15 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-334 Keyboard shortcuts can be changed (2026-12-23, the owner's request)
+
+* **Preferences > Keyboard Shortcuts** lists every command of the menus, with keys or without, and the Scene view's five tools.
+  A click on its keys waits for new ones; Esc stops that. Keys that another command had are taken from it, and it says so.
+* Each changed one can go back to what it was, and Reset All does them all. Only changes are kept (`key.File/Save=...` in the
+  preferences), so new versions can give new commands keys.
+* A key on its own (G, F) doesn't run while someone types in a field. While keys are being chosen, no shortcut runs.
+* The number pad's views, the UI Designer's canvas keys and the mouse buttons stay as they are.
+
 ## D-333 Build Game has a window (2026-12-23, the owner's request)
 
 * **File > Build Game...** opens a small window: the game's name, version, icon, start scene, its window's size and whether it

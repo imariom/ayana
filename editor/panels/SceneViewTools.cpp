@@ -6,6 +6,7 @@
 #include "../app/EditorCommands.h"
 #include "../app/BuiltinAssets.h"
 #include "../app/Fonts.h"
+#include "../app/Shortcuts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 #include "ColliderEdit.h"
@@ -135,7 +136,7 @@ bool hasIcon(const scene::Scene& s, scene::EntityId e) { return s.has<scene::Cam
 
 void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.WantTextInput || ctx.flying || io.KeyAlt || ctx.playing) return; // keys belong to the game while playing
+    if (io.WantTextInput || ctx.flying || ctx.playing) return; // keys belong to the game while playing
     if (!ctx.is2D() && ctx.setViewSide) { // the number pad looks from the sides, with Ctrl from the other ones
         const bool other = io.KeyCtrl || io.KeySuper;
         using Side = SceneViewSide;
@@ -144,15 +145,15 @@ void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
         for (const auto& [key, side, opposite] : pad)
             if (ImGui::IsKeyPressed(key, false)) ctx.setViewSide(other ? opposite : side);
     }
-    if (io.KeyCtrl || io.KeySuper) return;
     if (ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle)) return;
-    const std::pair<ImGuiKey, int> keys[] = {
-        {ImGuiKey_Q, kSelect}, {ImGuiKey_W, kMove}, {ImGuiKey_E, kRotate}, {ImGuiKey_R, kScale}, {ImGuiKey_T, kRect}};
-    for (auto [key, tool] : keys) {
-        if (!ImGui::IsKeyPressed(key, false)) continue;
-        ctx.activeTool = tool;
+    constexpr int kTools[] = {kSelect, kMove, kRotate, kScale, kRect};
+    for (usize i = 0; i < ctx.toolKeys.size(); ++i) {
+        const ImGuiKeyChord chord = parseShortcut(ctx.toolKeys[i]);
+        if (chord == ImGuiKey_None || !ImGui::IsKeyChordPressed(chord)) continue;
+        ctx.activeTool = kTools[i];
         if (ctx.is2D()) ctx.tileTool = kTileSelect; // the gizmo shows with the 2D Select tool
     }
+    if (io.KeyCtrl || io.KeySuper) return;
     if (ctx.viewportHovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ctx.selectOnly(scene::kNoEntity);
 }
 

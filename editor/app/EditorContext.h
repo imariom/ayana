@@ -254,6 +254,7 @@ struct EditorContext {
         return brushTerrain.tileset == tileset && brushTerrain.index < static_cast<i32>(terrainsOf(tileset).size()) ? brushTerrain.index : -1;
     }
     scene::TerrainLibrary terrains; // reads `assets`
+    std::array<std::string, 5> toolKeys{"Q", "W", "E", "R", "T"}; // Select, Move, Rotate, Scale, Rect (D-334)
     int dimension = 0;  // 0 = 3D, 1 = 2D
     bool is2D() const { return dimension == 1; }
 

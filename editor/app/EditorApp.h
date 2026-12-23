@@ -56,6 +56,7 @@
 #include <array>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <chrono>
@@ -548,7 +549,14 @@ private:
         bool open = false;
         int page = 1; // Appearance
         char search[128] = {};
+        std::string capture;      // the command whose new keys are waited for
+        std::string shortcutNote; // what the last change took away
     } m_prefsUi;
+    std::map<std::string, std::string> m_defaultKeys; // every command, with the keys it has at first
+    void applyShortcuts(std::vector<platform::MenuItem>& menus);
+    void setShortcut(const std::string& command, const std::string& keys);
+    std::string shortcutOf(const std::string& command) const;
+    void drawShortcuts(float width, std::string_view query);
     struct AboutUi {
         bool open = false;
         bool licenses = false;

@@ -107,6 +107,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "anthropic_model") anthropicModel = v;
         else if (k == "anthropic_effort") anthropicEffort = v == "high" ? v : "medium";
         else if (k == "layout") layout = v;
+        else if (k.starts_with("key.")) shortcuts[k.substr(4)] = v; // key.File/Save=Mod+S
         else return false;
     }
     return true;
@@ -160,6 +161,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "anthropic_model=" << anthropicModel << '\n'
       << "anthropic_effort=" << anthropicEffort << '\n'
       << "layout=" << layout << '\n';
+    for (const auto& [command, keys] : shortcuts) f << "key." << command << '=' << keys << '\n';
     return static_cast<bool>(f);
 }
 
@@ -179,7 +181,7 @@ constexpr const char* kPageBlurbs[] = {
     "Startup and saving.",
     "Changes apply instantly. Saved per user, not per project.",
     "Defaults for the grid and snapping (the Scene view toolbar changes them too).",
-    "Every menu command and its shortcut.",
+    "Every command, and the keys that run it.",
     "How .lua scripts open from the Assets panel.",
     "Programs that open assets from the Assets panel.",
     "What the editor shows about version control.",
@@ -245,6 +247,101 @@ void EditorApp::setTitleDragRegion(platform::RectF drag, std::vector<platform::R
     m_window->setTitleBarDragRegion(scaled(drag), interactive);
 }
 
+void EditorApp::drawShortcuts(float width, std::string_view query) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    const bool mac = m_nativeMenus || m_integratedTitle;
+    PrefsUi& ui_ = m_prefsUi;
+    if (!ui_.capture.empty()) { // the next keys pressed are the ones
+        const std::string keys = pressedShortcut();
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+            ui_.capture.clear();
+            rebuildMenus();
+        } else if (!keys.empty()) {
+            setShortcut(std::exchange(ui_.capture, {}), keys);
+        }
+    }
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    const std::string note = !ui_.shortcutNote.empty() ? ui_.shortcutNote : "Click a command's keys to change them.";
+    ui::drawText(d, fonts().regular, m.fontUi, {start.x, IM_ROUND(start.y + 4.0f)}, (ui_.shortcutNote.empty() ? c.textMuted : c.statusWarning).u32(), note);
+    ImGui::SetCursorScreenPos({start.x + width - 84.0f, start.y});
+    if (ui::secondaryButton("##resetKeys", nullptr, "Reset All", {84.0f, m.inputHeight}, m_prefs.shortcuts.empty())) {
+        m_prefs.shortcuts.clear();
+        ui_.shortcutNote.clear();
+        saveSettings();
+        rebuildMenus();
+    }
+    ui::debugRect("keys.reset-all");
+
+    // The Scene view's tools, then the menus' commands in their order there.
+    std::vector<std::string> commands;
+    for (const ToolShortcut& t : kToolShortcuts) commands.emplace_back(t.command);
+    const std::function<void(const platform::MenuItem&, const std::string&)> walk = [&](const platform::MenuItem& item, const std::string& path) {
+        for (const platform::MenuItem& child : item.children) walk(child, path + "/" + child.label);
+        if (item.children.empty() && m_defaultKeys.contains(path)) commands.push_back(path);
+    };
+    for (const platform::MenuItem& top : m_menus) walk(top, top.label);
+
+    ImVec2 p{start.x, start.y + m.inputHeight + 8.0f};
+    const ImVec2 top = p;
+    const float rowH = 28.0f;
+    std::string group;
+    for (const std::string& command : commands) {
+        const std::string keys = shortcutOf(command), shownKeys = displayShortcut(keys, mac);
+        if (!query.empty() && !matches(query, command + " " + shownKeys + " " + keys)) continue;
+        const usize slash = command.rfind('/');
+        const std::string where = command.substr(0, slash), label = command.substr(slash + 1);
+        if (where != group) { // File, Edit, ...
+            group = where;
+            std::string title = where;
+            for (usize at = 0; (at = title.find('/', at)) != std::string::npos; at += 5) title.replace(at, 1, "  \xe2\x80\xba  ");
+            p.y += 6.0f;
+            ui::drawText(d, fonts().semibold, m.fontUi, {p.x, IM_ROUND(p.y + 5.0f)}, c.textSecondary.u32(), title);
+            p.y += rowH - 2.0f;
+        }
+        ImGui::PushID(command.c_str());
+        const ImRect row(p, {p.x + width, p.y + rowH});
+        const bool hovered = ImGui::IsWindowHovered() && row.Contains(ImGui::GetIO().MousePos), waiting = ui_.capture == command;
+        if (hovered || waiting) d->AddRectFilled(row.Min, row.Max, c.bgHover.u32(), m.radiusButton);
+        const float cy = p.y + rowH * 0.5f;
+        ui::drawText(d, fonts().regular, m.fontUi, {p.x + 12.0f, IM_ROUND(cy - m.fontUi * 0.6f)}, c.textPrimary.u32(), label);
+        constexpr float kKeys = 150.0f, kSmall = 20.0f;
+        const ImVec2 at{row.Max.x - kKeys - kSmall * 2.0f - 12.0f, cy - 11.0f}, to{at.x + kKeys, cy + 11.0f};
+        ImGui::SetCursorScreenPos(at);
+        if (ImGui::InvisibleButton("##keys", {to.x - at.x, to.y - at.y})) {
+            ui_.capture = waiting ? std::string() : command;
+            ui_.shortcutNote.clear();
+            rebuildMenus(); // without their keys while it waits
+        }
+        ui::debugRect("keys." + command);
+        const bool over = ImGui::IsItemHovered();
+        d->AddRectFilled(at, to, c.bgInput.u32(), m.radiusButton);
+        d->AddRect(at, to, (waiting ? c.brand : over ? c.textMuted : c.borderControl).u32(), m.radiusButton);
+        const std::string text = waiting ? "Press the keys..." : shownKeys.empty() ? "None" : shownKeys;
+        ImFont* font = fonts().regular;
+        const ImVec2 ts = ui::textSize(font, m.fontUi, text);
+        ui::drawText(d, font, m.fontUi, {IM_ROUND((at.x + to.x - ts.x) * 0.5f), IM_ROUND(cy - ts.y * 0.5f)}, (waiting || shownKeys.empty() ? c.textMuted : c.textPrimary).u32(), text);
+        if (!keys.empty() && hovered) {
+            ImGui::SetCursorScreenPos({to.x + 4.0f, cy - kSmall * 0.5f});
+            if (ui::iconButton("##none", icons::kX, kSmall, "No keys")) setShortcut(command, {});
+        }
+        if (m_prefs.shortcuts.contains(command)) { // what it was
+            ImGui::SetCursorScreenPos({to.x + 4.0f + kSmall, cy - kSmall * 0.5f});
+            if (ui::iconButton("##usual", icons::kUndo2, kSmall, std::format("Back to {}", m_defaultKeys[command].empty() ? "none" : displayShortcut(m_defaultKeys[command], mac)).c_str()))
+                setShortcut(command, m_defaultKeys[command]);
+        }
+        ImGui::PopID();
+        p.y += rowH;
+    }
+    if (p.y == top.y) {
+        ui::drawText(d, fonts().regular, m.fontUi, top, c.textMuted.u32(), "No command matches.");
+        p.y += rowH;
+    }
+    ImGui::SetCursorScreenPos(start);
+    ImGui::Dummy({width, p.y - start.y + 8.0f});
+}
+
 void EditorApp::drawPreferences() {
     if (!m_prefsUi.open) return;
     const ScopedMetrics compact(compactMetrics()); // the Inspector's rows and fields
@@ -259,6 +356,7 @@ void EditorApp::drawPreferences() {
     const float W = window->Size.x, H = window->Size.y;
     constexpr float kHeader = 40.0f, kSide = 176.0f;
     bool close = false;
+    const bool captured = !m_prefsUi.capture.empty(); // Esc then only stops waiting for keys
 
     // --- Title, search, close ---
     {
@@ -549,7 +647,7 @@ void EditorApp::drawPreferences() {
               "animation blink accessibility", [this] { applyPreferences(); });
 
     // Scene View
-    toggleRow(2, "Show grid", "The ground grid in the Scene view (G)", &m_ctx.showGrid, "grid");
+    toggleRow(2, "Show grid", "The ground grid in the Scene view", &m_ctx.showGrid, "grid");
     toggleRow(2, "Show pixel grid", "The art's pixels in the 2D view, once zoomed in far enough", &m_ctx.showPixelGrid, "grid 2d");
     toggleRow(2, "Show rulers", "World units along the top and left edges of the 2D view", &m_ctx.showRulers, "2d units");
     toggleRow(2, "Snap moves", "Moving snaps to the move step below (Ctrl inverts)", &m_ctx.snapEnabled, "snapping");
@@ -579,53 +677,8 @@ void EditorApp::drawPreferences() {
     stepRow("##snapAngle", "Rotate step", "Degrees", &m_ctx.snapAngleDegrees, {5.0f, 10.0f, 15.0f, 30.0f, 45.0f, 90.0f}, "°");
     stepRow("##snapScale", "Scale step", "Added per step", &m_ctx.snapScale, {0.01f, 0.05f, 0.1f, 0.25f, 0.5f}, "");
 
-    // Keyboard Shortcuts: every menu command, read-only for now.
-    rows.push_back({3, "Shortcuts", "", {}, [&, this](float width) {
-                        const bool mac = m_nativeMenus || m_integratedTitle;
-                        struct Entry {
-                            std::string label, menu, keys;
-                        };
-                        std::vector<Entry> list;
-                        std::function<void(const platform::MenuItem&, const std::string&)> walk =
-                            [&](const platform::MenuItem& item, const std::string& menu) {
-                                if (item.separator) return;
-                                for (const platform::MenuItem& child : item.children)
-                                    walk(child, menu.empty() ? item.label : menu + " › " + item.label);
-                                if (item.children.empty() && !item.shortcut.empty())
-                                    list.push_back({item.label, menu, displayShortcut(item.shortcut, mac)});
-                            };
-                        for (const platform::MenuItem& top : m_menus) walk(top, {});
-                        if (m_nativeMenus) list.push_back({"Preferences...", "Ayana", displayShortcut("Mod+,", mac)});
-                        list.push_back({"Command Palette", "", displayShortcut("Mod+K", mac)});
-                        const std::string_view q = m_prefsUi.search;
-                        ImDrawList* d = ImGui::GetWindowDrawList();
-                        const float rowH = 26.0f;
-                        int shown = 0;
-                        ImVec2 p = ImGui::GetCursorScreenPos();
-                        const ImVec2 top = p;
-                        for (const Entry& e : list) {
-                            if (!q.empty() && !matches(q, e.menu + " " + e.label + " " + e.keys)) continue;
-                            if (shown++ > 0) d->AddLine({p.x + 16.0f, p.y}, {p.x + width - 16.0f, p.y}, c.borderPanel.u32());
-                            const float cy = p.y + rowH * 0.5f;
-                            const float fs = m.fontUi;
-                            const ImVec2 ls = ui::textSize(fonts().regular, fs, e.label);
-                            ui::drawText(d, fonts().regular, fs, {p.x + 16.0f, IM_ROUND(cy - ls.y * 0.5f)}, c.textPrimary.u32(), e.label);
-                            ui::drawText(d, fonts().regular, m.fontUi, {p.x + 250.0f, IM_ROUND(cy - ls.y * 0.5f)}, c.textMuted.u32(), e.menu);
-                            const ImVec2 ks = ui::textSize(fonts().mono, m.fontMono + 0.5f, e.keys);
-                            const ImVec2 ka{p.x + width - 16.0f - ks.x - 14.0f, cy - 9.0f};
-                            d->AddRectFilled(ka, {ka.x + ks.x + 14.0f, cy + 9.0f}, c.bgRaised.u32(), m.radiusSmall);
-                            d->AddRect(ka, {ka.x + ks.x + 14.0f, cy + 9.0f}, c.borderControl.u32(), m.radiusSmall);
-                            ui::drawText(d, fonts().mono, m.fontMono + 0.5f, {ka.x + 7.0f, IM_ROUND(cy - ks.y * 0.5f)},
-                                         c.textSecondary.u32(), e.keys);
-                            p.y += rowH;
-                        }
-                        if (shown) d->AddRect(top, {top.x + width, p.y}, c.borderPanel.u32(), m.radiusCard);
-                        else ui::drawText(d, fonts().regular, m.fontUi + 0.5f, top, c.textMuted.u32(), "No shortcut matches.");
-                        ImGui::SetCursorScreenPos(top);
-                        ImGui::Dummy({width, std::max(p.y - top.y, 24.0f) + 8.0f});
-                        ImGui::SetCursorScreenPos({top.x, top.y + std::max(p.y - top.y, 24.0f) + 8.0f});
-                        ui::text("Shortcuts can't be changed yet.", fonts().regular, m.fontUi, c.textMuted.u32());
-                    }, "keys keyboard shortcut hotkey"});
+    // Keyboard Shortcuts: every command of the menus, and the Scene view's tools (D-334).
+    rows.push_back({3, "Shortcuts", "", {}, [this](float width) { drawShortcuts(width, m_prefsUi.search); }, "keys keyboard shortcut hotkey"});
 
     // Scripting, External Tools
     textRow(4, "Script editor",
@@ -765,15 +818,8 @@ void EditorApp::drawPreferences() {
         ui::text(searching ? std::format("Settings matching \"{}\"", query) : std::string(kPageBlurbs[m_prefsUi.page]), fonts().regular, m.fontUi, c.textMuted.u32());
         ImGui::SetCursorScreenPos({x0, ImGui::GetCursorScreenPos().y + 8.0f});
 
-        auto shortcutMatches = [&](std::string_view q) {
-            bool any = false;
-            std::function<void(const platform::MenuItem&, const std::string&)> walk = [&](const platform::MenuItem& item,
-                                                                                            const std::string& menu) {
-                for (const platform::MenuItem& child : item.children) walk(child, menu + " " + item.label);
-                if (item.children.empty() && !item.shortcut.empty() && matches(q, menu + " " + item.label)) any = true;
-            };
-            for (const platform::MenuItem& top : m_menus) walk(top, {});
-            return any || matches(q, "keyboard shortcuts keys");
+        const auto shortcutMatches = [&](std::string_view q) {
+            return matches(q, "keyboard shortcuts keys") || std::ranges::any_of(m_defaultKeys, [&](const auto& k) { return matches(q, k.first + " " + shortcutOf(k.first)); });
         };
         // Which rows show: the page's, or every match while searching (once each, grouped by page).
         std::vector<const Row*> visible;
@@ -842,12 +888,16 @@ void EditorApp::drawPreferences() {
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
 
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false) && m_prefsUi.capture.empty() && !captured && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
         if (m_prefsUi.search[0]) m_prefsUi.search[0] = 0;
         else close = true;
     }
     ImGui::End();
     if (close) {
+        if (!m_prefsUi.capture.empty()) {
+            m_prefsUi.capture.clear();
+            rebuildMenus();
+        }
         m_prefsUi.open = false;
         saveSettings();
     }
