@@ -47,7 +47,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all"};
 
 } // namespace
 
@@ -92,6 +92,16 @@ void EditorApp::debugWorkflow() {
         hover(to, x, y);
         hover(to, x, y);
         w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+    };
+    // Turns the wheel over `list` until `what` can be seen.
+    const auto scrollTo = [hover](const std::string& what, const std::string& list, float wheel) {
+        hover(list);
+        for (int i = 0; i < 8; ++i)
+            w.then(4, [what, wheel] {
+                const ui::DebugRect* r = w.find(what);
+                if (!r || r->max.y - r->min.y < 40.0f) ImGui::GetIO().AddMouseWheelEvent(0.0f, wheel);
+            });
+        w.then(6, [] {});
     };
     const auto folder = [this](const std::string& path) {
         w.then(2, [this, path] {
@@ -151,11 +161,13 @@ void EditorApp::debugWorkflow() {
             m_scene.get<scene::MeshRenderer>(ball)->materialAsset = "Materials/gone.material";
             m_commands.markEdit("Set Up");
         });
+        scrollTo("asset.#builtin/Default", "assets.contents", -1.0f);
         drag("asset.#builtin/Default", "scene.view");
         w.then(4, [this, expect] {
             const scene::MeshRenderer* mesh = m_scene.get<scene::MeshRenderer>(m_ctx.selected);
             expect(mesh && mesh->materialAsset.empty(), "the Default material dropped on it takes its material file away");
         });
+        scrollTo("asset.#builtin/Cube", "assets.contents", 1.0f);
         doubleClick("asset.#builtin/Cube");
         w.then(4, [this, expect] { expect(m_scene.size() == before + 2, "a double click adds a Cube"); });
     }
@@ -214,6 +226,32 @@ void EditorApp::debugWorkflow() {
             expect(onDisk("Assets/Audio/coin.wav"), "and undo moves it back");
             expect(m_ctx.files.fixed(m_project->root / "Assets"), "and Assets itself stays where it is");
         });
+    }
+
+    if (name == "create-all") { // everything in the Create menu, one at a time, drawn for a few frames
+        static usize before = 0, steps = 0;
+        static std::vector<platform::MenuItem> all;
+        const std::function<void(const std::vector<platform::MenuItem>&)> gather = [&gather](const std::vector<platform::MenuItem>& items) {
+            for (const platform::MenuItem& i : items) {
+                if (i.label == "Script" || i.separator) continue; // makes files
+                if (i.children.empty()) all.push_back(i);
+                else gather(i.children);
+            }
+        };
+        gather(createMenuItems(false));
+        w.then(1, [this] { m_ctx.dimension = 0; });
+        for (usize i = 0; i < all.size(); ++i) {
+            w.then(1, [this, i] {
+                before = m_scene.size();
+                steps = m_commands.undoCount();
+                all[i].action();
+            });
+            w.then(3, [this, expect, i] {
+                expect(m_scene.size() > before && m_commands.undoCount() == steps + 1, std::format("Create > {} makes it in one undo step", all[i].label));
+                m_commands.undo();
+            });
+            w.then(1, [this, expect, i] { expect(m_scene.size() == before, std::format("and undo takes the {} away", all[i].label)); });
+        }
     }
 
     if (name == "asset-info") {

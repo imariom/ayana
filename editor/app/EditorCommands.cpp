@@ -158,10 +158,19 @@ void EditorCommands::applyEffectPreset(EntityId id, ParticlePreset preset) {
     if (e3) applyParticlePreset(*e3, preset);
 }
 
+static constexpr std::pair<EditorCommands::Create, render::MeshId> kMeshes[] = {
+    {EditorCommands::Create::Plane, render::MeshId::Plane},       {EditorCommands::Create::Cube, render::MeshId::Cube},
+    {EditorCommands::Create::Sphere, render::MeshId::Sphere},     {EditorCommands::Create::Capsule, render::MeshId::Capsule},
+    {EditorCommands::Create::Cylinder, render::MeshId::Cylinder}, {EditorCommands::Create::Cone, render::MeshId::Cone},
+    {EditorCommands::Create::Rock, render::MeshId::Rock},
+};
+
 EntityId EditorCommands::createBuiltin(std::string_view name, EntityId parent, std::optional<math::vec3> at) {
     const BuiltinAsset* b = findBuiltin(name);
     if (!b || b->kind != BuiltinAsset::Kind::Mesh) return kNoEntity;
-    return create(b->mesh == render::MeshId::Cube ? Create::Cube : b->mesh == render::MeshId::Rock ? Create::Rock : Create::Sphere, parent, at);
+    for (const auto& [what, mesh] : kMeshes)
+        if (mesh == b->mesh) return create(what, parent, at);
+    return kNoEntity;
 }
 
 bool EditorCommands::setMaterial(EntityId id, const std::string& materialPath) {
@@ -180,7 +189,26 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     const char* base = "GameObject";
     switch (what) {
     case Create::Empty: base = "GameObject"; break;
+    case Create::Plane: base = "Plane"; break;
     case Create::Cube: base = "Cube"; break;
+    case Create::Capsule: base = "Capsule"; break;
+    case Create::Cylinder: base = "Cylinder"; break;
+    case Create::Cone: base = "Cone"; break;
+    case Create::Water: base = "Water"; break;
+    case Create::Fluid: base = "Fluid"; break;
+    case Create::Cloth: base = "Cloth"; break;
+    case Create::Hair: base = "Hair"; break;
+    case Create::Road: base = "Road"; break;
+    case Create::Scatter: base = "Scatter"; break;
+    case Create::NavigationMesh: base = "Navigation Mesh"; break;
+    case Create::WorldStreamer: base = "World Streamer"; break;
+    case Create::GlobalIllumination: base = "Global Illumination"; break;
+    case Create::PhysicsCube: base = "Physics Cube"; break;
+    case Create::Character: base = "Character"; break;
+    case Create::BreakableWall: base = "Breakable Wall"; break;
+    case Create::Water2D: base = "Water 2D"; break;
+    case Create::PixelWorld: base = "Pixel World"; break;
+    case Create::GlobalIllumination2D: base = "Global Illumination 2D"; break;
     case Create::Sphere: base = "Sphere"; break;
     case Create::Rock: base = "Rock"; break;
     case Create::Sprite: base = "Sprite"; break;
@@ -238,14 +266,52 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     s.transform(e).position = math::transformPoint(math::inverse(parentWorld), world);
     switch (what) {
     case Create::Empty: break;
+    case Create::Plane:
     case Create::Cube:
     case Create::Sphere:
+    case Create::Capsule:
+    case Create::Cylinder:
+    case Create::Cone:
     case Create::Rock: {
         scene::MeshRenderer mr;
-        mr.mesh = what == Create::Cube ? render::MeshId::Cube : what == Create::Rock ? render::MeshId::Rock : render::MeshId::Sphere;
+        for (const auto& [kind, mesh] : kMeshes)
+            if (kind == what) mr.mesh = mesh;
         s.set(e, mr);
+        if (what == Create::Plane) s.transform(e).scale = {10.0f, 1.0f, 10.0f}; // a floor to stand things on
         break;
     }
+    case Create::Water: s.set<scene::Water3D>(e); break;
+    case Create::Fluid: s.set<scene::Fluid>(e); break;
+    case Create::Cloth: s.set<scene::Cloth>(e); break;
+    case Create::Hair: s.set<scene::Hair>(e); break;
+    case Create::Road: s.set<scene::Road>(e); break;
+    case Create::Scatter: s.set<scene::Scatter>(e); break;
+    case Create::NavigationMesh: s.set<scene::NavigationMesh>(e); break;
+    case Create::WorldStreamer: s.set<scene::WorldStreamer>(e); break;
+    case Create::GlobalIllumination: s.set<scene::GlobalIllumination>(e); break;
+    case Create::PhysicsCube:
+        s.set<scene::MeshRenderer>(e);
+        s.set<scene::Collider3D>(e);
+        s.set<scene::RigidBody3D>(e);
+        break;
+    case Create::Character: { // ready to be moved by a script
+        s.set<scene::MeshRenderer>(e, {.mesh = render::MeshId::Capsule});
+        scene::Collider3D body;
+        body.shape = scene::ColliderShape3D::Capsule;
+        s.set(e, body);
+        s.set<scene::CharacterController3D>(e);
+        break;
+    }
+    case Create::BreakableWall: {
+        s.set<scene::MeshRenderer>(e);
+        s.set<scene::Collider3D>(e);
+        s.set<scene::Breakable>(e);
+        s.transform(e).scale = {3.0f, 2.0f, 0.3f};
+        break;
+    }
+    case Create::Water2D: s.set<scene::Water2D>(e); break;
+    case Create::PixelWorld: s.set<scene::PixelWorld>(e); break;
+    case Create::GlobalIllumination2D: s.set<scene::GlobalIllumination2D>(e); break;
     case Create::Sprite: {
         scene::SpriteRenderer sr;
         sr.texture = findTexture(m_ctx, "player");

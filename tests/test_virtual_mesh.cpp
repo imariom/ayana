@@ -1,5 +1,7 @@
 // Virtualized geometry's hierarchy (TODO 4.14, D-289): clusters of a mesh at every level of detail, and the choice the
 // GPU makes among them, worked out here on the CPU.
+#include <ayana/render/Mesh.h>
+#include <ayana/render/RenderWorld.h>
 #include <ayana/render/VirtualMesh.h>
 #include <doctest/doctest.h>
 
@@ -74,4 +76,28 @@ TEST_CASE("virtual mesh: a cut at an error is a whole mesh, coarser as the error
     const MeshData& shape = rockShape();
     CHECK(shape.indices.size() == u64{1280} * 3);
     for (const Vertex& v : shape.vertices) CHECK(math::length(v.position) < 1.4f);
+}
+
+TEST_CASE("mesh: every built-in shape faces outward and fits its collider's size") {
+    using render::MeshId;
+    const std::pair<MeshId, math::vec3> kSizes[] = {{MeshId::Plane, {1, 0, 1}}, {MeshId::Cube, {1, 1, 1}}, {MeshId::Sphere, {1, 1, 1}},
+                                              {MeshId::Capsule, {1, 2, 1}}, {MeshId::Cylinder, {1, 1, 1}}, {MeshId::Cone, {1, 1, 1}}};
+    for (const auto& [id, size] : kSizes) {
+        CAPTURE(static_cast<int>(id));
+        const render::MeshData& m = render::shapeOf(id);
+        REQUIRE(m.tangents.size() == m.vertices.size());
+        math::vec3 lo(1e9f), hi(-1e9f);
+        for (const render::Vertex& v : m.vertices) {
+            lo = math::min(lo, v.position);
+            hi = math::max(hi, v.position);
+            CHECK(math::length(v.normal) == doctest::Approx(1.0f));
+        }
+        CHECK(math::length(hi - lo - size) < 0.01f);
+        for (usize i = 0; i + 2 < m.indices.size(); i += 3) {
+            const render::Vertex &a = m.vertices[m.indices[i]], &b = m.vertices[m.indices[i + 1]], &c = m.vertices[m.indices[i + 2]];
+            const math::vec3 across = math::cross(b.position - a.position, c.position - a.position);
+            if (math::length(across) < 1e-7f) continue; // at a sphere's pole
+            CHECK(math::dot(across, a.normal + b.normal + c.normal) > 0.0f);
+        }
+    }
 }

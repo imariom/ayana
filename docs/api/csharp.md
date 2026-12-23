@@ -1565,7 +1565,7 @@ Hinge: turns about one point (limits, motor). Distance: keeps a fixed length. Sp
 
 Rock: 1.3 million triangles, as virtualized geometry (D-289)
 
-`None`, `Cube`, `Sphere`, `Quad`, `Rock`
+`None`, `Cube`, `Sphere`, `Quad`, `Rock`, `Plane`, `Cylinder`, `Capsule`, `Cone`
 
 ### Mode
 

@@ -195,7 +195,10 @@ private:
     StorageRing m_lights, m_lightCells, m_lines;
     LightGrid m_lightGrid;
     std::vector<LocalLight> m_viewLights; // those that reach this view
-    GpuMesh m_cube, m_sphere, m_quad;
+    // The built-in meshes, by MeshId; the rock is m_virtual's.
+    static constexpr std::pair<MeshId, const char*> kShapes[] = {{MeshId::Cube, "Cube"}, {MeshId::Sphere, "Sphere"}, {MeshId::Quad, "Quad"}, {MeshId::Plane, "Plane"},
+                                                                 {MeshId::Cylinder, "Cylinder"}, {MeshId::Capsule, "Capsule"}, {MeshId::Cone, "Cone"}};
+    std::array<GpuMesh, 9> m_shapes;
     // Lit sprites (D-280): this frame's draws, with theirs resolved (turned to the camera, a material), and their materials.
     std::span<const DrawItem> m_draws;
     std::vector<DrawItem> m_resolved;

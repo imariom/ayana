@@ -161,9 +161,7 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     m_jointLayout = ctx.device.createDescriptorSetLayout({posing});
     m_joints = {.what = "joints", .stride = sizeof(mat4), .perFrame = 1024, .maxPerFrame = 1u << 17};
     ctx.createRing(m_joints, m_joints.perFrame);
-    m_cube = uploadMesh(ctx.device, makeCube(0.5f), "Cube");
-    m_sphere = uploadMesh(ctx.device, makeSphere(0.5f), "Sphere");
-    m_quad = uploadMesh(ctx.device, makeQuad(), "Quad");
+    for (const auto& [id, name] : kShapes) m_shapes[static_cast<usize>(id)] = uploadMesh(ctx.device, shapeOf(id), name);
     using rhi::Filter, rhi::AddressMode;
     m_spritePixelated = ctx.device.createSampler({.minFilter = Filter::Nearest, .magFilter = Filter::Nearest, .mipFilter = Filter::Nearest,
                                                   .addressU = AddressMode::ClampToEdge, .addressV = AddressMode::ClampToEdge, .addressW = AddressMode::ClampToEdge});
@@ -171,9 +169,7 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
 }
 
 Scene3D::~Scene3D() {
-    destroyMesh(m_ctx.device, m_cube);
-    destroyMesh(m_ctx.device, m_sphere);
-    destroyMesh(m_ctx.device, m_quad);
+    for (const auto& [id, name] : kShapes) destroyMesh(m_ctx.device, m_shapes[static_cast<usize>(id)]);
     m_ctx.device.destroy(m_spritePixelated);
     m_ctx.device.destroy(m_spriteSmooth);
     for (const auto& [key, set] : m_textureSets) m_ctx.device.destroy(set);
@@ -202,13 +198,9 @@ Scene3D::~Scene3D() {
 }
 
 const GpuMesh* Scene3D::mesh(MeshId id) {
-    switch (id) {
-    case MeshId::Rock: return m_virtual.regular(id);
-    case MeshId::Cube: return &m_cube;
-    case MeshId::Sphere: return &m_sphere;
-    case MeshId::Quad: return &m_quad;
-    default: return nullptr;
-    }
+    if (id == MeshId::Rock) return m_virtual.regular(id);
+    const auto i = static_cast<usize>(id);
+    return i < m_shapes.size() && m_shapes[i].vertexBuffer ? &m_shapes[i] : nullptr;
 }
 
 void Scene3D::dropClothMesh(ClothMesh& m) {

@@ -646,7 +646,7 @@ private:
                 triangles.push_back({base + static_cast<JPH::uint32>(indices[i]), base + static_cast<JPH::uint32>(indices[i + 1]), base + static_cast<JPH::uint32>(indices[i + 2]), 0});
         };
         if (s.primitive != render::MeshId::None) {
-            const render::MeshData data = s.primitive == render::MeshId::Rock ? render::rockShape() : s.primitive == render::MeshId::Cube ? render::makeCube() : render::makeSphere(0.5f, 16, 8);
+            const render::MeshData data = s.primitive == render::MeshId::Sphere ? render::makeSphere(0.5f, 16, 8) : render::shapeOf(s.primitive);
             add(data.vertices, data.indices, mat4::identity());
         } else if (!s.model.empty() && m_settings.assets) {
             std::string error = "it isn't in the project";
@@ -1043,7 +1043,7 @@ private:
         };
         if (!mr || mr->model.empty()) {
             const render::MeshId mesh = mr ? mr->mesh : render::MeshId::Cube;
-            const render::MeshData data = mesh == render::MeshId::Rock ? render::rockShape() : mesh == render::MeshId::Sphere ? render::makeSphere(0.5f, 16, 8) : render::makeCube();
+            const render::MeshData data = mesh == render::MeshId::Sphere ? render::makeSphere(0.5f, 16, 8) : render::shapeOf(mesh == render::MeshId::None ? render::MeshId::Cube : mesh);
             add(data.vertices);
         } else if (m_settings.assets) {
             std::string error = "it isn't in the project";

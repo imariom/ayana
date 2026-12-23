@@ -64,6 +64,10 @@ bool formOf(const DrawItem& d, Form& f) {
     case MeshId::Sphere: f = {{}, {0.5f, 0.5f, 0.5f}, true}; return true;
     case MeshId::Rock: f = {{}, {0.95f, 0.95f, 0.95f}, true}; return true; // the rock's lumps, on average
     case MeshId::Quad: f = {{}, {0.5f, 0.5f, 0.01f}, false}; return true;
+    case MeshId::Plane: f = {{}, {0.5f, 0.01f, 0.5f}, false}; return true;
+    case MeshId::Cylinder: f = {{}, {0.44f, 0.5f, 0.44f}, false}; return true; // a box of the same volume
+    case MeshId::Capsule: f = {{}, {0.5f, 1.0f, 0.5f}, true}; return true;
+    case MeshId::Cone: f = {{0, -0.2f, 0}, {0.32f, 0.3f, 0.32f}, false}; return true;
     default: return false;
     }
 }

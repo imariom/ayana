@@ -258,8 +258,7 @@ struct EditorContext {
     bool is2D() const { return dimension == 1; }
 
     // Asset thumbnails rendered once at startup (see EditorApp::renderThumbnails).
-    rhi::TextureHandle thumbnailCube;
-    rhi::TextureHandle thumbnailSphere;
+    std::array<rhi::TextureHandle, 9> thumbnailShapes; // the built-in meshes, by MeshId
     rhi::TextureHandle thumbnailMaterial;
     // Model assets: rendered on demand (the Assets panel asks, EditorApp renders a few per frame).
     struct ModelThumbnail {

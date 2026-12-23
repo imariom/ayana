@@ -20,7 +20,7 @@ struct GpuSky;
 namespace ayana::render {
 
 AYANA_ENUM()
-enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2, Quad = 3, Rock = 4 }; // Rock: 1.3 million triangles, as virtualized geometry (D-289)
+enum class MeshId : u32 { None = 0, Cube = 1, Sphere = 2, Quad = 3, Rock = 4, Plane = 5, Cylinder = 6, Capsule = 7, Cone = 8 }; // Rock: 1.3 million triangles, as virtualized geometry (D-289)
 
 AYANA_STRUCT()
 struct Material {

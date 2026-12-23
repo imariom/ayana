@@ -1,5 +1,7 @@
 #include "EditorApp.h"
 
+#include "BuiltinAssets.h"
+
 #include "../panels/AssetsPanel.h"
 #include "../panels/AssistPanel.h"
 #include "../panels/FileSystemPanel.h"
@@ -229,7 +231,9 @@ EditorApp::~EditorApp() {
     if (m_modelThumbRendererReady) m_modelThumbRenderer.shutdown();
     for (auto& [path, thumb] : m_ctx.modelThumbnails)
         if (thumb.texture && m_device) m_device->destroy(thumb.texture);
-    for (rhi::TextureHandle* t : {&m_ctx.thumbnailCube, &m_ctx.thumbnailSphere, &m_ctx.thumbnailMaterial})
+    for (rhi::TextureHandle& t : m_ctx.thumbnailShapes)
+        if (t) m_device->destroy(std::exchange(t, {}));
+    for (rhi::TextureHandle* t : {&m_ctx.thumbnailMaterial})
         if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
     m_scripts.shutdown();
@@ -1247,16 +1251,15 @@ void EditorApp::renderThumbnails(rhi::CommandList& cmd) {
     for (const scene::EntityId e : m_scene.all())
         if (const scene::MeshRenderer* mr = m_scene.get<scene::MeshRenderer>(e)) mat = mr->material;
 
-    const std::array<std::pair<render::MeshId, rhi::TextureHandle*>, 3> jobs = {{
-        {render::MeshId::Cube, &m_ctx.thumbnailCube},
-        {render::MeshId::Sphere, &m_ctx.thumbnailSphere},
-        {render::MeshId::Sphere, &m_ctx.thumbnailMaterial},
-    }};
+    std::vector<std::pair<render::MeshId, rhi::TextureHandle*>> jobs{{render::MeshId::Sphere, &m_ctx.thumbnailMaterial}};
+    for (const BuiltinAsset& b : builtinAssets()) // the rock takes a while to make: an icon stands for it
+        if (b.kind == BuiltinAsset::Kind::Mesh && b.mesh != render::MeshId::Rock) jobs.emplace_back(b.mesh, &m_ctx.thumbnailShapes[static_cast<usize>(b.mesh)]);
     for (std::size_t i = 0; i < jobs.size(); ++i) {
         *jobs[i].second = makeTarget("AssetThumbnail");
         world.draws.clear();
-        render::Material m = i == 1 ? render::Material{{0.70f, 0.70f, 0.72f}, 0.0f, 0.55f} : mat;
-        world.draws.push_back({jobs[i].first, nullptr, math::rotation(math::quat::fromAxisAngle({0, 1, 0}, 0.5f)), m});
+        render::Material m = i == 0 ? mat : render::Material{{0.70f, 0.70f, 0.72f}, 0.0f, 0.55f};
+        const float fit = jobs[i].first == render::MeshId::Capsule ? 0.6f : 1.0f; // it's two units high
+        world.draws.push_back({jobs[i].first, nullptr, math::trs({}, math::quat::fromAxisAngle({0, 1, 0}, 0.5f), math::vec3(fit)), m});
         m_thumbnailRenderer.render(cmd, world, cam, *jobs[i].second, size, size);
         const rhi::TextureBarrier b[] = {{*jobs[i].second, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
         cmd.barrier(b);

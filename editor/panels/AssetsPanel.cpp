@@ -93,8 +93,9 @@ void drawAssetThumbnail(ImDrawList* dl, EditorContext& ctx, const AssetInfo& a, 
 }
 
 void drawBuiltinThumbnail(ImDrawList* dl, EditorContext& ctx, const BuiltinAsset& b, ImVec2 min, ImVec2 max) {
-    rhi::TextureHandle tex = b.mesh == render::MeshId::Cube ? ctx.thumbnailCube : b.mesh == render::MeshId::Sphere ? ctx.thumbnailSphere
-                             : b.kind == BuiltinAsset::Kind::Material ? ctx.thumbnailMaterial : rhi::TextureHandle{};
+    const rhi::TextureHandle tex = b.kind == BuiltinAsset::Kind::Mesh       ? ctx.thumbnailShapes[static_cast<usize>(b.mesh)]
+                                   : b.kind == BuiltinAsset::Kind::Material ? ctx.thumbnailMaterial
+                                                                            : rhi::TextureHandle{};
     if (const ImTextureID native = ui::texture(tex)) {
         dl->AddImageRounded(native, min, max, {0, 0}, {1, 1}, IM_COL32_WHITE,
                             metrics().radiusButton);
@@ -551,6 +552,7 @@ void AssetsPanel::draw(EditorContext& ctx) {
     }
     ImGui::SameLine(0.0f, 16.0f);
     ImGui::BeginChild("##contents", {0, 0}, ImGuiChildFlags_None);
+    ui::debugRect("assets.contents", ImGui::GetWindowPos(), {ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), ImGui::GetWindowPos().y + ImGui::GetWindowHeight()});
     drawContents(ctx);
     scrollWhileDragging();
     // Right-click on empty space: create / import / reveal in this folder.

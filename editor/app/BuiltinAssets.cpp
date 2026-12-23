@@ -8,9 +8,13 @@ namespace ayana::editor {
 std::span<const BuiltinAsset> builtinAssets() {
     using enum BuiltinAsset::Kind;
     static constexpr std::array kAssets{
+        BuiltinAsset{"Plane", Mesh, render::MeshId::Plane, "A floor of one unit, seen from above. Drag it into the scene or onto an object in the Hierarchy."},
         BuiltinAsset{"Cube", Mesh, render::MeshId::Cube, "One unit on each side. Drag it into the scene or onto an object in the Hierarchy."},
         BuiltinAsset{"Sphere", Mesh, render::MeshId::Sphere, "One unit across. Drag it into the scene or onto an object in the Hierarchy."},
-        BuiltinAsset{"Rock", Mesh, render::MeshId::Rock, "1.3 million triangles, drawn with only the detail that can be seen. Drag it into the scene."},
+        BuiltinAsset{"Capsule", Mesh, render::MeshId::Capsule, "Two units high, one across: the size of a person's collider. Drag it into the scene or onto an object in the Hierarchy."},
+        BuiltinAsset{"Cylinder", Mesh, render::MeshId::Cylinder, "One unit high and across. Drag it into the scene or onto an object in the Hierarchy."},
+        BuiltinAsset{"Cone", Mesh, render::MeshId::Cone, "One unit high and across. Drag it into the scene or onto an object in the Hierarchy."},
+        BuiltinAsset{"Rock", Mesh, render::MeshId::Rock, "1.3 million triangles, drawn with only the detail that can be seen. Drag it into the scene or onto an object in the Hierarchy."},
         BuiltinAsset{"Default", Material, render::MeshId::None, "What a new object looks like. Drop it on an object to go back to it from a material file."},
         BuiltinAsset{"mesh_pbr", Shader, render::MeshId::None, "Draws meshes: materials, lights and shadows. The engine uses it on its own."},
         BuiltinAsset{"grid", Shader, render::MeshId::None, "Draws the 3D Scene view's grid. The engine uses it on its own."},

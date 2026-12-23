@@ -4149,6 +4149,16 @@ of opening at once.
 **Tooltips:** The Hub draws its tooltips in its own colors and inside its own window. The editor's light-theme
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
+## D-332 Create makes everything the engine has (2026-12-23, the owner's request)
+
+* **New built-in meshes:** Plane, Capsule, Cylinder and Cone, beside Cube, Sphere and Rock. `render::shapeOf` has the shape of
+  each, for drawing, picking, outlines and colliders alike. A Plane is made 10 units wide. The capsule is two units high, as a
+  Collider 3D's is.
+* **3D Object** also has Water, Fluid, Cloth and Hair, and three with their physics set up: Physics Cube, Character and
+  Breakable Wall. **2D Object:** Water 2D and Pixel World. **Level:** Road, Scatter, Navigation Mesh, World Streamer.
+  **Light:** both kinds of Global Illumination. Before, they were only found through Add Component.
+* The particle emitters moved into **Effects**, with their presets.
+
 ## D-331 FileSystem edits files too (2026-12-23, the owner's request)
 
 It only showed them. Its menu now has Create (a folder, or an empty text, Markdown, Lua or C++ file, whose name is asked for at

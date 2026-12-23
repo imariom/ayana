@@ -246,21 +246,30 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
         };
     };
     return {item(asChild ? "Empty Child" : "Empty Object", asChild ? "" : "Mod+Shift+E", make(C::Empty)),
-            submenu("3D Object", {item("Cube", {}, make(C::Cube)), item("Sphere", {}, make(C::Sphere))}),
-            submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap))}),
+            submenu("3D Object", {item("Plane", {}, make(C::Plane)), item("Cube", {}, make(C::Cube)), item("Sphere", {}, make(C::Sphere)),
+                                  item("Capsule", {}, make(C::Capsule)), item("Cylinder", {}, make(C::Cylinder)), item("Cone", {}, make(C::Cone)),
+                                  item("Rock", {}, make(C::Rock)), sep(),
+                                  item("Water", {}, make(C::Water)), item("Fluid", {}, make(C::Fluid)), item("Cloth", {}, make(C::Cloth)),
+                                  item("Hair", {}, make(C::Hair)), sep(),
+                                  item("Physics Cube", {}, make(C::PhysicsCube)), item("Character", {}, make(C::Character)),
+                                  item("Breakable Wall", {}, make(C::BreakableWall))}),
+            submenu("2D Object", {item("Sprite", {}, make(C::Sprite)), item("Tilemap", {}, make(C::Tilemap)), sep(),
+                                  item("Water 2D", {}, make(C::Water2D)), item("Pixel World", {}, make(C::PixelWorld))}),
+            submenu("Level", {item("Road", {}, make(C::Road)), item("Scatter", {}, make(C::Scatter)),
+                              item("Navigation Mesh", {}, make(C::NavigationMesh)), item("World Streamer", {}, make(C::WorldStreamer))}),
             submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), item("Point Light", {}, make(C::PointLight)),
-                              item("Spot Light", {}, make(C::SpotLight)),
-                              item("2D Light", {}, make(C::Light2D)), item("Sky and Fog", {}, make(C::Environment)), item("Post Processing", {}, make(C::PostProcessing))}),
-            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
-            item("Particle Emitter 2D", {}, make(C::ParticleEmitter)), item("Particle Emitter 3D", {}, make(C::ParticleEmitter3D)),
-            submenu("Effects", [this, asChild] {
-                std::vector<MenuItem> effects;
+                              item("Spot Light", {}, make(C::SpotLight)), item("2D Light", {}, make(C::Light2D)), sep(),
+                              item("Global Illumination", {}, make(C::GlobalIllumination)), item("Global Illumination 2D", {}, make(C::GlobalIllumination2D)), sep(),
+                              item("Sky and Fog", {}, make(C::Environment)), item("Post Processing", {}, make(C::PostProcessing))}),
+            submenu("Effects", [this, asChild, make] {
+                std::vector<MenuItem> effects{item("Particle Emitter 2D", {}, make(C::ParticleEmitter)), item("Particle Emitter 3D", {}, make(C::ParticleEmitter3D)), sep()};
                 for (const ParticlePreset p : particlePresets())
                     effects.push_back(item(particlePresetName(p), {}, [this, asChild, p] {
                         m_commands.createEffect(p, asChild ? m_ctx.selected : scene::kNoEntity);
                     }));
                 return effects;
             }()),
+            item("Camera", {}, make(C::Camera)), item("Audio Source", {}, make(C::AudioSource)),
             submenu("UI", {item("Canvas", {}, make(C::UiCanvas)), item("Panel", {}, make(C::UiPanel)),
                            item("Image", {}, make(C::UiImage)), item("Text", {}, make(C::UiText)),
                            item("Button", {}, make(C::UiButton)), item("Toggle", {}, make(C::UiToggle)),
