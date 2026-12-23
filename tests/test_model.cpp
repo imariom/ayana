@@ -32,6 +32,41 @@ TEST_CASE("load a .gltf with a node hierarchy and two materials") {
     for (const assets::ModelVertex& v : model->meshes[1].vertices) CHECK(math::length(v.normal) == doctest::Approx(1.0f));
 }
 
+TEST_CASE("models: clear coat, sheen and light that passes through come from the file, and survive the import cache") { // D-361
+    const auto dir = std::filesystem::temp_directory_path() / "ayana_rich_model";
+    std::filesystem::create_directories(dir);
+    {
+        std::ofstream f(dir / "rich.gltf");
+        f << R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+             R"("extensionsUsed":["KHR_materials_clearcoat","KHR_materials_sheen","KHR_materials_diffuse_transmission"],)"
+             R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[0.5,0.5,0.25,1]},"extensions":{)"
+             R"("KHR_materials_clearcoat":{"clearcoatFactor":0.75,"clearcoatRoughnessFactor":0.25},)"
+             R"("KHR_materials_sheen":{"sheenColorFactor":[0.5,0.25,1],"sheenRoughnessFactor":0.5},)"
+             R"("KHR_materials_diffuse_transmission":{"diffuseTransmissionFactor":0.5,"diffuseTransmissionColorFactor":[0.5,0.25,0.5]}}},{}],)"
+             R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0},{"attributes":{"POSITION":0},"material":1}]}],)"
+             R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],)"
+             R"("bufferViews":[{"buffer":0,"byteLength":36}],)"
+             R"("buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}]})";
+    }
+    std::string error;
+    for (int time = 0; time < 2; ++time) { // the second from the cache
+        const auto model = assets::importModel(dir / "rich.gltf", {}, dir / "cache", &error);
+        REQUIRE_MESSAGE(model, error);
+        REQUIRE(model->materials.size() >= 2);
+        const assets::ModelMaterial& m = model->materials[0];
+        CHECK(m.clearCoat == 0.75f);
+        CHECK(m.coatRoughness == 0.25f);
+        CHECK(m.sheen == math::vec3{0.5f, 0.25f, 1.0f});
+        CHECK(m.sheenRoughness == 0.5f);
+        CHECK(m.lightThrough == 0.5f);
+        CHECK(m.throughColor == math::vec3{1.0f, 0.5f, 1.0f}); // a tint of the base color here
+        CHECK(model->materials[1].clearCoat == 0.0f);
+        CHECK(model->materials[1].lightThrough == 0.0f);
+    }
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
 TEST_CASE("load a binary .glb") {
     std::string error;
     const auto model = assets::loadModel(kModels / "rock.glb", &error);

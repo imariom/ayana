@@ -103,6 +103,12 @@ MaterialAsset MaterialCache::settingsOf(const std::string& model, const assets::
     m.blend = from.alpha == Alpha::Mask ? MaterialBlend::Cutout : from.alpha == Alpha::Blend ? MaterialBlend::Transparent : MaterialBlend::Opaque;
     m.cutoff = from.cutoff;
     m.doubleSided = from.doubleSided;
+    m.clearCoat = from.clearCoat;
+    m.coatRoughness = from.coatRoughness;
+    m.sheen = from.sheen;
+    m.sheenRoughness = from.sheenRoughness;
+    m.lightThrough = from.lightThrough;
+    m.throughColor = from.throughColor;
     return m;
 }
 

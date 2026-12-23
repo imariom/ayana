@@ -58,8 +58,9 @@ struct alignas(16) ObjectInstance {
     math::vec4 baseColor, material, emissive, uvScale;
     u32 joints[4]{}; // where they start, and did in the last frame
     math::mat4 before; // the model matrix of the last frame
+    math::vec4 coat, sheen, through; // D-361
 };
-static_assert(sizeof(ObjectInstance) == 272);
+static_assert(sizeof(ObjectInstance) == 320); // occlusion.slang copies them whole, as 20 float4: change its number too
 
 // Per-frame data that shaders read by index (sprites, objects): one region per frame in flight. It starts small and
 // doubles when a frame needs more (D-140, D-227), up to `maxPerFrame`.

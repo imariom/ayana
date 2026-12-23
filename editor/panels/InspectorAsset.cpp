@@ -166,6 +166,10 @@ void InspectorPanel::drawMaterial(EditorContext& ctx, const std::string& path) {
         const auto& m = *static_cast<const render::MaterialAsset*>(object);
         if (f.name == "opacity") return m.blend != render::MaterialBlend::Opaque;
         if (f.name == "cutoff") return m.blend == render::MaterialBlend::Cutout;
+        if (!m.shader.empty() && (f.name == "clearCoat" || f.name == "sheen" || f.name == "lightThrough")) return false; // its shader lights it
+        if (f.name == "coatRoughness") return m.shader.empty() && m.clearCoat > 0.0f;
+        if (f.name == "sheenRoughness") return m.shader.empty() && math::dot(m.sheen, m.sheen) > 0.0f;
+        if (f.name == "throughColor" || f.name == "throughDepth") return m.shader.empty() && m.lightThrough > 0.0f;
         if (f.name == "normalStrength") return !m.normalTexture.empty();
         if (f.name == "occlusionStrength") return !m.occlusionTexture.empty();
         if (f.name == "tiling")

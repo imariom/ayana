@@ -150,6 +150,24 @@ private:
                                                              : ModelMaterial::Alpha::Opaque;
         if (out.alpha == ModelMaterial::Alpha::Mask) out.cutoff = m.alpha_cutoff;
         out.doubleSided = m.double_sided;
+        const auto part = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
+        if (m.has_clearcoat) {
+            out.clearCoat = part(m.clearcoat.clearcoat_factor);
+            out.coatRoughness = part(m.clearcoat.clearcoat_roughness_factor);
+        }
+        if (m.has_sheen) {
+            const float* c = m.sheen.sheen_color_factor;
+            out.sheen = {part(c[0]), part(c[1]), part(c[2])};
+            out.sheenRoughness = part(m.sheen.sheen_roughness_factor);
+        }
+        if (m.has_diffuse_transmission) {
+            const cgltf_diffuse_transmission& t = m.diffuse_transmission;
+            out.lightThrough = part(t.diffuse_transmission_factor);
+            const float* c = t.diffuse_transmission_color_factor;
+            // glTF has it apart from the base color, here it's a tint of that. With a texture of its own, which is a leaf's color again, it's one already.
+            const auto tint = [&](float color, float base) { return part(t.diffuse_transmission_color_texture.texture ? color : color / std::max(base, 0.01f)); };
+            out.throughColor = {tint(c[0], out.baseColor.x), tint(c[1], out.baseColor.y), tint(c[2], out.baseColor.z)};
+        }
         return out;
     }
 

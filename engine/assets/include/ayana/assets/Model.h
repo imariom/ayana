@@ -38,6 +38,11 @@ struct ModelMaterial {
     enum class Alpha : u8 { Opaque, Mask, Blend } alpha = Alpha::Opaque;
     float cutoff = 0.5f;
     bool doubleSided = false;
+    // KHR_materials_clearcoat, _sheen and _diffuse_transmission (D-361), without their textures.
+    float clearCoat = 0.0f, coatRoughness = 0.0f;
+    math::vec3 sheen{};
+    float sheenRoughness = 0.0f, lightThrough = 0.0f;
+    math::vec3 throughColor{1, 1, 1}; // times the base color
     // Images: a file relative to the model ("textures/bark.png"), or "#2" for the third image inside it. Empty: none.
     std::string baseColorTexture, metallicRoughnessTexture, normalTexture, emissiveTexture, occlusionTexture;
 };

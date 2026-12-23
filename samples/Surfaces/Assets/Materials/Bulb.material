@@ -1,0 +1,5 @@
+# Ayana material
+base_color = 0 0 0
+roughness = 1
+emissive = 1 0.72 0.4
+emissive_strength = 12

@@ -89,6 +89,11 @@ struct VSOut {
     nointerpolation float4 material : TEXCOORD1;
     nointerpolation float4 emissive : TEXCOORD2;
     nointerpolation float2 occlusion : TEXCOORD3; // the map's strength, and 1 for a material whose color is added (-1: takes no decals)
+#ifdef RICH // as in ObjectData (D-361)
+    nointerpolation float4 coat : TEXCOORD4;
+    nointerpolation float4 sheen : TEXCOORD5;
+    nointerpolation float4 through : TEXCOORD6;
+#endif
 };
 
 VSOut transform(VSIn i, float4 color, ObjectData object) {
@@ -103,6 +108,11 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
     o.material = object.material;
     o.emissive = object.emissive;
     o.occlusion = object.uvScale.zw;
+#ifdef RICH
+    o.coat = object.coat;
+    o.sheen = object.sheen;
+    o.through = object.through;
+#endif
 #ifdef CUSTOM_VERTEX // a project's shader moves it (custom.slangh, D-354)
     Vertex v = { o.worldPos, o.normal, mul(object.model, float4(0.0, 0.0, 0.0, 1.0)).xyz, o.uv, o.color };
     vertex(v);
@@ -349,6 +359,54 @@ float sunlight(float3 worldPos, float3 N) {
     return lerp(1.0, lit, frame.shadow.y * fade);
 }
 
+#ifdef RICH // a clear coat, sheen, and light that passes through (D-361), of the surface being drawn
+static float4 richCoat, richSheen;
+static float3 richThrough, richFace, richAlbedo; // the last: before what passes through is taken off
+
+// How much a sheen of this roughness gives back of light from all around: a curve through the sums of the lobe below, within 0.015 on average.
+float sheenShare(float NdotV, float roughness) {
+    const float g = 1.0 / roughness;
+    const float3 r = float3(1.0, g, g * g);
+    return min(exp(dot(r, float3(-0.9228, 0.4851, -0.0391)) + NdotV * (dot(r, float3(-1.7139, -0.9421, -0.0220)) +
+               NdotV * (dot(r, float3(4.3715, -0.3921, 0.0382)) + NdotV * dot(r, float3(-3.3050, 0.2664, -0.1875))))), 1.0);
+}
+// What the sheen leaves of the light for what's under it.
+float underSheen(float NdotV) { return 1.0 - max(richSheen.r, max(richSheen.g, richSheen.b)) * sheenShare(NdotV, richSheen.a); }
+
+// Of the light arriving along -L from behind and past the edge: what comes out here, had nothing swallowed it.
+float3 passed(float3 N, float3 L, float3 albedo, float metallic) {
+    const float wrapped = saturate((0.5 - dot(N, L)) / 1.5) / 1.5; // adds up to the same as a plain matte surface
+    return albedo * richThrough * (richCoat.z * (1.0 - metallic) / PI * wrapped);
+}
+// What's left of it after so long a way through.
+float afterWay(float way) { return exp(-max(way, 0.0) / max(richCoat.w, 1e-3)); }
+
+// Weights of the three pixels around a place, `at` being where it is in the middle one: they blend without steps.
+float3 smoothly(float at) { return float3(0.5 * (1.0 - at) * (1.0 - at), 0.75 - (at - 0.5) * (at - 0.5), 0.5 * at * at); }
+
+// How much of the sun's light gets through to a place: its shadow map says where the light went in.
+float sunThrough(float3 worldPos) {
+    const uint count = uint(frame.shadow.x);
+    const float3 L = normalize(-frame.lightDir.xyz);
+    for (uint i = 0; i < count; ++i) {
+        const float3 place = mul(frame.cascades[i], float4(worldPos, 1.0)).xyz;
+        const float2 edge = abs(place.xy * 2.0 - 1.0);
+        if (max(edge.x, edge.y) > 0.96 || place.z <= 0.0) continue;
+        const float perUnit = mul(frame.cascades[i], float4(worldPos + L, 1.0)).z - place.z; // of depth, towards the sun
+        const float2 pixel = place.xy / frame.shadow.w, middle = floor(pixel);
+        const float3 across = smoothly(pixel.x - middle.x), down = smoothly(pixel.y - middle.y);
+        float left = 0.0;
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) {
+                const float entry = sunShadows.Load(int4(int2(middle) + int2(x, y), int(i), 0)).x;
+                left += across[x + 1] * down[y + 1] * afterWay((entry - place.z) / perUnit - 1.5 * frame.cascadeTexels[i]);
+            }
+        return lerp(1.0, left, frame.shadow.y);
+    }
+    return 1.0;
+}
+#endif
+
 // How much of the light arriving along -L a surface sends to the eye, along V.
 float3 reflected(float3 N, float3 V, float3 L, float3 albedo, float metallic, float roughness, float3 F0) {
 #ifdef CUSTOM_LIGHT // a project's shader says (custom.slangh, D-354)
@@ -363,7 +421,21 @@ float3 reflected(float3 N, float3 V, float3 L, float3 albedo, float metallic, fl
     float G = geometrySmith(NdotV, NdotL, roughness);
     float3 specular = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
     float3 kd = (1.0 - F) * (1.0 - metallic);
-    return (kd * albedo / PI + specular) * NdotL;
+    float3 sent = (kd * albedo / PI + specular) * NdotL;
+#ifdef RICH
+    sent *= underSheen(NdotV);
+    if (NdotL > 0.0) { // sheen: fibers that stand up, seen best along the surface (Charlie's distribution, Neubelt's visibility)
+        const float inverse = 1.0 / (richSheen.a * richSheen.a), NdotH = saturate(dot(N, H));
+        const float fibers = (2.0 + inverse) * pow(max(1.0 - NdotH * NdotH, 1e-6), inverse * 0.5) / (2.0 * PI);
+        sent += richSheen.rgb * (fibers / (4.0 * max(NdotL + NdotV - NdotL * NdotV, 1e-3)) * NdotL);
+    }
+    if (richCoat.x > 0.0) { // over it all: smooth lacquer, which the normal map's bumps are under
+        const float share = fresnelSchlick(saturate(dot(H, V)), float3(0.04)).x * richCoat.x, cl = saturate(dot(richFace, L)), cv = max(dot(richFace, V), 1e-4);
+        const float shine = distributionGGX(saturate(dot(richFace, H)), richCoat.y) * geometrySmith(cv, cl, richCoat.y) / max(4.0 * cv * cl, 1e-4);
+        sent = sent * (1.0 - share) + shine * share * cl;
+    }
+#endif
+    return sent;
 #endif
 }
 
@@ -391,6 +463,34 @@ float lampLight(LocalLight light, float3 worldPos, float3 face, float3 L, float 
     return lerp(1.0, lit / 9.0, light.shadow.y);
 }
 
+#ifdef RICH
+// The same for the light that passes through, as sunThrough has it. A light without shadows doesn't know how thick a thing is: all of it gets through.
+float lampThrough(LocalLight light, float3 worldPos, float3 L, float away) {
+    if (light.shadow.y <= 0.0) return 1.0;
+    uint map = uint(light.shadow.x);
+    if (light.shadow.z > 0.5) {
+        const float3 a = abs(L);
+        if (a.x >= a.y && a.x >= a.z) map += L.x < 0.0 ? 0 : 1;
+        else if (a.y >= a.z) map += L.y < 0.0 ? 2 : 3;
+        else map += L.z < 0.0 ? 4 : 5;
+    }
+    const float4x4 view = shadowViews[frame.lights.w + map];
+    const float4 p = mul(view, float4(worldPos, 1.0)), q = mul(view, float4(worldPos + L * (away * 0.5), 1.0)); // here, and halfway to the light
+    if (p.w <= 0.0) return 1.0;
+    const float a = (q.z - p.z) / min(q.w - p.w, -1e-5), b = p.z - a * p.w; // depth = a + b / distance
+    const float2 pixel = p.xy / p.w * 512.0, middle = floor(pixel); // LocalShadows::kSize
+    const float3 across = smoothly(pixel.x - middle.x), down = smoothly(pixel.y - middle.y);
+    float left = 0.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+            const int2 at = clamp(int2(middle) + int2(x, y), 0, 511);
+            const float entry = localShadows.Load(int4(at, int(map), 0)).x, there = b / max(entry - a, 1e-6);
+            left += across[x + 1] * down[y + 1] * afterWay(away * (1.0 - there / p.w) - 1.5 * light.shadow.w * away);
+        }
+    return lerp(1.0, left, light.shadow.y);
+}
+#endif
+
 // The point and spot lights that reach a surface, from the list of the part of the view that it's in.
 float3 localLight(float2 pixel, float3 worldPos, float3 face, float3 N, float3 V, float3 albedo, float metallic, float roughness, float3 F0) {
     float3 total = float3(0.0);
@@ -411,6 +511,10 @@ float3 localLight(float2 pixel, float3 worldPos, float3 face, float3 N, float3 V
             float cone = saturate((dot(-L, light.direction.xyz) - light.color.w) * light.direction.w);
             strength *= cone * cone;
         }
+#ifdef RICH
+        if (strength > 0.0 && richCoat.z > 0.0 && dot(N, L) < 0.5)
+            total += passed(N, L, richAlbedo, metallic) * light.color.rgb * (strength * lampThrough(light, worldPos, L, sqrt(square)));
+#endif
         if (strength > 0.0 && dot(N, L) > 0.0) total += reflected(N, V, L, albedo, metallic, roughness, F0) * light.color.rgb * (strength * lampLight(light, worldPos, face, L, sqrt(square)));
     }
     return total;
@@ -534,13 +638,17 @@ float4 fromScene(float2 pixel, float3 worldPos, float3 face, float3 R, float rou
     return lerp(found, float4(screen.rgb, 1.0), screen.a);
 }
 
-// What a surface gives back of the sky picture's light: from all sides for its own color, and from where it mirrors.
-float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0, float3 bounced, float seen, float4 scene) {
-    float3 n = inPicture(frame, N);
-    float3 light = frame.around[0].rgb * 0.282095 + frame.around[1].rgb * (0.488603 * n.y) + frame.around[2].rgb * (0.488603 * n.z) +
+// The sky picture's light on a matte surface that faces along n.
+float3 skyLight(float3 n) {
+    return frame.around[0].rgb * 0.282095 + frame.around[1].rgb * (0.488603 * n.y) + frame.around[2].rgb * (0.488603 * n.z) +
                    frame.around[3].rgb * (0.488603 * n.x) + frame.around[4].rgb * (1.092548 * n.x * n.y) + frame.around[5].rgb * (1.092548 * n.y * n.z) +
                    frame.around[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0)) + frame.around[7].rgb * (1.092548 * n.x * n.z) +
                    frame.around[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y));
+}
+
+// What a surface gives back of the sky picture's light: from all sides for its own color, and from where it mirrors.
+float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0, float3 bounced, float seen, float4 scene) {
+    float3 light = skyLight(inPicture(frame, N));
     light = lerp(light, bounced / max(frame.picture.w, 1e-4), seen); // the probes', where they know
     float3 mirrored = skyPicture.SampleLevel(skySampler, inPicture(frame, reflect(-V, N)), roughness * frame.picture.y).rgb;
     mirrored = mirrored * (1.0 - scene.a) + scene.rgb / max(frame.picture.w, 1e-4); // which all of this is multiplied by
@@ -561,6 +669,23 @@ float4 fsVirtual(VSOutVirtual i, bool front : SV_IsFrontFace) : SV_Target {
     return float4(throughFog(color, i.worldPos, o.uvScale.w), 1.0);
 }
 
+#ifdef RICH
+// The light around a place, as a matte surface that faces along N takes it in, and what a surface mirrors along R. In the units of what's drawn.
+float3 aroundRich(float3 worldPos, float3 face, float3 N) {
+    const float3 light = frame.picture.x > 0.0 ? skyLight(inPicture(frame, N)) * frame.picture.w : lerp(frame.groundColor.rgb, frame.skyColor.rgb, N.y * 0.5 + 0.5);
+    if (frame.giLow.w <= 0.0) return max(light, 0.0);
+    float seen = 0.0;
+    ProbeGrid grid = { frame.giLow, frame.giSpacing, frame.giCounts };
+    const float3 bounced = probeLight(grid, giLight, giMoments, worldPos, face, seen);
+    return max(lerp(light, bounced, seen), 0.0);
+}
+float3 mirroredRich(float3 R, float roughness, float4 scene) { // scene: from fromScene
+    const float3 sky = frame.picture.x > 0.0 ? skyPicture.SampleLevel(skySampler, inPicture(frame, R), roughness * frame.picture.y).rgb * frame.picture.w
+                                             : lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5);
+    return sky * (1.0 - scene.a) + scene.rgb;
+}
+#endif
+
 // `face`: the surface's own normal; `N`: with its normal map. `open`: how much of the light from around gets here; `sun`: how much of the sun's.
 float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo, float metallic, float roughness, float sun, float open = 1.0) {
     if (frame.skyColor.w > 0.5) return albedo; // the view is unlit (D-336)
@@ -569,6 +694,19 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
     roughness = clamp(roughness, 0.04, 1.0);
     float NdotV = max(dot(N, V), 1e-4);
     float3 F0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
+#ifdef RICH
+    richFace = face;
+    richAlbedo = albedo;
+    albedo *= 1.0 - richCoat.z * (1.0 - metallic); // the rest passes through
+    const float3 L = normalize(-frame.lightDir.xyz);
+    float3 more = float3(0.0); // light that the plain surface doesn't have
+    const float under = underSheen(NdotV);
+    if (richCoat.z > 0.0) {
+        if (frame.lightDir.w > 0.0 && dot(N, L) < 0.5) more += passed(N, L, richAlbedo, metallic) * frame.lightColor.rgb * (frame.lightDir.w * sunThrough(worldPos));
+        more += richAlbedo * richThrough * (richCoat.z * (1.0 - metallic) * open) * aroundRich(worldPos, -face, -N);
+        more *= under * (1.0 - mirroredShare(NdotV, roughness, F0)); // what isn't mirrored
+    }
+#endif
     float3 direct = reflected(N, V, normalize(-frame.lightDir.xyz), albedo, metallic, roughness, F0) * frame.lightColor.rgb * (frame.lightDir.w * sun) +
                     localLight(pixel, worldPos, face, N, V, albedo, metallic, roughness, F0);
 
@@ -580,8 +718,30 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
         bounced = probeLight(grid, giLight, giMoments, worldPos, face, seen);
     }
     const float3 R = reflect(-V, N);
+#ifdef RICH
+    float4 scene = float4(0.0), sceneOnCoat = float4(0.0);
+    if (frame.reflect.x + frame.reflect.y > 0.0)
+        for (int n = 0; n < (richCoat.x > 0.0 ? 2 : 1); ++n) { // in a loop, as a second copy of that code costs more than running it
+            const float4 found = fromScene(pixel, worldPos, face, n == 0 ? R : reflect(-V, face), n == 0 ? roughness : richCoat.y);
+            if (n == 0) scene = found;
+            else sceneOnCoat = found;
+        }
+#else
     const float4 scene = frame.reflect.x + frame.reflect.y > 0.0 ? fromScene(pixel, worldPos, face, R, roughness) : float4(0.0);
-    if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0, bounced, seen, scene) * (frame.picture.w * open);
+#endif
+#ifdef RICH
+    float coated = 0.0;
+    if (max(richSheen.r, max(richSheen.g, richSheen.b)) > 0.0) more += richSheen.rgb * (sheenShare(NdotV, richSheen.a) * open) * aroundRich(worldPos, face, N);
+    if (richCoat.x > 0.0) {
+        const float cv = max(dot(face, V), 1e-4);
+        coated = mirroredShare(cv, richCoat.y, float3(0.04)).x * richCoat.x;
+        more = more * (1.0 - coated) + mirroredRich(reflect(-V, face), richCoat.y, sceneOnCoat) * (coated * open);
+    }
+    const float left = under * (1.0 - coated); // of the light from around, for the plain surface
+#else
+    const float more = 0.0, left = 1.0;
+#endif
+    if (frame.picture.x > 0.0) return more + direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0, bounced, seen, scene) * (frame.picture.w * open * left);
 
     // Hemispheric ambient (diffuse) plus a cheap specular ambient term.
     float hemi = N.y * 0.5 + 0.5;
@@ -592,7 +752,7 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
     float3 ambientSpec = envSpec * Fa * (1.0 - roughness * 0.7);
     if (scene.a > 0.0) ambientSpec = ambientSpec * (1.0 - scene.a) + scene.rgb * mirroredShare(NdotV, roughness, F0);
 
-    return direct + (ambientDiffuse + ambientSpec) * open;
+    return more + direct + (ambientDiffuse + ambientSpec) * (open * left);
 }
 
 // A surface's color as seen through the fog before it. What's added to the picture only gets fainter: the fog is there already.
@@ -623,8 +783,18 @@ float3 facing(VSOut i, bool front) {
     return outside(i, front) ? N : -N;
 }
 
+// Before a surface is lit.
+void rich(VSOut i) {
+#ifdef RICH
+    richCoat = float4(i.coat.x, clamp(i.coat.y, 0.04, 1.0), i.coat.zw);
+    richSheen = float4(i.sheen.rgb, clamp(i.sheen.a, 0.25, 1.0));
+    richThrough = i.through.rgb;
+#endif
+}
+
 [shader("fragment")]
 float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
+    rich(i);
     float3 N = facing(i, front);
     const float3 face = N;
     float3 albedo = i.baseColor.rgb * i.color.rgb;
@@ -636,6 +806,7 @@ float4 fsMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
 
 // `face`: the surface's own normal; `N`: with its normal map.
 float4 textured(VSOut i, float3 N, float3 face, float4 base) {
+    rich(i);
     float4 mr = metallicRoughnessMap.Sample(mapSampler, i.uv);
     float3 glow = emissiveMap.Sample(mapSampler, i.uv).rgb * i.emissive.rgb;
     float open = 1.0 + i.occlusion.x * (occlusionMap.Sample(mapSampler, i.uv).r - 1.0);

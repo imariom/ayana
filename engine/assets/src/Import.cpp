@@ -246,6 +246,12 @@ void writeModel(Writer& w, const ModelData& model) {
         w.value(static_cast<u32>(m.alpha));
         w.value(m.cutoff);
         w.value(static_cast<u32>(m.doubleSided));
+        w.value(m.clearCoat);
+        w.value(m.coatRoughness);
+        w.value(m.sheen);
+        w.value(m.sheenRoughness);
+        w.value(m.lightThrough);
+        w.value(m.throughColor);
         for (const std::string* t : {&m.baseColorTexture, &m.metallicRoughnessTexture, &m.normalTexture, &m.emissiveTexture, &m.occlusionTexture}) w.text(*t);
     }
     w.value(static_cast<u64>(model.meshes.size()));
@@ -305,6 +311,12 @@ std::optional<ModelData> readModel(Reader& r) {
         m.alpha = static_cast<ModelMaterial::Alpha>(std::min(r.value<u32>(), 2u));
         m.cutoff = r.value<float>();
         m.doubleSided = r.value<u32>() != 0;
+        m.clearCoat = r.value<float>();
+        m.coatRoughness = r.value<float>();
+        m.sheen = r.value<math::vec3>();
+        m.sheenRoughness = r.value<float>();
+        m.lightThrough = r.value<float>();
+        m.throughColor = r.value<math::vec3>();
         for (std::string* t : {&m.baseColorTexture, &m.metallicRoughnessTexture, &m.normalTexture, &m.emissiveTexture, &m.occlusionTexture}) *t = r.text();
     }
     for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
@@ -674,7 +686,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         return std::nullopt;
     }
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 9 scale {}{}{}", settings.scale, settings.levels ? "" : " no levels", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
+    const std::string key = keyOf(*bytes, std::format("model 10 scale {}{}{}", settings.scale, settings.levels ? "" : " no levels", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;

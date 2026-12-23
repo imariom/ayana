@@ -61,6 +61,21 @@ struct MaterialAsset {
     float emissiveStrength = 1.0f;
     AYANA_FIELD(DisplayName = "Emissive Map", Asset = Texture)
     std::string emissiveTexture;
+    // Not with a project's shader (D-361).
+    AYANA_FIELD(Min = 0, Max = 1, DisplayName = "Clear Coat", Tooltip = "Lacquer over it: car paint, varnished wood, a wet stone")
+    float clearCoat = 0.0f;
+    AYANA_FIELD(Min = 0, Max = 1, DisplayName = "Coat Roughness")
+    float coatRoughness = 0.05f;
+    AYANA_FIELD(Color, Tooltip = "A soft glow of light along its edges, as from fibers: velvet, cotton, dust. Black: none")
+    math::vec3 sheen{0.0f, 0.0f, 0.0f};
+    AYANA_FIELD(Min = 0, Max = 1, DisplayName = "Sheen Roughness", Tooltip = "Lower keeps it nearer the edges")
+    float sheenRoughness = 0.5f;
+    AYANA_FIELD(Min = 0, Max = 1, DisplayName = "Light Through", Tooltip = "How much of the light passes into it and out elsewhere: leaves, skin, wax, paper")
+    float lightThrough = 0.0f;
+    AYANA_FIELD(Color, DisplayName = "Through Color", Tooltip = "What the inside makes of that light, times its own color: reddish for skin, yellowish for leaves")
+    math::vec3 throughColor{1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Min = 0, Step = 0.01, DisplayName = "Through Depth", Tooltip = "World units after which a third of the light is left. Shadows tell how thick a thing is, so the light must cast them")
+    float throughDepth = 0.1f;
     AYANA_FIELD(Step = 0.05, Tooltip = "How often the textures repeat")
     math::vec2 tiling{1.0f, 1.0f};
     AYANA_FIELD(DisplayName = "Blend Mode")
@@ -73,6 +88,7 @@ struct MaterialAsset {
     bool doubleSided = false;
     AYANA_FIELD(Asset = Shader, Tooltip = "Slang code of the project's that says how it looks, on sprites and meshes. None: the engine's own")
     std::string shader;
+    bool rich() const { return clearCoat > 0.0f || lightThrough > 0.0f || sheen.x > 0.0f || sheen.y > 0.0f || sheen.z > 0.0f; }
     AYANA_IGNORE()
     std::vector<MaterialSetting> settings; // the shader's that aren't as it has them: `set.<name> = ...` in the file
 

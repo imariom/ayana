@@ -1,0 +1,5 @@
+# Ayana material
+base_color = 0.06 0.02 0.16
+roughness = 1
+sheen = 0.75 0.45 1
+sheen_roughness = 0.4

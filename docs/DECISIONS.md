@@ -4150,6 +4150,26 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-361 Clear coat, sheen, and light that passes through (2026-12-23, TODO 5.10)
+
+* **Three more settings of a material,** off by default, that add to what it has: **Clear Coat** (lacquer that lies smooth over the normal map's bumps),
+  **Sheen** (fibers that catch light along the edges) and **Light Through** (light that goes in and comes out elsewhere, in Through Color).
+* **Their shader is a build of its own** (`mesh_rich.slang`: `mesh_pbr.slang` with `RICH`), picked by the material. Other materials' code has none of it.
+* **How thick a thing is comes from the shadow maps:** where the light went in, against where it's seen. So a leaf glows, a candle does near its edge,
+  and a wall doesn't, with one setting, Through Depth. It needs the light's shadows; a light without them passes through anything. A cheaper way, a
+  thickness painted for each model, asks for work that most models don't come with.
+* **Light Through bends around the edge** (it reaches a third past it), so skin and wax have no hard line between light and dark. It isn't a blur of the light
+  over the skin, which needs passes of its own over the picture and pays off in close-ups of faces only.
+* **From glTF:** KHR_materials_clearcoat, _sheen and _diffuse_transmission, their numbers but not their textures. glTF's transmission color stands apart from the base
+  color, here it's a tint of that; it's converted.
+* **The formulas:** GGX with a fixed 4 % for the coat; Charlie's distribution with Neubelt's visibility for sheen, and a curve fitted to its sum over
+  all directions, within 0.015 on average, for the light from around and for what's left to the surface below.
+* Tested by pixel on Metal and Vulkan against the same formulas worked out in C++ (as D-244), sheen's sum done in full there; in even light no more comes
+  back than went in; thin against thick against covered, for the sun and a lamp.
+* **Measured** on an Apple M5, Release, 1920 x 1080 filled with it: coat 0.2 ms, sheen 0.15 ms, light through 0.2 to 0.3 ms. The reflections' code is in
+  that shader once, in a loop: a second copy for the coat cost 1.5 ms even when it wasn't run.
+* Not with a project's shader, which lights surfaces itself, nor on virtualized geometry. Bounced light (global illumination) sees the base color only.
+
 ## D-360 Decals (2026-12-23, TODO 5.9)
 
 * **A Decal is a box that puts a material on the surfaces inside it,** along its -Z, as a light shines: `look_at` turns it into what was hit. The material

@@ -711,12 +711,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: sorted into the lights' grid of the view, applied in the mesh shader before lighting
   - Docs: manual 3d/decals, tutorial bullet-holes, docs/samples/atrium
 
-- [ ] **5.10 Richer surfaces** `[LOOK]` `[M]`
+- [x] **5.10 Richer surfaces** `[LOOK]` `[M]` (D-361)
   - Why: skin, cloth, car paint and leaves stop looking like plastic
   - Current state: base color, metal and roughness (`shaders/mesh_pbr.slang`)
   - Done when: materials have clear coat, sheen and light that passes through (skin, leaves, wax), read from glTF where it has them, checked against a reference as D-244 does
   - Depends on: 2.2
   - Approach: extra lobes, each its own pipeline, so other materials cost the same
+  - Docs: manual 3d/rich-surfaces, tutorial candle-and-velvet, docs/samples/surfaces
 
 - [ ] **5.11 Your own models as virtualized geometry** `[LOOK]` `[L]`
   - Why: scanned and sculpted models without making simpler ones by hand

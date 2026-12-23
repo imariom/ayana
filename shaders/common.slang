@@ -61,6 +61,9 @@ public struct ObjectData {
     public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength, w = 1 for one whose color is added, -1 for one that takes no decals
     public uint4 joints;          // x = where its joints start, for a posed one, y = where they did in the last picture; zw = where its uv start (floats, D-280)
     public float4x4 before;       // its model matrix in the last picture
+    public float4 coat;           // x = a clear coat's strength, y = its roughness; z = how much light passes through, w = how deep it gets (D-361)
+    public float4 sheen;          // rgb, a = its roughness
+    public float4 through;        // rgb = the color of the light that has passed through
 };
 
 public static const float PI = 3.14159265359;
