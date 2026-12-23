@@ -255,7 +255,7 @@ void setShaderCompiler(ShaderCompiler c) { compiler() = std::move(c); }
 std::string compiledShaderName(std::string_view program, std::string_view target) {
     // What the engine puts around the project's code counts too: its compiled shaders, and the wrappers, whose number goes up with them.
     static const u64 engine = [] {
-        constexpr std::string_view kWrapper = "3"; // custom*.slangh: raise it when they change
+        constexpr std::string_view kWrapper = "4"; // custom*.slangh: raise it when they change
         const auto mix = [](std::span<const u8> code, u64 h) { return hashOf({reinterpret_cast<const char*>(code.data()), code.size()}, h); };
         return mix(shaders::mesh_pbr::spirvCode(), mix(shaders::sprite::spirvCode(), hashOf(kWrapper)));
     }();

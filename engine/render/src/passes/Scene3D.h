@@ -43,7 +43,8 @@ public:
     void finish(const RenderWorld& world); // once the passes have run
     // Before add(), in a list of its own: the pictures that reflection probes need now (D-358).
     void updateReflections(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, Bloom& bloom, Shafts& shafts);
-    void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom, Shafts& shafts);
+    // The scene is drawn into `scene` and ends up in `full`, which is the same one, or a larger one it's upscaled to (D-363).
+    void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, const SceneTarget& full, Bloom& bloom, Shafts& shafts);
 
 private:
     // What a mesh's pipeline depends on: the kind of material, and the vertex streams it needs. Made when first drawn.

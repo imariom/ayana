@@ -210,3 +210,21 @@ TEST_CASE("reflections: cost" * doctest::skip()) {
     r.world.post.reflections = 1.0f;
     took("the screen");
 }
+
+TEST_CASE("upscaling: cost" * doctest::skip()) { // D-363: much to do for each pixel, then little
+    Room r;
+    REQUIRE(r.ok);
+    hall(r, 0.1f);
+    for (int i = 0; i < 40; ++i) r.box({static_cast<float>(i % 8) * 2.0f - 7.0f, 0.4f, -static_cast<float>(i / 8) * 2.0f}, {0.8f, 0.8f, 0.8f}).material.baseColor = {0.5f, 0.5f, 0.6f};
+    r.world.skyAmbient = {0.5f, 0.5f, 0.6f};
+    for (const bool heavy : {true, false}) {
+        for (const auto& [w, h] : {std::pair{1920u, 1080u}, std::pair{2560u, 1440u}, std::pair{3840u, 2160u}}) {
+            for (const float scale : {0.0f, 1.0f, 0.75f, 0.67f, 0.5f}) {
+                r.world.post = {.occlusion = heavy ? 1.0f : 0.0f, .reflections = heavy ? 1.0f : 0.0f, .temporal = scale == 1.0f, .scale = scale > 0.0f ? scale : 1.0f};
+                double ms = 0.0;
+                r.run(60, w, h, &ms);
+                std::printf("%s %ux%u, %s: %.2f ms:%s\n", heavy ? "heavy" : "light", w, h, scale == 0.0f ? "no smoothing" : std::format("{}", scale).c_str(), ms, r.parts.c_str());
+            }
+        }
+    }
+}

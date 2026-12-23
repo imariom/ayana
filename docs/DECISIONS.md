@@ -4150,6 +4150,36 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-363 Upscaling: 3D drawn smaller, brought to full size (2026-12-23, TODO 5.12)
+
+* **Post Processing's 3D Size,** 0.5 to 1 of the picture's width and height. 1, as before, is the default. Below it the scene, its early pass, ambient occlusion,
+  reflections and fluids are drawn smaller. Bloom, depth of field, sun shafts, the color, the UI and the editor's lines and grid stay at full size.
+  2D views aren't scaled. It's a component's field, so a game's options menu can set it from a script; there's no setting for the project.
+* **Our own shader after the idea of AMD's FSR 2,** not its code: theirs is a library with its own backends, and most of it is for what we don't have. Each frame is
+  drawn a part of a pixel to the side, over 8 places at full size and up to 32 at half, and gathered into a full picture that each pixel's motion finds again
+  (D-271's). Beside it is kept how much a pixel has gathered, so new ones begin smooth and settle.
+* **What doesn't fit isn't thrown out at once.** Things thinner than a small pixel are missing from some of the small pictures. Where nothing moves, a pixel is
+  believed until it hasn't fitted for five frames on end. That took the flicker of thin bars at half size from 1.1 levels to 0.14 and the error from 2.5 to 1.6. The
+  price: after a sudden change of light, still edges take some 10 to 25 frames to follow.
+* **Then it's sharpened** by Sharpness, each pixel as far as its neighbors allow (the idea of FSR's RCAS). Textures are read at the mip level the full size would have,
+  decals and the project's shaders too.
+* **Below 1 it smooths edges,** so the four samples (D-271) are off, whether Temporal Smoothing is on or not. At 1 with it on, D-271's own pass runs.
+* The grain of screen reflections (D-358) now differs from frame to frame while pictures are smoothed together, at full size too: it averages out in place of showing as dots.
+* **Measured** on an Apple M5, Release, a hall with screen reflections and ambient occlusion, GPU time:
+
+| | 1080p | 1440p | 4K |
+| --- | --- | --- | --- |
+| Full, no smoothing | 3.4 ms | 6.3 ms | 14 to 15 ms |
+| Full, Temporal Smoothing | 4.1 to 4.2 | 8.3 to 8.7 | 18.5 |
+| 0.75 | 3.1 to 3.3 | 5.3 to 6.8 | 13.4 |
+| 0.67 | 3.2 to 3.7 | 4.8 to 5.3 | 12 to 13 |
+| 0.5 | 2.5 to 2.7 | 3.5 to 3.9 | 9 to 9.3 |
+
+  The upscaling itself takes 1.0 to 1.2 ms at 1080p and 4.5 at 4K. So it pays where each pixel costs much. A plain scene is slower with it than without any
+  smoothing (1.1 ms against 1.6 to 2.1 at 1080p), and it does nothing for time spent on the CPU or on triangles.
+* Tested on Metal and Vulkan: against a picture drawn with 64 times the pixels, flicker, a light that goes out, things and cameras that move, lines behind objects, a change of size.
+* Not done: a size that follows the frame time, and motion for sprites, particles and see-through things, which can smear a little (as in D-271).
+
 ## D-362 Your own models as virtualized geometry (2026-12-23, TODO 5.11)
 
 * **An import setting of the model, Geometry: Virtual** (`model.virtual on` in its .meta). Off by default: it takes time to import and room in the cache, and

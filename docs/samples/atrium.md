@@ -14,6 +14,8 @@ and press Play, or `ayana-player --project samples/Atrium`.
 * **The beams at the windows** are the sun in the fog (D-359): the Sky object has Light in Fog at 8, and Fog Patches make it look like dust.
 * **The mosaic on the floor and the crack between the windows** are decals (D-360): a material in a box, with its own bumps and its own shine. Select
   Mosaic and move it with W: it slides over the floor, and onto the plinth.
+* **1, 2, 3 and 4 set how large the picture is drawn** (D-363) before it's brought to full size: full, three quarters, two thirds, half. A script on
+  Reflections sets the Post Processing's 3D Size. Turn on the statistics to see the frame time.
 * **The Sun Light turns** (a Rotator, 4 degrees a second); the bounced light follows it within a second.
 * It's written by `tools/samples/gen_atrium.py`; the `sample_atrium` test checks the files are what it writes and that
   playing it loads them without an error.

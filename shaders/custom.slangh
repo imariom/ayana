@@ -62,7 +62,11 @@ void behind(inout Surface s, float3 light, float amount) {
     s.emissive = lerp(light, s.emissive, mine);
     s.alpha = total;
 }
+#ifdef MESH
+float4 read(Texture2D picture, float2 uv) { return picture.SampleBias(customSampler, uv, frame.post.w); } // D-363
+#else
 float4 read(Texture2D picture, float2 uv) { return picture.Sample(customSampler, uv); }
+#endif
 
 // --- Small helpers ---
 float random(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }

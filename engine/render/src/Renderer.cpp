@@ -20,38 +20,41 @@ struct Renderer::Impl {
     Bloom bloom;
     Shafts shafts;
     Output output;
-    SceneTarget scene;
+    SceneTarget scene, small; // `small`: what a 3D view is drawn into when it's upscaled (D-363)
 
     Impl(rhi::Device& device, rhi::Format format)
         : ctx(device, format), sprites(ctx), scene3D(ctx, sprites), scene2D(ctx, sprites), bloom(ctx), shafts(ctx), output(ctx) {}
-    ~Impl() { destroyTarget(); }
-
-    void destroyTarget() {
-        if (scene.hdr) ctx.device.destroy(scene.hdr);
-        for (const rhi::TextureHandle t : {scene.depth, scene.hdrSamples, scene.depthSamples})
-            if (t) ctx.device.destroy(t);
-        if (scene.set) ctx.device.destroy(scene.set);
-        scene = {};
+    ~Impl() {
+        destroyTarget(scene);
+        destroyTarget(small);
     }
 
-    void ensureTarget(u32 width, u32 height) {
-        if (width == scene.width && height == scene.height && scene.hdr) return;
-        destroyTarget();
-        scene.width = width;
-        scene.height = height;
-        scene.hdr = ctx.device.createTexture({.width = width,
+    void destroyTarget(SceneTarget& target) {
+        if (target.hdr) ctx.device.destroy(target.hdr);
+        for (const rhi::TextureHandle t : {target.depth, target.hdrSamples, target.depthSamples})
+            if (t) ctx.device.destroy(t);
+        if (target.set) ctx.device.destroy(target.set);
+        target = {};
+    }
+
+    void ensureTarget(SceneTarget& target, u32 width, u32 height) {
+        if (width == target.width && height == target.height && target.hdr) return;
+        destroyTarget(target);
+        target.width = width;
+        target.height = height;
+        target.hdr = ctx.device.createTexture({.width = width,
                                               .height = height,
                                               .format = kHdrFormat,
                                               .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled,
                                               .debugName = "SceneHDR"});
-        scene.depth = ctx.device.createTexture({.width = width,
+        target.depth = ctx.device.createTexture({.width = width,
                                                 .height = height,
                                                 .format = kDepthFormat,
-                                                .usage = rhi::TextureUsage::DepthStencil,
+                                                .usage = rhi::TextureUsage::DepthStencil | rhi::TextureUsage::Sampled,
                                                 .debugName = "SceneDepth"});
         // A fresh set per target generation keeps in-flight frames valid on
         // backends where descriptor sets are GPU objects.
-        scene.set = ctx.textureSet(scene.hdr, ctx.linearClamp);
+        target.set = ctx.textureSet(target.hdr, ctx.linearClamp);
     }
 
     // The textures with several samples are made when they're first asked for, and go when they haven't been.
@@ -120,14 +123,22 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     AYANA_PROFILE_SCOPE_IN(Render, "Record drawing");
     if (width == 0 || height == 0) return;
     Impl& r = *m_impl;
-    r.ensureTarget(width, height);
+    r.ensureTarget(r.scene, width, height);
+    const bool upscales = world.post.upscales();
+    if (upscales) {
+        const float scale = std::clamp(world.post.scale, 0.5f, 1.0f);
+        const auto part = [&](u32 of) { return std::max(1u, static_cast<u32>(std::lround(static_cast<float>(of) * scale))); };
+        r.ensureTarget(r.small, part(width), part(height));
+    } else {
+        r.destroyTarget(r.small);
+    }
     r.ctx.stats = {};
     r.ctx.time = world.time;
     r.scene3D.updateReflections(cmd, world, camera, r.bloom, r.shafts); // D-358
     r.ctx.stats = {}; // of the view alone
     PassList passes;
-    r.ensureSamples(world.antiAlias && !world.post.temporal);
-    r.scene3D.add(passes, world, camera, r.scene, r.bloom, r.shafts);
+    r.ensureSamples(world.antiAlias && !world.post.smooths());
+    r.scene3D.add(passes, world, camera, upscales ? r.small : r.scene, r.scene, r.bloom, r.shafts);
     if (world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time);
     else r.output.add(passes, r.scene, target, Output::Curve::Filmic);
     r.sprites.addUi(passes, world, target, width, height);
@@ -140,7 +151,7 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     AYANA_PROFILE_SCOPE_IN(Render, "Record drawing");
     if (width == 0 || height == 0) return;
     Impl& r = *m_impl;
-    r.ensureTarget(width, height);
+    r.ensureTarget(r.scene, width, height);
     r.ctx.stats = {};
     r.ctx.time = world.time;
     PassList passes;

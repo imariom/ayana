@@ -1148,6 +1148,8 @@ What's done to the finished picture (TODO 3.4, D-270). The first one counts; wit
 | `OcclusionRadius` | `float` | get, set |  |
 | `ScreenReflections` | `float` | get, set | D-358 |
 | `TemporalSmoothing` | `bool` | get, set |  |
+| `RenderScale` | `float` | get, set | D-363 |
+| `Sharpness` | `float` | get, set |  |
 | `DepthOfField` | `float` | get, set | D-281 |
 | `FocusDistance` | `float` | get, set |  |
 | `FocusRange` | `float` | get, set |  |

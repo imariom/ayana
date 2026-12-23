@@ -63,6 +63,6 @@ float2 fsMain(VSOut i) : SV_Target { return motion(i); }
 
 [shader("fragment")]
 float2 fsCutout(VSOut i) : SV_Target {
-    if (baseColorMap.Sample(mapSampler, i.uv).a * i.opacity.x < i.opacity.y) discard;
+    if (baseColorMap.SampleBias(mapSampler, i.uv, frame.post.w).a * i.opacity.x < i.opacity.y) discard;
     return motion(i);
 }
