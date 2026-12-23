@@ -89,6 +89,8 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
             f.write("base_color_texture = wall.tga\nnormal_texture = wall.tga\nshader = wave.shader\n")
         with open(os.path.join(assets, "wave.shader"), "w") as f:  # compiled now: a game has no compiler (D-354)
             f.write("//@ mesh\nvoid surface(inout Surface s) { s.emissive += float3(0.0, 0.5, 0.0) * sin(time()); }\n")
+        with open(os.path.join(assets, "glow.lua"), "w") as f:  # one of the engine's styles, by name (D-355)
+            f.write('function on_start(self) self:set_material("engine:Rim Light") end\n')
         with open(os.path.join(assets, "Scenes", "Main.scene"), "w") as f:
             f.write('ayana-scene 2\nname "Main"\nentity 00000000000000000000000000000b01 {\n  EntityInfo { name "Wall" }\n'
                     '  MeshRenderer { materialAsset "wall.material" }\n}\n')
@@ -101,8 +103,7 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
         count = packed.count(b"Imported/") - shaders
         if count != 2:  # as a color, and as a normal map
             raise SystemExit(f"FAILED: {count} compressed textures in the pack, not 2")
-        styles = 10  # the engine's: 5 for sprites, 5 for meshes (D-355)
-        if shaders != (styles + 1) * (2 if mac else 1):  # for Metal and Vulkan
+        if shaders != 2 * (2 if mac else 1):  # the project's and the one style it names, which is for meshes; for Metal and Vulkan
             raise SystemExit(f"FAILED: {shaders} compiled shaders in the pack")
         print("textures and shaders ok")
 
