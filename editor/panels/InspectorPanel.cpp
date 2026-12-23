@@ -1,4 +1,5 @@
 #include "InspectorPanel.h"
+#include "TerrainEdit.h"
 #include "SpriteSkinEdit.h"
 #include "app/NavigationMeshes.h"
 #include <ayana/render/Styles.h>
@@ -657,6 +658,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                     if (t->id == reflect::typeId<scene::ParticleEmitter2D>())
                         drawParticleExtras(ctx, id, *static_cast<scene::ParticleEmitter2D*>(comp));
                 };
+                if (t->id == reflect::typeId<scene::Terrain3D>()) drawTerrainExtras(ctx, id, *static_cast<const scene::Terrain3D*>(comp)); // first: its layers are long
                 if (t->id == reflect::typeId<scene::UiText>())
                     uiTextSection(ctx, *t, *static_cast<scene::UiText*>(comp), changed, openFonts), extras();
                 else if (t->id == reflect::typeId<scene::UiButton>())

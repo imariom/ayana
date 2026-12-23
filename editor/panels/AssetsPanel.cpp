@@ -163,6 +163,7 @@ const char* assetTypeIcon(assets::AssetType t) {
     case AssetType::Sky: return icons::kSun;
     case AssetType::NavMesh: return icons::kMap;
     case AssetType::Timeline: return icons::kFilm;
+    case AssetType::Terrain: return icons::kMountain;
     case AssetType::Unknown: return icons::kFile;
     }
     return icons::kFile;
@@ -723,6 +724,9 @@ void AssetsPanel::createItems(EditorContext& ctx) {
     });
     make("Animator", static_cast<bool>(ops.newAnimator), [&ops, folder] {
         if (ops.newAnimator(folder).empty()) log::error("Couldn't create the animator");
+    });
+    make("Terrain", static_cast<bool>(ops.newTerrain), [&ops, folder] {
+        if (ops.newTerrain(folder).empty()) log::error("Couldn't create the terrain");
     });
     make("Timeline", static_cast<bool>(ops.newTimeline), [&ops, folder] {
         if (ops.newTimeline(folder).empty()) log::error("Couldn't create the timeline");

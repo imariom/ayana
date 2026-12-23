@@ -12,6 +12,7 @@
 #include "HierarchyPanel.h"
 #include "SceneGeometry.h"
 #include "SpriteSkinEdit.h"
+#include "TerrainEdit.h"
 #include "TilePalettePanel.h"
 
 #include <ayana/core/Log.h>
@@ -59,6 +60,7 @@ struct TaskTool {
     int tile = kTileSelect;
     EditorContext::SkinTool skin = EditorContext::SkinTool::None;
     bool scatter = false;
+    EditorContext::GroundTool::Kind ground = EditorContext::GroundTool::Kind::None;
     bool usable = true;
     bool on = false;
 };
@@ -70,6 +72,13 @@ std::vector<TaskTool> taskTools(const EditorContext& ctx) {
     if (!s.exists(e)) return tools;
     if (!ctx.is2D()) {
         if (s.has<scene::Scatter>(e) && !ctx.playing) tools.push_back({.name = "scatter", .icon = icons::kPaintbrush, .tip = "Paint where it scatters (Alt erases)", .scatter = true});
+        if (s.has<scene::Terrain3D>(e) && !ctx.playing) {
+            using Ground = EditorContext::GroundTool::Kind;
+            tools.push_back({.name = "ground.raise", .icon = icons::kMountain, .tip = "Raise the ground (Alt lowers it)", .ground = Ground::Raise});
+            tools.push_back({.name = "ground.smooth", .icon = icons::kWaves, .tip = "Smooth the ground", .ground = Ground::Smooth});
+            tools.push_back({.name = "ground.flatten", .icon = icons::kMinus, .tip = "Flatten the ground to the height where you start", .ground = Ground::Flatten});
+            tools.push_back({.name = "ground.paint", .icon = icons::kPaintbrush, .tip = "Paint a layer on the ground", .ground = Ground::Paint});
+        }
     } else {
         if (s.has<scene::Tilemap>(e)) {
             tools.push_back({.name = "brush", .icon = icons::kPaintbrush, .tip = "Brush (Alt+click picks)", .tile = kTileBrush});
@@ -88,7 +97,7 @@ std::vector<TaskTool> taskTools(const EditorContext& ctx) {
         }
     }
     for (TaskTool& t : tools)
-        t.on = t.scatter ? ctx.scatterPaint : t.skin != EditorContext::SkinTool::None ? ctx.skinTool == t.skin : ctx.tileTool == t.tile;
+        t.on = t.ground != EditorContext::GroundTool::Kind::None ? ctx.ground.kind == t.ground : t.scatter ? ctx.scatterPaint : t.skin != EditorContext::SkinTool::None ? ctx.skinTool == t.skin : ctx.tileTool == t.tile;
     return tools;
 }
 
@@ -96,6 +105,7 @@ void pickTask(EditorContext& ctx, const TaskTool& t) {
     ctx.tileTool = t.tile;
     ctx.skinTool = t.skin;
     ctx.scatterPaint = t.scatter;
+    ctx.ground.kind = t.ground;
 }
 
 } // namespace
@@ -143,10 +153,12 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     }
     handleShortcuts(ctx);
     const bool lightHot = !ctx.is2D() && m_gizmoPart < 0 && drawLightGizmo(ctx, min, max);
-    bool gizmoHot = lightHot || drawTransformGizmo(ctx, min, max);
+    const bool shaping = !ctx.is2D() && ctx.ground.kind != EditorContext::GroundTool::Kind::None; // the brush needs the place where the handles are
+    bool gizmoHot = lightHot || (!shaping && drawTransformGizmo(ctx, min, max));
     ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
     if (!ctx.is2D() && ctx.scatterPaint) gizmoHot = handleScatterBrush(ctx, min, max) || gizmoHot;
+    gizmoHot = handleGroundTool(ctx, min, max) || gizmoHot;
     if (ctx.is2D()) gizmoHot = handleSkinTool(ctx, min, max) || gizmoHot; // a selected Sprite Skin's bones, and its tools (D-299)
     handlePicking(ctx, min, max, gizmoHot);
     drawRulers(ctx, min, max);

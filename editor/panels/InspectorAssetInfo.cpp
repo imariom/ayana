@@ -62,6 +62,7 @@ const char* kindName(const assets::AssetInfo& a) {
     case AssetType::Shader: return "Shader";
     case AssetType::Animator: return "Animator";
     case AssetType::Timeline: return "Timeline";
+    case AssetType::Terrain: return "Terrain";
     case AssetType::Sky: return "Sky picture";
     default: return "File";
     }

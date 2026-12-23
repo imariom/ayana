@@ -28,6 +28,7 @@
 #include "ayana/scene/Animation3D.h"
 #include "ayana/scene/DebugDraw.h"
 #include "ayana/scene/Terrain.h"
+#include "ayana/scene/Terrain3D.h"
 #include "ayana/scene/Timeline.h"
 #include "ayana/scene/Ui.h"
 
@@ -199,6 +200,7 @@ struct Context {
 
     // Tilemaps scripts changed (M3-G step 16): ScriptSystem rebuilds their collision before the next physics step.
     std::vector<EntityId> changedTilemaps;
+    scene::Grounds* grounds = nullptr;         // landscapes (D-367): ScriptSystem's
     scene::TerrainLibrary* terrains = nullptr; // the tilesets' terrains (D-222): ScriptSystem's
     // The last path_find's points (M3-G step 17), read with path_point.
     std::vector<math::vec3> path;
@@ -421,6 +423,12 @@ std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point);
 /// or switched off. An error when it has no Light or Light 2D.
 AYANA_FUNCTION(Group = Entity, Method = light_at)
 float entity_light_at(Context& ctx, EntityId e, math::vec3 point);
+/// The place on its Terrain's ground straight above or below a point in the world; none beside the terrain.
+AYANA_FUNCTION(Group = Entity, Method = terrain_point)
+std::optional<math::vec3> entity_terrain_point(Context& ctx, EntityId e, math::vec3 point);
+/// What its Terrain's ground is mostly painted with there: a layer's name, "Grass". Empty beside the terrain.
+AYANA_FUNCTION(Group = Entity, Method = terrain_layer)
+std::string entity_terrain_layer(Context& ctx, EntityId e, math::vec3 point);
 /// Draws its sprite or mesh with another material: a file ("Materials/ice.material"), one of the engine's styles ("engine:Outline",
 /// "engine:Flash"...), which goes on top of its own look, or "" for none.
 AYANA_FUNCTION(Group = Entity, Method = set_material)

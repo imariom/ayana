@@ -41,6 +41,8 @@ struct GpuMaterial {
 // TextureCache's: those are made for sprites, while these repeat, have mip levels, and aren't all colors.
 class MaterialCache {
 public:
+    MaterialCache();
+    ~MaterialCache();
     void init(rhi::Device& device, const assets::AssetDatabase& database);
     void shutdown();
 
@@ -50,6 +52,8 @@ public:
     const GpuMaterial* styled(const GpuMaterial& of, const GpuMaterial& style, const std::string& name);
     // The look a model file gives part of itself (D-242): its material number `index`, kept under "Models/robot.glb#0".
     const GpuMaterial* ofModel(const std::string& model, u32 index, const assets::ModelMaterial& material);
+    // A landscape's (D-367): its layers' textures and settings, from its look.
+    void terrain(struct CachedTerrain& t);
     // Shows other settings than the file's, while they're being edited; nullptr ends it.
     void preview(const std::string& path, const MaterialAsset* asset);
 
@@ -69,6 +73,7 @@ public:
 
     ShaderCache shaders; // the materials' own (D-354)
     SkyCache skies; // the same files' life, so whoever has materials has these
+    std::unique_ptr<class TerrainCache> terrains; // and landscapes (D-367)
 
 private:
     using Imports = BackgroundImports<assets::PackedTexture>;

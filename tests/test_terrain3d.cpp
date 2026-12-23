@@ -1,0 +1,301 @@
+// Landscapes (TODO 5.16, D-367): their data, brushes and file, their meshes, what stands on them, and what scripts ask.
+#include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/Terrain.h>
+#include <ayana/render/TerrainCache.h>
+#include <ayana/scene/Physics3D.h>
+#include <ayana/scene/Scene.h>
+#include <ayana/scene/Terrain3D.h>
+#include <ayana/scripting/ScriptSystem.h>
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <numeric>
+#include <random>
+#include <set>
+
+using namespace ayana;
+using assets::TerrainArea;
+using assets::TerrainBrush;
+using assets::TerrainData;
+using math::vec2;
+using math::vec3;
+using Kind = TerrainBrush::Kind;
+
+namespace {
+
+bool wholeLayers(const TerrainData& t) {
+    return std::ranges::all_of(t.layers, [](const TerrainData::Weights& w) { return std::accumulate(w.begin(), w.end(), 0) == 255; });
+}
+
+struct Project { // a project folder with a ground in it
+    std::filesystem::path root = std::filesystem::temp_directory_path() / ("ayana_terrain_test-" + std::to_string(std::random_device{}()));
+    assets::AssetDatabase database;
+    Project() { std::filesystem::create_directories(root / "Assets"); }
+    ~Project() {
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
+    }
+    void write(const TerrainData& t) {
+        const std::string file = assets::writeTerrain(t);
+        std::ofstream(root / "Assets" / "Ground.terrain", std::ios::binary).write(file.data(), static_cast<std::streamsize>(file.size()));
+        if (database.find("Ground.terrain")) database.refresh();
+        else REQUIRE(database.open(root / "Assets"));
+    }
+};
+
+TerrainData hills(u32 chunks = 2) {
+    TerrainData t = TerrainData::flat(chunks, 0.2f);
+    assets::makeHills(t, {.seed = 7});
+    assets::layersByShape(t, 0.25f);
+    return t;
+}
+
+} // namespace
+
+TEST_CASE("terrain: a brush changes the ground inside its circle, and only there") {
+    TerrainData t = TerrainData::flat(2, 0.5f);
+    REQUIRE(t.points() == 129);
+    const TerrainData before = t;
+    const TerrainArea area = assets::dab(t, {.kind = Kind::Raise, .place = {0.5f, 0.5f}, .radius = 0.1f, .amount = 0.1f});
+    CHECK(t.heightAt({0.5f, 0.5f}) == doctest::Approx(0.6f).epsilon(0.001));
+    CHECK(t.heightAt({0.55f, 0.5f}) > 0.51f);
+    CHECK(t.heightAt({0.55f, 0.5f}) < 0.6f); // softer to its edge
+    for (u32 z = 0; z < t.points(); ++z)
+        for (u32 x = 0; x < t.points(); ++x) {
+            const bool changed = t.heights[t.at(x, z)] != before.heights[t.at(x, z)];
+            const bool in = x >= area.x0 && x < area.x1 && z >= area.z0 && z < area.z1;
+            if (changed && !in) FAIL("changed outside what it said");
+        }
+    assets::dab(t, {.kind = Kind::Lower, .place = {0.5f, 0.5f}, .radius = 0.1f, .amount = 0.1f});
+    CHECK(t.heightAt({0.5f, 0.5f}) == doctest::Approx(0.5f).epsilon(0.001));
+    for (int i = 0; i < 30; ++i) assets::dab(t, {.kind = Kind::Flatten, .place = {0.5f, 0.5f}, .radius = 0.1f, .amount = 0.5f, .goal = 0.9f});
+    CHECK(t.heightAt({0.5f, 0.5f}) == doctest::Approx(0.9f).epsilon(0.001));
+    // Smoothing: the cliff around it gets gentler.
+    const auto steepest = [&] {
+        float most = 0.0f;
+        for (u32 x = 1; x < t.points(); ++x) most = std::max(most, std::abs(t.height(x, 64) - t.height(x - 1, 64)));
+        return most;
+    };
+    const float cliff = steepest();
+    for (int i = 0; i < 20; ++i) assets::dab(t, {.kind = Kind::Smooth, .place = {0.5f, 0.5f}, .radius = 0.2f, .amount = 1.0f});
+    CHECK(steepest() < cliff * 0.8f);
+    // At the highest and lowest it stops, and past the border or with no size nothing happens.
+    for (int i = 0; i < 30; ++i) assets::dab(t, {.kind = Kind::Raise, .place = {0.0f, 0.0f}, .radius = 0.1f, .amount = 0.1f});
+    CHECK(t.height(0, 0) == 1.0f);
+    CHECK(assets::dab(t, {.place = {2.0f, 2.0f}, .radius = 0.1f}).empty());
+    CHECK(assets::dab(t, {.place = {0.5f, 0.5f}, .radius = 0.0f}).empty());
+    CHECK(assets::dab(t, {.place = {NAN, 0.5f}, .radius = 0.1f}).empty());
+}
+
+TEST_CASE("terrain: painting a layer takes from the others, and gets there") {
+    TerrainData t = TerrainData::flat(1, 0.5f);
+    CHECK(t.layerAt({0.5f, 0.5f}) == 0);
+    for (const u32 layer : {2u, 1u, 3u}) {
+        for (int i = 0; i < 200; ++i) assets::dab(t, {.kind = Kind::Paint, .place = {0.5f, 0.5f}, .radius = 0.2f, .amount = 0.05f, .layer = layer});
+        CHECK(t.layerAt({0.5f, 0.5f}) == layer);
+        CHECK(t.layers[t.at(32, 32)][layer] == 255);
+        CHECK(wholeLayers(t));
+    }
+    CHECK(t.layerAt({0.05f, 0.05f}) == 0);
+}
+
+TEST_CASE("terrain: hills are the same for a seed, use the height they're given, and get layers by their shape") {
+    const TerrainData a = hills(), b = hills();
+    CHECK(a.heights == b.heights);
+    CHECK(a.layers == b.layers);
+    CHECK(wholeLayers(a));
+    TerrainData other = TerrainData::flat(2, 0.0f);
+    assets::makeHills(other, {.seed = 8});
+    CHECK(other.heights != a.heights);
+    const auto [low, high] = std::minmax_element(a.heights.begin(), a.heights.end());
+    CHECK(static_cast<float>(*low) / 65535.0f == doctest::Approx(0.1f).epsilon(0.01));
+    CHECK(static_cast<float>(*high) / 65535.0f == doctest::Approx(0.7f).epsilon(0.01));
+    std::set<u32> seen;
+    for (float z = 0.0f; z <= 1.0f; z += 0.02f)
+        for (float x = 0.0f; x <= 1.0f; x += 0.02f) seen.insert(a.layerAt({x, z}));
+    CHECK(seen.contains(0));
+    CHECK(seen.contains(2));
+    // From a picture: its left dark and its right light.
+    TerrainData p = TerrainData::flat(1, 0.0f);
+    const std::vector<float> grey{0.0f, 1.0f, 0.0f, 1.0f};
+    assets::heightsFrom(p, grey, 2, 2);
+    CHECK(p.height(0, 10) == 0.0f);
+    CHECK(p.heightAt({0.5f, 0.3f}) == doctest::Approx(0.5f).epsilon(0.001));
+    CHECK(p.height(64, 64) == 1.0f);
+}
+
+TEST_CASE("terrain: a file reads back as it was, and a damaged one says so") {
+    const TerrainData t = hills();
+    const std::string file = assets::writeTerrain(t);
+    CHECK(file.size() < t.heights.size() * 6 / 2);
+    std::string error;
+    const std::optional<TerrainData> back = assets::readTerrain(file, error);
+    REQUIRE(back);
+    CHECK(back->chunks == t.chunks);
+    CHECK(back->heights == t.heights);
+    CHECK(back->layers == t.layers);
+    CHECK_FALSE(assets::readTerrain("", error));
+    CHECK_FALSE(assets::readTerrain("a picture, say, of a cat", error));
+    CHECK_FALSE(assets::readTerrain(std::string_view(file).substr(0, file.size() / 2), error));
+    CHECK(error == "it's damaged");
+    std::string huge = file;
+    huge[8] = static_cast<char>(0xFF);
+    CHECK_FALSE(assets::readTerrain(huge, error));
+    std::mt19937 random(3);
+    for (int i = 0; i < 200; ++i) { // whatever is in it, it's read or refused
+        std::string bad = file;
+        for (int k = 0; k < 4; ++k) bad[12 + random() % (bad.size() - 12)] = static_cast<char>(random());
+        (void)assets::readTerrain(bad, error);
+    }
+}
+
+TEST_CASE("terrain: a chunk's mesh is closed, faces up, and its simpler versions say how far off they are") {
+    const TerrainData t = hills();
+    const render::TerrainShape shape{.size = {128, 40, 128}, .lowest = -10};
+    const render::MeshData m = render::terrainChunk(t, shape, 1, 0);
+    REQUIRE(m.levels.size() == 4);
+    CHECK(m.vertices.size() == 65 * 65 + 4 * 65);
+    // On the ground, and with its neighbor's points where they meet.
+    const render::MeshData left = render::terrainChunk(t, shape, 0, 0);
+    for (usize z = 0; z < 65; ++z) {
+        CHECK(m.vertices[z * 65].position == left.vertices[z * 65 + 64].position);
+        CHECK(m.vertices[z * 65].normal == left.vertices[z * 65 + 64].normal);
+    }
+    const auto check = [&](std::span<const u32> indices, float error) {
+        const render::Vertex* v = m.vertices.data();
+        float worst = 0.0f;
+        std::map<std::pair<u32, u32>, int> edges;
+        for (usize i = 0; i < indices.size(); i += 3) {
+            const u32 a = indices[i], b = indices[i + 1], c = indices[i + 2];
+            for (const auto& [p, q] : {std::pair{a, b}, {b, c}, {c, a}}) ++edges[{p, q}];
+            const vec3 across = math::cross(v[b].position - v[a].position, v[c].position - v[a].position);
+            const bool skirt = std::max({a, b, c}) >= 65 * 65;
+            if (skirt) { // hangs, and faces outward
+                const vec3 out = (v[a].position + v[b].position + v[c].position) * (1.0f / 3.0f) - vec3{32, 0, -32};
+                CHECK(across.x * out.x + across.z * out.z > 0.0f);
+                continue;
+            }
+            CHECK(across.y > 0.0f);
+            const vec3 mid = (v[a].position + v[b].position + v[c].position) * (1.0f / 3.0f);
+            worst = std::max(worst, std::abs(mid.y - (shape.lowest + t.heightAt({mid.x / 128 + 0.5f, mid.z / 128 + 0.5f}) * 40)));
+        }
+        CHECK(worst <= error + 0.01f);
+        for (const auto& [e, n] : edges) CHECK(n == 1); // no edge is used twice the same way
+    };
+    check(std::vector<u32>(m.indices.begin(), m.indices.end()), 0.0f);
+    float last = 0.0f;
+    for (const assets::ModelLevel& l : m.levels) {
+        CHECK(l.error >= last);
+        last = l.error;
+        check(l.indices, l.error);
+    }
+    CHECK(m.levels.back().indices.size() < m.indices.size() / 40);
+}
+
+TEST_CASE("terrain: things rest where it's drawn, rays hit it there, and it's as high as scripts are told") {
+    Project project;
+    const TerrainData t = hills();
+    project.write(t);
+    scene::Scene s;
+    const scene::EntityId ground = s.create("Ground");
+    s.transform(ground).position = {10, 3, -5};
+    s.transform(ground).scale = {1, 1.5f, 1};
+    s.set(ground, scene::Terrain3D{.asset = "Ground.terrain", .size = {128, 64}, .height = 30, .depth = 10});
+    s.set(ground, scene::Collider3D{.shape = scene::ColliderShape3D::Terrain});
+    std::vector<scene::EntityId> balls;
+    for (int i = 0; i < 9; ++i) {
+        const scene::EntityId b = balls.emplace_back(s.create("Ball " + std::to_string(i)));
+        s.transform(b).position = {10.0f + static_cast<float>(i % 3 - 1) * 40.3f, 80, -5.0f + static_cast<float>(i / 3 - 1) * 20.7f};
+    }
+    std::unique_ptr<scene::Physics3D> physics = scene::createPhysics3D();
+    scene::PhysicsSettings3D settings;
+    settings.assets = &project.database;
+    physics->start(s, settings);
+    physics->syncActive(s);
+    const scene::Terrain3D& terrain = *s.get<scene::Terrain3D>(ground);
+    const math::mat4 world = s.worldMatrix(ground);
+    for (const scene::EntityId b : balls) {
+        const vec3 from = s.transform(b).position;
+        const std::optional<vec3> under = scene::groundAt(world, terrain, t, from);
+        REQUIRE(under);
+        const auto hit = physics->raycast(from, from - vec3{0, 200, 0}, {});
+        REQUIRE(hit);
+        CHECK(hit->entity == ground);
+        CHECK(hit->point.y == doctest::Approx(under->y).epsilon(0.002));
+        // And slanting ones, as the editor's picking has them.
+        for (const vec3 way : {vec3{0.3f, -1, 0.1f}, vec3{-0.6f, -0.5f, 0.2f}, vec3{0, -1, 0}}) {
+            const vec3 dir = math::normalize(way);
+            const auto real = physics->raycast(from, from + dir * 400.0f, {});
+            vec3 normal;
+            const std::optional<float> mine = scene::hitGround(world, terrain, t, from, dir, &normal);
+            CHECK(mine.has_value() == real.has_value());
+            if (mine && real) {
+                CHECK(math::length(from + dir * *mine - real->point) < 0.05f);
+                CHECK(normal.y > 0.0f);
+            }
+        }
+    }
+    CHECK_FALSE(scene::hitGround(world, terrain, t, {10, 80, -5}, {0, 1, 0}, nullptr));
+    CHECK_FALSE(scene::groundAt(world, terrain, t, {200, 0, 0}));
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    lua.setAssets(&project.database);
+    const float y = scene::groundAt(world, terrain, t, {20, 0, -8})->y;
+    CHECK(std::stof(lua.execute("scene.find('Ground'):terrain_point(vec(20, 0, -8)).y").text) == doctest::Approx(y).epsilon(0.001));
+    CHECK(lua.execute("scene.find('Ground'):terrain_point(vec(500, 0, 0)) == nil").text == "true");
+    const std::string layer = lua.execute("scene.find('Ground'):terrain_layer(vec(20, 0, -8))").text;
+    CHECK((layer == "Grass" || layer == "Rock" || layer == "Snow" || layer == "Sand"));
+    CHECK(lua.execute("scene.find('Ground'):terrain_layer(vec(500, 0, 0)) == ''").text == "true");
+    CHECK_FALSE(lua.execute("scene.find('Ball 0'):terrain_point(vec(0, 0, 0))").ok);
+}
+
+TEST_CASE("terrain: a ball rolls into a pit, and a Dynamic or missing ground is refused") {
+    Project project;
+    TerrainData t = TerrainData::flat(1, 0.5f);
+    assets::dab(t, {.kind = Kind::Lower, .place = {0.5f, 0.5f}, .radius = 0.3f, .soft = 1.0f, .amount = 0.4f});
+    project.write(t);
+    scene::Scene s;
+    const scene::EntityId ground = s.create("Ground"), ball = s.create("Ball");
+    s.set(ground, scene::Terrain3D{.asset = "Ground.terrain", .size = {20, 20}, .height = 5, .depth = 5});
+    s.set(ground, scene::Collider3D{.shape = scene::ColliderShape3D::Terrain});
+    s.transform(ball).position = {3, 2, 0};
+    s.set(ball, scene::Collider3D{.shape = scene::ColliderShape3D::Sphere, .radius = 0.3f});
+    s.set(ball, scene::RigidBody3D{.angularDamping = 1.0f});
+    std::unique_ptr<scene::Physics3D> physics = scene::createPhysics3D();
+    scene::PhysicsSettings3D settings;
+    settings.assets = &project.database;
+    settings.interpolate = false;
+    physics->start(s, settings);
+    for (int i = 0; i < 60 * 8; ++i) {
+        physics->syncActive(s);
+        physics->step(s, 1.0f / 60.0f);
+    }
+    const vec3 at = s.transform(ball).position;
+    CHECK(std::abs(at.x) < 1.0f);
+    CHECK(at.y == doctest::Approx(-4.0f + 0.3f).epsilon(0.05));
+    // Walkers get it as triangles (navigation).
+    CHECK(physics->standingTriangles(s).size() == 64 * 64 * 2 * 3);
+    s.get<scene::Terrain3D>(ground)->asset = "Gone.terrain";
+    physics->syncActive(s);
+    CHECK_FALSE(physics->raycast({5, 20, 5}, {5, -20, 5}, {}));
+}
+
+TEST_CASE("terrain: what it costs" * doctest::skip()) {
+    const auto ms = [](auto&& f) {
+        const auto start = std::chrono::steady_clock::now();
+        f();
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    };
+    TerrainData t = TerrainData::flat(16, 0.2f);
+    MESSAGE("hills, 1025 points a side: " << ms([&] { assets::makeHills(t, {}); }) << " ms, layers " << ms([&] { assets::layersByShape(t, 0.1f); }) << " ms");
+    std::string file, error;
+    MESSAGE("write: " << ms([&] { file = assets::writeTerrain(t); }) << " ms, " << file.size() / 1024 << " KB; read " << ms([&] { (void)assets::readTerrain(file, error); }) << " ms");
+    MESSAGE("a chunk's mesh: " << ms([&] { for (u32 i = 0; i < 16; ++i) (void)render::terrainChunk(t, {}, i, 3); }) / 16 << " ms");
+    MESSAGE("a dab of 40 points: " << ms([&] { for (int i = 0; i < 100; ++i) assets::dab(t, {.place = {0.5f, 0.5f}, .radius = 0.04f}); }) / 100 << " ms");
+}

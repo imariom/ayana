@@ -156,6 +156,10 @@ void EditorApp::installAssetOps() {
         t.length = 5.0f;
         return newText(folder, "New Timeline", ".timeline", scene::writeTimeline(t), "Timeline");
     };
+    ops.newTerrain = [newText](const std::string& folder) { // flat, where the object is
+        const scene::Terrain3D t;
+        return newText(folder, "New Terrain", ".terrain", assets::writeTerrain(assets::TerrainData::flat(4, t.depth / (t.height + t.depth))), "Terrain");
+    };
     ops.newLook = [newText](const std::string& folder) {
         const std::vector<u8> png = render::encodePng(render::neutralLook());
         return newText(folder, "New Look", ".png", std::string(png.begin(), png.end()), "Look");
@@ -293,6 +297,7 @@ void EditorApp::openAsset(const std::string& path) {
         showPanel("Timeline");
         return;
     case AssetType::Material: // its settings are in the Inspector
+    case AssetType::Terrain:  // it's shaped in the scene
     case AssetType::NavMesh:  // and nothing else can read this one
         m_ctx.selectedAsset = path;
         m_ctx.inspectorRequest = true;

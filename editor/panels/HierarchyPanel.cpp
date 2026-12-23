@@ -33,6 +33,7 @@ const char* entityIcon(const scene::Scene& s, scene::EntityId id) {
         if (s.has<scene::Environment3D>(id)) return icons::kSun;
         if (s.has<scene::ReflectionProbe>(id)) return icons::kBox;
         if (s.has<scene::Decal>(id)) return icons::kImage;
+        if (s.has<scene::Terrain3D>(id)) return icons::kMountain;
         if (s.has<scene::Water2D>(id) || s.has<scene::Haze2D>(id) || s.has<scene::Water3D>(id) || s.has<scene::Fluid>(id)) return icons::kWaves;
     }
     switch (kind) {

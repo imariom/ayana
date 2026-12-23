@@ -1,0 +1,78 @@
+#pragma once
+
+#include "ayana/assets/AssetDatabase.h"
+#include "ayana/assets/Terrain.h"
+#include "ayana/render/MaterialCache.h"
+#include "ayana/render/Mesh.h"
+
+#include <map>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Landscapes to draw (TODO 5.16, D-367): a .terrain file's chunks as meshes, and what's painted on them as a material.
+namespace ayana::render {
+
+struct TerrainShape {
+    math::vec3 size{256, 60, 256}; // y: from the lowest it can be to the highest
+    float lowest = -10.0f;         // where that is, from the object
+    bool operator==(const TerrainShape&) const = default;
+};
+struct TerrainLook {
+    struct Layer {
+        std::string color, normal; // textures
+        math::vec3 tint{1, 1, 1};  // linear
+        float size = 4.0f;         // of a picture, in units
+        float roughness = 0.9f, bump = 1.0f;
+        bool operator==(const Layer&) const = default;
+    };
+    std::array<Layer, assets::TerrainData::kLayers> layers;
+    float soft = 0.5f, uneven = 0.12f;
+    bool operator==(const TerrainLook&) const = default;
+};
+
+// One chunk's mesh, with its simpler versions. Skirts hang from its sides, so that no gap shows beside a simpler neighbor.
+MeshData terrainChunk(const assets::TerrainData& t, const TerrainShape& shape, u32 cx, u32 cz);
+
+struct CachedTerrain {
+    struct Chunk {
+        MeshData mesh;
+        u64 key = 0;      // DrawItem::shapeKey
+        u32 revision = 0; // and its shapeRevision
+    };
+    std::shared_ptr<assets::TerrainData> data;
+    TerrainShape shape;
+    TerrainLook look;
+    std::vector<Chunk> chunks; // row by row
+    GpuMaterial material;
+    rhi::TextureHandle layers;
+    bool painted = false; // its layers' texture is as they are
+    u64 used = 0;
+};
+
+class TerrainCache {
+public:
+    void init(rhi::Device* device, const assets::AssetDatabase& database, MaterialCache& materials);
+    void shutdown();
+
+    // The ground itself, or null: it isn't there, or can't be read, which is said once.
+    std::shared_ptr<assets::TerrainData> data(std::string_view path);
+    // Ready to draw. `who` tells apart objects that show the same file.
+    const CachedTerrain* get(u64 who, std::string_view path, const TerrainShape& shape, const TerrainLook& look);
+    // After data() was changed (the editor's brushes): only the chunks it touches are made again.
+    void changed(std::string_view path, const assets::TerrainArea& area, bool heights, bool layers);
+    void onAssetsChanged(std::span<const assets::AssetChange> changes);
+
+private:
+    void forget(CachedTerrain& t);
+    rhi::Device* m_device = nullptr;
+    const assets::AssetDatabase* m_database = nullptr;
+    MaterialCache* m_materials = nullptr;
+    std::map<std::string, std::shared_ptr<assets::TerrainData>, std::less<>> m_data; // null: it can't be used
+    std::map<std::pair<u64, std::string>, CachedTerrain> m_terrains;
+    u64 m_nextKey = 1;
+};
+
+} // namespace ayana::render

@@ -222,6 +222,7 @@ GpuMesh uploadStreams(rhi::Device& device, std::span<const Vertex> vertices, std
 } // namespace
 
 GpuMesh uploadMesh(rhi::Device& device, const MeshData& data, std::string_view name) {
+    if (!data.levels.empty()) return uploadMesh(device, data.vertices, std::vector<u32>(data.indices.begin(), data.indices.end()), name, data.tangents, {}, {}, data.levels);
     return uploadStreams<u16>(device, data.vertices, data.indices, data.tangents, {}, {}, name);
 }
 

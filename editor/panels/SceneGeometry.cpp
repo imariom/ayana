@@ -1,5 +1,7 @@
 #include "SceneGeometry.h"
 
+#include <ayana/render/TerrainCache.h>
+#include <ayana/scene/Terrain3D.h>
 #include <ayana/render/Mesh.h>
 #include <ayana/render/VirtualMesh.h>
 #include <ayana/scene/Sprites.h>
@@ -60,6 +62,10 @@ void add(const EditorContext& ctx, scene::EntityId e, Grow& to) {
             to.point({p.center.x - half.x, p.center.y - half.y, w.cols[3].z});
             to.point({p.center.x + half.x, p.center.y + half.y, w.cols[3].z});
         }
+    if (const scene::Terrain3D* t = s.get<scene::Terrain3D>(e)) {
+        const render::TerrainShape shape = scene::terrainShape(*t);
+        to.corners(w, {-shape.size.x * 0.5f, shape.lowest, -shape.size.z * 0.5f}, {shape.size.x * 0.5f, shape.lowest + shape.size.y, shape.size.z * 0.5f});
+    }
     if (const scene::Collider3D* c = s.get<scene::Collider3D>(e)) {
         using Shape = scene::ColliderShape3D;
         if (c->shape == Shape::Box) to.corners(w, c->offset - c->size * 0.5f, c->offset + c->size * 0.5f);
@@ -103,8 +109,12 @@ bool hitsBox(vec3 origin, vec3 dir, vec3 min, vec3 max) {
 
 } // namespace
 
+static bool hasSurface(const scene::Scene& s, scene::EntityId e) { return s.has<scene::MeshRenderer>(e) || s.has<scene::Terrain3D>(e); }
+
 std::optional<float> hitMesh(const EditorContext& ctx, scene::EntityId e, const Ray& ray, vec3* normal) {
     const scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(e);
+    if (const scene::Terrain3D* t = ctx.scene->get<scene::Terrain3D>(e); t && !mesh)
+        if (const auto ground = ctx.materials && t->enabled ? ctx.materials->terrains->data(t->asset) : nullptr) return scene::hitGround(ctx.scene->worldMatrix(e), *t, *ground, ray.origin, ray.dir, normal);
     if (!mesh) return std::nullopt;
     // In the mesh's own space. The direction keeps its length there, so distances along it are the world's.
     const mat4 inv = math::inverse(ctx.scene->worldMatrix(e));
@@ -147,7 +157,7 @@ std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray) {
     std::optional<SurfaceHit> best;
     float nearest = FLT_MAX;
     for (const scene::EntityId e : ctx.scene->all()) {
-        if (!ctx.scene->has<scene::MeshRenderer>(e) || !ctx.scene->isActiveInHierarchy(e) || std::ranges::find(own, e) != own.end()) continue;
+        if (!hasSurface(*ctx.scene, e) || !ctx.scene->isActiveInHierarchy(e) || std::ranges::find(own, e) != own.end()) continue;
         vec3 normal;
         if (const std::optional<float> t = hitMesh(ctx, e, ray, &normal); t && *t < nearest) {
             nearest = *t;
@@ -161,7 +171,7 @@ scene::Ground editorGround(const EditorContext& ctx) {
     if (!ctx.scene) return [](vec3, vec3) -> std::optional<scene::GroundHit> { return std::nullopt; };
     std::vector<scene::EntityId> solid; // listed once: what's placed is made and unmade meanwhile
     for (const scene::EntityId e : ctx.scene->all())
-        if (ctx.scene->has<scene::MeshRenderer>(e) && !ctx.scene->has<scene::Generated>(e) && ctx.scene->isActiveInHierarchy(e)) solid.push_back(e);
+        if (hasSurface(*ctx.scene, e) && !ctx.scene->has<scene::Generated>(e) && ctx.scene->isActiveInHierarchy(e)) solid.push_back(e);
     return [&ctx, solid = std::move(solid)](vec3 from, vec3 to) -> std::optional<scene::GroundHit> {
         const float far = math::length(to - from);
         if (!(far > 0.0f)) return std::nullopt;

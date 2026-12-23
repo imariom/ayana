@@ -763,12 +763,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: reverb and a low-pass filter as nodes of miniaudio's graph, one ray per sound for walls
   - Docs: manual audio/sound-with-space, tutorial echoes-and-walls, docs/samples/hollow
 
-- [ ] **5.16 Terrain** `[LOOK]` `[XL]`
+- [x] **5.16 Terrain** `[LOOK]` `[XL]` (D-367)
   - Why: outdoor levels
   - Current state: a ground is a model or a cube. Was in the backlog's "Terrain, foliage, water, sky and weather", with the next two
   - Done when: a landscape is raised, smoothed and painted with layers in the editor, drawn at the detail its distance needs, and collided with
   - Depends on: 3.10
   - Approach: a height field in chunks, simplified by distance; painted weights; Jolt's height field shape
+  - Docs: manual 3d/terrain, tutorial landscape, docs/samples/highland
 
 - [ ] **5.17 Foliage** `[LOOK]` `[L]`
   - Why: meadows and forests that move

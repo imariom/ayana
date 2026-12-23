@@ -59,6 +59,7 @@ struct DrawItem {
     // `shapeKey` while it's drawn; it must stay as it is while it has that key. Used when there's no gpuMesh.
     const MeshData* shape = nullptr;
     u64 shapeKey = 0;
+    u32 shapeRevision = 0; // another one: it changed, and is uploaded again (a terrain being shaped, D-367)
     std::shared_ptr<const std::vector<MaterialSetting>> values; // this object's own, for its material's shader (D-354)
 };
 

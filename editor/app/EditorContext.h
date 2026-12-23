@@ -2,6 +2,7 @@
 
 #include "Theme.h"
 
+#include <ayana/assets/Terrain.h>
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/audio/AudioEngine.h>
 #include <ayana/assets/Project.h>
@@ -213,6 +214,17 @@ struct EditorContext {
     int tileTool = 0;   // 2D: Select, Brush, Rect, Fill, Eraser, Picker (see TileTool)
     bool scatterPaint = false; // 3D: dragging in the Scene view paints the selected Scatter's cells (D-296); Alt erases
     float scatterBrush = 2.0f; // and how far, in world units
+    // 3D: dragging in the Scene view shapes the selected Terrain's ground, or paints a layer on it (D-367).
+    struct GroundTool {
+        enum class Kind : u8 { None, Raise, Smooth, Flatten, Paint } kind = Kind::None; // Raise with Alt: lower
+        float size = 12.0f;    // the brush's radius, in units
+        float strength = 0.5f; // 0 to 1
+        i32 layer = 1;         // Paint
+        assets::TerrainHills hills; // Make Hills' settings
+        bool byShape = true;        // and whether it paints the layers too
+        std::string stroke, before; // the file a stroke is on now ("": none), and what was in it
+        float goal = 0.0f;          // Flatten: the height it started at
+    } ground;
     // 2D: a Sprite Skin's tools in the Scene view (D-299). Bones: drag on the picture to add one (from the selected bone's
     // end, hanging from it), drag a bone's end to turn and stretch it, its start to move it. Weights: drag to paint the
     // selected bone's weight onto the points; Alt takes it away.
@@ -354,6 +366,7 @@ struct EditorContext {
         std::function<std::string(const std::string& folder)> newClip;
         std::function<std::string(const std::string& folder)> newAnimator;
         std::function<std::string(const std::string& folder)> newTimeline;
+        std::function<std::string(const std::string& folder)> newTerrain; // a flat ground (D-367)
         std::function<std::string(const std::string& folder)> newLook; // a color lookup strip that changes nothing yet (D-353)
         // A material with these settings (D-239); the new asset's path, or "" on failure.
         std::function<std::string(const std::string& folder)> newShader; // a project's own (D-354)

@@ -25,8 +25,14 @@ std::span<const Style> styles() {
     return all;
 }
 
+const Style& terrainStyle() {
+    static constexpr Style terrain{"engine:Terrain", kTerrainFile, "A landscape's ground", false, true};
+    return terrain;
+}
+
 const Style* findStyle(std::string_view path) {
     if (!path.starts_with("engine:")) return nullptr;
+    if (path == terrainStyle().path) return &terrainStyle();
     const std::span<const Style> all = styles();
     const auto it = std::ranges::find(all, path, &Style::path);
     return it == all.end() ? nullptr : &*it;

@@ -243,6 +243,7 @@ private:
     struct ShapeMesh {
         GpuMesh mesh;
         u64 used = 0;
+        u32 revision = 0;
     };
     std::unordered_map<u64, ShapeMesh> m_shapeMeshes;
     const GpuMesh* clothMesh(const ClothDraw& cloth);

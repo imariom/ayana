@@ -1240,6 +1240,26 @@ function on_fixed_update(self, dt)
 end
 ```
 
+### The ground of a landscape
+
+A **Terrain** (D-367) can be asked about its ground, by the object that has it:
+
+* `ground:terrain_point(point)` is the place on it straight above or below a point, or `nil` beside it.
+* `ground:terrain_layer(point)` is the name of the layer that's mostly painted there, such as `"Grass"`, or `""` beside it.
+
+```lua
+-- Steps that sound like what they're on.
+local ground = scene.find("Valley")
+local tone = { Grass = 0.75, Rock = 1.25, Snow = 0.55 }
+
+function step(self)
+    self.AudioSource.pitch = tone[ground:terrain_layer(self.position)] or 1
+    self:play_sound()
+end
+```
+
+`TerrainPoint` and `TerrainLayer` in C#. Rays and characters meet the ground when the object has a Collider 3D with the shape Terrain.
+
 ## When something goes wrong (D-092, D-098)
 
 * **A script error** is reported once with its file and line, and that script pauses (Lua: until its file

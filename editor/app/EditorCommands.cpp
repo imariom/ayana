@@ -192,6 +192,12 @@ bool EditorCommands::setMaterial(EntityId id, const std::string& materialPath) {
 }
 
 EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math::vec3> at) {
+    if (what == Create::Terrain && !inStep() && !playing()) { // the object and its file: one step
+        beginStep("Create Terrain");
+        const EntityId made = create(what, parent, at.value_or(math::vec3{})); // in the middle of the world, unless a place was picked
+        endStep();
+        return made;
+    }
     scene::Scene& s = *m_ctx.scene;
     const char* base = "GameObject";
     switch (what) {
@@ -231,6 +237,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::Camera: base = "Camera"; break;
     case Create::AudioSource: base = "Audio Source"; break;
     case Create::AudioZone: base = "Audio Zone"; break;
+    case Create::Terrain: base = "Terrain"; break;
     case Create::Light2D: base = "Light 2D"; break;
     case Create::ParticleEmitter: base = "Particles"; break;
     case Create::ParticleEmitter3D: base = "Particles 3D"; break;
@@ -364,6 +371,13 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::PostProcessing: s.set<scene::PostProcessing3D>(e); break;
     case Create::Camera: s.set<scene::CameraComponent>(e); break;
     case Create::AudioSource: s.set<scene::AudioSource>(e); break;
+    case Create::Terrain: { // with a ground of its own, and to stand on (D-367)
+        scene::Terrain3D t;
+        if (m_ctx.assetOps.newTerrain && !playing()) t.asset = m_ctx.assetOps.newTerrain("");
+        s.set<scene::Terrain3D>(e, t);
+        s.set<scene::Collider3D>(e, {.shape = scene::ColliderShape3D::Terrain});
+        break;
+    }
     case Create::AudioZone: { // flat in a 2D scene (D-366)
         const scene::EntityId camera = s.mainCamera();
         const scene::CameraComponent* cam = camera != scene::kNoEntity ? s.get<scene::CameraComponent>(camera) : nullptr;

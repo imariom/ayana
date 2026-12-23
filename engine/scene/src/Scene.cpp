@@ -7,6 +7,7 @@
 #include "ayana/scene/Ui.h"
 #include "ayana/scene/ScriptList.h"
 #include "ayana/scene/Sprites.h"
+#include "ayana/scene/Terrain3D.h"
 #include "ayana/scene/Parallax.h"
 #include "ayana/scene/Particles.h"
 #include "ayana/scene/PixelWorld.h"
@@ -910,6 +911,16 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             if (!mr->decals)
                 for (usize i = firstDraw; i < out.draws.size(); ++i) out.draws[i].decals = false;
         }
+        if (const Terrain3D* t = get<Terrain3D>(id); t && t->enabled && materials && !t->asset.empty()) // D-367
+            if (const render::CachedTerrain* ground = materials->terrains->get(id.bits(), t->asset, terrainShape(*t), terrainLook(*t)))
+                for (usize k = 0; k < ground->chunks.size(); ++k) {
+                    render::DrawItem d{render::MeshId::None, nullptr, worldMatrix(id), {}, &ground->material, vec3{1, 1, 1}, t->castShadows};
+                    d.shape = &ground->chunks[k].mesh;
+                    d.shapeKey = ground->chunks[k].key;
+                    d.shapeRevision = ground->chunks[k].revision;
+                    d.id = drawId(id, static_cast<u32>(k + 1));
+                    out.draws.push_back(d);
+                }
         if (const Decal* d = get<Decal>(id); d && d->enabled && d->color.w > 0.0f) { // D-360
             render::DecalDraw draw{.box = worldMatrix(id) * scaling(max(d->size, vec3(0.001f))), .color = {srgbToLinear(d->color.x), srgbToLinear(d->color.y), srgbToLinear(d->color.z)},
                                    .opacity = clamp(d->color.w, 0.0f, 1.0f), .cover = clamp(d->cover, 0.0f, 1.0f), .minCosine = std::cos(radians(clamp(d->maxAngle, 1.0f, 89.0f))),

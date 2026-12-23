@@ -514,6 +514,7 @@ assets::AssetType assetTypeByName(std::string_view name) {
     if (name == "Sky") return assets::AssetType::Sky;
     if (name == "NavMesh") return assets::AssetType::NavMesh;
     if (name == "Timeline") return assets::AssetType::Timeline;
+    if (name == "Terrain") return assets::AssetType::Terrain;
     return assets::AssetType::Unknown;
 }
 
