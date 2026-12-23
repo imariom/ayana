@@ -149,6 +149,21 @@ struct GlobalIllumination {
     float intensity = 1.0f;
 };
 
+// What smooth surfaces in a box mirror (TODO 5.7, D-358): the scene as it's seen from the middle of the box, put where the box's walls are.
+// So the box should be as large as the room. Boxes may overlap; without one, surfaces mirror only the sky.
+AYANA_COMPONENT(DisplayName = "Reflection Probe", Category = "Rendering", Icon = "box")
+struct ReflectionProbe {
+    bool enabled = true;
+    AYANA_FIELD(Min = 0.1, Step = 0.1, Tooltip = "The room it's for, around the object: its sides belong where the walls are")
+    math::vec3 size{10.0f, 5.0f, 10.0f};
+    AYANA_FIELD(Min = 0, Max = 4, Step = 0.01, Tooltip = "How bright its reflections are")
+    float strength = 1.0f;
+    AYANA_FIELD(Advanced, Min = 0, Step = 0.05, Tooltip = "World units past its sides over which it fades into the sky, and inside them into another probe")
+    float blend = 0.5f;
+    AYANA_FIELD(DisplayName = "Keep Up to Date", Tooltip = "Taken again and again while the game runs, for light and things that move. Else only when the scene starts")
+    bool always = false;
+};
+
 // What's around a 3D scene (D-255): the sky's colors and clouds, the light that comes from everywhere, and fog. The first one
 // counts; without any, there's a plain blue sky.
 AYANA_COMPONENT(DisplayName = "Sky and Fog", Category = "Rendering", Icon = "sun")
@@ -237,6 +252,8 @@ struct PostProcessing3D {
     float ambientOcclusion = 0.0f;
     AYANA_FIELD(Advanced, DisplayName = "Occlusion Radius", Min = 0.01, Max = 20, Step = 0.05, Tooltip = "World units: how far away something still takes light")
     float occlusionRadius = 0.6f;
+    AYANA_FIELD(Category = "Reflections", DisplayName = "Screen Reflections", Min = 0, Max = 1, Step = 0.05, Tooltip = "How much smooth surfaces mirror of what's in the picture. What isn't in it comes from Reflection Probes and the sky. 0: off")
+    float screenReflections = 0.0f; // D-358
     AYANA_FIELD(Category = "Smoothing", DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
     bool temporalSmoothing = false;
     AYANA_FIELD(Category = "Focus", DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")

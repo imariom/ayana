@@ -210,6 +210,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::NavigationMesh: base = "Navigation Mesh"; break;
     case Create::WorldStreamer: base = "World Streamer"; break;
     case Create::GlobalIllumination: base = "Global Illumination"; break;
+    case Create::ReflectionProbe: base = "Reflection Probe"; break;
     case Create::PhysicsCube: base = "Physics Cube"; break;
     case Create::Character: base = "Character"; break;
     case Create::BreakableWall: base = "Breakable Wall"; break;
@@ -297,6 +298,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::NavigationMesh: s.set<scene::NavigationMesh>(e); break;
     case Create::WorldStreamer: s.set<scene::WorldStreamer>(e); break;
     case Create::GlobalIllumination: s.set<scene::GlobalIllumination>(e); break;
+    case Create::ReflectionProbe: s.set<scene::ReflectionProbe>(e); break;
     case Create::PhysicsCube:
         s.set<scene::MeshRenderer>(e);
         s.set<scene::Collider3D>(e);

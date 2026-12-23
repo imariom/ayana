@@ -5,6 +5,7 @@
 #include "Fluid.h"
 #include "Hair.h"
 #include "GlobalIllumination.h"
+#include "Reflections.h"
 #include "Particles3D.h"
 #include "VirtualGeometry.h"
 #include "Post.h"
@@ -38,6 +39,8 @@ public:
     Scene3D(Context& ctx, Sprites& sprites);
     ~Scene3D();
     void finish(const RenderWorld& world); // once the passes have run
+    // Before add(), in a list of its own: the pictures that reflection probes need now (D-358).
+    void updateReflections(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, Bloom& bloom, Shafts& shafts);
     void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, Bloom& bloom, Shafts& shafts);
 
 private:
@@ -124,6 +127,9 @@ private:
     std::map<std::pair<const GpuMaterial*, bool>, u32> m_materialSets;  // this view's
     std::vector<SpriteDraw> m_sprites3D;   // the world's, from the furthest plane to the nearest
     Screen m_screen;
+    Reflections m_reflections;
+    bool m_capture = false;   // this view is a probe's: only the scene itself, and nothing that lasts from one view to the next
+    math::mat4 m_reflectBefore; // viewProj of Screen::before()
     // How things were in the last frame, for temporal smoothing.
     struct Before {
         math::mat4 model;
@@ -177,12 +183,13 @@ private:
         rhi::BufferHandle lights, cells;
         rhi::TextureHandle sky, local, open;
         rhi::BufferHandle views;
+        rhi::TextureHandle probes, early, before; // for reflections
         rhi::BufferHandle giLight; // global illumination's probes, when the set was made
         u32 layers = 0;
     };
     ShadowMap makeShadowMap(u32 size, u32 layers);
     void destroyShadowMap(ShadowMap& map);
-    rhi::DescriptorSetHandle viewSet(ShadowMap& map, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open); // made again when a buffer has grown
+    rhi::DescriptorSetHandle viewSet(ShadowMap& map, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open, rhi::TextureHandle early, rhi::TextureHandle before); // made again when a buffer has grown
     void addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Shadow maps for the lights of this view (m_viewLights): shares them out, and adds passes for those that aren't up to date.
     void addLocalShadows(PassList& passes, const RenderWorld& world);

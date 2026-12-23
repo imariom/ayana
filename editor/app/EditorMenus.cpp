@@ -313,7 +313,7 @@ std::vector<MenuItem> EditorApp::createMenuItems(bool asChild) {
                               item("Navigation Mesh", {}, make(C::NavigationMesh)), item("World Streamer", {}, make(C::WorldStreamer))}),
             submenu("Light", {item("Directional Light", {}, make(C::DirectionalLight)), item("Point Light", {}, make(C::PointLight)),
                               item("Spot Light", {}, make(C::SpotLight)), item("2D Light", {}, make(C::Light2D)), sep(),
-                              item("Global Illumination", {}, make(C::GlobalIllumination)), item("Global Illumination 2D", {}, make(C::GlobalIllumination2D)), sep(),
+                              item("Global Illumination", {}, make(C::GlobalIllumination)), item("Reflection Probe", {}, make(C::ReflectionProbe)), item("Global Illumination 2D", {}, make(C::GlobalIllumination2D)), sep(),
                               item("Sky and Fog", {}, make(C::Environment)), item("Post Processing", {}, make(C::PostProcessing))}),
             submenu("Effects", [this, asChild, make] {
                 std::vector<MenuItem> effects{item("Particle Emitter 2D", {}, make(C::ParticleEmitter)), item("Particle Emitter 3D", {}, make(C::ParticleEmitter3D)), sep()};

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes the Atrium sample (TODO 4.15, D-290): a gallery lit by light that bounces. The sun turns slowly, so its patches
 of light sweep through the windows and over the floor, and the red and green walls tint what's beside them; a warm lamp
-lights the far corner. Everything in it is lit by Global Illumination's probes rather than a flat ambient light.
+lights the far corner. Everything in it is lit by Global Illumination's probes rather than a flat ambient light. The
+polished floor and the metal ball mirror the room (TODO 5.7, D-358): what's in the picture from it, the rest from a reflection probe.
 
     python tools/samples/gen_atrium.py
 
@@ -56,11 +57,17 @@ def turn(axis, degrees):
     return tuple(c / n * math.sin(a) for c in axis) + (math.cos(a),)
 
 
+def look(yaw, pitch):
+    """A level view: turned `yaw` degrees to the left, then up by `pitch`."""
+    y, p = math.radians(yaw) / 2, math.radians(pitch) / 2
+    return (math.cos(y) * math.sin(p), math.sin(y) * math.cos(p), -math.sin(y) * math.sin(p), math.cos(y) * math.cos(p))
+
+
 def scene() -> str:
     white, red, green = (0.82, 0.8, 0.76), (0.75, 0.08, 0.06), (0.1, 0.55, 0.15)
     things = [
         block("Ground", (0, -0.3, 0), (60, 0.2, 60), (0.55, 0.5, 0.42), 1.0),
-        block("Floor", (0, -T / 2, 0), (W + 2 * T, T, D + 2 * T), white),
+        block("Floor", (0, -T / 2, 0), (W + 2 * T, T, D + 2 * T), (0.5, 0.47, 0.43), 0.12),  # polished
         block("Ceiling", (0, H + T / 2, 0), (W + 2 * T, T, D + 2 * T), white),
         block("Red Wall", (-W / 2 - T / 2, H / 2, 0), (T, H, D), red),
         block("Green Wall", (W / 2 + T / 2, H / 2, 0), (T, H, D), green),
@@ -74,7 +81,7 @@ def scene() -> str:
         things.append(block(f"Pier {i}", ((left + right) / 2, (sill + top) / 2, -D / 2 - T / 2), (right - left, top - sill, T), white))
     # A plinth and two pillars to catch the light.
     things.append(block("Plinth", (0, 0.4, 1.5), (1.6, 0.8, 1.6), white))
-    things.append(entity("Sculpture", "  MeshRenderer { mesh Sphere material { baseColor (0.9 0.85 0.7) roughness 0.4 } }", pos=(0, 1.35, 1.5), scale=(1.1, 1.1, 1.1)))
+    things.append(entity("Sculpture", "  MeshRenderer { mesh Sphere material { baseColor (0.95 0.8 0.55) metallic 1 roughness 0.08 } }", pos=(0, 1.35, 1.5), scale=(1.1, 1.1, 1.1)))
     for i, x in enumerate((-3.0, 3.0)):
         things.append(block(f"Pillar {i}", (x, H / 2, 2.5), (0.5, H, 0.5), white))
     things += [
@@ -83,8 +90,10 @@ def scene() -> str:
         entity("Lamp", "  Light { kind Point color (1 0.7 0.4) intensity 6 range 7 }", pos=(4.5, 3.2, 3.5)),
         entity("Sky", "  Environment3D { skyTop (0.3 0.5 0.85) skyHorizon (0.75 0.82 0.9) ambientSky (0.55 0.65 0.8) ambientGround (0.3 0.28 0.25) }"),
         entity("Bounced Light", "  GlobalIllumination { size (16 6 14) spacing 0.6 intensity 1 }", pos=(0, H / 2, 0)),
+        entity("Reflections", f"  ReflectionProbe {{ size {vec(W, H, D)} always true }}",  # kept up to date, as the sun turns
+               "  PostProcessing3D { screenReflections 1 }", pos=(0, H / 2, 0)),
         entity("Camera", "  CameraComponent { mode Perspective fovYDegrees 62 farPlane 200 }",
-               pos=(-4.8, 2.4, 3.8), rot=aim((0.75, -0.22, -0.62))),  # from a back corner, toward the windows
+               pos=(-1.9, 1.75, 4.2), rot=look(-22, -12)),  # from the back, over the floor toward the windows
     ]
     return ("# Ayana scene (docs/DECISIONS.md D-034)\n# Written by tools/samples/gen_atrium.py: change it there.\n"
             'ayana-scene 2\nname "Main"\n\n' + "\n\n".join(things) + "\n")

@@ -137,6 +137,7 @@ struct PostProcess {
     math::vec3 filter{1, 1, 1}; // linear
     float occlusion = 0.0f;       // ambient occlusion's strength (D-271); 0: none
     float occlusionRadius = 0.6f; // world units
+    float reflections = 0.0f;     // how much smooth surfaces mirror of what's on the screen (D-358); 0: none
     bool temporal = false;        // smooth edges from several frames, in place of RenderWorld::antiAlias
     // Depth of field (TODO 4.1, D-281): sharp within focusRange around focusDistance (world units from the camera), more
     // blurred further from it, up to `blur` times a hundredth of the picture's height. 0: none.
@@ -228,6 +229,17 @@ struct HairDraw {
     float gusts = 0.3f;
     u32 seed = 1;
     float dt = 0.0f;
+};
+
+// A reflection probe (TODO 5.7, D-358): what's around its middle, for the smooth surfaces in its box to mirror.
+struct ReflectionProbeDraw {
+    u64 id = 0;                 // the same from frame to frame
+    math::vec3 center{};
+    math::vec3 half{5, 2.5f, 5}; // the box
+    math::quat rotation;
+    float blend = 1.0f;         // world units from its sides over which it fades
+    float strength = 1.0f;
+    bool always = false;        // taken again and again, for what moves
 };
 
 // Real-time global illumination (TODO 4.15, D-290): probes in a box, `spacing` apart, that light what's in it.
@@ -359,6 +371,8 @@ struct RenderWorld {
     math::vec3 skyAmbient{0.22f, 0.28f, 0.38f};
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     GlobalLight globalLight; // 3D only
+    std::vector<ReflectionProbeDraw> reflectionProbes; // D-358
+    bool reflectionsLive = false; // all of them again and again: the editor, where anything may change
     std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
     std::vector<FluidDraw> fluids; // 3D only
     std::vector<HairDraw> hair;    // 3D only
@@ -407,6 +421,7 @@ struct RenderWorld {
         chunks.clear();
         particles3D.clear();
         lights2D.clear();
+        reflectionProbes.clear();
         haze2D.clear();
         shadowMap2D.clear();
         water2D.clear();

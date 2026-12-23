@@ -71,6 +71,15 @@ void SceneViewPanel::drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max) 
     for (const scene::EntityId e : s.all()) {
         const bool selected = ctx.isSelected(e);
         if (!s.isActiveInHierarchy(e)) continue;
+        if (const scene::ReflectionProbe* probe = s.get<scene::ReflectionProbe>(e); probe && probe->enabled && selected) { // its room (D-358)
+            lines.color = c.gizmoLight.u32();
+            lines.thick = 1.5f;
+            const mat4 w = s.worldMatrix(e);
+            std::array<vec3, 8> corners;
+            for (usize i = 0; i < 8; ++i)
+                corners[i] = math::transformPoint(w, {(i & 1 ? 0.5f : -0.5f) * probe->size.x, (i & 2 ? 0.5f : -0.5f) * probe->size.y, (i & 4 ? 0.5f : -0.5f) * probe->size.z});
+            lines.box(corners);
+        }
         if (const scene::Collider3D* col = s.get<scene::Collider3D>(e); col && col->enabled && (selected || ctx.showColliders)) {
             lines.color = (col->sensor ? c.gizmoTrigger : c.axisY).withAlpha(selected ? 1.0f : 0.45f).u32(); // as the 2D ones
             lines.thick = selected ? 2.0f : 1.0f;

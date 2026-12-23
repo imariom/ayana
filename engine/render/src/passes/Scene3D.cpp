@@ -63,7 +63,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -105,7 +105,11 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {7, DescriptorType::StorageBuffer, ShaderStage::Fragment},
                                            {8, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {9, DescriptorType::StorageBuffer, ShaderStage::Fragment},
-                                           {10, DescriptorType::StorageBuffer, ShaderStage::Fragment}};
+                                           {10, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {11, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {12, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {13, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {14, DescriptorType::Sampler, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
     m_lights = {.what = "lights", .stride = sizeof(LightInstance), .perFrame = 64, .maxPerFrame = 1u << 14};
@@ -364,11 +368,11 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     FrameUniforms fu;
     fu.view = camera.view();
     fu.proj = camera.projection(width / height);
-    m_temporal = world.post.temporal;
+    m_temporal = world.post.temporal && !m_capture;
     fu.steady = fu.proj * fu.view;
     const bool history = m_temporal && m_screen.hasHistory();
     fu.before = history ? m_viewProjBefore : fu.steady;
-    fu.post = vec4(world.post.occlusion, world.post.occlusionRadius, history ? 1.0f : 0.0f, 0.0f);
+    fu.post = vec4(m_capture ? 0.0f : world.post.occlusion, world.post.occlusionRadius, history ? 1.0f : 0.0f, 0.0f);
     fu.focus = vec4(world.post.focusDistance, world.post.focusRange, world.post.blur * height / 100.0f, 0.0f); // D-281
     if (m_temporal) { // each frame from another place in the pixel: Halton's, which fill it evenly
         const auto halton = [](u32 i, u32 base) {
@@ -379,7 +383,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_jitter = m_jitter % 8 + 1;
         fu.proj = math::translation({(halton(m_jitter, 2) - 0.5f) * 2.0f / width, (halton(m_jitter, 3) - 0.5f) * 2.0f / height, 0.0f}) * fu.proj;
         m_viewProjBefore = fu.steady;
-    } else {
+    } else if (!m_capture) {
         m_screen.forgetHistory();
         m_jitter = 0; // the same pictures each time it starts
     }
@@ -427,25 +431,35 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     addLights(world, camera, width / height, fu);
     if (m_lamps) addLocalShadows(passes, world);
     const rhi::TextureHandle lampMaps = m_lamps ? m_localMaps.texture : m_noShadow.texture;
-    const bool opens = world.post.occlusion > 0.0f;
-    const bool focuses = world.post.blur > 0.0f; // depth of field (D-281): it needs the early pass's depth too
-    const bool bounces = std::ranges::any_of(world.particles3D, [](const ParticleDraw3D& p) { return p.collide; }); // and particles (D-287)
-    const bool early = opens || m_temporal || focuses || bounces;
+    const bool opens = world.post.occlusion > 0.0f && !m_capture;
+    const bool reflects = world.post.reflections > 0.0f && !m_capture && world.shading == Shading::Lit; // of what's on the screen (D-358)
+    const bool focuses = world.post.blur > 0.0f && !m_capture; // depth of field (D-281): it needs the early pass's depth too
+    const bool bounces = !m_capture && std::ranges::any_of(world.particles3D, [](const ParticleDraw3D& p) { return p.collide; }); // and particles (D-287)
+    const bool early = opens || m_temporal || focuses || bounces || reflects;
     // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
     const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
     if (early) m_screen.prepare(scene.width, scene.height, opens, m_temporal, focuses);
+    if (!m_capture) m_screen.prepareBefore(scene.width, scene.height, reflects);
+    const bool pictured = reflects && m_screen.hasBefore();
+    fu.reflect = vec4(0.0f, reflects ? world.post.reflections : 0.0f, pictured ? 1.0f : 0.0f, 0.0f);
+    fu.reflectBefore = m_reflectBefore;
+    if (reflects) m_reflectBefore = fu.steady;
+    if (pictured) passes.keep(m_screen.before(), rhi::ResourceState::ShaderRead);
+    m_reflections.fill(fu, world);
     m_gi.update(passes, world, m_draws, fu); // global illumination's probes (D-290), before the view set: it may make them again
-    const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white); // once the buffers have the size they need
+    const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white, reflects ? m_screen.depth() : m_ctx.white, pictured ? m_screen.before() : m_ctx.white); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
     // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
-    m_particles3D.forgetOthers(world);
-    m_particles3D.simulate(passes, world, depthBefore ? m_screen.depth() : rhi::TextureHandle{}, scene.width, scene.height, m_particleViewProj, frame);
-    m_fluid.simulate(passes, world); // D-294: once a frame, before anything draws them
-    m_hair.simulate(passes, world);  // D-295: the same
-    m_earlyBefore = early;
-    m_earlyWidth = scene.width;
-    m_earlyHeight = scene.height;
-    m_particleViewProj = fu.viewProj;
+    if (!m_capture) {
+        m_particles3D.forgetOthers(world);
+        m_particles3D.simulate(passes, world, depthBefore ? m_screen.depth() : rhi::TextureHandle{}, scene.width, scene.height, m_particleViewProj, frame);
+        m_fluid.simulate(passes, world); // D-294: once a frame, before anything draws them
+        m_hair.simulate(passes, world);  // D-295: the same
+        m_earlyBefore = early;
+        m_earlyWidth = scene.width;
+        m_earlyHeight = scene.height;
+        m_particleViewProj = fu.viewProj;
+    }
     FrameUniforms other = fu; // for what's see-through, which the occlusion of what's behind it has nothing to do with
     other.post.x = 0.0f;
     const u32 blendedFrame = opens ? m_ctx.uniforms(other) : frame;
@@ -469,12 +483,14 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_ctx.stats.virtualTriangles = drawn.triangles;
     }
     m_ctx.stats.virtualBuilding = m_virtual.building();
-    m_view = m_viewsFrame == m_ctx.device.frameNumber() ? m_view + 1 : 0;
-    m_viewsFrame = m_ctx.device.frameNumber();
-    const Occlusion::Hidden hidden = m_occlusion.hidden(m_view);
-    m_ctx.stats.meshesHidden = hidden.meshes;
-    m_ctx.stats.trianglesHidden = hidden.triangles;
-    m_culled = world.occlusion && findOccluders(camera, scene.hdrSamples.valid());
+    if (!m_capture) {
+        m_view = m_viewsFrame == m_ctx.device.frameNumber() ? m_view + 1 : 0;
+        m_viewsFrame = m_ctx.device.frameNumber();
+        const Occlusion::Hidden hidden = m_occlusion.hidden(m_view);
+        m_ctx.stats.meshesHidden = hidden.meshes;
+        m_ctx.stats.trianglesHidden = hidden.triangles;
+    }
+    m_culled = world.occlusion && !m_capture && findOccluders(camera, scene.hdrSamples.valid());
     if (m_culled) addOcclusion(passes, fu.viewProj, scene, frame);
 
     if (early) {
@@ -500,14 +516,17 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         if (opens) m_screen.addOcclusion(passes, frame);
     }
 
-    const bool blooms = world.bloomStrength3D > 0.0f;
+    const bool blooms = world.bloomStrength3D > 0.0f && !m_capture;
     const bool samples = scene.hdrSamples.valid();
-    const bool shines = world.environment.sunShafts > 0.0f && world.drawSky;
-    const bool gridAfter = (blooms || samples || shines || m_temporal) && world.drawGrid; // the grid smooths its own lines
-    const bool after = gridAfter || !world.lines.empty();          // what's drawn onto the finished scene, and hidden by it
+    const bool shines = !m_capture && world.environment.sunShafts > 0.0f && world.drawSky;
+    const bool grid = world.drawGrid && !m_capture;
+    const bool gridAfter = (blooms || samples || shines || m_temporal || reflects) && grid; // the grid smooths its own lines
+    const bool after = gridAfter || (!world.lines.empty() && !m_capture);          // what's drawn onto the finished scene, and hidden by it
     const bool keepDepth = after || !world.fluids.empty();         // the fluids' surface is hidden by it too (D-294)
+    std::vector<rhi::TextureHandle> reads{shadows.texture, lampMaps};
+    if (reflects) reads.push_back(m_screen.depth());
     passes.add({.name = "SceneHDR",
-                .reads = {shadows.texture, lampMaps}, // the occlusion is ready for it already
+                .reads = std::move(reads), // the occlusion is ready for it already
                 .color = {.texture = samples ? scene.hdrSamples : scene.hdr,
                           .store = samples ? rhi::StoreOp::DontCare : rhi::StoreOp::Store,
                           .clear = {world.clearColor.x, world.clearColor.y, world.clearColor.z, 1},
@@ -517,7 +536,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .resolve = keepDepth && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &camera, &scene, frame, blendedFrame, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet](rhi::CommandList& cmd) {
+                .record = [this, &world, &camera, &scene, frame, blendedFrame, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet](rhi::CommandList& cmd) {
         if (world.drawSky) fullscreen(cmd, m_sky[samples], frame, skySet);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0;
@@ -528,13 +547,14 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             drawMeshes(cmd, std::span(m_solid).first(solid), firstSolid, frame, set);
         }
         m_virtual.draw(cmd, frame, set, samples, world.shading == Shading::Wireframe);
-        m_hair.draw(cmd, world, frame, samples); // D-295
+        if (!m_capture) m_hair.draw(cmd, world, frame, samples); // D-295
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
                     samples);
-        if (world.drawGrid && !gridAfter) fullscreen(cmd, m_grid, frame);
+        if (grid && !gridAfter) fullscreen(cmd, m_grid, frame);
     }});
-    if (!world.fluids.empty()) m_fluid.draw(passes, world, scene, frame); // D-294: over the scene, before it's smoothed
+    if (!world.fluids.empty() && !m_capture) m_fluid.draw(passes, world, scene, frame); // D-294: over the scene, before it's smoothed
     if (m_temporal) m_screen.addTemporal(passes, scene, frame); // before what spreads light, or that would flicker
+    if (reflects) m_screen.keepBefore(passes, scene, frame); // what the next picture's surfaces mirror (D-358)
     if (focuses) m_screen.addDepthOfField(passes, scene, frame); // and bloom spreads the blurred light
     if (shines) shafts.add(passes, scene, world, camera);
     // Bloom comes before the grid, so editor lines don't glow. The scene still hides them.
@@ -549,6 +569,19 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                         if (gridAfter) fullscreen(cmd, m_grid, steadyFrame);
                         drawLines(cmd, world.lines, steadyFrame);
                     }});
+}
+
+void Scene3D::updateReflections(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, Bloom& bloom, Shafts& shafts) {
+    if (world.shading != Shading::Lit) return;
+    const std::span<const Reflections::Shot> shots = m_reflections.plan(world, camera);
+    m_capture = true;
+    for (const Reflections::Shot& shot : shots) {
+        PassList passes;
+        add(passes, world, shot.camera, m_reflections.target(), bloom, shafts);
+        m_reflections.store(passes, shot);
+        passes.run(cmd);
+    }
+    m_capture = false;
 }
 
 void Scene3D::finish(const RenderWorld& world) {
@@ -631,7 +664,8 @@ void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const
     const u32 first = writeObjects(m_blended, count);
     // Particle emitters (D-287) go among the see-through meshes by how far they are: before a mesh, those further than it.
     std::vector<std::pair<float, const ParticleDraw3D*>> emitters;
-    for (const ParticleDraw3D& p : world.particles3D) emitters.push_back({length(p.model.cols[3].xyz() - camera.position), &p});
+    if (!m_capture)
+        for (const ParticleDraw3D& p : world.particles3D) emitters.push_back({length(p.model.cols[3].xyz() - camera.position), &p});
     std::ranges::sort(emitters, std::greater<>{}, &std::pair<float, const ParticleDraw3D*>::first);
     usize emitter = 0;
     const auto emittersBeyond = [&](float away) {
@@ -699,8 +733,9 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
     return m;
 }
 
-rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open) {
-    if (m.set && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
+rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open, rhi::TextureHandle early, rhi::TextureHandle before) {
+    const rhi::TextureHandle probes = m_reflections.ready() ? m_reflections.atlas() : m_ctx.white;
+    if (m.set && m.probes == probes && m.early == early && m.before == before && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
         m.giLight == m_gi.light())
         return m.set;
     m.giLight = m_gi.light();
@@ -710,6 +745,9 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
     m.sky = sky;
     m.local = local;
     m.open = open;
+    m.probes = probes;
+    m.early = early;
+    m.before = before;
     m.views = m_shadowViews.buffer;
     m.set = m_ctx.device.createDescriptorSet(m_viewLayout);
     const auto bytes = [](const StorageRing& r) { return u64{r.perFrame} * r.stride * rhi::kMaxFramesInFlight; };
@@ -723,7 +761,11 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
                                            {.binding = 7, .buffer = m.views, .range = bytes(m_shadowViews)},
                                            {.binding = 8, .texture = m.open},
                                            {.binding = 9, .buffer = m_gi.light(), .range = m_gi.lightBytes()},
-                                           {.binding = 10, .buffer = m_gi.moments(), .range = m_gi.momentBytes()}};
+                                           {.binding = 10, .buffer = m_gi.moments(), .range = m_gi.momentBytes()},
+                                           {.binding = 11, .texture = probes},
+                                           {.binding = 12, .texture = early},
+                                           {.binding = 13, .texture = before},
+                                           {.binding = 14, .sampler = m_ctx.linearClamp}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
     return m.set;
 }

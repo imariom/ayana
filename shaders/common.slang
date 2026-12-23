@@ -38,6 +38,11 @@ public struct FrameData {
     public float4 giLow;          // global illumination's probes (D-290): the first's place, w = their brightness (0: none)
     public float4 giSpacing;      // how far apart they are
     public uint4 giCounts;        // how many along each side, w = all
+    public float4 reflect;        // reflections (D-358): x = 1 with probes, y = the screen's strength, z = 1 when there's a last picture for them
+    public float4x4 reflectBefore; // viewProj of that picture
+    public float4 probePlace[8];  // reflection probes: xyz = where they are, w = strength (0: none here)
+    public float4 probeHalf[8];   // xyz = half their boxes, w = how far from its sides they fade
+    public float4 probeTurn[8];   // world to box, a quaternion
 };
 
 public struct ObjectData {

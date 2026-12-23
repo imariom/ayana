@@ -34,6 +34,7 @@ add_library(ayana_render STATIC
     src/passes/Particles3D.cpp
     src/passes/VirtualGeometry.cpp
     src/passes/GlobalIllumination.cpp
+    src/passes/Reflections.cpp
     src/passes/Fluid.cpp
     src/passes/Hair.cpp
     src/passes/Gi2D.cpp
@@ -94,6 +95,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/grid2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/water2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/haze2d.slang
+        ${PROJECT_SOURCE_DIR}/shaders/reflection_probe.slang
     INCLUDE_DIRS
         ${PROJECT_SOURCE_DIR}/shaders)
 

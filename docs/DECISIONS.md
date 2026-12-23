@@ -4150,6 +4150,27 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-358 Reflections (2026-12-23, TODO 5.7)
+
+* **Three sources, in this order:** what's on the screen, then Reflection Probes, then the sky. Each takes over by how much the one before it knows.
+* **Probes are taken when the game runs, not baked in the editor,** as the plan had it. There's no file to make again after a change, nothing to
+  ship, and levels that are generated or streamed work too. A new probe takes its six pictures in one frame, and again 15, 60, 180 and 360 frames
+  later, when global illumination and textures have arrived. Keep Up to Date takes one side each frame, for light that changes. In the
+  Scene view outside Play all are kept up to date.
+* **Eight at a time,** the nearest. Each is a row of one texture, with the directions folded onto a square: sharp at 384 pixels and four rougher ones.
+  Cube maps in an array would be the usual way, but the RHI has no cube arrays, and they'd filter no better.
+* **A probe's box is its room,** and what it saw is put on the box's sides, so windows mirror in a floor where they are. It counts in full up to
+  the sides, and fades past them, except on the outside of a wall. Where boxes overlap, the smaller one counts most, and the one a place is further in.
+* **Screen reflections are traced in the mesh shader,** against this frame's early depth and the last picture, so they need no buffer of normals and
+  have the surface's own roughness. They're off by default (Post Processing 3D > Screen Reflections). Surfaces rougher than 0.6 don't use them.
+* A step of the trace counts by its length in the world, not by how much further from the camera it got: rays that go down the picture passed
+  through tables otherwise, which showed as dots.
+* Tested by pixel on Metal and Vulkan: what a floor and a ball mirror, with both kinds of camera, what's behind the camera, turned boxes, rooms side
+  by side, roughness, light that goes out, and more probes than places. `--debug-lights` makes one in the editor and undoes it.
+* **Measured** on an Apple M5, Release, 1920 x 1080, with mirrors over half the picture: a probe adds 0.2 to 0.3 ms, screen reflections 1.2 to 1.5 ms.
+* Not done: things near a probe's middle are in its picture, so a shiny ball there mirrors itself. Screen rays pass through
+  transparent things and Water 3D, which aren't in the early depth.
+
 ## D-357 Lamplight, a game made of light and shadow (2026-12-23, TODO 5.6)
 
 * **Two characters, one lantern.** Ember carries it, Gloam can stand on the shadows it throws, and both have to reach the gate before the oil runs out.

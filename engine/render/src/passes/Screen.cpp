@@ -50,8 +50,8 @@ void Screen::drop(rhi::DescriptorSetHandle& s) {
 }
 
 Screen::~Screen() {
-    for (rhi::TextureHandle* t : {&m_depth, &m_motion, &m_rough, &m_smooth, &m_history[0], &m_history[1], &m_focused}) drop(*t);
-    for (rhi::DescriptorSetHandle* s : {&m_roughSet, &m_smoothSet, &m_temporalSets[0], &m_temporalSets[1], &m_copySets[0], &m_copySets[1], &m_focusSet, &m_focusCopySet}) drop(*s);
+    for (rhi::TextureHandle* t : {&m_depth, &m_motion, &m_rough, &m_smooth, &m_history[0], &m_history[1], &m_focused, &m_before}) drop(*t);
+    for (rhi::DescriptorSetHandle* s : {&m_roughSet, &m_smoothSet, &m_temporalSets[0], &m_temporalSets[1], &m_copySets[0], &m_copySets[1], &m_focusSet, &m_focusCopySet, &m_beforeSet}) drop(*s);
     m_ctx.device.destroy(m_openLayout);
     m_ctx.device.destroy(m_temporalLayout);
 }
@@ -130,6 +130,37 @@ void Screen::addDepthOfField(PassList& passes, const SceneTarget& scene, u32 fra
     };
     pass("DepthOfField", m_focus, m_focusSet, {scene.hdr, m_depth, m_motion}, m_focused);
     pass("DepthOfFieldCopy", m_copy, m_focusCopySet, {m_focused}, scene.hdr);
+}
+
+void Screen::prepareBefore(u32 width, u32 height, bool wanted) {
+    if (wanted == m_before.valid() && (!wanted || (width == m_beforeWidth && height == m_beforeHeight))) return;
+    drop(m_before);
+    drop(m_beforeSet);
+    m_beforeFor = {};
+    m_beforeFrame = 0;
+    m_beforeWidth = width;
+    m_beforeHeight = height;
+    if (wanted) m_before = m_ctx.device.createTexture({.width = width, .height = height, .format = kHdrFormat, .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled, .debugName = "SceneBefore"});
+}
+
+void Screen::keepBefore(PassList& passes, const SceneTarget& scene, u32 frame) {
+    if (m_beforeFor != scene.hdr) {
+        m_beforeFor = scene.hdr;
+        drop(m_beforeSet);
+        m_beforeSet = m_ctx.device.createDescriptorSet(m_temporalLayout);
+        const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(FrameUniforms)), {.binding = 1, .texture = scene.hdr}, {.binding = 2, .texture = m_ctx.white},
+                                               {.binding = 3, .texture = m_motion}, {.binding = 4, .texture = m_depth}, {.binding = 5, .sampler = m_ctx.linearClamp}};
+        m_ctx.device.updateDescriptorSet(m_beforeSet, writes);
+    }
+    passes.add({.name = "SceneBefore", .reads = {scene.hdr}, .color = {m_before, rhi::LoadOp::DontCare}, .width = scene.width, .height = scene.height, .record = [this, frame](rhi::CommandList& cmd) {
+        const u32 offsets[] = {frame};
+        cmd.setPipeline(m_copy);
+        cmd.bindDescriptorSet(0, m_beforeSet, offsets);
+        cmd.draw(3);
+        ++m_ctx.stats.drawCalls;
+    }});
+    passes.add({.name = "SceneBeforeKeep", .reads = {m_before}, .color = {}, .depth = {}, .compute = true, .record = [](rhi::CommandList&) {}}); // left as the next frame says it is
+    m_beforeFrame = m_ctx.device.frameNumber();
 }
 
 void Screen::addOcclusion(PassList& passes, u32 frame) {

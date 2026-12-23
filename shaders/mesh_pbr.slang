@@ -4,6 +4,7 @@
 
 import common;
 import probes;
+import reflections;
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
 // Every object of the frame. A draw's instance number is its object's place here: SV_VulkanInstanceID is SPIR-V's raw
@@ -38,6 +39,10 @@ struct LocalLight {
 [[vk::binding(8, 2)]] Texture2D<float> openness; // ambient occlusion, for each pixel
 [[vk::binding(9, 2)]] StructuredBuffer<float4> giLight;    // global illumination's probes (D-290): their light
 [[vk::binding(10, 2)]] StructuredBuffer<float2> giMoments; // and how far they see
+[[vk::binding(11, 2)]] Texture2D reflectionProbes; // what reflection probes see (D-358), a row of tiles each (reflections.slang)
+[[vk::binding(12, 2)]] Texture2D<float> earlyDepth; // of the solid meshes in this picture
+[[vk::binding(13, 2)]] Texture2D sceneBefore;       // the last picture, before the finish
+[[vk::binding(14, 2)]] SamplerState screenSampler;  // smooth, up to the edge
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
@@ -360,8 +365,126 @@ float3 localLight(float2 pixel, float3 worldPos, float3 face, float3 N, float3 V
     return total;
 }
 
+// How much of the light from where it mirrors microscopic mirrors send to the eye: Brian Karis's fit of the table that others look up.
+float3 mirroredShare(float NdotV, float roughness, float3 F0) {
+    float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
+    float a004 = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;
+    float2 part = float2(-1.04, 1.04) * a004 + r.zw;
+    float3 back = F0 * part.x + part.y;
+    return back * (1.0 + F0 * (1.0 / max(part.x + part.y, 0.01) - 1.0)); // and what finds its way out after another bounce between them
+}
+
+// How far a place is into the picture, from its depth there (reverse-Z).
+float distanceOf(float depth) {
+    float a = frame.proj[2][2], b = frame.proj[2][3];
+    return frame.cameraPos.w > 0.5 ? (b - depth) / a : b / max(depth + a, 1e-7);
+}
+
+// What's on the screen where a reflected ray goes (D-358): the last picture's light there, and how sure that is.
+float4 onScreen(float2 pixel, float3 worldPos, float3 face, float3 R, float roughness) {
+    const float strength = frame.reflect.y * frame.reflect.z * (1.0 - smoothstep(0.35, 0.6, roughness));
+    if (strength <= 0.0) return float4(0.0);
+    const float eye = max(length(worldPos - frame.cameraPos.xyz), 0.1);
+    const float3 from = worldPos + face * (eye * 0.004 + 0.002);
+    float4 h0 = mul(frame.viewProj, float4(from, 1.0)), h1 = mul(frame.viewProj, float4(from + R * max(eye * 4.0, 40.0), 1.0));
+    if (h0.w <= 1e-3) return float4(0.0);
+    float whole = max(eye * 4.0, 40.0); // world units
+    if (h1.w < 0.05) { // towards the camera: up to it
+        const float part = (h0.w - 0.05) / max(h0.w - h1.w, 1e-5) * 0.999;
+        h1 = lerp(h0, h1, part);
+        whole *= part;
+    }
+    const float3 a = h0.xyz / h0.w, along = h1.xyz / h1.w - a;
+    // To the edge of the picture and no further.
+    const float2 side = (sign(along.xy) - a.xy) / select(abs(along.xy) > 1e-6, along.xy, float2(1e-6));
+    const float reach = min(1.0, min(abs(along.x) > 1e-6 ? side.x : 1.0, abs(along.y) > 1e-6 ? side.y : 1.0));
+    if (reach <= 0.0) return float4(0.0);
+    const int steps = 40;
+    const float grain = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715)))); // another start for each pixel, so steps don't show
+    float before = 0.0, t = 0.0;
+    float behindBefore = 0.0, goneBefore = 0.0;
+    for (int k = 0; k < steps; ++k) {
+        const float part = (float(k) + 0.2 + 0.8 * grain) / float(steps);
+        t = reach * part * lerp(part, 1.0, 0.35); // finer near the surface
+        float3 at = a + along * t;
+        float there = earlyDepth.Load(int3(int2((at.xy * float2(0.5, -0.5) + 0.5) * frame.params.yz), 0));
+        const float ray = distanceOf(at.z);
+        const float gone = whole * t * h0.w / (h1.w + t * (h0.w - h1.w)), step = gone - goneBefore; // in the world
+        float behind = ray - distanceOf(there);
+        if (there > 0.0 && behind > 0.0) {
+            if (behindBefore <= 0.0 && behind < step * 1.5 + ray * 0.01 + 0.05) {
+                // Between the last two steps: closer.
+                float low = before, high = t;
+                for (int n = 0; n < 7; ++n) {
+                    const float middle = (low + high) * 0.5;
+                    at = a + along * middle;
+                    there = earlyDepth.Load(int3(int2((at.xy * float2(0.5, -0.5) + 0.5) * frame.params.yz), 0));
+                    if (there > at.z) high = middle; else low = middle;
+                }
+                at = a + along * high;
+                there = earlyDepth.Load(int3(int2((at.xy * float2(0.5, -0.5) + 0.5) * frame.params.yz), 0));
+                if (abs(distanceOf(at.z) - distanceOf(there)) > ray * 0.02 + 0.06) return float4(0.0); // past an edge: nothing was hit
+                const float4 hit = mul(frame.invViewProj, float4(at.xy, there, 1.0));
+                const float3 place = hit.xyz / hit.w;
+                const float4 was = mul(frame.reflectBefore, float4(place, 1.0));
+                if (was.w <= 0.0) return float4(0.0);
+                const float2 ndc = was.xy / was.w, uv = ndc * float2(0.5, -0.5) + 0.5;
+                const float2 edge = smoothstep(1.0, 0.85, abs(ndc)) * smoothstep(1.0, 0.85, abs(at.xy));
+                // Rougher, or further from the surface: from a wider place.
+                const float wide = roughness * roughness * length(place - worldPos) / max(distanceOf(there), 0.1) * 0.6;
+                const float2 round = wide * float2(frame.params.z / frame.params.y, 1.0);
+                float sine, cosine;
+                sincos(grain * 6.2831853, sine, cosine);
+                float3 light = float3(0.0);
+                for (int n = 0; n < 6; ++n) {
+                    float turnSine, turnCosine;
+                    sincos(float(n) * 2.3999632, turnSine, turnCosine);
+                    const float2 d = float2(turnCosine * cosine - turnSine * sine, turnSine * cosine + turnCosine * sine) * sqrt((float(n) + 0.5) / 6.0);
+                    light += min(sceneBefore.SampleLevel(screenSampler, uv + d * round, 0.0).rgb, 30.0);
+                }
+                return float4(light / 6.0, strength * edge.x * edge.y);
+            }
+        }
+        behindBefore = there > 0.0 ? behind : 0.0;
+        goneBefore = gone;
+        before = t;
+    }
+    return float4(0.0);
+}
+
+// What a surface mirrors of the scene itself (D-358), from the screen and from reflection probes, and how much of the reflection that
+// makes up. The rest is the sky's.
+float4 fromScene(float2 pixel, float3 worldPos, float3 face, float3 R, float roughness) {
+    float3 mixed = float3(0.0);
+    float parts = 0.0, known = 0.0;
+    if (frame.reflect.x > 0.0)
+        for (int i = 0; i < 8; ++i) {
+            const float4 place = frame.probePlace[i];
+            if (place.w <= 0.0) continue;
+            const float3 inside = turned(frame.probeTurn[i], worldPos - place.xyz), half = frame.probeHalf[i].xyz;
+            const float3 room = half - abs(inside); // to each side
+            const float nearest = min(room.x, min(room.y, room.z)), blend = max(frame.probeHalf[i].w, 0.02);
+            // All of it up to the sides, where the walls are, and from there less and less; but never on the outside of a wall.
+            float here = saturate(1.0 + (nearest + 0.02) / blend);
+            if (nearest < -0.02) here *= saturate(1.0 - 2.0 * dot(turned(frame.probeTurn[i], face), normalize(max(-room, 0.0) * sign(inside))));
+            if (here <= 0.0) continue;
+            // Among several: the one it's further in, and the smaller.
+            const float part = (saturate((nearest + 0.02) / blend) + here * 1e-5) / (half.x * half.y * half.z);
+            // As seen from the middle: where the ray leaves the box.
+            const float3 way = turned(frame.probeTurn[i], R), ends = (sign(way) * half - inside) / select(abs(way) > 1e-5, way, float3(1e-5));
+            const float far = max(min(ends.x, min(ends.y, ends.z)), 0.0);
+            const float3 from = turnedBack(frame.probeTurn[i], inside + way * far);
+            mixed += probeSees(reflectionProbes, screenSampler, i, normalize(from), roughness) * (place.w * part);
+            parts += part;
+            known = max(known, here);
+        }
+    const float4 found = parts > 0.0 ? float4(mixed / parts, 1.0) * known : float4(0.0);
+    const float4 screen = onScreen(pixel, worldPos, face, R, roughness);
+    return lerp(found, float4(screen.rgb, 1.0), screen.a);
+}
+
 // What a surface gives back of the sky picture's light: from all sides for its own color, and from where it mirrors.
-float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0, float3 bounced, float seen) {
+float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metallic, float roughness, float3 F0, float3 bounced, float seen, float4 scene) {
     float3 n = inPicture(frame, N);
     float3 light = frame.around[0].rgb * 0.282095 + frame.around[1].rgb * (0.488603 * n.y) + frame.around[2].rgb * (0.488603 * n.z) +
                    frame.around[3].rgb * (0.488603 * n.x) + frame.around[4].rgb * (1.092548 * n.x * n.y) + frame.around[5].rgb * (1.092548 * n.y * n.z) +
@@ -369,12 +492,8 @@ float3 fromPicture(float3 N, float3 V, float NdotV, float3 albedo, float metalli
                    frame.around[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y));
     light = lerp(light, bounced / max(frame.picture.w, 1e-4), seen); // the probes', where they know
     float3 mirrored = skyPicture.SampleLevel(skySampler, inPicture(frame, reflect(-V, N)), roughness * frame.picture.y).rgb;
-    // How much of it microscopic mirrors send to the eye: Brian Karis's fit of the table that others look up.
-    float4 r = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
-    float a004 = min(r.x * r.x, exp2(-9.28 * NdotV)) * r.x + r.y;
-    float2 part = float2(-1.04, 1.04) * a004 + r.zw;
-    float3 back = F0 * part.x + part.y;
-    back *= 1.0 + F0 * (1.0 / max(part.x + part.y, 0.01) - 1.0); // and what finds its way out after another bounce between them
+    mirrored = mirrored * (1.0 - scene.a) + scene.rgb / max(frame.picture.w, 1e-4); // which all of this is multiplied by
+    float3 back = mirroredShare(NdotV, roughness, F0);
     return max(light, 0.0) * albedo * ((1.0 - back) * (1.0 - metallic)) + mirrored * back;
 }
 
@@ -405,16 +524,18 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
         ProbeGrid grid = { frame.giLow, frame.giSpacing, frame.giCounts };
         bounced = probeLight(grid, giLight, giMoments, worldPos, face, seen);
     }
-    if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0, bounced, seen) * (frame.picture.w * open);
+    const float3 R = reflect(-V, N);
+    const float4 scene = frame.reflect.x + frame.reflect.y > 0.0 ? fromScene(pixel, worldPos, face, R, roughness) : float4(0.0);
+    if (frame.picture.x > 0.0) return direct + fromPicture(N, V, NdotV, albedo, metallic, roughness, F0, bounced, seen, scene) * (frame.picture.w * open);
 
     // Hemispheric ambient (diffuse) plus a cheap specular ambient term.
     float hemi = N.y * 0.5 + 0.5;
     float3 ambient = lerp(lerp(frame.groundColor.rgb, frame.skyColor.rgb, hemi), bounced, seen);
     float3 Fa = fresnelSchlick(NdotV, F0);
     float3 ambientDiffuse = ambient * albedo * (1.0 - Fa) * (1.0 - metallic);
-    float3 R = reflect(-V, N);
     float3 envSpec = lerp(lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5), bounced, seen);
     float3 ambientSpec = envSpec * Fa * (1.0 - roughness * 0.7);
+    if (scene.a > 0.0) ambientSpec = ambientSpec * (1.0 - scene.a) + scene.rgb * mirroredShare(NdotV, roughness, F0);
 
     return direct + (ambientDiffuse + ambientSpec) * open;
 }
