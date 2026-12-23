@@ -5,6 +5,7 @@
 import common;
 import probes;
 import reflections;
+import mist;
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
 // Every object of the frame. A draw's instance number is its object's place here: SV_VulkanInstanceID is SPIR-V's raw
@@ -29,6 +30,7 @@ struct LocalLight {
     float4 color;     // w = the cosine where a cone ends (-2: no cone)
     float4 direction; // w = 1 / how much the cosine grows from there to where it's at full strength
     float4 shadow;    // x = its first shadow map, y = strength (0: none), z = 1 when it has six, w = a pixel's size one unit away
+    float4 more;      // x = its strength in the fog (mist_light.slang)
 };
 [[vk::binding(2, 2)]] StructuredBuffer<LocalLight> lights;
 [[vk::binding(3, 2)]] StructuredBuffer<uint> lightCells; // render::LightGrid: which lights reach each part of the view
@@ -43,6 +45,7 @@ struct LocalLight {
 [[vk::binding(12, 2)]] Texture2D<float> earlyDepth; // of the solid meshes in this picture
 [[vk::binding(13, 2)]] Texture2D sceneBefore;       // the last picture, before the finish
 [[vk::binding(14, 2)]] SamplerState screenSampler;  // smooth, up to the edge
+[[vk::binding(15, 2)]] Texture2D mistPicture;       // the fog's light up to each depth (D-359)
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
@@ -546,6 +549,13 @@ float3 throughFog(float3 color, float3 worldPos, float added) {
     if (frame.fogColor.w <= 0.0) return color;
     float3 from = worldPos - frame.cameraPos.xyz;
     float away = frame.cameraPos.w > 0.5 ? dot(from, -frame.view[2].xyz) : length(from);
+    if (frame.mist.x > 0.0) { // lit, up to its range; from there on the plain one
+        const float ahead = max(dot(from, -frame.view[2].xyz), 1e-4);
+        const float4 h = mul(frame.viewProj, float4(worldPos, 1.0));
+        const float4 near = mistBefore(mistPicture, screenSampler, h.xy / h.w * float2(0.5, -0.5) + 0.5, ahead, frame.mist.y);
+        const float4 far = fogBetween(frame, -toEye(frame, worldPos), max(away, 0.0), away * frame.mist.y / ahead);
+        return lerp(color, far.rgb * (1.0 - added), far.w) * near.a + near.rgb * (1.0 - added);
+    }
     float4 fog = fogBetween(frame, -toEye(frame, worldPos), max(away, 0.0));
     return lerp(color, fog.rgb * (1.0 - added), fog.w);
 }

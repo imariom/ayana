@@ -1,10 +1,13 @@
 // Procedural sky gradient drawn behind everything.
 
 import common;
+import mist;
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
 [[vk::binding(0, 1)]] TextureCube skyPicture;
 [[vk::binding(1, 1)]] SamplerState skySampler;
+[[vk::binding(0, 2)]] Texture2D mistPicture; // the fog's light up to each depth (D-359)
+[[vk::binding(1, 2)]] SamplerState mistSampler;
 
 struct VSOut {
     float4 position : SV_Position;
@@ -45,6 +48,18 @@ float clouds(float3 dir) {
     return smoothstep(edge * 0.75 + 0.12, edge * 0.75 + 0.36, sum) * smoothstep(0.01, 0.16, dir.y);
 }
 
+// Fog lies before the sky near the horizon, as before things far away.
+float3 throughFog(float3 color, float3 dir, float2 ndc) {
+    const float side = pow(1.0 - saturate(dir.y), 5.0);
+    if (frame.mist.x > 0.0) {
+        const float4 near = mistBefore(mistPicture, mistSampler, ndc * float2(0.5, -0.5) + 0.5, frame.mist.y, frame.mist.y);
+        const float4 far = fogBetween(frame, dir, 2000.0, frame.mist.y / max(dot(dir, -frame.view[2].xyz), 1e-3));
+        return lerp(color, far.rgb, far.w * side) * near.a + near.rgb;
+    }
+    const float4 fog = fogBetween(frame, dir, 2000.0);
+    return lerp(color, fog.rgb, fog.w * side);
+}
+
 [shader("fragment")]
 float4 fsMain(VSOut i) : SV_Target {
     float4 farPoint = mul(frame.invViewProj, float4(i.ndc, 0.0, 1.0)); // reverse-Z: far = 0
@@ -52,8 +67,7 @@ float4 fsMain(VSOut i) : SV_Target {
     float up = dir.y;
     if (frame.picture.x > 0.0) { // with its own sun and clouds
         float3 seen = skyPicture.SampleLevel(skySampler, inPicture(frame, dir), 0.0).rgb * frame.picture.z;
-        float4 mist = fogBetween(frame, dir, 2000.0);
-        return float4(lerp(seen, mist.rgb, mist.w * pow(1.0 - saturate(up), 5.0)), 0.0);
+        return float4(throughFog(seen, dir, i.ndc), 0.0);
     }
     float3 zenith = frame.skyTop.rgb;
     float3 horizon = frame.skyHorizon.rgb;
@@ -73,8 +87,5 @@ float4 fsMain(VSOut i) : SV_Target {
         sun *= 1.0 - cover * 0.95;
     }
     color += sun;
-    // Fog lies before the sky near the horizon, as before things far away.
-    float4 fog = fogBetween(frame, dir, 2000.0);
-    color = lerp(color, fog.rgb, fog.w * pow(1.0 - saturate(up), 5.0));
-    return float4(color, 0.0); // nothing in the way: the sun's rays come from here (shafts.slang)
+    return float4(throughFog(color, dir, i.ndc), 0.0); // nothing in the way: the sun's rays come from here (shafts.slang)
 }

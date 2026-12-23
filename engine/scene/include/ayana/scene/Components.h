@@ -123,6 +123,8 @@ struct Light {
     float spotAngle = 50.0f;
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "Spot: how much of the cone fades towards its edge")
     float spotSoftness = 0.3f;
+    AYANA_FIELD(DisplayName = "In Fog", Min = 0, Max = 20, Step = 0.05, Tooltip = "How strongly it lights the fog, when Sky and Fog has Light in Fog. 0: not at all")
+    float inFog = 1.0f;
     AYANA_FIELD(Category = "Shadows", Tooltip = "Whether meshes cast shadows in its light. For Point and Spot: in that of the lights nearest to the camera, as there's a fixed number of shadow maps")
     bool shadows = true;
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "How dark the shadows are")
@@ -205,6 +207,16 @@ struct Environment3D {
     float fogFalloff = 0.0f;
     AYANA_FIELD(Advanced, DisplayName = "Sun Glow", Min = 0, Max = 4, Step = 0.05, Tooltip = "How much of the sun's color the fog takes when looking towards it")
     float sunGlow = 0.5f;
+    AYANA_FIELD(DisplayName = "Light in Fog", Min = 0, Max = 20, Step = 0.05, Tooltip = "How strongly the sun and the lamps light the fog, with their shadows in it. 0: the fog has only its own color")
+    float fogLight = 0.0f; // D-359
+    AYANA_FIELD(Advanced, DisplayName = "Light Distance", Min = 1, Max = 1000, Step = 1, Tooltip = "How far from the camera there's light in the fog. Less makes it finer")
+    float fogLightRange = 60.0f;
+    AYANA_FIELD(DisplayName = "Fog Patches", Min = 0, Max = 1, Step = 0.05, Tooltip = "How uneven the fog is, where there's light in it: 1 leaves clear gaps")
+    float fogPatches = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Patch Size", Min = 0.1, Step = 0.1, Tooltip = "World units")
+    float fogPatchSize = 6.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Fog Drift", Step = 0.05, Tooltip = "Where the patches move to, in units a second")
+    math::vec3 fogDrift{0.4f, 0.0f, 0.1f};
     AYANA_FIELD(DisplayName = "Sun Shafts", Min = 0, Max = 4, Step = 0.05, Tooltip = "Rays of sunlight between what stands before the sun")
     float sunShafts = 0.0f;
 };

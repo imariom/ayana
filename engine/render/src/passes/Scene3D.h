@@ -5,6 +5,7 @@
 #include "Fluid.h"
 #include "Hair.h"
 #include "GlobalIllumination.h"
+#include "Mist.h"
 #include "Reflections.h"
 #include "Particles3D.h"
 #include "VirtualGeometry.h"
@@ -101,7 +102,7 @@ private:
     void drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, const Sprites::View& sprites, u32 frame, rhi::DescriptorSetHandle view,
                      bool samples);
     void drawLines(rhi::CommandList& cmd, std::span<const LineDraw> lines, u32 frame);
-    void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture = {});
+    void fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u32 frame, rhi::DescriptorSetHandle texture = {}, rhi::DescriptorSetHandle second = {});
     void drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u32 firstObject, u32 frame, rhi::DescriptorSetHandle view, bool culled = false, bool early = false);
 
     // How simple a mesh may be drawn in this view, the same in its shadow: else one would fall on the other.
@@ -128,6 +129,9 @@ private:
     std::vector<SpriteDraw> m_sprites3D;   // the world's, from the furthest plane to the nearest
     Screen m_screen;
     Reflections m_reflections;
+    Mist m_mist;              // light in the fog (D-359)
+    rhi::DescriptorSetHandle m_mistSet; // for the sky
+    rhi::TextureHandle m_mistSetFor;
     bool m_capture = false;   // this view is a probe's: only the scene itself, and nothing that lasts from one view to the next
     math::mat4 m_reflectBefore; // viewProj of Screen::before()
     // How things were in the last frame, for temporal smoothing.
@@ -184,6 +188,7 @@ private:
         rhi::TextureHandle sky, local, open;
         rhi::BufferHandle views;
         rhi::TextureHandle probes, early, before; // for reflections
+        rhi::TextureHandle mist;
         rhi::BufferHandle giLight; // global illumination's probes, when the set was made
         u32 layers = 0;
     };

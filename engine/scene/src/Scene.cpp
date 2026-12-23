@@ -1115,7 +1115,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         if (light && light->enabled && light->kind != Light::Kind::Directional && light->intensity > 0.0f && light->range > 0.0f) {
             const mat4 w = worldMatrix(id);
             render::LocalLight l{.position = w.cols[3].xyz(), .range = light->range, .color = light->color * light->intensity,
-                                 .shadows = light->shadows, .shadowStrength = clamp(light->shadowStrength, 0.0f, 1.0f), .shadowStart = light->shadowStart, .id = id.bits() + 1};
+                                 .shadows = light->shadows, .shadowStrength = clamp(light->shadowStrength, 0.0f, 1.0f), .shadowStart = light->shadowStart, .id = id.bits() + 1, .inFog = std::max(light->inFog, 0.0f)};
             if (light->kind == Light::Kind::Spot) {
                 const float half = radians(std::clamp(light->spotAngle, 1.0f, 179.0f)) * 0.5f;
                 l.direction = normalize(transformDir(w, {0.0f, 0.0f, -1.0f}));
@@ -1133,6 +1133,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             out.sun.shadowStrength = clamp(light->shadowStrength, 0.0f, 1.0f);
             out.sun.shadowDistance = std::max(light->shadowDistance, 1.0f);
             out.sun.cascades = static_cast<u32>(std::clamp(light->shadowCascades, 1, 4));
+            out.sun.inFog = std::max(light->inFog, 0.0f);
             haveSun = true;
         }
     }
@@ -1151,7 +1152,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                            .clouds = clamp(e->clouds, 0.0f, 1.0f), .cloudColor = linear(e->cloudColor), .cloudSpeed = e->cloudSpeed,
                            .fogColor = linear(e->fogColor), .fogDensity = std::max(e->fogDensity, 0.0f), .fogStart = std::max(e->fogStart, 0.0f),
                            .fogFloor = e->fogFloor, .fogFalloff = std::max(e->fogFalloff, 0.0f), .sunGlow = std::max(e->sunGlow, 0.0f),
-                           .sunShafts = std::max(e->sunShafts, 0.0f)};
+                           .sunShafts = std::max(e->sunShafts, 0.0f), .fogLight = std::max(e->fogLight, 0.0f), .fogLightRange = std::max(e->fogLightRange, 1.0f),
+                           .fogPatches = clamp(e->fogPatches, 0.0f, 1.0f), .fogPatchSize = std::max(e->fogPatchSize, 0.01f), .fogDrift = e->fogDrift};
         if (materials && !e->skyPicture.empty()) out.environment.picture = materials->skies.get(e->skyPicture);
         out.environment.pictureTurn = radians(e->pictureTurn);
         out.environment.pictureStrength = std::max(e->pictureStrength, 0.0f);
