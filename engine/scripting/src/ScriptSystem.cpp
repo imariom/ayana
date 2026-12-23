@@ -14,6 +14,7 @@
 
 #include "ayana/audio/AudioEngine.h"
 #include "ayana/audio/Placement.h"
+#include "ayana/scene/Sound.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
 #include "ayana/scene/CameraFollow.h"
@@ -1455,22 +1456,46 @@ struct ScriptSystem::Impl final : api::Host {
 
     // --- Audio sources ---------------------------------------------------------------
 
-    // What the listener (an entity, or kNoEntity) hears of a source: its volume and its side (D-209).
-    audio::Placed heard(EntityId e, const scene::AudioSource& src, EntityId listener) const {
-        if (src.space == scene::SoundSpace::Everywhere) return {.gain = src.volume, .pan = src.pan};
-        if (listener == kNoEntity) return {.gain = src.volume, .pan = 0.0f}; // nobody to be far from
+    // What the listener (an entity, or kNoEntity) hears of a source: its volume and its side (D-209), and its surroundings (D-366).
+    struct Heard {
+        audio::Placed placed;
+        float muffle = 0.0f, echo = 0.0f;
+    };
+    scene::Surroundings heardIn; // of the listener, this frame
+    void look(EntityId listener) {
+        heardIn = listener == kNoEntity ? scene::Surroundings{} : scene::surroundingsAt(*scene, scene->worldMatrix(listener).cols[3].xyz());
+        audio->setEcho({.level = heardIn.echo, .seconds = heardIn.echoSeconds, .brightness = heardIn.brightness});
+    }
+    Heard heard(EntityId e, scene::AudioSource& src, EntityId listener, float dt) const {
+        if (src.space == scene::SoundSpace::Everywhere) return {{.gain = src.volume, .pan = src.pan}};
+        if (listener == kNoEntity) return {{.gain = src.volume, .pan = 0.0f}}; // nobody to be far from
         const math::mat4 ear = scene->worldMatrix(listener);
         math::vec3 to = scene->worldMatrix(e).cols[3].xyz() - ear.cols[3].xyz();
         math::vec3 right{1.0f, 0.0f, 0.0f}; // 2D: the screen's, however the listener is turned or flipped
-        if (src.space == scene::SoundSpace::Position2D) to.z = 0.0f;
+        const bool flat = src.space == scene::SoundSpace::Position2D;
+        if (flat) to.z = 0.0f;
         else if (const math::vec3 x = ear.cols[0].xyz(); math::length(x) > 0.0f) right = math::normalize(x);
-        audio::Placed p = audio::place(math::length(to), math::dot(to, right),
-                                       {.inner = src.nearDistance, .outer = src.farDistance,
-                                        .falloff = src.falloff == scene::SoundFalloff::Linear ? audio::Falloff::Linear
-                                                                                              : audio::Falloff::Natural,
-                                        .panStrength = src.panStrength});
-        p.gain *= src.volume;
-        return p;
+        Heard h;
+        h.placed = audio::place(math::length(to), math::dot(to, right),
+                                {.inner = src.nearDistance, .outer = src.farDistance,
+                                 .falloff = src.falloff == scene::SoundFalloff::Linear ? audio::Falloff::Linear : audio::Falloff::Natural,
+                                 .panStrength = src.panStrength});
+        const float loud = h.placed.gain;
+        h.placed.gain *= src.volume;
+        const float walls = std::clamp(src.wallMuffle, 0.0f, 1.0f);
+        if (walls == 0.0f || loud <= 0.0f) {
+            src.behind = -1.0f;
+        } else if (flat ? ctx.physics && ctx.physics->world() : ctx.physics3D != nullptr) {
+            const float is = (flat ? scene::wallBetween2D(*scene, ctx.physics, e, listener) : scene::wallBetween(*scene, ctx.physics3D, e, listener)) ? 1.0f : 0.0f;
+            const float step = dt / 0.25f; // a quarter of a second from open to muffled, as one walks past a corner
+            src.behind = src.behind < 0.0f ? is : std::clamp(is, src.behind - step, src.behind + step);
+        }
+        // Before there's physics to ask, as if behind one: opening up is heard less than closing.
+        const float wall = walls * (src.behind < 0.0f && loud > 0.0f ? 1.0f : std::max(src.behind, 0.0f));
+        h.muffle = 1.0f - (1.0f - wall) * (1.0f - heardIn.muffle);
+        // Far away, one hears more of the room than of the sound itself.
+        h.echo = std::clamp(src.echo, 0.0f, 1.0f) * std::min(1.0f / std::sqrt(std::max(loud, 1e-4f)), 3.0f);
+        return h;
     }
 
     void playSource(EntityId e) {
@@ -1480,10 +1505,10 @@ struct ScriptSystem::Impl final : api::Host {
         audio->stop({src.voice});
         static constexpr audio::Group kGroups[] = {audio::Group::Effects, audio::Group::Music, audio::Group::Voice};
         const usize g = static_cast<usize>(src.group);
-        const audio::Placed placed =
-            heard(e, src, src.space == scene::SoundSpace::Everywhere ? kNoEntity : scene->audioListener());
-        src.voice = audio->play(src.clip, {.volume = placed.gain, .pitch = src.pitch, .pan = placed.pan, .loop = src.loop,
-                                           .group = g < 3 ? kGroups[g] : audio::Group::Effects}).id;
+        src.behind = -1.0f;
+        const Heard h = heard(e, src, src.space == scene::SoundSpace::Everywhere ? kNoEntity : scene->audioListener(), 0.0f);
+        src.voice = audio->play(src.clip, {.volume = h.placed.gain, .pitch = src.pitch, .pan = h.placed.pan, .loop = src.loop,
+                                           .group = g < 3 ? kGroups[g] : audio::Group::Effects, .muffle = h.muffle, .echo = h.echo}).id;
     }
 
     void stopSource(EntityId e) {
@@ -2614,6 +2639,7 @@ void ScriptSystem::shutdown() {
         m->audio->stop({m->ctx.music.voice});
         for (const api::Context::MusicTrack& t : m->ctx.musicLeaving) m->audio->stop({t.voice});
         for (const audio::Group g : {audio::Group::Effects, audio::Group::Music, audio::Group::Voice}) m->audio->setGroupVolume(g, 1.0f);
+        m->audio->setEcho(audio::Echo{});
     }
     if (m->L) lua_close(m->L);
     m.reset();
@@ -2674,13 +2700,17 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     // Audio (D-185): the music's fades, and Audio Sources' volume, pitch and place as scripts and physics left them.
     api::updateMusic(m->ctx);
     if (m->audio) {
-        std::optional<EntityId> listener; // looked up only when a sound needs it
+        std::optional<EntityId> listener; // looked up only when a sound or a zone needs it
+        if (m->scene->world().count<scene::AudioZone>() > 0) m->look(*(listener = m->scene->audioListener()));
+        else if (m->heardIn.echo > 0.0f || m->heardIn.muffle > 0.0f) m->look(kNoEntity); // the last one went
         m->scene->world().view<scene::AudioSource>().each([&](EntityId e, scene::AudioSource& a) {
             if (a.voice == 0) return;
             if (!listener && a.space != scene::SoundSpace::Everywhere) listener = m->scene->audioListener();
-            const audio::Placed placed = m->heard(e, a, listener.value_or(kNoEntity));
-            m->audio->setVolume({a.voice}, placed.gain);
-            m->audio->setPan({a.voice}, placed.pan);
+            const Impl::Heard h = m->heard(e, a, listener.value_or(kNoEntity), dt);
+            m->audio->setVolume({a.voice}, h.placed.gain);
+            m->audio->setPan({a.voice}, h.placed.pan);
+            m->audio->setMuffle({a.voice}, h.muffle);
+            m->audio->setEcho({a.voice}, h.echo);
             m->audio->setPitch({a.voice}, a.pitch);
         });
     }

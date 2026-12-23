@@ -230,6 +230,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::PostProcessing: base = "Post Processing"; break;
     case Create::Camera: base = "Camera"; break;
     case Create::AudioSource: base = "Audio Source"; break;
+    case Create::AudioZone: base = "Audio Zone"; break;
     case Create::Light2D: base = "Light 2D"; break;
     case Create::ParticleEmitter: base = "Particles"; break;
     case Create::ParticleEmitter3D: base = "Particles 3D"; break;
@@ -363,6 +364,13 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::PostProcessing: s.set<scene::PostProcessing3D>(e); break;
     case Create::Camera: s.set<scene::CameraComponent>(e); break;
     case Create::AudioSource: s.set<scene::AudioSource>(e); break;
+    case Create::AudioZone: { // flat in a 2D scene (D-366)
+        const scene::EntityId camera = s.mainCamera();
+        const scene::CameraComponent* cam = camera != scene::kNoEntity ? s.get<scene::CameraComponent>(camera) : nullptr;
+        const bool flat = cam && cam->mode == scene::CameraComponent::Mode::Orthographic2D;
+        s.set<scene::AudioZone>(e, {.shape = flat ? scene::AudioZoneShape::Rectangle2D : scene::AudioZoneShape::Box});
+        break;
+    }
     case Create::Light2D: s.set<scene::Light2D>(e); break; // warm, radius 4
     case Create::ParticleEmitter: {
         // Something visible at once: soft warm sparks drifting up, drawn above ordinary sprites.

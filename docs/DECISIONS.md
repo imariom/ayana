@@ -4150,6 +4150,22 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-366 Sound with space (2026-12-23, TODO 5.15)
+
+* **An Audio Zone** (box, ball, or a 2D rectangle where depth doesn't count) says how placed sounds are heard while the listener is in it: an echo with its loudness, time
+  and brightness, and a muffling, as under water. It fades out over a distance around it. Where zones overlap, the ones with a higher Priority cover the others.
+* **It counts where the listener is,** not the sound: one reverb for the whole game, at a fixed price. A sound in a cave heard from outside has no echo of its own.
+* **Only placed sounds** (Position 2D or 3D). Music and a menu's clicks, played Everywhere, stay as they are. Steps that should echo are an Audio Source on the character.
+* **Muffled by walls is opt-in,** Wall Muffle on the Audio Source, 0 by default, so that games made before sound the same. One ray a frame from each such sound that can
+  be heard to the listener; any collider counts, but not triggers, characters, or the sound's and the listener's own objects. It opens and closes over a quarter of a second.
+* **Written here, on miniaudio's node graph** (no new library): a node after each voice with two one-pole low-pass filters and a send, and one reverb node with eight
+  delays that feed each other (a feedback delay network) after three all-pass filters. Its loudness doesn't depend on its time. Their settings are atomics that glide on the mixer's thread, so nothing clicks,
+  and miniaudio's own filter node, which can't be changed safely while it plays, isn't used.
+* **Far sounds send more of themselves** to the echo, up to three times, as in a real room.
+* **Measured** (Apple M5, Release): 64 voices take 0.14 ms for each 10 ms of sound, and 0.23 ms when all of them are muffled and echo.
+* Not done: sound going around corners or through a portal, different materials of walls, an echo for each zone at once, timelines' sounds at a place (an Audio Source that a timeline
+  switches on does it).
+
 ## D-365 Cinematic timelines (2026-12-23, TODO 5.14)
 
 * **A `.timeline` asset, played by a Timeline component.** The asset is text like a clip's or an animator's: tracks, each with its items by time in seconds. Six

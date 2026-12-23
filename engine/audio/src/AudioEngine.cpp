@@ -1,5 +1,7 @@
 #include "ayana/audio/AudioEngine.h"
 
+#include "Space.h"
+
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
@@ -93,8 +95,15 @@ struct AudioEngine::Impl {
     bool paused = false;
     u32 channels = 2;
     std::filesystem::path root;
+    std::unique_ptr<EchoNode> echo;
     struct Sound {
         ma_sound sound{};
+        VoiceNode space; // between the sound and the mix
+        ~Sound() {
+            if (loaded) ma_sound_uninit(&sound);
+            if (placed) ma_node_uninit(&space.base, nullptr);
+        }
+        bool loaded = false, placed = false; // a damaged file has neither
         std::string path;
         u64 order = 0; // start order, to drop the oldest one-shot when out of voices
         float volume = 1.0f; // its own gain, before its group's
@@ -103,7 +112,8 @@ struct AudioEngine::Impl {
     float groups[static_cast<usize>(Group::Count)] = {1.0f, 1.0f, 1.0f};
     float master = 1.0f;
     void applyVolume(Sound& s) {
-        ma_sound_set_volume(&s.sound, s.volume * groups[static_cast<usize>(s.group)]);
+        // After its node, which may hold some frames already: a new volume is heard at once.
+        for (const ma_uint32 bus : {0u, 1u}) ma_node_set_output_bus_volume(&s.space.base, bus, s.volume * groups[static_cast<usize>(s.group)]);
     }
     std::unordered_map<u32, std::unique_ptr<Sound>> voices;
     std::unordered_set<std::string> failed; // paths that failed to load (logged once)
@@ -118,7 +128,6 @@ struct AudioEngine::Impl {
     void release(u32 id) {
         const auto it = voices.find(id);
         if (it == voices.end()) return;
-        ma_sound_uninit(&it->second->sound);
         voices.erase(it);
     }
 
@@ -157,13 +166,19 @@ bool AudioEngine::init(const Options& options) {
     m->noDevice = options.noDevice;
     m->channels = ma_engine_get_channels(&m->engine);
     m->paused = false;
+    auto echo = std::make_unique<EchoNode>();
+    if (echo->init(ma_engine_get_node_graph(&m->engine), m->channels, ma_engine_get_sample_rate(&m->engine))) {
+        ma_node_attach_output_bus(&echo->base, 0, ma_engine_get_endpoint(&m->engine), 0);
+        m->echo = std::move(echo);
+    }
     return true;
 }
 
 void AudioEngine::shutdown() {
     if (!m || !m->initialized) return;
-    for (auto& [id, s] : m->voices) ma_sound_uninit(&s->sound);
     m->voices.clear();
+    if (m->echo) ma_node_uninit(&m->echo->base, nullptr);
+    m->echo.reset();
     ma_engine_uninit(&m->engine);
     m->initialized = false;
 }
@@ -191,7 +206,7 @@ Voice AudioEngine::play(std::string_view path, const PlayParams& params) {
         return {};
     }
     auto s = std::make_unique<Impl::Sound>();
-    const ma_uint32 flags = MA_SOUND_FLAG_NO_SPATIALIZATION |
+    const ma_uint32 flags = MA_SOUND_FLAG_NO_SPATIALIZATION | MA_SOUND_FLAG_NO_DEFAULT_ATTACHMENT |
                             (*size > kStreamThreshold ? MA_SOUND_FLAG_STREAM : MA_SOUND_FLAG_DECODE);
     const ma_result r = ma_sound_init_from_file(&m->engine, file.string().c_str(), flags, nullptr, nullptr, &s->sound);
     if (r != MA_SUCCESS) {
@@ -199,6 +214,16 @@ Voice AudioEngine::play(std::string_view path, const PlayParams& params) {
         m->failed.insert(key);
         return {};
     }
+    s->loaded = true;
+    if (!s->space.init(ma_engine_get_node_graph(&m->engine), m->channels, ma_engine_get_sample_rate(&m->engine), std::clamp(params.muffle, 0.0f, 1.0f),
+                       std::clamp(params.echo, 0.0f, 4.0f))) {
+        log::error("Audio: can't play '{}'", key);
+        return {};
+    }
+    s->placed = true;
+    ma_node_attach_output_bus(&s->space.base, 0, ma_engine_get_endpoint(&m->engine), 0);
+    if (m->echo) ma_node_attach_output_bus(&s->space.base, 1, &m->echo->base, 0);
+    ma_node_attach_output_bus(&s->sound, 0, &s->space.base, 0);
     s->volume = std::max(0.0f, params.volume);
     s->group = params.group < Group::Count ? params.group : Group::Effects;
     m->applyVolume(*s);
@@ -217,8 +242,8 @@ Voice AudioEngine::play(std::string_view path, const PlayParams& params) {
 void AudioEngine::stop(Voice voice) { m->release(voice.id); }
 
 void AudioEngine::stopAll() {
-    for (auto& [id, s] : m->voices) ma_sound_uninit(&s->sound);
     m->voices.clear();
+    if (m->echo) m->echo->clear = true; // and what still echoes of them
 }
 
 void AudioEngine::invalidate(std::string_view path) {
@@ -249,6 +274,21 @@ void AudioEngine::setPitch(Voice voice, float pitch) {
 void AudioEngine::setPan(Voice voice, float pan) {
     if (const auto it = m->voices.find(voice.id); it != m->voices.end())
         ma_sound_set_pan(&it->second->sound, std::clamp(pan, -1.0f, 1.0f));
+}
+
+void AudioEngine::setMuffle(Voice voice, float muffle) {
+    if (const auto it = m->voices.find(voice.id); it != m->voices.end()) it->second->space.muffle = std::clamp(muffle, 0.0f, 1.0f);
+}
+
+void AudioEngine::setEcho(Voice voice, float amount) {
+    if (const auto it = m->voices.find(voice.id); it != m->voices.end()) it->second->space.echo = std::clamp(amount, 0.0f, 4.0f);
+}
+
+void AudioEngine::setEcho(const Echo& echo) {
+    if (!m->echo) return;
+    m->echo->level = std::clamp(echo.level, 0.0f, 1.0f);
+    m->echo->seconds = std::clamp(echo.seconds, 0.05f, 20.0f);
+    m->echo->brightness = std::clamp(echo.brightness, 0.0f, 1.0f);
 }
 
 void AudioEngine::setGroupVolume(Group group, float volume) {

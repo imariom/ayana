@@ -30,6 +30,16 @@ struct PlayParams {
     float pan = 0.0f;    // -1 left .. 1 right
     bool loop = false;
     Group group = Group::Effects;
+    float muffle = 0.0f; // 0 open .. 1 behind a wall (D-366)
+    float echo = 0.0f;   // how much of it goes to the echo
+};
+
+// The one echo there is: where the listener is now (D-366).
+struct Echo {
+    float level = 0.0f; // 0 none .. 1 as loud as the sound itself
+    float seconds = 1.5f; // until it's a thousandth as loud
+    float brightness = 0.5f; // 0 dull .. 1 bright
+    friend bool operator==(const Echo&, const Echo&) = default;
 };
 
 // What a sound file holds, for an editor to show. Reads all of it, so call it off the main thread.
@@ -72,6 +82,9 @@ public:
     void setVolume(Voice voice, float volume); // the voice's own gain; its group's volume still applies
     void setPitch(Voice voice, float pitch);
     void setPan(Voice voice, float pan); // -1 left .. 1 right
+    void setMuffle(Voice voice, float muffle); // these three glide to the new value
+    void setEcho(Voice voice, float amount);
+    void setEcho(const Echo& echo);
     void setGroupVolume(Group group, float volume);
     float groupVolume(Group group) const;
 

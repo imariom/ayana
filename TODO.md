@@ -755,12 +755,13 @@ What separates a clean 3D scene from a convincing one.
   - Approach: a `.timeline` asset, tracks through reflection, the editor's timeline widget
   - Docs: manual 3d/timelines, tutorial cutscene, docs/samples/threshold
 
-- [ ] **5.15 Sound with space** `[LOOK]` `[M]`
+- [x] **5.15 Sound with space** `[LOOK]` `[M]` (D-366)
   - Why: a cave echoes, a door muffles
   - Current state: volume and pan by distance (D-209, D-273)
   - Done when: zones have an echo; what's behind a wall is muffled; both fade as one walks
   - Depends on: 0.17
   - Approach: reverb and a low-pass filter as nodes of miniaudio's graph, one ray per sound for walls
+  - Docs: manual audio/sound-with-space, tutorial echoes-and-walls, docs/samples/hollow
 
 - [ ] **5.16 Terrain** `[LOOK]` `[XL]`
   - Why: outdoor levels

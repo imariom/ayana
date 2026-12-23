@@ -1723,8 +1723,41 @@ struct AudioSource {
     SoundFalloff falloff = SoundFalloff::Natural;
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.05, Tooltip = "2D / 3D: how far to one side a sound right beside the listener goes. 1 is one ear only, 0 always the middle")
     float panStrength = 0.8f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "2D / 3D: how muffled it is when a collider stands between it and the listener. 0: walls don't matter")
+    float wallMuffle = 0.0f;
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.05, Tooltip = "2D / 3D: how much of it the Audio Zone around the listener echoes")
+    float echo = 1.0f;
     AYANA_FIELD(Hidden, Transient)
     u32 voice = 0; // runtime: playing voice id (0 = none)
+    AYANA_FIELD(Hidden, Transient)
+    float behind = -1.0f; // runtime: how far behind a wall, 0..1, on its way there; -1 before the first look
+};
+
+AYANA_ENUM()
+enum class AudioZoneShape : u8 { Box, Ball, Rectangle2D };
+
+// A place with a sound of its own (TODO 5.15, D-366): while the listener is in it, placed sounds echo, or are muffled as under water.
+AYANA_COMPONENT(DisplayName = "Audio Zone", Category = "Audio", Icon = "volume")
+struct AudioZone {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "Rectangle 2D: for 2D games, where depth doesn't count")
+    AudioZoneShape shape = AudioZoneShape::Box;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "Its sides, in world units at scale 1")
+    math::vec3 size{10.0f, 5.0f, 10.0f};
+    AYANA_FIELD(Min = 0, Step = 0.1)
+    float radius = 5.0f;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "How far outside it is still heard, less and less, in world units")
+    float fade = 2.0f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How loud the echo is. 0: none")
+    float echo = 0.5f;
+    AYANA_FIELD(DisplayName = "Echo Time", Min = 0.1, Max = 20, Step = 0.1, Tooltip = "Seconds until the echo is gone: 0.4 a room, 1.5 a hall, 4 a cave or a cathedral")
+    float echoSeconds = 1.5f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "0: dull, as with carpets and curtains. 1: bright, as with tiles")
+    float brightness = 0.5f;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How muffled every placed sound is, as under water")
+    float muffle = 0.0f;
+    AYANA_FIELD(Advanced, Step = 1, Tooltip = "Where zones overlap, a higher one covers the others")
+    i32 priority = 0;
 };
 
 // Placed Audio Sources are heard from this object, such as the player, instead of from the camera (D-209). The first
