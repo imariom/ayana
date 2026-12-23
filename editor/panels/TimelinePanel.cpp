@@ -386,7 +386,7 @@ void TimelinePanel::drawTrackMenu(EditorContext& ctx) {
     if (e != kNoEntity) {
         ui::menuHeading(ctx.scene->name(e));
         std::string group;
-        bool open = false;
+        bool shown = false;
         for (const std::string& path : scene::timelineFields(*ctx.scene, e)) {
             const usize dot = path.find('.');
             if (dot == std::string::npos) {
@@ -397,13 +397,13 @@ void TimelinePanel::drawTrackMenu(EditorContext& ctx) {
             }
             const std::string head = path.substr(0, dot);
             if (head != group) {
-                if (open) ui::endMenu();
+                if (shown) ui::endMenu();
                 group = head;
-                open = ui::beginMenu(group.c_str());
+                shown = ui::beginMenu(group.c_str());
             }
-            if (open && ui::menuItem(path.substr(dot + 1).c_str())) addTrack(ctx, {.kind = Kind::Field, .object = nameFor(ctx, e), .field = path});
+            if (shown && ui::menuItem(path.substr(dot + 1).c_str())) addTrack(ctx, {.kind = Kind::Field, .object = nameFor(ctx, e), .field = path});
         }
-        if (open) ui::endMenu();
+        if (shown) ui::endMenu();
         if (ui::menuItem("Active")) addTrack(ctx, {.kind = Kind::Active, .object = nameFor(ctx, e)});
         if ((ctx.scene->has<scene::Animator3D>(e) || ctx.scene->has<scene::Animator2D>(e)) && ui::menuItem("Animation")) addTrack(ctx, {.kind = Kind::Clip, .object = nameFor(ctx, e)});
         ui::menuSeparator();

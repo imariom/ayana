@@ -100,9 +100,10 @@ struct AudioEngine::Impl {
         ma_sound sound{};
         VoiceNode space; // between the sound and the mix
         ~Sound() {
-            ma_sound_uninit(&sound);
-            ma_node_uninit(&space.base, nullptr);
+            if (loaded) ma_sound_uninit(&sound);
+            if (placed) ma_node_uninit(&space.base, nullptr);
         }
+        bool loaded = false, placed = false; // a damaged file has neither
         std::string path;
         u64 order = 0; // start order, to drop the oldest one-shot when out of voices
         float volume = 1.0f; // its own gain, before its group's
@@ -213,11 +214,13 @@ Voice AudioEngine::play(std::string_view path, const PlayParams& params) {
         m->failed.insert(key);
         return {};
     }
+    s->loaded = true;
     if (!s->space.init(ma_engine_get_node_graph(&m->engine), m->channels, ma_engine_get_sample_rate(&m->engine), std::clamp(params.muffle, 0.0f, 1.0f),
                        std::clamp(params.echo, 0.0f, 4.0f))) {
         log::error("Audio: can't play '{}'", key);
         return {};
     }
+    s->placed = true;
     ma_node_attach_output_bus(&s->space.base, 0, ma_engine_get_endpoint(&m->engine), 0);
     if (m->echo) ma_node_attach_output_bus(&s->space.base, 1, &m->echo->base, 0);
     ma_node_attach_output_bus(&s->sound, 0, &s->space.base, 0);
