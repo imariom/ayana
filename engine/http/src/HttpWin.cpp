@@ -17,7 +17,7 @@
 #include <cstring>
 #include <format>
 
-namespace ayana::editor::assist::detail {
+namespace ayana::http::detail {
 
 namespace {
 
@@ -160,4 +160,4 @@ std::string perform(const HttpRequest& request, HttpSink& sink) {
     return finish({});
 }
 
-} // namespace ayana::editor::assist::detail
+} // namespace ayana::http::detail

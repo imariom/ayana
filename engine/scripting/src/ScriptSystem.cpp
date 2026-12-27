@@ -8,6 +8,7 @@
 #include "ayana/scene/PhysicsSystem2D.h"
 
 #include "ayana/scripting/Api.h"
+#include "ayana/scripting/Analytics.h"
 #include "ayana/scripting/SaveData.h"
 #include "LuaGlue.h"
 #include <ayana/generated/reflect_scripting.h>
@@ -139,6 +140,7 @@ struct ScriptSystem::Impl final : api::Host {
     lua_State* L = nullptr;
     api::Context ctx; // what the script API acts on (Api.h)
     SaveData saveData; // save.* (M3-G step 8): in memory until setSaveFolder
+    Analytics analytics; // D-383
     std::vector<Backend*> backends; // C# (D-057), C++ modules (D-060)
     Backend* backendFor(scene::ScriptLanguage language) const {
         for (Backend* b : backends)
@@ -2511,6 +2513,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->ctx.audio = audio;
     m->ctx.host = m.get();
     m->ctx.save = &m->saveData;
+    m->ctx.analytics = &m->analytics;
     m->ctx.actions = &m->actions;
     m->ctx.debug = &m->debug;
     m->languageAtStart = scene::strings().language();
@@ -2678,6 +2681,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     ctx.unscaledDelta = dt;
     ctx.realTime += dt;
     if (!ctx.paused) scene::accessibility().update(dt);
+    m->analytics.update(dt);
     m->debug.expire(ctx.realTime); // last frame's shapes go, and the ones whose seconds are over
     ctx.delta = dt * ctx.frameScale;
     ctx.gameTime += ctx.delta;
@@ -2900,6 +2904,10 @@ void ScriptSystem::showPictures(render::TextureCache& textures) const {
 void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {
     if (!m) return;
     if (std::string error; !m->saveData.open(folder, error)) log::error("{}", error);
+}
+
+void ScriptSystem::setAnalytics(const assets::Project& project, bool send) {
+    if (m) m->analytics.open({project.analyticsUrl, project.name, project.gameVersion, m->saveData.folder(), send});
 }
 
 void ScriptSystem::setSceneChangedHandler(std::function<void()> handler) {

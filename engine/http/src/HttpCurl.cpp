@@ -4,13 +4,68 @@
 #include "HttpBackend.h"
 
 #include <curl/curl.h>
+#include <dlfcn.h>
 
 #include <format>
-#include <mutex>
+#include <type_traits>
 
-namespace ayana::editor::assist::detail {
+namespace ayana::http::detail {
 
 namespace {
+
+// libcurl's functions that are used, found when the first request is made.
+struct Curl {
+    decltype(&::curl_global_init) globalInit = nullptr;
+    decltype(&::curl_easy_init) easyInit = nullptr;
+    decltype(&::curl_easy_cleanup) easyCleanup = nullptr;
+    decltype(&::curl_easy_setopt) set = nullptr;
+    decltype(&::curl_easy_getinfo) info = nullptr;
+    decltype(&::curl_easy_strerror) errorText = nullptr;
+    decltype(&::curl_multi_init) multiInit = nullptr;
+    decltype(&::curl_multi_cleanup) multiCleanup = nullptr;
+    decltype(&::curl_multi_add_handle) add = nullptr;
+    decltype(&::curl_multi_remove_handle) remove = nullptr;
+    decltype(&::curl_multi_perform) perform = nullptr;
+    decltype(&::curl_multi_poll) poll = nullptr;
+    decltype(&::curl_multi_wakeup) wakeup = nullptr;
+    decltype(&::curl_multi_info_read) read = nullptr;
+    decltype(&::curl_slist_append) append = nullptr;
+    decltype(&::curl_slist_free_all) freeAll = nullptr;
+    bool ok = false;
+
+    Curl() {
+        void* lib = nullptr;
+        for (const char* name : {"libcurl.so.4", "libcurl-gnutls.so.4", "libcurl.so"})
+            if ((lib = dlopen(name, RTLD_NOW | RTLD_LOCAL))) break;
+        if (!lib) return;
+        ok = true;
+        const auto find = [&](auto& f, const char* name) {
+            f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(dlsym(lib, name));
+            ok &= f != nullptr;
+        };
+        find(globalInit, "curl_global_init");
+        find(easyInit, "curl_easy_init");
+        find(easyCleanup, "curl_easy_cleanup");
+        find(set, "curl_easy_setopt");
+        find(info, "curl_easy_getinfo");
+        find(errorText, "curl_easy_strerror");
+        find(multiInit, "curl_multi_init");
+        find(multiCleanup, "curl_multi_cleanup");
+        find(add, "curl_multi_add_handle");
+        find(remove, "curl_multi_remove_handle");
+        find(perform, "curl_multi_perform");
+        find(poll, "curl_multi_poll");
+        find(wakeup, "curl_multi_wakeup");
+        find(read, "curl_multi_info_read");
+        find(append, "curl_slist_append");
+        find(freeAll, "curl_slist_free_all");
+        if (ok) globalInit(CURL_GLOBAL_DEFAULT);
+    }
+};
+const Curl& curl() {
+    static const Curl c;
+    return c;
+}
 
 struct Transfer {
     HttpSink& sink;
@@ -22,7 +77,7 @@ struct Transfer {
         if (headSent) return;
         headSent = true;
         long status = 0;
-        curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
+        curl().info(easy, CURLINFO_RESPONSE_CODE, &status);
         sink.head(static_cast<int>(status), std::move(headers));
     }
 };
@@ -55,58 +110,58 @@ size_t onData(char* data, size_t size, size_t count, void* user) {
 const char* backendName() { return "libcurl"; }
 
 std::string perform(const HttpRequest& request, HttpSink& sink) {
-    static std::once_flag once;
-    std::call_once(once, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+    const Curl& c = curl();
+    if (!c.ok) return "libcurl isn't installed on this system.";
 
-    CURL* easy = curl_easy_init();
-    CURLM* multi = curl_multi_init();
+    CURL* easy = c.easyInit();
+    CURLM* multi = c.multiInit();
     if (!easy || !multi) {
-        if (easy) curl_easy_cleanup(easy);
-        if (multi) curl_multi_cleanup(multi);
+        if (easy) c.easyCleanup(easy);
+        if (multi) c.multiCleanup(multi);
         return "libcurl couldn't start.";
     }
     Transfer t{sink, easy, {}, false};
     char errorText[CURL_ERROR_SIZE] = {};
 
     curl_slist* headers = nullptr;
-    for (const auto& [name, value] : request.headers) headers = curl_slist_append(headers, (name + ": " + value).c_str());
-    headers = curl_slist_append(headers, "Expect:"); // no 100 Continue round trip
+    for (const auto& [name, value] : request.headers) headers = c.append(headers, (name + ": " + value).c_str());
+    headers = c.append(headers, "Expect:"); // no 100 Continue round trip
 
-    curl_easy_setopt(easy, CURLOPT_URL, request.url.c_str());
+    c.set(easy, CURLOPT_URL, request.url.c_str());
     if (request.method == "GET") {
-        curl_easy_setopt(easy, CURLOPT_HTTPGET, 1L);
+        c.set(easy, CURLOPT_HTTPGET, 1L);
     } else {
-        curl_easy_setopt(easy, CURLOPT_POST, 1L);
-        curl_easy_setopt(easy, CURLOPT_POSTFIELDS, request.body.data());
-        curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(request.body.size()));
-        if (request.method != "POST") curl_easy_setopt(easy, CURLOPT_CUSTOMREQUEST, request.method.c_str());
+        c.set(easy, CURLOPT_POST, 1L);
+        c.set(easy, CURLOPT_POSTFIELDS, request.body.data());
+        c.set(easy, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(request.body.size()));
+        if (request.method != "POST") c.set(easy, CURLOPT_CUSTOMREQUEST, request.method.c_str());
     }
-    curl_easy_setopt(easy, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, onHeader);
-    curl_easy_setopt(easy, CURLOPT_HEADERDATA, &t);
-    curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, onData);
-    curl_easy_setopt(easy, CURLOPT_WRITEDATA, &t);
-    curl_easy_setopt(easy, CURLOPT_ERRORBUFFER, errorText);
-    curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, static_cast<long>(request.connectTimeoutSeconds));
+    c.set(easy, CURLOPT_HTTPHEADER, headers);
+    c.set(easy, CURLOPT_HEADERFUNCTION, onHeader);
+    c.set(easy, CURLOPT_HEADERDATA, &t);
+    c.set(easy, CURLOPT_WRITEFUNCTION, onData);
+    c.set(easy, CURLOPT_WRITEDATA, &t);
+    c.set(easy, CURLOPT_ERRORBUFFER, errorText);
+    c.set(easy, CURLOPT_NOSIGNAL, 1L);
+    c.set(easy, CURLOPT_CONNECTTIMEOUT, static_cast<long>(request.connectTimeoutSeconds));
     // Idle time-out: less than a byte a second for that long ends it.
-    curl_easy_setopt(easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
-    curl_easy_setopt(easy, CURLOPT_LOW_SPEED_TIME, static_cast<long>(request.idleTimeoutSeconds));
+    c.set(easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    c.set(easy, CURLOPT_LOW_SPEED_TIME, static_cast<long>(request.idleTimeoutSeconds));
 
-    curl_multi_add_handle(multi, easy);
-    sink.setAbort([multi] { curl_multi_wakeup(multi); });
+    c.add(multi, easy);
+    sink.setAbort([multi, &c] { c.wakeup(multi); });
     int running = 1;
     while (running && !sink.cancelled()) {
-        if (curl_multi_perform(multi, &running) != CURLM_OK) break;
-        if (running) curl_multi_poll(multi, nullptr, 0, 1000, nullptr);
+        if (c.perform(multi, &running) != CURLM_OK) break;
+        if (running) c.poll(multi, nullptr, 0, 1000, nullptr);
     }
     sink.setAbort({}); // after this, nothing calls curl_multi_wakeup
 
     CURLcode result = CURLE_OK;
     int left = 0;
-    while (CURLMsg* msg = curl_multi_info_read(multi, &left))
+    while (CURLMsg* msg = c.read(multi, &left))
         if (msg->msg == CURLMSG_DONE) result = msg->data.result;
-    curl_multi_remove_handle(multi, easy);
+    c.remove(multi, easy);
 
     std::string error;
     if (!sink.cancelled()) {
@@ -115,7 +170,7 @@ std::string perform(const HttpRequest& request, HttpSink& sink) {
         } else if (result == CURLE_OK) {
             t.sendHead();
         } else {
-            const std::string detail = errorText[0] ? errorText : curl_easy_strerror(result);
+            const std::string detail = errorText[0] ? errorText : c.errorText(result);
             switch (result) {
             case CURLE_OPERATION_TIMEDOUT: error = "The connection timed out."; break;
             case CURLE_COULDNT_RESOLVE_HOST:
@@ -127,10 +182,10 @@ std::string perform(const HttpRequest& request, HttpSink& sink) {
             }
         }
     }
-    curl_slist_free_all(headers);
-    curl_easy_cleanup(easy);
-    curl_multi_cleanup(multi);
+    c.freeAll(headers);
+    c.easyCleanup(easy);
+    c.multiCleanup(multi);
     return error;
 }
 
-} // namespace ayana::editor::assist::detail
+} // namespace ayana::http::detail

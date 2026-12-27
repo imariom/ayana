@@ -376,9 +376,9 @@ if(TARGET ayana-editor)
 
     # Assist's HTTP client (M3-B1, D-197) against a local server on 127.0.0.1 that answers like the providers' APIs:
     # streaming, headers, error statuses, cancel, time-outs. No test reaches the internet.
-    add_executable(ayana_http_tests main.cpp assist/test_http.cpp)
+    add_executable(ayana_http_tests main.cpp assist/test_http.cpp assist/test_analytics.cpp)
     target_compile_definitions(ayana_http_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
-    target_link_libraries(ayana_http_tests PRIVATE ayana_assist ayana_http nlohmann::json doctest::doctest)
+    target_link_libraries(ayana_http_tests PRIVATE ayana_assist ayana::scripting ayana::http nlohmann::json doctest::doctest)
     ayana_set_warnings(ayana_http_tests)
     add_test(NAME assist_http
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/assist/test_http.py $<TARGET_FILE:ayana_http_tests>)
@@ -493,6 +493,10 @@ if(TARGET ayana-build)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_packaged_game.py
                 $<TARGET_FILE:ayana-build> ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR} ${_languages} $<$<BOOL:${APPLE}>:--window>)
     set_tests_properties(packaged_game PROPERTIES TIMEOUT 900)
+    # What a build machine asks for: a version, a .zip, the game played once, a report and a workflow (D-384).
+    add_test(NAME build_automation
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_build_automation.py $<TARGET_FILE:ayana-build>)
+    set_tests_properties(build_automation PROPERTIES TIMEOUT 600)
 endif()
 
 # C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.

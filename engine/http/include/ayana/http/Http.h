@@ -1,9 +1,8 @@
 #pragma once
 
-// HTTP(S) for Assist's cloud providers (M3-B1, D-197): one request whose reply streams back, on a background thread,
-// through the OS's own client: NSURLSession on macOS, WinHTTP on Windows, the system libcurl on Linux. TLS,
-// certificates and proxies are theirs. The caller polls on its own thread (the editor's main thread), as with
-// McpServer. Editor-only (D-043).
+// HTTP(S) (D-197, D-383): one request whose reply streams back, on a background thread, through the OS's own client: NSURLSession on macOS,
+// WinHTTP on Windows, the system libcurl on Linux, loaded when it's first used. TLS, certificates and proxies are theirs. The caller polls on
+// its own thread. Assist's providers use it in the editor, and in a game only analytics does, once the player agreed.
 
 #include <memory>
 #include <string>
@@ -12,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace ayana::editor::assist {
+namespace ayana::http {
 
 // Header names as sent; on a reply they're lowercase.
 using HttpHeaders = std::vector<std::pair<std::string, std::string>>;
@@ -70,4 +69,4 @@ private:
     std::thread m_thread;
 };
 
-} // namespace ayana::editor::assist
+} // namespace ayana::http

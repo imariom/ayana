@@ -1,0 +1,11 @@
+{
+  "about": "Analytics from scripts (TODO 6.9, D-383): asking once, consent and its opposite, events, and what isn't one. A playtest never sends any.",
+  "seconds": 1,
+  "watch": [
+    "=analytics.consent()"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

@@ -63,6 +63,7 @@ struct TypeInfo;
 
 namespace ayana::scripting {
 class SaveData; // SaveData.h
+class Analytics; // Analytics.h
 }
 
 namespace ayana::scripting::api {
@@ -168,6 +169,7 @@ struct Context {
     render::MadePictures pictures;                 // texture.* (D-375): the host hands them to its TextureCache
     std::map<std::string, scene::LevelPlan, std::less<>> plans; // levels.* (D-380), by name
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
+    Analytics* analytics = nullptr; // analytics.* (D-383), ScriptSystem's
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
     double startTime = 0.0;           // steady-clock seconds when scripting started
@@ -1691,6 +1693,24 @@ void captions_set_background(Context& ctx, float amount);
 /// The captions there are now, one on a line, the oldest first ("" without any), whether they're shown or not.
 AYANA_FUNCTION(Group = captions, Name = current)
 std::string captions_current(Context& ctx);
+
+/// Whether the game sends its maker what players do, and this player hasn't been asked yet: Project Settings > Game has an address, and
+/// analytics.consent() is "unknown". Ask with a yes and a no that are as easy to choose.
+AYANA_FUNCTION(Group = analytics, Name = should_ask)
+bool analytics_should_ask(Context& ctx);
+
+/// The player's answer, kept on this computer. Without a yes nothing is kept or sent; a no later forgets the player's number and what waits.
+AYANA_FUNCTION(Group = analytics, Name = set_consent)
+void analytics_set_consent(Context& ctx, bool yes);
+
+/// "yes", "no", or "unknown" when the player hasn't been asked.
+AYANA_FUNCTION(Group = analytics, Name = consent)
+std::string analytics_consent(Context& ctx);
+
+/// Something that happened: analytics.event("level_done", "Cave", 42.5). Goes to the project's address with others, only with the player's
+/// consent. Never put in it what tells who someone is. The editor writes it to the Console instead.
+AYANA_FUNCTION(Group = analytics, Name = event)
+void analytics_event(Context& ctx, std::string_view name, std::string_view label = "", float value = 0.0f);
 
 /// The string for `key` in the current language (Localization/<language>.strings), else in the default language,
 /// else the key itself.

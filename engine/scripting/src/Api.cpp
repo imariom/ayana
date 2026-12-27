@@ -2,6 +2,7 @@
 // call these functions.
 
 #include "ayana/scripting/Api.h"
+#include "ayana/scripting/Analytics.h"
 #include "ayana/scripting/SaveData.h"
 
 #include "ayana/assets/AssetDatabase.h"
@@ -2773,6 +2774,21 @@ std::string captions_current(Context&) {
         out += c.text;
     }
     return out;
+}
+
+// --- analytics (TODO 6.9, D-383) -----------------------------------------------------------------------------
+
+bool analytics_should_ask(Context& ctx) { return ctx.analytics && ctx.analytics->available() && ctx.analytics->consent() == Analytics::Consent::Unknown; }
+void analytics_set_consent(Context& ctx, bool yes) {
+    if (ctx.analytics) ctx.analytics->setConsent(yes);
+}
+std::string analytics_consent(Context& ctx) {
+    const auto c = ctx.analytics ? ctx.analytics->consent() : Analytics::Consent::Unknown;
+    return c == Analytics::Consent::Yes ? "yes" : c == Analytics::Consent::No ? "no" : "unknown";
+}
+void analytics_event(Context& ctx, std::string_view name, std::string_view label, float value) {
+    std::string error;
+    if (ctx.analytics && !ctx.analytics->event(name, label, static_cast<double>(value), error)) ctx.fail("analytics.event: " + error);
 }
 
 // --- draw (M3-G step 14, D-186) ------------------------------------------------------------------------------

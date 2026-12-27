@@ -2,11 +2,11 @@
 
 // What each platform's HTTP client implements (HttpApple.mm, HttpWin.cpp, HttpCurl.cpp). Internal to Http.cpp.
 
-#include "Http.h"
+#include "ayana/http/Http.h"
 
 #include <functional>
 
-namespace ayana::editor::assist::detail {
+namespace ayana::http::detail {
 
 // Where a backend sends what it receives. Called on the request's thread.
 class HttpSink {
@@ -24,4 +24,4 @@ public:
 std::string perform(const HttpRequest& request, HttpSink& sink);
 const char* backendName();
 
-} // namespace ayana::editor::assist::detail
+} // namespace ayana::http::detail
