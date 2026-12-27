@@ -1,0 +1,69 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000a01 {
+  EntityInfo {
+    name "Driver"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  AudioListener {
+    enabled true
+  }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000a02 {
+  EntityInfo {
+    name "Door"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  AudioSource {
+    enabled true
+    clip "Audio/door.wav"
+    caption "sound.door"
+    volume 1
+    playOnStart false
+  }
+}
+
+entity 00000000000000000000000000000a03 {
+  EntityInfo {
+    name "Far"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (500 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  AudioSource {
+    enabled true
+    clip "Audio/door.wav"
+    caption "[too far to hear]"
+    volume 1
+    playOnStart false
+    space Position2D
+  }
+}

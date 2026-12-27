@@ -1,4 +1,4 @@
-#include "Http.h"
+#include "ayana/http/Http.h"
 
 #include "HttpBackend.h"
 
@@ -10,7 +10,7 @@
 #include <deque>
 #include <mutex>
 
-namespace ayana::editor::assist {
+namespace ayana::http {
 
 std::string base64(std::string_view bytes) {
     static constexpr char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -113,4 +113,4 @@ std::vector<HttpEvent> HttpStream::poll() {
 
 const char* HttpStream::backend() { return detail::backendName(); }
 
-} // namespace ayana::editor::assist
+} // namespace ayana::http

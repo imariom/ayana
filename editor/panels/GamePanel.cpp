@@ -9,6 +9,7 @@
 #include <imgui_internal.h>
 
 #include <cmath>
+#include <format>
 
 namespace ayana::editor {
 
@@ -75,6 +76,8 @@ void GamePanel::draw(EditorContext& ctx) {
     } else if (ctx.playing && ctx.gameLocksCursor && !ctx.gameCaptured && !ctx.paused) {
         // The game wants the mouse but doesn't have it (D-272): say how to give it.
         chip("Click to give the game the mouse · Esc frees it");
+    } else if (ctx.seenAs != scene::ColorVision::Normal) { // so nobody takes these colors for the game's (D-382)
+        chip(std::format("Seen with {} · View > Show changes it", scene::nameOf(ctx.seenAs)).c_str());
     } else if (!ctx.playing) {
         chip("Game camera · press Play to run"); // while editing: this is what the game camera sees
     }

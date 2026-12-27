@@ -6,8 +6,8 @@
 
 #include <string>
 
-using ayana::editor::assist::HttpHeaders;
-using ayana::editor::assist::detail::HttpSink;
+using ayana::http::HttpHeaders;
+using ayana::http::detail::HttpSink;
 
 @interface AyanaHttpDelegate : NSObject <NSURLSessionDataDelegate>
 - (instancetype)initWithSink:(HttpSink*)sink;
@@ -71,7 +71,7 @@ using ayana::editor::assist::detail::HttpSink;
 
 @end
 
-namespace ayana::editor::assist::detail {
+namespace ayana::http::detail {
 
 const char* backendName() { return "NSURLSession"; }
 
@@ -124,4 +124,4 @@ std::string perform(const HttpRequest& request, HttpSink& sink) {
     }
 }
 
-} // namespace ayana::editor::assist::detail
+} // namespace ayana::http::detail

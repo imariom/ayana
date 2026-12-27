@@ -1949,6 +1949,8 @@ struct AudioSource {
     bool enabled = true;
     AYANA_FIELD(Asset = Audio)
     std::string clip; // asset path, e.g. "Audio/music.wav"
+    AYANA_FIELD(Tooltip = "What players who turn captions on read while it plays: what's said, or [door creaks]. A localization key works too")
+    std::string caption;
     AYANA_FIELD(Min = 0, Max = 1)
     float volume = 1.0f;
     AYANA_FIELD(Advanced, Min = 0.1, Max = 4)

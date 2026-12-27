@@ -1,5 +1,6 @@
 #include "Post.h"
 
+#include <ayana/shaders/color_filter.h>
 #include <ayana/shaders/meter.h>
 #include <ayana/shaders/tonemap.h>
 
@@ -12,6 +13,9 @@ using namespace math;
 namespace {
 struct alignas(16) GradeUniforms {
     vec4 gain, amount, vignette, lens, look;
+};
+struct alignas(16) FilterUniforms {
+    vec4 red, green, blue;
 };
 struct alignas(16) MeterUniforms {
     float range = 0.0f, part = 1.0f, pad[2]{};
@@ -55,10 +59,23 @@ Output::Output(Context& ctx) : m_ctx(ctx) {
     const float none = 0.0f;
     m_adapted = ctx.device.createBuffer({.size = sizeof(float), .usage = rhi::BufferUsage::Storage, .initialData = &none, .debugName = "Adapted"});
     useLook(ctx.white);
+
+    const auto filter = [&](rhi::ShaderStage stage, std::string_view entry, std::string_view name) {
+        return ctx.shader(shaders::color_filter::codes(), stage, entry, name);
+    };
+    const rhi::DescriptorSetLayoutHandle filtered[] = {ctx.textureLayout, ctx.uniformLayout};
+    desc.vertexShader = filter(rhi::ShaderStage::Vertex, "vsMain", "color_filter.vs");
+    desc.fragmentShader = filter(rhi::ShaderStage::Fragment, "fsMain", "color_filter.fs");
+    desc.setLayouts = filtered;
+    desc.debugName = "ColorFilter";
+    m_filter = ctx.pipeline(desc);
+    m_filterParams = ctx.uniformSet(sizeof(FilterUniforms));
 }
 
 Output::~Output() {
     rhi::Device& d = m_ctx.device;
+    dropFilter();
+    d.destroy(m_filterParams);
     d.destroy(m_gradeSet);
     if (m_meterSet) d.destroy(m_meterSet);
     d.destroy(m_adapted);
@@ -73,6 +90,41 @@ void Output::useLook(rhi::TextureHandle look) {
     m_gradeSetFor = look;
     const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(GradeUniforms)), {.binding = 1, .buffer = m_adapted}, {.binding = 2, .texture = look}};
     m_ctx.device.updateDescriptorSet(m_gradeSet, writes);
+}
+
+rhi::TextureHandle Output::beforeFilter(u32 width, u32 height) {
+    if (m_unfiltered && width == m_filterWidth && height == m_filterHeight) return m_unfiltered;
+    dropFilter();
+    m_filterWidth = width;
+    m_filterHeight = height;
+    m_unfiltered = m_ctx.device.createTexture({.width = width, .height = height, .format = m_ctx.outputFormat,
+                                               .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled, .debugName = "Unfiltered"});
+    m_unfilteredSet = m_ctx.textureSet(m_unfiltered, m_ctx.linearClamp);
+    return m_unfiltered;
+}
+
+void Output::dropFilter() {
+    if (!m_unfiltered) return;
+    m_ctx.device.destroy(m_unfilteredSet);
+    m_ctx.device.destroy(m_unfiltered);
+    m_unfiltered = {};
+}
+
+void Output::addFilter(PassList& passes, rhi::TextureHandle target, const std::array<vec3, 3>& rows) {
+    const FilterUniforms u{vec4(rows[0], 0.0f), vec4(rows[1], 0.0f), vec4(rows[2], 0.0f)};
+    passes.add({.name = "Color filter",
+                .reads = {m_unfiltered},
+                .color = {target, rhi::LoadOp::DontCare},
+                .width = m_filterWidth,
+                .height = m_filterHeight,
+                .record = [this, u](rhi::CommandList& cmd) {
+        const u32 offsets[] = {m_ctx.uniforms(u)};
+        cmd.setPipeline(m_filter);
+        cmd.bindDescriptorSet(0, m_unfilteredSet);
+        cmd.bindDescriptorSet(1, m_filterParams, offsets);
+        cmd.draw(3);
+        ++m_ctx.stats.drawCalls;
+    }});
 }
 
 void Output::addMeter(PassList& passes, const SceneTarget& scene, const PostProcess& look, float time) {

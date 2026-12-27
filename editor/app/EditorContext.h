@@ -16,6 +16,7 @@
 #include <ayana/render/TextureCache.h>
 #include <ayana/rhi/Device.h>
 #include <ayana/platform/Platform.h>
+#include <ayana/scene/Accessibility.h>
 #include <ayana/scene/Prefab.h>
 #include <ayana/scene/Scene.h>
 #include <ayana/scene/Terrain.h>
@@ -191,6 +192,7 @@ struct EditorContext {
     bool showRulers = true;    // 2D: world units along the top and left edges (D-220)
     bool showColliders = true;
     bool showGameColliders = false; // the Game view too (D-135)
+    scene::ColorVision seenAs = scene::ColorVision::Normal; // the Game view as a color-blind player sees it (D-382)
     bool showShadowCasters = false; // every Shadow Caster 2D's outline, not just the selection's (D-142)
     // Set by the Edit Shape tool while a polygon point is selected, and by the Sprite Slicer while it has the keyboard:
     // Edit > Delete removes what's selected there instead of the object. Returns true when it handled the key.

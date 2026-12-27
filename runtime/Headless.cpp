@@ -353,6 +353,7 @@ int runHeadless(const HeadlessOptions& options) {
         scripts.setSaveFolder(options.saveDir.empty() ? (packaged ? scripting::SaveData::userFolder(project->name)
                                                                 : scripting::SaveData::projectFolder(project->root))
                                                       : std::filesystem::path(options.saveDir));
+        scripts.setAnalytics(*project, false);
         scripts.setInputActions(&*project); // after the save folder: the rebinds (D-182)
         // Display settings (D-191): the playtest's screen; requests are recorded, nothing to apply them to.
         scripting::api::DisplaySettings display;

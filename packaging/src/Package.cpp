@@ -324,6 +324,13 @@ const char* hostSystem() {
 #endif
 }
 
+std::string programName(const std::string& game) {
+    // An accented letter can be written in two ways, and codesign seals one and looks for the other: the signature would be broken. Players see the
+    // name in Info.plist, not the file's.
+    const bool plain = std::all_of(game.begin(), game.end(), [](char c) { return static_cast<unsigned char>(c) < 128; });
+    return kMac && !plain ? "Game" : game + kExe;
+}
+
 fs::path programOf(const fs::path& game) { return kMac ? game : game / (game.filename().string() + kExe); }
 
 Result packageGame(const Options& options) {
@@ -337,8 +344,11 @@ Result packageGame(const Options& options) {
         if (options.progress) options.progress(text);
     };
 
-    const std::optional<assets::Project> project = assets::openProject(options.project);
+    std::optional<assets::Project> project = assets::openProject(options.project);
     if (!project) return fail("no project at " + options.project.string());
+    for (const char c : options.version)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '-' && c != '+') return fail("'" + options.version + "' isn't a version: use letters, digits, '.', '-' and '+'");
+    if (!options.version.empty()) project->gameVersion = options.version;
     assets::AssetDatabase database;
     if (!database.open(project->assetsDir())) return fail("can't read " + project->assetsDir().string());
     if (project->startScene.empty()) return fail("the project has no start scene (Project Settings)");
@@ -350,6 +360,7 @@ Result packageGame(const Options& options) {
     const std::string name = fileName(project->name);
     const bool ownFolder = options.output.empty();
     const fs::path output = ownFolder ? project->root / "Builds" / hostSystem() : fs::absolute(options.output);
+    const std::string program = programName(name);
     result.game = output / (kMac ? name + ".app" : name);
     if (fs::exists(result.game, ec) && !fs::is_regular_file(packIn(result.game), ec))
         return fail(result.game.string() + " is in the way, and isn't a packaged game: move it, or package somewhere else");
@@ -370,7 +381,17 @@ Result packageGame(const Options& options) {
     const fs::path resources = packIn(staging.folder).parent_path();
     for (const fs::path& folder : {programs, libs, resources}) fs::create_directories(folder, ec);
 
-    std::vector<PackSource> files{{"project.ayana", project->root / "project.ayana"}};
+    // Its settings go in as they are, unless another version was asked for.
+    const Staging settings{output / ("." + name + ".settings")};
+    fs::path settingsFile = project->root / "project.ayana";
+    if (!options.version.empty()) {
+        assets::Project changed = *project;
+        changed.root = settings.folder;
+        fs::create_directories(settings.folder, ec);
+        if (!assets::saveProject(changed)) return fail("can't write to " + output.string());
+        settingsFile = settings.folder / "project.ayana";
+    }
+    std::vector<PackSource> files{{"project.ayana", settingsFile}};
     for (const assets::AssetInfo* a : database.all()) {
         if (!shipped(*a)) continue;
         const fs::path file = database.absolutePath(a->path);
@@ -396,7 +417,7 @@ Result packageGame(const Options& options) {
         if (ec) error = std::format("can't copy {} to {}: {}", from.string(), to.string(), ec.message());
         return !ec;
     };
-    if (!copy(player, programs / (name + kExe))) return fail(error);
+    if (!copy(player, programs / program)) return fail(error);
     for (const fs::path& library : libraries)
         if (!copy(library, libs / library.filename())) return fail(error);
     // The licenses of the libraries in the player ask for their notices to go with it.
@@ -418,11 +439,11 @@ Result packageGame(const Options& options) {
             const std::vector<u8> file = icnsFile(*icon);
             std::ofstream(resources / "icon.icns", std::ios::binary).write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
         }
-        if (const std::string why = setProgramIcon(programs / (name + kExe), *icon); !why.empty()) return fail(why);
+        if (const std::string why = setProgramIcon(programs / program, *icon); !why.empty()) return fail(why);
     }
 
     if constexpr (kMac) {
-        std::ofstream(staging.folder / "Contents" / "Info.plist", std::ios::binary) << infoPlist(project->name, name, project->gameVersion, icon.has_value());
+        std::ofstream(staging.folder / "Contents" / "Info.plist", std::ios::binary) << infoPlist(project->name, program, project->gameVersion, icon.has_value());
         // An ad-hoc signature over the whole bundle: without a valid one, macOS won't start it on Apple silicon.
         // Distribution needs the developer's own certificate and notarization.
         step("Signing");
@@ -445,6 +466,8 @@ Result packageGame(const Options& options) {
     for (auto it = fs::recursive_directory_iterator(result.game, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
         if (it->is_regular_file(ec)) result.bytes += it->file_size(ec);
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    result.name = name;
+    result.version = project->gameVersion;
     result.ok = true;
     return result;
 }

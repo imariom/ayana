@@ -156,6 +156,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                           item("Colliders in Game View", {},
                                [this] { m_ctx.showGameColliders = !m_ctx.showGameColliders; }, {},
                                [this] { return m_ctx.showGameColliders; }),
+                          submenu("Game View Seen With", seenAsItems()),
                           sep(),
                           item("Stats", {}, [this] { m_ctx.showStats = !m_ctx.showStats; }, {},
                                [this] { return m_ctx.showStats; }),
@@ -357,6 +358,17 @@ std::vector<MenuItem> EditorApp::viewSideItems() {
             m_ctx.dimension = 0;
             setViewSide(side);
         }, {}, [this, side] { return !m_ctx.is2D() && m_ctx.viewSide == side; }));
+    }
+    return out;
+}
+
+std::vector<MenuItem> EditorApp::seenAsItems() { // D-382
+    using enum scene::ColorVision;
+    std::vector<MenuItem> out;
+    for (const auto& [label, vision] : {std::pair{"Full Color Vision", Normal}, std::pair{"No Red Cones (Protanopia)", Protanopia},
+                                        std::pair{"No Green Cones (Deuteranopia)", Deuteranopia}, std::pair{"No Blue Cones (Tritanopia)", Tritanopia}}) {
+        out.push_back(item(label, {}, [this, v = vision] { m_ctx.seenAs = v; }, {}, [this, v = vision] { return m_ctx.seenAs == v; }));
+        if (vision == Normal) out.push_back(sep());
     }
     return out;
 }

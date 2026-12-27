@@ -27,6 +27,9 @@ SSE_CHUNKS = [
 ]
 
 
+collected = []  # what /collect was sent: [content type, body]
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -64,6 +67,12 @@ class Handler(BaseHTTPRequestHandler):
             headers = {k.lower(): v for k, v in self.headers.items()}
             self.reply(200, json.dumps({"method": self.command, "headers": headers, "body": body}),
                        [("Content-Type", "application/json")])
+        elif self.path.startswith("/collect/"):  # analytics (D-383): .../200 takes it, others don't
+            collected.append([self.headers.get("Content-Type"), json.loads(self.body())])
+            self.reply(int(self.path.rsplit("/", 1)[1]), "{}")
+        elif self.path == "/collected":
+            self.reply(200, json.dumps(collected))
+            collected.clear()
         elif self.path == "/sse":
             self.body()
             self.start_chunked("text/event-stream")

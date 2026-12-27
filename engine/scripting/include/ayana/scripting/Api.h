@@ -63,6 +63,7 @@ struct TypeInfo;
 
 namespace ayana::scripting {
 class SaveData; // SaveData.h
+class Analytics; // Analytics.h
 }
 
 namespace ayana::scripting::api {
@@ -168,6 +169,7 @@ struct Context {
     render::MadePictures pictures;                 // texture.* (D-375): the host hands them to its TextureCache
     std::map<std::string, scene::LevelPlan, std::less<>> plans; // levels.* (D-380), by name
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
+    Analytics* analytics = nullptr; // analytics.* (D-383), ScriptSystem's
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
     double startTime = 0.0;           // steady-clock seconds when scripting started
@@ -1632,6 +1634,83 @@ void display_set_frame_rate_cap(Context& ctx, float fps);
 /// The frame-rate cap (0: none).
 AYANA_FUNCTION(Group = display, Name = frame_rate_cap)
 float display_frame_rate_cap(Context& ctx);
+
+/// How much bigger the game's UI texts are than designed (1; 0.5 to 3). A text grows as far as its box lets it. Lasts until the game stops: a
+/// settings menu saves it itself, as with display.
+AYANA_FUNCTION(Group = accessibility, Name = set_text_scale)
+void accessibility_set_text_scale(Context& ctx, float scale);
+
+/// The text scale (1: as designed).
+AYANA_FUNCTION(Group = accessibility, Name = text_scale)
+float accessibility_text_scale(Context& ctx);
+
+/// How much bigger the whole UI is than designed (1; 0.5 to 3): every UI Canvas on the screen, with its buttons and pictures.
+AYANA_FUNCTION(Group = accessibility, Name = set_ui_scale)
+void accessibility_set_ui_scale(Context& ctx, float scale);
+
+/// The UI scale (1: as designed).
+AYANA_FUNCTION(Group = accessibility, Name = ui_scale)
+float accessibility_ui_scale(Context& ctx);
+
+/// Changes the picture's colors so that a color-blind player tells more of them apart: "protanopia" (red), "deuteranopia" (green), "tritanopia"
+/// (blue), or "none". `amount` is how strongly, 0 to 1.
+AYANA_FUNCTION(Group = accessibility, Name = set_color_filter)
+void accessibility_set_color_filter(Context& ctx, std::string_view kind, float amount = 1.0f);
+
+/// The color filter: "none", "protanopia", "deuteranopia" or "tritanopia".
+AYANA_FUNCTION(Group = accessibility, Name = color_filter)
+std::string accessibility_color_filter(Context& ctx);
+
+/// Less motion: the camera doesn't shake, and UI animations fade without moving or growing. Ask reduce_motion() before your own effects.
+AYANA_FUNCTION(Group = accessibility, Name = set_reduce_motion)
+void accessibility_set_reduce_motion(Context& ctx, bool on);
+
+/// Whether the player asked for less motion.
+AYANA_FUNCTION(Group = accessibility, Name = reduce_motion)
+bool accessibility_reduce_motion(Context& ctx);
+
+/// Shows captions at the bottom of the screen, or not (off when the game starts).
+AYANA_FUNCTION(Group = captions, Name = set_enabled)
+void captions_set_enabled(Context& ctx, bool on);
+
+/// Whether captions are shown.
+AYANA_FUNCTION(Group = captions, Name = enabled)
+bool captions_enabled(Context& ctx);
+
+/// A caption for what's heard: words, or [a door creaks]. `text` and `speaker` can be localization keys. Without `seconds` it stays as long as it
+/// takes to read. Call it whether captions are on or not. An Audio Source has a Caption of its own.
+AYANA_FUNCTION(Group = captions, Name = show)
+void captions_show(Context& ctx, std::string_view text, float seconds = 0.0f, std::string_view speaker = "");
+
+/// Takes every caption away.
+AYANA_FUNCTION(Group = captions, Name = clear)
+void captions_clear(Context& ctx);
+
+/// How dark the box behind captions is: 0 (none) to 1 (black).
+AYANA_FUNCTION(Group = captions, Name = set_background)
+void captions_set_background(Context& ctx, float amount);
+
+/// The captions there are now, one on a line, the oldest first ("" without any), whether they're shown or not.
+AYANA_FUNCTION(Group = captions, Name = current)
+std::string captions_current(Context& ctx);
+
+/// Whether the game sends its maker what players do, and this player hasn't been asked yet: Project Settings > Game has an address, and
+/// analytics.consent() is "unknown". Ask with a yes and a no that are as easy to choose.
+AYANA_FUNCTION(Group = analytics, Name = should_ask)
+bool analytics_should_ask(Context& ctx);
+
+/// The player's answer, kept on this computer. Without a yes nothing is kept or sent; a no later forgets the player's number and what waits.
+AYANA_FUNCTION(Group = analytics, Name = set_consent)
+void analytics_set_consent(Context& ctx, bool yes);
+
+/// "yes", "no", or "unknown" when the player hasn't been asked.
+AYANA_FUNCTION(Group = analytics, Name = consent)
+std::string analytics_consent(Context& ctx);
+
+/// Something that happened: analytics.event("level_done", "Cave", 42.5). Goes to the project's address with others, only with the player's
+/// consent. Never put in it what tells who someone is. The editor writes it to the Console instead.
+AYANA_FUNCTION(Group = analytics, Name = event)
+void analytics_event(Context& ctx, std::string_view name, std::string_view label = "", float value = 0.0f);
 
 /// The string for `key` in the current language (Localization/<language>.strings), else in the default language,
 /// else the key itself.

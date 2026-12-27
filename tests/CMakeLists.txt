@@ -40,7 +40,7 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_tile_grid.cpp test_map_import.cpp test_spine.cpp test_shape2d.cpp test_level_plan.cpp test_dxil.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_timeline.cpp test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp test_light_gameplay.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_tile_grid.cpp test_map_import.cpp test_spine.cpp test_shape2d.cpp test_level_plan.cpp test_dxil.cpp test_accessibility.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_timeline.cpp test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp test_light_gameplay.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana_dxil)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
@@ -384,9 +384,9 @@ if(TARGET ayana-editor)
 
     # Assist's HTTP client (M3-B1, D-197) against a local server on 127.0.0.1 that answers like the providers' APIs:
     # streaming, headers, error statuses, cancel, time-outs. No test reaches the internet.
-    add_executable(ayana_http_tests main.cpp assist/test_http.cpp)
+    add_executable(ayana_http_tests main.cpp assist/test_http.cpp assist/test_analytics.cpp)
     target_compile_definitions(ayana_http_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
-    target_link_libraries(ayana_http_tests PRIVATE ayana_assist ayana_http nlohmann::json doctest::doctest)
+    target_link_libraries(ayana_http_tests PRIVATE ayana_assist ayana::scripting ayana::http nlohmann::json doctest::doctest)
     ayana_set_warnings(ayana_http_tests)
     add_test(NAME assist_http
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/assist/test_http.py $<TARGET_FILE:ayana_http_tests>)
@@ -501,6 +501,10 @@ if(TARGET ayana-build)
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_packaged_game.py
                 $<TARGET_FILE:ayana-build> ${PROJECT_SOURCE_DIR} ${CMAKE_BINARY_DIR} ${_languages} $<$<BOOL:${APPLE}>:--window>)
     set_tests_properties(packaged_game PROPERTIES TIMEOUT 900)
+    # What a build machine asks for: a version, a .zip, the game played once, a report and a workflow (D-384).
+    add_test(NAME build_automation
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_build_automation.py $<TARGET_FILE:ayana-build>)
+    set_tests_properties(build_automation PROPERTIES TIMEOUT 600)
 endif()
 
 # C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.

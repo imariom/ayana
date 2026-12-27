@@ -1308,6 +1308,42 @@ function on_language_picked(code)
 end
 ```
 
+### Accessibility and captions (TODO 6.9, D-382)
+
+Settings for the player that the engine applies to the whole game. Offer them in a settings menu and keep them in save data.
+
+* `accessibility.set_text_scale(0.5 to 3)`: game UI text grows as far as its box lets it, so leave room. `set_ui_scale(0.5 to 3)`: the whole interface.
+* `accessibility.set_color_filter(kind, amount)`: `"protanopia"`, `"deuteranopia"`, `"tritanopia"` or `"none"`; `amount` from 0 to 1. Moves differences they don't see into colors they do.
+* `accessibility.set_reduce_motion(true)`: no camera shake, and interface animations only fade. Ask `reduce_motion()` before moving things about yourself.
+* `captions.set_enabled(true)`: shows the **Caption** of each Audio Source that plays near enough to hear (a text, or a key of the language files), and
+  `captions.show(text, seconds, speaker)`: 0 seconds is as long as it takes to read. `captions.set_background(0 to 1)`, `captions.clear()`.
+
+```lua
+function on_start(self)
+    accessibility.set_text_scale(save.get("text_scale", 1))
+    captions.set_enabled(save.get("captions", false))
+    captions.show("Who's there?", 0, "Guard")
+end
+```
+
+### Analytics (TODO 6.9, D-383)
+
+What players do, sent to a server of yours, only when they agree. Set **Project Settings > Game > Analytics address** (https://).
+
+* `analytics.should_ask()`: there's an address, and this player hasn't been asked. Ask, then `analytics.set_consent(yes)`. Offer the same choice in the settings: `consent()` is `"yes"`, `"no"` or `"unknown"`.
+* `analytics.event(name, label, value)`: `analytics.event("level_done", "Cave", 42.5)`. Without consent it does nothing, so scripts needn't check. Never put in it what tells who someone is.
+* The editor and playtests write events to the Console and send nothing. `ayana-player --project DIR --send-analytics` sends them, to try a server out (`http://localhost` is allowed too).
+
+A POST of JSON arrives each 30 seconds or 50 events. Answer with any 2xx status; the game keeps events that can't be delivered and tries again:
+
+```json
+{"format": 1, "game": "Coin Hop", "system": "macOS", "player": "9f3c...", "events": [
+  {"session": "c1a0...", "number": 4, "version": "1.0", "time": 1798412345, "at": 61.2, "name": "level_done", "label": "Cave", "value": 42.5}]}
+```
+
+`player` is a random number made when they agreed. `time` is in seconds since 1970, `at` since the game started. `label` and `value` are left out when they're empty and 0.
+A batch can come twice when its answer got lost: `session` and `number` together name an event.
+
 ### Debug drawing (M3-G, D-186)
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,

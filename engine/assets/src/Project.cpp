@@ -53,6 +53,7 @@ std::optional<Project> openProject(const std::filesystem::path& dir) {
         else if (key == "engine_version") project.engineVersion = value;
         else if (key == "language") project.language = value;
         else if (key == "game_version") project.gameVersion = value;
+        else if (key == "analytics_url") project.analyticsUrl = value;
         else if (key == "icon") project.icon = value;
         else if (key == "window") { // 1280 x 720, or that and "fullscreen"
             std::istringstream in(value);
@@ -164,6 +165,7 @@ bool saveProject(const Project& project) {
     if (!project.language.empty()) f << "language = " << project.language << '\n';
     if (const Project usual; true) { // only what isn't usual
         if (project.gameVersion != usual.gameVersion) f << "game_version = " << project.gameVersion << '\n';
+        if (!project.analyticsUrl.empty()) f << "analytics_url = " << project.analyticsUrl << '\n';
         if (!project.icon.empty()) f << "icon = " << project.icon << '\n';
         if (project.windowWidth != usual.windowWidth || project.windowHeight != usual.windowHeight || project.startFullscreen)
             f << "window = " << project.windowWidth << " x " << project.windowHeight << (project.startFullscreen ? " fullscreen" : "") << '\n';

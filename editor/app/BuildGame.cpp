@@ -11,6 +11,7 @@
 
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
+#include <ayana/scripting/Analytics.h>
 
 #include <chrono>
 #include <format>
@@ -139,14 +140,14 @@ bool EditorApp::drawGameSettings() {
     using inspector::propertyLabel;
     assets::Project& p = *m_project;
     bool changed = false;
-    const auto textRow = [&](const char* label, std::string& value, const char* tip) {
-        char text[128];
+    const auto textRow = [&](const char* label, std::string& value, const char* tip, const char* hint = nullptr) { // with a hint, it may be empty
+        char text[256];
         std::snprintf(text, sizeof(text), "%s", value.c_str());
         ImGui::PushID(label);
         propertyLabel(label, tip);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
         const inspector::FieldStyle style;
-        if (ImGui::InputText("##text", text, sizeof(text)) && text[0]) value = text;
+        if (hint ? ImGui::InputTextWithHint("##text", hint, text, sizeof(text)) : ImGui::InputText("##text", text, sizeof(text)) && text[0]) value = text;
         changed |= ImGui::IsItemDeactivatedAfterEdit();
         ImGui::PopID();
     };
@@ -210,6 +211,11 @@ bool EditorApp::drawGameSettings() {
     }
     propertyLabel("Full screen", "Whether the game starts in full screen");
     changed |= ui::checkboxField("##fullscreen", p.startFullscreen);
+    textRow("Analytics address", p.analyticsUrl, "Where analytics.event sends what happens in the finished game, once a player agrees: your own server's https:// address. Empty: nothing is sent", "None");
+    if (!p.analyticsUrl.empty() && !scripting::Analytics::allowedAddress(p.analyticsUrl)) {
+        propertyLabel("");
+        ImGui::TextColored(colors().statusWarning.vec4(), "It has to start with https://");
+    }
     return changed;
 }
 
