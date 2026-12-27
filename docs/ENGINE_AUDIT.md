@@ -1,5 +1,7 @@
 # Engine audit: 2D completeness and 3D readiness
 
+> **From 2026-12-15, before Milestones 0 to 5.** Most of what it calls missing exists now: see [FEATURES.md](../FEATURES.md).
+
 Audited 2026-12-15 at commit `da0c6b4` (branch `m3b1/done`), on macOS (Apple M5), debug build. Statuses are judged from
 code, tests and runs, not from the docs. The work that follows from this audit is in [TODO.md](../TODO.md).
 

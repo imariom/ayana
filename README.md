@@ -7,35 +7,9 @@ Ayana is a 2D/3D game engine and editor written in C++20. Long-term targets are 
 macOS, consoles, iOS, Android and the Web. It renders with Metal (macOS) and Vulkan (Linux, Windows, and macOS
 through MoltenVK for development).
 
-The engine is at the end of milestone **M3**:
-* **From M1:** you can build and play a small 2D game in the editor (tilemaps, sprites, 2D physics, Lua
-  scripts, sound), save it as a scene, and run it in the standalone player.
-* **From M2:** the editor runs on macOS, Linux and Windows; scenes live on an ECS with generated reflection;
-  prefabs, an undo history, a Project Hub, a command palette, Preferences and collision layers.
-* **New in M3:**
-  * Gameplay code in **C#** (.NET 11, hot reload while playing, NativeAOT for the player) and **C++** (gameplay
-    modules, hot reload while playing), next to Lua. One API for all three, generated from the reflection
-    manifest.
-  * A C# version of the 2D platformer template, Attach Debugger, clickable compile errors, grouped and
-    file-level undo, and a deterministic headless playtest mode.
-* **Polish (in progress):**
-  * **Scripting:** any number of scripts per object, in any language, as cards in the Inspector; scripts find
-    each other (`GetComponent<Health>()`); a fixed-step update; no garbage from C# text arguments.
-  * **Game UI** with a UI Designer: canvases that scale to any screen, real fonts, images with 9-slicing, rows,
-    columns and grids, buttons, toggles, sliders, progress bars, text inputs and scroll views, mouse, keyboard and
-    gamepad navigation, and events to scripts in all three languages ([docs/UI.md](docs/UI.md)). Emberwood uses
-    it for its HUD and menus.
-  * **2D physics:** gravity as a project setting, rays and overlap checks that respect collision layers, layer
-    changes during Play, smooth motion between physics steps, fast objects that don't pass through walls,
-    moving and one-way platforms, and colliders drawn and edited in the Scene view.
-  * **Effects:** particle presets (fire, smoke, sparks, rain, magic) with preview controls, one-shots, rotation
-    and shapes; **2D shadows** from lights, with editable shapes; **water reflections** with ripples.
-  * **Stability:** every scripted editor check passes or fails on its own in CI, sanitizers on every push, and
-    speed budgets: 50,000 moving sprites at 60 fps ([docs/STABILITY.md](docs/STABILITY.md)).
-
-3D is limited to static meshes and glTF models with simple lighting (full 3D is M4). See
-[docs/milestones/M3.md](docs/milestones/M3.md), [docs/milestones/M2.md](docs/milestones/M2.md) and
-[docs/milestones/M1.md](docs/milestones/M1.md) for everything the milestones contain.
+It makes complete 2D and 3D games: an editor on macOS, Windows and Linux, gameplay in Lua, C# and C++ with hot reload, physics,
+animation, game UI, sound, and one-step builds of a finished game. **[FEATURES.md](FEATURES.md) lists every feature, what each still
+lacks, and what is still to be built.**
 
 ![Ayana editor](docs/design/mockups/dark/01-main-editor.png)
 *Target design (mockup). Run the editor to see the current state.*
@@ -323,7 +297,8 @@ docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), mil
 * [docs/AI-ASSIST.md](docs/AI-ASSIST.md): Ayana Assist, the editor's own AI panel (OpenAI or Anthropic, with your key)
 * [docs/UI.md](docs/UI.md): game UI and the UI Designer
 * [docs/DECISIONS.md](docs/DECISIONS.md): decisions and their reasons
-* [docs/ROADMAP.md](docs/ROADMAP.md): milestones M1–M6
+* [FEATURES.md](FEATURES.md): every feature, built or still to build
+* [docs/ROADMAP.md](docs/ROADMAP.md): milestones M1–M6, as first planned
 * [docs/STYLE.md](docs/STYLE.md): code style · [docs/design/STYLE.md](docs/design/STYLE.md): UI style guide
 
 ## License

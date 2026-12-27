@@ -23,7 +23,7 @@ function(_ayana_install_files component bin managed data)
     install(DIRECTORY ${PROJECT_SOURCE_DIR}/docs DESTINATION ${data} COMPONENT ${component} ${ARGN} PATTERN ".*" EXCLUDE)
     install(DIRECTORY ${PROJECT_SOURCE_DIR}/editor/assets/templates DESTINATION ${data}/editor/assets
         COMPONENT ${component} ${ARGN})
-    install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
+    install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/FEATURES.md ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
         DESTINATION ${data} COMPONENT ${component} ${ARGN})
     install(FILES ${PROJECT_SOURCE_DIR}/editor/assets/branding/logo-full.svg # the README shows them
         ${PROJECT_SOURCE_DIR}/editor/assets/branding/logo-full-light.svg
