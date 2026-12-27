@@ -4150,6 +4150,21 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-374 A material graph is kept in the shader it writes (2026-12-27)
+
+* **One file.** A graph's `.shader` file has the code on top, as someone would write it (D-354), and the graph under it as `//#` comments. The compiler, materials, packaging, Git and
+  whoever reads the project see an ordinary shader; nothing in the engine or a game knows of graphs. A graph file of its own would have needed a hidden shader made from it,
+  which our rules don't allow (no hidden code), and support in each of those places.
+* **The code is the graph's, until someone changes it.** The file holds a hash of the code. When that no longer fits, the panel says so and asks which to keep: the code without a graph, or
+  the graph. It never writes over either by itself. A graph from a newer Ayana, or with lines it can't read, is shown and not changed.
+* **69 nodes** (`editor/app/ShaderGraph.cpp`), a table of names, pins and a line of Slang each, so another is one line. A test compiles each of them for sprites and meshes, connected and not.
+  Numbers widen and narrow by themselves; a circle isn't possible. Code is a node for the line that no other says.
+* **`NodeCanvas` knows nothing about shaders:** it draws boxes and wires and says what the mouse did. Flow (4.5) can use it. Dear ImGui's node editor libraries were considered: the canvas is
+  250 lines here, and it looks and works as the Animator's graph does.
+* **Each edit writes the file as one undo step** and compiles in the background, a few tenths of a second on the M5. Until then the last version draws. A number that's dragged shows once it's let go.
+* **Smooth Step and Change Range have their own formula,** as Slang's `smoothstep` isn't defined when it goes from a larger number to a smaller one.
+* **Not done:** groups and comments on the canvas, graphs inside graphs, a preview on each node, the `light()` function, and turning code into a graph.
+
 ## D-373 The third-party notices are complete, and a script writes them (2026-12-27, the owner's request)
 
 * **THIRD_PARTY_NOTICES.md has the license texts now,** not only names and links: most of the licenses ask for the text itself to go with a program.

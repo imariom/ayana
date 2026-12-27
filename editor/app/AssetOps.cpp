@@ -2,8 +2,10 @@
 // EditorContext::assetOps (Assets panel context menus, the Assets menu, Import).
 
 #include "EditorApp.h"
+#include "ShaderGraph.h"
 
 #include <ayana/scene/Ui.h>
+#include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/Animation2D.h>
 #include <ayana/scene/SceneFile.h>
@@ -177,6 +179,10 @@ void EditorApp::installAssetOps() {
                        "}\n",
                        "Shader");
     };
+    ops.newShaderGraph = [newText](const std::string& folder) {
+        std::vector<ShaderGraphProblem> problems;
+        return newText(folder, "New Material Graph", ".shader", writeShaderGraph(ShaderGraph::fresh(), problems), "Material Graph");
+    };
     ops.newMaterial = [this, newText](const std::string& folder, const render::MaterialAsset& material) {
         return newText(folder, "New Material", ".material", render::writeMaterial(material, &m_assets), "Material");
     };
@@ -292,6 +298,13 @@ void EditorApp::openAsset(const std::string& path) {
         m_ctx.selectedAsset = path;
         showPanel("Animator");
         return;
+    case AssetType::Shader: // a graph; one written by hand opens in the code editor
+        if (const auto text = readTextFile(m_assets.absolutePath(path)); text && readShaderGraph(*text)) {
+            m_ctx.selectedAsset = path;
+            showPanel("MaterialGraph");
+            return;
+        }
+        break;
     case AssetType::Timeline:
         m_ctx.selectedAsset = path;
         showPanel("Timeline");

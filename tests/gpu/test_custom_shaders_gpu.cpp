@@ -1,5 +1,6 @@
 // A project's own shaders (TODO 5.3, D-354), compiled by slangc and drawn on sprites and meshes, on every backend.
 #include "Reference.h"
+#include "ShaderGraph.h"
 
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/render/Camera.h>
@@ -404,4 +405,41 @@ TEST_CASE("custom shaders: cost" * doctest::skip()) {
         }
         std::printf("%s: %.3f ms\n", custom ? "a project's shader" : "the engine's", best);
     }
+}
+
+TEST_CASE("custom shaders: a material graph draws what it says, on a sprite and a mesh, with its settings") { // TODO 6.1, D-374
+    Studio s;
+    REQUIRE(s.ok);
+    s.picture("white.tga", 8, 8, std::vector<std::array<u8, 4>>(64, {255, 255, 255, 255}));
+    editor::ShaderGraph g;
+    const int surface = g.add("surface", {}), paint = g.add("color", {}), blue = g.add("fixedcolor", {}), uv = g.add("uv", {}), x = g.add("split", {});
+    const int right = g.add("step", {}), choose = g.add("choose", {}), black = g.add("fixedcolor", {}), corners = g.add("corners", {}), up = g.add("join3", {});
+    g.find(paint)->name = "paint";
+    g.find(paint)->value = {0.5f, 0, 0, 0};
+    g.find(blue)->value = {0, 0, 0.5f, 0};
+    g.find(black)->value = {};
+    g.find(up)->inputs[1] = {1, 1, 1, 1}; // one unit up
+    for (const editor::ShaderGraph::Link l : {editor::ShaderGraph::Link{uv, 0, x, 0}, {x, 0, right, 0}, {right, 0, choose, 0}, {blue, 0, choose, 1}, {paint, 0, choose, 2}, {black, 0, surface, 0}, {choose, 0, surface, 2}, {up, 0, corners, 0}})
+        REQUIRE(g.connect(l));
+    std::vector<editor::ShaderGraphProblem> problems;
+    s.write("graph.shader", editor::writeShaderGraph(g, problems));
+    CHECK(problems.empty());
+    s.write("a.material", "shader = graph.shader\n");
+    s.write("b.material", "shader = graph.shader\nset.paint = 0 1 0\n");
+    scene::Scene scene;
+    sprite(scene, "white.tga", "a.material", -2.0f);
+    sprite(scene, "white.tga", "b.material", 2.0f);
+    const std::vector<RGB> p = s.flat(scene);
+    CHECK(s.materials.shaders.errors("graph.shader").empty());
+    CHECK(near(s.at(p, 14, 24), 128, 0, 0)); // colors as they're picked, and all of it 8 pixels higher
+    CHECK(near(s.at(p, 18, 24), 0, 0, 128));
+    CHECK(near(s.at(p, 46, 24), 0, 255, 0)); // the other material's
+    CHECK(near(s.at(p, 14, 32), 0, 0, 0));
+    s.world.clear();
+    s.world.clearColor = {0, 0, 0};
+    s.world.draws.push_back({.mesh = render::MeshId::Quad, .gpuMaterial = s.materials.get("b.material")});
+    const std::vector<RGB> q = s.deep();
+    CHECK(s.at(q, 28, 6)[1] > 150);
+    CHECK(s.at(q, 36, 6)[2] > 60);
+    CHECK(near(s.at(q, 28, 32), 0, 0, 0));
 }

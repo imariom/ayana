@@ -297,6 +297,15 @@ struct EditorContext {
         u64 revision = 0;
         bool failed = false;
     };
+    // A shader on a shape, which the Material Graph panel shows (D-374): it sets this each frame that it does, and EditorApp draws it.
+    struct ShaderPreview {
+        std::string path;
+        int shape = 0; // a ball, a cube, a sprite
+        bool seeThrough = false;
+        rhi::TextureHandle texture;
+        u32 size = 0;
+        int frame = -10; // ImGui's
+    } shaderPreview;
     std::unordered_map<std::string, ModelThumbnail> modelThumbnails;
     std::vector<std::string> modelThumbnailRequests;
     // The thumbnail of a model asset, or a null handle (and a request) when it isn't ready.
@@ -371,6 +380,7 @@ struct EditorContext {
         std::function<std::string(const std::string& folder)> newLook; // a color lookup strip that changes nothing yet (D-353)
         // A material with these settings (D-239); the new asset's path, or "" on failure.
         std::function<std::string(const std::string& folder)> newShader; // a project's own (D-354)
+        std::function<std::string(const std::string& folder)> newShaderGraph; // the same, made of nodes (D-374)
         std::function<std::string(const std::string& folder, const render::MaterialAsset& material)> newMaterial;
         // The parts of a model as a prefab beside it (D-243); the new asset's path, or "" on failure, which is logged.
         std::function<std::string(const std::string& model)> newModelPrefab;

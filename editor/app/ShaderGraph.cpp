@@ -81,7 +81,7 @@ const std::vector<Kind>& kinds() {
             {"most", "Larger", "Math", "The larger of the two", {a, b}, {{"Out", 0, "max($0, $1)"}}},
             {"clamp", "Clamp", "Math", "Never under From or over To", {x, {"From", 0}, one({"To", 0}, 1.0f)}, {{"Out", 0, "clamp($0, $1, $2)"}}},
             {"mix", "Mix", "Math", "A where By is 0, B where it's 1", {a, one(b, 1.0f), one({"By", 1}, 0.5f)}, {{"Out", 0, "lerp($0, $1, $2)"}}},
-            {"remap", "Change Range", "Math", "From one range of numbers to another", {x, {"From 0", 1}, one({"To 1", 1}, 1.0f), {"Is 0", 1}}, {{"Out", 0, "$3 + ($0 - $1) / max($2 - $1, 0.00001) * (1.0 - $3)"}}},
+            {"remap", "Change Range", "Math", "What goes from From to To goes from New From to New To", {x, {"From", 1}, one({"To", 1}, 1.0f), {"New From", 1}, one({"New To", 1}, 1.0f)}, {{"Out", 0, "$3 + along($0, $1, $2) * ($4 - $3)"}}},
             {"inverse", "One Minus", "Math", "1 - In", {x}, {{"Out", 0, "1.0 - $0"}}},
             {"negate", "Negate", "Math", "", {x}, {{"Out", 0, "-$0"}}},
             {"absolute", "Without Sign", "Math", "", {x}, {{"Out", 0, "abs($0)"}}},
@@ -90,7 +90,7 @@ const std::vector<Kind>& kinds() {
             {"sine", "Sine Wave", "Math", "Up and down between -1 and 1", {x}, {{"Out", 0, "sin($0)"}}},
             {"pulse", "Pulse", "Math", "Up and down between 0 and 1, once for each 1 of In", {x}, {{"Out", 0, "0.5 + 0.5 * sin($0 * 6.2831853)"}}},
             {"step", "Step", "Math", "0 under Edge, 1 from there", {x, one({"Edge", 1}, 0.5f)}, {{"Out", 0, "step($1, $0)"}}},
-            {"smooth", "Smooth Step", "Math", "0 under From, 1 over To, and smooth between", {x, {"From", 1}, one({"To", 1}, 1.0f)}, {{"Out", 0, "smoothstep($1, $2, $0)"}}},
+            {"smooth", "Smooth Step", "Math", "0 at From, 1 at To, and smooth between; From can be the larger one", {x, {"From", 1}, one({"To", 1}, 1.0f)}, {{"Out", 0, "smoothstep(0.0, 1.0, along($0, $1, $2))"}}},
             {"choose", "Choose", "Math", "Yes where If is over a half, else No", {{"If", 1}, one({"Yes", 0}, 1.0f), {"No", 0}}, {{"Out", 0, "($0 > 0.5 ? $1 : $2)"}}},
             {"dot", "Dot Product", "Math", "How much two directions agree: 1, 0 or -1", {{"A", 3}, {"B", 3}}, {{"Out", 1, "dot($0, $1)"}}},
             {"length", "Length", "Math", "", {{"In", 3}}, {{"Out", 1, "length($0)"}}},
@@ -133,7 +133,10 @@ struct Helper {
     std::string_view name;
     std::string_view code;
 };
-constexpr std::array<Helper, 3> kHelpers{{
+constexpr std::array<Helper, 4> kHelpers{{
+    {"along", "// How far from one number to another: 0 to 1 between them, whichever is larger.\n"
+              "vector<float, N> along<let N : int>(vector<float, N> x, float from, float to) { return (x - from) / (abs(to - from) < 0.000001 ? 0.000001 : to - from); }\n"
+              "float along(float x, float from, float to) { return (x - from) / (abs(to - from) < 0.000001 ? 0.000001 : to - from); }\n"},
     {"divided", "// 0 where it can't be divided.\n"
                 "vector<float, N> divided<let N : int>(vector<float, N> a, vector<float, N> b) { return select(abs(b) < 0.000001, vector<float, N>(0.0), a / b); }\n"
                 "float divided(float a, float b) { return abs(b) < 0.000001 ? 0.0 : a / b; }\n"},
@@ -326,8 +329,8 @@ const ShaderNodeKind* findShaderNodeKind(std::string_view id) {
 
 ShaderGraph ShaderGraph::fresh() {
     ShaderGraph g;
-    const int surface = g.add(kSurface, {620, 60}), own = g.add("own", {360, -40}), color = g.add("color", {60, 120}), amount = g.add("number", {60, 260});
-    const int noise = g.add("clouds", {60, 380}), scroll = g.add("scroll", {-180, 380}), tinted = g.add("multiply", {260, 180}), glow = g.add("multiply", {440, 240});
+    const int surface = g.add(kSurface, {800, 40}), own = g.add("own", {540, -60}), color = g.add("color", {60, 120}), amount = g.add("number", {60, 260});
+    const int noise = g.add("clouds", {60, 380}), scroll = g.add("scroll", {-180, 380}), tinted = g.add("multiply", {300, 150}), glow = g.add("multiply", {540, 190});
     Node* c = g.find(color);
     c->name = "tint";
     c->hint = "What color the glow has";

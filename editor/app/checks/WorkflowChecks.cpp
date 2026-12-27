@@ -1,6 +1,7 @@
 // Checks of what people do in the panels (D-326): each is a list of steps, a few frames apart, that click and drag what's on
 // screen by the name it gave ui::debugRect. `--debug-<name>` runs one on a copy of the Sandbox.
 #include "../../panels/Panel.h"
+#include "../../panels/MaterialGraphPanel.h"
 #include "../../panels/TimelinePanel.h"
 #include "../EditorApp.h"
 #include "assist/AssistSession.h"
@@ -34,7 +35,15 @@ struct Workflow {
     usize at = 0;
     int waited = 0;
     bool started = false;
+    std::function<bool()> ready; // what the next step waits for, up to 20 seconds
+    std::chrono::steady_clock::time_point since;
 
+    void until(std::function<bool()> what) {
+        then(1, [this, what] {
+            ready = what;
+            since = std::chrono::steady_clock::now();
+        });
+    }
     void then(int frames, std::function<void()> run) { steps.emplace_back(frames, std::move(run)); }
     const ui::DebugRect* find(std::string_view name) const {
         const auto r = std::ranges::find(rects, name, &ui::DebugRect::name);
@@ -47,6 +56,13 @@ struct Workflow {
     }
     // False once every step has run.
     bool tick() {
+        if (ready) {
+            if (!ready() && std::chrono::steady_clock::now() - since < std::chrono::seconds(20)) {
+                rects.clear();
+                return true;
+            }
+            ready = nullptr;
+        }
         if (at < steps.size() && ++waited >= steps[at].first) {
             waited = 0;
             steps[at++].second();
@@ -57,7 +73,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph"};
 
 } // namespace
 
@@ -426,6 +442,109 @@ void EditorApp::debugWorkflow() {
             shown([&] { main = m_scene.mainCamera(); });
             expect(main == shot && m_scene.mainCamera() != shot, "the Game view shows it while the preview is on");
         });
+    }
+
+    if (name == "material-graph") { // the Material Graph panel (D-374)
+        static std::string path;
+        static usize steps = 0;
+        static int noise = 0;
+        const auto read = [this] { return readShaderGraph(readTextFile(m_assets.absolutePath(path)).value_or(std::string())).value_or(ShaderGraphFile{}); };
+        const auto to = [](std::string what, float x = 0.5f, float y = 0.5f) { w.then(2, [what, x, y] { w.move(what, x, y); }); };
+        const auto mouse = [](bool down) { w.then(2, [down] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down); }); };
+        const auto type = [](const char* text) { w.then(3, [text] { ImGui::GetIO().AddInputCharactersUTF8(text); }); };
+        const auto key = [](ImGuiKey k) {
+            w.then(2, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            w.then(2, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+        };
+        const auto kindOf = [](const ShaderGraph& g, std::string_view kind) { // its first node of a kind
+            const auto n = std::ranges::find(g.nodes, kind, &ShaderGraph::Node::kind);
+            return n == g.nodes.end() ? 0 : n->id;
+        };
+        w.then(1, [this] {
+            path = m_ctx.assetOps.newShaderGraph("Materials");
+            m_ctx.selectedAsset = path;
+            openFloatingPanel("MaterialGraph", {1420.0f, 120.0f}, {1180.0f, 660.0f});
+        });
+        const auto compiled = [this] { // in the background
+            w.until([this] { return !path.empty() && (m_materials.shaders.get(path) || !m_materials.shaders.errors(path).empty()); });
+        };
+        w.then(8, [] {});
+        compiled();
+        w.then(4, [this, expect, read] {
+            const ShaderGraphFile f = read();
+            expect(f.graph.nodes.size() == ShaderGraph::fresh().nodes.size() && f.errors.empty() && !f.edited, "New Material Graph makes one that can be read (" + path + ")");
+            expect(m_materials.shaders.errors(path).empty() && m_materials.shaders.get(path), "and it compiles: " + m_materials.shaders.errors(path));
+            expect(w.find("material-graph.preview") && m_ctx.shaderPreview.texture && m_ctx.shaderPreview.path == path, "the panel shows it with a preview");
+            steps = m_commands.undoCount();
+        });
+        // Own Look's Alpha (its second pin) to the Surface's.
+        to("graph.out.2.1");
+        mouse(true);
+        to("graph.in.1.1", 0.4f);
+        to("graph.in.1.1");
+        mouse(false);
+        w.then(4, [this, expect, read] {
+            const ShaderGraphFile f = read();
+            const auto* l = f.graph.into(1, 1);
+            expect(l && l->from == 2 && l->output == 1 && m_commands.undoCount() == steps + 1, "a drag from pin to pin connects them, as one undo step");
+        });
+        // Off again, let go over nothing.
+        to("graph.in.1.1");
+        mouse(true);
+        to("graph", 0.6f, 0.93f);
+        to("graph", 0.6f, 0.95f);
+        mouse(false);
+        w.then(4, [expect, read] { expect(!read().graph.into(1, 1), "dragging a wire's end off its pin takes it away"); });
+        // A wire let go over nothing asks for a node to put there.
+        to("graph.in.1.1");
+        mouse(true);
+        to("graph", 0.6f, 0.85f);
+        to("graph", 0.6f, 0.86f);
+        mouse(false);
+        w.then(6, [expect] { expect(w.find("graph.add-search") != nullptr, "a wire let go over nothing opens the list of nodes"); });
+        type("nois");
+        w.then(3, [expect] { expect(w.find("graph.add.noise") && !w.find("graph.add.add"), "typing finds nodes by name"); });
+        key(ImGuiKey_Enter);
+        w.then(5, [this, expect, read, kindOf] {
+            const ShaderGraphFile f = read();
+            noise = kindOf(f.graph, "noise");
+            const auto* l = f.graph.into(1, 1);
+            expect(noise && l && l->from == noise && m_commands.undoCount() == steps + 3, "Return adds the first, connected");
+        });
+        w.then(1, [this, expect] {
+            const auto panel = std::ranges::find_if(m_panels, [](const auto& p) { return p->id() == std::string_view("MaterialGraph"); });
+            expect(static_cast<const MaterialGraphPanel*>(panel->get())->canvas().selected == std::set{noise}, "and selected");
+        });
+        // Its Scale, in the settings.
+        click("material-graph.input.Scale");
+        type("20");
+        key(ImGuiKey_Enter);
+        w.then(6, [expect, read] {
+            const ShaderGraphFile f = read();
+            const auto* n = f.graph.find(noise);
+            expect(n && n->inputs[1].x == 20.0f, std::format("a value is typed at the right ({})", n ? n->inputs[1].x : -1.0f));
+        });
+        w.then(1, [this] { deleteCommand(); });
+        w.then(4, [this, expect, read] {
+            expect(!read().graph.find(noise) && !read().graph.into(1, 1), "Delete removes the node with its wires");
+            m_commands.undo();
+        });
+        w.then(4, [expect, read] { expect(read().graph.find(noise) && read().graph.into(1, 1), "undo brings both back"); });
+        // Changed by hand: the panel asks which to keep.
+        w.then(1, [this] {
+            std::string text = readTextFile(m_assets.absolutePath(path)).value_or(std::string());
+            text.insert(text.find("void surface(inout Surface s) {\n") + 32, "    s.color *= 0.5;\n");
+            m_ctx.assetOps.writeText(path, text, "Change Code");
+        });
+        w.then(5, [this, expect] {
+            steps = m_commands.undoCount();
+            expect(w.find("material-graph.keep-code") && w.find("material-graph.keep-graph"), "code changed by hand is noticed, and neither is written over");
+        });
+        click("material-graph.keep-graph");
+        w.then(4, [this, expect, read] { expect(!read().edited && read().graph.find(noise) && m_commands.undoCount() == steps + 1, "keeping the graph writes its code again, as one undo step"); });
+        w.then(4, [] {});
+        compiled();
+        w.then(2, [this, expect] { expect(m_materials.shaders.errors(path).empty(), "which compiles: " + m_materials.shaders.errors(path)); });
     }
 
     if (name == "ground") { // a terrain shaped and painted with the mouse (D-367)

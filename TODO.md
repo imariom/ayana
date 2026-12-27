@@ -785,12 +785,13 @@ What separates a clean 3D scene from a convincing one.
 Started 2026-12-27, at the owner's request. The order, the rules and what can't be tested here are in
 [docs/milestones/tools-plan.md](docs/milestones/tools-plan.md).
 
-- [ ] **6.1 Node-based material editor** `[TOOLS]` `[XL]`
+- [x] **6.1 Node-based material editor** `[TOOLS]` `[XL]` (D-374)
   - Why: lets artists make materials without code
   - Current state: materials are settings, or a `.shader` file written by hand (5.3, D-354)
   - Done when: a graph produces readable Slang and previews live; a material uses it as any shader; each edit is one undo step; a packaged game has it compiled
   - Depends on: 5.3
   - Approach: the graph is kept in the `.shader` file it writes, so everything that takes one takes a graph. A canvas for nodes that Flow (4.5) can use later
+  - Docs: manual 3d/material-graphs, tutorial force-field
 
 - [ ] **6.2 Files and textures from scripts** `[SCRIPTS]` `[S]`
   - Why: game balance kept in a data file, and minimaps drawn from the level

@@ -141,6 +141,7 @@ add_executable(ayana-editor
     panels/AssistPanel.cpp
     app/AssistApply.cpp
     app/Recovery.cpp
+    app/NodeCanvas.cpp
     app/ShaderGraph.cpp
     app/ShaderReload.cpp
     app/RecoveryUi.cpp
@@ -170,6 +171,7 @@ add_executable(ayana-editor
     panels/SceneViewRulers.cpp
     panels/ColliderOverlay.cpp
     panels/ColliderEdit.cpp
+    panels/MaterialGraphPanel.cpp
     panels/ShaderSettings.cpp
     panels/SpriteSkinEdit.cpp
     panels/TerrainEdit.cpp

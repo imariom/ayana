@@ -220,6 +220,18 @@ const GpuMaterial* MaterialCache::styled(const GpuMaterial& of, const GpuMateria
     return m_materials.emplace(key, std::move(m)).first->second.get();
 }
 
+const GpuMaterial* MaterialCache::ofShader(const std::string& shader, bool seeThrough) {
+    if (!m_device || !m_database) return nullptr;
+    const std::string name = (seeThrough ? "see-through|" : "opaque|") + shader;
+    if (const auto it = m_materials.find(name); it != m_materials.end()) return it->second.get();
+    auto m = std::make_unique<GpuMaterial>();
+    m->asset.shader = shader;
+    m->asset.baseColor = {0.35f, 0.37f, 0.42f}; // so that what glows shows
+    if (seeThrough) m->asset.blend = MaterialBlend::Transparent;
+    resolve(*m);
+    return m_materials.emplace(name, std::move(m)).first->second.get();
+}
+
 const GpuMaterial* MaterialCache::ofModel(const std::string& model, u32 index, const assets::ModelMaterial& material) {
     if (!m_device || !m_database) return nullptr;
     const std::string name = model + "#" + std::to_string(index);

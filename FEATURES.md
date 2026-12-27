@@ -32,16 +32,16 @@ Last checked against the code on 2026-12-27.
 | [Editor](#editor) | 22 | 6 |
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 20 | 5 |
-| [3D: picture](#3d-picture) | 14 | 7 |
+| [3D: picture](#3d-picture) | 15 | 8 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
 | [Scripting](#scripting) | 8 | 3 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 7 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 5 | 4 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **112** | **54** |
+| **All** | **113** | **55** |
 
-**Still to build:** 23 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 22 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -127,7 +127,8 @@ Last checked against the code on 2026-12-27.
 |---|---|---|---|
 | Materials | Textured, realistic surfaces, with see-through and cutout | D-238, D-258 | |
 | Rich surfaces | Clear coat, velvet, and light passing through wax and leaves | D-361, [Surfaces](docs/samples/surfaces.md) | |
-| Your own shaders | A few lines of Slang, with settings in the Inspector; for sprites too | D-354 | Shadows follow the mesh without its shader; a graph editor |
+| Your own shaders | A few lines of Slang, with settings in the Inspector; for sprites too | D-354 | Shadows follow the mesh without its shader |
+| Materials made of nodes | A graph that writes a shader you can read, with a live preview; for sprites too | D-374 | Groups, graphs inside graphs, a preview on each node |
 | Ready-made styles | Outline, Dissolve, Flash, Glow, Palette Swap, Toon and Rim Light | D-355 | Outlines on see-through meshes |
 | Lights and shadows | Sun, point and spot lights, all with shadows | D-247, D-248, D-260 | |
 | Sky and image lighting | A sky of colors and clouds, or a picture that lights the scene | D-255, D-259 | |
@@ -229,7 +230,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Game accessibility, analytics and build automation](#game-accessibility-analytics-and-build-automation) | Reaching players | `L` | Helps finished games reach and keep more players |
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
-| [Node-based material editor](#node-based-material-editor) | Making games with less code | `XL` | Lets artists make materials without code |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
 | [LDtk and Tiled import](#ldtk-and-tiled-import) | 2D | `M` | Many 2D teams already use these editors |
 | [Isometric and hexagonal grids](#isometric-and-hexagonal-grids) | 2D | `L` | Supports more kinds of strategy and role-playing games |
@@ -331,16 +331,6 @@ Size `L`.
 * **Done when:** a C# script opens with highlighting and a squiggle under an unknown name, and saving it reloads the running game
 * **Depends on:** none
 * **Approach:** Lua, C# and C++ with completion from the generated stubs; AI changes only as proposals (D-044)
-
-### Node-based material editor
-
-Size `XL`, task 6.1 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** lets artists make materials without code
-* **Current state:** none; its graph would write 5.3's materials
-* **Done when:** a graph produces readable Slang and previews live
-* **Depends on:** 5.3, 4.5
-* **Approach:** share the node editor with Flow
 
 ### Live collaborative editing
 

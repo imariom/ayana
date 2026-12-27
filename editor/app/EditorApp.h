@@ -218,6 +218,7 @@ private:
     void renderFrame();
     void renderThumbnails(rhi::CommandList& cmd);
     void renderModelThumbnails(rhi::CommandList& cmd); // a few requested ones per frame
+    void renderShaderPreview(rhi::CommandList& cmd);
     render::Renderer m_modelThumbRenderer;
     bool m_modelThumbRendererReady = false;
     void updateWindowMinimumSize(ImVec2 dockMin);
