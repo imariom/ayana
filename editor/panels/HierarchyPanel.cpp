@@ -1,5 +1,6 @@
 #include "HierarchyPanel.h"
 
+#include "ayana/assets/MapFile.h"
 #include <ayana/scene/Ui.h>
 #include <ayana/scene/ScriptList.h>
 #include <imgui_internal.h>
@@ -375,10 +376,11 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
             if (instance) {
                 const std::string path = ctx.scene->get<scene::PrefabLink>(id)->prefab;
                 ui::menuSeparator();
-                if (ui::menuItem("Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
-                if (ui::menuItem("Select Prefab Asset")) ctx.selectedAsset = path;
+                const bool map = assets::isMapFile(path.substr(path.find_last_of('.') + 1)); // only its own program writes it (D-376)
+                if (ui::menuItem(map ? "Open Map" : "Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
+                if (ui::menuItem(map ? "Select Map Asset" : "Select Prefab Asset")) ctx.selectedAsset = path;
                 ui::menuSeparator();
-                if (ui::menuItem("Apply to Prefab", nullptr, false, !ctx.playing))
+                if (ui::menuItem("Apply to Prefab", nullptr, false, !ctx.playing && !map))
                     m_pending = [&cmd, id] {
                         if (const std::string error = cmd.applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
                     };

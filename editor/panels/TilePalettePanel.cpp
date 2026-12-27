@@ -42,10 +42,10 @@ std::string freeName(const std::vector<assets::TileTerrain>& terrains, const std
     return free;
 }
 
-void tileUv(const scene::Tileset& tiles, i32 tile, ImVec2& a, ImVec2& b) {
-    const float w = 1.0f / static_cast<float>(tiles.columns), h = 1.0f / static_cast<float>(tiles.rows);
-    a = {static_cast<float>(tile % tiles.columns) * w, static_cast<float>(tile / tiles.columns) * h};
-    b = {a.x + w, a.y + h};
+void tileUv(const scene::Tileset& tiles, const render::CachedTexture* sheet, i32 tile, ImVec2& a, ImVec2& b) {
+    const math::vec4 uv = tiles.uv(tile, sheet ? sheet->width : 0, sheet ? sheet->height : 0);
+    a = {uv.x, uv.y};
+    b = {uv.z, uv.w};
 }
 
 } // namespace
@@ -99,7 +99,7 @@ void TilePalettePanel::drawTerrains(EditorContext& ctx, const scene::Tileset& ti
         const ImVec2 at{p.x + 10.0f, IM_ROUND(p.y + (h - icon) * 0.5f)};
         if (picture && !t.tiles.empty() && t.tiles.front().tile < tiles.count()) {
             ImVec2 a, b;
-            tileUv(tiles, t.tiles.front().tile, a, b);
+            tileUv(tiles, ctx.textures ? ctx.textures->get(tiles.texture) : nullptr, t.tiles.front().tile, a, b);
             dl->AddImage(picture, at, {at.x + icon, at.y + icon}, a, b);
         } else {
             ui::drawIcon(dl, icons::kMountain, {at.x + icon * 0.5f, at.y + icon * 0.5f}, icon, c.kindTilemap.u32());
@@ -422,7 +422,7 @@ void TilePalettePanel::drawRules(EditorContext& ctx, const std::string& set, con
                 for (const i32 t : r.tiles) {
                     if (x + side > x1) break;
                     ImVec2 a, b;
-                    tileUv(tiles, t, a, b);
+                    tileUv(tiles, tex, t, a, b);
                     dl->AddRectFilled({x, y + 2.0f}, {x + side, y + 2.0f + side}, c.bgInput.u32(), m.radiusSmall);
                     if (tex && tex->preview && t < tiles.count()) dl->AddImage(ui::texture(tex->preview), {x + 1.0f, y + 3.0f}, {x + side - 1.0f, y + 1.0f + side}, a, b);
                     x += side + 3.0f;
@@ -646,7 +646,7 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         const ImVec2 q{p.x + size, p.y + size};
         dl->AddRectFilled(p, q, c.bgRaised.u32(), m.radiusSmall);
         ImVec2 uv0, uv1;
-        tileUv(tiles, i, uv0, uv1);
+        tileUv(tiles, tex, i, uv0, uv1);
         if (native) dl->AddImage(native, {p.x + 2, p.y + 2}, {q.x - 2, q.y - 2}, uv0, uv1);
         if (editing) {
             if (belongs == terrain) {

@@ -60,7 +60,7 @@ void TileLayer::forEach(const std::function<void(i32, i32, i32)>& fn) const {
 
 bool TileLayer::operator==(const TileLayer& o) const {
     if (name != o.name || sortingLayer != o.sortingLayer || order != o.order || visible != o.visible || collision != o.collision ||
-        castsShadows != o.castsShadows || tileset != o.tileset || columns != o.columns || rows != o.rows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
+        castsShadows != o.castsShadows || tileset != o.tileset || tileWidth != o.tileWidth || tileHeight != o.tileHeight || margin != o.margin || spacing != o.spacing || opacity != o.opacity || !(tileSize == o.tileSize) || columns != o.columns || rows != o.rows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
         return false;
     return std::ranges::all_of(m_chunks, [&](const auto& entry) {
         const auto it = o.m_chunks.find(entry.first);
@@ -68,30 +68,46 @@ bool TileLayer::operator==(const TileLayer& o) const {
     });
 }
 
-void TileLayer::drawChunks(const render::CachedTexture& sheet, i32 across, i32 down, const CellRect& in,
+math::vec4 Tileset::uv(i32 tile, u32 width, u32 height) const {
+    const auto column = static_cast<float>(tile % columns), row = static_cast<float>(tile / columns);
+    if (tileWidth <= 0 || tileHeight <= 0 || width == 0 || height == 0) {
+        const float w = 1.0f / static_cast<float>(columns), h = 1.0f / static_cast<float>(rows);
+        return {column * w, row * h, column * w + w, row * h + h};
+    }
+    const float w = 1.0f / static_cast<float>(width), h = 1.0f / static_cast<float>(height);
+    const float x = static_cast<float>(margin) + column * static_cast<float>(tileWidth + spacing);
+    const float y = static_cast<float>(margin) + row * static_cast<float>(tileHeight + spacing);
+    return {x * w, y * h, (x + static_cast<float>(tileWidth)) * w, (y + static_cast<float>(tileHeight)) * h};
+}
+
+void TileLayer::drawChunks(const render::CachedTexture& sheet, const Tileset& tiles, const CellRect& in,
                            const std::function<void(const DrawnChunk&)>& fn) const {
-    if (across <= 0 || down <= 0) return;
+    if (tiles.columns <= 0 || tiles.rows <= 0) return;
+    const std::array grid{tiles.columns, tiles.rows, tiles.tileWidth, tiles.tileHeight, tiles.margin, tiles.spacing};
     const math::vec4 region = sheet.inTexture({0.0f, 0.0f, 1.0f, 1.0f});
     const auto draw = [&](i32 cx, i32 cy, const Chunk& chunk) {
         Drawn& d = chunk.drawn;
-        if (!d.sprites || d.columns != across || d.tileRows != down || !(d.region == region)) {
+        if (!d.sprites || d.grid != grid || !(d.size == tileSize) || d.opacity != opacity || !(d.region == region)) {
             auto made = std::make_shared<render::SpriteChunk>();
             made->id = render::newSpriteChunkId();
             made->quads.reserve(static_cast<usize>(chunk.count));
-            const float w = 1.0f / static_cast<float>(across), h = 1.0f / static_cast<float>(down);
             for (i32 i = 0; i < kChunk * kChunk; ++i) {
                 if (i % kChunk == 0) d.rows[static_cast<usize>(i / kChunk)] = static_cast<u16>(made->quads.size());
-                const i32 tile = chunk.cells[static_cast<usize>(i)];
-                if (tile == kEmpty || tile >= i64{across} * down) continue;
-                const float u = static_cast<float>(tile % across) * w, v = static_cast<float>(tile / across) * h;
-                made->quads.push_back({{static_cast<float>(cx * kChunk + i % kChunk) + 0.5f, static_cast<float>(cy * kChunk + i / kChunk) + 0.5f},
-                                       {1.0f, 1.0f},
-                                       sheet.inTexture({u, v, u + w, v + h})});
+                const i32 cell = chunk.cells[static_cast<usize>(i)], tile = plain(cell);
+                if (tile == kEmpty || tile >= i64{tiles.columns} * tiles.rows) continue;
+                // Turned along its diagonal is a quarter turn of its mirror image; mirroring that afterwards mirrors the other way.
+                const bool turned = (cell & kTurned) != 0, x = (cell & kFlipX) != 0, y = (cell & kFlipY) != 0;
+                const float across = (turned ? !y : x) ? -1.0f : 1.0f, up = (turned ? x : y) ? -1.0f : 1.0f;
+                made->quads.push_back({{static_cast<float>(cx * kChunk + i % kChunk) + tileSize.x * 0.5f, static_cast<float>(cy * kChunk + i / kChunk) + tileSize.y * 0.5f},
+                                       {across * (turned ? tileSize.y : tileSize.x), up * (turned ? tileSize.x : tileSize.y)},
+                                       sheet.inTexture(tiles.uv(tile, sheet.width, sheet.height)),
+                                       turned ? math::kHalfPi : 0.0f, std::clamp(opacity, 0.0f, 1.0f)});
             }
             d.rows.back() = static_cast<u16>(made->quads.size());
             d.sprites = std::move(made);
-            d.columns = across;
-            d.tileRows = down;
+            d.grid = grid;
+            d.size = tileSize;
+            d.opacity = opacity;
             d.region = region;
         }
         if (!d.sprites->quads.empty()) fn({cx * kChunk, cy * kChunk, d.sprites, d.rows});
@@ -145,20 +161,20 @@ TileStamp TileLayer::copy(i32 x0, i32 y0, i32 x1, i32 y1) const {
     return s;
 }
 
-usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 margin) {
+usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 around) {
     if (get(x, y) == tile) return 0;
-    const std::vector<std::pair<i32, i32>> cells = connected(x, y, margin);
+    const std::vector<std::pair<i32, i32>> cells = connected(x, y, around);
     for (const auto& [cx, cy] : cells) set(cx, cy, tile);
     return cells.size();
 }
 
-std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 margin) const {
-    return connected(x, y, margin, [target = get(x, y)](i32 tile) { return tile == target; });
+std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 around) const {
+    return connected(x, y, around, [target = get(x, y)](i32 tile) { return tile == target; });
 }
 
-std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 margin, const std::function<bool(i32 tile)>& like) const {
-    // Region: the layer's bounds grown by `margin`, stretched to include the
-    // clicked cell if it lies outside (an empty layer gives margin around the click).
+std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 around, const std::function<bool(i32 tile)>& like) const {
+    // Region: the layer's bounds grown by `around`, stretched to include the
+    // clicked cell if it lies outside (an empty layer gives around around the click).
     i32 minX = x, minY = y, maxX = x, maxY = y;
     if (i32 a, b, c, d; bounds(a, b, c, d)) {
         minX = a;
@@ -166,10 +182,10 @@ std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 margin, 
         maxX = c;
         maxY = d;
     }
-    minX = std::min(minX - margin, x);
-    minY = std::min(minY - margin, y);
-    maxX = std::max(maxX + margin, x);
-    maxY = std::max(maxY + margin, y);
+    minX = std::min(minX - around, x);
+    minY = std::min(minY - around, y);
+    maxX = std::max(maxX + around, x);
+    maxY = std::max(maxY + around, y);
     std::vector<std::pair<i32, i32>> found;
     std::unordered_set<u64> seen;
     std::vector<std::pair<i32, i32>> stack{{x, y}};

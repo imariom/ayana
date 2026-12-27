@@ -4150,6 +4150,22 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-376 A map from LDtk or Tiled is a prefab, read as it is (2026-12-27)
+
+* **The map file is the asset.** `.ldtk`, `.tmx` and `.tmj` are read straight into a prefab: nothing is converted, there's no second file to fall behind, and saving the map updates open
+  scenes as saving a prefab does, also when only a tileset, template or separate level file was saved. Objects get their ids from the map's own, so an instance's changes stay on
+  the right object. Ayana never writes to a map: Apply is off, and opening one opens the program it was made with.
+* **Two small readers for JSON and XML,** in `engine/assets/src/MapFile.cpp`. The JSON library is the editor's alone (D-043), and packaged games read maps too. They're tried with thousands of
+  damaged files, as maps come from other people.
+* **Mirrored and turned tiles are flags in the tile's number,** as Tiled does it: a cell stays one number, and scripts and terrains see the plain tile. Layers got an opacity, gaps in the
+  tileset's picture, and tiles larger than a cell.
+* **Solid by name.** Neither program has one way to say that a tile is solid. A layer named Collision, Collisions, Solid or Walls is; the names are a setting of the map. IntGrid values with such a name
+  decide for their layer, so a layer of walls and ladders isn't solid throughout. In Tiled, a `collision` property and the tiles' own shapes work too.
+* **Objects become prefabs by their class:** a point of the class `Coin` is the project's `Coin.prefab`, and its properties go to that prefab's scripts. Without such a prefab, an object is a
+  trigger with its shape, and its class as its tag.
+* **Not done:** isometric and hexagonal maps (6.4), Zstandard, a tileset's see-through color, collision shapes of mirrored tiles, line objects, object pictures from sheets with gaps, and properties
+  of objects that have no prefab.
+
 ## D-375 Scripts read data files, and draw textures by name (2026-12-27)
 
 * **`assets.read_text(path)`** gives a data file's text. `.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml` and `.yaml` are a type of asset now (Data), so packaged games have them; files of a

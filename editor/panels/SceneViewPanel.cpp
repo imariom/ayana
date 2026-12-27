@@ -555,18 +555,16 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tiles.texture) : nullptr;
     if (tool != kTileErase && tool != kTilePick && tex && !tex->failed) {
         if (const ImTextureID native = ui::texture(tex->preview)) {
-            const float cw = 1.0f / static_cast<float>(tiles.columns), chh = 1.0f / static_cast<float>(tiles.rows);
             for (i32 y = 0; y < (block ? stamp.height : 1); ++y)
                 for (i32 x = 0; x < (block ? stamp.width : 1); ++x) {
                     const i32 tile = terrain < 0 ? stamp.at(x, y)
                                                  : scene::terrainTile(terrains[static_cast<usize>(terrain)],
                                                                       scene::terrainNeighbors(*layer, terrains, terrain, cx, cy), cx, cy);
                     if (tile == scene::TileLayer::kEmpty) continue;
-                    const float u0 = static_cast<float>(tile % tiles.columns) * cw;
-                    const float v0 = static_cast<float>(tile / tiles.columns) * chh;
+                    const math::vec4 uv = tiles.uv(scene::TileLayer::plain(tile), tex->width, tex->height);
                     const i32 px = block ? sx + x : cx, py = block ? sy + y : cy;
                     const ImRect one = cellRect(px, py, px, py);
-                    dl->AddImage(native, one.Min, one.Max, {u0, v0}, {u0 + cw, v0 + chh}, c.viewportBrushTint.u32());
+                    dl->AddImage(native, one.Min, one.Max, {uv.x, uv.y}, {uv.z, uv.w}, c.viewportBrushTint.u32());
                 }
         }
     }

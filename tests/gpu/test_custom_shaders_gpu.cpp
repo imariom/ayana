@@ -177,6 +177,61 @@ TEST_CASE("custom shaders: a sprite is drawn by its material's shader, with sett
     CHECK(near(s.at(s.flat(scene), 16, 32), 255, 255, 255));
 }
 
+TEST_CASE("tiles are mirrored, turned, taken from a sheet with gaps, drawn larger than a cell and see-through (D-376)") {
+    Studio s;
+    REQUIRE(s.ok);
+    // A sheet with a pixel around and between its two tiles of 2 x 2: the second has a color in each corner.
+    const std::array<u8, 4> gap{255, 0, 255, 255}, red{255, 0, 0, 255}, green{0, 255, 0, 255}, blue{0, 0, 255, 255}, white{255, 255, 255, 255};
+    std::vector<std::array<u8, 4>> sheet(7 * 4, gap);
+    sheet[7 + 4] = red, sheet[7 + 5] = green, sheet[14 + 4] = blue, sheet[14 + 5] = white; // top left, top right, bottom left, bottom right
+    s.picture("sheet.tga", 7, 4, sheet);
+    scene::Scene scene;
+    const scene::EntityId e = scene.create("Map");
+    scene.transform(e).position = {-2, -2, 0};
+    scene.transform(e).scale = {4, 4, 1}; // one cell, over the middle
+    scene::Tilemap map;
+    map.tileset = "sheet.tga";
+    scene::TileLayer layer;
+    layer.tileset = "sheet.tga";
+    layer.columns = 2;
+    layer.rows = 1;
+    layer.tileWidth = layer.tileHeight = 2;
+    layer.margin = layer.spacing = 1;
+    map.layers.push_back(layer);
+    scene.set(e, map);
+    using L = scene::TileLayer;
+    const auto corners = [&](i32 flags) { // top left, top right, bottom left, bottom right, as letters
+        scene.get<scene::Tilemap>(e)->layers[0].set(0, 0, 1 | flags);
+        const std::vector<RGB> p = s.flat(scene);
+        std::string out;
+        for (const auto& [x, y] : {std::pair{24u, 24u}, {40u, 24u}, {24u, 40u}, {40u, 40u}}) {
+            const RGB c = s.at(p, x, y);
+            out += near(c, 255, 0, 0) ? 'r' : near(c, 0, 255, 0) ? 'g' : near(c, 0, 0, 255) ? 'b' : near(c, 255, 255, 255) ? 'w' : '?';
+        }
+        return out;
+    };
+    CHECK(corners(0) == "rgbw");
+    CHECK(corners(L::kFlipX) == "grwb");
+    CHECK(corners(L::kFlipY) == "bwrg");
+    CHECK(corners(L::kFlipX | L::kFlipY) == "wbgr");
+    CHECK(corners(L::kTurned) == "rbgw"); // along the diagonal from its top left
+    CHECK(corners(L::kTurned | L::kFlipX) == "brwg"); // a quarter turn clockwise
+    CHECK(corners(L::kTurned | L::kFlipY) == "gwrb"); // and the other way
+    CHECK(corners(L::kTurned | L::kFlipX | L::kFlipY) == "wgbr");
+
+    scene::TileLayer& l = scene.get<scene::Tilemap>(e)->layers[0];
+    l.set(0, 0, 1);
+    l.opacity = 0.5f;
+    const RGB half = s.at(s.flat(scene), 40, 40);
+    CHECK((half[0] > 100 && half[0] < 220));
+    l.opacity = 1.0f;
+    l.tileSize = {1.0f, 0.5f}; // from the cell's bottom
+    const std::vector<RGB> p = s.flat(scene);
+    CHECK(near(s.at(p, 24, 24), 0, 0, 0));
+    CHECK(near(s.at(p, 24, 36), 255, 0, 0));
+    CHECK(near(s.at(p, 24, 44), 0, 0, 255));
+}
+
 TEST_CASE("made textures: a sprite shows what a script drew, each change of it, and nothing once it's removed (D-375)") {
     Studio s;
     REQUIRE(s.ok);

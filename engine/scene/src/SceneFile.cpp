@@ -1,5 +1,7 @@
 #include "ayana/scene/SceneFile.h"
 
+#include "ayana/scene/MapImport.h"
+
 #include "ayana/core/Files.h"
 #include "SceneFileV1.h"
 
@@ -939,8 +941,21 @@ std::optional<Scene> readScene(std::string_view text, std::string* error, const 
     }
 }
 
+namespace {
+bool isMap(const std::filesystem::path& path) {
+    std::string e = path.extension().string();
+    for (char& c : e)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
+    return e.size() > 1 && assets::isMapFile(std::string_view(e).substr(1));
+}
+} // namespace
+
 bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::string* error,
                    const assets::AssetDatabase* assets, PrefabLibrary* prefabs) {
+    if (isMap(path)) { // it would be lost: only LDtk and Tiled write their files
+        if (error) *error = path.filename().string() + " is a map: change it in the program it was made with";
+        return false;
+    }
     // Write to a temporary file and rename, so a failed save never truncates the scene.
     const std::filesystem::path tmp = path.string() + ".tmp";
     {
@@ -967,6 +982,15 @@ bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::s
 std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::string* error,
                                    const assets::AssetDatabase* assets, std::vector<std::string>* warnings,
                                    PrefabLibrary* prefabs) {
+    if (isMap(path)) { // made in LDtk or Tiled (D-376)
+        registerReflection();
+        std::vector<std::string> own;
+        std::optional<PrefabLibrary> local;
+        if (!prefabs && assets) prefabs = &local.emplace(assets);
+        std::optional<Scene> scene = importMap(path, error, assets, warnings ? *warnings : own, prefabs);
+        for (const std::string& msg : own) log::warn("Map {}: {}", path.filename().string(), msg);
+        return scene;
+    }
     const std::optional<std::string> text = readTextFile(path);
     if (!text) {
         if (error) *error = "can't open " + path.string();

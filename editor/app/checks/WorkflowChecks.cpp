@@ -73,7 +73,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps"};
 
 } // namespace
 
@@ -545,6 +545,53 @@ void EditorApp::debugWorkflow() {
         w.then(4, [] {});
         compiled();
         w.then(2, [this, expect] { expect(m_materials.shaders.errors(path).empty(), "which compiles: " + m_materials.shaders.errors(path)); });
+    }
+
+    if (name == "maps") { // a map made in Tiled, saved again while its scene is open (D-376)
+        static scene::EntityId root;
+        static std::string original;
+        const auto write = [this](const std::string& file, const std::string& text) { std::ofstream(m_assets.absolutePath(file), std::ios::binary) << text; };
+        const auto map = [](const char* cells) {
+            return std::format("<map orientation=\"orthogonal\" width=\"3\" height=\"1\" tilewidth=\"16\" tileheight=\"16\"><tileset firstgid=\"1\" source=\"tiles.tsx\"/>"
+                               "<layer id=\"1\" name=\"Walls\" width=\"3\" height=\"1\"><data encoding=\"csv\">{}</data></layer></map>",
+                               cells);
+        };
+        const auto tiles = [](int columns) {
+            return std::format("<tileset name=\"t\" tilewidth=\"16\" tileheight=\"16\" tilecount=\"32\" columns=\"{}\"><image source=\"Textures/tileset.png\" width=\"128\" height=\"64\"/></tileset>", columns);
+        };
+        static const auto walls = [this]() -> const scene::TileLayer* {
+            for (const scene::EntityId e : m_scene.all())
+                if (const scene::Tilemap* t = m_scene.get<scene::Tilemap>(e); t && m_scene.name(e) == "Tiles" && !t->layers.empty()) return &t->layers.front();
+            return nullptr;
+        };
+        w.then(1, [this, write, map, tiles] {
+            write("tiles.tsx", tiles(8));
+            write("level.tmx", map("1,2,2147483650"));
+            m_ctx.assetOps.refresh();
+            root = m_commands.instantiatePrefab("level.tmx", scene::kNoEntity, math::vec3{});
+        });
+        w.then(4, [this, expect] {
+            const scene::TileLayer* l = walls();
+            expect(l && l->collision && l->size() == 3 && l->get(2, -1) == (1 | scene::TileLayer::kFlipX), "a Tiled map is placed as a prefab, with its solid layer");
+            expect(l && l->tileset == "Textures/tileset.png", "and its tileset");
+            m_ctx.selected = root;
+            showPanel("Inspector");
+        });
+        w.then(2, [this, expect, map] {
+            original = map("1,2,2147483650");
+            const std::string error = m_commands.applyPrefab(root);
+            expect(!error.empty() && readTextFile(m_assets.absolutePath("level.tmx")).value_or(std::string()) == original, "Apply leaves the map file as it is: " + error);
+        });
+        w.then(2, [write, map] { write("level.tmx", map("0,5,0")); }); // as Tiled does when it saves
+        w.until([] { return walls() && walls()->size() == 1; });
+        w.then(1, [expect] { expect(walls() && walls()->size() == 1 && walls()->get(1, -1) == 4, "saving the map in Tiled updates the scene"); });
+        w.then(2, [write, tiles] { write("tiles.tsx", tiles(4)); });
+        w.until([] { return walls() && walls()->columns == 4; });
+        w.then(1, [this, expect] {
+            expect(walls() && walls()->columns == 4, "and so does saving its tileset");
+            m_ctx.selectedAsset = "level.tmx";
+        });
+        w.then(12, [expect] { expect(w.find("asset.solid") != nullptr, "the Inspector has the map's settings"); });
     }
 
     if (name == "ground") { // a terrain shaped and painted with the mouse (D-367)

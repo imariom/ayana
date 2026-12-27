@@ -801,12 +801,13 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Approach: `assets.read_text`, and textures by name that go wherever a texture's path does
   - Docs: scripting/guides/data-files, scripting/guides/textures-from-scripts, tutorial minimap
 
-- [ ] **6.3 LDtk and Tiled import** `[2D]` `[M]`
+- [x] **6.3 LDtk and Tiled import** `[2D]` `[M]` (D-376)
   - Why: many 2D teams already use these editors
   - Current state: none
   - Done when: sample maps from both import with layers and collision, and reimport on save
   - Depends on: 1.7
-  - Approach: both formats are documented; LDtk's is JSON, Tiled's is JSON or XML
+  - Approach: a map is read as a prefab, so placing it, reimport and packaging are the prefabs' own
+  - Docs: manual 2d/ldtk-and-tiled, tutorial tiled-level
 
 - [ ] **6.4 Isometric and hexagonal grids** `[2D]` `[L]`
   - Why: supports more kinds of strategy and role-playing games

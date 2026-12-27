@@ -371,6 +371,22 @@ bool choiceRow(const char* label, int& value, std::initializer_list<const char*>
     return changed;
 }
 
+bool textRow(const char* label, std::string& value, std::string_view tooltip) {
+    ImGui::PushID(label);
+    propertyLabel(label, tooltip);
+    char buf[512];
+    std::snprintf(buf, sizeof(buf), "%s", value.c_str());
+    ComboStyle cs;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    static std::string typed; // what's in the field being typed in: the value changes at its end
+    if (ImGui::InputText("##s", buf, sizeof(buf))) typed = buf;
+    if (ImGui::IsItemActivated()) typed = value;
+    const bool changed = ImGui::IsItemDeactivatedAfterEdit() && typed != value;
+    if (changed) value = typed;
+    ImGui::PopID();
+    return changed;
+}
+
 bool modelPartField(EditorContext& ctx, const std::string& model, std::string& part) {
     if (!ctx.models) return false;
     ImGui::PushID("modelPart");

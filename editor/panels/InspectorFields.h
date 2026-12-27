@@ -63,6 +63,8 @@ bool isSliderRange(double lo, double hi, double step);
 bool numberField(float& v, float speed, double lo, double hi, double step, const char* fmt, float width);
 bool floatRow(const char* label, float& v, float speed, float lo, float hi, const char* fmt, std::string_view tooltip = {});
 bool colorRow(const char* label, math::vec3& col);
+// A line of text; true once it's changed and left, or Return is pressed.
+bool textRow(const char* label, std::string& value, std::string_view tooltip = {});
 void readonlyRow(const char* label, const char* glyph, const char* value);
 // A combo of names; `value` indexes them. Returns true on change.
 bool choiceRow(const char* label, int& value, std::initializer_list<const char*> names, const char* tip = nullptr);
