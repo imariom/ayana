@@ -1125,6 +1125,8 @@ Methods on an object with a **Tilemap**, for destructible and generated levels (
   object or the camera, and cells' scripts start and stop with them, as with `scene.load_additive`.
 * `map:cell_at(point)` is the cell a world point is in; `map:cell_center(x, y)` the world point at a cell's middle.
   Both follow the map's position, rotation and scale.
+* `map:cell_distance(x0, y0, x1, y1)` counts the steps from side to side between two cells, and `map:cell_neighbor(x, y, side)`
+  is the cell on the other side of a side, from 1 to 4, or to 6 on a hexagonal grid (D-377).
 * A layer with Collision: its colliders follow the changes before the next physics step (made again once a frame
   however many tiles changed), so digging a hole lets things fall through.
 

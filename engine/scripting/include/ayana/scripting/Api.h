@@ -556,6 +556,16 @@ math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point);
 AYANA_FUNCTION(Group = Entity, Method = cell_center)
 math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y);
 
+/// With a Tilemap: how many steps from side to side it is from cell (x0, y0) to cell (x1, y1), on its kind of grid and
+/// with nothing in the way.
+AYANA_FUNCTION(Group = Entity, Method = cell_distance)
+i32 entity_cell_distance(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1);
+
+/// With a Tilemap: the cell on the other side of side `side` of cell (x, y). A cell has 4 sides, or 6 on a hexagonal
+/// grid, numbered from 1, counter-clockwise from the right.
+AYANA_FUNCTION(Group = Entity, Method = cell_neighbor)
+math::vec2 entity_cell_neighbor(Context& ctx, EntityId e, i32 x, i32 y, i32 side);
+
 /// With a Tilemap: finds a way across it from the cell `from` is in to the cell `to` is in, around tiles on its
 /// collision layers (`diagonal`: corners too, never squeezing between two solid cells). The number of points (cell
 /// middles after the start's, the last in the goal's cell), 0 for none; path_point reads them. With a Navigation Mesh (3D): the corners of the shortest way between the points. Each language's

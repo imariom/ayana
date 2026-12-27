@@ -42,6 +42,13 @@ public class Driver : Behaviour
         land.SetTerrain(3, 0, "");
         Engine.Print($"parity: a column less {Row(2)} / {Row(1)} / {Row(0)}, count {land.TileCount()}");
         Engine.Print($"parity: no such terrain fails {B(Fails(() => land.SetTerrain(0, 0, "Lava")))}, no terrains fails {B(Fails(() => map.SetTerrain(0, 0, "Grass")))}");
+        // A hexagonal grid (D-377), with a solid tile at (1, 1).
+        var hive = Scene.Find("Hive")!.Value;
+        var up = hive.CellNeighbor(0, 1, 2);
+        var middle = hive.CellCenter((int)up.X, (int)up.Y);
+        var back = hive.CellAt(middle);
+        Engine.Print($"parity: hexagons: up right of (0,1) is ({up.X},{up.Y}), its middle x100 ({R(middle.X)},{R(middle.Y)}) is in ({back.X},{back.Y}), (0,0) to (3,-4) is {hive.CellDistance(0, 0, 3, -4)} steps");
+        Engine.Print($"parity: side 7 fails {B(Fails(() => hive.CellNeighbor(0, 0, 7)))}, side 5 of a square fails {B(Fails(() => map.CellNeighbor(0, 0, 5)))}, a way of {Pathfinding.Find(hive, hive.CellCenter(0, 1), hive.CellCenter(2, 1)).Length} cells around a tile");
     }
 
     public override void OnUpdate(float dt)

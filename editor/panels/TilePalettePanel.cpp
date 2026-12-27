@@ -647,7 +647,10 @@ void TilePalettePanel::draw(EditorContext& ctx) {
         dl->AddRectFilled(p, q, c.bgRaised.u32(), m.radiusSmall);
         ImVec2 uv0, uv1;
         tileUv(tiles, tex, i, uv0, uv1);
-        if (native) dl->AddImage(native, {p.x + 2, p.y + 2}, {q.x - 2, q.y - 2}, uv0, uv1);
+        // In its own shape, in the middle: marks for terrains need the whole square.
+        const float wide = tex ? (uv1.x - uv0.x) * static_cast<float>(tex->width) : 1.0f, high = tex ? (uv1.y - uv0.y) * static_cast<float>(tex->height) : 1.0f;
+        const float most = ImMax(ImMax(wide, high), 1e-6f), inX = editing ? 0.0f : (1.0f - wide / most) * (size - 4.0f) * 0.5f, inY = editing ? 0.0f : (1.0f - high / most) * (size - 4.0f) * 0.5f;
+        if (native) dl->AddImage(native, {p.x + 2 + inX, p.y + 2 + inY}, {q.x - 2 - inX, q.y - 2 - inY}, uv0, uv1);
         if (editing) {
             if (belongs == terrain) {
                 const std::vector<assets::TerrainTile>& in = terrains[static_cast<usize>(terrain)].tiles;

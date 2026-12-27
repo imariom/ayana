@@ -60,13 +60,16 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
 
 // Tile ground (D-216). Bodies meet its outline, which has no seams to catch on. An outline is hollow, though, so queries
 // see boxes instead, and smaller boxes inside push out what ends up in the ground, such as a crate under a new tile.
-void addTiles(physics::World2D& world, physics::BodyId body, const TileLayer& cells, vec2 scale, const physics::ShapeDef& def) {
-    const std::vector<std::vector<CellCorner>> loops = outlineCells(cells);
+void addTiles(physics::World2D& world, physics::BodyId body, const TileLayer& cells, const TileGrid& grid, vec2 scale, const physics::ShapeDef& def) {
+    const std::vector<std::vector<CellCorner>> loops = outlineCells(cells, grid);
     const bool outlined = std::min(scale.x, scale.y) > 0.02f; // smaller than physics can tell apart
     if (outlined)
         for (const std::vector<CellCorner>& loop : loops) {
             std::vector<vec2> points;
-            for (const CellCorner& c : loop) points.push_back({static_cast<float>(c.x) * scale.x, static_cast<float>(c.y) * scale.y});
+            for (const CellCorner& c : loop) {
+                const vec2 p = grid.point(c);
+                points.push_back({p.x * scale.x, p.y * scale.y});
+            }
             world.addOutline(body, points, def);
         }
     physics::ShapeDef seen = def, inside = def;
@@ -75,6 +78,17 @@ void addTiles(physics::World2D& world, physics::BodyId body, const TileLayer& ce
         inside.use = physics::ShapeUse::Contacts;
     }
     const float inset = std::min(0.1f, 0.2f * std::min(scale.x, scale.y));
+    if (!grid.square()) {
+        const auto add = [&](float smaller, const physics::ShapeDef& use) {
+            for (std::vector<vec2>& shape : cellShapes(cells, grid, smaller)) {
+                for (vec2& p : shape) p = {p.x * scale.x, p.y * scale.y};
+                world.addPolygon(body, shape, use);
+            }
+        };
+        add(0.0f, seen);
+        if (outlined) add(0.1f, inside);
+        return;
+    }
     for (const CellRect& r : mergeCells(cells)) {
         const vec2 half{static_cast<float>(r.x1 - r.x0 + 1) * 0.5f * scale.x, static_cast<float>(r.y1 - r.y0 + 1) * 0.5f * scale.y};
         const vec2 center{static_cast<float>(r.x0) * scale.x + half.x, static_cast<float>(r.y0) * scale.y + half.y};
@@ -266,7 +280,7 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
             def.position = pos;
             def.userData = user;
             const physics::BodyId body = m_world->createBody(def);
-            addTiles(*m_world, body, solid, scale, layerDef);
+            addTiles(*m_world, body, solid, tilemap->cells(), scale, layerDef);
             list.push_back(body);
         }
     }

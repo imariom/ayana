@@ -80,6 +80,7 @@ struct ThemeColors {
     Color gizmoWeight; // and its selected bone, and how much each point follows it
     // Scene view overlays drawn over game art (all themes): tile brush preview tint and outline
     Color viewportBrushTint, viewportBrushOutline;
+    Color viewportCellLine; // around the cells of an isometric or hexagonal tilemap
     Color onionBefore, onionAfter; // tints of the frames before and after the one shown, in the Animator (D-225)
     Color wireNumber, wirePair, wireColor, wireFour; // a graph's pins and wires, by how many numbers go along them: 1, 2, 3 and 4 (D-374)
     Color terrainMark; // the parts of a tile that are its terrain, in the Tile Palette (D-223)

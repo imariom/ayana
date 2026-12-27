@@ -1462,7 +1462,8 @@ void EditorApp::renderFrame() {
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr, nullptr,
                                  m_assets.isOpen() ? &m_materials : nullptr);
-        m_world.drawGrid = m_ctx.showGrid;
+        const scene::Tilemap* map = m_ctx.is2D() && m_scene.exists(m_ctx.selected) ? m_scene.get<scene::Tilemap>(m_ctx.selected) : nullptr;
+        m_world.drawGrid = m_ctx.showGrid && (!map || map->grid == scene::TileGridShape::Square); // the Scene view draws the map's own (D-377)
         if (!m_ctx.is2D() && m_camera.orthoHeight > 0.0f) m_world.environment.fogDensity = 0.0f; // a flat view is from far away
         // The art's pixels, from 6 points each on and fully from 10 (D-220).
         const float artPixel = m_camera2D.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale / m_camera2D.pixelsPerUnit;

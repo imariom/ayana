@@ -103,6 +103,8 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `BreakAt(Vector3 point, Vector3? push = null)` | `bool` | Breaks its Breakable (D-293) at a point in the world, the pieces that come loose going off at `push` units a second. Broken already: the pieces still standing near the point come loose. False when it has no Breakable, or 3D physics isn't running. |
 | `CellAt(Vector3 point)` | `Vector2` | The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object). |
 | `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
+| `CellDistance(int x0, int y0, int x1, int y1)` | `int` | With a Tilemap: how many steps from side to side it is from cell (x0, y0) to cell (x1, y1), on its kind of grid and with nothing in the way. |
+| `CellNeighbor(int x, int y, int side)` | `Vector2` | With a Tilemap: the cell on the other side of side `side` of cell (x, y). A cell has 4 sides, or 6 on a hexagonal grid, numbered from 1, counter-clockwise from the right. |
 | `ClearMaterialValue(string name)` | `void` | Takes back this object's own value for a setting of its material's shader, so the material's counts again. |
 | `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
 | `ClipLength(string clip = "")` | `float` | How long one of the animations of the object's model is, in seconds (without a name: the one it's playing). 0 if there's none. |
@@ -1410,6 +1412,8 @@ A grid of tiles drawn from a tileset. A layer can have one of its own.
 | `Tileset` | `string` | get, set | texture asset path |
 | `Columns` | `int` | get, set |  |
 | `Rows` | `int` | get, set |  |
+| `Grid` | `TileGridShape` | get, set |  |
+| `CellHeight` | `float` | get, set | not for square cells |
 | `ActiveLayer` | `int` | get, set | layer the editor paints into |
 
 ### TimelinePlayer
@@ -1893,6 +1897,10 @@ How a sprite combines with what's already drawn (D-088).
 ### TextVAlign
 
 `Top`, `Middle`, `Bottom`
+
+### TileGridShape
+
+`Square`, `Isometric`, `Hexagonal`, `HexagonalFlat`
 
 ### ToneCurve
 

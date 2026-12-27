@@ -24,11 +24,10 @@ bool ownRect(const Scene& scene, EntityId id, render::TextureCache* textures, ve
             return true;
         }
     const Tilemap* map = scene.get<Tilemap>(id);
-    CellRect cells;
-    if (!map || !tileBounds(*map, cells)) return false;
+    math::vec4 box;
+    if (!map || !tileExtent(*map, box)) return false;
     const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
-    const vec2 lo{static_cast<float>(cells.x0), static_cast<float>(cells.y0)};
-    const vec2 hi{static_cast<float>(cells.x1) + 1.0f, static_cast<float>(cells.y1) + 1.0f};
+    const vec2 lo{box.x, box.y}, hi{box.z, box.w};
     size = {(hi.x - lo.x) * scale.x, (hi.y - lo.y) * scale.y};
     center = {w.cols[3].x + (lo.x + hi.x) * 0.5f * scale.x, w.cols[3].y + (lo.y + hi.y) * 0.5f * scale.y};
     return true;

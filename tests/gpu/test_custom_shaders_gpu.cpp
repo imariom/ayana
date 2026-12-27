@@ -232,6 +232,44 @@ TEST_CASE("tiles are mirrored, turned, taken from a sheet with gaps, drawn large
     CHECK(near(s.at(p, 24, 44), 0, 0, 255));
 }
 
+TEST_CASE("isometric and hexagonal tiles are where their cells are, the nearer ones in front (D-377)") {
+    Studio s;
+    REQUIRE(s.ok);
+    const std::array<u8, 4> red{255, 0, 0, 255}, green{0, 255, 0, 255};
+    s.picture("two.tga", 2, 1, {red, green});
+    scene::Scene scene;
+    const scene::EntityId e = scene.create("Map");
+    for (const scene::TileGridShape shape : {scene::TileGridShape::Isometric, scene::TileGridShape::Hexagonal, scene::TileGridShape::HexagonalFlat}) {
+        CAPTURE(static_cast<int>(shape));
+        scene::Tilemap map;
+        map.tileset = "two.tga";
+        map.columns = 2;
+        map.rows = 1;
+        map.grid = shape;
+        const scene::TileGrid grid = map.cells();
+        // Around (32, 32), where four blocks of the layer's cells meet, each cell in turn is green, and stands in front of
+        // the red ones behind it, and behind those in front.
+        for (const scene::Cell c : {scene::Cell{31, 31}, {32, 31}, {31, 32}, {32, 32}, {33, 33}}) {
+            CAPTURE(c.x);
+            CAPTURE(c.y);
+            scene::TileLayer layer;
+            layer.fillRect(26, 26, 38, 38, 0);
+            layer.set(c.x, c.y, 1);
+            layer.tileSize = {1.0f, grid.height * 2.0f}; // twice as tall as a cell
+            map.layers = {layer};
+            scene.set(e, map);
+            const math::vec2 look = grid.center(c.x, c.y) + math::vec2{0.0f, grid.height}; // in the middle of the picture
+            scene.transform(e).position = {-look.x * 4.0f, -look.y * 4.0f, 0.0f};
+            scene.transform(e).scale = {4.0f, 4.0f, 1.0f}; // a cell is 32 pixels wide
+            const std::vector<RGB> p = s.flat(scene);
+            const auto at = [&](float up) { return s.at(p, 32 + 12, static_cast<u32>(32.0f - up * grid.height * 32.0f)); }; // right of its middle
+            CHECK(near(at(0.25f), 0, 255, 0));  // its top, over what's behind
+            CHECK(near(at(-0.35f), 255, 0, 0)); // behind the nearer ones
+            CHECK(near(at(0.65f), 255, 0, 0));  // above it
+        }
+    }
+}
+
 TEST_CASE("made textures: a sprite shows what a script drew, each change of it, and nothing once it's removed (D-375)") {
     Studio s;
     REQUIRE(s.ok);

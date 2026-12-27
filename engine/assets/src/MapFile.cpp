@@ -342,6 +342,7 @@ Value tiledJson(const Element& e) {
             for (const auto& [k, t] : c.attributes)
                 v.add(k == "source" ? "image" : k == "width" ? "imagewidth" : k == "height" ? "imageheight" : "image_" + k, textValue(t));
         } else if (c.name == "ellipse" || c.name == "point" || c.name == "capsule") v.add(c.name, textValue("true"));
+        else if (c.name == "tileoffset") v.add("tileoffset", tiledJson(c));
         else if (c.name == "text") v.add("text", textValue(c.text));
         else if (c.name == "polygon" || c.name == "polyline") {
             Value points;
@@ -459,9 +460,15 @@ public:
 
     void map(const Value& v) {
         const std::string turned = v["orientation"].str();
-        if (turned != "orthogonal" && !turned.empty()) throw Broken(std::format("it's an {} map: only orthogonal ones can be read", turned));
+        if (turned == "isometric") m_out.shape = MapShape::Isometric;
+        else if (turned == "staggered") m_out.shape = MapShape::Staggered;
+        else if (turned == "hexagonal") m_out.shape = MapShape::Hexagonal;
+        else if (turned != "orthogonal" && !turned.empty()) throw Broken(std::format("it's a map of a kind that can't be read: {}", turned));
+        m_out.staggerX = v["staggeraxis"].str() == "x";
+        m_out.staggerEven = v["staggerindex"].str() == "even";
         m_out.tileWidth = std::clamp(v["tilewidth"].integer(16), 1, 4096);
         m_out.tileHeight = std::clamp(v["tileheight"].integer(16), 1, 4096);
+        if (m_out.shape == MapShape::Hexagonal) m_out.hexSide = std::clamp(v["hexsidelength"].integer(), 0, m_out.staggerX ? m_out.tileWidth : m_out.tileHeight);
         for (const Value& t : v["tilesets"].list()) tileset(t, "");
         std::ranges::stable_sort(m_sets, {}, &Set::first);
         m_out.levels.push_back({.id = "map"});
@@ -523,6 +530,7 @@ private:
         t.tileHeight = std::clamp((*v)["tileheight"].integer(16), 1, 65536);
         t.margin = std::clamp((*v)["margin"].integer(), 0, 4096);
         t.spacing = std::clamp((*v)["spacing"].integer(), 0, 4096);
+        t.offset = {(*v)["tileoffset"]["x"].real(), (*v)["tileoffset"]["y"].real()};
         if (const std::string image = (*v)["image"].str(); !image.empty()) {
             t.image = joined(from, image);
             if (!(*v)["image_trans"].null() || !(*v)["transparentcolor"].null()) warn(std::format("the see-through color of {} is left out: make it see-through in the picture", t.image));
@@ -538,6 +546,7 @@ private:
             if (const std::string image = tile["image"].str(); !image.empty() && s.index < 0) {
                 MapTileset one;
                 one.image = joined(from, image);
+                one.offset = t.offset;
                 one.imageSize = {tile["imagewidth"].real(), tile["imageheight"].real()};
                 one.tileWidth = std::max(1, static_cast<i32>(one.imageSize.x));
                 one.tileHeight = std::max(1, static_cast<i32>(one.imageSize.y));
@@ -547,7 +556,7 @@ private:
             if (collision(tiledProperties(tile)).value_or(false)) s.solid.insert(id);
             const auto w = static_cast<float>(t.tileWidth), h = static_cast<float>(t.tileHeight);
             for (const Value& o : tile["objectgroup"]["objects"].list()) {
-                const std::optional<MapObject> made = object(o);
+                const std::optional<MapObject> made = object(o, true);
                 if (!made || made->shape == MapObject::Shape::Point || made->shape == MapObject::Shape::Line) continue;
                 const bool whole = made->shape == MapObject::Shape::Rect && made->rotation == 0.0f && std::abs(made->position.x - w * 0.5f) < 0.51f &&
                                    std::abs(made->position.y - h * 0.5f) < 0.51f && made->size.x > w - 1.01f && made->size.y > h - 1.01f;
@@ -568,7 +577,9 @@ private:
         i32 id, tileset, tile;
     };
     std::optional<Found> find(u32 gid) {
-        const i32 flags = (gid & 0x80000000u ? kTileFlipX : 0) | (gid & 0x40000000u ? kTileFlipY : 0) | (gid & 0x20000000u ? kTileTurned : 0);
+        const bool hexagonal = m_out.shape == MapShape::Hexagonal; // its tiles turn by 60 and 120 degrees
+        if (hexagonal && (gid & 0x30000000u)) warn("hexagonal tiles that are turned are left as they are in their picture");
+        const i32 flags = (gid & 0x80000000u ? kTileFlipX : 0) | (gid & 0x40000000u ? kTileFlipY : 0) | (gid & 0x20000000u && !hexagonal ? kTileTurned : 0);
         const u32 plain = gid & 0x0FFFFFFFu;
         const Set* s = plain ? setOf(plain) : nullptr;
         if (!s) {
@@ -599,7 +610,9 @@ private:
                 o.id = std::format("{}:{}:{}:{}", layer.id, x, y, o.id);
                 o.name = "Shape";
                 o.kind.clear();
-                o.position = o.position + math::vec2{static_cast<float>(x * layer.cellWidth), static_cast<float>(y * layer.cellHeight)};
+                // They're drawn on the tile's picture, which stands on the bottom of its cell.
+                const MapTileset& set = m_out.tilesets[static_cast<usize>(f->tileset)];
+                o.position = o.position + m_out.cellCorner(x, y) + set.offset + math::vec2{0.0f, static_cast<float>(layer.cellHeight - set.tileHeight)};
                 m_shapes.objects.push_back(std::move(o));
             }
         };
@@ -621,7 +634,7 @@ private:
         }
     }
 
-    std::optional<MapObject> object(const Value& in) {
+    std::optional<MapObject> object(const Value& in, bool onTile = false) { // or in the map
         Value merged;
         const Value* v = &in;
         if (const std::string path = in["template"].str(); !path.empty()) { // what it doesn't say itself, its template does
@@ -673,7 +686,8 @@ private:
             o.shape = MapObject::Shape::Tile;
             o.tileset = f->tileset;
             o.tile = f->tile;
-            middle.y = -middle.y; // placed by its bottom left
+            middle.y = -middle.y; // placed by its bottom left, and on an isometric map by the middle of its bottom
+            if (m_out.shape == MapShape::Isometric) middle.x = 0.0f;
         } else if ((*v)["point"].flag()) o.shape = MapObject::Shape::Point;
         else if ((*v)["ellipse"].flag()) o.shape = MapObject::Shape::Ellipse;
         else
@@ -684,8 +698,34 @@ private:
                     middle = {};
                 }
         const float turn = o.rotation * math::kPi / 180.0f, c = std::cos(turn), s = std::sin(turn);
-        o.position = at + math::vec2{middle.x * c - middle.y * s, middle.x * s + middle.y * c};
+        const math::vec2 turned{middle.x * c - middle.y * s, middle.x * s + middle.y * c};
+        o.position = at + turned;
+        if (m_out.shape == MapShape::Isometric && !onTile) isometric(o, at, turned, c, s);
         return o;
+    }
+
+    // An isometric map's objects lie on its ground, so their places and shapes are slanted as its cells are.
+    void isometric(MapObject& o, math::vec2 at, math::vec2 middle, float c, float s) const {
+        const float w = static_cast<float>(m_out.tileWidth), h = static_cast<float>(m_out.tileHeight);
+        const auto slant = [&](math::vec2 p) { return math::vec2{(p.x - p.y) / h * w * 0.5f, (p.x + p.y) * 0.5f}; };
+        if (o.shape == MapObject::Shape::Tile) { // a picture stands up
+            o.position = slant(at) + middle;
+            return;
+        }
+        o.position = slant(o.position);
+        if (o.shape == MapObject::Shape::Point) return;
+        const math::vec2 half = o.size * 0.5f;
+        if (o.shape == MapObject::Shape::Rect) {
+            if (half.x <= 0.0f || half.y <= 0.0f) return;
+            o.points = {{-half.x, -half.y}, {half.x, -half.y}, half, {-half.x, half.y}};
+        } else if (o.shape == MapObject::Shape::Ellipse)
+            for (int i = 0; i < 16; ++i) {
+                const float a = static_cast<float>(i) * math::kPi / 8.0f;
+                o.points.push_back({half.x * std::cos(a), half.y * std::sin(a)});
+            }
+        for (math::vec2& p : o.points) p = slant({p.x * c - p.y * s, p.x * s + p.y * c});
+        if (o.shape != MapObject::Shape::Line) o.shape = MapObject::Shape::Polygon;
+        o.rotation = 0.0f;
     }
 
     void layers(const Value& in, const Place& around, int depth) {
@@ -918,6 +958,16 @@ std::string lower(std::string_view s) {
 
 bool isMapFile(std::string_view e) { return e == "ldtk" || e == "tmx" || e == "tmj"; }
 bool isMapPartFile(std::string_view e) { return e == "ldtkl" || e == "tsx" || e == "tsj" || e == "tx" || e == "tj"; }
+
+math::vec2 MapFile::cellCorner(i32 x, i32 y) const {
+    const float w = static_cast<float>(tileWidth), h = static_cast<float>(tileHeight), side = static_cast<float>(hexSide);
+    const float fx = static_cast<float>(x), fy = static_cast<float>(y);
+    if (shape == MapShape::Orthogonal) return {fx * w, fy * h};
+    if (shape == MapShape::Isometric) return {(fx - fy - 1.0f) * w * 0.5f, (fx + fy) * h * 0.5f};
+    const bool moved = (((staggerX ? x : y) & 1) != 0) != staggerEven;
+    if (staggerX) return {fx * (w + side) * 0.5f, (fy + (moved ? 0.5f : 0.0f)) * h};
+    return {(fx + (moved ? 0.5f : 0.0f)) * w, fy * (h + side) * 0.5f};
+}
 
 std::optional<MapFile> readMapFile(std::string_view text, std::string_view extension, const std::function<std::optional<std::string>(const std::string&)>& read,
                                    std::string* error) {

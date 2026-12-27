@@ -1,8 +1,8 @@
 #pragma once
 
 // A* on a grid of cells (M3-G step 17, D-189): what pathfinding scripts and walking objects use, on a tilemap's
-// solid tiles. Cells are integer (x, y); moves are to the 4 neighbours, and with `diagonal` also the 4 corners when
-// both sides of the corner are open (no squeezing between two blocked cells).
+// solid tiles. Cells are integer (x, y); moves are to the 4 neighbours (6 on a hexagonal grid), and with `diagonal` also
+// the 4 corners of a square or isometric cell when both sides of the corner are open (no squeezing between two blocked cells).
 
 #include "ayana/core/Types.h"
 #include "ayana/scene/Tilemap.h"
@@ -13,13 +13,9 @@
 
 namespace ayana::scene {
 
-struct Cell {
-    i32 x = 0, y = 0;
-    friend bool operator==(Cell a, Cell b) = default;
-};
-
 struct PathOptions {
-    bool diagonal = true;
+    bool diagonal = true; // not on a hexagonal grid
+    TileGrid grid;
     // The search stays inside this box (inclusive), so a goal walled off in open space can't search forever.
     Cell min{-1000, -1000}, max{1000, 1000};
     usize maxVisited = 200000;

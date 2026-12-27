@@ -116,9 +116,9 @@ std::optional<scene::DrawOrder> tileOrderAt(const EditorContext& ctx, scene::Ent
     const mat4 w = s.worldMatrix(e);
     const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
     if (scale.x < 1e-6f || scale.y < 1e-6f) return std::nullopt;
-    const i32 cx = cellAt((p.x - w.cols[3].x) / scale.x);
-    const i32 cy = cellAt((p.y - w.cols[3].y) / scale.y);
-    const float bottom = w.cols[3].y + static_cast<float>(cy) * scale.y;
+    const scene::TileGrid grid = s.get<scene::Tilemap>(e)->cells();
+    const auto [cx, cy] = grid.at({(p.x - w.cols[3].x) / scale.x, (p.y - w.cols[3].y) / scale.y});
+    const float bottom = w.cols[3].y + grid.lineY(grid.line(cx, cy)) * scale.y;
     std::optional<scene::DrawOrder> best;
     for (const scene::TileLayer& layer : s.get<scene::Tilemap>(e)->layers)
         if (layer.visible && layer.get(cx, cy) != scene::TileLayer::kEmpty) {

@@ -8,6 +8,7 @@
 #include <map>
 #include <cstdlib>
 #include <limits>
+#include <numeric>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -60,7 +61,7 @@ void TileLayer::forEach(const std::function<void(i32, i32, i32)>& fn) const {
 
 bool TileLayer::operator==(const TileLayer& o) const {
     if (name != o.name || sortingLayer != o.sortingLayer || order != o.order || visible != o.visible || collision != o.collision ||
-        castsShadows != o.castsShadows || tileset != o.tileset || tileWidth != o.tileWidth || tileHeight != o.tileHeight || margin != o.margin || spacing != o.spacing || opacity != o.opacity || !(tileSize == o.tileSize) || columns != o.columns || rows != o.rows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
+        castsShadows != o.castsShadows || tileset != o.tileset || tileWidth != o.tileWidth || tileHeight != o.tileHeight || margin != o.margin || spacing != o.spacing || opacity != o.opacity || !(tileSize == o.tileSize) || !(tileOffset == o.tileOffset) || columns != o.columns || rows != o.rows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
         return false;
     return std::ranges::all_of(m_chunks, [&](const auto& entry) {
         const auto it = o.m_chunks.find(entry.first);
@@ -80,49 +81,71 @@ math::vec4 Tileset::uv(i32 tile, u32 width, u32 height) const {
     return {x * w, y * h, (x + static_cast<float>(tileWidth)) * w, (y + static_cast<float>(tileHeight)) * h};
 }
 
-void TileLayer::drawChunks(const render::CachedTexture& sheet, const Tileset& tiles, const CellRect& in,
+void TileLayer::drawChunks(const render::CachedTexture& sheet, const Tileset& tiles, const TileGrid& grid, const CellRect& in,
                            const std::function<void(const DrawnChunk&)>& fn) const {
     if (tiles.columns <= 0 || tiles.rows <= 0) return;
-    const std::array grid{tiles.columns, tiles.rows, tiles.tileWidth, tiles.tileHeight, tiles.margin, tiles.spacing};
+    const std::array sheetGrid{tiles.columns, tiles.rows, tiles.tileWidth, tiles.tileHeight, tiles.margin, tiles.spacing};
     const math::vec4 region = sheet.inTexture({0.0f, 0.0f, 1.0f, 1.0f});
+    const float cellHigh = grid.height;
+    // The farthest line of the block at (0, 0), and each of its cells from there on: the same for every block, as they're
+    // an even number of cells apart.
+    const i32 top = std::max(grid.line(kChunk - 1, kChunk - 1), grid.line(0, kChunk - 1));
+    const auto lineIn = [&](u16 i) { return top - grid.line(i % kChunk, i / kChunk); };
+    std::vector<u16> farthestFirst; // the cells of a block, once one is made
     const auto draw = [&](i32 cx, i32 cy, const Chunk& chunk) {
         Drawn& d = chunk.drawn;
-        if (!d.sprites || d.grid != grid || !(d.size == tileSize) || d.opacity != opacity || !(d.region == region)) {
+        if (!d.sprites || d.sheet != sheetGrid || d.shape != grid.shape || d.cellHeight != cellHigh || !(d.size == tileSize) || !(d.offset == tileOffset) || d.opacity != opacity || !(d.region == region)) {
             auto made = std::make_shared<render::SpriteChunk>();
             made->id = render::newSpriteChunkId();
             made->quads.reserve(static_cast<usize>(chunk.count));
-            for (i32 i = 0; i < kChunk * kChunk; ++i) {
-                if (i % kChunk == 0) d.rows[static_cast<usize>(i / kChunk)] = static_cast<u16>(made->quads.size());
+            if (farthestFirst.empty()) {
+                farthestFirst.resize(kChunk * kChunk);
+                std::iota(farthestFirst.begin(), farthestFirst.end(), u16{0});
+                std::ranges::sort(farthestFirst, {}, [&](u16 i) { return lineIn(i) * kChunk + i % kChunk; });
+            }
+            i32 started = 0;
+            for (const u16 i : farthestFirst) {
+                for (; started <= lineIn(i); ++started) d.lines[static_cast<usize>(started)] = static_cast<u16>(made->quads.size());
                 const i32 cell = chunk.cells[static_cast<usize>(i)], tile = plain(cell);
                 if (tile == kEmpty || tile >= i64{tiles.columns} * tiles.rows) continue;
                 // Turned along its diagonal is a quarter turn of its mirror image; mirroring that afterwards mirrors the other way.
                 const bool turned = (cell & kTurned) != 0, x = (cell & kFlipX) != 0, y = (cell & kFlipY) != 0;
                 const float across = (turned ? !y : x) ? -1.0f : 1.0f, up = (turned ? x : y) ? -1.0f : 1.0f;
-                made->quads.push_back({{static_cast<float>(cx * kChunk + i % kChunk) + tileSize.x * 0.5f, static_cast<float>(cy * kChunk + i / kChunk) + tileSize.y * 0.5f},
+                const math::vec2 middle = grid.center(cx * kChunk + i % kChunk, cy * kChunk + i / kChunk);
+                made->quads.push_back({{middle.x - 0.5f + tileOffset.x + tileSize.x * 0.5f, middle.y - cellHigh * 0.5f + tileOffset.y + tileSize.y * 0.5f},
                                        {across * (turned ? tileSize.y : tileSize.x), up * (turned ? tileSize.x : tileSize.y)},
                                        sheet.inTexture(tiles.uv(tile, sheet.width, sheet.height)),
                                        turned ? math::kHalfPi : 0.0f, std::clamp(opacity, 0.0f, 1.0f)});
             }
-            d.rows.back() = static_cast<u16>(made->quads.size());
+            for (; started <= kLines; ++started) d.lines[static_cast<usize>(started)] = static_cast<u16>(made->quads.size());
             d.sprites = std::move(made);
-            d.grid = grid;
+            d.sheet = sheetGrid;
+            d.shape = grid.shape;
+            d.cellHeight = cellHigh;
             d.size = tileSize;
+            d.offset = tileOffset;
             d.opacity = opacity;
             d.region = region;
         }
-        if (!d.sprites->quads.empty()) fn({cx * kChunk, cy * kChunk, d.sprites, d.rows});
+        if (!d.sprites->quads.empty()) fn({cx * kChunk, cy * kChunk, d.sprites, grid.line(cx * kChunk, cy * kChunk) + top, d.lines});
     };
     const i32 x0 = in.x0 >> kShift, y0 = in.y0 >> kShift, x1 = in.x1 >> kShift, y1 = in.y1 >> kShift;
+    struct Near {
+        i32 x, y;
+        const Chunk* chunk;
+    };
+    std::vector<Near> near;
     if ((i64{x1} - x0 + 1) * (i64{y1} - y0 + 1) < static_cast<i64>(m_chunks.size())) { // a small view of a big layer
         for (i32 y = y0; y <= y1; ++y)
             for (i32 x = x0; x <= x1; ++x)
-                if (const auto it = m_chunks.find(key(x, y)); it != m_chunks.end()) draw(x, y, it->second);
-        return;
-    }
-    for (const auto& [k, chunk] : m_chunks) {
-        const i32 x = static_cast<i32>(static_cast<u32>(k >> 32)), y = static_cast<i32>(static_cast<u32>(k & 0xffffffffu));
-        if (x >= x0 && x <= x1 && y >= y0 && y <= y1) draw(x, y, chunk);
-    }
+                if (const auto it = m_chunks.find(key(x, y)); it != m_chunks.end()) near.push_back({x, y, &it->second});
+    } else
+        for (const auto& [k, chunk] : m_chunks) {
+            const i32 x = static_cast<i32>(static_cast<u32>(k >> 32)), y = static_cast<i32>(static_cast<u32>(k & 0xffffffffu));
+            if (x >= x0 && x <= x1 && y >= y0 && y <= y1) near.push_back({x, y, &chunk});
+        }
+    std::ranges::sort(near, {}, [&](const Near& n) { return std::pair{-i64{grid.line(n.x * 2, n.y * 2)}, n.x}; });
+    for (const Near& n : near) draw(n.x, n.y, *n.chunk);
 }
 
 bool TileLayer::bounds(i32& minX, i32& minY, i32& maxX, i32& maxY) const {
@@ -161,18 +184,18 @@ TileStamp TileLayer::copy(i32 x0, i32 y0, i32 x1, i32 y1) const {
     return s;
 }
 
-usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 around) {
+usize TileLayer::floodFill(i32 x, i32 y, i32 tile, i32 around, const TileGrid& grid) {
     if (get(x, y) == tile) return 0;
-    const std::vector<std::pair<i32, i32>> cells = connected(x, y, around);
+    const std::vector<std::pair<i32, i32>> cells = connected(x, y, around, grid);
     for (const auto& [cx, cy] : cells) set(cx, cy, tile);
     return cells.size();
 }
 
-std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 around) const {
-    return connected(x, y, around, [target = get(x, y)](i32 tile) { return tile == target; });
+std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 around, const TileGrid& grid) const {
+    return connected(x, y, around, [target = get(x, y)](i32 tile) { return tile == target; }, grid);
 }
 
-std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 around, const std::function<bool(i32 tile)>& like) const {
+std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 around, const std::function<bool(i32 tile)>& like, const TileGrid& grid) const {
     // Region: the layer's bounds grown by `around`, stretched to include the
     // clicked cell if it lies outside (an empty layer gives around around the click).
     i32 minX = x, minY = y, maxX = x, maxY = y;
@@ -195,15 +218,17 @@ std::vector<std::pair<i32, i32>> TileLayer::connected(i32 x, i32 y, i32 around, 
         if (cx < minX || cx > maxX || cy < minY || cy > maxY || !like(get(cx, cy))) continue;
         if (!seen.insert(key(cx, cy)).second) continue;
         found.push_back({cx, cy});
-        stack.push_back({cx + 1, cy});
-        stack.push_back({cx - 1, cy});
-        stack.push_back({cx, cy + 1});
-        stack.push_back({cx, cy - 1});
+        for (i32 side = 0; side < grid.sides(); ++side) {
+            const Cell next = grid.neighbor({cx, cy}, side);
+            stack.push_back({next.x, next.y});
+        }
     }
     return found;
 }
 
-std::vector<std::vector<CellCorner>> outlineCells(const TileLayer& layer) {
+std::vector<std::vector<CellCorner>> outlineSquares(const TileLayer& layer); // TileGrid.cpp calls it
+
+std::vector<std::vector<CellCorner>> outlineSquares(const TileLayer& layer) {
     // Every edge between a cell and an empty one, by where it starts, going with the cell on its left.
     constexpr i32 kDx[4] = {1, 0, -1, 0}, kDy[4] = {0, 1, 0, -1}; // right, up, left, down
     std::map<std::pair<i32, i32>, u8> edges;                        // a bit for each direction that starts there
@@ -280,6 +305,27 @@ bool tileBounds(const Tilemap& map, CellRect& out) {
         out = any ? CellRect{std::min(out.x0, c.x0), std::min(out.y0, c.y0), std::max(out.x1, c.x1), std::max(out.y1, c.y1)} : c;
         any = true;
     }
+    return any;
+}
+
+bool tileExtent(const Tilemap& map, math::vec4& out) {
+    const TileGrid grid = map.cells();
+    if (grid.square()) {
+        CellRect c{};
+        if (!tileBounds(map, c)) return false;
+        out = {static_cast<float>(c.x0), static_cast<float>(c.y0), static_cast<float>(c.x1) + 1.0f, static_cast<float>(c.y1) + 1.0f};
+        return true;
+    }
+    bool any = false;
+    const math::vec2 half{0.5f, grid.height * 0.5f};
+    for (const TileLayer& layer : map.layers)
+        if (layer.visible)
+            layer.forEach([&](i32 x, i32 y, i32) {
+                const math::vec2 low = grid.center(x, y) - half, high = low + half * 2.0f;
+                out = any ? math::vec4{std::min(out.x, low.x), std::min(out.y, low.y), std::max(out.z, high.x), std::max(out.w, high.y)}
+                          : math::vec4{low.x, low.y, high.x, high.y};
+                any = true;
+            });
     return any;
 }
 

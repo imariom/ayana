@@ -77,6 +77,7 @@ private:
     // resize it (the opposite side stays put; Alt: around the center, Shift: keep the aspect).
     bool drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // 2D tilemap tools (brush, rect, fill, eraser, picker) on the selected tilemap.
+    void drawTileGrid(EditorContext& ctx, ImVec2 min, ImVec2 max);
     void handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // Collider outlines (2D view): all faint, the selection's bright; with Show > Colliders off, only the
     // selection's (SceneViewColliders.cpp).

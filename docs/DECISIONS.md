@@ -4150,6 +4150,19 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-377 One type knows the shape of a tilemap's cells (2026-12-27)
+
+* **`TileGrid`** says where a cell is, which cell is at a point, which ones touch, how far apart two are, and what's drawn first, for square, isometric and hexagonal cells (a point or a side on
+  top). Drawing, the outline for physics, shadows, pathfinding, scripts and the editor's tools ask it, so there's one place for each formula. Layers, chunks and files are as they were.
+* **A cell is 1 unit wide,** with a height of its own; the object's scale does the rest. Scripts that use `cell_at` and `cell_center` work on every grid without a change.
+* **An isometric grid is a slanted square one:** x goes down to the right, y up to the right, as in Tiled. Its outlines and merged shapes are the square ones, slanted. Hexagons are kept in
+  rows (or columns) with every second one moved, which a tile layer already stores well.
+* **Cells are drawn line by line from the farthest,** so tall tiles cover those behind. Square ones too: before, a tall tile was covered by the one above it. A layer sorted by Y sorts a square tile by its bottom
+  edge as before, and the others by the middle of their cell.
+* **New in scripts:** `cell_distance` and `cell_neighbor`. Which cells touch in a grid of moved rows is easy to get wrong.
+* **Tiled's isometric, staggered and hexagonal maps** become these grids. Staggered is isometric with other numbers for its cells.
+* **Not done:** terrains that fit the edges of hexagons, tiles turned by 60 degrees, blocks of tiles that keep their shape on hexagons when moved by an odd number of rows, and heights (a cell above another).
+
 ## D-376 A map from LDtk or Tiled is a prefab, read as it is (2026-12-27)
 
 * **The map file is the asset.** `.ldtk`, `.tmx` and `.tmj` are read straight into a prefab: nothing is converted, there's no second file to fall behind, and saving the map updates open
@@ -4163,7 +4176,7 @@ tooltip could open as a separate window with a dark background, which made it un
   decide for their layer, so a layer of walls and ladders isn't solid throughout. In Tiled, a `collision` property and the tiles' own shapes work too.
 * **Objects become prefabs by their class:** a point of the class `Coin` is the project's `Coin.prefab`, and its properties go to that prefab's scripts. Without such a prefab, an object is a
   trigger with its shape, and its class as its tag.
-* **Not done:** isometric and hexagonal maps (6.4), Zstandard, a tileset's see-through color, collision shapes of mirrored tiles, line objects, object pictures from sheets with gaps, and properties
+* **Not done:** Zstandard, a tileset's see-through color, collision shapes of mirrored tiles, line objects, object pictures from sheets with gaps, and properties
   of objects that have no prefab.
 
 ## D-375 Scripts read data files, and draw textures by name (2026-12-27)

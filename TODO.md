@@ -809,12 +809,13 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Approach: a map is read as a prefab, so placing it, reimport and packaging are the prefabs' own
   - Docs: manual 2d/ldtk-and-tiled, tutorial tiled-level
 
-- [ ] **6.4 Isometric and hexagonal grids** `[2D]` `[L]`
+- [x] **6.4 Isometric and hexagonal grids** `[2D]` `[L]` (D-377)
   - Why: supports more kinds of strategy and role-playing games
   - Current state: square grids only (`engine/scene/include/ayana/scene/Tilemap.h`)
   - Done when: painting, sorting, collision and pathfinding work on both
   - Depends on: 1.4, 1.7
   - Approach: put cell-to-world conversion behind a grid type
+  - Docs: manual 2d/tile-grids, tutorial hexagon-board
 
 - [ ] **6.5 Inverse kinematics for 2D bones, and Spine import** `[2D]` `[L]`
   - Why: smooth character animation with few images
