@@ -62,6 +62,13 @@ def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool
                 print("FAILED: the sandbox doesn't hide the source folder")
                 return 1
 
+        # What the libraries' licenses ask to go with it (D-373).
+        for file in ("LICENSE", "THIRD_PARTY_NOTICES.md", os.path.join("licenses", "dotnet-third-party-notices.txt"),
+                     os.path.join("slang", "LICENSE"), os.path.join("slang", "third-party-notices", "glslang-LICENSE.txt")):
+            if not os.path.isfile(os.path.join(data, file)):
+                print("FAILED:", file, "isn't installed")
+                return 1
+
         # What a project's own shaders are compiled with (D-354).
         for target in ("metal", "spirv"):
             made = os.path.join(tmp, "sprite." + target)

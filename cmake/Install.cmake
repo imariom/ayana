@@ -25,6 +25,7 @@ function(_ayana_install_files component bin managed data)
         COMPONENT ${component} ${ARGN})
     install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/FEATURES.md ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md
         DESTINATION ${data} COMPONENT ${component} ${ARGN})
+    install(DIRECTORY ${PROJECT_SOURCE_DIR}/licenses DESTINATION ${data} COMPONENT ${component} ${ARGN})
     install(FILES ${PROJECT_SOURCE_DIR}/editor/assets/branding/logo-full.svg # the README shows them
         ${PROJECT_SOURCE_DIR}/editor/assets/branding/logo-full-light.svg
         DESTINATION ${data}/editor/assets/branding COMPONENT ${component} ${ARGN})
@@ -46,7 +47,7 @@ function(_ayana_install_files component bin managed data)
             install(PROGRAMS ${_lib} DESTINATION ${data}/slang/${_slang_to} COMPONENT ${component} ${ARGN})
         endforeach()
         install(FILES ${_slang}/LICENSE DESTINATION ${data}/slang COMPONENT ${component} ${ARGN})
-        install(DIRECTORY ${_slang}/LICENSES DESTINATION ${data}/slang COMPONENT ${component} ${ARGN} OPTIONAL)
+        install(DIRECTORY ${_slang}/LICENSES ${_slang}/third-party-notices DESTINATION ${data}/slang COMPONENT ${component} ${ARGN} OPTIONAL)
     endif()
     if(TARGET ayana_module_sdk)
         install(DIRECTORY ${AYANA_MODULE_SDK} DESTINATION ${data} COMPONENT ${component} ${ARGN})

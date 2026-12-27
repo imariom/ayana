@@ -394,8 +394,14 @@ Result packageGame(const Options& options) {
     for (const fs::path& library : libraries)
         if (!copy(library, libs / library.filename())) return fail(error);
     // The licenses of the libraries in the player ask for their notices to go with it.
-    if (!copy(resourceRoot(AYANA_SOURCE_DIR) / "THIRD_PARTY_NOTICES.md", resources / "THIRD_PARTY_NOTICES.md"))
+    const fs::path root = resourceRoot(AYANA_SOURCE_DIR);
+    if (!copy(root / "THIRD_PARTY_NOTICES.md", resources / "THIRD_PARTY_NOTICES.md")) return fail(error);
+#if AYANA_HAS_DOTNET
+    // Compiled C# has the .NET runtime in it, which has notices of its own (D-373).
+    if (dotnet::hasCSharpScripts(project->root) &&
+        !copy(root / "licenses" / "dotnet-third-party-notices.txt", resources / "dotnet-third-party-notices.txt"))
         return fail(error);
+#endif
 
     std::optional<assets::ImageData> icon;
     if (!project->icon.empty()) {
