@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* Static classes: [Accessibility](#accessibility), [Analytics](#analytics), [Assets](#assets), [Audio](#audio), [Camera](#camera), [Captions](#captions), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
 * [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [Shape2D](#shape2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
@@ -197,6 +197,32 @@ Each component is a property of the same name, `null` when the object has none:
 
 `Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `AudioZone?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `Decal?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `Foliage?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Haze2D?`, `Joint2D?`, `Joint3D?`, `JointFollower?`, `Light?`, `Light2D?`, `MaterialValues?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `ReflectionProbe?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `Shape2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Terrain3D?`, `Tilemap?`, `TimelinePlayer?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `Weather?`, `WorldStreamer?`
 
+## Accessibility
+
+`public static class Accessibility`
+
+| Method | Returns | Description |
+|---|---|---|
+| `ColorFilter()` | `string` | The color filter: "none", "protanopia", "deuteranopia" or "tritanopia". |
+| `ReduceMotion()` | `bool` | Whether the player asked for less motion. |
+| `SetColorFilter(string kind, float amount = 1.0f)` | `void` | Changes the picture's colors so that a color-blind player tells more of them apart: "protanopia" (red), "deuteranopia" (green), "tritanopia" (blue), or "none". `amount` is how strongly, 0 to 1. |
+| `SetReduceMotion(bool on)` | `void` | Less motion: the camera doesn't shake, and UI animations fade without moving or growing. Ask reduce_motion() before your own effects. |
+| `SetTextScale(float scale)` | `void` | How much bigger the game's UI texts are than designed (1; 0.5 to 3). A text grows as far as its box lets it. Lasts until the game stops: a settings menu saves it itself, as with display. |
+| `SetUiScale(float scale)` | `void` | How much bigger the whole UI is than designed (1; 0.5 to 3): every UI Canvas on the screen, with its buttons and pictures. |
+| `TextScale()` | `float` | The text scale (1: as designed). |
+| `UiScale()` | `float` | The UI scale (1: as designed). |
+
+## Analytics
+
+`public static class Analytics`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Consent()` | `string` | "yes", "no", or "unknown" when the player hasn't been asked. |
+| `Event(string name, string label = "", float value = 0.0f)` | `void` | Something that happened: analytics.event("level_done", "Cave", 42.5). Goes to the project's address with others, only with the player's consent. Never put in it what tells who someone is. The editor writes it to the Console instead. |
+| `SetConsent(bool yes)` | `void` | The player's answer, kept on this computer. Without a yes nothing is kept or sent; a no later forgets the player's number and what waits. |
+| `ShouldAsk()` | `bool` | Whether the game sends its maker what players do, and this player hasn't been asked yet: Project Settings > Game has an address, and analytics.consent() is "unknown". Ask with a yes and a no that are as easy to choose. |
+
 ## Assets
 
 `public static class Assets`
@@ -235,6 +261,19 @@ Each component is a property of the same name, `null` when the object has none:
 | `Shaking()` | `bool` | Whether the camera is shaking. |
 | `WorldToScreen(Vector3 point)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's camera. A point behind a 3D camera isn't on it: (-1, -1). |
 | `Zoom()` | `float` | The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much. |
+
+## Captions
+
+`public static class Captions`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Clear()` | `void` | Takes every caption away. |
+| `Current()` | `string` | The captions there are now, one on a line, the oldest first ("" without any), whether they're shown or not. |
+| `Enabled()` | `bool` | Whether captions are shown. |
+| `SetBackground(float amount)` | `void` | How dark the box behind captions is: 0 (none) to 1 (black). |
+| `SetEnabled(bool on)` | `void` | Shows captions at the bottom of the screen, or not (off when the game starts). |
+| `Show(string text, float seconds = 0.0f, string speaker = "")` | `void` | A caption for what's heard: words, or [a door creaks]. `text` and `speaker` can be localization keys. Without `seconds` it stays as long as it takes to read. Call it whether captions are on or not. An Audio Source has a Caption of its own. |
 
 ## Display
 
@@ -614,6 +653,7 @@ Plays a sound asset (engine/audio). Started by the script system on Play when `p
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
 | `Clip` | `string` | get, set | asset path, e.g. "Audio/music.wav" |
+| `Caption` | `string` | get, set |  |
 | `Volume` | `float` | get, set |  |
 | `Pitch` | `float` | get, set |  |
 | `Loop` | `bool` | get, set |  |

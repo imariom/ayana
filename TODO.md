@@ -848,12 +848,13 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Depends on: 3.11
   - Approach: a third RHI backend, tried in CI on Windows' software adapter. Console code stays in private repositories (D-001)
 
-- [ ] **6.9 Game accessibility, analytics and build automation** `[REACH]` `[L]`
+- [x] **6.9 Game accessibility, analytics and build automation** `[REACH]` `[L]` (D-382, D-383, D-384)
   - Why: helps finished games reach and keep more players
   - Current state: editor Reduce motion (`editor/app/Preferences.cpp`) and engine CI
   - Done when: games get text scaling, color-blind filters and captions; builds run from one command in CI; analytics is opt-in
   - Depends on: 0.14
   - Approach: three separate pieces; accessibility first
+  - Docs: manual ship/accessibility, ship/analytics and ship/build-automation, tutorials settings-for-everyone, what-players-do
 
 - [ ] **6.10 Ray tracing** `[3D]` `[XL]`
   - Why: higher image quality on strong hardware
