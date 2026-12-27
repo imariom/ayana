@@ -377,21 +377,21 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         const float bw = m.inputHeight + 4.0f;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(p, {p.x + w - 4.0f * bw - 4.0f, p.y + m.inputHeight}, c.bgSelected.u32(), m.radiusInput);
-        const bool map = assets::isMapFile(path.substr(path.find_last_of('.') + 1));
-        ui::drawIcon(dl, map ? icons::kMap : icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accentText.u32());
+        const bool map = assets::madeElsewhere(path), spine = path.ends_with(".json");
+        ui::drawIcon(dl, spine ? icons::kUser : map ? icons::kMap : icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accentText.u32());
         const std::string label = path.substr(path.find_last_of('/') + 1) + (prefab ? "" : "  (missing)") +
                                   (prefabRoot != id ? "  · part" : "");
         const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi, label);
         ui::drawText(dl, fonts().medium, m.fontUi, {p.x + 28.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
                      c.textOnSelected.u32(), label);
         ImGui::SetCursorScreenPos({p.x + w - 4.0f * bw, p.y});
-        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, map ? "Open the map in its program" : "Open Prefab", false, true) && ctx.openSceneAsset)
+        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, spine ? "Open its file" : map ? "Open the map in its program" : "Open Prefab", false, true) && ctx.openSceneAsset)
             ctx.openSceneAsset(path);
         ImGui::SameLine(0.0f, 4.0f);
         if (ui::iconButton("##selectprefab", icons::kSearch, m.inputHeight, "Select the prefab asset", false, true)) ctx.selectedAsset = path;
         ImGui::SameLine(0.0f, 4.0f);
-        ImGui::BeginDisabled(ctx.playing || !prefab || map); // only its own program writes a map (D-376)
-        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, map ? "A map is changed in the program it was made with" : "Apply: write this instance to the prefab", false, true))
+        ImGui::BeginDisabled(ctx.playing || !prefab || map); // only its own program writes such a file (D-376, D-378)
+        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, spine ? "It's changed in Spine" : map ? "A map is changed in the program it was made with" : "Apply: write this instance to the prefab", false, true))
             if (const std::string error = ctx.commands->applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
         ImGui::EndDisabled();
         ImGui::BeginDisabled(ctx.playing || !prefab);
@@ -595,6 +595,10 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Haze2D>()) filter = hazeFieldVisible;
                 if (t->id == reflect::typeId<scene::MaterialValues>() && shadedMaterial(ctx, id))
                     filter = [](const reflect::FieldInfo& f, const void*) { return f.name != "values"; }; // rows of their own (D-355)
+                if (t->id == reflect::typeId<scene::SpriteSkin>()) // what it wears is picked in a row of its own, and Spine makes its own mesh (D-378)
+                    filter = [](const reflect::FieldInfo& f, const void* skin) {
+                        return f.name != "outfit" && (static_cast<const scene::SpriteSkin*>(skin)->slots.empty() || (f.name != "detail" && f.name != "outlineAlpha"));
+                    };
                 if (t->id == reflect::typeId<scene::CameraComponent>()) filter = cameraFieldVisible;
                 if (t->id == reflect::typeId<scene::PostProcessing3D>()) filter = postFieldVisible;
                 if (t->id == reflect::typeId<scene::Animator3D>()) filter = animator3DFieldVisible;

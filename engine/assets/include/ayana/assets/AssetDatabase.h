@@ -20,6 +20,8 @@ const char* toString(AssetType type);
 inline bool isPrefabLike(AssetType t) { return t == AssetType::Prefab || t == AssetType::Ui; }
 // Classifies a file extension (".png", "png", ".LUA", ...).
 AssetType typeFromExtension(std::string_view extension);
+// Whether a prefab, by its path, is another program's file, which Ayana only reads: a map (D-376), or a character of Spine's (D-378).
+bool madeElsewhere(std::string_view prefabPath);
 
 struct AssetInfo {
     std::string path;      // relative to the Assets folder, '/' separators: "Textures/player.png"

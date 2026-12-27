@@ -1,10 +1,15 @@
 #include "ayana/scene/SpriteSkin.h"
 
+#include "ayana/render/TextureCache.h"
+#include "ayana/scene/Scene.h"
+#include "ayana/scene/Sprites.h"
+
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <cfloat>
 #include <cmath>
+#include <tuple>
 
 namespace ayana::scene {
 
@@ -162,11 +167,6 @@ float segmentDistance(vec2 p, vec2 a, vec2 b) {
     const float l2 = dot(ab, ab);
     const float t = l2 > 0.0f ? std::clamp(dot(p - a, ab) / l2, 0.0f, 1.0f) : 0.0f;
     return length(p - (a + ab * t));
-}
-
-// Where a bone lies at rest, as a transform of the sprite's plane.
-mat4 restOf(const SpriteBone& b) {
-    return trs({b.start.x, b.start.y, 0.0f}, quat::fromAxisAngle({0, 0, 1}, b.angle * kPi / 180.0f), {1, 1, 1});
 }
 
 i32 parentOf(const SpriteSkin& skin, usize i) {
@@ -363,151 +363,510 @@ bool skinReady(const SpriteSkin& skin) {
     return skin.bones.empty() || (skin.influences.size() == n * 4 && skin.weights.size() == n * 4);
 }
 
-u64 boneHash(const SpriteSkin& skin) {
-    u64 h = 1469598103934665603ull;
-    const auto mix = [&](u64 v) {
-        h ^= v;
-        h *= 1099511628211ull;
+Place2D Place2D::inverse() const {
+    float d = area();
+    if (std::abs(d) < 1e-12f) d = d < 0.0f ? -1e-12f : 1e-12f;
+    Place2D r{{y.y / d, -x.y / d}, {-y.x / d, x.x / d}, {}};
+    r.at = r.way(at) * -1.0f;
+    return r;
+}
+
+Place2D Place2D::of(const BonePlace2D& p) {
+    const float c = std::cos(p.turn), s = std::sin(p.turn);
+    return {vec2{c, s} * p.size.x, vec2{c * p.slant - s * p.size.y, s * p.slant + c * p.size.y}, p.at};
+}
+
+BonePlace2D Place2D::parts() const {
+    BonePlace2D p;
+    p.at = at;
+    const float along = length(x);
+    p.turn = along > 1e-9f ? std::atan2(x.y, x.x) : length(y) > 1e-9f ? std::atan2(-y.x, y.y) : 0.0f;
+    const vec2 right{std::cos(p.turn), std::sin(p.turn)};
+    p.size = {along, right.x * y.y - right.y * y.x};
+    p.slant = dot(right, y);
+    return p;
+}
+
+Place2D boneRest(const SpriteBone& b) { return Place2D::of({b.start, b.angle * kPi / 180.0f, b.size, b.slant}); }
+Place2D boneHold(const SpriteBone& b) { return Place2D::of({b.start, b.angle * kPi / 180.0f, {1.0f, 1.0f}, 0.0f}); }
+vec2 boneTip(const SpriteBone& b) { return {std::abs(b.size.x) > 1e-6f ? b.length / b.size.x : b.length, 0.0f}; }
+
+// --- Inverse kinematics (D-378) ---
+
+vec2 SkinPlace::toWorld(vec2 p) const {
+    const vec2 l{p.x * scale.x * (flip ? -1.0f : 1.0f), p.y * scale.y};
+    return center + vec2{l.x * cos - l.y * sin, l.x * sin + l.y * cos};
+}
+
+vec2 SkinPlace::toLocal(vec2 w) const {
+    const vec2 d = w - center;
+    const vec2 l{d.x * cos + d.y * sin, -d.x * sin + d.y * cos};
+    return {scale.x != 0.0f ? l.x / scale.x * (flip ? -1.0f : 1.0f) : 0.0f, scale.y != 0.0f ? l.y / scale.y : 0.0f};
+}
+
+SkinPlace skinPlace(const Scene& scene, EntityId id, render::TextureCache* textures) {
+    const mat4 w = scene.worldMatrix(id);
+    const SpriteRenderer* sprite = scene.get<SpriteRenderer>(id);
+    SkinPlace p;
+    p.center = {w.cols[3].x, w.cols[3].y};
+    p.scale = {length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+    float turn = std::atan2(w.cols[0].y, w.cols[0].x);
+    if (sprite) {
+        p.flip = sprite->flipX;
+        const render::CachedTexture* tex = textures && !sprite->texture.empty() ? textures->get(sprite->texture) : nullptr;
+        if (tex && !tex->failed) {
+            const SpritePlacement at = placeSprite(*sprite, *tex, w);
+            p.center = at.center;
+            turn = at.rotation;
+        }
+    }
+    p.cos = std::cos(turn);
+    p.sin = std::sin(turn);
+    return p;
+}
+
+void bonePlace(const SpriteSkin& skin, usize b, vec2& start, vec2& end) {
+    start = skin.bones[b].start;
+    end = boneEnd(skin.bones[b]);
+    if (skin.pose.size() != skin.bones.size()) return;
+    const vec2 tip = boneHold(skin.bones[b]).point(boneTip(skin.bones[b]));
+    const vec3 s = transformPoint(skin.pose[b], {start.x, start.y, 0.0f}), e = transformPoint(skin.pose[b], {tip.x, tip.y, 0.0f});
+    start = {s.x, s.y};
+    end = {e.x, e.y};
+}
+
+namespace {
+float cross2(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
+float turnFrom(vec2 a, vec2 b) { return std::atan2(cross2(a, b), dot(a, b)); } // radians, counter-clockwise
+} // namespace
+
+void aimBones(const SpriteSkin& skin, std::span<Place2D> given, const SkinAim& aim) {
+    const usize count = skin.bones.size();
+    if (aim.bone < 0 || static_cast<usize>(aim.bone) >= count || given.size() != count || !(aim.weight > 0.0f)) return;
+    // The bones that turn, the topmost first.
+    std::vector<usize> chain;
+    for (i32 n = aim.bone; n >= 0 && chain.size() < static_cast<usize>(aim.look ? 1 : std::max(aim.bones, 1)); n = parentOf(skin, static_cast<usize>(n)))
+        chain.insert(chain.begin(), static_cast<usize>(n));
+    const usize links = chain.size();
+    std::vector<Place2D> places(given.begin(), given.end());
+    // Where link `i` begins, and after the last one, where the chain ends.
+    const auto joint = [&](usize i) { return i < links ? places[chain[i]].at : places[chain.back()].point(boneTip(skin.bones[chain.back()])); };
+    vec2 target = aim.point;
+    if (aim.toBone >= 0) {
+        if (static_cast<usize>(aim.toBone) >= count) return;
+        for (i32 n = aim.toBone; n >= 0; n = parentOf(skin, static_cast<usize>(n)))
+            if (static_cast<usize>(n) == chain.front()) return; // it would move with what reaches for it
+        target = places[static_cast<usize>(aim.toBone)].at;
+    }
+    if (!std::isfinite(target.x) || !std::isfinite(target.y)) return;
+    // Turns a bone about where it starts, and all that hangs from it.
+    const auto turnAll = [&](std::span<Place2D> all, usize bone, float by) {
+        const float c = std::cos(by), s = std::sin(by);
+        const vec2 about = all[bone].at;
+        const auto turned = [&](vec2 v) { return vec2{v.x * c - v.y * s, v.x * s + v.y * c}; };
+        std::vector<bool> with(count, false);
+        for (usize i = bone; i < count; ++i) {
+            const i32 parent = parentOf(skin, i);
+            with[i] = i == bone || (parent >= 0 && with[static_cast<usize>(parent)]);
+            if (with[i]) all[i] = {turned(all[i].x), turned(all[i].y), about + turned(all[i].at - about)};
+        }
     };
-    const auto rounded = [](float v) { return static_cast<u64>(static_cast<i64>(std::lround(static_cast<double>(v) * 1e4))); };
-    mix(skin.bones.size());
-    for (const SpriteBone& b : skin.bones) {
-        for (const char ch : b.name) mix(static_cast<u8>(ch));
-        mix(static_cast<u64>(static_cast<i64>(b.parent)));
-        mix(rounded(b.start.x)), mix(rounded(b.start.y)), mix(rounded(b.angle)), mix(rounded(b.length));
-    }
-    return h;
-}
-
-const SpriteRig& spriteRig(SpriteSkin& skin) {
-    const u64 hash = boneHash(skin);
-    if (skin.rig && skin.rig->madeFor == hash) return *skin.rig;
-    auto made = std::make_shared<SpriteRig>();
-    made->madeFor = hash;
-    for (usize i = 0; i < skin.bones.size(); ++i) {
-        const SpriteBone& b = skin.bones[i];
-        const i32 p = parentOf(skin, i);
-        const mat4 rest = restOf(b);
-        const mat4 local = p >= 0 ? inverse(restOf(skin.bones[static_cast<usize>(p)])) * rest : rest;
-        const float turn = b.angle - (p >= 0 ? skin.bones[static_cast<usize>(p)].angle : 0.0f);
-        assets::ModelNode node;
-        node.name = b.name;
-        node.parent = p;
-        node.position = {local.cols[3].x, local.cols[3].y, 0.0f};
-        node.rotation = quat::fromAxisAngle({0, 0, 1}, turn * kPi / 180.0f);
-        made->rig.nodes.push_back(std::move(node));
-        assets::ModelJoint joint;
-        joint.node = static_cast<u32>(i);
-        joint.toJoint = inverse(rest);
-        joint.boxMin = {1, 1, 1}; // nothing to bound: the renderer bounds the points itself
-        joint.boxMax = {-1, -1, -1};
-        made->rig.joints.push_back(joint);
-    }
-    skin.rig = std::move(made);
-    return *skin.rig;
-}
-
-assets::ModelClip boneClip(const AnimationClip2D& clip, const SpriteSkin& skin, const Rig& rig) {
-    using Kind = AnimationClip2D::BoneTrack::Kind;
-    using Path = assets::ModelClip::Path;
-    assets::ModelClip out;
-    out.seconds = clip.length();
-    for (const AnimationClip2D::BoneTrack& t : clip.bones) {
-        const i32 node = rig.node(t.bone);
-        if (node < 0 || static_cast<usize>(node) >= skin.bones.size() || t.keys.empty()) continue;
-        const assets::ModelNode& rest = rig.nodes[static_cast<usize>(node)];
-        assets::ModelClip::Channel c;
-        c.node = static_cast<u32>(node);
-        c.path = t.kind == Kind::Turn ? Path::Rotation : t.kind == Kind::Move ? Path::Position : Path::Scale;
-        for (const auto& k : t.keys) {
-            c.times.push_back(k.at);
-            if (t.kind == Kind::Turn) {
-                const quat q = rest.rotation * quat::fromAxisAngle({0, 0, 1}, k.value.x * kPi / 180.0f);
-                c.values.push_back({q.x, q.y, q.z, q.w});
-            } else if (t.kind == Kind::Move) {
-                c.values.push_back({rest.position.x + k.value.x, rest.position.y + k.value.y, 0.0f, 0.0f});
-            } else {
-                c.values.push_back({k.value.x, k.value.y, 1.0f, 0.0f});
+    std::vector<float> turns(links, 0.0f);
+    const auto turn = [&](usize link, float by) {
+        turns[link] = by;
+        turnAll(places, chain[link], by);
+    };
+    const vec2 root = joint(0);
+    if (links == 1) {
+        const vec2 has = joint(1) - root, wants = target - root;
+        if (length(has) < 1e-6f || length(wants) < 1e-6f) return;
+        turn(0, std::clamp(turnFrom(has, wants), -std::max(aim.limit, 0.0f), std::max(aim.limit, 0.0f)));
+    } else {
+        std::vector<vec2> at;
+        std::vector<float> lengths;
+        for (usize i = 0; i <= links; ++i) at.push_back(joint(i));
+        float whole = 0.0f;
+        for (usize i = 0; i < links; ++i) whole += lengths.emplace_back(length(at[i + 1] - at[i]));
+        if (whole < 1e-6f) return;
+        const vec2 to = target - root;
+        const float far = length(to);
+        const vec2 along = far > 1e-6f ? to / far : normalize(at[links] - root + vec2{1e-9f, 0.0f});
+        if (links == 2) {
+            const float upper = lengths[0], lower = lengths[1];
+            if (upper < 1e-6f || lower < 1e-6f) return;
+            const float away = std::clamp(far, std::abs(upper - lower), upper + lower);
+            float side = cross2(at[2] - root, at[1] - root) < 0.0f ? -1.0f : 1.0f; // left of the line to its end
+            if (aim.bend != SpriteBend::AsPosed) side = aim.bend == SpriteBend::Left ? 1.0f : -1.0f;
+            if (aim.pole) side = cross2(along, *aim.pole - root) < 0.0f ? -1.0f : 1.0f;
+            const float c = away > 1e-6f ? std::clamp((upper * upper + away * away - lower * lower) / (2.0f * upper * away), -1.0f, 1.0f) : 0.0f;
+            at[1] = root + along * (upper * c) + vec2{-along.y, along.x} * (side * upper * std::sqrt(1.0f - c * c));
+            at[2] = root + along * away;
+        } else if (far >= whole) { // out of reach: straight at it
+            for (usize i = 0; i < links; ++i) at[i + 1] = at[i] + along * lengths[i];
+        } else {
+            // From both ends in turn, each link keeping its length (FABRIK). One in a straight line at the target can't choose a side: it's bent a little first.
+            float bent = 0.0f;
+            for (usize i = 1; i <= links; ++i) bent = std::max(bent, std::abs(cross2(along, at[i] - root)));
+            if (bent < 1e-3f * whole)
+                for (usize i = 1; i < links; ++i) at[i] += vec2{-along.y, along.x} * (0.05f * whole);
+            const auto pull = [](vec2 from, vec2 toward, float by) {
+                const vec2 d = toward - from;
+                const float l = length(d);
+                return l > 1e-9f ? from + d * (by / l) : from + vec2{by, 0.0f};
+            };
+            for (int step = 0; step < 32 && (step == 0 || length(at[links] - target) > 1e-4f * whole); ++step) {
+                at[links] = target;
+                for (usize i = links; i-- > 0;) at[i] = pull(at[i + 1], at[i], lengths[i]);
+                at[0] = root;
+                for (usize i = 0; i < links; ++i) at[i + 1] = pull(at[i], at[i + 1], lengths[i]);
             }
         }
-        out.channels.push_back(std::move(c));
+        for (usize i = 0; i < links; ++i) {
+            const vec2 has = joint(i + 1) - joint(i), wants = at[i + 1] - at[i];
+            if (length(has) > 1e-6f && length(wants) > 1e-6f) turn(i, turnFrom(has, wants));
+        }
+    }
+    for (usize i = 0; i < links; ++i)
+        if (turns[i] != 0.0f) turnAll(given, chain[i], turns[i] * std::min(aim.weight, 1.0f));
+}
+
+std::vector<SkinAim> skinAims(const Scene& scene, EntityId id, const SpriteSkin& skin, render::TextureCache* textures) {
+    std::vector<SkinAim> out;
+    if (skin.reaches.empty() && skin.aims.empty()) return out;
+    const SkinPlace place = skinPlace(scene, id, textures);
+    const auto named = [&](std::string_view name) {
+        const auto it = name.empty() ? skin.bones.end() : std::ranges::find(skin.bones, name, &SpriteBone::name);
+        return it == skin.bones.end() ? -1 : static_cast<i32>(it - skin.bones.begin());
+    };
+    for (const SpriteReach& r : skin.reaches) {
+        SkinAim a{.bone = named(r.bone), .bones = r.bones, .bend = r.bend, .weight = std::min(r.weight, 1.0f)};
+        if (scene.exists(r.target)) {
+            const vec3 p = scene.worldMatrix(r.target).cols[3].xyz();
+            a.point = place.toLocal({p.x, p.y});
+        } else if ((a.toBone = named(r.toBone)) < 0) {
+            continue;
+        }
+        if (a.bone >= 0) out.push_back(a);
+    }
+    for (const SpriteSkin::Aim& r : skin.aims) {
+        SkinAim a{.bone = named(r.bone), .point = place.toLocal(r.point), .weight = std::min(r.weight, 1.0f), .look = r.look, .limit = r.limit};
+        if (r.pole) a.pole = place.toLocal(*r.pole);
+        if (a.bone >= 0) out.push_back(a);
     }
     return out;
 }
 
-void poseSpriteSkin(SpriteSkin& skin, const AnimationClip2D* clip, float seconds, const AnimationClip2D* from, float fromSeconds, float part) {
-    const Rig& rig = spriteRig(skin).rig;
-    if (rig.nodes.empty()) {
+// --- The pose ---
+
+namespace {
+// The keys around a time, and how far it is from the first to the second.
+template <typename Keys, typename At> std::tuple<usize, usize, float> between(const Keys& keys, float time, At at) {
+    usize next = 0;
+    while (next < keys.size() && at(keys[next]) <= time) ++next;
+    const usize a = next > 0 ? next - 1 : 0, b = std::min(next, keys.size() - 1);
+    const float gap = at(keys[b]) - at(keys[a]);
+    return {a, b, gap > 0.0f ? std::clamp((time - at(keys[a])) / gap, 0.0f, 1.0f) : 0.0f};
+}
+
+float shortWay(float turn) { return turn - kTwoPi * std::round(turn / kTwoPi); }
+
+BonePlace2D mixed(const BonePlace2D& a, const BonePlace2D& b, float part, bool shortest) {
+    const float by = b.turn - a.turn;
+    return {a.at + (b.at - a.at) * part, a.turn + (shortest ? shortWay(by) : by) * part, a.size + (b.size - a.size) * part, a.slant + (b.slant - a.slant) * part};
+}
+
+i32 boneNamed(const SpriteSkin& skin, std::string_view name) {
+    const auto it = std::ranges::find(skin.bones, name, &SpriteBone::name);
+    return it == skin.bones.end() ? -1 : static_cast<i32>(it - skin.bones.begin());
+}
+
+float timeIn(const AnimationClip2D& clip, float seconds) {
+    const float whole = clip.length();
+    if (whole <= 0.0f) return 0.0f;
+    if (!clip.loop) return std::clamp(seconds, 0.0f, whole);
+    const float t = std::fmod(seconds, whole);
+    return t < 0.0f ? t + whole : t;
+}
+
+// Each bone on the one it hangs from, as a clip has it.
+void sampleBones(const SpriteSkin& skin, const AnimationClip2D& clip, float seconds, std::vector<BonePlace2D>& places) {
+    using Kind = AnimationClip2D::BoneTrack::Kind;
+    const float time = timeIn(clip, seconds);
+    if (const SkinClip2D* made = clip.skin.get(); made && made->frames > 0) {
+        const usize n = made->bones.size();
+        const float at = std::clamp(time * made->rate, 0.0f, static_cast<float>(made->frames - 1));
+        const auto a = static_cast<usize>(at), b = std::min(a + 1, static_cast<usize>(made->frames - 1));
+        for (usize i = 0; i < n; ++i) {
+            const i32 bone = i < skin.bones.size() && skin.bones[i].name == made->bones[i] ? static_cast<i32>(i) : boneNamed(skin, made->bones[i]);
+            if (bone < 0) continue;
+            BonePlace2D p = mixed(made->places[a * n + i], made->places[b * n + i], at - static_cast<float>(a), false);
+            p.at *= skin.unit;
+            places[static_cast<usize>(bone)] = p;
+        }
+        return;
+    }
+    for (const AnimationClip2D::BoneTrack& t : clip.bones) {
+        const i32 bone = boneNamed(skin, t.bone);
+        if (bone < 0 || t.keys.empty()) continue;
+        const auto [a, b, part] = between(t.keys, time, [](const auto& k) { return k.at; });
+        const vec2 v = t.keys[a].value + (t.keys[b].value - t.keys[a].value) * part;
+        BonePlace2D& p = places[static_cast<usize>(bone)];
+        if (t.kind == Kind::Turn) p.turn += v.x * kPi / 180.0f;
+        else if (t.kind == Kind::Move) p.at += v;
+        else p.size = {p.size.x * v.x, p.size.y * v.y}, p.slant *= v.y;
+    }
+}
+
+// The names between a text's commas, without the spaces around them.
+template <typename F> void eachName(std::string_view text, F f) {
+    while (!text.empty()) {
+        const usize comma = text.find(',');
+        std::string_view one = text.substr(0, comma);
+        while (!one.empty() && one.front() == ' ') one.remove_prefix(1);
+        while (!one.empty() && one.back() == ' ') one.remove_suffix(1);
+        if (!one.empty()) f(one);
+        text.remove_prefix(comma == std::string_view::npos ? text.size() : comma + 1);
+    }
+}
+
+// The part a slot shows by a name: of an outfit it wears, else one that's in all of them.
+const SpritePart* partFor(const SpriteSkin& skin, i32 slot, std::string_view shape) {
+    const SpritePart* always = nullptr;
+    if (shape.empty()) return nullptr;
+    for (const SpritePart& p : skin.parts) {
+        if (p.slot != slot || p.shape != shape) continue;
+        if (p.outfit.empty()) always = &p;
+        else if (wears(skin, p.outfit)) return &p;
+    }
+    return always;
+}
+
+// What the slots show, and how their parts' points are moved.
+void sampleSlots(SpriteSkin& skin, const AnimationClip2D* clip, float seconds) {
+    skin.showing.clear();
+    skin.order.clear();
+    skin.bent.clear();
+    if (skin.slots.empty()) return;
+    for (const SpriteSlot& s : skin.slots) skin.showing.push_back({s.shape, s.color});
+    const SkinClip2D* made = clip ? clip->skin.get() : nullptr;
+    if (!made) return;
+    const float time = timeIn(*clip, seconds);
+    const auto slotNamed = [&](std::string_view name) {
+        const auto it = std::ranges::find(skin.slots, name, &SpriteSlot::name);
+        return it == skin.slots.end() ? -1 : static_cast<i32>(it - skin.slots.begin());
+    };
+    for (const auto& [name, keys] : made->shapes)
+        if (const i32 slot = slotNamed(name); slot >= 0)
+            for (const SkinClip2D::Shape& k : keys)
+                if (k.at <= time + 1e-5f) skin.showing[static_cast<usize>(slot)].shape = k.name;
+    for (const auto& [name, colors] : made->colors)
+        if (const i32 slot = slotNamed(name); slot >= 0 && !colors.empty()) {
+            const float at = std::clamp(time * made->rate, 0.0f, static_cast<float>(colors.size() - 1));
+            const auto a = static_cast<usize>(at), b = std::min(a + 1, colors.size() - 1);
+            skin.showing[static_cast<usize>(slot)].color = colors[a] + (colors[b] - colors[a]) * (at - static_cast<float>(a));
+        }
+    for (const SkinClip2D::Order& o : made->orders)
+        if (o.at <= time + 1e-5f && o.slots.size() == skin.slots.size()) skin.order = o.slots;
+    for (const SkinClip2D::Bend& bend : made->bends) {
+        const i32 slot = slotNamed(bend.slot);
+        if (slot < 0 || bend.times.empty() || time < bend.times.front() || skin.showing[static_cast<usize>(slot)].shape != bend.shape) continue;
+        for (const SpritePart& p : skin.parts) {
+            if (p.slot != slot || p.shape != bend.shape || p.outfit != bend.outfit) continue;
+            const auto [a, b, part] = between(bend.times, time, [](float t) { return t; });
+            const usize from = static_cast<usize>(p.firstPoint) * 4, n = static_cast<usize>(p.points) * 4;
+            if (bend.moves[a].size() != n || bend.moves[b].size() != n || from + n > skin.holds.size()) continue;
+            if (skin.bent.empty()) skin.bent.assign(skin.holds.size(), {});
+            for (usize i = 0; i < n; ++i) skin.bent[from + i] = (bend.moves[a][i] + (bend.moves[b][i] - bend.moves[a][i]) * part) * skin.unit;
+        }
+    }
+}
+} // namespace
+
+void poseSpriteSkin(SpriteSkin& skin, const AnimationClip2D* clip, float seconds, const AnimationClip2D* from, float fromSeconds, float part,
+                    std::span<const SkinAim> aims) {
+    const usize n = skin.bones.size();
+    sampleSlots(skin, clip, seconds);
+    if (n == 0) {
         skin.pose.clear();
         return;
     }
-    Pose pose = restPose(rig);
-    const auto sample = [&](const AnimationClip2D& c, float t, Pose& into) {
-        if (c.bones.empty()) return;
-        const assets::ModelClip mc = boneClip(c, skin, rig);
-        sampleClip(mc, clipTime(mc, t, c.loop), into);
-    };
-    if (from && part < 1.0f) sample(*from, fromSeconds, pose);
+    std::vector<BonePlace2D> rest;
+    std::vector<Place2D> places;
+    for (usize i = 0; i < n; ++i) {
+        places.push_back(boneRest(skin.bones[i]));
+        const i32 p = parentOf(skin, i);
+        rest.push_back((p >= 0 ? places[static_cast<usize>(p)].inverse() * places[i] : places[i]).parts());
+    }
+    std::vector<BonePlace2D> now = rest;
+    if (from && part < 1.0f) sampleBones(skin, *from, fromSeconds, now);
     if (clip) {
-        Pose to = restPose(rig);
-        sample(*clip, seconds, to);
-        if (from && part < 1.0f) blendPose(pose, to, std::clamp(part, 0.0f, 1.0f));
-        else pose = std::move(to);
+        std::vector<BonePlace2D> to = rest;
+        sampleBones(skin, *clip, seconds, to);
+        if (from && part < 1.0f)
+            for (usize i = 0; i < n; ++i) now[i] = mixed(now[i], to[i], std::clamp(part, 0.0f, 1.0f), true);
+        else now = std::move(to);
     }
     for (const auto& [name, degrees] : skin.turns)
-        if (const i32 node = rig.node(name); node >= 0 && degrees != 0.0f) {
-            Pose::Place& place = pose.places[static_cast<usize>(node)];
-            place.rotation = normalize(place.rotation * quat::fromAxisAngle({0, 0, 1}, degrees * kPi / 180.0f));
-        }
-    skin.pose = skinning(rig, nodePlaces(rig, pose)).joints;
+        if (const i32 bone = boneNamed(skin, name); bone >= 0) now[static_cast<usize>(bone)].turn += degrees * kPi / 180.0f;
+    for (usize i = 0; i < n; ++i) {
+        const i32 p = parentOf(skin, i);
+        places[i] = p >= 0 ? places[static_cast<usize>(p)] * Place2D::of(now[i]) : Place2D::of(now[i]);
+    }
+    for (const SkinAim& aim : aims) aimBones(skin, places, aim);
+    skin.pose.clear();
+    for (usize i = 0; i < n; ++i) {
+        const Place2D m = places[i] * boneHold(skin.bones[i]).inverse();
+        mat4 to = mat4::identity();
+        to.cols[0] = {m.x.x, m.x.y, 0.0f, 0.0f};
+        to.cols[1] = {m.y.x, m.y.y, 0.0f, 0.0f};
+        to.cols[3] = {m.at.x, m.at.y, 0.0f, 1.0f};
+        skin.pose.push_back(to);
+    }
 }
 
-void skinnedPoints(const SpriteSkin& skin, std::vector<vec2>& out, std::vector<float>* turns) {
-    const usize n = skin.points.size();
-    out.assign(skin.points.begin(), skin.points.end());
-    if (turns) turns->assign(n, 0.0f);
-    if (skin.pose.empty() || skin.pose.size() != skin.bones.size() || skin.influences.size() != n * 4 || skin.weights.size() != n * 4) return;
-    for (usize i = 0; i < n; ++i) {
-        const vec3 p{skin.points[i].x, skin.points[i].y, 0.0f};
+// --- What's drawn ---
+
+namespace {
+struct Points { // where a skin's points are now
+    const SpriteSkin& skin;
+    bool posed, holds, bent;
+    explicit Points(const SpriteSkin& s)
+        : skin(s), posed(!s.pose.empty() && s.pose.size() == s.bones.size() && s.influences.size() == s.points.size() * 4 && s.weights.size() == s.points.size() * 4),
+          holds(s.holds.size() == s.points.size() * 4), bent(holds && s.bent.size() == s.holds.size()) {}
+    vec2 at(usize i, float* turn = nullptr) const {
+        if (turn) *turn = 0.0f;
+        if (!posed) return skin.points[i];
         vec2 sum{}, across{};
         float total = 0.0f;
-        for (usize k = 0; k < 4; ++k) {
-            const float w = skin.weights[i * 4 + k];
-            const u8 b = skin.influences[i * 4 + k];
+        for (usize k = i * 4; k < i * 4 + 4; ++k) {
+            const float w = skin.weights[k];
+            const u8 b = skin.influences[k];
             if (w <= 0.0f || b >= skin.pose.size()) continue;
             const mat4& m = skin.pose[b];
-            const vec3 q = transformPoint(m, p);
+            const vec2 p = !holds ? skin.points[i] : bent ? skin.holds[k] + skin.bent[k] : skin.holds[k];
+            const vec3 q = transformPoint(m, {p.x, p.y, 0.0f});
             sum += vec2{q.x, q.y} * w;
             across += vec2{m.cols[0].x, m.cols[0].y} * w;
             total += w;
         }
-        if (total <= 0.0f) continue;
-        out[i] = sum / total;
-        if (turns) (*turns)[i] = std::atan2(across.y, across.x);
+        if (total <= 0.0f) return skin.points[i];
+        if (turn) *turn = std::atan2(across.y, across.x);
+        return sum / total;
+    }
+};
+
+float srgbToLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+
+// The parts it shows, from the back: `f(part, slot's color, additive)`.
+template <typename F> void eachPart(const SpriteSkin& skin, F f) {
+    for (usize k = 0; k < skin.slots.size(); ++k) {
+        const i32 slot = skin.order.size() == skin.slots.size() ? skin.order[k] : static_cast<i32>(k);
+        if (slot < 0 || static_cast<usize>(slot) >= skin.slots.size()) continue;
+        const SpriteSlot& s = skin.slots[static_cast<usize>(slot)];
+        if (!s.outfits.empty()) {
+            bool worn = false;
+            eachName(s.outfits, [&](std::string_view name) { worn |= wears(skin, name); });
+            if (!worn) continue;
+        }
+        const bool posed = skin.showing.size() == skin.slots.size();
+        const vec4 color = posed ? skin.showing[static_cast<usize>(slot)].color : s.color;
+        const SpritePart* part = partFor(skin, slot, posed ? skin.showing[static_cast<usize>(slot)].shape : s.shape);
+        if (!part || part->firstTriangle < 0 || part->triangles <= 0 || static_cast<usize>(part->firstTriangle + part->triangles) > skin.triangles.size()) continue;
+        f(*part, color, s.additive);
     }
 }
+} // namespace
 
-render::SpriteMesh spriteMeshDraw(const SpriteSkin& skin, vec2 place, vec2 scale, bool flip, float rotation, vec4 uvRect, vec2 frame) {
-    render::SpriteMesh mesh;
-    std::vector<vec2> now;
-    std::vector<float> turned;
-    skinnedPoints(skin, now, &turned);
+bool wears(const SpriteSkin& skin, std::string_view outfit) {
+    bool found = false;
+    eachName(skin.outfit, [&](std::string_view name) { found |= name == outfit; });
+    return found;
+}
+
+std::vector<std::string> outfitsOf(const SpriteSkin& skin) {
+    std::vector<std::string> out;
+    const auto add = [&](std::string_view name) {
+        if (std::ranges::find(out, name) == out.end()) out.emplace_back(name);
+    };
+    for (const SpritePart& p : skin.parts)
+        if (!p.outfit.empty()) add(p.outfit);
+    for (const SpriteSlot& s : skin.slots) eachName(s.outfits, add);
+    return out;
+}
+
+void skinnedPoints(const SpriteSkin& skin, std::vector<vec2>& out, std::vector<float>* turns) {
+    const Points now(skin);
+    out.resize(skin.points.size());
+    if (turns) turns->resize(skin.points.size());
+    for (usize i = 0; i < out.size(); ++i) out[i] = now.at(i, turns ? &(*turns)[i] : nullptr);
+}
+
+std::optional<vec4> skinBounds(const SpriteSkin& skin) {
+    if (!skinReady(skin)) return std::nullopt;
+    const Points now(skin);
+    vec4 box{FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
+    const auto add = [&](usize i) {
+        const vec2 p = now.at(i);
+        box = {std::min(box.x, p.x), std::min(box.y, p.y), std::max(box.z, p.x), std::max(box.w, p.y)};
+    };
+    if (skin.slots.empty())
+        for (usize i = 0; i < skin.points.size(); ++i) add(i);
+    else
+        eachPart(skin, [&](const SpritePart& p, vec4, bool) {
+            for (i32 i = std::max(p.firstPoint, 0); i < p.firstPoint + p.points && static_cast<usize>(i) < skin.points.size(); ++i) add(static_cast<usize>(i));
+        });
+    return box.x <= box.z ? std::optional(box) : std::nullopt;
+}
+
+SpritePlacement placeShown(const SpriteRenderer& sprite, const SpriteSkin* skin, const render::CachedTexture& texture, const mat4& world) {
+    SpritePlacement p = placeSprite(sprite, texture, world);
+    const std::optional<vec4> b = skin && skin->enabled && !skin->slots.empty() ? skinBounds(*skin) : std::nullopt;
+    if (!b) return p;
+    const vec2 scale{length(world.cols[0].xyz()), length(world.cols[1].xyz())};
+    const vec2 mid{(b->x + b->z) * 0.5f * scale.x * (sprite.flipX ? -1.0f : 1.0f), (b->y + b->w) * 0.5f * scale.y};
+    const float c = std::cos(p.rotation), s = std::sin(p.rotation);
+    p.center += vec2{mid.x * c - mid.y * s, mid.x * s + mid.y * c};
+    p.size = {(b->z - b->x) * scale.x, (b->w - b->y) * scale.y};
+    return p;
+}
+
+std::vector<SkinMesh> skinMeshes(const SpriteSkin& skin, vec2 place, vec2 scale, bool flip, float rotation, vec4 uvRect, vec2 frame) {
+    std::vector<SkinMesh> out;
+    const Points now(skin);
     const float c = std::cos(rotation), s = std::sin(rotation), side = flip ? -1.0f : 1.0f;
     const vec2 inv{frame.x != 0.0f ? 1.0f / frame.x : 0.0f, frame.y != 0.0f ? 1.0f / frame.y : 0.0f};
-    mesh.corners.reserve(skin.triangles.size());
-    mesh.uvs.reserve(skin.triangles.size());
-    mesh.turns.reserve(skin.triangles.size());
-    mesh.flipped = flip;
-    for (const i32 t : skin.triangles) {
-        const usize i = static_cast<usize>(t);
-        const vec2 local{now[i].x * scale.x * side, now[i].y * scale.y};
-        mesh.corners.push_back(place + vec2{local.x * c - local.y * s, local.x * s + local.y * c});
-        // Where it rests on the picture: its place in the texture, however it moves.
-        const vec2 f{skin.points[i].x * inv.x + 0.5f, skin.points[i].y * inv.y + 0.5f};
-        mesh.uvs.push_back({uvRect.x + (uvRect.z - uvRect.x) * f.x, uvRect.w + (uvRect.y - uvRect.w) * f.y});
-        mesh.turns.push_back(rotation + turned[i] * side);
+    const bool own = skin.uvs.size() == skin.points.size();
+    const auto add = [&](render::SpriteMesh& mesh, usize from, usize count) {
+        for (usize t = from; t < from + count; ++t) {
+            const usize i = static_cast<usize>(skin.triangles[t]);
+            float turned = 0.0f;
+            const vec2 p = now.at(i, &turned);
+            const vec2 local{p.x * scale.x * side, p.y * scale.y};
+            mesh.corners.push_back(place + vec2{local.x * c - local.y * s, local.x * s + local.y * c});
+            // Where it rests on the picture, or was put on it: its place in the texture, however it moves. Down.
+            const vec2 f = own ? skin.uvs[i] : vec2{skin.points[i].x * inv.x + 0.5f, 0.5f - skin.points[i].y * inv.y};
+            mesh.uvs.push_back({uvRect.x + (uvRect.z - uvRect.x) * f.x, uvRect.y + (uvRect.w - uvRect.y) * f.y});
+            mesh.turns.push_back(rotation + turned * side);
+        }
+    };
+    if (skin.slots.empty()) {
+        out.push_back({});
+        out.back().mesh.flipped = flip;
+        add(out.back().mesh, 0, skin.triangles.size());
+        return out;
     }
-    return mesh;
+    eachPart(skin, [&](const SpritePart& p, vec4 color, bool additive) {
+        const vec4 k{color.x * p.color.x, color.y * p.color.y, color.z * p.color.z, color.w * p.color.w};
+        if (k.w <= 0.0f) return;
+        if (out.empty() || out.back().additive != additive) {
+            out.push_back({.mesh = {}, .additive = additive});
+            out.back().mesh.flipped = flip;
+        }
+        render::SpriteMesh& mesh = out.back().mesh;
+        add(mesh, static_cast<usize>(p.firstTriangle), static_cast<usize>(p.triangles));
+        mesh.colors.resize(mesh.corners.size(), {srgbToLinear(k.x), srgbToLinear(k.y), srgbToLinear(k.z), k.w});
+    });
+    return out;
 }
 
 } // namespace ayana::scene

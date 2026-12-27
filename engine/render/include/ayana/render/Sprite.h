@@ -28,6 +28,7 @@ struct SpriteMesh {
     std::vector<math::vec2> corners;
     std::vector<math::vec2> uvs;
     std::vector<float> turns; // radians: how far each corner's part of the picture is turned, for its normal map
+    std::vector<math::vec4> colors; // linear, times the sprite's; empty: white
     bool flipped = false;      // flipX: normals across are the other way
 };
 

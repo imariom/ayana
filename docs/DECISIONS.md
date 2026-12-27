@@ -4150,6 +4150,23 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-378 Bones that reach, and characters from Spine without Spine's runtime (2026-12-27)
+
+* **A Sprite Skin has a list of reaches:** a bone, the object it reaches for (or another of its bones), how many bones bend, to which side, and how much. They come after the clips and the scripts' turns, in their order.
+  One bone points at the target, two are worked out exactly, and more curl towards it (FABRIK). They're worked out where things are in the world, so a sprite that's mirrored, turned or scaled unevenly
+  reaches the same place. In the editor the pose follows as the target is moved.
+* **`reach_for`, `look_toward` and `joint_position` work on both kinds of character,** 3D's and Sprite Skins. No new functions to learn.
+* **Spine files are read by our own code, written from the documented formats** (JSON export and atlas, versions 3.8 to 4.2). Spine's runtime has a licence of its own that asks each of its users for a Spine
+  licence, so it's not one we could add (D-003); nothing of it is used. Making characters still needs Spine.
+* **The file is the asset,** as with maps (D-376): the `.json` is a prefab, `hero.json#run` is a clip, and the file itself is an animator with a state for each animation. Exporting again updates open scenes and running
+  games. Ayana never writes to it. The Animator panel starts an animator of the project's own from it, for parameters and transitions.
+* **Constraints are worked out when the clip is made,** 60 times a second, and each bone's place is kept. Playing it is then the same for every character, and the one part that's hard to get right (IK, transform and path
+  constraints, and the ways a bone can take on its parent's turn and size) isn't run in the game's loop. The price is memory for long clips.
+* **One mesh with parts:** a Sprite Skin can have slots, and parts for them by outfit. `outfit` names one or several outfits. A character made in Ayana has none and works as before.
+* **`once` works for 2D states too:** the clip stays at its end even if it says that it loops. Spine's animations don't say whether they do.
+* **Not done:** clipping, physics constraints, sequences of pictures (the first shows), two-color tints, the blends Multiply and Screen, pictures on a second atlas page, the binary `.skel` export, and Spine characters in
+  the 3D view. What a file has of these is said in the Console.
+
 ## D-377 One type knows the shape of a tilemap's cells (2026-12-27)
 
 * **`TileGrid`** says where a cell is, which cell is at a point, which ones touch, how far apart two are, and what's drawn first, for square, isometric and hexagonal cells (a point or a side on

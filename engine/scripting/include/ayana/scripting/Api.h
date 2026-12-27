@@ -678,17 +678,18 @@ float entity_clip_time(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Method = clip_length)
 float entity_clip_length(Context& ctx, EntityId e, std::string_view clip = "");
 
-/// Where a joint of the object's animated model is in the world, or nothing without an Animator 3D or a joint by that name.
+/// Where a joint of the object's animated model is in the world, or where a bone of its Sprite Skin starts. Nothing when it has none by that name.
 AYANA_FUNCTION(Group = Entity, Method = joint_position)
 std::optional<math::vec3> entity_joint_position(Context& ctx, EntityId e, std::string_view joint);
 
 /// Bends a limb of the object's animated model so that a joint, a hand or a foot, is at a point in the world, or as near as it reaches. The two joints
 /// above it turn. For this frame, over what the animations do: call it in on_update for as long as it should hold. `weight`: how much of it shows, 0 to 1.
 /// `pole`: a point that the elbow or the knee turns to (default: it bends the way it does in the clip).
+/// With a Sprite Skin, the end of a bone gets there: it turns, and so does the bone it hangs from.
 AYANA_FUNCTION(Group = Entity, Method = reach_for)
 void entity_reach_for(Context& ctx, EntityId e, std::string_view joint, math::vec3 point, float weight = 1.0f, std::optional<math::vec3> pole = std::nullopt);
 
-/// Turns a joint of the object's animated model, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for.
+/// Turns a joint of the object's animated model, or a bone of its Sprite Skin, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for.
 AYANA_FUNCTION(Group = Entity, Method = look_toward)
 void entity_look_toward(Context& ctx, EntityId e, std::string_view joint, math::vec3 point, float weight = 1.0f, float limit = 70.0f);
 

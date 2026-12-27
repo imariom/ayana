@@ -11,6 +11,7 @@
 #include "../app/Widgets.h"
 
 #include "ayana/assets/MapFile.h"
+#include "ayana/assets/SpineFile.h"
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/core/Log.h>
 #include <ayana/render/MaterialCache.h>
@@ -279,6 +280,15 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             ui::debugRect("shader-material");
         }
         ImGui::BeginDisabled(!ctx.assetOps.writeText || ctx.playing);
+        if (asset.type == assets::AssetType::Prefab && asset.extension == "json") { // D-378
+            assets::SpineImport spine = assets::SpineImport::from(asset.settings);
+            if (m_scaleEdit <= 0.0f || !ImGui::IsAnyItemActive()) m_scaleEdit = spine.pixelsPerUnit;
+            floatRow("Pixels/Unit", m_scaleEdit, 0.5f, 0.01f, 4096.0f, "%.4g", "Spine's units, which are its pictures' pixels, in a unit of the world");
+            if (ImGui::IsItemDeactivatedAfterEdit() && m_scaleEdit != spine.pixelsPerUnit && m_scaleEdit > 0.0f) {
+                spine.pixelsPerUnit = m_scaleEdit;
+                apply(spine, "Pixels per unit");
+            }
+        }
         if (assets::isMapFile(asset.extension)) { // how it's brought in (D-376)
             assets::MapImport map = assets::MapImport::from(asset.settings);
             if (textRow("Solid", map.solid, "Names of layers that the player can't walk through, separated by commas. For LDtk, names of IntGrid values too")) apply(map, "Solid layers");

@@ -4,6 +4,7 @@
 
 #include "ayana/core/Log.h"
 #include "ayana/scene/Components.h"
+#include "ayana/scene/SpineImport.h"
 #include "ayana/scene/SpriteSkin.h"
 #include "ayana/core/Profile.h"
 
@@ -616,20 +617,37 @@ void AnimatorSystem2D::invalidate(std::string_view path) {
     if (path.empty()) {
         m_animators.clear();
         m_clips.clear();
+        m_once.clear();
+        m_spines.clear();
         m_warned.clear();
         return;
     }
     m_animators.erase(std::string(path));
     m_clips.erase(std::string(path));
-    const std::string tags = std::string(path) + "#"; // an Aseprite file's tags (D-282)
+    m_spines.erase(std::string(path));
+    const std::string tags = std::string(path) + "#"; // an Aseprite file's tags (D-282), a Spine file's animations (D-378)
+    std::erase_if(m_once, [&](const auto& c) { return c.first == path || c.first.starts_with(tags); });
     std::erase_if(m_clips, [&](const auto& c) { return c.first.starts_with(tags); });
     std::erase_if(m_warned, [&](const auto& w) { return w.first.starts_with(tags); });
     m_warned.erase(std::string(path));
 }
 
+const assets::SpineFile* AnimatorSystem2D::spine(const std::string& path) {
+    if (const auto it = m_spines.find(path); it != m_spines.end()) return it->second.get();
+    const std::optional<std::string> text = m_loader ? m_loader(path) : std::nullopt;
+    std::string error = "it can't be read";
+    std::optional<assets::SpineFile> file = text ? assets::readSpineFile(*text, &error) : std::nullopt;
+    if (!file) log::error("{}: {}", path, error);
+    return (m_spines[path] = file ? std::make_shared<const assets::SpineFile>(std::move(*file)) : nullptr).get();
+}
+
 const AnimatorController2D* AnimatorSystem2D::animator(const std::string& path) {
     if (path.empty()) return nullptr;
     if (const auto it = m_animators.find(path); it != m_animators.end()) return it->second.get();
+    if (path.ends_with(".json")) { // Spine's: a state for each animation (D-378)
+        const assets::SpineFile* file = spine(path);
+        return (m_animators[path] = file ? std::make_unique<AnimatorController2D>(spineAnimator(*file, path)) : nullptr).get();
+    }
     const std::optional<std::string> text = m_loader ? m_loader(path) : std::nullopt;
     std::vector<std::string> errors;
     auto a = text ? std::make_unique<AnimatorController2D>(parseAnimator(*text, errors)) : nullptr;
@@ -645,6 +663,16 @@ const AnimatorController2D* AnimatorSystem2D::animator(const std::string& path) 
 const AnimationClip2D* AnimatorSystem2D::clip(const std::string& path) {
     if (path.empty()) return nullptr;
     if (const auto it = m_clips.find(path); it != m_clips.end()) return it->second.get();
+    // "Art/hero.json#run": an animation of a character made in Spine (D-378).
+    if (const usize hash = path.find(".json#"); hash != std::string::npos) {
+        const assets::SpineFile* file = spine(path.substr(0, hash + 5));
+        std::optional<AnimationClip2D> made = file ? spineClip(*file, path.substr(hash + 6)) : std::nullopt;
+        if (file && !made && !m_warned[path]) {
+            m_warned[path] = true;
+            log::error("Animation clip '{}': the file has no animation of that name", path);
+        }
+        return (m_clips[path] = made ? std::make_unique<AnimationClip2D>(std::move(*made)) : nullptr).get();
+    }
     // "Art/hero.aseprite#run": an Aseprite file's tag, with the file's frames and times (D-282).
     if (const usize hash = path.find('#'); hash != std::string::npos) {
         const std::string file = path.substr(0, hash), tag = path.substr(hash + 1);
@@ -675,6 +703,17 @@ const AnimationClip2D* AnimatorSystem2D::clip(const std::string& path) {
         for (const std::string& e : errors) log::warn("Animation clip '{}': {}", path, e);
     }
     return (m_clips[path] = std::move(c)).get();
+}
+
+const AnimationClip2D* AnimatorSystem2D::clip(const AnimatorController2D::State& state) {
+    const AnimationClip2D* c = clip(state.clip);
+    if (!c || state.loop || !c->loop) return c;
+    std::unique_ptr<AnimationClip2D>& once = m_once[state.clip];
+    if (!once) {
+        once = std::make_unique<AnimationClip2D>(*c);
+        once->loop = false;
+    }
+    return once.get();
 }
 
 namespace {
@@ -758,7 +797,7 @@ void AnimatorSystem2D::step(Scene& scene, EntityId id, float dt, std::vector<Eve
         a.fadeLeft = 0.0f;
     }
     const AnimatorController2D::State* st = ctrl->state(a.state);
-    const AnimationClip2D* stClip = st ? clip(st->clip) : nullptr;
+    const AnimationClip2D* stClip = st ? clip(*st) : nullptr;
     for (const bool any : {true, false}) {
         if (!shown.empty()) break;
         const AnimatorController2D::Transition* taken = nullptr;
@@ -774,7 +813,7 @@ void AnimatorSystem2D::step(Scene& scene, EntityId id, float dt, std::vector<Eve
                 if (float* v = paramSlot(a, c.param)) *v = 0.0f;
         enter(a, taken->to);
         st = ctrl->state(a.state);
-        stClip = st ? clip(st->clip) : nullptr;
+        stClip = st ? clip(*st) : nullptr;
         break;
     }
     if (!st || !stClip) return;
@@ -834,24 +873,31 @@ void AnimatorSystem2D::poseSkins(Scene& scene) {
 void AnimatorSystem2D::poseSkin(Scene& scene, EntityId id, SpriteSkin& skin) {
     if (!skin.enabled || skin.bones.empty() || !scene.isActiveInHierarchy(id)) {
         skin.pose.clear();
+        skin.showing.clear();
+        skin.order.clear();
+        skin.aims.clear();
         return;
     }
     const Animator2D* a = scene.get<Animator2D>(id);
     const AnimatorController2D* ctrl = a && a->enabled && !a->loaded.empty() ? animator(a->loaded) : nullptr;
     const auto clipOf = [&](const std::string& state, float time, float& seconds) -> const AnimationClip2D* {
         const AnimatorController2D::State* st = ctrl ? ctrl->state(state) : nullptr;
-        const AnimationClip2D* c = st ? clip(st->clip) : nullptr;
+        const AnimationClip2D* c = st ? clip(*st) : nullptr;
         seconds = st ? time * st->speed : 0.0f;
-        return c && !c->bones.empty() ? c : nullptr;
+        return c && (!c->bones.empty() || c->skin) ? c : nullptr;
     };
     float now = 0.0f, then = 0.0f;
     const AnimationClip2D* playing = a ? clipOf(a->state, a->time, now) : nullptr;
     const AnimationClip2D* before = a && a->fadeLeft > 0.0f ? clipOf(a->fadeFrom, a->fadeTime, then) : nullptr;
-    if (!playing && !before && skin.turns.empty()) {
+    const std::vector<SkinAim> aims = skinAims(scene, id, skin, m_textures);
+    skin.aims.clear();
+    if (!playing && !before && skin.turns.empty() && aims.empty()) {
         skin.pose.clear();
+        skin.showing.clear();
+        skin.order.clear();
         return;
     }
-    poseSpriteSkin(skin, playing, now, before, then, before ? 1.0f - a->fadeLeft / kBoneFade : 1.0f);
+    poseSpriteSkin(skin, playing, now, before, then, before ? 1.0f - a->fadeLeft / kBoneFade : 1.0f, aims);
 }
 
 bool AnimatorSystem2D::setParam(Scene& scene, EntityId e, std::string_view name, float value,

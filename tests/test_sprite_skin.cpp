@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <span>
 #include <unordered_map>
 
 using namespace ayana;
@@ -160,9 +161,12 @@ TEST_CASE("sprite skin: a clip bends the points with its bones, fades, and scrip
     scene::skinnedPoints(skin, now);
     CHECK(now[8].x == doctest::Approx(4.0f).epsilon(0.02)); // (0, 2), 4 above the shoulder at (0, -2), now 4 to its right
     CHECK(now[8].y == doctest::Approx(-2.0f).epsilon(0.02));
-    // The rig is the 3D path's: a node and a joint for each bone.
-    CHECK(scene::spriteRig(skin).rig.joints.size() == 2);
-    CHECK(scene::spriteRig(skin).rig.node("Lower") == 1);
+    // All the way round, not the short way: halfway in, it's upside down.
+    skin.turns.clear();
+    const scene::AnimationClip2D spin = scene::parseClip("loop = false\nturn = Upper : 0 0, 1 360\n", errors);
+    scene::poseSpriteSkin(skin, &spin, 0.5f);
+    scene::skinnedPoints(skin, now);
+    CHECK(now[8].y == doctest::Approx(-6.0f).epsilon(0.01));
 }
 
 TEST_CASE("sprite skin: an Animator 2D plays its clips on the bones, and leaves the picture alone") {
@@ -202,4 +206,121 @@ TEST_CASE("sprite skin: an Animator 2D plays its clips on the bones, and leaves 
     for (int k = 0; k < 30; ++k) animators.update(s, 0.01f); // past the fade
     scene::skinnedPoints(*s.get<scene::SpriteSkin>(e), now);
     CHECK(now[8].x == doctest::Approx(-2.0f).epsilon(0.02));
+}
+
+namespace {
+// Where a bone's end is now, with an aim over its rest.
+vec2 endAfter(scene::SpriteSkin& skin, usize bone, const scene::SkinAim& aim) {
+    scene::poseSpriteSkin(skin, nullptr, 0.0f, nullptr, 0.0f, 1.0f, std::span(&aim, 1));
+    vec2 start, end;
+    scene::bonePlace(skin, bone, start, end);
+    return end;
+}
+scene::SpriteSkin tail(i32 bones) { // to the right, a unit each
+    scene::SpriteSkin skin;
+    for (i32 i = 0; i < bones; ++i) skin.bones.push_back({std::string(1, static_cast<char>('A' + i)), i - 1, {static_cast<float>(i), 0.0f}, 0.0f, 1.0f});
+    return skin;
+}
+} // namespace
+
+TEST_CASE("sprite skin: two bones reach a point, and bend to the side they're told") {
+    scene::SpriteSkin skin = arm(); // the shoulder at (0, -2), two bones of 2 units, straight up
+    for (const vec2 p : {vec2{1.5f, 0.0f}, vec2{-2.0f, -3.0f}, vec2{0.1f, -1.9f}, vec2{0.0f, -4.5f}})
+        for (const scene::SpriteBend bend : {scene::SpriteBend::Left, scene::SpriteBend::Right}) {
+            const vec2 end = endAfter(skin, 1, {.bone = 1, .point = p, .bend = bend});
+            CHECK(math::length(end - p) < 1e-3f);
+            vec2 elbow, unused;
+            scene::bonePlace(skin, 1, elbow, unused);
+            const vec2 to = p - vec2{0.0f, -2.0f}, out = elbow - vec2{0.0f, -2.0f};
+            CHECK(math::length(out) == doctest::Approx(2.0f)); // no bone gets longer
+            CHECK((to.x * out.y - to.y * out.x > 0.0f) == (bend == scene::SpriteBend::Left));
+        }
+    // Too far: straight at it, as far as it goes.
+    vec2 end = endAfter(skin, 1, {.bone = 1, .point = {10.0f, -2.0f}});
+    CHECK(end.x == doctest::Approx(4.0f));
+    CHECK(end.y == doctest::Approx(-2.0f).epsilon(1e-3));
+    // A pole takes the elbow to its side.
+    (void)endAfter(skin, 1, {.bone = 1, .point = {2.0f, -2.0f}, .pole = vec2{1.0f, -5.0f}});
+    vec2 elbow, unused;
+    scene::bonePlace(skin, 1, elbow, unused);
+    CHECK(elbow.y < -2.5f);
+    // As posed: the way its clip bends it, whichever that is.
+    for (const float bent : {60.0f, -60.0f}) {
+        skin.turns = {{"Lower", bent}};
+        CHECK(math::length(endAfter(skin, 1, {.bone = 1, .point = {0.0f, 1.0f}}) - vec2{0.0f, 1.0f}) < 1e-3f);
+        scene::bonePlace(skin, 1, elbow, unused);
+        CHECK((elbow.x > 0.0f) == (bent > 0.0f)); // turned left at the elbow: the elbow is on the right
+    }
+    skin.turns.clear();
+    // Half of it shows, and none of it.
+    CHECK(math::length(endAfter(skin, 1, {.bone = 1, .point = {2.0f, -2.0f}, .weight = 0.0f}) - vec2{0.0f, 2.0f}) < 1e-3f);
+    end = endAfter(skin, 1, {.bone = 1, .point = {2.0f, -2.0f}, .bend = scene::SpriteBend::Left, .weight = 0.5f});
+    CHECK(end.x > 0.2f);
+    CHECK(end.y > -1.5f);
+    // The mesh goes along: its top corner is where the bone's end is.
+    (void)endAfter(skin, 1, {.bone = 1, .point = {1.5f, 0.0f}, .bend = scene::SpriteBend::Left});
+    std::vector<vec2> now;
+    scene::skinnedPoints(skin, now);
+    CHECK(math::length(now[8] - vec2{1.5f, 0.0f}) < 0.1f);
+}
+
+TEST_CASE("sprite skin: one bone points at a place, a tail curls to it, and nothing breaks on odd places") {
+    scene::SpriteSkin one = tail(1);
+    CHECK(math::length(endAfter(one, 0, {.bone = 0, .point = {0.0f, 5.0f}, .bones = 1}) - vec2{0.0f, 1.0f}) < 1e-4f);
+    // Looking, by no more than its limit.
+    const vec2 end = endAfter(one, 0, {.bone = 0, .point = {0.0f, 5.0f}, .look = true, .limit = math::radians(30.0f)});
+    CHECK(std::atan2(end.y, end.x) == doctest::Approx(math::radians(30.0f)));
+    scene::SpriteSkin six = tail(6);
+    for (const vec2 p : {vec2{2.0f, 3.0f}, vec2{-3.0f, 0.0f}, vec2{4.0f, 0.0f}, vec2{0.5f, -1.0f}}) {
+        CHECK(math::length(endAfter(six, 5, {.bone = 5, .point = p, .bones = 6}) - p) < 0.02f);
+        for (usize b = 0; b < 6; ++b) {
+            vec2 s, e;
+            scene::bonePlace(six, b, s, e);
+            CHECK(math::length(e - s) == doctest::Approx(1.0f));
+        }
+    }
+    CHECK(math::length(endAfter(six, 5, {.bone = 5, .point = {0.0f, 20.0f}, .bones = 6}) - vec2{0.0f, 6.0f}) < 1e-3f);
+    // More bones asked for than there are, its own start, itself as a target, and a place that isn't one.
+    CHECK(math::length(endAfter(six, 2, {.bone = 2, .point = {1.0f, 1.0f}, .bones = 99}) - vec2{1.0f, 1.0f}) < 0.02f);
+    for (const vec2 p : {vec2{0.0f, 0.0f}, vec2{std::nanf(""), 1.0f}, vec2{INFINITY, 1.0f}}) {
+        const vec2 e = endAfter(six, 1, {.bone = 1, .point = p});
+        CHECK(std::isfinite(e.x));
+        CHECK(std::isfinite(e.y));
+    }
+    CHECK(math::length(endAfter(six, 3, {.bone = 3, .toBone = 5}) - vec2{4.0f, 0.0f}) < 1e-4f); // it hangs from it: left alone
+}
+
+TEST_CASE("sprite skin: in a scene, bones reach for objects and for what scripts say, on a sprite that's moved, turned and mirrored") {
+    scene::Scene s;
+    const scene::EntityId e = s.create("Arm"), ball = s.create("Ball");
+    for (const bool flip : {false, true}) {
+        scene::SpriteRenderer sprite;
+        sprite.flipX = flip;
+        s.set<scene::SpriteRenderer>(e, sprite);
+        scene::SpriteSkin skin = arm();
+        skin.reaches.push_back({.bone = "Lower", .target = ball});
+        s.set<scene::SpriteSkin>(e, skin);
+        s.transform(e).position = {10.0f, 5.0f, 0.0f};
+        s.transform(e).rotation = math::quat::fromAxisAngle({0, 0, 1}, math::radians(30.0f));
+        s.transform(e).scale = {2.0f, 2.0f, 1.0f};
+        s.transform(ball).position = {12.0f, 4.0f, 3.0f};
+        scene::AnimatorSystem2D animators;
+        const auto hand = [&] {
+            vec2 start, end;
+            scene::bonePlace(*s.get<scene::SpriteSkin>(e), 1, start, end);
+            return scene::skinPlace(s, e, nullptr).toWorld(end);
+        };
+        animators.update(s, 0.1f);
+        CHECK(math::length(hand() - vec2{12.0f, 4.0f}) < 1e-3f);
+        // A script's own, for one frame, after the list.
+        s.get<scene::SpriteSkin>(e)->aims.push_back({.bone = "Lower", .point = {9.0f, 3.0f}});
+        animators.update(s, 0.1f);
+        CHECK(math::length(hand() - vec2{9.0f, 3.0f}) < 1e-3f);
+        animators.update(s, 0.1f);
+        CHECK(math::length(hand() - vec2{12.0f, 4.0f}) < 1e-3f);
+        // Without its target it rests.
+        s.get<scene::SpriteSkin>(e)->reaches[0].target = scene::kNoEntity;
+        animators.update(s, 0.1f);
+        CHECK(s.get<scene::SpriteSkin>(e)->pose.empty());
+    }
 }

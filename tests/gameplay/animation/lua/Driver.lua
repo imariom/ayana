@@ -12,8 +12,27 @@ function on_animation_event(self, name)
     print(`parity: event {name} at frame {game.frame()} in {self:anim_state()}, showing {self.SpriteRenderer.firstFrame}`)
 end
 
+-- The arm's hand (D-378), in hundredths: the scene has it reach for the ball, and scripts elsewhere for a frame.
+local function hand(what)
+    local p = scene.find("Arm"):joint_position("Hand")
+    print(`parity: {what}: hand at {math.floor(p.x * 100 + 0.5)} {math.floor(p.y * 100 + 0.5)}`)
+end
+
 function on_update(self, dt)
     local f = game.frame()
+    local arm = scene.find("Arm")
+    if f == 3 then hand("the list") end
+    if f == 4 then
+        print(`parity: no such bone fails {fails(function() arm:reach_for("Foot", vec(0, 0, 0)) end)}, has no place {arm:joint_position("Foot") == nil}`)
+        arm:reach_for("Fore", vec(13, 5, 0), 1, vec(11, 0, 0))
+        arm:look_toward("Hand", vec(13, 9, 0), 1, 40)
+    end
+    if f == 5 then
+        hand("asked")
+        local e = arm:joint_position("Fore")
+        print(`parity: elbow at {math.floor(e.x * 100 + 0.5)} {math.floor(e.y * 100 + 0.5)}`)
+    end
+    if f == 6 then hand("forgotten") end
     if f == 2 or f == 30 then print(`parity: frame {f} {self:anim_state()} showing {self.SpriteRenderer.firstFrame}`) end
     if f == 40 then self:set_anim_float("speed", 2) end
     if f == 60 then

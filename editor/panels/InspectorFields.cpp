@@ -328,25 +328,6 @@ void readonlyRow(const char* label, const char* glyph, const char* value) {
     ImGui::Dummy({w, m.inputHeight});
 }
 
-namespace {
-
-struct ComboStyle {
-    ComboStyle() {
-        const ThemeMetrics& m = metrics();
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - m.fontUi) * 0.5f});
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
-        ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
-    }
-    ~ComboStyle() {
-        ImGui::PopStyleColor();
-        ImGui::PopStyleVar(2);
-    }
-    ComboStyle(const ComboStyle&) = delete;
-    ComboStyle& operator=(const ComboStyle&) = delete;
-};
-
-} // namespace
-
 bool choiceRow(const char* label, int& value, std::initializer_list<const char*> names, const char* tip) {
     ImGui::PushID(label);
     propertyLabel(label);
@@ -409,6 +390,32 @@ bool modelPartField(EditorContext& ctx, const std::string& model, std::string& p
     return changed;
 }
 
+// A bone of the selected object's Sprite Skin, by its name (D-378).
+static bool boneNameCombo(EditorContext& ctx, std::string& name) {
+    const scene::SpriteSkin* skin = ctx.scene->exists(ctx.selected) ? ctx.scene->get<scene::SpriteSkin>(ctx.selected) : nullptr;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    const ComboStyle style;
+    bool changed = false, known = name.empty();
+    if (skin)
+        for (const scene::SpriteBone& b : skin->bones) known |= b.name == name;
+    if (ui::beginCombo("##bone", name.empty() ? "None" : name.c_str())) {
+        if (ui::comboItem("None", name.empty()) && !name.empty()) {
+            name.clear();
+            changed = true;
+        }
+        if (skin)
+            for (const scene::SpriteBone& b : skin->bones)
+                if (ui::comboItem(b.name.c_str(), b.name == name) && b.name != name) {
+                    name = b.name;
+                    changed = true;
+                    break;
+                }
+        ui::endCombo();
+    }
+    if (!known) ImGui::TextColored(colors().statusError.vec4(), "The Sprite Skin has no such bone.");
+    return changed;
+}
+
 // One of the names in the animated model that the selected object shows, or that's above it: its clips or its joints (D-261).
 static bool modelNameCombo(EditorContext& ctx, std::string& name, bool clips) {
     const render::CachedModel* model = nullptr;
@@ -441,6 +448,7 @@ static bool modelNameCombo(EditorContext& ctx, std::string& name, bool clips) {
 
 // Script asset fields are Lua scripts; C# classes are picked by name (D-057).
 static bool assetMatches(const assets::AssetInfo& a, assets::AssetType type) {
+    if (type == assets::AssetType::Animator && a.type == assets::AssetType::Prefab && a.extension == "json") return true; // Spine's (D-378)
     if (a.type != type) return false;
     return type != assets::AssetType::Script || a.extension == "lua" || a.extension == "luau";
 }
@@ -576,6 +584,7 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
     if (f.attributes.flag("SortingLayer")) return sortingLayerCombo(ctx, s);
     if (f.attributes.flag("CollisionLayer")) return collisionLayerCombo(ctx, s);
     if (f.attributes.flag("ModelClip") || f.attributes.flag("ModelJoint")) return modelNameCombo(ctx, s, f.attributes.flag("ModelClip"));
+    if (f.attributes.flag("SpriteBone")) return boneNameCombo(ctx, s);
     if (f.attributes.flag("PhysicsMaterial")) { // a project physics material by name (D-187)
         const ThemeColors& c = colors();
         static constexpr const char* kNone = "(none: these values)";

@@ -817,12 +817,13 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Approach: put cell-to-world conversion behind a grid type
   - Docs: manual 2d/tile-grids, tutorial hexagon-board
 
-- [ ] **6.5 Inverse kinematics for 2D bones, and Spine import** `[2D]` `[L]`
+- [x] **6.5 Inverse kinematics for 2D bones, and Spine import** `[2D]` `[L]` (D-378)
   - Why: smooth character animation with few images
   - Current state: sprites have meshes, bones, weights and clips (4.24, D-299); no inverse kinematics
   - Done when: a rigged sprite's hand or foot reaches a point, and a Spine file plays
   - Depends on: 4.24
-  - Approach: 3D's solvers (3.8) on the sprite's rig. The Spine runtime has its own license and needs approval
+  - Approach: solvers on the sprite's rig; our own reader for Spine's documented formats, as its runtime has a license of its own
+  - Docs: manual 2d/spine-and-reaching, tutorial spine-character
 
 - [ ] **6.6 Spline terrain, vector shapes and SDF shapes** `[2D]` `[L]`
   - Why: organic 2D levels and sharp graphics at any size

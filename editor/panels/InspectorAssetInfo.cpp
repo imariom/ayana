@@ -60,7 +60,7 @@ const char* kindName(const assets::AssetInfo& a) {
     case AssetType::NavMesh: return "Navigation mesh";
     case AssetType::Font: return "Font";
     case AssetType::Scene: return "Scene";
-    case AssetType::Prefab: return a.extension == "ldtk" ? "LDtk map" : assets::isMapFile(a.extension) ? "Tiled map" : "Prefab";
+    case AssetType::Prefab: return a.extension == "json" ? "Spine character" : a.extension == "ldtk" ? "LDtk map" : assets::isMapFile(a.extension) ? "Tiled map" : "Prefab";
     case AssetType::Shader: return "Shader";
     case AssetType::Animator: return "Animator";
     case AssetType::Timeline: return "Timeline";

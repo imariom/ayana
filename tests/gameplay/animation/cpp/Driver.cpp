@@ -37,8 +37,29 @@ struct Driver : Behaviour {
                       entity.anim_state() + ", showing " + frame());
     }
 
+    // The arm's hand (D-378), in hundredths: the scene has it reach for the ball, and scripts elsewhere for a frame.
+    static std::string c(float x) { return std::to_string(static_cast<int>(std::floor(x * 100 + 0.5f))); }
+    static void hand(const std::string& what) {
+        const Vec3 p = *scene::find("Arm")->joint_position("Hand");
+        engine::print("parity: " + what + ": hand at " + c(p.x) + " " + c(p.y));
+    }
+
     void onUpdate(float) override {
         const auto f = game::frame();
+        const Entity arm = *scene::find("Arm");
+        if (f == 3) hand("the list");
+        if (f == 4) {
+            engine::print("parity: no such bone fails " + b(fails([&] { arm.reach_for("Foot", {0, 0, 0}); })) + ", has no place " +
+                          b(!arm.joint_position("Foot")));
+            arm.reach_for("Fore", {13, 5, 0}, 1, Vec3{11, 0, 0});
+            arm.look_toward("Hand", {13, 9, 0}, 1, 40);
+        }
+        if (f == 5) {
+            hand("asked");
+            const Vec3 e = *arm.joint_position("Fore");
+            engine::print("parity: elbow at " + c(e.x) + " " + c(e.y));
+        }
+        if (f == 6) hand("forgotten");
         if (f == 2 || f == 30) engine::print("parity: frame " + std::to_string(f) + " " + entity.anim_state() + " showing " + frame());
         if (f == 40) entity.set_anim_float("speed", 2);
         if (f == 60) {

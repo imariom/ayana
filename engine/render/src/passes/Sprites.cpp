@@ -189,14 +189,16 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
         }
         const SpriteMesh& mesh = *s.mesh;
         if (at + mesh.corners.size() > count) break;
-        for (usize k = 0; k < mesh.corners.size(); ++k)
+        for (usize k = 0; k < mesh.corners.size(); ++k) {
+            const vec4 own = k < mesh.colors.size() ? mesh.colors[k] : vec4{1.0f, 1.0f, 1.0f, 1.0f};
             out[at + k] = {{mesh.corners[k].x, mesh.corners[k].y},
                            {mesh.flipped ? -1.0f : 1.0f, 1.0f},
                            {mesh.uvs[k].x, mesh.uvs[k].y, 0.0f, 0.0f},
-                           {s.color.x, s.color.y, s.color.z, s.color.w},
+                           {s.color.x * own.x, s.color.y * own.y, s.color.z * own.z, s.color.w * own.w},
                            {k < mesh.turns.size() ? mesh.turns[k] : 0.0f, s.depth},
                            s.emissive,
                            s.normalMap ? 1.0f : 0.0f};
+        }
     }
     // One uniform block for the pass; each batch starts at its first sprite's first vertex (D-146), so a scene with
     // many textures doesn't run the uniform ring out.

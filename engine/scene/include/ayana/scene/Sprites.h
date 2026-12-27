@@ -33,6 +33,8 @@ struct SpritePlacement {
     math::vec4 uv; // of the image (CachedTexture::inTexture gives the texture's)
 };
 SpritePlacement placeSprite(const SpriteRenderer& sprite, const render::CachedTexture& texture, const math::mat4& world);
+// The box around what an object shows: its picture, or the parts of a character that's made of them (D-378), which `skin` is then.
+SpritePlacement placeShown(const SpriteRenderer& sprite, const SpriteSkin* skin, const render::CachedTexture& texture, const math::mat4& world);
 // A lit sprite's quad in 3D (D-280): the object's matrix, moved to the sprite's middle and sized as it, flipped with flipX.
 // `upright`: without the object's turn (the renderer turns it to the camera).
 math::mat4 spriteModel3D(const SpriteRenderer& sprite, const render::CachedTexture& texture, const math::mat4& world, bool upright);

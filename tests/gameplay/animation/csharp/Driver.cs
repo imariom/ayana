@@ -3,6 +3,7 @@
 // Jump -> Idle when grounded once the jump clip has played.
 using Ayana;
 using System;
+using System.Numerics;
 
 public class Driver : Behaviour
 {
@@ -24,9 +25,32 @@ public class Driver : Behaviour
     public override void OnAnimationEvent(string name) =>
         Engine.Print($"parity: event {name} at frame {Game.Frame()} in {Entity.AnimState()}, showing {Frame}");
 
+    // The arm's hand (D-378), in hundredths: the scene has it reach for the ball, and scripts elsewhere for a frame.
+    static int C(float x) => (int)MathF.Floor(x * 100 + 0.5f);
+    static void Hand(string what)
+    {
+        var p = Scene.Find("Arm")!.Value.JointPosition("Hand")!.Value;
+        Engine.Print($"parity: {what}: hand at {C(p.X)} {C(p.Y)}");
+    }
+
     public override void OnUpdate(float dt)
     {
         var f = Game.Frame();
+        var arm = Scene.Find("Arm")!.Value;
+        if (f == 3) Hand("the list");
+        if (f == 4)
+        {
+            Engine.Print($"parity: no such bone fails {B(Fails(() => arm.ReachFor("Foot", new Vector3(0, 0, 0))))}, has no place {B(arm.JointPosition("Foot") == null)}");
+            arm.ReachFor("Fore", new Vector3(13, 5, 0), 1, new Vector3(11, 0, 0));
+            arm.LookToward("Hand", new Vector3(13, 9, 0), 1, 40);
+        }
+        if (f == 5)
+        {
+            Hand("asked");
+            var e = arm.JointPosition("Fore")!.Value;
+            Engine.Print($"parity: elbow at {C(e.X)} {C(e.Y)}");
+        }
+        if (f == 6) Hand("forgotten");
         if (f == 2 || f == 30) Engine.Print($"parity: frame {f} {Entity.AnimState()} showing {Frame}");
         if (f == 40) Entity.SetAnimFloat("speed", 2);
         if (f == 60)

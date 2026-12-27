@@ -680,11 +680,14 @@ def gen_luau(model: Model) -> str:
          "", "type Quad = {x: number, y: number, z: number, w: number}", ""]
     # Structs and components (nested structs first so components can name them).
     structs = [t for t in model.m["types"] if t["kind"] == "struct" and not t["attributes"].get("NoScript")]
+    left_out = {t["name"] for t in model.m["types"] if t["attributes"].get("NoScript")}
     for t in structs + model.components():
         L += luau_doc(t["doc"])
         L.append(f"declare extern type {t['name']} with")
         for fl in t["fields"]:
             if fl["attributes"].get("Transient") and t["kind"] == "component":
+                continue
+            if (fl["type"].get("element") or fl["type"]).get("ref") in left_out:  # a field of a type that scripts don't have
                 continue
             L += luau_doc(fl["doc"], "    ")
             L.append(f"    {fl['name']}: {luau_type(model, fl['type'])}")

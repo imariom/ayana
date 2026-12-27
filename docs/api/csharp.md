@@ -123,10 +123,10 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Has(string component)` | `bool` | Whether the object has a component of this type ("SpriteRenderer", "Light", ...). |
 | `JointAngle()` | `float` | The angle of a Joint 2D or Joint 3D hinge now, degrees from where it started (0 for other joints). |
 | `JointLength()` | `float` | The length of a Joint 2D or Joint 3D now: the distance between its anchors (0 for a hinge), or how far a 3D slider has moved. |
-| `JointPosition(string joint)` | `Vector3?` | Where a joint of the object's animated model is in the world, or nothing without an Animator 3D or a joint by that name. |
+| `JointPosition(string joint)` | `Vector3?` | Where a joint of the object's animated model is in the world, or where a bone of its Sprite Skin starts. Nothing when it has none by that name. |
 | `LightAt(Vector3 point)` | `float` | How bright this object's own light is at a point in the world, as lighting.at has it; 0 when it's in its shadow, too far or switched off. An error when it has no Light or Light 2D. |
 | `LookAt(Vector3 point, Vector3? up = null)` | `void` | Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left out). At its own position, it stays as it is. |
-| `LookToward(string joint, Vector3 point, float weight = 1.0f, float limit = 70.0f)` | `void` | Turns a joint of the object's animated model, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for. |
+| `LookToward(string joint, Vector3 point, float weight = 1.0f, float limit = 70.0f)` | `void` | Turns a joint of the object's animated model, or a bone of its Sprite Skin, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for. |
 | `PaintArea(int x0, int y0, int x1, int y1, string area)` | `void` | Makes the rectangle between two corner cells (inclusive, any order) an area of the tileset's, such as "Forest" ("" for none): its rules make the ground, the decorations and what's solid, there and around it (D-283). |
 | `PaintCells(Vector2 point, float radius, string material)` | `int` | Makes every cell of its Pixel World (D-298) within `radius` of a point in the world into `material`: "empty", "stone", "sand", "water", "wood", "fire" or "smoke". Returns how many cells changed. |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
@@ -136,7 +136,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `PlayClip(string clip, float? fade = null)` | `void` | Fades the object's Animator 3D to one of its model's animations, from its start, over `fade` seconds (default: the component's). An error if the model has none by that name. |
 | `PlaySound()` | `void` | Plays the object's Audio Source (from the start if it's playing). |
 | `PlayTimeline(float from = 0.0f)` | `void` | Plays the object's Timeline, from its start or from a time in seconds. Its named events go to events.on, and "timeline_finished" when it ends, each with this object. |
-| `ReachFor(string joint, Vector3 point, float weight = 1.0f, Vector3? pole = null)` | `void` | Bends a limb of the object's animated model so that a joint, a hand or a foot, is at a point in the world, or as near as it reaches. The two joints above it turn. For this frame, over what the animations do: call it in on_update for as long as it should hold. `weight`: how much of it shows, 0 to 1. `pole`: a point that the elbow or the knee turns to (default: it bends the way it does in the clip). |
+| `ReachFor(string joint, Vector3 point, float weight = 1.0f, Vector3? pole = null)` | `void` | Bends a limb of the object's animated model so that a joint, a hand or a foot, is at a point in the world, or as near as it reaches. The two joints above it turn. For this frame, over what the animations do: call it in on_update for as long as it should hold. `weight`: how much of it shows, 0 to 1. `pole`: a point that the elbow or the knee turns to (default: it bends the way it does in the clip). With a Sprite Skin, the end of a bone gets there: it turns, and so does the bone it hangs from. |
 | `Record(float seconds)` | `void` | Gameplay rewind (D-285): keeps the object's last `seconds` of game time (where it was, its turn, scale and velocity), to rewind it or show its ghosts. 0 stops and forgets. An error if negative. |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
@@ -1385,7 +1385,9 @@ Sprite mesh deformation (TODO 4.24, D-299): a mesh made from the outline of the 
 | `Enabled` | `bool` | get, set |  |
 | `Detail` | `float` | get, set |  |
 | `OutlineAlpha` | `float` | get, set |  |
+| `Outfit` | `string` | get, set |  |
 | `Painted` | `bool` | get, set | Whether weights were painted. Until they are, they follow the bones as they're placed (autoWeights). |
+| `Unit` | `float` | get, set | how large one of its clips' units is, in the sprite's |
 
 ### Terrain3D
 

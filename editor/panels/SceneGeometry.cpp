@@ -57,7 +57,7 @@ void add(const EditorContext& ctx, scene::EntityId e, Grow& to) {
     }
     if (const scene::SpriteRenderer* sprite = s.get<scene::SpriteRenderer>(e); sprite && ctx.textures)
         if (const render::CachedTexture* tex = ctx.textures->get(sprite->texture); tex && !tex->failed) {
-            const scene::SpritePlacement p = scene::placeSprite(*sprite, *tex, w);
+            const scene::SpritePlacement p = scene::placeShown(*sprite, s.get<scene::SpriteSkin>(e), *tex, w);
             const vec2 half = p.size * 0.5f;
             to.point({p.center.x - half.x, p.center.y - half.y, w.cols[3].z});
             to.point({p.center.x + half.x, p.center.y + half.y, w.cols[3].z});

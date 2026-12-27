@@ -16,6 +16,7 @@
 #include "ayana/scene/PaintAreas.h"
 #include "ayana/scene/Physics3D.h"
 #include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/scene/SpriteSkin.h"
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputNames.h"
 #include "ayana/render/Camera.h"
@@ -852,7 +853,16 @@ float entity_clip_length(Context& ctx, EntityId e, std::string_view clip) {
 }
 
 std::optional<math::vec3> entity_joint_position(Context& ctx, EntityId e, std::string_view joint) {
-    const scene::Animator3D* a = alive(ctx, e) ? ctx.scene->get<scene::Animator3D>(e) : nullptr;
+    if (!alive(ctx, e)) return std::nullopt;
+    if (const scene::SpriteSkin* skin = ctx.scene->get<scene::SpriteSkin>(e)) { // where a bone starts (D-378)
+        const auto it = std::ranges::find(skin->bones, joint, &scene::SpriteBone::name);
+        if (it == skin->bones.end()) return std::nullopt;
+        math::vec2 start, end;
+        scene::bonePlace(*skin, static_cast<usize>(it - skin->bones.begin()), start, end);
+        const math::vec2 at = scene::skinPlace(*ctx.scene, e, ctx.animators ? ctx.animators->textures() : nullptr).toWorld(start);
+        return math::vec3{at.x, at.y, ctx.scene->worldMatrix(e).cols[3].z};
+    }
+    const scene::Animator3D* a = ctx.scene->get<scene::Animator3D>(e);
     const scene::Rig* rig = a && ctx.animators3D ? ctx.animators3D->rig(a->model) : nullptr;
     const i32 node = rig ? rig->node(joint) : -1;
     if (node < 0 || static_cast<usize>(node) >= a->nodes.size()) return std::nullopt;
@@ -863,10 +873,18 @@ namespace {
 void aimJoint(Context& ctx, EntityId e, const char* what, scene::Animator3D::Aim aim) {
     if (!alive(ctx, e) || !finite(ctx, what, {aim.point.x, aim.point.y, aim.point.z, aim.weight, aim.limit})) return;
     if (aim.pole && !finite(ctx, what, {aim.pole->x, aim.pole->y, aim.pole->z})) return;
+    if (scene::SpriteSkin* skin = ctx.scene->get<scene::SpriteSkin>(e)) { // D-378
+        if (std::ranges::find(skin->bones, aim.joint, &scene::SpriteBone::name) == skin->bones.end())
+            return ctx.fail(std::format("{}: '{}' has no bone called '{}'", what, ctx.scene->name(e), aim.joint));
+        scene::SpriteSkin::Aim flat{.look = aim.look, .bone = std::move(aim.joint), .point = {aim.point.x, aim.point.y}, .weight = aim.weight, .limit = aim.limit};
+        if (aim.pole) flat.pole = math::vec2{aim.pole->x, aim.pole->y};
+        skin->aims.push_back(std::move(flat));
+        return;
+    }
     scene::Animator3D* a = ctx.scene->get<scene::Animator3D>(e);
     const scene::MeshRenderer* mesh = a ? ctx.scene->get<scene::MeshRenderer>(e) : nullptr;
     const scene::Rig* rig = mesh && ctx.animators3D ? ctx.animators3D->rig(mesh->model) : nullptr;
-    if (!rig) return ctx.fail(std::format("{}: '{}' has no Animator 3D with an animated model", what, ctx.scene->name(e)));
+    if (!rig) return ctx.fail(std::format("{}: '{}' has no Animator 3D with an animated model, and no Sprite Skin", what, ctx.scene->name(e)));
     if (rig->node(aim.joint) < 0) return ctx.fail(std::format("{}: the model of '{}' has no joint called '{}'", what, ctx.scene->name(e), aim.joint));
     a->aims.push_back(std::move(aim));
 }

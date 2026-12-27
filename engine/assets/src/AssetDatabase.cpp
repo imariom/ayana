@@ -1,6 +1,7 @@
 #include "ayana/assets/AssetDatabase.h"
 
 #include "ayana/assets/MapFile.h"
+#include "ayana/assets/SpineFile.h"
 
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
@@ -84,6 +85,11 @@ const char* toString(AssetType type) {
     return "FILE";
 }
 
+bool madeElsewhere(std::string_view path) {
+    const usize dot = path.find_last_of('.');
+    return dot != std::string_view::npos && (isMapFile(path.substr(dot + 1)) || path.substr(dot) == ".json");
+}
+
 AssetType typeFromExtension(std::string_view extension) {
     std::string ext(extension);
     if (!ext.empty() && ext[0] == '.') ext.erase(0, 1);
@@ -106,7 +112,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "navmesh") return AssetType::NavMesh;                           // where one can walk (D-264)
     if (ext == "hdr") return AssetType::Sky;                                   // all that's around (D-259)
     if (ext == "strings") return AssetType::Strings;                           // a language's strings (D-191)
-    if (ext == "json" || ext == "csv" || ext == "tsv" || ext == "txt" || ext == "xml" || ext == "toml" || ext == "yaml" || ext == "yml" || isMapPartFile(ext)) return AssetType::Data; // for scripts to read (D-375)
+    if (ext == "json" || ext == "csv" || ext == "tsv" || ext == "txt" || ext == "xml" || ext == "toml" || ext == "yaml" || ext == "yml" || ext == "atlas" || isMapPartFile(ext)) return AssetType::Data; // for scripts to read (D-375)
     return AssetType::Unknown;
 }
 
@@ -121,6 +127,13 @@ void describeFile(AssetInfo& info) {
     std::transform(info.extension.begin(), info.extension.end(), info.extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     info.type = typeFromExtension(info.extension);
+}
+
+// A character made in Spine is placed as a prefab (D-378): its file is known by what it starts with.
+void describeContent(AssetInfo& info, const fs::path& file) {
+    if (info.extension != "json") return;
+    const std::optional<std::vector<u8>> start = readFile(file, 0, std::min<u64>(fileSize(file).value_or(0), 1024));
+    if (start && isSpineJson({reinterpret_cast<const char*>(start->data()), start->size()})) info.type = AssetType::Prefab;
 }
 
 } // namespace
@@ -170,6 +183,7 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
             info.name = filename;
         } else if (e.is_regular_file(ec)) {
             describeFile(info);
+            describeContent(info, e.path());
             info.size = static_cast<u64>(e.file_size(ec));
             info.modified = static_cast<i64>(e.last_write_time(ec).time_since_epoch().count());
             std::error_code mec;
@@ -279,6 +293,7 @@ AssetDatabase::Map AssetDatabase::scanPack() const {
         info.path = f.path;
         info.size = f.size;
         describeFile(info);
+        describeContent(info, absolutePath(f.path));
         readMeta(fs::path(absolutePath(f.path)) += kMetaExtension, info);
         for (usize slash = f.path.find('/'); slash != std::string::npos; slash = f.path.find('/', slash + 1)) {
             AssetInfo folder;

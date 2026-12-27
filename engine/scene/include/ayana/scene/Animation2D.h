@@ -16,7 +16,48 @@
 #include <unordered_map>
 #include <vector>
 
+namespace ayana::render {
+class TextureCache;
+}
+namespace ayana::assets {
+struct SpineFile;
+}
+
 namespace ayana::scene {
+
+// A bone's place on the one it hangs from (D-378).
+struct BonePlace2D {
+    math::vec2 at{};
+    float turn = 0.0f; // radians, counter-clockwise
+    math::vec2 size{1.0f, 1.0f};
+    float slant = 0.0f; // how much of its up goes along
+};
+
+// Animation of a Sprite Skin as a program made it (D-378; scene/SpineImport.h): each bone's place, many times a second, and
+// what its slots show. In the program's own units.
+struct SkinClip2D {
+    float rate = 60.0f; // of `places` and `colors`, a second
+    i32 frames = 0;
+    std::vector<std::string> bones;
+    std::vector<BonePlace2D> places; // of each bone in a frame, frame after frame
+    struct Shape {
+        float at = 0.0f;
+        std::string name;
+    };
+    std::vector<std::pair<std::string, std::vector<Shape>>> shapes; // by slot
+    std::vector<std::pair<std::string, std::vector<math::vec4>>> colors;
+    struct Order {
+        float at = 0.0f;
+        std::vector<i32> slots; // from the back
+    };
+    std::vector<Order> orders;
+    struct Bend { // a part's points, moved: four for each, as SpriteSkin::holds
+        std::string slot, outfit, shape;
+        std::vector<float> times;
+        std::vector<std::vector<math::vec2>> moves;
+    };
+    std::vector<Bend> bends;
+};
 
 // A clip:
 //   texture = Textures/hero.png     (optional: the Sprite Renderer's own when empty)
@@ -58,6 +99,7 @@ struct AnimationClip2D {
     std::vector<BoneTrack> bones;
     float seconds = 0.0f;  // a pose clip's length; 0: its last key's time
     bool pictures = true;  // whether it shows frames (false: only bone tracks)
+    std::shared_ptr<const SkinClip2D> skin; // from Spine, in place of bone tracks
     bool operator==(const AnimationClip2D&) const = default;
 
     // How long one play takes, seconds.
@@ -73,9 +115,9 @@ struct AnimationClip2D {
 //   transition = Idle -> Run : speed > 0.1
 //   transition = Any -> Jump : jump        (a trigger: used up when the transition is taken)
 //   transition = Jump -> Idle : grounded, end   (all conditions; "end": once the clip has played through)
+//   once = Jump                     (its clip doesn't start again at its end, even one that says it loops)
 // For an Animator 3D (TODO 3.7, D-262) a state's clip is the name of an animation in the model, and there's more:
 //   state = Move 1                  (no clip: what's under it shows; in a layer, that's the body's own pose)
-//   once = Jump                     (its clip doesn't start again at its end)
 //   blend = Move speed : 0 Idle, 3.4 Walk, 5.8 Run   (a mix of the two clips on either side of the parameter)
 //   transition = Idle -> Run in 0.2 : speed > 0.1    (seconds it takes; without: the component's Fade)
 //   event = 0.35 step Walk          (seconds into a clip, the event's name, the clip)
@@ -92,7 +134,7 @@ struct AnimatorController2D {
         std::string name;
         std::string clip;
         float speed = 1.0f;
-        bool loop = true; // 3D; in 2D the clip says it
+        bool loop = true; // false: it stays at its end. In 2D the clip can say so too
         struct Point {
             float at = 0.0f;
             std::string clip;
@@ -179,6 +221,10 @@ public:
     explicit AnimatorSystem2D(TextLoader loader = {}) : m_loader(std::move(loader)) {}
     void setLoader(TextLoader loader) { m_loader = std::move(loader); }
 
+    // Where pictures' pivots are, for bones that reach for a place in the world (D-378). Null: in their middles.
+    void setTextures(render::TextureCache* textures) { m_textures = textures; }
+    render::TextureCache* textures() const { return m_textures; }
+
     struct Event {
         EntityId entity;
         std::string name;
@@ -202,13 +248,19 @@ public:
     const AnimationClip2D* clip(const std::string& path);
 
 private:
+    const AnimationClip2D* clip(const AnimatorController2D::State& state); // as the state plays it: over and over, or once
     void step(Scene& scene, EntityId id, float dt, std::vector<Event>& events);
     void poseSkins(Scene& scene);
     void poseSkin(Scene& scene, EntityId id, SpriteSkin& skin);
 
+    const assets::SpineFile* spine(const std::string& path);
+    std::unordered_map<std::string, std::shared_ptr<const assets::SpineFile>> m_spines; // null: can't be read
+
     TextLoader m_loader;
+    render::TextureCache* m_textures = nullptr;
     std::unordered_map<std::string, std::unique_ptr<AnimatorController2D>> m_animators;
     std::unordered_map<std::string, std::unique_ptr<AnimationClip2D>> m_clips;
+    std::unordered_map<std::string, std::unique_ptr<AnimationClip2D>> m_once; // those that loop, for states that play them once
     std::unordered_map<std::string, bool> m_warned; // files that couldn't be read or had errors, logged once
 };
 
