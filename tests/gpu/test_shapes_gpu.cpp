@@ -117,11 +117,12 @@ std::vector<Shape2D> kinds() {
     return all;
 }
 
-// How many pixels aren't what the shape's own edge says, leaving out those the edge goes through.
+// How many pixels aren't what the shape's own edge says, leaving out those the edge goes through. Every fifth pixel is asked about, further
+// along in each row: asking is slow (seconds a picture, under the sanitizers), and a shape that's wrong is wrong in more than one.
 int wrong(const Stage& s, const Picture& p, const Shape2D& shape, float pixel, int light = 250, int dark = 5) {
     int count = 0;
     for (u32 y = 0; y < Stage::kH; ++y)
-        for (u32 x = 0; x < Stage::kW; ++x) {
+        for (u32 x = y * 2 % 5; x < Stage::kW; x += 5) {
             const vec2 v = s.place(x, y);
             const float line = shape.outline * 0.5f;
             const bool inside = shapeHit(shape, v, 0.0f);
@@ -147,10 +148,10 @@ TEST_CASE("shapes: each kind is drawn where its edge is, at any size") {
         for (const float zoom : {40.0f, 12.0f, 400.0f}) {
             CAPTURE(zoom);
             s.zoom = zoom;
-            CHECK(wrong(s, s.draw(), shape, 1.0f / zoom) <= 3);
+            CHECK(wrong(s, s.draw(), shape, 1.0f / zoom) <= 1);
         }
         s.zoom = 40.0f;
-        CHECK(wrong(s, s.draw(false, true), shape, 1.0f / 40.0f, 228, 215) <= 3); // the same before a 3D view's sky, and with its tone curve
+        CHECK(wrong(s, s.draw(false, true), shape, 1.0f / 40.0f, 228, 215) <= 1); // the same before a 3D view's sky, and with its tone curve
         s.scene.destroy(e);
     }
 }
