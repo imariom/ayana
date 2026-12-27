@@ -9,9 +9,12 @@ endforeach()
 # Direct3D has no SV_Vulkan...: the backend gives these from a vertex buffer that counts.
 set(_flags ${_includes} -profile sm_6_0 -DSV_VulkanInstanceID=AYANA_INSTANCE -DSV_VulkanVertexID=AYANA_VERTEX)
 
-# Which entry points there are: Slang knows, also those in files the module includes.
-execute_process(COMMAND ${SLANGC} ${INPUT} -target hlsl -no-codegen ${_flags} -reflection-json ${OUTPUT}.json -depfile ${OUTPUT}.d -o ${OUTPUT}
-                RESULT_VARIABLE _result ERROR_VARIABLE _error OUTPUT_VARIABLE _error)
+# Which entry points there are, also those in files the module includes, and which files those are. Slang only lists the files when it
+# writes something, so this makes SPIR-V, which nothing reads.
+file(REMOVE ${OUTPUT}.json)
+execute_process(COMMAND ${SLANGC} ${INPUT} -target spirv ${_includes} -reflection-json ${OUTPUT}.json -depfile ${OUTPUT}.d -o ${OUTPUT}
+                ERROR_VARIABLE _error OUTPUT_VARIABLE _error)
+file(REMOVE ${OUTPUT})
 if(NOT EXISTS ${OUTPUT}.json)
     message(FATAL_ERROR "${INPUT}: ${_error}")
 endif()
