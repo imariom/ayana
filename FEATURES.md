@@ -31,7 +31,7 @@ Last checked against the code on 2026-12-27.
 | [Platforms and rendering base](#platforms-and-rendering-base) | 6 | 5 |
 | [Editor](#editor) | 22 | 6 |
 | [Assets](#assets) | 8 | 3 |
-| [2D](#2d) | 24 | 8 |
+| [2D](#2d) | 25 | 9 |
 | [3D: picture](#3d-picture) | 15 | 8 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
@@ -39,9 +39,9 @@ Last checked against the code on 2026-12-27.
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 7 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 5 | 4 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **119** | **59** |
+| **All** | **120** | **60** |
 
-**Still to build:** 18 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 17 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -112,6 +112,7 @@ Last checked against the code on 2026-12-27.
 | Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Keying a pose in the view |
 | Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378 | |
 | Characters from Spine | Placed like prefabs: animations with events, meshes, constraints and outfits; exporting again updates the scene | D-378 | Clipping, physics constraints, a second atlas page, `.skel` files |
+| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379 | Holes; lines that change width; gradients |
 | Physics | Bodies, polygon colliders, triggers, joints, forces, one-way platforms, rays and shape casts | D-187, D-212 | |
 | Character controller | Slopes, steps and moving platforms | D-215 | |
 | Lights and shadows | Round lights and cones with soft shadows, patterns, beams, normal maps and glow | D-141, D-278, D-356 | |
@@ -237,7 +238,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
-| [Spline terrain, vector shapes and SDF shapes](#spline-terrain-vector-shapes-and-sdf-shapes) | 2D | `L` | Organic 2D levels and sharp graphics at any size |
 | [Procedural level generation](#procedural-level-generation) | 2D | `M` | Useful for roguelikes |
 | [Ray tracing](#ray-tracing) | 3D | `XL` | Higher image quality on strong hardware |
 | [Crowds](#crowds) | 3D | `L` | Cities and large battles |
@@ -345,16 +345,6 @@ Size `XL`.
 * **Approach:** to be planned; the undo steps (D-036) are already small changes that could be sent
 
 ## 2D, to build
-
-### Spline terrain, vector shapes and SDF shapes
-
-Size `L`, task 6.6 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** organic 2D levels and sharp graphics at any size
-* **Current state:** none
-* **Done when:** a spline can be edited, filled, textured and collided with
-* **Depends on:** 1.2
-* **Approach:** a shared path type with a triangulated mesh
 
 ### Procedural level generation
 

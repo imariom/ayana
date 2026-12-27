@@ -170,6 +170,24 @@ TEST_CASE("shapes: things land on the outline, roll down it, and queries see its
     CHECK(higher->point.y == Approx(2.0f).epsilon(0.006));
 }
 
+TEST_CASE("shapes: a round one rolls down a slope") {
+    Scene s;
+    put(s, path({{{-5, -1}}, {{5, -1}}, {{-5, 1}}}));
+    Shape2D wheel;
+    wheel.kind = ShapeKind::Ellipse;
+    wheel.size = {1, 1};
+    const EntityId e = put(s, wheel);
+    s.transform(e).position = {-2, 1.5f, 0};
+    s.set<RigidBody2D>(e, {.fixedRotation = false});
+    CHECK((colliderAsMade(s, e, *s.get<Collider2D>(e)).shape == ColliderShape2D::Circle));
+    PhysicsSystem2D physics;
+    physics.start(s, PhysicsSettings2D{});
+    for (int i = 0; i < 90; ++i) physics.step(s, 1.0f / 60.0f);
+    CHECK(s.transform(e).position.x > -1.0f);
+    s.transform(e).scale = {2, 1, 1}; // no longer round
+    CHECK((colliderAsMade(s, e, *s.get<Collider2D>(e)).shape == ColliderShape2D::Polygon));
+}
+
 TEST_CASE("shapes: a falling star, and an open line that's solid from both sides") {
     Scene s;
     put(s, path({{{-5, 0}}, {{5, 0}}}, false));

@@ -1140,6 +1140,32 @@ function on_collision_enter(self, other)
 end
 ```
 
+### Shapes and paths (TODO 6.6, D-379)
+
+For an object with a **Shape 2D**. Distances and places are in the world, whatever the object's scale. A closed path goes round and round; an open one stops at its ends.
+
+```lua
+local track = scene.find("Track")
+local along = 0
+
+function on_fixed_update(self, dt) -- a platform (Kinematic Rigidbody 2D) that goes back and forth
+    along += speed * dt
+    if along < 0 or along > track:path_length() then speed = -speed end
+    self.position = track:path_position(along)
+end
+```
+
+| Function | What it does |
+|---|---|
+| `e:path_length()` | how long the path is, or the way around the shape |
+| `e:path_position(d)`, `e:path_direction(d)` | the point at that distance from the start, and which way the path goes there |
+| `e:path_nearest(point)` | how far along the place nearest to a point is |
+| `e:path_points()`, `e:path_point(i)` | how many points a Path has, and where one is (from 1) |
+| `e:set_path_point(i, point)`, `e:add_path_point(point, smooth)` | moves one; adds one at the end |
+| `e:remove_path_point(i)`, `e:clear_path()` | takes one or all of them out |
+
+The first four work on every kind of shape, the others on a **Path**. What's drawn, an **Outline** collider and shadows follow a change by themselves. The rest is in the component: `e.Shape2D.rounding = 0.2`.
+
 ### Pathfinding (M3-G, D-189)
 
 A* across a Tilemap, around the tiles of its collision layers (any Tilemap serves as the grid: give a top-down

@@ -197,6 +197,12 @@ Collider2D colliderAsMade(const Scene& scene, EntityId id, const Collider2D& col
     const mat4 w = scene.worldMatrix(id);
     const float scale = std::max(length(w.cols[0].xyz()), length(w.cols[1].xyz()));
     if (!s || !(scale > 0.0f)) return c;
+    const float other = std::min(length(w.cols[0].xyz()), length(w.cols[1].xyz()));
+    if (s->kind == ShapeKind::Ellipse && s->filled && s->size.x != 0.0f && std::abs(s->size.x) == std::abs(s->size.y) && scale - other < scale * 1e-3f) {
+        c.shape = ColliderShape2D::Circle; // round, so that it rolls
+        c.radius = std::abs(s->size.x) * 0.5f;
+        return c;
+    }
     const bool closes = shapeCloses(*s);
     const float apart = 0.03f / scale; // physics takes no corners closer than a centimeter
     for (const vec2 p : shapeEdge(*s, 0.01f / scale))

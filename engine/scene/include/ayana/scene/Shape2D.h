@@ -43,8 +43,8 @@ PathPlace pathPlace(std::span<const math::vec2> line, bool closed, float distanc
 // How far along it is nearest to a point.
 float pathNearest(std::span<const math::vec2> line, bool closed, math::vec2 p);
 
-// A collider as physics makes it: one of the shape Outline becomes a Polygon with the edge of the object's Shape 2D, or, when that has no
-// inside, stays an Outline whose points are a line that's `radius` thick to each side. Any other is as it was.
+// A collider as physics makes it: one of the shape Outline becomes a Polygon with the edge of the object's Shape 2D (a Circle for a round
+// one, which rolls), or, when that has no inside, stays an Outline whose points are a line that's `radius` thick to each side. Any other is as it was.
 Collider2D colliderAsMade(const Scene& scene, EntityId id, const Collider2D& collider);
 
 // A path's triangles, as they're drawn: the inside, a strip for each of its edges, and its outline.

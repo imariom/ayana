@@ -825,12 +825,13 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Approach: solvers on the sprite's rig; our own reader for Spine's documented formats, as its runtime has a license of its own
   - Docs: manual 2d/spine-and-reaching, tutorial spine-character
 
-- [ ] **6.6 Spline terrain, vector shapes and SDF shapes** `[2D]` `[L]`
+- [x] **6.6 Spline terrain, vector shapes and SDF shapes** `[2D]` `[L]` (D-379)
   - Why: organic 2D levels and sharp graphics at any size
   - Current state: none
   - Done when: a spline can be edited, filled, textured and collided with; shapes stay sharp at any zoom
   - Depends on: 1.2
-  - Approach: a shared path type with a triangulated mesh
+  - Approach: a shared path type with a triangulated mesh; the other shapes are formulas in the shader
+  - Docs: manual 2d/shapes, tutorial rolling-hills
 
 - [ ] **6.7 Procedural level generation** `[2D]` `[M]`
   - Why: useful for roguelikes

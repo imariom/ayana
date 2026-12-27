@@ -4150,6 +4150,19 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-379 One component for shapes and paths, sharp at any size (2026-12-27)
+
+* **Shape 2D is a rectangle, an ellipse, a star or a path,** filled with a color or a repeating texture, with an outline and a glow. One component and not one for each: they share all but their size, and a kind can be changed
+  later. Spline terrain is a path with a texture inside, strips of pictures on its edges (grass on what faces up) and a collider.
+* **The first three are formulas in the shader** (signed distance functions). Each pixel works out how far it is from the edge, so they're smooth at any zoom, cost two records each, and are drawn together.
+  An ellipse's distance is an approximation, which shows only in wide outlines and glows of very flat ones.
+* **A path is cut into triangles on the CPU,** as finely as the view needs, in steps of twice as fine, and again only when it changes or the camera comes much closer. At most 2048 points.
+* **A point is a corner, smooth or free.** A smooth one gets its curve from the points next to it, so most paths need no handles. A point added on the line keeps the path's form.
+* **A collider of the shape Outline follows the object's Shape 2D,** during Play too, so ground is drawn once. What stays in place gets one smooth edge, as tiles do, so nothing catches where its pieces meet. A round shape is a real
+  circle, which rolls. A shape without an inside is solid along its line. Shadow casters use the same edge.
+* **Scripts measure along a path in world units:** `path_length`, `path_position`, `path_direction` and `path_nearest`, for platforms, enemies and cameras on rails. They work on every kind of shape. Its points can be read, moved, added and removed.
+* **Not done:** holes in a path, one path cut out of another, width that changes along a line, strips with corner pieces, gradients, and a path as an object's parent (moving along one is two lines of script).
+
 ## D-378 Bones that reach, and characters from Spine without Spine's runtime (2026-12-27)
 
 * **A Sprite Skin has a list of reaches:** a bone, the object it reaches for (or another of its bones), how many bones bend, to which side, and how much. They come after the clips and the scripts' turns, in their order.
