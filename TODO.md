@@ -1,5 +1,8 @@
 # TODO
 
+**Looking for what the engine has, or what is still to build? See [FEATURES.md](FEATURES.md).** This file keeps the tasks of each
+milestone: how each was planned, and how it was known to be done.
+
 Work that follows from the [engine audit](docs/ENGINE_AUDIT.md) (2026-12-15), ordered by dependency. A ticked task is
 done. Order agreed with the owner: 0.11 to 0.18 first, then Milestone 1, then the rest of Milestone 0.
 
@@ -19,10 +22,9 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 3](#milestone-3-remaining-3d-must-haves) | 3D must-haves | Done |
 | [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.5 (Flow) and 4.8 (web export), left out by the owner |
 | [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | Done |
-| [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | Waiting |
+| [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | In [FEATURES.md](FEATURES.md#part-2-still-to-build) |
 
-**One feature, one task, one place.** A backlog item that gets planned moves into its milestone, and is removed from the
-backlog. Each task says:
+**One feature, one task, one place.** When a feature of FEATURES.md is started, its tasks go in a milestone here. Each task says:
 
 * **Why:** what it gives a game, and which kinds of game.
 * **Current state:** what exists today, with where in the code.
@@ -479,12 +481,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 0.9
   - Approach: run the Slang compiler from the editor in development builds
 
-- [ ] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`
-  - Why: opens the engine to people who don't write code
-  - Current state: planned as M3-B3 in `docs/ROADMAP.md:138`
-  - Done when: the roadmap's criteria for M3-B3 are met
-  - Depends on: none
-  - Approach: generate readable Luau from the existing manifest, as already planned
+- [ ] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`: not built; see [FEATURES.md](FEATURES.md#visual-scripting-flow)
 
 - [x] **4.6 Rule-based level painting** `[WOW]` `[L]`
   - Why: a natural next step after autotiling
@@ -500,12 +497,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 1.1
   - Approach: a normal-map slot for sprites, and helpers in the script API
 
-- [ ] **4.8 Web export with a shareable link** `[WOW]` `[XL]`
-  - Why: the easiest way to share a game
-  - Current state: `engine/rhi/webgpu/README.md` only
-  - Done when: MeadowDash runs in a browser from one build command
-  - Depends on: 0.14
-  - Approach: a WebGPU backend and Emscripten; Lua games first
+- [ ] **4.8 Web export with a shareable link** `[WOW]` `[XL]`: not built; see [FEATURES.md](FEATURES.md#web-export-with-a-shareable-link)
 
 - [x] **4.9 Measure and reduce startup time and download size** `[WOW]` `[S]`
   - Why: the audit couldn't judge this
@@ -789,105 +781,4 @@ What separates a clean 3D scene from a convincing one.
 
 ## Backlog: good-to-have features
 
-None of these has been planned in detail. Those without a "Current state" path don't exist yet.
-
-- [ ] **Signing and notarization on macOS** `[MUST before sharing]` `[S]`
-  - Why: a Mac app or game that others download is blocked by Gatekeeper unless it's signed with a developer's
-    certificate and notarized by Apple
-  - Current state: `Ayana.app` and packaged games are signed ad hoc, enough for the Mac they're made on (D-207,
-    D-234; `packaging/src/Package.cpp`)
-  - Waits on: the owner's Apple Developer certificate (the owner will get it later, 2026-12-18)
-  - Done when: a downloaded `Ayana.app` and a game made with Build Game open on another Mac without a warning
-  - Approach: sign with the Developer ID certificate and the hardened runtime, notarize with `notarytool` and staple
-    the ticket, in `packaging/` and the Ayana.app build; the certificate is the user's setting, never in the repo
-
-- [ ] **LDtk and Tiled import** `[GOOD]` `[M]`
-  - Why: many 2D teams already use these editors
-  - Current state: none
-  - Done when: sample maps from both import with layers and collision, and reimport on save
-  - Depends on: 1.7
-  - Approach: both use documented JSON formats
-- [ ] **Isometric and hexagonal grids** `[GOOD]` `[L]`
-  - Why: supports more kinds of strategy and role-playing games
-  - Current state: square grids only (`engine/scene/include/ayana/scene/Tilemap.h:69`)
-  - Done when: painting, sorting, collision and pathfinding work on both
-  - Depends on: 1.4, 1.7
-  - Approach: put cell-to-world conversion behind a grid type
-- [ ] **Inverse kinematics for 2D bones, and Spine import** `[GOOD]` `[L]`
-  - Why: smooth character animation with few images
-  - Current state: sprites have meshes, bones, weights and clips (4.24, D-299); no inverse kinematics
-  - Done when: a rigged sprite's hand or foot reaches a point, and a Spine file plays
-  - Depends on: 4.24
-  - Approach: 3D's solvers (3.8) on the sprite's rig. The Spine runtime has its own license and needs approval
-- [ ] **Spline terrain, vector shapes and SDF shapes** `[GOOD]` `[L]`
-  - Why: organic 2D levels and sharp graphics at any size
-  - Current state: none
-  - Done when: a spline can be edited, filled, textured and collided with
-  - Depends on: 1.2
-  - Approach: a shared path type with a triangulated mesh
-- [ ] **Procedural level generation** `[GOOD]` `[M]`
-  - Why: useful for roguelikes
-  - Current state: areas paint by rules (4.6) and Scatter places things in 3D (4.21); no level generators
-  - Done when: noise, rooms-and-corridors and rule-based generators work from scripts with a seed
-  - Depends on: 1.10
-  - Approach: an engine library over the tile API
-- [ ] **Behavior trees and AI perception** `[GOOD]` `[L]`
-  - Why: reusable enemy logic
-  - Current state: none
-  - Done when: a tree can be edited, watched while playing, and used from scripts
-  - Depends on: none
-  - Approach: share the node editor with Flow if 4.5 is built
-- [ ] **Gameplay frameworks** `[GOOD]` `[XL]`
-  - Why: abilities, inventory, quests and dialogue recur in many games
-  - Current state: sample scripts only
-  - Done when: each is an optional package with a sample
-  - Depends on: the next task
-  - Approach: script packages, not engine code
-- [ ] **Plugin API, packages and mods** `[GOOD]` `[XL]`
-  - Why: lets others extend the editor and games
-  - Current state: external engine modules (`CMakeLists.txt:74`) and C++ gameplay modules
-  - Done when: a package can add a component and an editor panel, and be installed by version
-  - Depends on: 0.13
-  - Approach: start with script packages
-- [ ] **Multiplayer** `[GOOD]` `[XL]`
-  - Why: a common request that is hard to add late
-  - Current state: none
-  - Done when: two players share a scene with prediction under simulated lag
-  - Depends on: 4.2 for rollback
-  - Approach: GameNetworkingSockets (BSD) and replicated fields in the manifest
-- [ ] **Game accessibility, analytics and build automation** `[GOOD]` `[L]`
-  - Why: helps finished games reach and keep more players
-  - Current state: editor Reduce motion (`editor/app/Preferences.cpp:577`) and engine CI
-  - Done when: games get text scaling, color-blind filters and captions; builds run from one command in CI; analytics is opt-in
-  - Depends on: 0.14
-  - Approach: three separate pieces; start with accessibility
-- [ ] **D3D12 and console readiness** `[GOOD]` `[XL]`
-  - Why: best Windows support, and a step toward consoles
-  - Current state: `engine/rhi/d3d12/README.md` only
-  - Done when: all GPU tests pass on D3D12
-  - Depends on: 3.11
-  - Approach: a third RHI backend. Console code stays in private repositories (D-001)
-- [ ] **Node-based material editor** `[GOOD]` `[XL]`
-  - Why: lets artists make materials without code
-  - Current state: none; its graph would write 5.3's materials
-  - Done when: a graph produces readable Slang and previews live
-  - Depends on: 5.3, 4.5
-  - Approach: share the node editor with Flow
-- [ ] **Ray tracing** `[GOOD]` `[XL]`
-  - Why: higher image quality on strong hardware
-  - Current state: none; global illumination and reflections trace in compute (4.15, 5.7). Upscaling is 5.12
-  - Done when: reflections or shadows are traced in hardware where there is any, and look alike where there isn't
-  - Depends on: 5.7, 5.12
-  - Approach: Metal's and Vulkan's ray tracing behind the RHI. DLSS has its own license and needs approval
-- [ ] **Crowds** `[GOOD]` `[L]`
-  - Why: cities and large battles
-  - Current state: none
-  - Done when: 1,000 animated agents move at 60 frames per second
-  - Depends on: 3.7, 3.9, 3.11
-  - Approach: Detour Crowd with GPU skinning
-- [ ] **VR and AR** `[GOOD]` `[XL]`
-  - Why: a separate audience
-  - Current state: none
-  - Done when: the 3D sample runs on one headset
-  - Depends on: 3.4
-  - Approach: OpenXR (Apache-2.0)
+Moved to [FEATURES.md](FEATURES.md#part-2-still-to-build), which lists every feature, built or not (D-372).

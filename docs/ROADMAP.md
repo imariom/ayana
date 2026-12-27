@@ -1,5 +1,8 @@
 # Roadmap
 
+> The milestones as they were first planned, kept for their details. What the engine has today, and what is still to be built, is in
+> [FEATURES.md](../FEATURES.md).
+
 Each milestone ends with a runnable build, passing tests, and updated docs. Order: M0, M1, M2, M3, M3-B (B0 first), M4, M5, M6.
 
 ## M0: "it runs" ✅

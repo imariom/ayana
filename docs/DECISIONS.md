@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-372 FEATURES.md lists every feature, built or not (2026-12-27, the owner's request)
+
+* **What the engine has was told in five places:** the README, TODO.md, the roadmap, the audit and the plans, some of them months old. FEATURES.md is
+  the one list now: what works, what each feature still lacks, and what is still to be built.
+* **TODO.md's open tasks moved there,** word for word but for what had changed since. It keeps the milestones: how each task was planned and checked. The
+  alternative, everything in TODO.md, would hide a hundred features among a hundred finished tasks.
+* **Gaps come from the "Not done" lines here,** and the older ones were looked up in the code first: some had been closed since. A feature's row and its
+  gaps change in the commit that changes the feature.
+* **Five things to build had no task before:** the code editor (M3-B2), iOS and Android, live preview on a device, live collaborative editing, and files and
+  textures from scripts. Their sizes are first guesses.
+
 ## D-371 Metal shaders are compiled when the engine is built (2026-12-23)
 
 * **A first launch was slower with every shader added,** as the system compiled their source then (D-370). ayana_add_shaders now embeds compiled Metal libraries. Meadow Dash's first
