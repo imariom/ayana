@@ -76,6 +76,7 @@ const char* toString(AssetType type) {
     case AssetType::NavMesh: return "NAVMESH";
     case AssetType::Terrain: return "TERRAIN";
     case AssetType::Timeline: return "TIMELINE";
+    case AssetType::Data: return "DATA";
     case AssetType::Unknown: return "FILE";
     }
     return "FILE";
@@ -103,6 +104,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "navmesh") return AssetType::NavMesh;                           // where one can walk (D-264)
     if (ext == "hdr") return AssetType::Sky;                                   // all that's around (D-259)
     if (ext == "strings") return AssetType::Strings;                           // a language's strings (D-191)
+    if (ext == "json" || ext == "csv" || ext == "tsv" || ext == "txt" || ext == "xml" || ext == "toml" || ext == "yaml" || ext == "yml") return AssetType::Data; // for scripts to read (D-375)
     return AssetType::Unknown;
 }
 

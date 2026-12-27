@@ -177,6 +177,33 @@ TEST_CASE("custom shaders: a sprite is drawn by its material's shader, with sett
     CHECK(near(s.at(s.flat(scene), 16, 32), 255, 255, 255));
 }
 
+TEST_CASE("made textures: a sprite shows what a script drew, each change of it, and nothing once it's removed (D-375)") {
+    Studio s;
+    REQUIRE(s.ok);
+    render::MadePictures pictures;
+    render::MadePicture& map = pictures["made:map"];
+    map.image = {.width = 2, .height = 1, .rgba = {255, 0, 0, 255, 0, 0, 255, 255}};
+    map.version = 1;
+    s.textures.setMade(pictures);
+    scene::Scene scene;
+    scene.get<scene::SpriteRenderer>(sprite(scene, "made:map", "", 0.0f))->pixelsPerUnit = 1.0f; // 2 units wide
+    std::vector<RGB> p = s.flat(scene);
+    CHECK(near(s.at(p, 28, 32), 255, 0, 0));
+    CHECK(near(s.at(p, 36, 32), 0, 0, 255));
+    map.image.rgba = {0, 255, 0, 255, 0, 0, 0, 0};
+    map.version = 2;
+    s.textures.setMade(pictures);
+    p = s.flat(scene);
+    CHECK(near(s.at(p, 28, 32), 0, 255, 0));
+    CHECK(near(s.at(p, 36, 32), 0, 0, 0)); // see-through
+    const u32 revision = static_cast<u32>(s.textures.get("made:map")->revision);
+    s.textures.setMade(pictures); // the same: not uploaded again
+    CHECK(static_cast<u32>(s.textures.get("made:map")->revision) == revision);
+    s.textures.setMade({});
+    CHECK(s.textures.get("made:map") == nullptr);
+    CHECK(near(s.at(s.flat(scene), 28, 32), 0, 0, 0));
+}
+
 TEST_CASE("custom shaders: a mesh is drawn, lit, moved and cut out by its material's shader") {
     Studio s;
     REQUIRE(s.ok);

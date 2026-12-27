@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
 * [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
@@ -188,8 +188,10 @@ Each component is a property of the same name, `null` when the object has none:
 
 | Method | Returns | Description |
 |---|---|---|
+| `Exists(string path)` | `bool` | True if the project has a file with this path in Assets. |
 | `Preload(string path)` | `void` | Starts loading what an asset needs while the game goes on: for a scene or prefab the textures and models it uses, or a single texture or model. Without it, they load when they're first drawn, which can stall a frame. An error if there's no such asset. Show a loading screen until `assets.progress` is 1, then call `scene.load`. |
 | `Progress(string path)` | `float` | How much of what `assets.preload` of this path asked for is ready, from 0 to 1. 0 if it was never asked for. |
+| `ReadText(string path)` | `string` | The text of a data file of the project: `.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml` or `.yaml`, by its path in Assets. They go into the packaged game too. An error if there's no such file. Read it once, in `on_start`: it's read from the disk each time. |
 
 ## Audio
 
@@ -422,6 +424,18 @@ Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(stri
 | `LanguageAt(int index)` | `string` | Language `index` (1 to language_count), in alphabetical order of their codes: for a settings menu's list. |
 | `LanguageCount()` | `int` | How many languages the game has strings for. |
 | `SetLanguage(string code)` | `void` | Switches the language ("pt"): every text.get and UI Text with a Key follows. An error if there are no strings for it. The editor's Stop puts back the language Play started with. |
+
+## Texture
+
+`public static class Texture`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Create(string name, int width, int height, bool smooth = false)` | `string` | Makes a texture to draw into, see-through at first, and gives its name, `made:` and then yours: set it as the texture of a Sprite Renderer, a UI Image or a Particle Emitter. At most 2048 pixels wide and high. One with this name is replaced. `smooth`: blurred when it's enlarged, not pixelated. |
+| `Fill(string name, int x, int y, int width, int height, Vector3 color, float alpha = 1.0f)` | `void` | Colors a rectangle of a texture made with `texture.create`: much faster than each of its pixels. What's outside is left out. |
+| `Pixel(string name, int x, int y)` | `Vector3` | The color of a pixel of a texture made with `texture.create`, 0 to 1; black outside it. |
+| `Remove(string name)` | `bool` | Removes a texture made with `texture.create`. What shows it shows nothing then. False if there was none. |
+| `SetPixel(string name, int x, int y, Vector3 color, float alpha = 1.0f)` | `void` | Colors one pixel of a texture made with `texture.create`; (0, 0) is the top left. `color`: red, green and blue, 0 to 1. Outside it, nothing happens. |
 
 ## Tween
 

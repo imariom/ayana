@@ -440,6 +440,7 @@ int main(int argc, char** argv) {
         if (haveGameCam) parallax = scene::ParallaxView::of(gameCam, density);
         if (gameProject) world.sortingLayers = gameProject->sortingLayers;
         world.antiAlias = !gameProject || gameProject->antiAlias;
+        scripts.showPictures(textures);
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr,
                                tileView, haveGameCam ? &parallax : nullptr, assetDb.isOpen() ? &materials : nullptr);
         world.drawGrid = false; // that's for building

@@ -680,6 +680,27 @@ Going on before it's ready is fine: whatever is drawn then waits for its own fil
 by `scene.load`, in one go. Textures a script sets by name aren't in the scene: preload them by path. Headless runs
 draw nothing, so progress is 1 at once.
 
+### Data files and textures from scripts (TODO 6.2, D-375)
+
+**`assets.read_text(path)`** gives the text of a data file in Assets (`.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml`, `.yaml`): prices, waves, dialogue. Packaged games have these files. A
+missing one is an error; `assets.exists(path)` asks first. C# `Assets.ReadText`, C++ `assets::read_text`.
+
+**`texture.create(name, width, height, smooth?)`** makes a texture to draw into and gives its name (`made:` and yours), which goes wherever a texture's path does. **`texture.fill`** colors a
+rectangle, **`texture.set_pixel`** one pixel, **`texture.pixel`** reads one, and **`texture.remove`** takes the texture away. (0, 0) is the top left. Changes show in the same frame, and each
+texture that changed is uploaded once a frame, however many calls there were. Textures last until the game stops, also over `scene.load`.
+
+```lua
+local shop = json.decode(assets.read_text("Data/shop.json"))
+print(shop.bread.price)
+
+function on_start(self)
+    local map = texture.create("map", 48, 16)
+    texture.fill(map, 0, 12, 48, 4, vector.create(0.3, 0.6, 0.3))
+    texture.set_pixel(map, 2, 11, vector.create(1, 0.85, 0.3))
+    self.UiImage.texture = map
+end
+```
+
 ### Prefabs, objects and pools (M3-G, D-179)
 
 * **`scene.instantiate(path, at?, rotation?, parent?)`** makes a copy of a prefab asset (`"Prefabs/Bullet.prefab"`),

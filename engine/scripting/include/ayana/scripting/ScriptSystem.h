@@ -174,6 +174,8 @@ public:
     void setPreloader(scene::AssetPreloader* preloader);
     // Where the tilesets' terrains come from (set_terrain, D-222). Null: tilesets have none. Call after init().
     void setAssets(const assets::AssetDatabase* database);
+    // The textures that scripts made (D-375), before the scene is drawn; without a running game, none.
+    void showPictures(render::TextureCache& textures) const;
     StreamingStats streamingStats() const; // D-288
     // Called after scene.load / load_additive / unload switched the scene, before on_scene_loaded: the host
     // refreshes what it took from the scene (the game camera's view size, ...).

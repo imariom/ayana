@@ -2876,12 +2876,14 @@ StreamingStats ScriptSystem::streamingStats() const { return m ? m->streaming : 
 
 void ScriptSystem::setAssets(const assets::AssetDatabase* database) {
     if (!m) return;
-    m->assets = database;
+    m->assets = m->ctx.assets = database;
     m->terrains.init(database);
     m->grounds.init(database);
     m->animators3D.setAssets(database);
     m->navigation.setAssets(database);
 }
+
+void ScriptSystem::showPictures(render::TextureCache& textures) const { textures.setMade(m ? m->ctx.pictures : render::MadePictures{}); }
 
 void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {
     if (!m) return;

@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-375 Scripts read data files, and draw textures by name (2026-12-27)
+
+* **`assets.read_text(path)`** gives a data file's text. `.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml` and `.yaml` are a type of asset now (Data), so packaged games have them; files of a
+  type that Ayana doesn't know still stay out. Only these can be read: another file could be missing in the packaged game, or not be there as it was. Each language has its own reader for
+  JSON (Lua's `json.decode`, C#'s `System.Text.Json`), so there's none in the script API.
+* **A made texture has a name, not a handle.** `texture.create("map", 48, 16)` gives `"made:map"`, which goes where a file's path does: a sprite, a UI image, particles. No component and
+  none of the drawing changed; `TextureCache::get` answers for both. `made:` can't be a file's path.
+* **Scripts change pixels in memory; the picture is uploaded once a frame,** whole, and only if it changed. A whole picture is simpler than parts of one, and enough for what this is for
+  (minimaps, fog of war, drawing). At most 2048 pixels a side and 256 textures, so a script that makes one each frame gets an error, not a full memory.
+* **They go when the game stops,** and stay when it loads another scene. They aren't packed into pages with other small textures.
+* **Not done:** writing many pixels from a list in one call, models' materials, and a camera that draws into a texture.
+
 ## D-374 A material graph is kept in the shader it writes (2026-12-27)
 
 * **One file.** A graph's `.shader` file has the code on top, as someone would write it (D-354), and the graph under it as `//#` comments. The compiler, materials, packaging, Git and

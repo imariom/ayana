@@ -1,0 +1,7 @@
+{
+  "about": "Files and textures from scripts (D-375): assets.read_text and exists, and textures that a script makes, draws into and removes, with their errors.",
+  "seconds": 2,
+  "watch": ["=game.frame()"],
+  "expect": {"exit": "quit", "frames": 2},
+  "script": "Manager"
+}

@@ -35,13 +35,13 @@ Last checked against the code on 2026-12-27.
 | [3D: picture](#3d-picture) | 15 | 8 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
-| [Scripting](#scripting) | 8 | 3 |
+| [Scripting](#scripting) | 10 | 4 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 7 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 5 | 4 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **113** | **55** |
+| **All** | **115** | **56** |
 
-**Still to build:** 22 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 21 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -181,6 +181,8 @@ Last checked against the code on 2026-12-27.
 | Timers, events and waiting | `wait` in Lua, `await` in C# | D-176 | |
 | Scenes and objects | Load, add and unload scenes, prefabs by path, objects that survive | D-178, D-179 | |
 | Save data | By key or by file, never half written | D-180 | |
+| Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
+| Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375 | A camera that draws into a texture |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
 | Debugging | Attach a debugger to C# and C++, and draw debug shapes | D-064, D-186 | Tried on macOS only |
 
@@ -239,7 +241,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Ray tracing](#ray-tracing) | 3D | `XL` | Higher image quality on strong hardware |
 | [Crowds](#crowds) | 3D | `L` | Cities and large battles |
 | [VR and AR](#vr-and-ar) | 3D | `XL` | A separate audience |
-| [Files and textures from scripts](#files-and-textures-from-scripts) | Gameplay | `S` | Game balance kept in a data file, and minimaps drawn from the level |
 | [Behavior trees and AI perception](#behavior-trees-and-ai-perception) | Gameplay | `L` | Reusable enemy logic |
 | [Gameplay frameworks](#gameplay-frameworks) | Gameplay | `XL` | Abilities, inventory, quests and dialogue recur in many games |
 | [Plugin API, packages and mods](#plugin-api-packages-and-mods) | Gameplay | `XL` | Lets others extend the editor and games |
@@ -427,16 +428,6 @@ Size `XL`.
 * **Approach:** OpenXR (Apache-2.0)
 
 ## Gameplay
-
-### Files and textures from scripts
-
-Size `S`, task 6.2 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** game balance kept in a data file, and minimaps drawn from the level
-* **Current state:** none; scripts read only their save data. Found with Emberwood (G8 and G14 in [docs/emberwood-gaps.md](docs/emberwood-gaps.md))
-* **Done when:** a script reads a JSON file of the project, and shows a texture it made
-* **Depends on:** none
-* **Approach:** two small additions to the script functions, in all three languages
 
 ### Behavior trees and AI perception
 
