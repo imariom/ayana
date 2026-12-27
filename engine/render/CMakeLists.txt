@@ -33,6 +33,7 @@ add_library(ayana_render STATIC
     src/passes/Haze2D.cpp
     src/passes/Mist.cpp
     src/passes/Decals.cpp
+    src/passes/RayTracing.cpp
     src/passes/Particles3D.cpp
     src/passes/Weather.cpp
     src/passes/VirtualGeometry.cpp
@@ -111,6 +112,9 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/mist_light.slang
         ${PROJECT_SOURCE_DIR}/shaders/decal_picture.slang
         ${PROJECT_SOURCE_DIR}/shaders/mesh_rich.slang
+        ${PROJECT_SOURCE_DIR}/shaders/mesh_pbr_rays.slang
+        ${PROJECT_SOURCE_DIR}/shaders/mesh_rich_rays.slang
+        ${PROJECT_SOURCE_DIR}/shaders/ray_triangles.slang
     INCLUDE_DIRS
         ${PROJECT_SOURCE_DIR}/shaders)
 

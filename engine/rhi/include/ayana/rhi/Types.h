@@ -264,6 +264,7 @@ struct AccelerationInstance {
     f32 transform[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}; // to the world, three rows of four
     u32 id = 0;         // what the shader is told it hit: CommittedInstanceID(). Below 2^24
     bool opaque = true; // else the shader is asked about each triangle a ray meets
+    u8 mask = 0xff;     // rays that share none of these bits pass by
 };
 
 // --- Pipelines -----------------------------------------------------------------

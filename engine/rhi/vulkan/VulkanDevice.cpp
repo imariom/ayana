@@ -627,13 +627,16 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerations{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
     accelerations.pNext = &rayQueries;
     VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
-    if (offers(VK_KHR_RAY_QUERY_EXTENSION_NAME) && offers(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) && offers(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME)) {
-        f12.pNext = &accelerations;
-        VkPhysicalDeviceFeatures2 has{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-        has.pNext = &f12;
-        vkGetPhysicalDeviceFeatures2(m_physical, &has);
-        m_info.rayQueries = rayQueries.rayQuery && accelerations.accelerationStructure && f12.bufferDeviceAddress;
-    }
+    const bool rays = offers(VK_KHR_RAY_QUERY_EXTENSION_NAME) && offers(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) && offers(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME);
+    if (rays) f12.pNext = &accelerations;
+    VkPhysicalDeviceFeatures2 has{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    has.pNext = &f12;
+    vkGetPhysicalDeviceFeatures2(m_physical, &has);
+    m_info.rayQueries = rays && rayQueries.rayQuery && accelerations.accelerationStructure && f12.bufferDeviceAddress;
+    // Only what's used of all that it has. Slang turns half floats into whole ones by way of 16-bit numbers.
+    const VkBool32 halves = f12.shaderFloat16;
+    f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    f12.shaderFloat16 = halves;
     if (m_info.rayQueries) {
         VkPhysicalDeviceAccelerationStructurePropertiesKHR limits{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
         VkPhysicalDeviceProperties2 of{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
@@ -641,8 +644,6 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
         vkGetPhysicalDeviceProperties2(m_physical, &of);
         m_rayAlignment = std::max<VkDeviceSize>(limits.minAccelerationStructureScratchOffsetAlignment, 256);
         for (const char* name : {VK_KHR_RAY_QUERY_EXTENSION_NAME, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME}) deviceExts.push_back(name);
-        // Only what's used of all that it has.
-        f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
         f12.bufferDeviceAddress = VK_TRUE;
         rayQueries.pNext = nullptr;
         accelerations = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
@@ -662,10 +663,11 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
     f11.shaderDrawParameters = VK_TRUE;
     f11.pNext = &f13;
-    if (m_info.rayQueries) f13.pNext = &f12;
+    f13.pNext = &f12;
     VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     features.pNext = &f11;
     features.features.samplerAnisotropy = supported.samplerAnisotropy;
+    features.features.shaderInt16 = supported.shaderInt16;
     features.features.textureCompressionBC = supported.textureCompressionBC;
     features.features.fillModeNonSolid = supported.fillModeNonSolid;
     features.features.multiDrawIndirect = supported.multiDrawIndirect;
@@ -1877,7 +1879,7 @@ void VulkanCommandList::buildInstances(AccelerationHandle of, std::span<const Ac
         VkAccelerationStructureInstanceKHR d{};
         std::memcpy(&d.transform, i.transform, sizeof d.transform);
         d.instanceCustomIndex = i.id & 0xffffffu;
-        d.mask = 0xff;
+        d.mask = i.mask;
         d.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR | (i.opaque ? VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR : VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR);
         d.accelerationStructureReference = t->address;
         std::memcpy(out + u64{count++} * sizeof d, &d, sizeof d);

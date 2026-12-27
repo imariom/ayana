@@ -1166,7 +1166,7 @@ void MetalCommandList::buildInstances(AccelerationHandle of, std::span<const Acc
         for (int column = 0; column < 4; ++column)
             for (int row = 0; row < 3; ++row) d.transformationMatrix.columns[column][row] = i.transform[row * 4 + column];
         d.options = i.opaque ? MTL::AccelerationStructureInstanceOptionOpaque : MTL::AccelerationStructureInstanceOptionNonOpaque;
-        d.mask = 0xff;
+        d.mask = i.mask;
         d.accelerationStructureIndex = place->second;
         d.userID = i.id;
         std::memcpy(out + count++, &d, sizeof d);

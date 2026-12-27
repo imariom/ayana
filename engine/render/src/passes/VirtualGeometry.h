@@ -36,9 +36,9 @@ public:
         ObjectInstance object;
     };
     struct Look {
-        bool textured = false, normalMapped = false, colored = false, doubleSided = false, mirrored = false, rich = false, samples = false, wire = false;
+        bool textured = false, normalMapped = false, colored = false, doubleSided = false, mirrored = false, rich = false, samples = false, wire = false, rays = false;
         u32 value() const {
-            return (textured ? 1u : 0u) | (normalMapped ? 2u : 0u) | (colored ? 4u : 0u) | (doubleSided ? 8u : 0u) | (mirrored ? 16u : 0u) | (rich ? 32u : 0u) | (samples ? 64u : 0u) | (wire ? 128u : 0u);
+            return (textured ? 1u : 0u) | (normalMapped ? 2u : 0u) | (colored ? 4u : 0u) | (doubleSided ? 8u : 0u) | (mirrored ? 16u : 0u) | (rich ? 32u : 0u) | (samples ? 64u : 0u) | (wire ? 128u : 0u) | (rays ? 256u : 0u);
         }
     };
     struct View {
