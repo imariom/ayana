@@ -22,6 +22,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 3](#milestone-3-remaining-3d-must-haves) | 3D must-haves | Done |
 | [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.5 (Flow) and 4.8 (web export), left out by the owner |
 | [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | Done |
+| [Milestone 6](#milestone-6-tools-and-reach) | Tools and reach: making levels and materials, more platforms and players | Started 2026-12-27 |
 | [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | In [FEATURES.md](FEATURES.md#part-2-still-to-build) |
 
 **One feature, one task, one place.** When a feature of FEATURES.md is started, its tasks go in a milestone here. Each task says:
@@ -778,6 +779,88 @@ What separates a clean 3D scene from a convincing one.
   - Depends on: 5.7, 5.8, 5.17
   - Approach: drives what exists: Sky and Fog, the sun and the plants' wind; rain and snow of its own on the GPU, and wetness in every material
   - Docs: manual 3d/weather, tutorial a-day-of-weather, docs/samples/lookout
+
+## Milestone 6: tools and reach
+
+Started 2026-12-27, at the owner's request. The order, the rules and what can't be tested here are in
+[docs/milestones/tools-plan.md](docs/milestones/tools-plan.md).
+
+- [ ] **6.1 Node-based material editor** `[TOOLS]` `[XL]`
+  - Why: lets artists make materials without code
+  - Current state: materials are settings, or a `.shader` file written by hand (5.3, D-354)
+  - Done when: a graph produces readable Slang and previews live; a material uses it as any shader; each edit is one undo step; a packaged game has it compiled
+  - Depends on: 5.3
+  - Approach: the graph is kept in the `.shader` file it writes, so everything that takes one takes a graph. A canvas for nodes that Flow (4.5) can use later
+
+- [ ] **6.2 Files and textures from scripts** `[SCRIPTS]` `[S]`
+  - Why: game balance kept in a data file, and minimaps drawn from the level
+  - Current state: none; scripts read only their save data (G8 and G14 in docs/emberwood-gaps.md)
+  - Done when: a script reads a JSON file of the project, and shows a texture it made, in Lua, C# and C++; a packaged game has the file
+  - Depends on: none
+  - Approach: two small additions to the script functions
+
+- [ ] **6.3 LDtk and Tiled import** `[2D]` `[M]`
+  - Why: many 2D teams already use these editors
+  - Current state: none
+  - Done when: sample maps from both import with layers and collision, and reimport on save
+  - Depends on: 1.7
+  - Approach: both formats are documented; LDtk's is JSON, Tiled's is JSON or XML
+
+- [ ] **6.4 Isometric and hexagonal grids** `[2D]` `[L]`
+  - Why: supports more kinds of strategy and role-playing games
+  - Current state: square grids only (`engine/scene/include/ayana/scene/Tilemap.h`)
+  - Done when: painting, sorting, collision and pathfinding work on both
+  - Depends on: 1.4, 1.7
+  - Approach: put cell-to-world conversion behind a grid type
+
+- [ ] **6.5 Inverse kinematics for 2D bones, and Spine import** `[2D]` `[L]`
+  - Why: smooth character animation with few images
+  - Current state: sprites have meshes, bones, weights and clips (4.24, D-299); no inverse kinematics
+  - Done when: a rigged sprite's hand or foot reaches a point, and a Spine file plays
+  - Depends on: 4.24
+  - Approach: 3D's solvers (3.8) on the sprite's rig. The Spine runtime has its own license and needs approval
+
+- [ ] **6.6 Spline terrain, vector shapes and SDF shapes** `[2D]` `[L]`
+  - Why: organic 2D levels and sharp graphics at any size
+  - Current state: none
+  - Done when: a spline can be edited, filled, textured and collided with; shapes stay sharp at any zoom
+  - Depends on: 1.2
+  - Approach: a shared path type with a triangulated mesh
+
+- [ ] **6.7 Procedural level generation** `[2D]` `[M]`
+  - Why: useful for roguelikes
+  - Current state: areas paint by rules (4.6) and Scatter places things in 3D (4.21); no level generators
+  - Done when: noise, rooms-and-corridors and rule-based generators work from scripts with a seed
+  - Depends on: 1.10, 6.4
+  - Approach: an engine library over the tile API
+
+- [ ] **6.8 D3D12 and console readiness** `[REACH]` `[XL]`
+  - Why: best Windows support, and a step toward consoles
+  - Current state: `engine/rhi/d3d12/README.md` only
+  - Done when: all GPU tests pass on D3D12
+  - Depends on: 3.11
+  - Approach: a third RHI backend, tried in CI on Windows' software adapter. Console code stays in private repositories (D-001)
+
+- [ ] **6.9 Game accessibility, analytics and build automation** `[REACH]` `[L]`
+  - Why: helps finished games reach and keep more players
+  - Current state: editor Reduce motion (`editor/app/Preferences.cpp`) and engine CI
+  - Done when: games get text scaling, color-blind filters and captions; builds run from one command in CI; analytics is opt-in
+  - Depends on: 0.14
+  - Approach: three separate pieces; accessibility first
+
+- [ ] **6.10 Ray tracing** `[3D]` `[XL]`
+  - Why: higher image quality on strong hardware
+  - Current state: none; global illumination and reflections trace in compute (4.15, 5.7)
+  - Done when: reflections or shadows are traced in hardware where there is any, and look alike where there isn't
+  - Depends on: 5.7, 5.12
+  - Approach: Metal's and Vulkan's ray tracing behind the RHI. DLSS has its own license and needs approval
+
+- [ ] **6.11 Crowds** `[3D]` `[L]`
+  - Why: cities and large battles
+  - Current state: characters keep out of each other's way on a Navigation Mesh (Detour Crowd, `engine/navigation/src/NavMesh.cpp`); nothing made or measured for a thousand
+  - Done when: 1,000 animated agents move at 60 frames per second
+  - Depends on: 3.7, 3.9, 3.11
+  - Approach: Detour Crowd with GPU skinning
 
 ## Backlog: good-to-have features
 

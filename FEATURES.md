@@ -10,7 +10,7 @@ Last checked against the code on 2026-12-27.
 | What the engine can do | [Part 1: what works](#part-1-what-works) |
 | What it can't do yet | [Part 2: still to build](#part-2-still-to-build) |
 | Why something works as it does | [docs/DECISIONS.md](docs/DECISIONS.md), by the `D-nnn` numbers here |
-| How finished tasks were planned and checked | [TODO.md](TODO.md), milestones 0 to 5 |
+| How finished tasks were planned and checked | [TODO.md](TODO.md), milestones 0 to 6 |
 
 **How to read it**
 
@@ -216,7 +216,8 @@ None of this is in the games you build (D-043).
 
 # Part 2: still to build
 
-Nothing here is started. The order within a group isn't a promise.
+The order within a group isn't a promise. Entries that link to Milestone 6 are in progress or next, in the order of
+[its plan](docs/milestones/tools-plan.md); nothing else here is started.
 
 | Feature | Group | Size | Why |
 |---|---|---|---|
@@ -291,7 +292,7 @@ Size `L`.
 
 ### D3D12 and console readiness
 
-Size `XL`.
+Size `XL`, task 6.8 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** best Windows support, and a step toward consoles
 * **Current state:** `engine/rhi/d3d12/README.md` only
@@ -301,7 +302,7 @@ Size `XL`.
 
 ### Game accessibility, analytics and build automation
 
-Size `L`.
+Size `L`, task 6.9 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** helps finished games reach and keep more players
 * **Current state:** editor Reduce motion (`editor/app/Preferences.cpp`) and engine CI
@@ -333,7 +334,7 @@ Size `L`.
 
 ### Node-based material editor
 
-Size `XL`.
+Size `XL`, task 6.1 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** lets artists make materials without code
 * **Current state:** none; its graph would write 5.3's materials
@@ -355,7 +356,7 @@ Size `XL`.
 
 ### LDtk and Tiled import
 
-Size `M`.
+Size `M`, task 6.3 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** many 2D teams already use these editors
 * **Current state:** none
@@ -365,7 +366,7 @@ Size `M`.
 
 ### Isometric and hexagonal grids
 
-Size `L`.
+Size `L`, task 6.4 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** supports more kinds of strategy and role-playing games
 * **Current state:** square grids only (`engine/scene/include/ayana/scene/Tilemap.h`)
@@ -375,7 +376,7 @@ Size `L`.
 
 ### Inverse kinematics for 2D bones, and Spine import
 
-Size `L`.
+Size `L`, task 6.5 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** smooth character animation with few images
 * **Current state:** sprites have meshes, bones, weights and clips (4.24, D-299); no inverse kinematics
@@ -385,7 +386,7 @@ Size `L`.
 
 ### Spline terrain, vector shapes and SDF shapes
 
-Size `L`.
+Size `L`, task 6.6 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** organic 2D levels and sharp graphics at any size
 * **Current state:** none
@@ -395,7 +396,7 @@ Size `L`.
 
 ### Procedural level generation
 
-Size `M`.
+Size `M`, task 6.7 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** useful for roguelikes
 * **Current state:** areas paint by rules (4.6) and Scatter places things in 3D (4.21); no level generators
@@ -407,7 +408,7 @@ Size `M`.
 
 ### Ray tracing
 
-Size `XL`.
+Size `XL`, task 6.10 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** higher image quality on strong hardware
 * **Current state:** none; global illumination and reflections trace in compute (4.15, 5.7). Upscaling is 5.12
@@ -417,7 +418,7 @@ Size `XL`.
 
 ### Crowds
 
-Size `L`.
+Size `L`, task 6.11 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** cities and large battles
 * **Current state:** characters already keep out of each other's way on a Navigation Mesh (Detour Crowd, `engine/navigation/src/NavMesh.cpp`); nothing made or measured for a thousand of them
@@ -439,7 +440,7 @@ Size `XL`.
 
 ### Files and textures from scripts
 
-Size `S`.
+Size `S`, task 6.2 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 
 * **Why:** game balance kept in a data file, and minimaps drawn from the level
 * **Current state:** none; scripts read only their save data. Found with Emberwood (G8 and G14 in [docs/emberwood-gaps.md](docs/emberwood-gaps.md))
