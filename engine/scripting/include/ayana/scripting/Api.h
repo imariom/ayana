@@ -28,11 +28,13 @@
 #include "ayana/scene/Animation2D.h"
 #include "ayana/scene/Animation3D.h"
 #include "ayana/scene/DebugDraw.h"
+#include "ayana/scene/LevelPlan.h"
 #include "ayana/scene/Terrain.h"
 #include "ayana/scene/Terrain3D.h"
 #include "ayana/scene/Timeline.h"
 #include "ayana/scene/Ui.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -164,6 +166,7 @@ struct Context {
     Host* host = nullptr;
     const assets::AssetDatabase* assets = nullptr; // the project's files: assets.read_text
     render::MadePictures pictures;                 // texture.* (D-375): the host hands them to its TextureCache
+    std::map<std::string, scene::LevelPlan, std::less<>> plans; // levels.* (D-380), by name
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
@@ -539,6 +542,19 @@ void entity_paint_area(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1,
 /// The area cell (x, y) was painted, by its name in the tileset, or "" for none.
 AYANA_FUNCTION(Group = Entity, Method = area)
 std::string entity_area(Context& ctx, EntityId e, i32 x, i32 y);
+
+/// Lays the cells of a plan (levels.start) that have `mark` onto the object's Tilemap as `tile`, with the plan's (0, 0) at cell (x, y). -1 erases there. How many cells.
+AYANA_FUNCTION(Group = Entity, Method = lay_tiles)
+i32 entity_lay_tiles(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, i32 tile, i32 x = 0, i32 y = 0, std::optional<std::string_view> layer = std::nullopt);
+
+/// The same with a terrain of the tileset's, whose tiles fit each other. All cells are laid before they're fitted.
+AYANA_FUNCTION(Group = Entity, Method = lay_terrain)
+i32 entity_lay_terrain(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, std::string_view terrain, i32 x = 0, i32 y = 0,
+                       std::optional<std::string_view> layer = std::nullopt);
+
+/// The same with an area of the tileset's, whose rules make the ground, the decorations and what's solid.
+AYANA_FUNCTION(Group = Entity, Method = lay_area)
+i32 entity_lay_area(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, std::string_view area, i32 x = 0, i32 y = 0);
 
 /// Erases every tile of a layer.
 AYANA_FUNCTION(Group = Entity, Method = clear_tiles)
@@ -916,6 +932,91 @@ math::vec3 texture_pixel(Context& ctx, std::string_view name, i32 x, i32 y);
 /// Removes a texture made with `texture.create`. What shows it shows nothing then. False if there was none.
 AYANA_FUNCTION(Group = texture, Name = remove)
 bool texture_remove(Context& ctx, std::string_view name);
+
+// --- levels made by rules (TODO 6.7, D-380) ---------------------------------------------------------------------
+
+/// A room that levels.rooms made, in cells. (x, y) is its bottom left one.
+AYANA_STRUCT()
+struct LevelRoom {
+    i32 x = 0;
+    i32 y = 0;
+    i32 width = 0;
+    i32 height = 0;
+};
+
+/// Starts a plan of a level: a grid of marks, one character each, with (0, 0) at the bottom left. `#` is solid; so is a space. The same seed makes the same level,
+/// in every language and on every platform. `fill`: what it's full of at first. A plan with this name is replaced. At most 1048576 cells.
+AYANA_FUNCTION(Group = levels, Name = start)
+void levels_start(Context& ctx, std::string_view plan, i32 width, i32 height, i32 seed, std::string_view fill = "#");
+
+/// Makes up to `most` rooms of `.` that don't touch, `smallest` to `largest` cells wide and high, and corridors of `,` between them, `corridor` cells wide. Every room
+/// can be reached. `loops`: how many of the rooms get one more corridor, 0 to 1. How many rooms fitted.
+AYANA_FUNCTION(Group = levels, Name = rooms)
+i32 levels_rooms(Context& ctx, std::string_view plan, i32 most, i32 smallest = 4, i32 largest = 9, i32 corridor = 1, float loops = 0.15f);
+
+/// Room `index` (1 to what levels.rooms gave), or nothing.
+AYANA_FUNCTION(Group = levels, Name = room)
+std::optional<LevelRoom> levels_room(Context& ctx, std::string_view plan, i32 index);
+
+/// Makes the whole plan caves: `open` of the cells become `.` at random, then for `smooth` rounds each becomes what most of those around it are. levels.connect joins them.
+AYANA_FUNCTION(Group = levels, Name = caves)
+void levels_caves(Context& ctx, std::string_view plan, float open = 0.55f, i32 smooth = 5);
+
+/// Joins the parts of a plan that no way goes between, by short ways of `mark`. Parts of fewer than `smallest` cells are filled up instead. How many ways it made.
+AYANA_FUNCTION(Group = levels, Name = connect)
+i32 levels_connect(Context& ctx, std::string_view plan, std::string_view mark = ".", i32 smallest = 12);
+
+/// Puts `mark` where smooth noise is at least `above` (0 to 1; 0.5 is about half of the cells), in patches about `size` cells apart. `over`: only on cells with this
+/// mark. Each call has a noise of its own.
+AYANA_FUNCTION(Group = levels, Name = noise)
+void levels_noise(Context& ctx, std::string_view plan, std::string_view mark, float above = 0.5f, float size = 8.0f, std::optional<std::string_view> over = std::nullopt, i32 detail = 3);
+
+/// A rule: wherever a plan looks like the picture `find`, it becomes the picture `put`. Pictures are rows of marks from the top, with `/` between them. `?` is any mark in
+/// `find`, and stays as it is in `put`. `chance`: how many of the places, 0 to 1; `most`: no more than this (0: all). They fit turned and mirrored too, unless `turn` is false. How
+/// many places it changed.
+AYANA_FUNCTION(Group = levels, Name = replace)
+i32 levels_replace(Context& ctx, std::string_view plan, std::string_view find, std::string_view put, float chance = 1.0f, i32 most = 0, bool turn = true);
+
+/// Puts a picture into a plan, such as a room drawn by hand, with its bottom left at a cell. `?` leaves what's there.
+AYANA_FUNCTION(Group = levels, Name = write)
+void levels_write(Context& ctx, std::string_view plan, i32 x, i32 y, std::string_view picture);
+
+/// All of a plan as text, a line for each row from the top: print it to look at it.
+AYANA_FUNCTION(Group = levels, Name = text)
+std::string levels_text(Context& ctx, std::string_view plan);
+
+/// The mark at a cell of a plan; `#` outside it.
+AYANA_FUNCTION(Group = levels, Name = get)
+std::string levels_get(Context& ctx, std::string_view plan, i32 x, i32 y);
+
+/// Changes the mark at a cell of a plan. Outside it, nothing happens.
+AYANA_FUNCTION(Group = levels, Name = set)
+void levels_set(Context& ctx, std::string_view plan, i32 x, i32 y, std::string_view mark);
+
+/// How many cells of a plan have a mark.
+AYANA_FUNCTION(Group = levels, Name = count)
+i32 levels_count(Context& ctx, std::string_view plan, std::string_view mark);
+
+/// A cell of a plan with this mark, by chance: x and y. Nothing when there's none.
+AYANA_FUNCTION(Group = levels, Name = pick)
+std::optional<math::vec2> levels_pick(Context& ctx, std::string_view plan, std::string_view mark = ".");
+
+/// The cell with this mark that's the longest walk from (x, y), from side to side around what's solid: a place for the way out. Nothing when no way goes to one.
+AYANA_FUNCTION(Group = levels, Name = farthest)
+std::optional<math::vec2> levels_farthest(Context& ctx, std::string_view plan, i32 x, i32 y, std::string_view mark = ".");
+
+/// A number from 0 to 1 from a plan's own chance, which follows its seed.
+AYANA_FUNCTION(Group = levels, Name = random)
+float levels_random(Context& ctx, std::string_view plan);
+
+/// A whole number from `lowest` to `highest`, both included, in the same way.
+AYANA_FUNCTION(Group = levels, Name = random_int)
+i32 levels_random_int(Context& ctx, std::string_view plan, i32 lowest, i32 highest);
+
+/// Smooth noise at a point, 0 to 1: hills about `size` apart. It needs no plan: heights of a ground, how thick the grass is, a light that flickers. `detail`: layers, each
+/// twice as fine and half as strong.
+AYANA_FUNCTION(Group = levels, Name = noise_at)
+float levels_noise_at(Context& ctx, float x, float y, i32 seed = 0, float size = 8.0f, i32 detail = 3);
 
 // --- save (M3-G step 8, D-172, D-180) ---------------------------------------------------------------------------
 // save.set / save.get take any value, so each language writes them on the Internal save_set / save_kind /

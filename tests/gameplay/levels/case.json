@@ -1,0 +1,12 @@
+{
+  "about": "Levels made by rules from scripts (6.7, D-380): the same seed makes the same dungeon and cave in every language; rooms, doors by a rule, chance, noise, picks and the farthest cell; pictures written and read; a plan laid onto tilemaps as tiles and as a terrain; what fails.",
+  "seconds": 3,
+  "watch": [
+    "=scene.find('Map'):tile_count()",
+    "=levels.count('dungeon', '.')"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

@@ -532,51 +532,57 @@ std::string entity_terrain(Context& ctx, EntityId e, i32 x, i32 y, std::optional
 }
 
 namespace {
-void fillTerrain(Context& ctx, EntityId e, const char* what, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view terrain,
-                 std::optional<std::string_view> layer) {
+using Cells = std::vector<std::pair<i32, i32>>;
+
+// Between two corner cells. Nothing, after an error, when they're too many: a typo can't freeze the game.
+std::optional<Cells> cellsBetween(Context& ctx, const char* what, i32 x0, i32 y0, i32 x1, i32 y1) {
+    constexpr i64 kMaxCells = 1 << 18;
+    if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
+        return ctx.fail(std::format("{}: more than {} cells at once", what, kMaxCells)), std::nullopt;
+    Cells cells;
+    for (i32 y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
+        for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x) cells.push_back({x, y});
+    return cells;
+}
+
+bool terrainOn(Context& ctx, EntityId e, const char* what, const Cells& cells, std::string_view terrain, std::optional<std::string_view> layer) {
     scene::TileLayer* l = layerOf(ctx, e, what, layer);
-    if (!l) return;
+    if (!l) return false;
     const scene::Tileset set = ctx.scene->get<scene::Tilemap>(e)->tilesetOf(*l);
     static const std::vector<assets::TileTerrain> kNone;
     const std::vector<assets::TileTerrain>& terrains = ctx.terrains ? ctx.terrains->of(set.texture) : kNone;
     i32 index = -1;
     for (usize i = 0; i < terrains.size() && index < 0; ++i)
         if (terrains[i].name == terrain) index = static_cast<i32>(i);
-    if (index < 0 && !terrain.empty()) return ctx.fail(std::format("{}: the tileset '{}' has no terrain '{}'", what, set.texture, terrain));
-    constexpr i64 kMaxCells = 1 << 18; // a typo can't freeze the game
-    if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
-        return ctx.fail(std::format("{}: more than {} cells at once", what, kMaxCells));
-    std::vector<std::pair<i32, i32>> cells;
-    for (i32 y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
-        for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x) cells.push_back({x, y});
+    if (index < 0 && !terrain.empty()) return ctx.fail(std::format("{}: the tileset '{}' has no terrain '{}'", what, set.texture, terrain)), false;
     scene::paintTerrain(*l, terrains, index, cells);
     tilesChanged(ctx, e, *l);
+    return true;
 }
-} // namespace
 
-void entity_paint_area(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view area) {
-    if (!alive(ctx, e)) return;
+bool areaOn(Context& ctx, EntityId e, const char* what, const Cells& cells, std::string_view area) {
+    if (!alive(ctx, e)) return false;
     scene::Tilemap* map = ctx.scene->get<scene::Tilemap>(e);
-    if (!map) return ctx.fail("paint_area: the object has no Tilemap");
+    if (!map) return ctx.fail(std::format("{}: the object has no Tilemap", what)), false;
     static const std::vector<assets::TileArea> kNone;
     const std::vector<assets::TileArea>& areas = ctx.terrains ? ctx.terrains->areas(map->tileset) : kNone;
     i32 index = -1;
     for (usize i = 0; i < areas.size() && index < 0; ++i)
         if (areas[i].name == area) index = static_cast<i32>(i);
-    if (index < 0 && !area.empty()) return ctx.fail(std::format("paint_area: the tileset '{}' has no area '{}'", map->tileset, area));
-    constexpr i64 kMaxCells = 1 << 18; // a typo can't freeze the game
-    if ((std::abs(static_cast<i64>(x1) - x0) + 1) * (std::abs(static_cast<i64>(y1) - y0) + 1) > kMaxCells)
-        return ctx.fail(std::format("paint_area: more than {} cells at once", kMaxCells));
-    std::vector<std::pair<i32, i32>> cells;
-    for (i32 y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
-        for (i32 x = std::min(x0, x1); x <= std::max(x0, x1); ++x) cells.push_back({x, y});
+    if (index < 0 && !area.empty()) return ctx.fail(std::format("{}: the tileset '{}' has no area '{}'", what, map->tileset, area)), false;
     std::vector<std::string> errors;
     const auto terrainsOf = [&](const std::string& tileset) -> const std::vector<assets::TileTerrain>& {
         static const std::vector<assets::TileTerrain> kNoTerrains;
         return ctx.terrains ? ctx.terrains->of(tileset) : kNoTerrains;
     };
     for (const usize l : scene::paintArea(*map, areas, terrainsOf, index, cells, &errors)) tilesChanged(ctx, e, map->layers[l]);
-    if (!errors.empty()) log::warn("paint_area: {}", errors.front());
+    if (!errors.empty()) log::warn("{}: {}", what, errors.front());
+    return true;
+}
+} // namespace
+
+void entity_paint_area(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view area) {
+    if (const auto cells = cellsBetween(ctx, "paint_area", x0, y0, x1, y1)) areaOn(ctx, e, "paint_area", *cells, area);
 }
 
 std::string entity_area(Context& ctx, EntityId e, i32 x, i32 y) {
@@ -589,12 +595,12 @@ std::string entity_area(Context& ctx, EntityId e, i32 x, i32 y) {
 }
 
 void entity_set_terrain(Context& ctx, EntityId e, i32 x, i32 y, std::string_view terrain, std::optional<std::string_view> layer) {
-    fillTerrain(ctx, e, "set_terrain", x, y, x, y, terrain, layer);
+    terrainOn(ctx, e, "set_terrain", {{x, y}}, terrain, layer);
 }
 
 void entity_fill_terrain(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1, std::string_view terrain,
                          std::optional<std::string_view> layer) {
-    fillTerrain(ctx, e, "fill_terrain", x0, y0, x1, y1, terrain, layer);
+    if (const auto cells = cellsBetween(ctx, "fill_terrain", x0, y0, x1, y1)) terrainOn(ctx, e, "fill_terrain", *cells, terrain, layer);
 }
 
 void entity_clear_tiles(Context& ctx, EntityId e, std::optional<std::string_view> layer) {
@@ -635,6 +641,140 @@ math::vec2 entity_cell_neighbor(Context& ctx, EntityId e, i32 x, i32 y, i32 side
     if (side < 1 || side > grid.sides()) return ctx.fail(std::format("cell_neighbor: a cell of this tilemap has sides 1 to {}, not {}", grid.sides(), side)), math::vec2{};
     const scene::Cell cell = grid.neighbor({std::clamp(x, -1'000'000'000, 1'000'000'000), std::clamp(y, -1'000'000'000, 1'000'000'000)}, side - 1);
     return {static_cast<float>(cell.x), static_cast<float>(cell.y)};
+}
+
+// --- levels made by rules (6.7, D-380) --------------------------------------------------------------------
+
+namespace {
+constexpr usize kMostPlans = 64;
+
+scene::LevelPlan* planOf(Context& ctx, const char* what, std::string_view name) {
+    const auto it = ctx.plans.find(name);
+    if (it == ctx.plans.end()) return ctx.fail(std::format("{}: there's no plan '{}': call levels.start first", what, name)), nullptr;
+    return &it->second;
+}
+std::optional<char> markOf(Context& ctx, const char* what, std::string_view mark) {
+    if (mark.size() == 1 && mark[0] >= ' ' && mark[0] < 127 && mark[0] != '/' && mark[0] != '?') return mark[0];
+    return ctx.fail(std::format("{}: a mark is one letter, digit or sign (but not / or ?), not '{}'", what, mark)), std::nullopt;
+}
+std::optional<math::vec2> cellOf(const std::optional<scene::PlanCell>& c) {
+    if (!c) return std::nullopt;
+    return math::vec2{static_cast<float>(c->first), static_cast<float>(c->second)};
+}
+// Where a plan's cells with a mark are on a Tilemap.
+std::optional<Cells> cellsLaid(Context& ctx, const char* what, std::string_view name, std::string_view mark, i32 x, i32 y) {
+    const scene::LevelPlan* p = planOf(ctx, what, name);
+    const auto m = p ? markOf(ctx, what, mark) : std::nullopt;
+    if (!m) return std::nullopt;
+    constexpr i32 kFar = 1'000'000'000;
+    x = std::clamp(x, -kFar, kFar), y = std::clamp(y, -kFar, kFar);
+    Cells cells;
+    for (i32 py = 0; py < p->height(); ++py)
+        for (i32 px = 0; px < p->width(); ++px)
+            if (p->get(px, py) == *m) cells.push_back({x + px, y + py});
+    return cells;
+}
+} // namespace
+
+void levels_start(Context& ctx, std::string_view plan, i32 width, i32 height, i32 seed, std::string_view fill) {
+    if (plan.empty()) return ctx.fail("levels.start: a plan needs a name");
+    if (width < 1 || height < 1 || i64{width} * height > scene::LevelPlan::kMostCells)
+        return ctx.fail(std::format("levels.start: {} x {} cells: a plan has 1 to {}", width, height, scene::LevelPlan::kMostCells));
+    if (!ctx.plans.contains(plan) && ctx.plans.size() >= kMostPlans) return ctx.fail(std::format("levels.start: there are {} plans already: use a name again", kMostPlans));
+    if (const auto m = markOf(ctx, "levels.start", fill)) ctx.plans.insert_or_assign(std::string(plan), scene::LevelPlan(width, height, seed, *m));
+}
+i32 levels_rooms(Context& ctx, std::string_view plan, i32 most, i32 smallest, i32 largest, i32 corridor, float loops) {
+    scene::LevelPlan* p = planOf(ctx, "levels.rooms", plan);
+    return p ? p->makeRooms(most, smallest, largest, corridor, loops) : 0;
+}
+std::optional<LevelRoom> levels_room(Context& ctx, std::string_view plan, i32 index) {
+    const scene::LevelPlan* p = planOf(ctx, "levels.room", plan);
+    if (!p || index < 1 || index > static_cast<i32>(p->rooms().size())) return std::nullopt;
+    const scene::PlanRoom& r = p->rooms()[static_cast<usize>(index - 1)];
+    return LevelRoom{r.x, r.y, r.width, r.height};
+}
+void levels_caves(Context& ctx, std::string_view plan, float open, i32 smooth) {
+    if (scene::LevelPlan* p = planOf(ctx, "levels.caves", plan)) p->makeCaves(open, smooth);
+}
+i32 levels_connect(Context& ctx, std::string_view plan, std::string_view mark, i32 smallest) {
+    scene::LevelPlan* p = planOf(ctx, "levels.connect", plan);
+    const auto m = p ? markOf(ctx, "levels.connect", mark) : std::nullopt;
+    return m ? p->connect(*m, smallest) : 0;
+}
+void levels_noise(Context& ctx, std::string_view plan, std::string_view mark, float above, float size, std::optional<std::string_view> over, i32 detail) {
+    scene::LevelPlan* p = planOf(ctx, "levels.noise", plan);
+    const auto m = p ? markOf(ctx, "levels.noise", mark) : std::nullopt;
+    if (!m || !finite(ctx, "levels.noise", {above, size})) return;
+    std::optional<char> only;
+    if (over && !(only = markOf(ctx, "levels.noise", *over))) return;
+    p->makeNoise(*m, above, size, detail, only);
+}
+i32 levels_replace(Context& ctx, std::string_view plan, std::string_view find, std::string_view put, float chance, i32 most, bool turn) {
+    scene::LevelPlan* p = planOf(ctx, "levels.replace", plan);
+    if (!p) return 0;
+    std::string error;
+    const i32 count = p->replace(find, put, chance, most, turn, &error);
+    if (!error.empty()) ctx.fail(std::format("levels.replace: '{}' to '{}': {}", find, put, error));
+    return count;
+}
+void levels_write(Context& ctx, std::string_view plan, i32 x, i32 y, std::string_view picture) {
+    if (scene::LevelPlan* p = planOf(ctx, "levels.write", plan)) p->write(x, y, picture);
+}
+std::string levels_text(Context& ctx, std::string_view plan) {
+    const scene::LevelPlan* p = planOf(ctx, "levels.text", plan);
+    return p ? p->text() : std::string();
+}
+std::string levels_get(Context& ctx, std::string_view plan, i32 x, i32 y) {
+    const scene::LevelPlan* p = planOf(ctx, "levels.get", plan);
+    return p ? std::string(1, p->get(x, y)) : std::string();
+}
+void levels_set(Context& ctx, std::string_view plan, i32 x, i32 y, std::string_view mark) {
+    scene::LevelPlan* p = planOf(ctx, "levels.set", plan);
+    if (const auto m = p ? markOf(ctx, "levels.set", mark) : std::nullopt) p->set(x, y, *m);
+}
+i32 levels_count(Context& ctx, std::string_view plan, std::string_view mark) {
+    const scene::LevelPlan* p = planOf(ctx, "levels.count", plan);
+    const auto m = p ? markOf(ctx, "levels.count", mark) : std::nullopt;
+    return m ? p->count(*m) : 0;
+}
+std::optional<math::vec2> levels_pick(Context& ctx, std::string_view plan, std::string_view mark) {
+    scene::LevelPlan* p = planOf(ctx, "levels.pick", plan);
+    const auto m = p ? markOf(ctx, "levels.pick", mark) : std::nullopt;
+    return m ? cellOf(p->pick(*m)) : std::nullopt;
+}
+std::optional<math::vec2> levels_farthest(Context& ctx, std::string_view plan, i32 x, i32 y, std::string_view mark) {
+    const scene::LevelPlan* p = planOf(ctx, "levels.farthest", plan);
+    const auto m = p ? markOf(ctx, "levels.farthest", mark) : std::nullopt;
+    return m ? cellOf(p->farthest(x, y, *m)) : std::nullopt;
+}
+float levels_random(Context& ctx, std::string_view plan) {
+    scene::LevelPlan* p = planOf(ctx, "levels.random", plan);
+    return p ? p->random().part() : 0.0f;
+}
+i32 levels_random_int(Context& ctx, std::string_view plan, i32 lowest, i32 highest) {
+    scene::LevelPlan* p = planOf(ctx, "levels.random_int", plan);
+    return p ? p->random().whole(lowest, highest) : 0;
+}
+float levels_noise_at(Context& ctx, float x, float y, i32 seed, float size, i32 detail) {
+    return finite(ctx, "levels.noise_at", {x, y, size}) ? scene::planNoise(static_cast<double>(x), static_cast<double>(y), seed, size, detail) : 0.0f;
+}
+
+i32 entity_lay_tiles(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, i32 tile, i32 x, i32 y, std::optional<std::string_view> layer) {
+    scene::TileLayer* l = layerOf(ctx, e, "lay_tiles", layer);
+    if (!l || !tileOk(ctx, e, "lay_tiles", tile, *l)) return 0;
+    const auto cells = cellsLaid(ctx, "lay_tiles", plan, mark, x, y);
+    if (!cells) return 0;
+    for (const auto& [cx, cy] : *cells) l->set(cx, cy, tile);
+    tilesChanged(ctx, e, *l);
+    return static_cast<i32>(cells->size());
+}
+i32 entity_lay_terrain(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, std::string_view terrain, i32 x, i32 y, std::optional<std::string_view> layer) {
+    const auto cells = cellsLaid(ctx, "lay_terrain", plan, mark, x, y);
+    return cells && terrainOn(ctx, e, "lay_terrain", *cells, terrain, layer) ? static_cast<i32>(cells->size()) : 0;
+}
+i32 entity_lay_area(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, std::string_view area, i32 x, i32 y) {
+    const auto cells = cellsLaid(ctx, "lay_area", plan, mark, x, y);
+    return cells && areaOn(ctx, e, "lay_area", *cells, area) ? static_cast<i32>(cells->size()) : 0;
 }
 
 // --- shapes and paths (6.6, D-379) -------------------------------------------------------------------------

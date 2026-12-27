@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
 * [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [Shape2D](#shape2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
@@ -126,6 +126,9 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `JointAngle()` | `float` | The angle of a Joint 2D or Joint 3D hinge now, degrees from where it started (0 for other joints). |
 | `JointLength()` | `float` | The length of a Joint 2D or Joint 3D now: the distance between its anchors (0 for a hinge), or how far a 3D slider has moved. |
 | `JointPosition(string joint)` | `Vector3?` | Where a joint of the object's animated model is in the world, or where a bone of its Sprite Skin starts. Nothing when it has none by that name. |
+| `LayArea(string plan, string mark, string area, int x = 0, int y = 0)` | `int` | The same with an area of the tileset's, whose rules make the ground, the decorations and what's solid. |
+| `LayTerrain(string plan, string mark, string terrain, int x = 0, int y = 0, string? layer = null)` | `int` | The same with a terrain of the tileset's, whose tiles fit each other. All cells are laid before they're fitted. |
+| `LayTiles(string plan, string mark, int tile, int x = 0, int y = 0, string? layer = null)` | `int` | Lays the cells of a plan (levels.start) that have `mark` onto the object's Tilemap as `tile`, with the plan's (0, 0) at cell (x, y). -1 erases there. How many cells. |
 | `LightAt(Vector3 point)` | `float` | How bright this object's own light is at a point in the world, as lighting.at has it; 0 when it's in its shadow, too far or switched off. An error when it has no Light or Light 2D. |
 | `LookAt(Vector3 point, Vector3? up = null)` | `void` | Turns the object so that its `forward` (-Z) points at a world position (3D), with its top toward `up` (Y if left out). At its own position, it stays as it is. |
 | `LookToward(string joint, Vector3 point, float weight = 1.0f, float limit = 70.0f)` | `void` | Turns a joint of the object's animated model, or a bone of its Sprite Skin, such as its head, towards a point in the world, by at most `limit` degrees. For this frame, as reach_for. |
@@ -325,6 +328,30 @@ Each component is a property of the same name, `null` when the object has none:
 | `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode it's locked while the Game view has focus: Escape frees it, and a click on the Game view locks it again. |
 | `SetCursorVisible(bool visible)` | `void` | Shows or hides the mouse cursor over the game. |
 | `Wheel()` | `Vector2` | The mouse wheel's turn this frame: y up / away from you, x right (trackpads and tilting wheels). |
+
+## Levels
+
+`public static class Levels`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Caves(string plan, float open = 0.55f, int smooth = 5)` | `void` | Makes the whole plan caves: `open` of the cells become `.` at random, then for `smooth` rounds each becomes what most of those around it are. levels.connect joins them. |
+| `Connect(string plan, string mark = ".", int smallest = 12)` | `int` | Joins the parts of a plan that no way goes between, by short ways of `mark`. Parts of fewer than `smallest` cells are filled up instead. How many ways it made. |
+| `Count(string plan, string mark)` | `int` | How many cells of a plan have a mark. |
+| `Farthest(string plan, int x, int y, string mark = ".")` | `Vector2?` | The cell with this mark that's the longest walk from (x, y), from side to side around what's solid: a place for the way out. Nothing when no way goes to one. |
+| `Get(string plan, int x, int y)` | `string` | The mark at a cell of a plan; `#` outside it. |
+| `Noise(string plan, string mark, float above = 0.5f, float size = 8.0f, string? over = null, int detail = 3)` | `void` | Puts `mark` where smooth noise is at least `above` (0 to 1; 0.5 is about half of the cells), in patches about `size` cells apart. `over`: only on cells with this mark. Each call has a noise of its own. |
+| `NoiseAt(float x, float y, int seed = 0, float size = 8.0f, int detail = 3)` | `float` | Smooth noise at a point, 0 to 1: hills about `size` apart. It needs no plan: heights of a ground, how thick the grass is, a light that flickers. `detail`: layers, each twice as fine and half as strong. |
+| `Pick(string plan, string mark = ".")` | `Vector2?` | A cell of a plan with this mark, by chance: x and y. Nothing when there's none. |
+| `Random(string plan)` | `float` | A number from 0 to 1 from a plan's own chance, which follows its seed. |
+| `RandomInt(string plan, int lowest, int highest)` | `int` | A whole number from `lowest` to `highest`, both included, in the same way. |
+| `Replace(string plan, string find, string put, float chance = 1.0f, int most = 0, bool turn = true)` | `int` | A rule: wherever a plan looks like the picture `find`, it becomes the picture `put`. Pictures are rows of marks from the top, with `/` between them. `?` is any mark in `find`, and stays as it is in `put`. `chance`: how many of the places, 0 to 1; `most`: no more than this (0: all). They fit turned and mirrored too, unless `turn` is false. How many places it changed. |
+| `Room(string plan, int index)` | `LevelRoom?` | Room `index` (1 to what levels.rooms gave), or nothing. |
+| `Rooms(string plan, int most, int smallest = 4, int largest = 9, int corridor = 1, float loops = 0.15f)` | `int` | Makes up to `most` rooms of `.` that don't touch, `smallest` to `largest` cells wide and high, and corridors of `,` between them, `corridor` cells wide. Every room can be reached. `loops`: how many of the rooms get one more corridor, 0 to 1. How many rooms fitted. |
+| `Set(string plan, int x, int y, string mark)` | `void` | Changes the mark at a cell of a plan. Outside it, nothing happens. |
+| `Start(string plan, int width, int height, int seed, string fill = "#")` | `void` | Starts a plan of a level: a grid of marks, one character each, with (0, 0) at the bottom left. `#` is solid; so is a space. The same seed makes the same level, in every language and on every platform. `fill`: what it's full of at first. A plan with this name is replaced. At most 1048576 cells. |
+| `Text(string plan)` | `string` | All of a plan as text, a line for each row from the top: print it to look at it. |
+| `Write(string plan, int x, int y, string picture)` | `void` | Puts a picture into a plan, such as a room drawn by hand, with its bottom left at a cell. `?` leaves what's there. |
 
 ## Lighting
 
@@ -1813,6 +1840,17 @@ One of an object's contacts (entity:contact, M3-G step 15).
 | `Entity` | `Entity` | the object touching it |
 | `Point` | `Vector3` | where, in world space |
 | `Normal` | `Vector3` | the way this object is pushed (away from the other) |
+
+### LevelRoom
+
+A room that levels.rooms made, in cells. (x, y) is its bottom left one.
+
+| Field | Type | Description |
+|---|---|---|
+| `X` | `int` |  |
+| `Y` | `int` |  |
+| `Width` | `int` |  |
+| `Height` | `int` |  |
 
 ### RaycastHit
 
