@@ -105,6 +105,158 @@ float4 fsMain(VSOut i) : SV_Target {
     return texel;
 }
 
+// Shapes (D-379): a shape is two records, the sprite's and this one. vsShape draws a quad around it and fsShape works out how far each
+// pixel is from its edge; a path's corners follow its records, and say it themselves.
+struct ShapeData {
+    float4 outlineColor;
+    float kind, rounding, tips, inner; // Rectangle, Ellipse, Star, Inside, Line
+    float outline, glow;               // half the line's width; how far it fades out past it
+    float2 tiles;
+    float2 extent;
+    float noInnerGlow, pad;
+};
+
+ShapeData shapeAt(uint i) {
+    const SpriteData r = sprites[i];
+    ShapeData s;
+    s.outlineColor = float4(r.center, r.size);
+    s.kind = r.uvRect.x;
+    s.rounding = r.uvRect.y;
+    s.tips = r.uvRect.z;
+    s.inner = r.uvRect.w;
+    s.outline = r.color.x;
+    s.glow = r.color.y;
+    s.tiles = r.color.zw;
+    s.extent = r.rotDepth;
+    s.noInnerGlow = r.emissive;
+    s.pad = 0.0;
+    return s;
+}
+
+struct ShapeOut {
+    float4 position : SV_Position;
+    float2 local : TEXCOORD0; // vsShape: from its middle; vsPath: `across`
+    float2 uv : TEXCOORD1;
+    nointerpolation uint first : TEXCOORD2;
+};
+
+float2 placed(SpriteData inst, float2 local) {
+    const float2 p = local * inst.size;
+    const float s = sin(inst.rotDepth.x), k = cos(inst.rotDepth.x);
+    return inst.center + float2(p.x * k - p.y * s, p.x * s + p.y * k);
+}
+
+[shader("vertex")]
+ShapeOut vsShape(uint vid : SV_VulkanVertexID, uint first : SV_VulkanInstanceID) {
+    const uint at = first + (vid / 6) * 2;
+    const SpriteData inst = sprites[at];
+    const ShapeData shape = shapeAt(at + 1);
+    const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
+    // Room for the line, the glow and the pixel over which its edge ends.
+    const float4 middle = mul(frame.viewProj, float4(inst.center, inst.rotDepth.y, 1.0));
+    const float pixel = 2.0 * max(frame.params.z / max(length(frame.viewProj[0].xyz), 1e-9), frame.params.w / max(length(frame.viewProj[1].xyz), 1e-9)) * max(abs(middle.w), 1e-6);
+    const float2 room = shape.outline + shape.glow + 2.0 * pixel / max(abs(inst.size), 1e-6);
+    ShapeOut o;
+    o.local = corners[vid % 6] * (shape.extent + room);
+    o.position = mul(frame.viewProj, float4(placed(inst, o.local), inst.rotDepth.y, 1.0));
+    o.uv = o.local * float2(shape.tiles.x, -shape.tiles.y);
+    o.first = at;
+    return o;
+}
+
+[shader("vertex")]
+ShapeOut vsPath(uint vid : SV_VulkanVertexID, uint first : SV_VulkanInstanceID) {
+    const SpriteData inst = sprites[first];
+    const SpriteData two = sprites[vid / 2]; // corners of 32 bytes
+    ShapeOut o;
+    float2 at;
+    if (vid % 2 == 0) {
+        at = two.center;
+        o.local = two.size;
+        o.uv = two.uvRect.xy;
+    } else {
+        at = two.color.xy;
+        o.local = two.color.zw;
+        o.uv = two.rotDepth;
+    }
+    o.position = mul(frame.viewProj, float4(placed(inst, at), inst.rotDepth.y, 1.0));
+    o.first = first;
+    return o;
+}
+
+// How far a point is from the edge: below 0 inside.
+float shapeDistance(ShapeData s, float2 p) {
+    if (s.kind < 0.5) { // a rectangle, by the corner the point is nearest to
+        const float2 q = abs(p) - s.extent + s.rounding;
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - s.rounding;
+    }
+    if (s.kind < 1.5) { // an ellipse: how far its formula is from 1, by how fast that changes here
+        const float2 q = p / s.extent;
+        const float l = length(q);
+        return l < 1e-4 ? -min(s.extent.x, s.extent.y) : (l - 1.0) * l / length(q / s.extent);
+    }
+    // A star, turned and mirrored until the point is between a tip and the dent next to it; then the line between those.
+    const float small = min(s.extent.x, s.extent.y), each = 3.14159265 / s.tips;
+    const float2 q = p / s.extent;
+    float a = atan2(q.x, q.y);
+    a = abs(a - 2.0 * each * round(a / (2.0 * each)));
+    const float2 at = length(q) * float2(cos(a), sin(a));
+    const float dip = s.inner * cos(each);
+    const float2 dent = dip * float2(cos(each), sin(each));
+    const float side = dent.y / length(dent - float2(1.0, 0.0)); // from the middle to the line
+    const float corner = min(s.rounding / small, side * 0.95), smaller = 1.0 - corner / side; // moved in, to grow again
+    const float2 tip = float2(smaller, 0.0), way = dent * smaller - tip, from = at - tip;
+    const float2 off = from - way * saturate(dot(from, way) / dot(way, way));
+    const float inside = way.x * from.y - way.y * from.x; // which side of the line
+    return (length(off) * (inside > 0.0 ? -1.0 : 1.0) - corner) * small;
+}
+
+float4 shapeColor(ShapeOut i) {
+    const SpriteData inst = sprites[i.first];
+    const ShapeData s = shapeAt(i.first + 1);
+    const float2 dx = ddx(i.local), dy = ddy(i.local);
+    // The texture, over and over inside its part of the page.
+    const float2 sheet = inst.uvRect.zw - inst.uvRect.xy;
+    float4 fill = spriteTexture.SampleGrad(spriteSampler, inst.uvRect.xy + frac(i.uv) * sheet, ddx(i.uv) * sheet, ddy(i.uv) * sheet) * inst.color;
+    if (s.kind > 2.5 && s.kind < 3.5) { // a path's inside, or a strip: it ends over the pixel past its edge
+        const float d = i.local.x, w = max(abs(dx.x) + abs(dy.x), 1e-9);
+        const float glow = s.glow > 0.0 ? saturate(1.0 - d / s.glow) : 0.0;
+        fill.a *= max(saturate(1.0 - d / w), glow * glow);
+        return fill;
+    }
+    float w = max(max(length(dx), length(dy)), 1e-9);
+    if (s.kind > 3.5) { // a line, with round ends
+        const float d = length(float2(i.local.x, max(i.local.y, 0.0))) - s.outline;
+        const float glow = s.glow > 0.0 && !(s.noInnerGlow > 0.5 && i.local.x < 0.0) ? saturate(1.0 - d / s.glow) : 0.0;
+        return float4(s.outlineColor.rgb, s.outlineColor.a * max(saturate(0.5 - d / w), glow * glow));
+    }
+    const float d = shapeDistance(s, i.local), past = d - s.outline;
+    if (s.kind > 1.5) // a star is measured before it's stretched
+        w = max(abs(ddx(d)) + abs(ddy(d)), 1e-9);
+    const float line = s.outline > 0.0 ? saturate(0.5 + (d + s.outline) / w) : 0.0;
+    const float glow = s.glow > 0.0 ? saturate(1.0 - max(past, 0.0) / s.glow) : 0.0;
+    const float a = lerp(fill.a, s.outlineColor.a, line);
+    const float3 color = lerp(fill.rgb * fill.a, s.outlineColor.rgb * s.outlineColor.a, line) / max(a, 1e-6);
+    return float4(color, a * max(saturate(0.5 - past / w), glow * glow));
+}
+
+[shader("fragment")]
+float4 fsShape(ShapeOut i) : SV_Target {
+    float4 color = shapeColor(i);
+    if (color.a <= 0.002)
+        discard;
+    const float3 light = lightTexture.SampleLevel(lightSampler, i.position.xy * frame.params.zw, 0.0).rgb;
+    color.rgb *= lerp(light, float3(1.0), sprites[i.first].emissive);
+    return color;
+}
+
+[shader("fragment")]
+float4 fsShapeNormal(ShapeOut i) : SV_Target { // no normals of its own: it hides those behind it
+    if (shapeColor(i).a < 0.5)
+        discard;
+    return float4(0.0);
+}
+
 // Game UI (D-102): drawn last, straight onto the final image (8-bit, not sRGB), so the color is encoded here.
 // No lighting, no alpha cutoff.
 float3 encodeSrgb(float3 c) {

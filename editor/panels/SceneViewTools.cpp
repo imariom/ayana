@@ -14,6 +14,7 @@
 #include "SceneGeometry.h"
 
 #include <ayana/scene/Animation3D.h>
+#include <ayana/scene/Shape2D.h>
 #include <ayana/core/Log.h>
 #include <ayana/scene/Sprites.h>
 
@@ -128,6 +129,15 @@ std::optional<scene::DrawOrder> tileOrderAt(const EditorContext& ctx, scene::Ent
     return best;
 }
 
+// Where a Shape 2D is drawn, if it's there at a world point; `reach`, in units, makes a thin line easier to click (D-379).
+std::optional<scene::DrawOrder> shapeOrderAt(const EditorContext& ctx, scene::EntityId e, vec2 p, float reach) {
+    const scene::Shape2D* shape = ctx.scene->get<scene::Shape2D>(e);
+    if (!shape || !shape->enabled) return std::nullopt;
+    const ColliderFrame f = ColliderFrame::of(*ctx.scene, e);
+    if (!scene::shapeHit(*shape, f.toCollider(p), reach / std::max({f.scale.x, f.scale.y, 1e-6f}))) return std::nullopt;
+    return scene::drawOrder(sortingLayers(ctx), shape->sortingLayer, shape->order, f.position.y + shape->ySortOffset * f.scale.y);
+}
+
 bool hasIcon(const scene::Scene& s, scene::EntityId e) { return s.has<scene::CameraComponent>(e) || s.has<scene::Light>(e); }
 
 } // namespace
@@ -183,7 +193,9 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
                 consider(e, scene::drawOrder(sortingLayers(ctx), sr.sortingLayer, sr.order, w.cols[3].y + sr.ySortOffset * math::length(w.cols[1].xyz())));
             }
             if (const auto order = tileOrderAt(ctx, e, p)) consider(e, *order);
-            if (ctx.scene->has<scene::Collider2D>(e) && !ctx.scene->has<scene::SpriteRenderer>(e)) { // collider-only objects (e.g. triggers)
+            const vec2 near = mouseWorld2D(ctx, v, {mouse.x + 5.0f, mouse.y}); // five points from it
+            if (const auto order = shapeOrderAt(ctx, e, p, near.x - p.x)) consider(e, *order);
+            if (ctx.scene->has<scene::Collider2D>(e) && !ctx.scene->has<scene::SpriteRenderer>(e) && !ctx.scene->has<scene::Shape2D>(e)) { // collider-only objects (e.g. triggers)
                 const mat4 w = s.worldMatrix(e);
                 const vec2 scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
                 const scene::Collider2D& c = *ctx.scene->get<scene::Collider2D>(e);
@@ -226,12 +238,12 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
             best = e;
         }
         // Sprites and tilemaps lie in their z plane.
-        if (ctx.scene->has<scene::SpriteRenderer>(e) || ctx.scene->has<scene::Tilemap>(e)) {
+        if (ctx.scene->has<scene::SpriteRenderer>(e) || ctx.scene->has<scene::Tilemap>(e) || ctx.scene->has<scene::Shape2D>(e)) {
             const auto t = rayPlane(ray, w.cols[3].xyz(), {0.0f, 0.0f, 1.0f});
             if (!t || *t >= bestT) continue;
             const vec3 p = ray.origin + ray.dir * *t;
             const auto q = spriteQuad(ctx, e);
-            if ((q && quadContains(*q, {p.x, p.y})) || tileOrderAt(ctx, e, {p.x, p.y})) {
+            if ((q && quadContains(*q, {p.x, p.y})) || tileOrderAt(ctx, e, {p.x, p.y}) || shapeOrderAt(ctx, e, {p.x, p.y}, 0.02f)) {
                 bestT = *t - 1e-4f; // sprites in front of their tilemap on ties
                 best = e;
             }

@@ -2,6 +2,7 @@
 
 #include "ayana/render/RenderWorld.h"
 #include "ayana/scene/Components.h"
+#include "ayana/scene/Scene.h"
 
 #include <span>
 #include <vector>
@@ -10,8 +11,6 @@
 // has Shadows on. Built on the CPU so it's the same on every backend and testable without a GPU.
 
 namespace ayana::scene {
-
-class Scene;
 
 // A caster's closed outline in world space (corners in order; the last joins the first), and its bounds.
 struct ShadowOutline {
@@ -22,6 +21,8 @@ struct ShadowOutline {
 // The outline of a Shadow Caster 2D on an object with world matrix `world` (and the object's Collider 2D, used when
 // Use Collider is on). Empty when there's no shape (a polygon with fewer than three points).
 ShadowOutline shadowOutline(const ShadowCaster2D& caster, const Collider2D* collider, const math::mat4& world);
+// The same for an object of a scene, with its Shape 2D's edge where its collider or its caster asks for that (D-379).
+ShadowOutline shadowOutline(const Scene& scene, EntityId id);
 
 // Every active caster in the scene: Shadow Caster 2D objects, and the merged cell rectangles of tile layers with
 // Casts Shadows.

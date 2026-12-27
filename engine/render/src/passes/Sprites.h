@@ -21,6 +21,15 @@ struct SpriteInstance {
 };
 static_assert(sizeof(SpriteInstance) == 64);
 
+// The second record of a shape (D-379), after the one it has as a sprite. A path's corners follow, two to a record. Mirrors `ShapeData`.
+struct ShapeInstance {
+    float outlineColor[4];
+    float kind, rounding, tips, inner;
+    float outline, glow, tiles[2];
+    float half[2], noInnerGlow, pad;
+};
+static_assert(sizeof(ShapeInstance) == sizeof(SpriteInstance));
+
 struct alignas(16) SpriteFrameUniforms {
     math::mat4 viewProj;
     math::vec4 params; // x = alpha cutoff, y = the first sprite (light2d only; sprites use the vertex id), zw = 1 / target size
@@ -62,6 +71,9 @@ public:
 private:
     void drawUi(rhi::CommandList& cmd, const RenderWorld& world, u32 width, u32 height);
     // The pipeline that draws a batch with its material's shader, and binds the shader's own set. Null: the engine's draws it.
+    rhi::PipelineHandle shapePipeline(const SpriteBatch& batch, bool path, const View& view); // D-379
+    std::array<rhi::PipelineHandle, 20> m_shapePipelines{};
+    rhi::ShaderHandle m_shapeVs, m_pathVs, m_shapeFs, m_shapeNormalFs;
     rhi::PipelineHandle customPipeline(const SpriteBatch& batch, const View& view);
     rhi::DescriptorSetHandle customSet(const GpuMaterial& material);
     rhi::DescriptorSetHandle textureSet(rhi::TextureHandle texture, SpriteFilter filter);

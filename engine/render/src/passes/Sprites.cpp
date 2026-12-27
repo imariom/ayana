@@ -5,6 +5,7 @@
 #include <ayana/shaders/sprite.h>
 
 #include <algorithm>
+#include <cstring>
 
 namespace ayana::render {
 
@@ -152,6 +153,37 @@ rhi::PipelineHandle Sprites::customPipeline(const SpriteBatch& b, const View& vi
     return m_custom.get(b.material->shader, ShaderUse::Sprite, variant, desc, b.mesh ? "vsCustomMesh" : "vsCustom", "fsCustom");
 }
 
+rhi::PipelineHandle Sprites::shapePipeline(const SpriteBatch& b, bool path, const View& view) {
+    const bool flat = &view.pipelines == &flat2D, is2D = flat || &view.pipelines == &in2D, samples = &view.pipelines == &in3DSamples, adds = b.blend == SpriteBlend::Additive;
+    const usize which = (view.normals ? 0u : flat ? 1u : is2D ? 2u : samples ? 3u : 4u) * 4u + (adds ? 2u : 0u) + (path ? 1u : 0u);
+    rhi::PipelineHandle& made = m_shapePipelines[which];
+    if (made) return made;
+    // Made when the first shape is drawn: most games have none, and each one costs time at the start (D-371).
+    using rhi::ShaderStage;
+    if (!m_shapeVs) {
+        m_shapeVs = m_ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsShape", "shape.vs");
+        m_pathVs = m_ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsPath", "path.vs");
+        m_shapeFs = m_ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsShape", "shape.fs");
+        m_shapeNormalFs = m_ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsShapeNormal", "shapeNormal.fs");
+    }
+    const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_ctx.textureLayout, m_ctx.textureLayout};
+    const rhi::Format normalFormats[] = {kNormalFormat};
+    const rhi::BlendState blend[] = {adds ? rhi::BlendState{.enable = true, .srcColor = rhi::BlendFactor::SrcAlpha, .dstColor = rhi::BlendFactor::One, .srcAlpha = rhi::BlendFactor::Zero, .dstAlpha = rhi::BlendFactor::One}
+                                          : rhi::BlendState{.enable = true}};
+    rhi::GraphicsPipelineDesc desc{.vertexShader = path ? m_pathVs : m_shapeVs, .fragmentShader = view.normals ? m_shapeNormalFs : m_shapeFs, .setLayouts = layouts, .cullMode = rhi::CullMode::None};
+    if (view.normals) {
+        desc.colorFormats = normalFormats;
+    } else {
+        desc.depth = {!is2D, !is2D && !adds, is2D ? rhi::CompareOp::Always : rhi::CompareOp::GreaterEqual};
+        desc.colorFormats = kHdrFormats;
+        desc.blend = blend;
+        desc.depthFormat = flat ? rhi::Format::Unknown : kDepthFormat;
+        desc.sampleCount = samples ? 4u : 1u;
+    }
+    desc.debugName = "Shapes";
+    return made = m_ctx.pipeline(desc);
+}
+
 void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
                    std::span<const std::shared_ptr<const SpriteChunk>> chunks, const View& view) {
     const std::vector<SpriteBatch> batches = buildSpriteBatches(sprites, m_order, view.asGiven);
@@ -164,7 +196,8 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     for (usize i = 0; i < m_order.size(); ++i) {
         m_slots[i] = records;
         const SpriteDraw& s = sprites[m_order[i]];
-        records += s.mesh ? static_cast<u32>(s.mesh->corners.size()) : 1u;
+        records += s.shape ? 2u + (s.shape->corners ? static_cast<u32>((s.shape->corners->size() + 1) / 2) : 0u)
+                   : s.mesh ? static_cast<u32>(s.mesh->corners.size()) : 1u;
     }
     u32 count = records;
     void* cpu = nullptr;
@@ -176,6 +209,33 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     for (usize i = 0; i < m_order.size(); ++i) {
         const SpriteDraw& s = sprites[m_order[i]];
         const u32 at = m_slots[i];
+        if (s.shape) {
+            const SpriteShape& shape = *s.shape;
+            const usize corners = shape.corners ? shape.corners->size() : 0;
+            if (at + 2 + (corners + 1) / 2 > count) break;
+            out[at] = {{shape.origin.x, shape.origin.y},
+                       {shape.scale.x, shape.scale.y},
+                       {s.uvRect.x, s.uvRect.y, s.uvRect.z, s.uvRect.w},
+                       {s.color.x, s.color.y, s.color.z, s.color.w},
+                       {s.rotation, s.depth},
+                       s.emissive,
+                       0.0f};
+            const ShapeInstance how{{shape.outlineColor.x, shape.outlineColor.y, shape.outlineColor.z, shape.outlineColor.w},
+                                    static_cast<float>(shape.kind), shape.rounding, shape.tips, shape.inner,
+                                    shape.outline * 0.5f, shape.glow, {shape.tiles.x, shape.tiles.y},
+                                    {shape.units.x * 0.5f, shape.units.y * 0.5f}, shape.noInnerGlow ? 1.0f : 0.0f, 0.0f};
+            std::memcpy(&out[at + 1], &how, sizeof(how));
+            struct Packed {
+                float at[2], across[2], uv[2], pad[2];
+            };
+            static_assert(2 * sizeof(Packed) == sizeof(SpriteInstance));
+            for (usize k = 0; k < corners; ++k) {
+                const SpriteShape::Corner& c = (*shape.corners)[k];
+                const Packed packed{{c.at.x, c.at.y}, {c.across.x, c.across.y}, {c.uv.x, c.uv.y}, {}};
+                std::memcpy(reinterpret_cast<u8*>(&out[at + 2]) + k * sizeof(Packed), &packed, sizeof(packed));
+            }
+            continue;
+        }
         if (!s.mesh) {
             if (at >= count) break;
             out[at] = {{s.center.x, s.center.y},
@@ -223,8 +283,8 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     };
     for (const SpriteBatch& b : batches) {
         if (view.normals && b.blend == SpriteBlend::Additive) continue; // a glow doesn't hide which way things face
-        const rhi::PipelineHandle custom = customPipeline(b, view);
-        const rhi::PipelineHandle pipeline = custom ? custom : view.pipelines[static_cast<usize>(b.blend) + (b.mesh ? 2u : 0u)];
+        const rhi::PipelineHandle custom = b.shape ? rhi::PipelineHandle{} : customPipeline(b, view);
+        const rhi::PipelineHandle pipeline = b.shape ? shapePipeline(b, sprites[m_order[b.first]].shape->corners != nullptr, view) : custom ? custom : view.pipelines[static_cast<usize>(b.blend) + (b.mesh ? 2u : 0u)];
         if (pipeline != bound) {
             cmd.setPipeline(pipeline);
             bound = pipeline;
@@ -233,6 +293,20 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
         if (slot >= count) break;
         // Quads: six vertices each, from the batch's first. A mesh: a vertex a corner.
         u32 n = 0, first = regionFirst + slot, vertices = 6;
+        if (b.shape) { // the first record goes along as the instance's number (D-379)
+            const SpriteShape& shape = *sprites[m_order[b.first]].shape;
+            const u32 corners = shape.corners ? static_cast<u32>(shape.corners->size()) : 0u;
+            if (slot + 2 + (corners + 1) / 2 > count) break;
+            cmd.bindDescriptorSet(0, ring.set, offsets);
+            cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
+            cmd.bindDescriptorSet(2, view.normals ? m_ctx.whiteSet : view.light);
+            const u32 shapes = std::min(b.count, (count - slot) / 2);
+            if (shape.corners) cmd.draw(corners, 1, 2 * (first + 2), first);
+            else cmd.draw(6 * shapes, 1, 0, first);
+            ++m_ctx.stats.drawCalls;
+            m_ctx.stats.triangles += shape.corners ? corners / 3 : 2 * shapes;
+            continue;
+        }
         if (b.mesh) {
             const SpriteDraw& s = sprites[m_order[b.first]];
             n = static_cast<u32>(s.mesh->corners.size());

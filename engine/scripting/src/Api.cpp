@@ -10,6 +10,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/Shape2D.h"
 #include "ayana/scene/LightQueries.h"
 #include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/Navigation.h"
@@ -634,6 +635,110 @@ math::vec2 entity_cell_neighbor(Context& ctx, EntityId e, i32 x, i32 y, i32 side
     if (side < 1 || side > grid.sides()) return ctx.fail(std::format("cell_neighbor: a cell of this tilemap has sides 1 to {}, not {}", grid.sides(), side)), math::vec2{};
     const scene::Cell cell = grid.neighbor({std::clamp(x, -1'000'000'000, 1'000'000'000), std::clamp(y, -1'000'000'000, 1'000'000'000)}, side - 1);
     return {static_cast<float>(cell.x), static_cast<float>(cell.y)};
+}
+
+// --- shapes and paths (6.6, D-379) -------------------------------------------------------------------------
+
+namespace {
+scene::Shape2D* shapeOf(Context& ctx, EntityId e, const char* what, bool path) {
+    if (!alive(ctx, e)) return nullptr;
+    scene::Shape2D* s = ctx.scene->get<scene::Shape2D>(e);
+    if (!s) return ctx.fail(std::format("{}: '{}' has no Shape 2D", what, ctx.scene->name(e))), nullptr;
+    if (path && s->kind != scene::ShapeKind::Path) return ctx.fail(std::format("{}: the Shape 2D of '{}' isn't a Path", what, ctx.scene->name(e))), nullptr;
+    return s;
+}
+// Its edge in the world: distances are the world's, whatever the object's scale.
+struct WorldLine {
+    std::vector<math::vec2> points;
+    bool closed = false;
+    float z = 0.0f;
+};
+WorldLine lineOf(Context& ctx, EntityId e, const char* what) {
+    WorldLine line;
+    const scene::Shape2D* s = shapeOf(ctx, e, what, false);
+    if (!s) return line;
+    const math::mat4 w = ctx.scene->worldMatrix(e);
+    const float scale = std::max(math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz()));
+    line.closed = scene::shapeCloses(*s);
+    line.z = w.cols[3].z;
+    line.points = scene::shapeEdge(*s, 0.005f / std::max(scale, 1e-6f));
+    for (math::vec2& p : line.points) {
+        const math::vec3 at = math::transformPoint(w, {p.x, p.y, 0.0f});
+        p = {at.x, at.y};
+    }
+    if (line.points.empty()) ctx.fail(std::format("{}: the Shape 2D of '{}' has no size, or its path fewer than two points", what, ctx.scene->name(e)));
+    return line;
+}
+scene::PathPoint* pathPointOf(Context& ctx, EntityId e, const char* what, i32 index) {
+    scene::Shape2D* s = shapeOf(ctx, e, what, true);
+    if (!s) return nullptr;
+    if (index >= 1 && index <= static_cast<i32>(s->points.size())) return &s->points[static_cast<usize>(index - 1)];
+    return ctx.fail(std::format("{}: the path of '{}' has points 1 to {}, not {}", what, ctx.scene->name(e), s->points.size(), index)), nullptr;
+}
+std::optional<math::vec2> toPath(Context& ctx, EntityId e, const char* what, math::vec3 point) {
+    if (!finite(ctx, what, point)) return std::nullopt;
+    const math::vec3 at = math::transformPoint(math::inverse(ctx.scene->worldMatrix(e)), point);
+    if (!std::isfinite(at.x) || !std::isfinite(at.y)) return ctx.fail(std::format("{}: '{}' has a scale of 0", what, ctx.scene->name(e))), std::nullopt;
+    return math::vec2{at.x, at.y};
+}
+} // namespace
+
+float entity_path_length(Context& ctx, EntityId e) {
+    const WorldLine line = lineOf(ctx, e, "path_length");
+    return scene::pathLength(line.points, line.closed);
+}
+
+math::vec3 entity_path_position(Context& ctx, EntityId e, float distance) {
+    if (!finite(ctx, "path_position", {distance})) return {};
+    const WorldLine line = lineOf(ctx, e, "path_position");
+    const math::vec2 at = scene::pathPlace(line.points, line.closed, distance).at;
+    return {at.x, at.y, line.z};
+}
+
+math::vec3 entity_path_direction(Context& ctx, EntityId e, float distance) {
+    if (!finite(ctx, "path_direction", {distance})) return {};
+    const WorldLine line = lineOf(ctx, e, "path_direction");
+    const math::vec2 along = scene::pathPlace(line.points, line.closed, distance).along;
+    return {along.x, along.y, 0.0f};
+}
+
+float entity_path_nearest(Context& ctx, EntityId e, math::vec3 point) {
+    if (!finite(ctx, "path_nearest", point)) return 0.0f;
+    const WorldLine line = lineOf(ctx, e, "path_nearest");
+    return scene::pathNearest(line.points, line.closed, {point.x, point.y});
+}
+
+i32 entity_path_points(Context& ctx, EntityId e) {
+    const scene::Shape2D* s = shapeOf(ctx, e, "path_points", true);
+    return s ? static_cast<i32>(s->points.size()) : 0;
+}
+
+math::vec3 entity_path_point(Context& ctx, EntityId e, i32 index) {
+    const scene::PathPoint* p = pathPointOf(ctx, e, "path_point", index);
+    return p ? math::transformPoint(ctx.scene->worldMatrix(e), {p->at.x, p->at.y, 0.0f}) : math::vec3{};
+}
+
+void entity_set_path_point(Context& ctx, EntityId e, i32 index, math::vec3 point) {
+    if (scene::PathPoint* p = pathPointOf(ctx, e, "set_path_point", index))
+        if (const auto at = toPath(ctx, e, "set_path_point", point)) p->at = *at;
+}
+
+void entity_add_path_point(Context& ctx, EntityId e, math::vec3 point, bool smooth) {
+    scene::Shape2D* s = shapeOf(ctx, e, "add_path_point", true);
+    if (!s) return;
+    if (s->points.size() >= 2048) return ctx.fail(std::format("add_path_point: the path of '{}' has 2048 points, as many as it can have", ctx.scene->name(e)));
+    if (const auto at = toPath(ctx, e, "add_path_point", point)) s->points.push_back({.at = *at, .joint = smooth ? scene::PathJoint::Smooth : scene::PathJoint::Corner});
+}
+
+void entity_remove_path_point(Context& ctx, EntityId e, i32 index) {
+    if (const scene::PathPoint* p = pathPointOf(ctx, e, "remove_path_point", index)) {
+        std::vector<scene::PathPoint>& points = ctx.scene->get<scene::Shape2D>(e)->points;
+        points.erase(points.begin() + (p - points.data()));
+    }
+}
+
+void entity_clear_path(Context& ctx, EntityId e) {
+    if (scene::Shape2D* s = shapeOf(ctx, e, "clear_path", true)) s->points.clear();
 }
 
 // --- pathfinding (M3-G step 17, D-189) ---------------------------------------------------------------------

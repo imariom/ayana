@@ -566,6 +566,46 @@ i32 entity_cell_distance(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y
 AYANA_FUNCTION(Group = Entity, Method = cell_neighbor)
 math::vec2 entity_cell_neighbor(Context& ctx, EntityId e, i32 x, i32 y, i32 side);
 
+/// With a Shape 2D: how long its path is in the world, or the way around it for a closed one and for the other kinds of shape.
+AYANA_FUNCTION(Group = Entity, Method = path_length)
+float entity_path_length(Context& ctx, EntityId e);
+
+/// With a Shape 2D: the point in the world that's `distance` along its path from the start. Past its end it's the end; a closed one goes round again.
+AYANA_FUNCTION(Group = Entity, Method = path_position)
+math::vec3 entity_path_position(Context& ctx, EntityId e, float distance);
+
+/// With a Shape 2D: which way its path goes there, of length 1.
+AYANA_FUNCTION(Group = Entity, Method = path_direction)
+math::vec3 entity_path_direction(Context& ctx, EntityId e, float distance);
+
+/// With a Shape 2D: how far along its path the place nearest to a point in the world is.
+AYANA_FUNCTION(Group = Entity, Method = path_nearest)
+float entity_path_nearest(Context& ctx, EntityId e, math::vec3 point);
+
+/// How many points the path of the object's Shape 2D has.
+AYANA_FUNCTION(Group = Entity, Method = path_points)
+i32 entity_path_points(Context& ctx, EntityId e);
+
+/// Where point `index` (1 to path_points) of the object's path is in the world.
+AYANA_FUNCTION(Group = Entity, Method = path_point)
+math::vec3 entity_path_point(Context& ctx, EntityId e, i32 index);
+
+/// Moves point `index` (1 to path_points) of the object's path to a point in the world. What's drawn and an Outline collider follow.
+AYANA_FUNCTION(Group = Entity, Method = set_path_point)
+void entity_set_path_point(Context& ctx, EntityId e, i32 index, math::vec3 point);
+
+/// Adds a point in the world to the end of the object's path. `smooth`: the path curves through it.
+AYANA_FUNCTION(Group = Entity, Method = add_path_point)
+void entity_add_path_point(Context& ctx, EntityId e, math::vec3 point, bool smooth = false);
+
+/// Takes point `index` (1 to path_points) out of the object's path.
+AYANA_FUNCTION(Group = Entity, Method = remove_path_point)
+void entity_remove_path_point(Context& ctx, EntityId e, i32 index);
+
+/// Takes every point out of the object's path, to draw another with add_path_point.
+AYANA_FUNCTION(Group = Entity, Method = clear_path)
+void entity_clear_path(Context& ctx, EntityId e);
+
 /// With a Tilemap: finds a way across it from the cell `from` is in to the cell `to` is in, around tiles on its
 /// collision layers (`diagonal`: corners too, never squeezing between two solid cells). The number of points (cell
 /// middles after the start's, the last in the goal's cell), 0 for none; path_point reads them. With a Navigation Mesh (3D): the corners of the shortest way between the points. Each language's

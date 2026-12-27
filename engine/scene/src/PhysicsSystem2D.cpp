@@ -1,6 +1,7 @@
 #include "ayana/scene/LightQueries.h"
 #include "ayana/scene/PixelWorld.h"
 #include "ayana/scene/PhysicsSystem2D.h"
+#include "ayana/scene/Shape2D.h"
 
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
@@ -55,7 +56,25 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
         break;
     }
     case ColliderShape2D::Polygon: world.addPolygon(body, polygonOf(c, scale), def); break;
+    case ColliderShape2D::Outline: { // the line of a shape without an inside (colliderAsMade): a rounded piece from each point to the next
+        const std::vector<vec2> p = polygonOf(c, scale);
+        for (usize i = 0; i + 1 < p.size(); ++i) world.addCapsule(body, p[i], p[i + 1], c.radius * std::max(scale.x, scale.y), def);
+        break;
     }
+    }
+}
+
+// A shape that stays where it is (D-379): what rolls or walks over it follows its edge, as with tiles, and doesn't catch where the pieces
+// that it's cut into meet. Those are for queries.
+void addGround(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale, physics::ShapeDef def, const PhysicsSettings2D& settings) {
+    const std::vector<vec2> p = polygonOf(c, scale);
+    def = materialOf(c, def, settings);
+    if (!world.addOutline(body, p, def)) {
+        world.addPolygon(body, p, def);
+        return;
+    }
+    def.use = physics::ShapeUse::Queries;
+    world.addPolygon(body, p, def);
 }
 
 // Tile ground (D-216). Bodies meet its outline, which has no seams to catch on. An outline is hollow, though, so queries
@@ -126,6 +145,7 @@ physics::RoundShape characterShape(const Collider2D& c, vec2 scale, float angle)
         shape = physics::roundCapsule({offset.x, offset.y - up}, {offset.x, offset.y + up}, half.x);
         break;
     }
+    case ColliderShape2D::Outline:
     case ColliderShape2D::Polygon:
         if (const std::vector<vec2> points = polygonOf(c, scale); !points.empty()) {
             vec2 lo = points[0], hi = points[0];
@@ -176,7 +196,7 @@ bool sameBody(const RigidBody2D& a, const RigidBody2D& b) {
 }
 bool sameGeometry(const Collider2D& a, const Collider2D& b) {
     return a.shape == b.shape && a.size == b.size && a.radius == b.radius && a.offset == b.offset && a.sensor == b.sensor &&
-           a.oneWay == b.oneWay && (a.shape != ColliderShape2D::Polygon || a.points == b.points);
+           a.oneWay == b.oneWay && ((a.shape != ColliderShape2D::Polygon && a.shape != ColliderShape2D::Outline) || a.points == b.points);
 }
 bool sameMaterial(const Collider2D& a, const Collider2D& b) {
     return a.friction == b.friction && a.restitution == b.restitution && a.density == b.density && a.material == b.material;
@@ -198,6 +218,7 @@ const char* sizeProblem(const Collider2D& c, vec2 scale) {
             return "its circle collider has no size (check the object's scale)";
         return nullptr;
     }
+    if (c.shape == ColliderShape2D::Outline) return c.points.size() < 2 ? "its Outline collider needs a Shape 2D on the same object, with a size" : nullptr;
     if (c.shape == ColliderShape2D::Polygon)
         return physics::convexPieces(polygonOf(c, scale)).empty()
                    ? "its polygon collider can't be used: it needs three corners or more, and edges that don't cross"
@@ -235,7 +256,9 @@ void PhysicsSystem2D::start(Scene& scene, const PhysicsSettings2D& settings) {
 void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
     if (!m_world || !scene.exists(id) || m_bodies.contains(id)) return;
     m_added.insert(id);
-    const Collider2D* collider = scene.get<Collider2D>(id);
+    const Collider2D* own = scene.get<Collider2D>(id);
+    const Collider2D made = own ? colliderAsMade(scene, id, *own) : Collider2D{};
+    const Collider2D* collider = own ? &made : nullptr;
     RigidBody2D* rb = scene.get<RigidBody2D>(id);
     const Tilemap* tilemap = scene.get<Tilemap>(id);
     const mat4 w = scene.worldMatrix(id);
@@ -266,7 +289,9 @@ void PhysicsSystem2D::addEntity(Scene& scene, EntityId id) {
         def.angle = angle;
         def.userData = user;
         const physics::BodyId body = m_world->createBody(def);
-        if (hasCollider) addCollider(*m_world, body, *collider, scale, layerDef, m_settings);
+        const bool ground = hasCollider && own->shape == ColliderShape2D::Outline && made.shape == ColliderShape2D::Polygon && def.type == physics::BodyType::Static && !made.sensor && !made.oneWay;
+        if (ground) addGround(*m_world, body, made, scale, layerDef, m_settings);
+        else if (hasCollider) addCollider(*m_world, body, *collider, scale, layerDef, m_settings);
         if (hasBody) rb->body = body;
         list.push_back(body);
     }
@@ -294,7 +319,7 @@ PhysicsSystem2D::Built PhysicsSystem2D::describe(const Scene& scene, EntityId id
     const RigidBody2D* rb = scene.get<RigidBody2D>(id);
     b.hasCollider = collider && collider->enabled;
     b.hasBody = rb && rb->enabled;
-    if (b.hasCollider) b.collider = *collider;
+    if (b.hasCollider) b.collider = colliderAsMade(scene, id, *collider), b.outline = collider->shape == ColliderShape2D::Outline;
     if (b.hasBody) b.body = effectiveBody(scene, id, *rb);
     b.layer = scene.info(id).layer;
     const mat4 w = scene.worldMatrix(id);
@@ -336,7 +361,7 @@ void PhysicsSystem2D::syncChanges(Scene& scene) {
             const bool keep = was.hasBody && now.hasBody && m_world->isValid(old);
             const vec2 velocity = keep ? m_world->velocity(old) : vec2{};
             if (keep && now.hasCollider && was.hasCollider && now.collider.sensor == was.collider.sensor &&
-                near(now.scale, was.scale) && now.collider.shape == was.collider.shape) {
+                near(now.scale, was.scale) && now.collider.shape == was.collider.shape && !now.outline && !was.outline) {
                 // Only the size or offset: new shapes on the same body (it keeps its pose and velocity).
                 m_world->clearShapes(old);
                 addCollider(*m_world, old, now.collider, now.scale, layerShape(m_settings.layers, now.layer), m_settings);
@@ -837,7 +862,7 @@ void PhysicsSystem2D::moveCharacters(Scene& scene) {
         const vec2 from = m_world->position(body);
         const mat4 w = scene.worldMatrix(id);
         physics::CharacterDef def;
-        def.shape = characterShape(*scene.get<Collider2D>(id), {length(w.cols[0].xyz()), length(w.cols[1].xyz())}, m_world->angle(body));
+        def.shape = characterShape(colliderAsMade(scene, id, *scene.get<Collider2D>(id)), {length(w.cols[0].xyz()), length(w.cols[1].xyz())}, m_world->angle(body));
         def.maxSlope = c.maxSlope;
         def.stepHeight = c.stepHeight;
         def.gravityScale = c.gravityScale;

@@ -204,7 +204,7 @@ std::optional<std::array<ShadowHalf, 2>> solidShadow(const Scene& scene, EntityI
     const SolidShadow2D* solid = scene.get<SolidShadow2D>(id);
     const ShadowCaster2D* caster = scene.get<ShadowCaster2D>(id);
     if (!solid || !solid->enabled || !caster || !caster->enabled || !scene.isActiveInHierarchy(id)) return std::nullopt;
-    const ShadowOutline outline = shadowOutline(*caster, scene.get<Collider2D>(id), scene.worldMatrix(id));
+    const ShadowOutline outline = shadowOutline(scene, id);
     if (outline.points.size() < 3) return std::nullopt;
     const ShadowLight light = shadowLightOf(scene, *solid, outline);
     return light.light == kNoEntity ? std::nullopt : shadowHalves(outline, light.center, light.radius, solid->length);

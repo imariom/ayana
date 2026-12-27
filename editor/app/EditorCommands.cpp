@@ -229,6 +229,8 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::Rock: base = "Rock"; break;
     case Create::Sprite: base = "Sprite"; break;
     case Create::Tilemap: base = "Tilemap"; break;
+    case Create::Shape2D: base = "Shape"; break;
+    case Create::Ground2D: base = "Ground"; break;
     case Create::DirectionalLight: base = "Directional Light"; break;
     case Create::PointLight: base = "Point Light"; break;
     case Create::SpotLight: base = "Spot Light"; break;
@@ -355,6 +357,19 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         ground.collision = true;
         tm.layers.push_back(std::move(ground));
         s.set(e, std::move(tm));
+        break;
+    }
+    case Create::Shape2D: s.set<scene::Shape2D>(e, {.rounding = 0.25f}); break;
+    case Create::Ground2D: { // a hill to stand on, shaped with the Edit Shape tool (D-379)
+        using enum scene::PathJoint;
+        scene::Shape2D ground;
+        ground.kind = scene::ShapeKind::Path;
+        ground.points = {{{-6.0f, -2.0f}}, {{6.0f, -2.0f}}, {{6.0f, 0.0f}, Smooth}, {{2.5f, 0.9f}, Smooth}, {{-2.0f, 0.1f}, Smooth}, {{-6.0f, 0.4f}, Smooth}};
+        ground.color = {0.45f, 0.33f, 0.24f, 1.0f};
+        ground.outline = 0.12f;
+        ground.outlineColor = {0.36f, 0.62f, 0.28f, 1.0f};
+        s.set(e, std::move(ground));
+        s.set<scene::Collider2D>(e, {.shape = scene::ColliderShape2D::Outline});
         break;
     }
     case Create::DirectionalLight:
