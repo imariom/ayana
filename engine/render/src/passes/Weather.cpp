@@ -20,8 +20,8 @@ Weather::Weather(Context& ctx) : m_ctx(ctx) {
     for (usize s = 0; s < 2; ++s)
         for (usize i = 0; i < 3; ++i) {
             const std::string vs = std::string("vs") + kNames[i], fs = std::string("fs") + kNames[i];
-            m_pipelines[s][i] = ctx.pipeline({.vertexShader = ctx.shader(shaders::weather::metalCode(), shaders::weather::spirvCode(), rhi::ShaderStage::Vertex, vs, vs),
-                                              .fragmentShader = ctx.shader(shaders::weather::metalCode(), shaders::weather::spirvCode(), rhi::ShaderStage::Fragment, fs, fs),
+            m_pipelines[s][i] = ctx.pipeline({.vertexShader = ctx.shader(shaders::weather::codes(), rhi::ShaderStage::Vertex, vs, vs),
+                                              .fragmentShader = ctx.shader(shaders::weather::codes(), rhi::ShaderStage::Fragment, fs, fs),
                                               .setLayouts = layouts,
                                               .cullMode = rhi::CullMode::None,
                                               .depth = {true, false, rhi::CompareOp::Greater},

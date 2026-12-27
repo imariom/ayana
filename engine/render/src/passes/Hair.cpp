@@ -24,10 +24,10 @@ HairPass::HairPass(Context& ctx) : m_ctx(ctx) {
     using rhi::ShaderStage;
     const auto all = ShaderStage::Compute | ShaderStage::Vertex | ShaderStage::Fragment;
     const rhi::DescriptorBinding bindings[] = {{0, DescriptorType::UniformBufferDynamic, all}, {1, DescriptorType::UniformBufferDynamic, all},
-                                               {2, DescriptorType::StorageBuffer, ShaderStage::Compute | ShaderStage::Vertex},
-                                               {3, DescriptorType::StorageBuffer, ShaderStage::Compute}};
+                                               {2, DescriptorType::StorageBuffer, ShaderStage::Compute | ShaderStage::Vertex, true},
+                                               {3, DescriptorType::StorageBuffer, ShaderStage::Compute, true}};
     m_layout = ctx.device.createDescriptorSetLayout({bindings});
-    const auto shader = [&](ShaderStage stage, const char* entry) { return ctx.shader(shaders::hair::metalCode(), shaders::hair::spirvCode(), stage, entry, entry); };
+    const auto shader = [&](ShaderStage stage, const char* entry) { return ctx.shader(shaders::hair::codes(), stage, entry, entry); };
     m_simulate = ctx.computePipeline({.shader = shader(ShaderStage::Compute, "csSimulate"), .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "HairSimulate"});
     for (u32 samples : {1u, 4u})
         m_draw[samples == 4 ? 1 : 0] = ctx.pipeline({.vertexShader = shader(ShaderStage::Vertex, "vsStrand"),

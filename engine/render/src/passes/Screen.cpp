@@ -20,7 +20,7 @@ Screen::Screen(Context& ctx) : m_ctx(ctx) {
     const rhi::DescriptorBinding open[] = {{0, DescriptorType::UniformBufferDynamic, kCompute}, {1, DescriptorType::SampledTexture, kCompute}, {2, DescriptorType::SampledTexture, kCompute}, {3, DescriptorType::StorageTexture, kCompute}};
     m_openLayout = ctx.device.createDescriptorSetLayout({open});
     const auto compute = [&](const char* entry) {
-        return ctx.computePipeline({.shader = ctx.shader(shaders::ambient_occlusion::metalCode(), shaders::ambient_occlusion::spirvCode(), kCompute, entry, entry),
+        return ctx.computePipeline({.shader = ctx.shader(shaders::ambient_occlusion::codes(), kCompute, entry, entry),
                                     .setLayouts = {&m_openLayout, 1}, .groupX = 8, .groupY = 8, .debugName = entry});
     };
     m_roughPipeline = compute("csRough");
@@ -29,14 +29,14 @@ Screen::Screen(Context& ctx) : m_ctx(ctx) {
                                                {2, DescriptorType::SampledTexture, ShaderStage::Fragment},       {3, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                                {4, DescriptorType::SampledTexture, ShaderStage::Fragment},       {5, DescriptorType::Sampler, ShaderStage::Fragment}};
     m_temporalLayout = ctx.device.createDescriptorSetLayout({temporal});
-    const auto shader = [&](ShaderStage stage, const char* entry) { return ctx.shader(shaders::temporal::metalCode(), shaders::temporal::spirvCode(), stage, entry, entry); };
+    const auto shader = [&](ShaderStage stage, const char* entry) { return ctx.shader(shaders::temporal::codes(), stage, entry, entry); };
     rhi::GraphicsPipelineDesc desc{.vertexShader = shader(ShaderStage::Vertex, "vsMain"), .fragmentShader = shader(ShaderStage::Fragment, "fsMain"), .setLayouts = {&m_temporalLayout, 1},
                                    .cullMode = rhi::CullMode::None, .colorFormats = kHdrFormats, .debugName = "Temporal"};
     m_temporal = ctx.pipeline(desc);
     desc.fragmentShader = shader(ShaderStage::Fragment, "fsCopy");
     desc.debugName = "TemporalCopy";
     m_copy = ctx.pipeline(desc);
-    desc.fragmentShader = ctx.shader(shaders::depth_of_field::metalCode(), shaders::depth_of_field::spirvCode(), ShaderStage::Fragment, "fsMain", "depth_of_field.fs");
+    desc.fragmentShader = ctx.shader(shaders::depth_of_field::codes(), ShaderStage::Fragment, "fsMain", "depth_of_field.fs");
     desc.debugName = "DepthOfField";
     m_focus = ctx.pipeline(desc);
 
@@ -45,7 +45,7 @@ Screen::Screen(Context& ctx) : m_ctx(ctx) {
                                               {3, DescriptorType::SampledTexture, kCompute},       {4, DescriptorType::SampledTexture, kCompute}, {5, DescriptorType::Sampler, kCompute},
                                               {6, DescriptorType::SampledTexture, kCompute},       {7, DescriptorType::StorageTexture, kCompute}, {8, DescriptorType::StorageTexture, kCompute}};
     m_upscaleLayout = ctx.device.createDescriptorSetLayout({upscale});
-    const auto up = [&](ShaderStage stage, const char* entry) { return ctx.shader(shaders::upscale::metalCode(), shaders::upscale::spirvCode(), stage, entry, entry); };
+    const auto up = [&](ShaderStage stage, const char* entry) { return ctx.shader(shaders::upscale::codes(), stage, entry, entry); };
     m_upscale = ctx.computePipeline({.shader = up(kCompute, "csMain"), .setLayouts = {&m_upscaleLayout, 1}, .groupX = 8, .groupY = 8, .debugName = "Upscale"});
     desc.vertexShader = up(ShaderStage::Vertex, "vsMain");
     desc.fragmentShader = up(ShaderStage::Fragment, "fsSharpen");

@@ -108,15 +108,9 @@ TEST_CASE("every shader is embedded as Metal source and as SPIR-V") {
         return magic == 0x07230203u;
     };
     namespace sh = ayana::shaders;
-    for (auto [metal, spirv] : {std::pair{sh::grid::metalCode(), sh::grid::spirvCode()},
-                                std::pair{sh::grid2d::metalCode(), sh::grid2d::spirvCode()},
-                                std::pair{sh::bloom::metalCode(), sh::bloom::spirvCode()},
-                                std::pair{sh::light2d::metalCode(), sh::light2d::spirvCode()},
-                                std::pair{sh::mesh_pbr::metalCode(), sh::mesh_pbr::spirvCode()},
-                                std::pair{sh::sky::metalCode(), sh::sky::spirvCode()},
-                                std::pair{sh::sprite::metalCode(), sh::sprite::spirvCode()},
-                                std::pair{sh::tonemap::metalCode(), sh::tonemap::spirvCode()}}) {
-        CHECK(metal.size() > 100);
-        CHECK(isSpirv(spirv));
+    for (const sh::ShaderCodes& codes : {sh::grid::codes(), sh::grid2d::codes(), sh::bloom::codes(), sh::light2d::codes(), sh::mesh_pbr::codes(), sh::sky::codes(),
+                                         sh::sprite::codes(), sh::tonemap::codes()}) {
+        CHECK(codes.metal.size() > 100);
+        CHECK(isSpirv(codes.spirv));
     }
 }

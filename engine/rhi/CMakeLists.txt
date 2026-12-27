@@ -11,4 +11,12 @@ endif()
 if(AYANA_BUILD_RENDERER AND AYANA_RHI_VULKAN)
     add_subdirectory(vulkan)
 endif()
-# d3d12/, vulkan/ and webgpu/ are reserved for future backends (see their READMEs).
+# Reads compiled Direct3D shaders: plain bytes, so it builds and is tested everywhere.
+add_library(ayana_dxil STATIC d3d12/Dxil.cpp)
+target_include_directories(ayana_dxil PUBLIC d3d12)
+target_link_libraries(ayana_dxil PUBLIC ayana::core)
+ayana_set_warnings(ayana_dxil)
+if(AYANA_BUILD_RENDERER AND AYANA_RHI_D3D12)
+    add_subdirectory(d3d12)
+endif()
+# webgpu/ is reserved for a future backend (see its README).

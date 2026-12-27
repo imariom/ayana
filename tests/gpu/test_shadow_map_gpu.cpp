@@ -55,7 +55,7 @@ struct Gpu {
     }
 
     rhi::ShaderHandle shader(rhi::ShaderStage stage, const char* entry) {
-        return device->createShader(rhi::shaderDesc(*device, shaders::shadow_map::metalCode(), shaders::shadow_map::spirvCode(),
+        return device->createShader(rhi::shaderDesc(*device, shaders::shadow_map::codes(),
                                                     stage, entry, entry));
     }
 

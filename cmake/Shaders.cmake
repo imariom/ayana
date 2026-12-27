@@ -6,11 +6,14 @@
 #   #include <ayana/shaders/<name>.h>
 #   ayana::shaders::<name>::metalCode()   // a Metal library, or MSL source without Apple's Metal Toolchain (D-371)
 #   ayana::shaders::<name>::spirvCode()   // SPIR-V, all entry points, names kept (Vulkan)
+#   ayana::shaders::<name>::dxilCode()    // on Windows: DXIL, a container for each entry point (Direct3D 12, D-381)
+#   ayana::shaders::<name>::codes()       // all of them, for rhi::shaderDesc()
 #
 # Every [shader("...")]-attributed entry point in the module is compiled.
-# Targets: Metal source and SPIR-V. DXIL / WGSL are added here later the same way.
+# WGSL can be added here later the same way.
 
 set(AYANA_SHADER_EMBED_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/EmbedFile.cmake)
+set(AYANA_DXIL_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/PackDxil.cmake)
 set(AYANA_METAL_LIBRARY_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/MetalLibrary.cmake)
 
 # Metal shaders are compiled here when Apple's Metal Toolchain is installed (`xcodebuild -downloadComponent MetalToolchain`),
@@ -34,9 +37,15 @@ function(ayana_add_shaders target)
     endif()
 
     set(_outdir ${CMAKE_CURRENT_BINARY_DIR}/generated/shaders)
+    set(_targets metal spirv)
+    if(AYANA_RHI_D3D12)
+        list(APPEND _targets dxil)
+    endif()
     set(_includes "")
+    set(_folders "")
     foreach(_dir IN LISTS ARG_INCLUDE_DIRS)
         get_filename_component(_absdir ${_dir} ABSOLUTE)
+        list(APPEND _folders ${_absdir})
         list(APPEND _includes -I ${_absdir})
     endforeach()
 
@@ -46,15 +55,20 @@ function(ayana_add_shaders target)
         get_filename_component(_name ${_src} NAME_WE)
         string(MAKE_C_IDENTIFIER ${_name} _ident)
         set(_hdr ${_outdir}/ayana/shaders/${_name}.h)
-        # One output per target: Metal source and SPIR-V (all entry points of the
-        # module, with their own names) embedded as <name>_<target>.h.
-        foreach(_target metal spirv)
+        # One output per target (all entry points of the module, with their own names) embedded as <name>_<target>.h.
+        set(_part_includes "")
+        set(_codes "")
+        foreach(_target ${_targets})
+            set(_hex OFF)
             if(_target STREQUAL "metal")
                 set(_out ${_outdir}/${_name}.metal)
                 set(_flags -target metal)
-            else()
+            elseif(_target STREQUAL "spirv")
                 set(_out ${_outdir}/${_name}.spv)
                 set(_flags -target spirv -fvk-use-entrypoint-name)
+            else()
+                set(_out ${_outdir}/${_name}.dxil)
+                set(_hex ON)
             endif()
             set(_embed ${_out})
             if(_target STREQUAL "metal" AND AYANA_METAL_LIBRARIES)
@@ -67,28 +81,45 @@ function(ayana_add_shaders target)
                     VERBATIM)
             endif()
             set(_part ${_outdir}/ayana/shaders/${_name}_${_target}.h)
-            add_custom_command(
-                OUTPUT ${_out}
-                COMMAND ${AYANA_SLANGC} ${_abs} ${_flags} ${_includes} -o ${_out} -depfile ${_out}.d
-                DEPENDS ${_abs} ${AYANA_SLANGC}
-                DEPFILE ${_out}.d
-                COMMENT "Slang: ${_name}.slang -> ${_target}"
-                VERBATIM)
+            if(_target STREQUAL "dxil")
+                add_custom_command(
+                    OUTPUT ${_out}
+                    COMMAND ${CMAKE_COMMAND} -DSLANGC=${AYANA_SLANGC} -DDXC=${AYANA_DXC} -DINPUT=${_abs} -DOUTPUT=${_out} "-DINCLUDES=${_folders}" -P ${AYANA_DXIL_SCRIPT}
+                    DEPENDS ${_abs} ${AYANA_SLANGC} ${AYANA_DXIL_SCRIPT}
+                    DEPFILE ${_out}.d
+                    COMMENT "Slang: ${_name}.slang -> dxil"
+                    VERBATIM)
+            else()
+                add_custom_command(
+                    OUTPUT ${_out}
+                    COMMAND ${AYANA_SLANGC} ${_abs} ${_flags} ${_includes} -o ${_out} -depfile ${_out}.d
+                    DEPENDS ${_abs} ${AYANA_SLANGC}
+                    DEPFILE ${_out}.d
+                    COMMENT "Slang: ${_name}.slang -> ${_target}"
+                    VERBATIM)
+            endif()
             add_custom_command(
                 OUTPUT ${_part}
-                COMMAND ${CMAKE_COMMAND} -DINPUT=${_embed} -DOUTPUT=${_part}
+                COMMAND ${CMAKE_COMMAND} -DINPUT=${_embed} -DOUTPUT=${_part} -DHEX_TEXT=${_hex}
                         -DNAMESPACE=ayana::shaders::${_ident} -DNAME=${_target} -DMODULE=${_name}
                         -P ${AYANA_SHADER_EMBED_SCRIPT}
                 DEPENDS ${_embed} ${AYANA_SHADER_EMBED_SCRIPT}
                 COMMENT "Embedding shader ${_name} (${_target})"
                 VERBATIM)
             list(APPEND _headers ${_part})
+            string(APPEND _part_includes "#include <ayana/shaders/${_name}_${_target}.h>\n")
+            string(APPEND _codes ".${_target} = ${_target}Code(), ")
         endforeach()
+        if(NOT "dxil" IN_LIST _targets)
+            string(APPEND _codes ".dxil = {}")
+        endif()
         file(GENERATE OUTPUT ${_hdr} CONTENT
 "// Generated by ayana_add_shaders(). Do not edit.
 #pragma once
-#include <ayana/shaders/${_name}_metal.h>  // ayana::shaders::${_ident}::metalCode()
-#include <ayana/shaders/${_name}_spirv.h>  // ayana::shaders::${_ident}::spirvCode()
+${_part_includes}
+namespace ayana::shaders::${_ident} {
+inline ShaderCodes codes() { return {${_codes}}; }
+} // namespace ayana::shaders::${_ident}
 ")
         list(APPEND _headers ${_hdr})
     endforeach()

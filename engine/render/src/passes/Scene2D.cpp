@@ -20,8 +20,8 @@ struct alignas(16) Grid2DUniforms {
 } // namespace
 
 Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_gi(ctx, sprites), m_pixelWorlds(ctx), m_water(ctx, sprites, m_lights), m_haze(ctx) {
-    const auto vs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Vertex, "vsMain", "grid2d.vs");
-    const auto fs = ctx.shader(shaders::grid2d::metalCode(), shaders::grid2d::spirvCode(), rhi::ShaderStage::Fragment, "fsMain", "grid2d.fs");
+    const auto vs = ctx.shader(shaders::grid2d::codes(), rhi::ShaderStage::Vertex, "vsMain", "grid2d.vs");
+    const auto fs = ctx.shader(shaders::grid2d::codes(), rhi::ShaderStage::Fragment, "fsMain", "grid2d.fs");
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout};
     const rhi::BlendState alphaBlend[] = {{.enable = true}};
     m_grid = ctx.pipeline({.vertexShader = vs,

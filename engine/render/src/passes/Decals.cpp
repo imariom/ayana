@@ -25,7 +25,7 @@ constexpr rhi::Format kColorFormat = rhi::Format::RGBA8UnormSrgb, kPlainFormat =
 
 Decals::Decals(Context& ctx) : m_ctx(ctx) {
     const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
-        return ctx.shader(shaders::decal_picture::metalCode(), shaders::decal_picture::spirvCode(), stage, entry, "decal_picture");
+        return ctx.shader(shaders::decal_picture::codes(), stage, entry, "decal_picture");
     };
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout, ctx.textureLayout};
     rhi::GraphicsPipelineDesc desc{.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain"), .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsMain"), .setLayouts = layouts,

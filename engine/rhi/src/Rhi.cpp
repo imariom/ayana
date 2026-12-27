@@ -105,4 +105,28 @@ std::unique_ptr<Device> createDevice(const BackendInfo& backend, const DeviceDes
     return backend.factory(desc);
 }
 
+std::unique_ptr<Device> createDeviceOrAnother(const BackendInfo& backend, const DeviceDesc& desc) {
+    if (auto device = createDevice(backend, desc)) return device;
+    for (const BackendInfo& b : backends()) {
+        if (&b == &backend || b.surface != backend.surface) continue;
+        log::warn("{} can't be used here, so {} is tried", backend.name, b.name);
+        if (auto device = createDevice(b, desc)) return device;
+    }
+    return nullptr;
+}
+
+ShaderDesc shaderDesc(const Device& device, const shaders::ShaderCodes& codes, ShaderStage stage, std::string_view entryPoint, std::string_view debugName) {
+    const ShaderCodeFormat format = device.info().shaderFormat;
+    return {.stage = stage,
+            .format = format,
+            .code = format == ShaderCodeFormat::SpirV ? codes.spirv : format == ShaderCodeFormat::Dxil ? codes.dxil : codes.metal,
+            .entryPoint = entryPoint,
+            .debugName = debugName};
+}
+
+const char* shaderTarget(const Device& device) {
+    const ShaderCodeFormat format = device.info().shaderFormat;
+    return format == ShaderCodeFormat::SpirV ? "spirv" : format == ShaderCodeFormat::Dxil ? "dxil" : "metal";
+}
+
 } // namespace ayana::rhi

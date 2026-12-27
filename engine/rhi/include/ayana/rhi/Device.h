@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ayana/core/ShaderCode.h"
 #include "ayana/platform/Platform.h"
 #include "ayana/rhi/CommandList.h"
 #include "ayana/rhi/Types.h"
@@ -143,24 +144,16 @@ struct BackendInfo {
 
 void registerBackend(const BackendInfo& info);
 const std::vector<BackendInfo>& registeredBackends();
-// Finds a backend by name ("metal", "vulkan"). An empty name uses the AYANA_RHI
+// Finds a backend by name ("metal", "vulkan", "d3d12"). An empty name uses the AYANA_RHI
 // environment variable if set, else the first registered backend.
 const BackendInfo* findBackend(std::string_view name = {});
 
-// A shader description for `device` from the embedded per-target code
-// (ayana_add_shaders: shaders::<name>::metalCode() / spirvCode()).
-inline ShaderDesc shaderDesc(const Device& device, std::span<const u8> metal, std::span<const u8> spirv,
-                             ShaderStage stage, std::string_view entryPoint, std::string_view debugName);
+// A shader description for `device` from the embedded per-target code (ayana_add_shaders: shaders::<name>::codes()).
+ShaderDesc shaderDesc(const Device& device, const shaders::ShaderCodes& codes, ShaderStage stage, std::string_view entryPoint, std::string_view debugName);
+// What a device's shaders are compiled for: slangc's -target, "metal", "spirv" or "dxil".
+const char* shaderTarget(const Device& device);
 std::unique_ptr<Device> createDevice(const BackendInfo& backend, const DeviceDesc& desc = {});
-
-inline ShaderDesc shaderDesc(const Device& device, std::span<const u8> metal, std::span<const u8> spirv,
-                             ShaderStage stage, std::string_view entryPoint, std::string_view debugName) {
-    const ShaderCodeFormat format = device.info().shaderFormat;
-    return {.stage = stage,
-            .format = format,
-            .code = format == ShaderCodeFormat::SpirV ? spirv : metal,
-            .entryPoint = entryPoint,
-            .debugName = debugName};
-}
+// The same, but when it can't be made (no driver), another backend that draws to the same kind of window is tried.
+std::unique_ptr<Device> createDeviceOrAnother(const BackendInfo& backend, const DeviceDesc& desc = {});
 
 } // namespace ayana::rhi

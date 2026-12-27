@@ -113,6 +113,8 @@ LIBRARIES = [
     Lib("volk", "https://github.com/zeux/volk", "vulkan-sdk-1.4.363.0", "MIT", "Loading Vulkan", GAMES, ["LICENSE.md"], cpm="volk"),
     Lib("Vulkan Memory Allocator", "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator", "v3.5.0", "MIT",
         "Vulkan's memory", GAMES, ["LICENSE.txt"], cpm="VulkanMemoryAllocator"),
+    Lib("D3D12 Memory Allocator", "https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator", "v3.3.1", "MIT",
+        "Direct3D 12's memory, on Windows", GAMES, ["/licenses/D3D12MemoryAllocator-LICENSE.txt"], cpm="D3D12MemoryAllocator"),
     Lib("Inter", "https://github.com/rsms/inter", "v4.1", "SIL OFL 1.1", "The editor's font, and the default font of games", GAMES,
         ["/editor/assets/fonts/Inter-OFL.txt"]),
     Lib("Dear ImGui", "https://github.com/ocornut/imgui", "v1.93.1-docking", "MIT",

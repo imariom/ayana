@@ -32,8 +32,8 @@ TEST_CASE("vertex streams: a shader reads each one that a mesh has") {
     CHECK(render::vertexInput(VertexStreams::Skin).buffers.size() == 2); // the ones that aren't there take no slot
 
     using rhi::ShaderStage;
-    const auto vs = d.createShader(rhi::shaderDesc(d, shaders::vertex_streams::metalCode(), shaders::vertex_streams::spirvCode(), ShaderStage::Vertex, "vsMain", "streams.vs"));
-    const auto fs = d.createShader(rhi::shaderDesc(d, shaders::vertex_streams::metalCode(), shaders::vertex_streams::spirvCode(), ShaderStage::Fragment, "fsMain", "streams.fs"));
+    const auto vs = d.createShader(rhi::shaderDesc(d, shaders::vertex_streams::codes(), ShaderStage::Vertex, "vsMain", "streams.vs"));
+    const auto fs = d.createShader(rhi::shaderDesc(d, shaders::vertex_streams::codes(), ShaderStage::Fragment, "fsMain", "streams.fs"));
     const render::VertexInput input = render::vertexInput(all);
     const rhi::Format formats[] = {rhi::Format::RGBA8Unorm};
     const auto pipeline = d.createGraphicsPipeline({.vertexShader = vs,

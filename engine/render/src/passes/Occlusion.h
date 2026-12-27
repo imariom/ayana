@@ -36,6 +36,7 @@ public:
 
     rhi::DescriptorSetHandle visible() const { return m_visibleSet; } // for the draws, in place of the objects' own: a batch's begin at its `first`
     rhi::BufferHandle draws() const { return m_draws; }               // DrawIndexedArguments, one for each batch
+    u32 objectRoom() const { return m_objectRoom; }                   // no draw has an instance above it
 
     // What was left out the last time that view was drawn and the GPU is done with it, some frames ago.
     struct Hidden {

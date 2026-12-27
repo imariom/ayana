@@ -57,7 +57,7 @@ enum class ShaderUse : u8 { Sprite, Mesh };
 // The whole program, for slangc: the engine's code around the project's, whose own lines keep their numbers under `name`.
 std::string wrapShader(const ShaderAsset& shader, std::string_view text, ShaderUse use, std::string_view name);
 
-// Makes a program (Slang source) into what a device takes, "metal" or "spirv". False with the compiler's words. Null: none here, as in a game,
+// Makes a program (Slang source) into what a device takes, "metal", "spirv" or "dxil". False with the compiler's words. Null: none here, as in a game,
 // which has its shaders compiled already.
 using ShaderCompiler = std::function<bool(const std::string& source, const std::string& target, std::vector<u8>& code, std::string& errors)>;
 void setShaderCompiler(ShaderCompiler compiler);

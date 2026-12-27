@@ -26,16 +26,16 @@ Occlusion::Occlusion(Context& ctx) : m_ctx(ctx) {
     const rhi::DescriptorBinding pyramid[] = {{0, DescriptorType::SampledTexture, kCompute}, {1, DescriptorType::StorageTexture, kCompute}, {2, DescriptorType::StorageTexture, kCompute}};
     m_pyramidLayout = ctx.device.createDescriptorSetLayout({pyramid});
     const rhi::DescriptorBinding cull[] = {{0, DescriptorType::UniformBufferDynamic, kCompute}, {1, DescriptorType::StorageBuffer, kCompute}, {2, DescriptorType::StorageBuffer, kCompute},
-                                           {3, DescriptorType::StorageBuffer, kCompute},        {4, DescriptorType::StorageBuffer, kCompute}, {5, DescriptorType::StorageBuffer, kCompute},
-                                           {6, DescriptorType::StorageBuffer, kCompute},        {7, DescriptorType::StorageBuffer, kCompute}, {8, DescriptorType::SampledTexture, kCompute}};
+                                           {3, DescriptorType::StorageBuffer, kCompute},        {4, DescriptorType::StorageBuffer, kCompute, true}, {5, DescriptorType::StorageBuffer, kCompute, true},
+                                           {6, DescriptorType::StorageBuffer, kCompute, true},        {7, DescriptorType::StorageBuffer, kCompute, true}, {8, DescriptorType::SampledTexture, kCompute}};
     m_cullLayout = ctx.device.createDescriptorSetLayout({cull});
-    const auto pipeline = [&](auto metal, auto spirv, const char* entry, const rhi::DescriptorSetLayoutHandle& layout, u32 x, u32 y) {
-        return ctx.computePipeline({.shader = ctx.shader(metal, spirv, kCompute, entry, entry), .setLayouts = {&layout, 1}, .groupX = x, .groupY = y, .debugName = entry});
+    const auto pipeline = [&](const shaders::ShaderCodes& codes, const char* entry, const rhi::DescriptorSetLayoutHandle& layout, u32 x, u32 y) {
+        return ctx.computePipeline({.shader = ctx.shader(codes, kCompute, entry, entry), .setLayouts = {&layout, 1}, .groupX = x, .groupY = y, .debugName = entry});
     };
-    m_first = pipeline(shaders::depth_pyramid::metalCode(), shaders::depth_pyramid::spirvCode(), "csFirst", m_pyramidLayout, 8, 8);
-    m_next = pipeline(shaders::depth_pyramid::metalCode(), shaders::depth_pyramid::spirvCode(), "csNext", m_pyramidLayout, 8, 8);
-    m_test = pipeline(shaders::occlusion::metalCode(), shaders::occlusion::spirvCode(), "csTest", m_cullLayout, 64, 1);
-    m_write = pipeline(shaders::occlusion::metalCode(), shaders::occlusion::spirvCode(), "csDraws", m_cullLayout, 32, 1);
+    m_first = pipeline(shaders::depth_pyramid::codes(), "csFirst", m_pyramidLayout, 8, 8);
+    m_next = pipeline(shaders::depth_pyramid::codes(), "csNext", m_pyramidLayout, 8, 8);
+    m_test = pipeline(shaders::occlusion::codes(), "csTest", m_cullLayout, 64, 1);
+    m_write = pipeline(shaders::occlusion::codes(), "csDraws", m_cullLayout, 32, 1);
     m_boxes = {.what = "boxes", .stride = sizeof(Box), .perFrame = 1024, .maxPerFrame = 1u << 18};
     m_batches = {.what = "kinds of meshes", .stride = sizeof(Batch), .perFrame = 1024, .maxPerFrame = 1u << 18};
     ctx.createRing(m_boxes, m_boxes.perFrame);

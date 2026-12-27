@@ -15,11 +15,11 @@ struct alignas(16) BloomUniforms {
 
 Bloom::Bloom(Context& ctx) : m_ctx(ctx) {
     const auto fragment = [&](std::string_view entry, std::string_view name) {
-        return ctx.shader(shaders::bloom::metalCode(), shaders::bloom::spirvCode(), rhi::ShaderStage::Fragment, entry, name);
+        return ctx.shader(shaders::bloom::codes(), rhi::ShaderStage::Fragment, entry, name);
     };
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.textureLayout, ctx.uniformLayout};
     rhi::GraphicsPipelineDesc desc{
-        .vertexShader = ctx.shader(shaders::bloom::metalCode(), shaders::bloom::spirvCode(), rhi::ShaderStage::Vertex, "vsMain", "bloom.vs"),
+        .vertexShader = ctx.shader(shaders::bloom::codes(), rhi::ShaderStage::Vertex, "vsMain", "bloom.vs"),
         .fragmentShader = fragment("fsBright", "bloom.bright"),
         .setLayouts = layouts,
         .cullMode = rhi::CullMode::None,

@@ -16,7 +16,7 @@ struct alignas(16) HazeUniforms { // haze2d.slang
 } // namespace
 
 Haze2D::Haze2D(Context& ctx) : m_ctx(ctx) {
-    const auto shader = [&](rhi::ShaderStage stage, const char* entry) { return ctx.shader(shaders::haze2d::metalCode(), shaders::haze2d::spirvCode(), stage, entry, "haze2d"); };
+    const auto shader = [&](rhi::ShaderStage stage, const char* entry) { return ctx.shader(shaders::haze2d::codes(), stage, entry, "haze2d"); };
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout, ctx.textureLayout};
     const rhi::BlendState alpha[] = {{.enable = true}};
     m_pipeline = ctx.pipeline({.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain"),

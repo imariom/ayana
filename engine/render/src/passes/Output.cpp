@@ -25,7 +25,7 @@ vec3 whiteBalance(float temperature, float tint) {
 
 Output::Output(Context& ctx) : m_ctx(ctx) {
     const auto shader = [&](rhi::ShaderStage stage, std::string_view entry, std::string_view name) {
-        return ctx.shader(shaders::tonemap::metalCode(), shaders::tonemap::spirvCode(), stage, entry, name);
+        return ctx.shader(shaders::tonemap::codes(), stage, entry, name);
     };
     const rhi::Format output[] = {ctx.outputFormat};
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.textureLayout};
@@ -49,9 +49,9 @@ Output::Output(Context& ctx) : m_ctx(ctx) {
     desc.debugName = "Graded";
     m_graded = ctx.pipeline(desc);
     constexpr auto kCompute = rhi::ShaderStage::Compute;
-    const rhi::DescriptorBinding meter[] = {{0, DescriptorType::UniformBufferDynamic, kCompute}, {1, DescriptorType::StorageBuffer, kCompute}, {2, DescriptorType::SampledTexture, kCompute}};
+    const rhi::DescriptorBinding meter[] = {{0, DescriptorType::UniformBufferDynamic, kCompute}, {1, DescriptorType::StorageBuffer, kCompute, true}, {2, DescriptorType::SampledTexture, kCompute}};
     m_meterLayout = ctx.device.createDescriptorSetLayout({meter});
-    m_meter = ctx.computePipeline({.shader = ctx.shader(shaders::meter::metalCode(), shaders::meter::spirvCode(), kCompute, "csMeter", "meter"), .setLayouts = {&m_meterLayout, 1}, .groupX = 16, .groupY = 16, .debugName = "Meter"});
+    m_meter = ctx.computePipeline({.shader = ctx.shader(shaders::meter::codes(), kCompute, "csMeter", "meter"), .setLayouts = {&m_meterLayout, 1}, .groupX = 16, .groupY = 16, .debugName = "Meter"});
     const float none = 0.0f;
     m_adapted = ctx.device.createBuffer({.size = sizeof(float), .usage = rhi::BufferUsage::Storage, .initialData = &none, .debugName = "Adapted"});
     useLook(ctx.white);

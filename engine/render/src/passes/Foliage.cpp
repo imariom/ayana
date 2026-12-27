@@ -60,8 +60,8 @@ Foliage::Foliage(Context& ctx) : m_ctx(ctx) {
     rhi::Device& d = ctx.device;
     constexpr auto kCompute = ShaderStage::Compute;
     const rhi::DescriptorBinding cull[] = {{0, DescriptorType::UniformBufferDynamic, kCompute}, {1, DescriptorType::StorageBuffer, kCompute}, {2, DescriptorType::StorageBuffer, kCompute},
-                                           {3, DescriptorType::StorageBuffer, kCompute},        {4, DescriptorType::StorageBuffer, kCompute}, {5, DescriptorType::StorageBuffer, kCompute},
-                                           {6, DescriptorType::StorageBuffer, kCompute}};
+                                           {3, DescriptorType::StorageBuffer, kCompute, true},        {4, DescriptorType::StorageBuffer, kCompute, true}, {5, DescriptorType::StorageBuffer, kCompute, true},
+                                           {6, DescriptorType::StorageBuffer, kCompute, true}};
     m_cullLayout = d.createDescriptorSetLayout({cull});
     // What comes before them in the shaders' sets counts in Metal's numbering: something stands in for it.
     std::vector<rhi::DescriptorBinding> drawn;
@@ -74,7 +74,7 @@ Foliage::Foliage(Context& ctx) : m_ctx(ctx) {
                                             {2, DescriptorType::StorageBuffer, ShaderStage::Vertex}, {3, DescriptorType::StorageBuffer, ShaderStage::Vertex}};
     m_depthLayout = d.createDescriptorSetLayout({depth});
     const auto pipeline = [&](const char* entry, u32 group) {
-        return ctx.computePipeline({.shader = ctx.shader(shaders::foliage::metalCode(), shaders::foliage::spirvCode(), kCompute, entry, entry), .setLayouts = {&m_cullLayout, 1}, .groupX = group, .debugName = entry});
+        return ctx.computePipeline({.shader = ctx.shader(shaders::foliage::codes(), kCompute, entry, entry), .setLayouts = {&m_cullLayout, 1}, .groupX = group, .debugName = entry});
     };
     m_clear = pipeline("csClear", 1);
     m_count = pipeline("csCount", 64);
@@ -314,10 +314,10 @@ rhi::PipelineHandle Foliage::pipeline(Into into, const Drawing& d, bool wire) {
     const VertexInput input = vertexInput(VertexStreams::None);
     const rhi::DescriptorSetLayoutHandle scene[] = {m_ctx.ringLayout, m_mapsLayout, m_viewLayout, m_drawLayout}, depthOnly[] = {m_ctx.ringLayout, m_mapsLayout, m_depthLayout};
     const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
-        if (into == Into::Shadow) return m_ctx.shader(shaders::mesh_shadow::metalCode(), shaders::mesh_shadow::spirvCode(), stage, entry, entry);
-        if (into == Into::Early) return m_ctx.shader(shaders::mesh_motion::metalCode(), shaders::mesh_motion::spirvCode(), stage, entry, entry);
-        if (d.rich) return m_ctx.shader(shaders::mesh_rich::metalCode(), shaders::mesh_rich::spirvCode(), stage, entry, entry);
-        return m_ctx.shader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), stage, entry, entry);
+        if (into == Into::Shadow) return m_ctx.shader(shaders::mesh_shadow::codes(), stage, entry, entry);
+        if (into == Into::Early) return m_ctx.shader(shaders::mesh_motion::codes(), stage, entry, entry);
+        if (d.rich) return m_ctx.shader(shaders::mesh_rich::codes(), stage, entry, entry);
+        return m_ctx.shader(shaders::mesh_pbr::codes(), stage, entry, entry);
     };
     const rhi::Format motion[] = {Screen::kMotionFormat};
     rhi::GraphicsPipelineDesc desc{.vertexShader = shader(rhi::ShaderStage::Vertex, "vsPlant"),
@@ -361,7 +361,7 @@ void Foliage::draw(rhi::CommandList& cmd, u32 slot, Into into, u32 frame, rhi::D
             cmd.bindDescriptorSet(scene ? 3 : 2, scene ? s.drawSet : s.depthSet, partOffset);
             bindVertices(cmd, *d.mesh, VertexStreams::None);
             cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);
-            cmd.drawIndexedIndirect(s.draws, (u64{slot} * kDraws + d.argument) * sizeof(rhi::DrawIndexedArguments));
+            cmd.drawIndexedIndirect(s.draws, (u64{slot} * kDraws + d.argument) * sizeof(rhi::DrawIndexedArguments), 1, s.count * kSlots);
             ++m_ctx.stats.drawCalls;
         }
     }

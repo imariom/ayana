@@ -39,10 +39,9 @@ rhi::TextureHandle ImGuiRenderer::textureHandle(ImTextureID id) {
 bool ImGuiRenderer::init(rhi::Device& device, rhi::Format colorFormat) {
     m_device = &device;
     m_format = colorFormat;
-    const auto msl = shaders::imgui::metalCode();
-    const auto spirv = shaders::imgui::spirvCode();
-    m_vs = device.createShader(rhi::shaderDesc(device, msl, spirv, rhi::ShaderStage::Vertex, "vsMain", "imgui.vs"));
-    m_fs = device.createShader(rhi::shaderDesc(device, msl, spirv, rhi::ShaderStage::Fragment, "fsMain", "imgui.fs"));
+    const auto codes = shaders::imgui::codes();
+    m_vs = device.createShader(rhi::shaderDesc(device, codes, rhi::ShaderStage::Vertex, "vsMain", "imgui.vs"));
+    m_fs = device.createShader(rhi::shaderDesc(device, codes, rhi::ShaderStage::Fragment, "fsMain", "imgui.fs"));
     const rhi::DescriptorBinding frameBindings[] = {
         {0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Vertex | rhi::ShaderStage::Fragment}};
     m_frameLayout = device.createDescriptorSetLayout({frameBindings});
@@ -77,10 +76,9 @@ bool ImGuiRenderer::init(rhi::Device& device, rhi::Format colorFormat) {
                                                 .colorFormats = formats,
                                                 .blend = blend,
                                                 .debugName = "ImGui"});
-    const auto blurMsl = shaders::ui_blur::metalCode();
-    const auto blurSpirv = shaders::ui_blur::spirvCode();
-    m_blurVs = device.createShader(rhi::shaderDesc(device, blurMsl, blurSpirv, rhi::ShaderStage::Vertex, "vsMain", "ui_blur.vs"));
-    m_blurFs = device.createShader(rhi::shaderDesc(device, blurMsl, blurSpirv, rhi::ShaderStage::Fragment, "fsMain", "ui_blur.fs"));
+    const auto blur = shaders::ui_blur::codes();
+    m_blurVs = device.createShader(rhi::shaderDesc(device, blur, rhi::ShaderStage::Vertex, "vsMain", "ui_blur.vs"));
+    m_blurFs = device.createShader(rhi::shaderDesc(device, blur, rhi::ShaderStage::Fragment, "fsMain", "ui_blur.fs"));
     const rhi::BlendState noBlend[] = {{}};
     m_blurPipeline = device.createGraphicsPipeline({.vertexShader = m_blurVs,
                                                     .fragmentShader = m_blurFs,

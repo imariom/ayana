@@ -2,7 +2,11 @@
 #   cmake -DINPUT=<file> -DOUTPUT=<header> -DNAMESPACE=<ns> -DNAME=<identifier> -P EmbedFile.cmake
 # Writes a header with the file's bytes as a constexpr array `<NAMESPACE>::<NAME>`
 # and an accessor `<NAMESPACE>::<NAME>Code()` returning a std::span.
-file(READ ${INPUT} _hex HEX)
+if(HEX_TEXT) # it's written in hexadecimal already (PackDxil.cmake)
+    file(READ ${INPUT} _hex)
+else()
+    file(READ ${INPUT} _hex HEX)
+endif()
 string(LENGTH "${_hex}" _len)
 math(EXPR _size "${_len} / 2")
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")

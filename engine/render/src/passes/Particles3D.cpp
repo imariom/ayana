@@ -58,11 +58,11 @@ Particles3D::Particles3D(Context& ctx) : m_ctx(ctx) {
     using rhi::ShaderStage;
     const ShaderStage all = ShaderStage::Compute | ShaderStage::Vertex | ShaderStage::Fragment;
     const rhi::DescriptorBinding bindings[] = {{0, DescriptorType::UniformBufferDynamic, all}, {1, DescriptorType::UniformBufferDynamic, all},
-                                               {2, DescriptorType::StorageBuffer, all},        {3, DescriptorType::SampledTexture, all},
+                                               {2, DescriptorType::StorageBuffer, all, true},  {3, DescriptorType::SampledTexture, all},
                                                {4, DescriptorType::SampledTexture, all},       {5, DescriptorType::Sampler, all}};
     m_layout = ctx.device.createDescriptorSetLayout({bindings});
     const auto shader = [&](ShaderStage stage, const char* entry) {
-        return ctx.shader(shaders::particles3d::metalCode(), shaders::particles3d::spirvCode(), stage, entry, entry);
+        return ctx.shader(shaders::particles3d::codes(), stage, entry, entry);
     };
     m_emit = ctx.computePipeline({.shader = shader(ShaderStage::Compute, "csEmit"), .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "ParticlesEmit"});
     m_simulate = ctx.computePipeline({.shader = shader(ShaderStage::Compute, "csSimulate"), .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "ParticlesSimulate"});
