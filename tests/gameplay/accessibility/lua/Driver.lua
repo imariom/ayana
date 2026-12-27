@@ -1,0 +1,33 @@
+-- Accessibility parity (tests/gameplay/accessibility): the same as Driver.cs and Driver.cpp.
+local function fails(fn): boolean return not pcall(fn) end
+local function lines(): string return (string.gsub(captions.current(), "\n", " / ")) end
+
+function on_start(self)
+    print(`parity: text {accessibility.text_scale()}, ui {accessibility.ui_scale()}, filter {accessibility.color_filter()}, still {accessibility.reduce_motion()}, captions {captions.enabled()}`)
+    accessibility.set_text_scale(1.5)
+    accessibility.set_ui_scale(2)
+    accessibility.set_color_filter("deuteranopia")
+    accessibility.set_reduce_motion(true)
+    captions.set_enabled(true)
+    captions.set_background(0.5)
+    print(`parity: text {accessibility.text_scale()}, ui {accessibility.ui_scale()}, filter {accessibility.color_filter()}, still {accessibility.reduce_motion()}, captions {captions.enabled()}`)
+    print(`parity: huge text fails {fails(function() accessibility.set_text_scale(4) end)}, tiny ui fails {fails(function() accessibility.set_ui_scale(0.1) end)}, unknown filter fails {fails(function() accessibility.set_color_filter("red") end)}, filter {accessibility.color_filter()}`)
+    accessibility.set_color_filter("tritanopia", 0.5)
+    print(`parity: filter {accessibility.color_filter()}`)
+    scene.find("Door"):play_sound()
+    scene.find("Far"):play_sound()
+    captions.show("Who is there?", 0.5, "name.mia")
+    print(`parity: captions {lines()}`)
+    text.set_language("pt")
+    scene.find("Door"):stop_sound()
+    print(`parity: stopped {lines()}`)
+    scene.find("Door"):play_sound()
+    print(`parity: again {lines()}`)
+    run(function()
+        wait(1)
+        print(`parity: after a second {lines()}`)
+        captions.clear()
+        print(`parity: cleared '{lines()}'`)
+        game.quit()
+    end)
+end

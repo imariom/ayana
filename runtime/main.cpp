@@ -455,6 +455,8 @@ int main(int argc, char** argv) {
         else if (!options.view2D)
             scripts.drawDebug(world, camera, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, density,
                               assetDb.isOpen() ? &fonts : nullptr);
+        scene::drawAccessibility(world, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, assetDb.isOpen() ? &textures : nullptr,
+                                 assetDb.isOpen() ? &fonts : nullptr);
 
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {

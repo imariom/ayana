@@ -21,6 +21,7 @@
 #include "ayana/platform/InputActions.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/Accessibility.h"
 #include "ayana/scene/Localization.h"
 #include "ayana/scene/ScriptList.h"
 
@@ -1501,8 +1502,13 @@ struct ScriptSystem::Impl final : api::Host {
 
     void playSource(EntityId e) {
         scene::AudioSource* a = scene->get<scene::AudioSource>(e);
-        if (!audio || !a || !a->enabled || a->clip.empty()) return;
+        if (!a || !a->enabled || a->clip.empty()) return;
         scene::AudioSource& src = *a;
+        if (!src.caption.empty() && src.volume > 0.0f) { // also without a sound device; not for what's too far to hear (D-382)
+            const Heard h = heard(e, src, src.space == scene::SoundSpace::Everywhere ? kNoEntity : scene->audioListener(), 0.0f);
+            if (h.placed.gain > 0.01f) scene::accessibility().caption(src.caption, 0.0f, {}, e.bits());
+        }
+        if (!audio) return;
         audio->stop({src.voice});
         static constexpr audio::Group kGroups[] = {audio::Group::Effects, audio::Group::Music, audio::Group::Voice};
         const usize g = static_cast<usize>(src.group);
@@ -1514,6 +1520,7 @@ struct ScriptSystem::Impl final : api::Host {
 
     void stopSource(EntityId e) {
         scene::AudioSource* a = scene->get<scene::AudioSource>(e);
+        scene::accessibility().silence(e.bits());
         if (!audio || !a) return;
         audio->stop({a->voice});
         a->voice = 0;
@@ -2637,6 +2644,7 @@ void ScriptSystem::shutdown() {
     if (!m) return;
     if (std::string error; !m->saveData.flush(error)) log::error("{}", error); // save data is written as the game stops
     scene::strings().setLanguage(m->languageAtStart);
+    scene::accessibility() = {};
     if (m->audio) { // the game's volumes and music end with it (the editor's own sounds play at full volume)
         m->audio->stop({m->ctx.music.voice});
         for (const api::Context::MusicTrack& t : m->ctx.musicLeaving) m->audio->stop({t.voice});
@@ -2669,6 +2677,7 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
     ctx.frameScale = ctx.paused ? 0.0f : ctx.realTime < ctx.hitStopUntil ? ctx.hitStopScale : ctx.timeScale; // hit-stop: D-279
     ctx.unscaledDelta = dt;
     ctx.realTime += dt;
+    if (!ctx.paused) scene::accessibility().update(dt);
     m->debug.expire(ctx.realTime); // last frame's shapes go, and the ones whose seconds are over
     ctx.delta = dt * ctx.frameScale;
     ctx.gameTime += ctx.delta;

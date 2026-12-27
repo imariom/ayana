@@ -333,3 +333,25 @@ TEST_CASE("shading (D-336): unlit has one color on every side, a wireframe only 
     s.world.clear();
     CHECK(s.world.shading == render::Shading::Lit);
 }
+
+TEST_CASE("color filter: the finished picture and its UI, through a matrix (D-382)") {
+    Stage s;
+    if (!s.ok) return;
+    s.world.clearColor = {0.5f, 0.2f, 0.05f};
+    s.world.ui.push_back({.texture = {}, .rect = {}, .color = {}}); // without a texture: not drawn
+    const Picture plain = s.draw(64, 64);
+    s.world.colorFilter = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+    const Picture same = s.draw(64, 64);
+    CHECK(apart(plain, same) <= 1.0);
+    s.world.colorFilter = {{{0, 0, 1}, {1, 0, 0}, {0, 1, 0}}}; // red goes to green, green to blue, blue to red
+    const Picture turned = s.draw(64, 64);
+    const auto& p = plain.p[2080];
+    const auto& q = turned.p[2080]; // BGRA
+    CHECK(std::abs(int{q[1]} - int{p[2]}) <= 2);
+    CHECK(std::abs(int{q[0]} - int{p[1]}) <= 2);
+    CHECK(std::abs(int{q[2]} - int{p[0]}) <= 2);
+    CHECK(p[2] > p[1] + 20);
+    s.draw(32, 48); // another size, then without it again
+    s.world.colorFilter.reset();
+    CHECK(apart(plain, s.draw(64, 64)) == 0.0);
+}

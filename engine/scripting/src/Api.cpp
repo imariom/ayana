@@ -22,6 +22,7 @@
 #include "ayana/platform/InputNames.h"
 #include "ayana/render/Camera.h"
 #include "ayana/render/Camera2D.h"
+#include "ayana/scene/Accessibility.h"
 #include "ayana/scene/Localization.h"
 #include "ayana/scene/Pathfinding.h"
 #include "ayana/scene/Ui.h"
@@ -1746,6 +1747,7 @@ bool camera_shaking(Context& ctx) {
 math::vec2 cameraShakeOffset(const Context& ctx) {
     const double t = ctx.gameTime - ctx.shakeStart;
     if (ctx.shakeStrength <= 0.0f || ctx.shakeSeconds <= 0.0f || t < 0.0 || t >= ctx.shakeSeconds) return {};
+    if (scene::accessibility().reduceMotion) return {}; // D-382
     const float decay = 1.0f - static_cast<float>(t / ctx.shakeSeconds);
     const float s = ctx.shakeStrength * decay * decay; // eases out
     const double a = t * 60.0;
@@ -2723,6 +2725,54 @@ std::string text_language_at(Context& ctx, i32 index) {
         return {};
     }
     return all[static_cast<usize>(index - 1)];
+}
+
+// --- accessibility and captions (TODO 6.9, D-382) -------------------------------------------------------------
+
+namespace {
+void setScale(Context& ctx, const char* what, float scale, float& to) {
+    using A = scene::Accessibility;
+    if (!finite(ctx, what, {scale})) return;
+    if (scale < A::kSmallest || scale > A::kLargest) return ctx.fail(std::format("{}: {} isn't from {} to {}", what, scale, A::kSmallest, A::kLargest));
+    to = scale;
+}
+} // namespace
+
+void accessibility_set_text_scale(Context& ctx, float scale) { setScale(ctx, "accessibility.set_text_scale", scale, scene::accessibility().textScale); }
+float accessibility_text_scale(Context&) { return scene::accessibility().textScale; }
+void accessibility_set_ui_scale(Context& ctx, float scale) { setScale(ctx, "accessibility.set_ui_scale", scale, scene::accessibility().uiScale); }
+float accessibility_ui_scale(Context&) { return scene::accessibility().uiScale; }
+
+void accessibility_set_color_filter(Context& ctx, std::string_view kind, float amount) {
+    if (!finite(ctx, "accessibility.set_color_filter", {amount})) return;
+    const auto vision = scene::colorVisionFromName(kind);
+    if (!vision) return ctx.fail(std::format("accessibility.set_color_filter: there's no '{}' (none, protanopia, deuteranopia or tritanopia)", kind));
+    scene::accessibility().vision = *vision;
+    scene::accessibility().visionAmount = std::clamp(amount, 0.0f, 1.0f);
+}
+std::string accessibility_color_filter(Context&) { return std::string(scene::nameOf(scene::accessibility().vision)); }
+
+void accessibility_set_reduce_motion(Context&, bool on) { scene::accessibility().reduceMotion = on; }
+bool accessibility_reduce_motion(Context&) { return scene::accessibility().reduceMotion; }
+
+void captions_set_enabled(Context&, bool on) { scene::accessibility().captions = on; }
+bool captions_enabled(Context&) { return scene::accessibility().captions; }
+void captions_show(Context& ctx, std::string_view text, float seconds, std::string_view speaker) {
+    if (!finite(ctx, "captions.show", {seconds})) return;
+    scene::accessibility().caption(text, seconds, speaker);
+}
+void captions_clear(Context&) { scene::accessibility().shown.clear(); }
+void captions_set_background(Context& ctx, float amount) {
+    if (finite(ctx, "captions.set_background", {amount})) scene::accessibility().captionBackground = std::clamp(amount, 0.0f, 1.0f);
+}
+std::string captions_current(Context&) {
+    std::string out;
+    for (const scene::Caption& c : scene::accessibility().shown) {
+        if (!out.empty()) out += '\n';
+        if (!c.speaker.empty()) out += c.speaker + ": ";
+        out += c.text;
+    }
+    return out;
 }
 
 // --- draw (M3-G step 14, D-186) ------------------------------------------------------------------------------

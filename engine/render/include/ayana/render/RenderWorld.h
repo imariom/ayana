@@ -14,6 +14,8 @@ struct GpuMaterial;
 struct GpuSky;
 }
 
+#include <optional>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <span>
@@ -458,6 +460,8 @@ struct RenderWorld {
     float gridCell2D = 1.0f;                            // 2D grid cell size in world units
     float pixelGrid2D = 0.0f; // how strongly lines between the camera's art pixels show too: 0 = not, 1 = fully
     float time = 0.0f;
+    // What the finished picture's linear colors are multiplied by, its UI too: three rows (D-382). None: they stay.
+    std::optional<std::array<math::vec3, 3>> colorFilter;
 
     // After the scene filled it: without what only makes sense in the light.
     void shadeAs(Shading how) {
@@ -497,6 +501,7 @@ struct RenderWorld {
         shadowMap2D.clear();
         water2D.clear();
         ui.clear();
+        colorFilter.reset();
         ambient2D = {1.0f, 1.0f, 1.0f};
         bloomStrength = 0.0f;
         bloomSpread = 0.7f;

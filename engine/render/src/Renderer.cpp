@@ -137,11 +137,15 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     r.scene3D.updateReflections(cmd, world, camera, r.bloom, r.shafts); // D-358
     r.ctx.stats = {}; // of the view alone
     PassList passes;
+    const rhi::TextureHandle shown = target;
+    if (world.colorFilter) target = r.output.beforeFilter(width, height); // D-382
+    else r.output.dropFilter();
     r.ensureSamples(world.antiAlias && !world.post.smooths());
     r.scene3D.add(passes, world, camera, upscales ? r.small : r.scene, r.scene, r.bloom, r.shafts);
     if (world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time);
     else r.output.add(passes, r.scene, target, Output::Curve::Filmic);
     r.sprites.addUi(passes, world, target, width, height);
+    if (world.colorFilter) r.output.addFilter(passes, shown, *world.colorFilter);
     passes.run(cmd);
     r.scene3D.finish(world);
 }
@@ -155,10 +159,14 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     r.ctx.stats = {};
     r.ctx.time = world.time;
     PassList passes;
+    const rhi::TextureHandle shown = target;
+    if (world.colorFilter) target = r.output.beforeFilter(width, height); // D-382
+    else r.output.dropFilter();
     r.scene2D.add(passes, world, camera, r.scene, framebufferScale, r.bloom);
     if (world.lighting2D && world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time, true); // D-353
     else r.output.add(passes, r.scene, target, Output::Curve::None);
     r.sprites.addUi(passes, world, target, width, height);
+    if (world.colorFilter) r.output.addFilter(passes, shown, *world.colorFilter);
     passes.run(cmd);
 }
 
