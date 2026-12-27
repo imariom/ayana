@@ -336,10 +336,11 @@ if(TARGET ayana_render)
             ayana_gpu_group("_vulkan" ENVIRONMENT "AYANA_RHI=vulkan")
         endif()
     endif()
-    # And on Direct3D 12 (D-381), with the GPU that's there or Windows' software adapter. Label "d3d12": CI runs them.
+    # And on Direct3D 12 (D-381), with the GPU that's there or Windows' software adapter. Label "d3d12": CI runs them, on the
+    # software adapter, which takes some minutes.
     if(TARGET ayana_rhi_d3d12)
         ayana_gpu_group("_d3d12")
-        set_tests_properties(${_gpu_d3d12_names} PROPERTIES LABELS "gpu;d3d12" ENVIRONMENT "AYANA_RHI=d3d12;AYANA_REQUIRE_GPU=1")
+        set_tests_properties(${_gpu_d3d12_names} PROPERTIES LABELS "gpu;d3d12" TIMEOUT 1500 ENVIRONMENT "AYANA_RHI=d3d12;AYANA_REQUIRE_GPU=1")
     endif()
 endif()
 

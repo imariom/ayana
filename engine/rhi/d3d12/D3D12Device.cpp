@@ -209,6 +209,11 @@ struct SetLayout {
         const auto it = std::ranges::find(slots, binding, [](const Slot& s) { return s.binding.binding; });
         return it == slots.end() ? nullptr : &*it;
     }
+    bool sameAs(const SetLayout& o) const {
+        return this == &o || std::ranges::equal(slots, o.slots, [](const Slot& a, const Slot& b) {
+                   return a.binding.binding == b.binding.binding && a.binding.type == b.binding.type && a.binding.writes == b.binding.writes;
+               });
+    }
 };
 
 bool isBuffer(DescriptorType t) { return t == DescriptorType::UniformBuffer || t == DescriptorType::UniformBufferDynamic || t == DescriptorType::StorageBuffer; }
@@ -1839,9 +1844,8 @@ void D3D12CommandList::flush(u64 numbers) {
         BoundSet& bound = m_sets[i];
         if (!bound.dirty) continue;
         const DescriptorSet* s = m_device.descriptorSet(bound.set);
-        if (!s) continue;
         const RootSignature::Set& root = m_pipeline->root->sets[i];
-        AYANA_VERIFY(s->buffers.size() == root.buffers.size(), "the descriptor set isn't of the pipeline's layout");
+        if (!s || !s->layout->sameAs(*root.layout)) continue; // left by an earlier pipeline, at a place that this one's shaders don't read
         u32 dynamic = 0;
         for (const Slot& slot : root.layout->slots) {
             if (!isBuffer(slot.binding.type)) continue;
@@ -1891,8 +1895,8 @@ void D3D12CommandList::flush(u64 numbers) {
     if (m_statesDirty) {
         for (usize i = 0; i < setCount; ++i) {
             const DescriptorSet* s = m_device.descriptorSet(m_sets[i].set);
-            if (!s) continue;
             const RootSignature::Set& root = m_pipeline->root->sets[i];
+            if (!s || !s->layout->sameAs(*root.layout)) continue;
             for (usize b = 0; b < root.buffers.size(); ++b) {
                 Buffer* buffer = m_pipeline->usedBuffers[i] & (1u << b) ? m_device.buffer(s->buffers[b].buffer) : nullptr;
                 if (!buffer) continue;
@@ -1914,6 +1918,7 @@ void D3D12CommandList::flush(u64 numbers) {
 
 void D3D12CommandList::dispatch(u32 x, u32 y, u32 z) {
     AYANA_VERIFY(m_inCompute && m_pipeline, "dispatch needs a compute pass and a pipeline");
+    if (x == 0 || y == 0 || z == 0) return;
     flush(0);
     m_cmd->Dispatch(x, y, z);
 }
