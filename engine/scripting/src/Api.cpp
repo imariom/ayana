@@ -4,7 +4,9 @@
 #include "ayana/scripting/Api.h"
 #include "ayana/scripting/SaveData.h"
 
+#include "ayana/assets/AssetDatabase.h"
 #include "ayana/audio/AudioEngine.h"
+#include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
@@ -1177,6 +1179,80 @@ void assets_preload(Context& ctx, std::string_view path) {
 }
 
 float assets_progress(Context& ctx, std::string_view path) { return ctx.host ? ctx.host->preloadProgress(path) : 0.0f; }
+
+std::string assets_read_text(Context& ctx, std::string_view path) {
+    const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
+    if (!a) return ctx.fail(std::format("assets.read_text: there's no '{}' in the project", path)), std::string();
+    if (a->type != assets::AssetType::Data) // others may not be in the packaged game, or not as they are
+        return ctx.fail(std::format("assets.read_text: '{}' isn't a data file (.json, .csv, .tsv, .txt, .xml, .toml or .yaml)", path)), std::string();
+    std::optional<std::string> text = readTextFile(ctx.assets->absolutePath(path));
+    if (!text) return ctx.fail(std::format("assets.read_text: '{}' can't be read", path)), std::string();
+    if (text->starts_with("\xEF\xBB\xBF")) text->erase(0, 3); // the mark some editors put first, which JSON readers don't take
+    return *std::move(text);
+}
+
+bool assets_exists(Context& ctx, std::string_view path) { return ctx.assets && ctx.assets->find(path); }
+
+// --- texture (TODO 6.2, D-375) -------------------------------------------------------------------------------
+
+namespace {
+constexpr i32 kMostPixels = 2048;    // a side
+constexpr usize kMostPictures = 256; // more is a script that makes one each frame
+
+std::string madeName(std::string_view name) { return name.starts_with(render::kMadePrefix) ? std::string(name) : std::string(render::kMadePrefix) + std::string(name); }
+
+render::MadePicture* pictureOf(Context& ctx, std::string_view what, std::string_view name) {
+    const auto it = ctx.pictures.find(madeName(name));
+    if (it == ctx.pictures.end()) return ctx.fail(std::format("{}: no texture '{}' was made: call texture.create first", what, name)), nullptr;
+    return &it->second;
+}
+u64 nextVersion() { // never one that was used, also by a game before this one
+    static u64 last = 0;
+    return ++last;
+}
+u8 byteOf(float v) { return static_cast<u8>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); }
+} // namespace
+
+std::string texture_create(Context& ctx, std::string_view name, i32 width, i32 height, bool smooth) {
+    if (name.empty() || name == render::kMadePrefix) return ctx.fail("texture.create: it needs a name"), std::string();
+    if (width < 1 || height < 1 || width > kMostPixels || height > kMostPixels)
+        return ctx.fail(std::format("texture.create: {} x {} pixels: each is 1 to {}", width, height, kMostPixels)), std::string();
+    const std::string made = madeName(name);
+    if (!ctx.pictures.contains(made) && ctx.pictures.size() >= kMostPictures)
+        return ctx.fail(std::format("texture.create: there are {} already: use one again, or remove some", kMostPictures)), std::string();
+    render::MadePicture& p = ctx.pictures[made];
+    p.image.width = static_cast<u32>(width);
+    p.image.height = static_cast<u32>(height);
+    p.image.rgba.assign(usize{p.image.width} * p.image.height * 4, 0);
+    p.smooth = smooth;
+    p.version = nextVersion();
+    return made;
+}
+
+void texture_fill(Context& ctx, std::string_view name, i32 x, i32 y, i32 width, i32 height, math::vec3 color, float alpha) {
+    render::MadePicture* p = pictureOf(ctx, "texture.fill", name);
+    if (!p || !finite(ctx, "texture.fill", {color.x, color.y, color.z}) || !finite(ctx, "texture.fill", {alpha})) return;
+    const i64 left = std::max<i64>(x, 0), top = std::max<i64>(y, 0);
+    const i64 right = std::min<i64>(i64{x} + width, p->image.width), bottom = std::min<i64>(i64{y} + height, p->image.height);
+    if (left >= right || top >= bottom) return;
+    const u8 rgba[4] = {byteOf(color.x), byteOf(color.y), byteOf(color.z), byteOf(alpha)};
+    for (i64 row = top; row < bottom; ++row) {
+        u8* at = p->image.rgba.data() + (static_cast<usize>(row) * p->image.width + static_cast<usize>(left)) * 4;
+        for (i64 i = left; i < right; ++i, at += 4) std::copy_n(rgba, 4, at);
+    }
+    p->version = nextVersion();
+}
+
+void texture_set_pixel(Context& ctx, std::string_view name, i32 x, i32 y, math::vec3 color, float alpha) { texture_fill(ctx, name, x, y, 1, 1, color, alpha); }
+
+math::vec3 texture_pixel(Context& ctx, std::string_view name, i32 x, i32 y) {
+    const render::MadePicture* p = pictureOf(ctx, "texture.pixel", name);
+    if (!p || x < 0 || y < 0 || static_cast<u32>(x) >= p->image.width || static_cast<u32>(y) >= p->image.height) return {};
+    const u8* at = p->image.rgba.data() + (usize{p->image.width} * static_cast<usize>(y) + static_cast<usize>(x)) * 4;
+    return {static_cast<float>(at[0]) / 255.0f, static_cast<float>(at[1]) / 255.0f, static_cast<float>(at[2]) / 255.0f};
+}
+
+bool texture_remove(Context& ctx, std::string_view name) { return ctx.pictures.erase(madeName(name)) > 0; }
 
 // --- save (M3-G step 8, D-180) -------------------------------------------------------------------------------
 

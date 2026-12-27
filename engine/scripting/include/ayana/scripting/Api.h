@@ -22,6 +22,7 @@
 #include "ayana/platform/Input.h"
 #include "ayana/platform/InputNames.h"
 #include "ayana/reflect/Annotations.h"
+#include "ayana/render/MadePicture.h"
 #include "ayana/scene/Components.h"
 #include "ayana/scene/Scene.h"
 #include "ayana/scene/Animation2D.h"
@@ -41,6 +42,9 @@
 namespace ayana::platform {
 class InputActions;
 class InputState;
+}
+namespace ayana::assets {
+class AssetDatabase;
 }
 namespace ayana::audio {
 class AudioEngine;
@@ -158,6 +162,8 @@ struct Context {
     bool inputEnabled = true;                    // false while the editor has keyboard focus
     audio::AudioEngine* audio = nullptr;
     Host* host = nullptr;
+    const assets::AssetDatabase* assets = nullptr; // the project's files: assets.read_text
+    render::MadePictures pictures;                 // texture.* (D-375): the host hands them to its TextureCache
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
@@ -827,6 +833,38 @@ void assets_preload(Context& ctx, std::string_view path);
 /// How much of what `assets.preload` of this path asked for is ready, from 0 to 1. 0 if it was never asked for.
 AYANA_FUNCTION(Group = assets, Name = progress)
 float assets_progress(Context& ctx, std::string_view path);
+
+/// The text of a data file of the project: `.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml` or `.yaml`, by its path in Assets. They go into the
+/// packaged game too. An error if there's no such file. Read it once, in `on_start`: it's read from the disk each time.
+AYANA_FUNCTION(Group = assets, Name = read_text)
+std::string assets_read_text(Context& ctx, std::string_view path);
+
+/// True if the project has a file with this path in Assets.
+AYANA_FUNCTION(Group = assets, Name = exists)
+bool assets_exists(Context& ctx, std::string_view path);
+
+// --- texture (TODO 6.2, D-375) -----------------------------------------------------------------------------------
+
+/// Makes a texture to draw into, see-through at first, and gives its name, `made:` and then yours: set it as the texture of a Sprite Renderer, a UI
+/// Image or a Particle Emitter. At most 2048 pixels wide and high. One with this name is replaced. `smooth`: blurred when it's enlarged, not pixelated.
+AYANA_FUNCTION(Group = texture, Name = create)
+std::string texture_create(Context& ctx, std::string_view name, i32 width, i32 height, bool smooth = false);
+
+/// Colors one pixel of a texture made with `texture.create`; (0, 0) is the top left. `color`: red, green and blue, 0 to 1. Outside it, nothing happens.
+AYANA_FUNCTION(Group = texture, Name = set_pixel)
+void texture_set_pixel(Context& ctx, std::string_view name, i32 x, i32 y, math::vec3 color, float alpha = 1.0f);
+
+/// Colors a rectangle of a texture made with `texture.create`: much faster than each of its pixels. What's outside is left out.
+AYANA_FUNCTION(Group = texture, Name = fill)
+void texture_fill(Context& ctx, std::string_view name, i32 x, i32 y, i32 width, i32 height, math::vec3 color, float alpha = 1.0f);
+
+/// The color of a pixel of a texture made with `texture.create`, 0 to 1; black outside it.
+AYANA_FUNCTION(Group = texture, Name = pixel)
+math::vec3 texture_pixel(Context& ctx, std::string_view name, i32 x, i32 y);
+
+/// Removes a texture made with `texture.create`. What shows it shows nothing then. False if there was none.
+AYANA_FUNCTION(Group = texture, Name = remove)
+bool texture_remove(Context& ctx, std::string_view name);
 
 // --- save (M3-G step 8, D-172, D-180) ---------------------------------------------------------------------------
 // save.set / save.get take any value, so each language writes them on the Internal save_set / save_kind /

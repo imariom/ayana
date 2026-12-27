@@ -134,6 +134,8 @@ void TextureCache::shutdown() {
     for (auto& [file, page] : m_builtPages) // pages no image used: the others went with their images
         if (page.texture) m_device->destroy(page.texture);
     m_builtPages.clear();
+    for (auto& [name, made] : m_made) release(made.second);
+    m_made.clear();
     if (m_device) release(m_white);
     m_white = {};
     m_device = nullptr;
@@ -283,6 +285,10 @@ void TextureCache::makePreview(const std::string& path, CachedTexture& out, cons
 }
 
 const CachedTexture* TextureCache::get(std::string_view path) {
+    if (path.starts_with(kMadePrefix)) {
+        const auto made = m_made.find(path);
+        return made == m_made.end() ? nullptr : &made->second.second;
+    }
     if (!m_device || !m_database) return nullptr;
     const assets::AssetInfo* info = m_database->find(path);
     if (!info || info->type != assets::AssetType::Texture) return nullptr;
@@ -293,6 +299,32 @@ const CachedTexture* TextureCache::get(std::string_view path) {
         else load(it->first, it->second); // a built page too, waiting for it if it's still loading
     }
     return &it->second;
+}
+
+void TextureCache::setMade(const MadePictures& pictures) {
+    if (!m_device) return;
+    std::erase_if(m_made, [&](auto& m) {
+        if (pictures.contains(m.first)) return false;
+        release(m.second.second);
+        return true;
+    });
+    for (const auto& [name, picture] : pictures) {
+        auto& [version, t] = m_made[name];
+        if (version == picture.version) continue;
+        version = picture.version;
+        release(t); // the GPU may still draw it: it goes when that's done
+        t.width = picture.image.width;
+        t.height = picture.image.height;
+        t.filter = picture.smooth ? SpriteFilter::Linear : SpriteFilter::Nearest;
+        t.texture = m_device->createTexture({.width = t.width,
+                                             .height = t.height,
+                                             .format = rhi::Format::RGBA8UnormSrgb,
+                                             .usage = rhi::TextureUsage::Sampled,
+                                             .initialData = picture.image.rgba.data(),
+                                             .debugName = name});
+        t.failed = !t.texture;
+        ++t.revision;
+    }
 }
 
 const CachedTexture* TextureCache::white() {

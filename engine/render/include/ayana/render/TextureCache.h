@@ -4,9 +4,11 @@
 #include "ayana/assets/Import.h"
 #include "ayana/render/Atlas.h"
 #include "ayana/render/BackgroundImports.h"
+#include "ayana/render/MadePicture.h"
 #include "ayana/render/Sprite.h"
 #include "ayana/rhi/Device.h"
 
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
@@ -69,6 +71,9 @@ public:
     // A 1 x 1 white texture, for things drawn in a plain color (particles without a texture).
     const CachedTexture* white();
 
+    // The pictures that scripts draw (D-375), which get() finds by name: uploads those that changed, and drops those that are gone.
+    void setMade(const MadePictures& pictures);
+
     // Reloads modified textures and drops removed ones (call after AssetDatabase::refresh()).
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
 
@@ -90,6 +95,7 @@ private:
     const assets::AssetDatabase* m_database = nullptr;
     std::unordered_map<std::string, CachedTexture> m_textures;
     CachedTexture m_white;
+    std::map<std::string, std::pair<u64, CachedTexture>, std::less<>> m_made; // with the version it shows
     Imports m_imports;
     std::unordered_map<std::string, assets::ImageData> m_small; // loaded, waiting to be packed
     std::vector<std::pair<rhi::TextureHandle, u32>> m_pages;    // the shared textures and how many images use each

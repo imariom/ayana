@@ -1178,6 +1178,7 @@ void EditorApp::frame(f32 dt) {
     m_audio.update();
     m_preloader.update();
     pollGameBuild();
+    m_scripts.showPictures(m_textures); // texture.* (D-375); none once the game stops
     if (!m_ctx.waitingForDebugger && (!m_ctx.playing || !m_ctx.paused))
         // In Play, game time (D-175): scaled, 0 while the game is paused (game.pause()).
         m_scene.update(m_ctx.playing ? dt * m_scripts.gameTimeScale() : dt, m_ctx.playing, // edit mode: previews only

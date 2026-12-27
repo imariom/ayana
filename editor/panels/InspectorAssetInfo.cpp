@@ -55,6 +55,7 @@ const char* kindName(const assets::AssetInfo& a) {
     case AssetType::Ui: return "UI document";
     case AssetType::Animation: return "Animation clip";
     case AssetType::Strings: return "Translated texts";
+    case AssetType::Data: return "Data";
     case AssetType::NavMesh: return "Navigation mesh";
     case AssetType::Font: return "Font";
     case AssetType::Scene: return "Scene";
@@ -129,6 +130,7 @@ void InspectorPanel::readFacts(EditorContext& ctx, const assets::AssetInfo& a) {
     }
     case AssetType::Script:
     case AssetType::Shader:
+    case AssetType::Data:
     case AssetType::Strings: {
         const std::string text = readTextFile(file).value_or("");
         if (a.type == AssetType::Strings) {

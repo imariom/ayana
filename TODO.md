@@ -793,12 +793,13 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Approach: the graph is kept in the `.shader` file it writes, so everything that takes one takes a graph. A canvas for nodes that Flow (4.5) can use later
   - Docs: manual 3d/material-graphs, tutorial force-field
 
-- [ ] **6.2 Files and textures from scripts** `[SCRIPTS]` `[S]`
+- [x] **6.2 Files and textures from scripts** `[SCRIPTS]` `[S]` (D-375)
   - Why: game balance kept in a data file, and minimaps drawn from the level
-  - Current state: none; scripts read only their save data (G8 and G14 in docs/emberwood-gaps.md)
+  - Current state: scripts read only their save data (G8 and G14 in docs/emberwood-gaps.md)
   - Done when: a script reads a JSON file of the project, and shows a texture it made, in Lua, C# and C++; a packaged game has the file
   - Depends on: none
-  - Approach: two small additions to the script functions
+  - Approach: `assets.read_text`, and textures by name that go wherever a texture's path does
+  - Docs: scripting/guides/data-files, scripting/guides/textures-from-scripts, tutorial minimap
 
 - [ ] **6.3 LDtk and Tiled import** `[2D]` `[M]`
   - Why: many 2D teams already use these editors
