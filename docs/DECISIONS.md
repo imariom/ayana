@@ -4161,6 +4161,7 @@ tooltip could open as a separate window with a dark background, which made it un
 * **A collider of the shape Outline follows the object's Shape 2D,** during Play too, so ground is drawn once. What stays in place gets one smooth edge, as tiles do, so nothing catches where its pieces meet. A round shape is a real
   circle, which rolls. A shape without an inside is solid along its line. Shadow casters use the same edge.
 * **Scripts measure along a path in world units:** `path_length`, `path_position`, `path_direction` and `path_nearest`, for platforms, enemies and cameras on rails. They work on every kind of shape. Its points can be read, moved, added and removed.
+* **A packaged 3D game may take 34 MB on disk,** 32 before (D-276): the features of Milestone 6 brought The Lost Gate to 32.1. Its download, 13 MB, stays under its limit of 15.
 * **Not done:** holes in a path, one path cut out of another, width that changes along a line, strips with corner pieces, gradients, and a path as an object's parent (moving along one is two lines of script).
 
 ## D-378 Bones that reach, and characters from Spine without Spine's runtime (2026-12-27)
