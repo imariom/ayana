@@ -114,6 +114,9 @@ if(TARGET ayana-player)
                     --manifest ${AYANA_MANIFEST} --behaviour ${PROJECT_SOURCE_DIR}/managed/Ayana.Engine/Behaviour.cs
                     --check ${PROJECT_SOURCE_DIR}/docs/api/csharp.md)
     endif()
+    # Every library is in THIRD_PARTY_NOTICES.md, in the version that's used (D-373).
+    add_test(NAME third_party_notices
+        COMMAND Python3::Interpreter ${PROJECT_SOURCE_DIR}/tools/licenses/make_notices.py --check)
     # Run > Wait for Debugger's player side (D-064): the timeout, and detection under lldb / gdb where installed.
     add_test(NAME debugger_wait
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/playtest/test_debugger_wait.py

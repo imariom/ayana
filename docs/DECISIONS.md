@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-373 The third-party notices are complete, and a script writes them (2026-12-27, the owner's request)
+
+* **THIRD_PARTY_NOTICES.md has the license texts now,** not only names and links: most of the licenses ask for the text itself to go with a program.
+  It says nothing of Ayana's own license, so it stays right whatever that is.
+* **Missing before:** JSON for Modern C++; the code by others inside SDL and Luau; Dear ImGui's fonts; and .NET, which was listed as not
+  redistributed although each game with C# has its runtime compiled in. Of HIDAPI's three licenses, the BSD one is chosen.
+* **.NET's own notices are a file beside it** (`licenses/dotnet-third-party-notices.txt`, 97 KB), which only games with C# get. The installed editor now has the
+  notices of what's inside Slang too.
+* **`tools/licenses/make_notices.py` writes it** from the libraries' own files in the package cache, and a test compares its list with
+  `cmake/Dependencies.cmake`: a library that's added or updated without its notice fails. Code by others inside a library is found by hand.
+* .NET's two files are copies from the 11.0.1 runtime package: copy them again when `global.json` moves to another version.
+
 ## D-372 FEATURES.md lists every feature, built or not (2026-12-27, the owner's request)
 
 * **What the engine has was told in five places:** the README, TODO.md, the roadmap, the audit and the plans, some of them months old. FEATURES.md is

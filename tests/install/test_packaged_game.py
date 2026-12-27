@@ -61,6 +61,11 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
             with open(os.path.join(game, "Contents", "Resources", "game.pak") if mac else os.path.join(game, "game.pak"), "rb") as f:
                 if b"Imported/Atlases/atlases.txt" not in f.read():
                     raise SystemExit(f"FAILED: {language}: no texture pages in the pack")
+            # The libraries' notices go with it, and .NET's own with the game that has it inside (D-373).
+            resources = os.path.join(game, "Contents", "Resources") if mac else game
+            for notices, wanted in (("THIRD_PARTY_NOTICES.md", True), ("dotnet-third-party-notices.txt", language == "csharp")):
+                if os.path.isfile(os.path.join(resources, notices)) != wanted:
+                    raise SystemExit(f"FAILED: {language}: {notices} {'is missing' if wanted else 'is there'}")
             mine = ["--save-dir", os.path.join(tmp, "save"), "--crash-dir", os.path.join(tmp, "crashes")]
             r = run([*prefix, program, "--headless", "--max-seconds", "2", "--report", "json", *mine], cwd=tmp)
             report = json.loads(r.stdout)
