@@ -33,6 +33,10 @@ public:
         const auto it = m_entries.find(std::string(path));
         return it != m_entries.end() ? it->second.scene.get() : nullptr;
     }
+    // The next get() reads the file again, though it's the same: something it refers to changed. cached() stays until then.
+    void expire(std::string_view path) {
+        if (const auto it = m_entries.find(std::string(path)); it != m_entries.end()) it->second.modified = -1;
+    }
     // Drops the cached copy (the next get() reloads).
     void forget(std::string_view path) { m_entries.erase(std::string(path)); }
     void clear() { m_entries.clear(); } // another project was opened

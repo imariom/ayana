@@ -306,8 +306,8 @@ std::optional<u32> Sprites::chunkOnGpu(const SpriteChunk& chunk) {
     auto* out = reinterpret_cast<SpriteInstance*>(m_chunkCpu + u64{slot} * kPerSlot * sizeof(SpriteInstance));
     for (usize i = 0; i < std::min(chunk.quads.size(), SpriteChunk::kMaxSprites); ++i) {
         const SpriteChunk::Quad& q = chunk.quads[i];
-        out[i] = {{q.center.x, q.center.y}, {q.size.x, q.size.y}, {q.uvRect.x, q.uvRect.y, q.uvRect.z, q.uvRect.w}, {1.0f, 1.0f, 1.0f, 1.0f},
-                  {0.0f, 0.0f}, 0.0f, 0.0f};
+        out[i] = {{q.center.x, q.center.y}, {q.size.x, q.size.y}, {q.uvRect.x, q.uvRect.y, q.uvRect.z, q.uvRect.w}, {1.0f, 1.0f, 1.0f, q.alpha},
+                  {q.rotation, 0.0f}, 0.0f, 0.0f};
     }
     ++m_ctx.stats.chunksUploaded;
     return slot * kPerSlot;

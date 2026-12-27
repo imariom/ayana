@@ -54,6 +54,7 @@ const std::vector<assets::TileArea>& TerrainLibrary::areas(const std::string& ti
 }
 
 i32 terrainOf(std::span<const TileTerrain> terrains, i32 tile) {
+    tile = TileLayer::plain(tile); // a mirrored one is the same ground
     if (tile < 0) return -1;
     for (usize i = 0; i < terrains.size(); ++i)
         if (std::ranges::any_of(terrains[i].tiles, [tile](const TerrainTile& t) { return t.tile == tile; })) return static_cast<i32>(i);

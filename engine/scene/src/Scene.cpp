@@ -113,7 +113,10 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
         if (!tex || tex->failed) continue;
         const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
         const bool byY = drawn.sortY != 0.0f;
-        layer.drawChunks(*tex, tiles.columns, tiles.rows, in, [&](const TileLayer::DrawnChunk& chunk) {
+        CellRect near = in; // larger tiles reach in from the cells left of the view and below it
+        if (view && layer.tileSize.x > 1.0f) near.x0 -= static_cast<i32>(std::min(layer.tileSize.x, 256.0f));
+        if (view && layer.tileSize.y > 1.0f) near.y0 -= static_cast<i32>(std::min(layer.tileSize.y, 256.0f));
+        layer.drawChunks(*tex, tiles, near, [&](const TileLayer::DrawnChunk& chunk) {
             render::SpriteDraw d;
             d.texture = tex->texture;
             d.filter = tex->filter;
@@ -132,7 +135,7 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
                 const i32 y = chunk.y + row;
                 d.first = chunk.rows[static_cast<usize>(row)];
                 d.count = chunk.rows[static_cast<usize>(row) + 1] - d.first;
-                if (d.count == 0 || y < in.y0 || y > in.y1) continue;
+                if (d.count == 0 || y < near.y0 || y > near.y1) continue;
                 d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
                 out.sprites.push_back(d);
             }

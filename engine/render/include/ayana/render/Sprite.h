@@ -69,6 +69,8 @@ struct SpriteChunk {
     struct Quad {
         math::vec2 center, size;
         math::vec4 uvRect;
+        float rotation = 0.0f; // radians
+        float alpha = 1.0f;
     };
     u64 id = 0; // from newSpriteChunkId(); other sprites need another id
     std::vector<Quad> quads;

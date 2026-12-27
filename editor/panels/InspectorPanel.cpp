@@ -2,6 +2,7 @@
 #include "TerrainEdit.h"
 #include "SpriteSkinEdit.h"
 #include "app/NavigationMeshes.h"
+#include "ayana/assets/MapFile.h"
 #include <ayana/render/Styles.h>
 #include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Procedural.h>
@@ -376,21 +377,24 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         const float bw = m.inputHeight + 4.0f;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(p, {p.x + w - 4.0f * bw - 4.0f, p.y + m.inputHeight}, c.bgSelected.u32(), m.radiusInput);
-        ui::drawIcon(dl, icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accentText.u32());
+        const bool map = assets::isMapFile(path.substr(path.find_last_of('.') + 1));
+        ui::drawIcon(dl, map ? icons::kMap : icons::kBox, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.accentText.u32());
         const std::string label = path.substr(path.find_last_of('/') + 1) + (prefab ? "" : "  (missing)") +
                                   (prefabRoot != id ? "  · part" : "");
         const ImVec2 ts = ui::textSize(fonts().medium, m.fontUi, label);
         ui::drawText(dl, fonts().medium, m.fontUi, {p.x + 28.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
                      c.textOnSelected.u32(), label);
         ImGui::SetCursorScreenPos({p.x + w - 4.0f * bw, p.y});
-        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, "Open Prefab", false, true) && ctx.openSceneAsset)
+        if (ui::iconButton("##openprefab", icons::kFolderOpen, m.inputHeight, map ? "Open the map in its program" : "Open Prefab", false, true) && ctx.openSceneAsset)
             ctx.openSceneAsset(path);
         ImGui::SameLine(0.0f, 4.0f);
         if (ui::iconButton("##selectprefab", icons::kSearch, m.inputHeight, "Select the prefab asset", false, true)) ctx.selectedAsset = path;
         ImGui::SameLine(0.0f, 4.0f);
-        ImGui::BeginDisabled(ctx.playing || !prefab);
-        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, "Apply: write this instance to the prefab", false, true))
+        ImGui::BeginDisabled(ctx.playing || !prefab || map); // only its own program writes a map (D-376)
+        if (ui::iconButton("##applyprefab", icons::kUpload, m.inputHeight, map ? "A map is changed in the program it was made with" : "Apply: write this instance to the prefab", false, true))
             if (const std::string error = ctx.commands->applyPrefab(id); !error.empty()) log::error("Apply Prefab: {}", error);
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(ctx.playing || !prefab);
         ImGui::SameLine(0.0f, 4.0f);
         if (ui::iconButton("##revertprefab", icons::kRotateCw, m.inputHeight, "Revert to the prefab's values", false, true))
             ctx.commands->revertPrefab(id);
@@ -1006,6 +1010,21 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
         if (ui::checkboxField("##collision", layer->collision)) ctx.commands->markEdit();
         propertyLabel("Casts Shadows", "Blocks the light of Light 2Ds with Shadows on");
         if (ui::checkboxField("##castsShadows", layer->castsShadows)) ctx.commands->markEdit();
+        floatRow("Opacity", layer->opacity, 0.01f, 0.0f, 1.0f, "%.2f");
+        // How this layer's own picture is cut (D-376); Columns and Rows alone do for one without gaps.
+        if (!layer->tileset.empty()) {
+            const auto pixels = [](const char* label, i32& value, const char* tooltip) {
+                float v = static_cast<float>(value);
+                if (floatRow(label, v, 0.1f, 0.0f, 4096.0f, "%.0f", tooltip)) value = static_cast<i32>(std::lround(v));
+            };
+            pixels("Tile Width", layer->tileWidth, "In the picture's pixels; 0 divides it evenly");
+            pixels("Tile Height", layer->tileHeight, "In the picture's pixels; 0 divides it evenly");
+            pixels("Margin", layer->margin, "Pixels around all the tiles");
+            pixels("Spacing", layer->spacing, "Pixels between two tiles");
+        }
+        if (vectorRow("Tile Size", &layer->tileSize.x, 2, 0.1f, "%.2f",
+                      "In cells, from the cell's bottom left: 1 x 2 for tiles that are twice as tall"))
+            layer->tileSize = {std::max(layer->tileSize.x, 0.01f), std::max(layer->tileSize.y, 0.01f)};
         ImGui::PopID();
     }
 }

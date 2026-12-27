@@ -1,5 +1,7 @@
 #include "ayana/assets/AssetDatabase.h"
 
+#include "ayana/assets/MapFile.h"
+
 #include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 
@@ -92,7 +94,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "lua" || ext == "luau" || ext == "cs") return AssetType::Script; // C# (D-057)
     if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return AssetType::Audio;
     if (ext == "scene") return AssetType::Scene;
-    if (ext == "prefab") return AssetType::Prefab;
+    if (ext == "prefab" || isMapFile(ext)) return AssetType::Prefab; // a map of LDtk's or Tiled's is placed as one (D-376)
     if (ext == "slang" || ext == "shader") return AssetType::Shader;           // .shader: how a material draws (D-354)
     if (ext == "ttf" || ext == "otf" || ext == "ttc") return AssetType::Font; // D-101
     if (ext == "ui") return AssetType::Ui;                                     // a UI document (D-104)
@@ -104,7 +106,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "navmesh") return AssetType::NavMesh;                           // where one can walk (D-264)
     if (ext == "hdr") return AssetType::Sky;                                   // all that's around (D-259)
     if (ext == "strings") return AssetType::Strings;                           // a language's strings (D-191)
-    if (ext == "json" || ext == "csv" || ext == "tsv" || ext == "txt" || ext == "xml" || ext == "toml" || ext == "yaml" || ext == "yml") return AssetType::Data; // for scripts to read (D-375)
+    if (ext == "json" || ext == "csv" || ext == "tsv" || ext == "txt" || ext == "xml" || ext == "toml" || ext == "yaml" || ext == "yml" || isMapPartFile(ext)) return AssetType::Data; // for scripts to read (D-375)
     return AssetType::Unknown;
 }
 

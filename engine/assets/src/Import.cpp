@@ -1,5 +1,7 @@
 #include "ayana/assets/Import.h"
 
+#include "ayana/assets/MapFile.h"
+
 #include "ayana/assets/Aseprite.h"
 #include "ayana/assets/VirtualMesh.h"
 
@@ -472,6 +474,19 @@ void ModelImport::store(ImportSettings& settings) const {
     setValue(settings, "model.detail_levels", levels ? "" : "off");
     setValue(settings, "model.virtual", clusters ? "on" : "");
     setValue(settings, "model.texture_compression", textures == TextureQuality::Normal ? "" : toString(textures));
+}
+
+MapImport MapImport::from(const ImportSettings& settings) {
+    MapImport m;
+    if (const std::string_view names = valueOf(settings, "map.solid"); !names.empty()) m.solid = names;
+    m.pixelsPerUnit = number<float>(valueOf(settings, "map.pixels_per_unit"), 0.0f);
+    if (!std::isfinite(m.pixelsPerUnit) || m.pixelsPerUnit < 0.0f) m.pixelsPerUnit = 0.0f;
+    return m;
+}
+
+void MapImport::store(ImportSettings& settings) const {
+    setValue(settings, "map.solid", solid == kSolid || solid.empty() ? std::string() : solid);
+    setValue(settings, "map.pixels_per_unit", pixelsPerUnit == 0.0f ? std::string() : std::format("{}", pixelsPerUnit));
 }
 
 // --- Hashing ----------------------------------------------------------------------------------------------------------

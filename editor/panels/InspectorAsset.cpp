@@ -10,6 +10,7 @@
 #include "../app/Theme.h"
 #include "../app/Widgets.h"
 
+#include "ayana/assets/MapFile.h"
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/core/Log.h>
 #include <ayana/render/MaterialCache.h>
@@ -277,7 +278,18 @@ void InspectorPanel::drawAsset(EditorContext& ctx) {
             }
             ui::debugRect("shader-material");
         }
-        ImGui::BeginDisabled(false);
+        ImGui::BeginDisabled(!ctx.assetOps.writeText || ctx.playing);
+        if (assets::isMapFile(asset.extension)) { // how it's brought in (D-376)
+            assets::MapImport map = assets::MapImport::from(asset.settings);
+            if (textRow("Solid", map.solid, "Names of layers that the player can't walk through, separated by commas. For LDtk, names of IntGrid values too")) apply(map, "Solid layers");
+            ui::debugRect("asset.solid");
+            if (m_scaleEdit < 0.0f || !ImGui::IsAnyItemActive()) m_scaleEdit = map.pixelsPerUnit;
+            floatRow("Pixels/Unit", m_scaleEdit, 0.5f, 0.0f, 4096.0f, "%.4g", "Pixels of the map in a unit of the world. 0: a tile is a unit");
+            if (ImGui::IsItemDeactivatedAfterEdit() && m_scaleEdit != map.pixelsPerUnit) {
+                map.pixelsPerUnit = m_scaleEdit;
+                apply(map, "Pixels per unit");
+            }
+        }
     } else {
         assets::ModelImport model = assets::ModelImport::from(asset.settings);
         if (m_scaleEdit <= 0.0f) m_scaleEdit = model.scale;

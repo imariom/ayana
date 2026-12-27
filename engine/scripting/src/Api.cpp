@@ -493,7 +493,7 @@ void tilesChanged(Context& ctx, EntityId e, const scene::TileLayer& layer) {
 
 i32 entity_tile(Context& ctx, EntityId e, i32 x, i32 y, std::optional<std::string_view> layer) {
     const scene::TileLayer* l = layerOf(ctx, e, "tile", layer);
-    return l ? l->get(x, y) : scene::TileLayer::kEmpty;
+    return l ? scene::TileLayer::plain(l->get(x, y)) : scene::TileLayer::kEmpty;
 }
 
 void entity_set_tile(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer) {

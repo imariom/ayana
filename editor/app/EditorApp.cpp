@@ -20,6 +20,7 @@
 #include "../panels/AnimatorPanel.h"
 #include "../panels/MaterialGraphPanel.h"
 #include "../panels/TimelinePanel.h"
+#include "ayana/assets/MapFile.h"
 #include <ayana/scene/Localization.h>
 #include <ayana/scripting/Api.h>
 #include "../panels/TilePalettePanel.h"
@@ -547,7 +548,7 @@ int EditorApp::run() {
         for (const assets::AssetType type : {assets::AssetType::Prefab, assets::AssetType::Ui, assets::AssetType::Scene}) {
             std::vector<std::string> paths; // saving rescans nothing, but keep the list apart from the database
             for (const assets::AssetInfo* a : m_assets.all())
-                if (a->type == type) paths.push_back(a->path);
+                if (a->type == type && !assets::isMapFile(a->extension)) paths.push_back(a->path); // maps aren't ours to write
             for (const std::string& asset : paths) {
                 std::string error;
                 const auto path = m_assets.absolutePath(asset);
@@ -792,8 +793,19 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
         }
     // A prefab changed (saved from Open Prefab, applied, or edited outside): its instances follow,
     // except where they override it (D-037). The library still has the previous version cached.
+    std::vector<assets::AssetChange> prefabs;
     for (const assets::AssetChange& c : changes) {
-        if (!assets::isPrefabLike(c.type)) continue; // UI documents too (D-104)
+        if (assets::isPrefabLike(c.type)) prefabs.push_back(c); // UI documents too (D-104)
+        const usize dot = c.path.find_last_of('.');
+        if (dot == std::string::npos || !assets::isMapPartFile(c.path.substr(dot + 1))) continue;
+        for (const assets::AssetInfo* a : m_assets.all()) // a tileset or a level in a file of its own: any map may have it (D-376)
+            if (assets::isMapFile(a->extension) && m_prefabs.cached(a->path) && std::ranges::find(changes, a->path, &assets::AssetChange::path) == changes.end() &&
+                std::ranges::find(prefabs, a->path, &assets::AssetChange::path) == prefabs.end()) {
+                m_prefabs.expire(a->path);
+                prefabs.push_back({assets::AssetChange::Kind::Modified, a->path, a->type});
+            }
+    }
+    for (const assets::AssetChange& c : prefabs) {
         if (c.kind == assets::AssetChange::Kind::Moved) m_prefabs.forget(c.from);
         if (c.kind != assets::AssetChange::Kind::Modified) continue;
         if (m_commands.takeRestored(m_assets.absolutePath(c.path))) {
