@@ -29,6 +29,10 @@ public:
     virtual void endComputePass() = 0;
     virtual void dispatch(u32 groupsX, u32 groupsY = 1, u32 groupsZ = 1) = 0;
 
+    // Outside passes. Those of triangles, from what their buffers hold by then; then the one of instances. What's traced after sees them.
+    virtual void buildAccelerations(std::span<const AccelerationHandle> /*triangles*/) {}
+    virtual void buildInstances(AccelerationHandle /*of*/, std::span<const AccelerationInstance> /*instances*/) {}
+
     virtual void setPipeline(PipelineHandle pipeline) = 0; // of the kind of pass that's open
     virtual void setViewport(const Viewport& vp) = 0;
     virtual void setScissor(const Rect& rect) = 0;

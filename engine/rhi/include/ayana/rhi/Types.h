@@ -43,6 +43,7 @@ using ShaderHandle = Handle<struct ShaderTag>;
 using PipelineHandle = Handle<struct PipelineTag>;
 using DescriptorSetLayoutHandle = Handle<struct DescriptorSetLayoutTag>;
 using DescriptorSetHandle = Handle<struct DescriptorSetTag>;
+using AccelerationHandle = Handle<struct AccelerationTag>;
 
 // --- Flags helper --------------------------------------------------------------
 #define AYANA_RHI_FLAGS(E)                                                                                   \
@@ -96,6 +97,7 @@ enum class BufferUsage : u32 {
     CopySrc = 1 << 4,
     CopyDst = 1 << 5,
     Indirect = 1 << 6, // what draws are read from (DrawIndexedArguments)
+    Rays = 1 << 7,     // the vertices and indices of an AccelerationDesc
 };
 AYANA_RHI_FLAGS(BufferUsage)
 
@@ -211,6 +213,7 @@ enum class DescriptorType : u8 {
     StorageBuffer,
     SampledTexture,
     Sampler,
+    Acceleration,   // the scene that rays are traced through: only where DeviceInfo::rayQueries, elsewhere the binding is left out
     StorageTexture, // one mip level of one layer, which a compute shader reads and writes (TextureUsage::Storage)
 };
 
@@ -235,6 +238,32 @@ struct DescriptorWrite {
     SamplerHandle sampler;
     u32 mip = kAllMips; // of a texture: only this level. A storage texture is always one: the first, unless said
     u32 layer = 0;      // then also only this layer
+    AccelerationHandle acceleration;
+};
+
+// --- Ray tracing (D-385) ---------------------------------------------------------
+// What the hardware finds a ray's nearest triangle in. There are two kinds: one of triangles, which is built once for a mesh, and
+// one of instances of those, which is built again whenever something moves and is what a shader's RayQuery is given.
+struct AccelerationDesc {
+    // Of triangles: 3 floats a vertex, at the start of each `vertexStride` bytes. The buffers need BufferUsage::Rays.
+    BufferHandle vertices;
+    u64 vertexOffset = 0;
+    u32 vertexStride = 0, vertexCount = 0;
+    BufferHandle indices; // null: every three vertices are a triangle
+    IndexType indexType = IndexType::U32;
+    u64 indexOffset = 0;
+    u32 indexCount = 0;
+    // Of instances, when it isn't 0: at most how many.
+    u32 maxInstances = 0;
+    bool rebuilt = false; // of triangles that change: it's quick to build, where the others are quick to trace
+    std::string_view debugName;
+};
+
+struct AccelerationInstance {
+    AccelerationHandle triangles;
+    f32 transform[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}; // to the world, three rows of four
+    u32 id = 0;         // what the shader is told it hit: CommittedInstanceID(). Below 2^24
+    bool opaque = true; // else the shader is asked about each triangle a ray meets
 };
 
 // --- Pipelines -----------------------------------------------------------------
