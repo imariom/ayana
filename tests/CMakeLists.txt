@@ -274,7 +274,7 @@ foreach(_check palette topbar tabs inspector context sliders preferences menus f
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
-foreach(_check browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git graph assist-type project-settings scroll-tabs cutscene ground)
+foreach(_check browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git graph assist-type project-settings scroll-tabs cutscene ground material-graph)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
@@ -303,7 +303,9 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp gpu/test_shader_reload_gpu.cpp gpu/test_lit_sprites_gpu.cpp gpu/test_particles3d_gpu.cpp gpu/test_virtual_geometry_gpu.cpp gpu/test_global_illumination_gpu.cpp gpu/test_hair_gpu.cpp gpu/test_gi2d_gpu.cpp gpu/test_pixel_world_gpu.cpp gpu/test_cloth_gpu.cpp gpu/test_fluid_gpu.cpp gpu/test_sprite_mesh_gpu.cpp gpu/test_custom_shaders_gpu.cpp gpu/test_atmosphere2d_gpu.cpp gpu/test_reflections_gpu.cpp gpu/test_mist_gpu.cpp gpu/test_decals_gpu.cpp gpu/test_surfaces_gpu.cpp gpu/test_virtual_models_gpu.cpp gpu/test_terrain_gpu.cpp gpu/test_weather_gpu.cpp)
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp gpu/test_shader_reload_gpu.cpp gpu/test_lit_sprites_gpu.cpp gpu/test_particles3d_gpu.cpp gpu/test_virtual_geometry_gpu.cpp gpu/test_global_illumination_gpu.cpp gpu/test_hair_gpu.cpp gpu/test_gi2d_gpu.cpp gpu/test_pixel_world_gpu.cpp gpu/test_cloth_gpu.cpp gpu/test_fluid_gpu.cpp gpu/test_sprite_mesh_gpu.cpp gpu/test_custom_shaders_gpu.cpp gpu/test_atmosphere2d_gpu.cpp gpu/test_reflections_gpu.cpp gpu/test_mist_gpu.cpp gpu/test_decals_gpu.cpp gpu/test_surfaces_gpu.cpp gpu/test_virtual_models_gpu.cpp gpu/test_terrain_gpu.cpp gpu/test_weather_gpu.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/ShaderGraph.cpp)
+    target_include_directories(ayana_gpu_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
     ayana_add_shaders(ayana_gpu_tests SOURCES gpu/shaders/texture_kinds.slang gpu/shaders/shadow_map.slang gpu/shaders/vertex_streams.slang gpu/shaders/compute.slang gpu/shaders/compute_textures.slang gpu/shaders/compute_draws.slang)
     target_link_libraries(ayana_gpu_tests PRIVATE ayana::render ayana::scene ayana::scripting ayana::assets doctest::doctest)
     target_compile_definitions(ayana_gpu_tests PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}" AYANA_SLANGC="${AYANA_SLANGC}")
@@ -355,6 +357,7 @@ if(TARGET ayana-editor)
         editor/test_particle_presets.cpp
         editor/test_damaged_settings.cpp
         editor/test_game_mouse.cpp
+        editor/test_shader_graph.cpp
         editor/test_shader_reload.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
@@ -363,6 +366,7 @@ if(TARGET ayana-editor)
         ${PROJECT_SOURCE_DIR}/editor/app/BuiltinAssets.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
         ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/ShaderGraph.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
     target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SLANGC="${AYANA_SLANGC}")

@@ -18,6 +18,7 @@
 #include "../panels/InspectorPanel.h"
 #include "../panels/SceneViewPanel.h"
 #include "../panels/AnimatorPanel.h"
+#include "../panels/MaterialGraphPanel.h"
 #include "../panels/TimelinePanel.h"
 #include <ayana/scene/Localization.h>
 #include <ayana/scripting/Api.h>
@@ -237,7 +238,7 @@ EditorApp::~EditorApp() {
         if (thumb.texture && m_device) m_device->destroy(thumb.texture);
     for (rhi::TextureHandle& t : m_ctx.thumbnailShapes)
         if (t) m_device->destroy(std::exchange(t, {}));
-    for (rhi::TextureHandle* t : {&m_ctx.thumbnailMaterial})
+    for (rhi::TextureHandle* t : {&m_ctx.thumbnailMaterial, &m_ctx.shaderPreview.texture})
         if (*t && m_device) m_device->destroy(*t);
     m_panels.clear();
     m_scripts.shutdown();
@@ -500,6 +501,7 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<TilePalettePanel>());
     m_panels.push_back(std::make_unique<AnimatorPanel>()); // M3-G step 18
     m_panels.back()->open = false;                          // closed until Window > Animator (D-190)
+    m_panels.push_back(std::make_unique<MaterialGraphPanel>()); // closed by itself until a graph is opened (TODO 6.1)
     m_panels.push_back(std::make_unique<TimelinePanel>());
     m_panels.back()->open = false;                          // closed until Window > Timeline, or a timeline is opened (D-365)
     m_ctx.clipsOf = [this](scene::EntityId e) { return m_timelinePreview.clips(m_ctx, e); };
@@ -1380,6 +1382,51 @@ void EditorApp::renderModelThumbnails(rhi::CommandList& cmd) {
     }
 }
 
+// The Material Graph panel's preview (D-374): its shader on a ball, a cube or a sprite.
+void EditorApp::renderShaderPreview(rhi::CommandList& cmd) {
+    const EditorContext::ShaderPreview& p = m_ctx.shaderPreview;
+    if (!p.texture || p.frame != ImGui::GetFrameCount() || !m_assets.isOpen()) return;
+    if (!m_modelThumbRendererReady) m_modelThumbRendererReady = m_modelThumbRenderer.init(*m_device, rhi::Format::BGRA8Unorm);
+    if (!m_modelThumbRendererReady) return;
+    const render::GpuMaterial* material = m_materials.ofShader(p.path, p.seeThrough);
+    render::RenderWorld world;
+    world.drawGrid = world.drawSky = false;
+    world.time = static_cast<f32>(m_timer.totalSeconds());
+    world.clearColor = {0.035f, 0.036f, 0.042f};
+    if (p.shape == 2) {
+        // The selected object's picture, when it's a sprite with one.
+        const scene::SpriteRenderer* sprite = m_scene.exists(m_ctx.selected) ? m_scene.get<scene::SpriteRenderer>(m_ctx.selected) : nullptr;
+        const render::CachedTexture* picture = sprite && !sprite->texture.empty() ? m_textures.get(sprite->texture) : nullptr;
+        if (!picture || picture->failed) picture = m_textures.white();
+        render::SpriteDraw d;
+        d.texture = picture->texture;
+        d.filter = picture->filter;
+        d.material = material;
+        d.emissive = 1.0f;
+        if (sprite && picture != m_textures.white()) {
+            const render::FrameView frame = render::frameView(*picture, sprite->columns, sprite->rows, sprite->firstFrame);
+            d.uvRect = frame.uv;
+            const float longest = std::max({frame.size.x, frame.size.y, 1.0f});
+            d.size = {frame.size.x / longest, frame.size.y / longest};
+        }
+        world.sprites.push_back(d);
+        render::Camera2D camera;
+        camera.pixelsPerUnit = camera.zoom = static_cast<float>(p.size) * 0.72f;
+        m_modelThumbRenderer.render2D(cmd, world, camera, p.texture, p.size, p.size, 1.0f);
+    } else {
+        world.sun.direction = math::normalize(math::vec3{-0.5f, -0.8f, -0.4f});
+        world.sun.intensity = 2.6f;
+        render::Camera camera;
+        camera.fovY = math::radians(32.0f);
+        camera.position = p.shape == 0 ? math::vec3{1.18f, 0.88f, 1.57f} : math::vec3{1.72f, 1.28f, 2.28f};
+        camera.lookAt({0.0f, 0.0f, 0.0f});
+        world.draws.push_back({p.shape == 0 ? render::MeshId::Sphere : render::MeshId::Cube, nullptr, math::trs({}, math::quat::fromAxisAngle({0, 1, 0}, 0.5f), math::vec3(1.0f)), {}, material});
+        m_modelThumbRenderer.render(cmd, world, camera, p.texture, p.size, p.size);
+    }
+    const rhi::TextureBarrier b[] = {{p.texture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
+    cmd.barrier(b);
+}
+
 void EditorApp::renderFrame() {
     i32 pw = 0, ph = 0;
     m_window->sizeInPixels(pw, ph);
@@ -1392,6 +1439,7 @@ void EditorApp::renderFrame() {
     rhi::CommandList* cmd = m_device->beginCommandList();
     if (!m_thumbnailsRendered) renderThumbnails(*cmd);
     if (!m_ctx.modelThumbnailRequests.empty()) renderModelThumbnails(*cmd);
+    renderShaderPreview(*cmd);
 
     m_timelinePreview.begin(m_ctx, m_scene); // the scene as a timeline has it, until the views are drawn (D-365)
     if (m_ctx.viewportTexture) {
@@ -2620,7 +2668,7 @@ void EditorApp::drawDockSpace() {
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
             if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "SpriteSlicer" || id == "SourceControl") &&
+                 id == "SpriteSlicer" || id == "SourceControl" || id == "MaterialGraph") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }

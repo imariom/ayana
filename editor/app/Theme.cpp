@@ -46,6 +46,10 @@ ThemeColors makeShared() {
     c.chartPhysics = H(0x6FD3A8);
     c.chartRender = H(0xFFC24B);
     c.chartOther = H(0x5C5C68);
+    c.wireNumber = H(0xB5B5BE);
+    c.wirePair = H(0x6FD3A8);
+    c.wireColor = H(0xFFC24B);
+    c.wireFour = H(0xDB93EE);
     return c;
 }
 
@@ -127,6 +131,10 @@ ThemeColors makeLightGray() {
     c.chartPhysics = H(0x2A9D6F);
     c.chartRender = H(0xD98A00);
     c.chartOther = H(0xA8A8B4);
+    c.wireNumber = H(0x6A6A75);
+    c.wirePair = H(0x2A9D6F);
+    c.wireColor = H(0xC47A00);
+    c.wireFour = H(0x9636B4);
     c.bgSelected = H(0xC6C6CE);
     c.textOnSelected = H(0x17171B);
     c.bgBadge = H(0xD2D2D8);

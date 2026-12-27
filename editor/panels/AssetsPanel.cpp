@@ -716,6 +716,10 @@ void AssetsPanel::createItems(EditorContext& ctx) {
         if (const std::string path = ctx.assetOps.newShader(folder); path.empty()) log::error("Couldn't create the shader");
         else ctx.selectedAsset = path;
     });
+    make("Material Graph", static_cast<bool>(ops.newShaderGraph), [&ctx, folder] {
+        if (const std::string path = ctx.assetOps.newShaderGraph(folder); path.empty()) log::error("Couldn't create the material graph");
+        else if (ctx.openAsset) ctx.openAsset(path);
+    });
     make("Animation Clip", static_cast<bool>(ops.newClip), [&ops, folder] {
         if (ops.newClip(folder).empty()) log::error("Couldn't create the animation clip");
     });

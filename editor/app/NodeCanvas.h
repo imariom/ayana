@@ -1,0 +1,76 @@
+#pragma once
+
+#include "Theme.h"
+
+#include <ayana/core/Types.h>
+
+#include <imgui.h>
+
+#include <optional>
+#include <set>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ayana::editor {
+
+// Boxes with pins and the wires between them (D-374), for whatever is made of those: material graphs, and Flow. It draws them and says what
+// was done with the mouse; the graph itself belongs to the caller, who changes it, or doesn't.
+class NodeCanvas {
+public:
+    struct Pin {
+        std::string label;
+        Color color;
+        bool wired = false;
+        std::string value; // of an input with no wire: shown beside its name
+    };
+    struct Box {
+        int id = 0; // over 0
+        std::string title, line; // line: a second one, or empty
+        ImVec2 at{};
+        std::vector<Pin> inputs, outputs;
+        Color accent; // a band at the top
+        bool wrong = false;
+        std::string tip;
+    };
+    struct Wire {
+        int from = 0, output = 0, to = 0, input = 0;
+        bool operator==(const Wire&) const = default;
+    };
+    struct Loose { // a wire let go over nothing
+        int node = 0, pin = 0;
+        bool output = false; // it hangs from an output; else from an input
+        ImVec2 at{};
+    };
+    // What happened in this frame.
+    struct Happened {
+        std::vector<int> moved; // let go of, `by` this much further
+        ImVec2 by{};
+        std::optional<std::pair<int, int>> unplugged; // a node's input lost its wire. Before `wired`, when it only moved.
+        std::optional<Wire> wired;
+        std::optional<Loose> loose;
+        std::optional<ImVec2> menu; // asked for here; what's under the mouse is selected
+        int opened = 0;             // double-clicked
+    };
+    Happened draw(const char* id, ImVec2 size, std::span<const Box> boxes, std::span<const Wire> wires, const char* debugName);
+
+    std::set<int> selected;
+    void showAll() { m_fit = true; }
+    ImVec2 middle() const { return m_pan; }
+    static ImVec2 sizeOf(const Box& box);
+
+private:
+    ImVec2 m_pan{}, m_by{};
+    float m_zoom = 1.0f;
+    bool m_fit = true, m_moving = false;
+    std::optional<ImVec2> m_area; // where the selection rectangle began
+    struct Pull {
+        int node = 0, pin = 0;
+        bool output = false;
+        std::optional<std::pair<int, int>> was; // the input it was taken off
+    };
+    std::optional<Pull> m_pull;
+};
+
+} // namespace ayana::editor

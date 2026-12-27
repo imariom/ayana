@@ -50,6 +50,8 @@ public:
     const GpuMaterial* get(std::string_view path);
     // `of` with a style's shader. Kept as `name`, which starts with that of `of`.
     const GpuMaterial* styled(const GpuMaterial& of, const GpuMaterial& style, const std::string& name);
+    // A shader on its own, with its settings as they usually are: for a preview (D-374).
+    const GpuMaterial* ofShader(const std::string& shader, bool seeThrough);
     // The look a model file gives part of itself (D-242): its material number `index`, kept under "Models/robot.glb#0".
     const GpuMaterial* ofModel(const std::string& model, u32 index, const assets::ModelMaterial& material);
     // A landscape's (D-367): its layers' textures and settings, from its look.

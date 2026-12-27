@@ -355,6 +355,11 @@ grid, parameters at the left and what's selected at the right; when narrow, one 
 its name and clip, Start and Any are pills, a transition is a line with an arrow head in its middle. Selected: `accent` edge.
 Playing: green edge.
 
+**Material Graph** (D-374). A switch between Graph and Code, a Node button, and the file's name. The canvas is the Animator's: `bg.input` with a dot grid.
+A node is a 172px box on `bg.panel` with a 26px title row in `button`, a line on top in its first output's color, and 20px rows of pins: inputs left with their
+value in mono `text.muted`, outputs right. Pins and wires are colored by how many numbers go along them: `wireNumber`, `wirePair`, `wireColor`, `wireFour`; an input
+with nothing on it is a ring. Selected: `brand` edge and full-strength wires; wrong: `status.error` edge. At the right: the preview, 200px, and the selected node's settings.
+
 **Timeline** (D-224). In the Animator panel, beside the clip's preview, with the settings below: an 18px ruler, 40px blocks
 with their picture at the left, and a 20px row of events as `statusWarning` diamonds with their names, on `bg.input`. The
 playhead is `textPrimary`; a picked block or event is `uiSelection`. The onion skin's button is in the preview's corner; the
