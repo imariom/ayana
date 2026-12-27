@@ -666,9 +666,60 @@ struct SpriteBone {
     float angle = 90.0f;
     AYANA_FIELD(Min = 0.01, Step = 0.01)
     float length = 0.5f;
+    // How it's scaled and slanted at rest, for bones that were made in Spine (D-378).
+    AYANA_FIELD(Hidden)
+    math::vec2 size{1.0f, 1.0f};
+    AYANA_FIELD(Hidden)
+    float slant = 0.0f;
 };
 
-struct SpriteRig; // SpriteSkin.h: the bones as a 3D skeleton, for posing
+// A Sprite Skin made of parts (D-378), as Spine's are: places that show one shape at a time, from the back to the front.
+AYANA_STRUCT(NoScript)
+struct SpriteSlot {
+    std::string name;
+    std::string shape; // at rest; none: empty
+    std::string outfits; // it's there only while one of these is worn, with commas between them; none: always
+    math::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    bool additive = false;
+};
+
+// What a slot shows by the name `shape`, in an outfit or, without one, in all of them: some of the skin's points and triangles.
+AYANA_STRUCT(NoScript)
+struct SpritePart {
+    i32 slot = 0;
+    std::string shape;
+    std::string outfit;
+    math::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    i32 firstPoint = 0;
+    i32 points = 0;
+    i32 firstTriangle = 0; // both counted in corners, three to a triangle
+    i32 triangles = 0;
+};
+
+// Which way a limb of two bones bends, seen along it from where it starts.
+AYANA_ENUM()
+enum class SpriteBend : u8 {
+    AsPosed, // as it's bent already, in its clip or at rest
+    Left,
+    Right,
+};
+
+// Inverse kinematics (TODO 6.5, D-378): a bone's end goes to a place, by turning it and the bones it hangs from.
+AYANA_STRUCT()
+struct SpriteReach {
+    AYANA_FIELD(SpriteBone, Tooltip = "The bone whose end reaches, such as a forearm or a shin")
+    std::string bone;
+    AYANA_FIELD(Tooltip = "The object it reaches for")
+    ecs::Entity target{};
+    AYANA_FIELD(SpriteBone, DisplayName = "Or Bone", Tooltip = "Without a target object: a bone of this sprite, whose start it reaches for")
+    std::string toBone;
+    AYANA_FIELD(Min = 1, Max = 32, Tooltip = "How many bones turn: 1 only points it at the target, 2 an arm or a leg, more a tail")
+    i32 bones = 2;
+    AYANA_FIELD(Tooltip = "Which way an elbow or a knee goes, when two bones turn")
+    SpriteBend bend = SpriteBend::AsPosed;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How much of it shows, over what the clips do")
+    float weight = 1.0f;
+};
 
 // Sprite mesh deformation (TODO 4.24, D-299): a mesh made from the outline of the object's Sprite Renderer picture, and
 // bones that bend it, each point following up to four of them. Make Mesh, Auto Weights and the Scene view's bone and
@@ -680,6 +731,10 @@ struct SpriteSkin {
     float detail = 8.0f;
     AYANA_FIELD(DisplayName = "Outline Alpha", Min = 0, Max = 1, Step = 0.05, Tooltip = "Pixels more opaque than this are inside the outline")
     float outlineAlpha = 0.1f;
+    AYANA_FIELD(Tooltip = "Bones that reach for objects, in this order, over what the clips do")
+    std::vector<SpriteReach> reaches;
+    AYANA_FIELD(Tooltip = "Which of its outfits it wears (Spine's skins): a name, or several with commas between them. What's in none of them always shows")
+    std::string outfit;
     // Edited in the Scene view and in the Inspector's own list, which keeps the weights with their bones.
     AYANA_FIELD(Hidden)
     std::vector<SpriteBone> bones;
@@ -696,14 +751,47 @@ struct SpriteSkin {
     // Whether weights were painted. Until they are, they follow the bones as they're placed (autoWeights).
     AYANA_FIELD(Hidden)
     bool painted = false;
+    // From a character made in Spine (D-378; scene/SpineImport.h). Where each point is in the picture, 0 to 1 and down: empty,
+    // where it rests on it.
+    AYANA_FIELD(Hidden)
+    std::vector<math::vec2> uvs;
+    // Four for each point, for each bone it follows: where it is when only that bone holds it. Empty: where it rests.
+    AYANA_FIELD(Hidden)
+    std::vector<math::vec2> holds;
+    AYANA_FIELD(Hidden)
+    std::vector<SpriteSlot> slots;
+    AYANA_FIELD(Hidden)
+    std::vector<SpritePart> parts;
+    AYANA_FIELD(Hidden)
+    float unit = 1.0f; // how large one of its clips' units is, in the sprite's
     // The pose (runtime): what moves each bone, from where it rests, in the sprite's units. Empty: at rest. Set by the
     // Animator 2D and by scripts' turns, in degrees, on top of its clips.
     AYANA_IGNORE()
     std::vector<math::mat4> pose;
     AYANA_IGNORE()
     std::vector<std::pair<std::string, float>> turns;
+    // What scripts asked for this frame (reach_for and look_toward), after `reaches`; then forgotten.
+    struct Aim {
+        bool look = false; // else it's a reach
+        std::string bone;
+        math::vec2 point{}; // in the world
+        float weight = 1.0f;
+        float limit = math::kPi;
+        std::optional<math::vec2> pole{};
+    };
     AYANA_IGNORE()
-    std::shared_ptr<const SpriteRig> rig;
+    std::vector<Aim> aims;
+    // What its clip has the slots show now. Empty: as they are at rest.
+    struct Showing {
+        std::string shape;
+        math::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    };
+    AYANA_IGNORE()
+    std::vector<Showing> showing;
+    AYANA_IGNORE()
+    std::vector<i32> order; // the slots from the back; empty: as they're listed
+    AYANA_IGNORE()
+    std::vector<math::vec2> bent; // added to `holds`; empty: nothing
 };
 
 // CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual only. Scripts can emit

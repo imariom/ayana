@@ -105,3 +105,46 @@ TEST_CASE("sprite mesh: drawn as its triangles, bent where they are and textured
     CHECK(at(5.0f, -2.0f) == green);
     d.destroy(tex);
 }
+
+TEST_CASE("sprite mesh: its corners' colors, and one that adds its light (D-378)") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    const std::array<u8, 4> white{255, 255, 255, 255};
+    const rhi::TextureHandle tex = d.createTexture({.width = 1, .height = 1, .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled, .initialData = white.data()});
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f;
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0.0f, 0.0f, 1.0f};
+    const auto square = [&](float x, math::vec4 lower, math::vec4 upper) { // two triangles of 4 x 4, each in a color
+        auto mesh = std::make_shared<render::SpriteMesh>();
+        const math::vec2 a{x, -2}, b{x + 4, -2}, c{x + 4, 2}, e{x, 2};
+        mesh->corners = {a, b, c, a, c, e};
+        mesh->uvs.assign(6, {0.5f, 0.5f});
+        mesh->turns.assign(6, 0.0f);
+        mesh->colors = {lower, lower, lower, upper, upper, upper};
+        render::SpriteDraw s;
+        s.texture = tex;
+        s.mesh = mesh;
+        s.center = {x + 2.0f, 0.0f};
+        s.size = {4.0f, 4.0f};
+        return s;
+    };
+    render::SpriteDraw tinted = square(-6.0f, {1, 0, 0, 1}, {0, 1, 0, 1});
+    render::SpriteDraw glowing = square(1.0f, {1, 0, 0, 1}, {0, 1, 0, 1});
+    glowing.blend = render::SpriteBlend::Additive;
+    world.sprites = {tinted, glowing};
+    const std::vector<u8> px = draw(gpu, world, cam, 160, 80);
+    const auto at = [&](float x, float y) {
+        const usize i = (static_cast<usize>((4.0f - y) * 10.0f) * 160 + static_cast<usize>((x + 8.0f) * 10.0f)) * 4;
+        return std::array<int, 3>{px[i + 2], px[i + 1], px[i]};
+    };
+    CHECK(at(-3.0f, -1.0f) == std::array<int, 3>{255, 0, 0});
+    CHECK(at(-5.0f, 1.0f) == std::array<int, 3>{0, 255, 0});
+    CHECK(at(4.0f, -1.0f) == std::array<int, 3>{255, 0, 255}); // on the blue that's behind it
+    CHECK(at(2.0f, 1.0f) == std::array<int, 3>{0, 255, 255});
+    CHECK(at(-0.5f, 0.0f) == std::array<int, 3>{0, 0, 255});
+    d.destroy(tex);
+}

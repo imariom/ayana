@@ -73,7 +73,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine"};
 
 } // namespace
 
@@ -647,6 +647,71 @@ void EditorApp::debugWorkflow() {
                 layer.set(c.x, c.y, 1);
             }
             expect(layer.size() == 6, "a ring of six around a cell");
+        });
+        w.then(4, [] {});
+    }
+
+    if (name == "spine") { // a character made in Spine: placed, dressed, given an animator of its own, and saved again (D-378)
+        static scene::EntityId hero;
+        static std::string original;
+        static const auto skin = [this]() -> scene::SpriteSkin& { // never null: an undo too many removes it
+            static scene::SpriteSkin none;
+            scene::SpriteSkin* s = m_scene.exists(hero) ? m_scene.get<scene::SpriteSkin>(hero) : nullptr;
+            return s ? *s : none;
+        };
+        const auto write = [this](const std::string& file, const std::string& text) { std::ofstream(m_assets.absolutePath(file), std::ios::binary) << text; };
+        const auto character = [](const char* headY) {
+            return std::string(R"({"skeleton":{"spine":"4.1.0"},"bones":[{"name":"root"},{"name":"body","parent":"root","y":50,"length":60,"rotation":90},{"name":"head","parent":"body","length":40,"x":)") + headY +
+                   R"(}],"slots":[{"name":"body","bone":"body","attachment":"body"},{"name":"head","bone":"head","attachment":"head"}],
+"skins":[{"name":"default","attachments":{"body":{"body":{"x":30,"rotation":-90,"width":64,"height":64}}}},
+{"name":"grass","attachments":{"head":{"head":{"path":"grass","x":20,"rotation":-90,"width":32,"height":32}}}},
+{"name":"stone","attachments":{"head":{"head":{"path":"stone","x":20,"rotation":-90,"width":32,"height":32}}}}],
+"animations":{"idle":{},"nod":{"bones":{"head":{"rotate":[{},{"time":0.5,"value":20},{"time":1}]}}}}})";
+        };
+        w.then(1, [this, write, character] {
+            m_ctx.dimension = 1;
+            for (const scene::EntityId e : m_scene.all()) // nothing in front of it
+                if (m_scene.parent(e) == scene::kNoEntity) m_scene.info(e).active = false;
+            original = character("60");
+            write("hero.json", original);
+            write("hero.atlas", "Textures/tileset.png\nsize: 128,64\nfilter: Nearest,Nearest\nbody\nbounds: 0,0,64,64\ngrass\nbounds: 64,0,32,32\nstone\nbounds: 96,0,32,32\n");
+            m_ctx.assetOps.refresh();
+            hero = m_commands.instantiatePrefab("hero.json", scene::kNoEntity, math::vec3{});
+        });
+        w.then(4, [this, expect] {
+            expect(skin().bones.size() == 3 && skin().parts.size() == 3 && skin().slots.size() == 2, "a Spine character is placed as a prefab");
+            const scene::Animator2D* a = m_scene.exists(hero) ? m_scene.get<scene::Animator2D>(hero) : nullptr;
+            expect(a && a->animator == "hero.json", "and the file is its animator");
+            m_ctx.selected = hero;
+            m_ctx.camera2D->position = {0.0f, 1.0f};
+            showPanel("Inspector");
+        });
+        w.then(4, [this, expect] {
+            const std::string error = m_commands.applyPrefab(hero);
+            expect(!error.empty() && readTextFile(m_assets.absolutePath("hero.json")).value_or(std::string()) == original, "Apply leaves Spine's file as it is: " + error);
+        });
+        click("combo.Nothing more");
+        click("menu.stone");
+        w.then(4, [expect] { expect(skin().outfit == "stone", "an outfit is picked in the Inspector: " + skin().outfit); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(3, [this, expect] {
+            expect(skin().outfit.empty(), "which undoes");
+            m_commands.redo();
+        });
+        w.then(2, [write, character] { write("hero.json", character("90")); }); // as Spine does when it exports again
+        w.until([] { return skin().bones.size() == 3 && skin().bones[2].start.y > 1.3f; });
+        w.then(1, [expect] {
+            expect(skin().bones.size() == 3 && std::abs(skin().bones[2].start.y - 1.4f) < 0.01f, "exporting it again updates the scene");
+            expect(skin().outfit == "stone", "and it keeps what it wears");
+        });
+        w.then(2, [this] { showPanel("Animator"); });
+        w.then(4, [expect] { expect(w.find("animator.fromSpine") != nullptr, "the Animator panel says whose animations they are"); });
+        click("animator.fromSpine");
+        w.then(6, [this, expect] {
+            const scene::Animator2D* a = m_scene.exists(hero) ? m_scene.get<scene::Animator2D>(hero) : nullptr;
+            const std::string path = a ? a->animator : std::string();
+            const std::string text = path.ends_with(".animator") ? readTextFile(m_assets.absolutePath(path)).value_or(std::string()) : std::string();
+            expect(text.find("hero.json#nod") != std::string::npos && text.find("start = idle") != std::string::npos, "it starts an animator with them: " + path);
         });
         w.then(4, [] {});
     }

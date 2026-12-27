@@ -90,7 +90,7 @@ std::vector<TaskTool> taskTools(const EditorContext& ctx) {
         }
         if (s.has<scene::Collider2D>(e) || s.has<scene::ShadowCaster2D>(e))
             tools.push_back({.name = "shape", .icon = icons::kShield, .tip = "Edit shape: a collider's or shadow caster's edges, radius, middle or points", .tile = kEditCollider});
-        if (const auto* skin = s.get<scene::SpriteSkin>(e); skin && !ctx.playing) {
+        if (const auto* skin = s.get<scene::SpriteSkin>(e); skin && skin->slots.empty() && !ctx.playing) {
             using Skin = EditorContext::SkinTool;
             tools.push_back({.name = "bones", .icon = icons::kGitBranch, .tip = "Bones: drag on the picture to add one", .skin = Skin::Bones});
             tools.push_back({.name = "weights", .icon = icons::kPaintbrush, .tip = "Weights: paint how much points follow the selected bone (Alt takes it away)",

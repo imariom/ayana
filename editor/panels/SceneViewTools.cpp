@@ -93,7 +93,7 @@ std::optional<SpriteQuad> spriteQuad(const EditorContext& ctx, scene::EntityId e
     const render::CachedTexture* tex = ctx.textures->get(s.get<scene::SpriteRenderer>(e)->texture);
     if (!tex || tex->failed) return std::nullopt;
     const mat4 w = s.worldMatrix(e);
-    const scene::SpritePlacement p = scene::placeSprite(*s.get<scene::SpriteRenderer>(e), *tex, w);
+    const scene::SpritePlacement p = scene::placeShown(*s.get<scene::SpriteRenderer>(e), s.get<scene::SpriteSkin>(e), *tex, w);
     return SpriteQuad{{p.center.x, p.center.y, w.cols[3].z}, p.size * 0.5f, p.rotation};
 }
 

@@ -48,6 +48,22 @@ struct FieldStyle {
     FieldStyle& operator=(const FieldStyle&) = delete;
 };
 
+// The look of a combo in a row, while it lives.
+struct ComboStyle {
+    ComboStyle() {
+        const ThemeMetrics& m = metrics();
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {8.0f, (m.inputHeight - m.fontUi) * 0.5f});
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
+        ImGui::PushStyleColor(ImGuiCol_Border, colors().borderControl.u32());
+    }
+    ~ComboStyle() {
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(2);
+    }
+    ComboStyle(const ComboStyle&) = delete;
+    ComboStyle& operator=(const ComboStyle&) = delete;
+};
+
 // X/Y/Z(/W) number fields with axis-colored letters.
 bool vectorRow(const char* label, float* v, int count, float speed, const char* fmt, std::string_view tooltip = {});
 inline bool vec3Row(const char* label, math::vec3& v, float speed, const char* fmt) {

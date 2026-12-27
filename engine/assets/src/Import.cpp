@@ -1,6 +1,7 @@
 #include "ayana/assets/Import.h"
 
 #include "ayana/assets/MapFile.h"
+#include "ayana/assets/SpineFile.h"
 
 #include "ayana/assets/Aseprite.h"
 #include "ayana/assets/VirtualMesh.h"
@@ -487,6 +488,17 @@ MapImport MapImport::from(const ImportSettings& settings) {
 void MapImport::store(ImportSettings& settings) const {
     setValue(settings, "map.solid", solid == kSolid || solid.empty() ? std::string() : solid);
     setValue(settings, "map.pixels_per_unit", pixelsPerUnit == 0.0f ? std::string() : std::format("{}", pixelsPerUnit));
+}
+
+SpineImport SpineImport::from(const ImportSettings& settings) {
+    SpineImport s;
+    const float pixels = number<float>(valueOf(settings, "spine.pixels_per_unit"), s.pixelsPerUnit);
+    if (std::isfinite(pixels) && pixels > 0.0f) s.pixelsPerUnit = pixels;
+    return s;
+}
+
+void SpineImport::store(ImportSettings& settings) const {
+    setValue(settings, "spine.pixels_per_unit", pixelsPerUnit == SpineImport{}.pixelsPerUnit ? std::string() : std::format("{}", pixelsPerUnit));
 }
 
 // --- Hashing ----------------------------------------------------------------------------------------------------------

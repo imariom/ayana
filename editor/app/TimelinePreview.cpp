@@ -13,6 +13,7 @@ namespace ayana::editor {
 using Kind = scene::Timeline::Track::Kind;
 
 void TimelinePreview::prepare(EditorContext& ctx) {
+    m_animators2D.setTextures(ctx.textures);
     if (m_assets == ctx.assets) return;
     m_assets = ctx.assets;
     m_timelines.setQuiet(true); // the panel says what's missing

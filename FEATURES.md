@@ -31,7 +31,7 @@ Last checked against the code on 2026-12-27.
 | [Platforms and rendering base](#platforms-and-rendering-base) | 6 | 5 |
 | [Editor](#editor) | 22 | 6 |
 | [Assets](#assets) | 8 | 3 |
-| [2D](#2d) | 22 | 7 |
+| [2D](#2d) | 24 | 8 |
 | [3D: picture](#3d-picture) | 15 | 8 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
@@ -39,9 +39,9 @@ Last checked against the code on 2026-12-27.
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 7 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 5 | 4 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **117** | **58** |
+| **All** | **119** | **59** |
 
-**Still to build:** 19 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 18 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -109,7 +109,9 @@ Last checked against the code on 2026-12-27.
 | Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376 | Zstandard; mirrored tiles' own collision shapes |
 | Terrains and area painting | Tiles pick their own edges; a painted forest makes its own tiles by rules | D-222, D-283 | |
 | Animation | Clips with events, and state machines | D-190 | |
-| Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Inverse kinematics; Spine files; keying a pose in the view |
+| Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Keying a pose in the view |
+| Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378 | |
+| Characters from Spine | Placed like prefabs: animations with events, meshes, constraints and outfits; exporting again updates the scene | D-378 | Clipping, physics constraints, a second atlas page, `.skel` files |
 | Physics | Bodies, polygon colliders, triggers, joints, forces, one-way platforms, rays and shape casts | D-187, D-212 | |
 | Character controller | Slopes, steps and moving platforms | D-215 | |
 | Lights and shadows | Round lights and cones with soft shadows, patterns, beams, normal maps and glow | D-141, D-278, D-356 | |
@@ -235,7 +237,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
-| [Inverse kinematics for 2D bones, and Spine import](#inverse-kinematics-for-2d-bones-and-spine-import) | 2D | `L` | Smooth character animation with few images |
 | [Spline terrain, vector shapes and SDF shapes](#spline-terrain-vector-shapes-and-sdf-shapes) | 2D | `L` | Organic 2D levels and sharp graphics at any size |
 | [Procedural level generation](#procedural-level-generation) | 2D | `M` | Useful for roguelikes |
 | [Ray tracing](#ray-tracing) | 3D | `XL` | Higher image quality on strong hardware |
@@ -344,16 +345,6 @@ Size `XL`.
 * **Approach:** to be planned; the undo steps (D-036) are already small changes that could be sent
 
 ## 2D, to build
-
-### Inverse kinematics for 2D bones, and Spine import
-
-Size `L`, task 6.5 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** smooth character animation with few images
-* **Current state:** sprites have meshes, bones, weights and clips (4.24, D-299); no inverse kinematics
-* **Done when:** a rigged sprite's hand or foot reaches a point, and a Spine file plays
-* **Depends on:** 4.24
-* **Approach:** 3D's solvers (3.8) on the sprite's rig. The Spine runtime has its own license and needs approval
 
 ### Spline terrain, vector shapes and SDF shapes
 

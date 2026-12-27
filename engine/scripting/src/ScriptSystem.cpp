@@ -2883,7 +2883,10 @@ void ScriptSystem::setAssets(const assets::AssetDatabase* database) {
     m->navigation.setAssets(database);
 }
 
-void ScriptSystem::showPictures(render::TextureCache& textures) const { textures.setMade(m ? m->ctx.pictures : render::MadePictures{}); }
+void ScriptSystem::showPictures(render::TextureCache& textures) const {
+    if (m) m->animators.setTextures(&textures); // where pictures' pivots are (D-378)
+    textures.setMade(m ? m->ctx.pictures : render::MadePictures{});
+}
 
 void ScriptSystem::setSaveFolder(const std::filesystem::path& folder) {
     if (!m) return;

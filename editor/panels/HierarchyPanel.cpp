@@ -376,9 +376,9 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
             if (instance) {
                 const std::string path = ctx.scene->get<scene::PrefabLink>(id)->prefab;
                 ui::menuSeparator();
-                const bool map = assets::isMapFile(path.substr(path.find_last_of('.') + 1)); // only its own program writes it (D-376)
-                if (ui::menuItem(map ? "Open Map" : "Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
-                if (ui::menuItem(map ? "Select Map Asset" : "Select Prefab Asset")) ctx.selectedAsset = path;
+                const bool map = assets::madeElsewhere(path), spine = path.ends_with(".json"); // only its own program writes it (D-376, D-378)
+                if (ui::menuItem(spine ? "Open Its File" : map ? "Open Map" : "Open Prefab") && ctx.openSceneAsset) ctx.openSceneAsset(path);
+                if (ui::menuItem(spine ? "Select Its Asset" : map ? "Select Map Asset" : "Select Prefab Asset")) ctx.selectedAsset = path;
                 ui::menuSeparator();
                 if (ui::menuItem("Apply to Prefab", nullptr, false, !ctx.playing && !map))
                     m_pending = [&cmd, id] {

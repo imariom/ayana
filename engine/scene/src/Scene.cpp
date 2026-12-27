@@ -801,11 +801,22 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 if (look && !look->shaderFor(render::ShaderUse::Sprite)) look = nullptr;
                 const auto own = look ? ownValues(id) : nullptr;
                 const float around = look && s.pixelsPerUnit > 0.0f ? 2.0f * look->shader->asset.margin / s.pixelsPerUnit : 0.0f; // it draws there too
-                const vec2 seen = at.size + vec2{length(w.cols[0].xyz()), length(w.cols[1].xyz())} * around;
+                vec2 seen = at.size + vec2{length(w.cols[0].xyz()), length(w.cols[1].xyz())} * around, middle = at.center;
+                const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+                if (skin && !skinReady(*skin)) skin = nullptr;
+                const bool parts = skin && !skin->slots.empty(); // the picture is only where they come from (D-378)
+                if (skin) { // as far as its bones take it
+                    const std::optional<vec4> b = skinBounds(*skin);
+                    const vec4 far = b.value_or(vec4{});
+                    const vec2 mid{(far.x + far.z) * 0.5f * scale.x * (s.flipX ? -1.0f : 1.0f), (far.y + far.w) * 0.5f * scale.y};
+                    const float c = std::cos(at.rotation), sn = std::sin(at.rotation);
+                    middle = at.center + vec2{mid.x * c - mid.y * sn, mid.x * sn + mid.y * c};
+                    seen = vec2{(far.z - far.x) * scale.x, (far.w - far.y) * scale.y} + scale * around;
+                }
                 const float reach = length(seen) * 0.5f; // however it's turned
-                const vec4 box{at.center.x - reach, at.center.y - reach, at.center.x + reach, at.center.y + reach};
+                const vec4 box{middle.x - reach, middle.y - reach, middle.x + reach, middle.y + reach};
                 eachParallaxCopy(layered.period, box, tileView, [&](vec2 copy) {
-                    if (tileView && !rectInView(at.center + copy, seen, at.rotation, *tileView)) return;
+                    if (tileView && !rectInView(middle + copy, seen, at.rotation, *tileView)) return;
                     render::SpriteDraw d;
                     d.texture = tex->texture;
                     d.filter = tex->filter;
@@ -829,10 +840,11 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.values = own;
                     d.only2D = s.in3D != Sprite3D::Unlit;
                     // Bent by its bones (D-299): its mesh's triangles, where they are now.
-                    if (skin && skinReady(*skin)) {
-                        const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+                    std::vector<SkinMesh> meshes;
+                    if (skin) {
                         const vec2 frame{scale.x > 0.0f ? at.size.x / scale.x : 0.0f, scale.y > 0.0f ? at.size.y / scale.y : 0.0f};
-                        d.mesh = std::make_shared<render::SpriteMesh>(spriteMeshDraw(*skin, d.center, scale, s.flipX, at.rotation, d.uvRect, frame));
+                        meshes = skinMeshes(*skin, d.center, scale, s.flipX, at.rotation, d.uvRect, frame);
+                        if (parts) d.center = middle + copy, d.size = seen;
                     }
                     // Ghosts (D-285): where it was, fading, drawn first so they're behind it.
                     if (const Rewind* rw = get<Rewind>(id); rw && rw->ghosts > 0)
@@ -842,11 +854,26 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                             ghost.center += vec2{g.offset.x, g.offset.y};
                             ghost.rotation = g.angle;
                             ghost.color.w *= g.alpha;
-                            out.sprites.push_back(ghost);
+                            if (!parts) {
+                                out.sprites.push_back(ghost);
+                                continue;
+                            }
+                            for (const SkinMesh& run : meshes) { // its parts as they are now
+                                auto trail = std::make_shared<render::SpriteMesh>(run.mesh);
+                                for (vec2& corner : trail->corners) corner += vec2{g.offset.x, g.offset.y};
+                                ghost.mesh = std::move(trail);
+                                ghost.blend = run.additive ? render::SpriteBlend::Additive : s.blend;
+                                out.sprites.push_back(ghost);
+                            }
                         }
-                    out.sprites.push_back(d);
+                    if (!skin) out.sprites.push_back(d);
+                    for (SkinMesh& run : meshes) {
+                        d.mesh = std::make_shared<render::SpriteMesh>(std::move(run.mesh));
+                        d.blend = run.additive ? render::SpriteBlend::Additive : s.blend;
+                        out.sprites.push_back(d);
+                    }
                 });
-                if (s.in3D != Sprite3D::Unlit) { // in 3D, a quad in the light (D-280)
+                if (s.in3D != Sprite3D::Unlit && !parts) { // in 3D, a quad in the light (D-280)
                     render::DrawItem q;
                     q.mesh = render::MeshId::Quad;
                     q.model = spriteModel3D(s, *tex, w, s.in3D == Sprite3D::FacingCamera);

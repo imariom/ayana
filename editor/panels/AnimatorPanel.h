@@ -56,6 +56,12 @@ private:
         scene::AnimationClip2D clip;
     };
     std::map<std::string, Shown> m_shown; // clips whose first picture is on a state
+    struct Within {
+        u64 revision = ~0ull;
+        std::vector<std::string> names;
+    };
+    std::map<std::string, Within> m_within; // the animations in files made in other programs
+    bool clipCombo(EditorContext& ctx, const char* id, std::string& clip, float width);
     struct Graph {
         std::vector<scene::AnimatorController2D::State>& states;
         std::string& start;
@@ -91,6 +97,7 @@ private:
     void follow(EditorContext& ctx);
     bool reload(EditorContext& ctx);
     void drawAnimator(EditorContext& ctx);
+    void drawSpine(EditorContext& ctx);
     void drawClip(EditorContext& ctx, const std::string& path, const std::string& fallbackTexture);
     void drawPreview(EditorContext& ctx, const render::CachedTexture* sheet, ImVec2 at, float box);
     void drawBoneTracks(EditorContext& ctx, AnimationClip2D& clip, const std::function<void(const char*)>& label);

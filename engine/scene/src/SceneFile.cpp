@@ -1,6 +1,7 @@
 #include "ayana/scene/SceneFile.h"
 
 #include "ayana/scene/MapImport.h"
+#include "ayana/scene/SpineImport.h"
 
 #include "ayana/core/Files.h"
 #include "SceneFileV1.h"
@@ -948,12 +949,20 @@ bool isMap(const std::filesystem::path& path) {
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
     return e.size() > 1 && assets::isMapFile(std::string_view(e).substr(1));
 }
+bool isSpine(const std::filesystem::path& path) { // the only .json files that are prefabs (D-378)
+    const std::string e = path.extension().string();
+    return e == ".json" || e == ".JSON";
+}
 } // namespace
 
 bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::string* error,
                    const assets::AssetDatabase* assets, PrefabLibrary* prefabs) {
     if (isMap(path)) { // it would be lost: only LDtk and Tiled write their files
         if (error) *error = path.filename().string() + " is a map: change it in the program it was made with";
+        return false;
+    }
+    if (isSpine(path)) {
+        if (error) *error = path.filename().string() + " is made in Spine: change it there";
         return false;
     }
     // Write to a temporary file and rename, so a failed save never truncates the scene.
@@ -989,6 +998,13 @@ std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::strin
         if (!prefabs && assets) prefabs = &local.emplace(assets);
         std::optional<Scene> scene = importMap(path, error, assets, warnings ? *warnings : own, prefabs);
         for (const std::string& msg : own) log::warn("Map {}: {}", path.filename().string(), msg);
+        return scene;
+    }
+    if (isSpine(path)) { // D-378
+        registerReflection();
+        std::vector<std::string> own;
+        std::optional<Scene> scene = importSpine(path, error, assets, warnings ? *warnings : own);
+        for (const std::string& msg : own) log::warn("{}: {}", path.filename().string(), msg);
         return scene;
     }
     const std::optional<std::string> text = readTextFile(path);

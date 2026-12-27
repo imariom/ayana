@@ -78,8 +78,7 @@ void EditorApp::loadStartScene() {
 }
 
 void EditorApp::openScene(const std::string& absolutePath) {
-    if (const usize dot = absolutePath.find_last_of('.'); dot != std::string::npos && assets::isMapFile(absolutePath.substr(dot + 1)))
-        return openFile(absolutePath); // in LDtk or Tiled: it couldn't be saved here (D-376)
+    if (assets::madeElsewhere(absolutePath)) return openFile(absolutePath); // in LDtk or Tiled: it couldn't be saved here (D-376)
     confirmDiscard([this, absolutePath] {
         std::string error;
         auto s = scene::loadSceneFile(absolutePath, &error, m_assets.isOpen() ? &m_assets : nullptr, nullptr, &m_prefabs);

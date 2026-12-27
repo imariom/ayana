@@ -8,7 +8,9 @@
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 
+#include <ayana/assets/Aseprite.h>
 #include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/SpineFile.h>
 #include <ayana/render/TextureCache.h>
 
 #include <imgui_internal.h>
@@ -136,6 +138,39 @@ void AnimatorPanel::removeSelected(EditorContext& ctx) {
     saveAnimator(ctx, "Remove State");
 }
 
+// A clip for a 2D state: the project's, and the animations in files made in Aseprite (D-282) and Spine (D-378).
+bool AnimatorPanel::clipCombo(EditorContext& ctx, const char* id, std::string& clip, float width) {
+    ImGui::SetNextItemWidth(width);
+    if (!ui::beginCombo(id, clip.empty() ? "None" : clip.c_str(), ImGuiComboFlags_HeightLarge)) return false;
+    bool changed = false;
+    const auto choose = [&](const std::string& path) {
+        if (!ui::comboItem(path.empty() ? "None" : path.c_str(), path == clip) || path == clip) return;
+        clip = path;
+        changed = true;
+    };
+    choose({});
+    if (ctx.assets)
+        for (const assets::AssetInfo* a : ctx.assets->all()) {
+            if (a->type == assets::AssetType::Animation) choose(a->path);
+            const bool spine = a->type == assets::AssetType::Prefab && a->extension == "json";
+            if (!spine && a->extension != "aseprite" && a->extension != "ase") continue;
+            Within& w = m_within[a->path];
+            if (w.revision != a->revision) {
+                w = {a->revision, {}};
+                const std::string bytes = readAsset(ctx, a->path).value_or(std::string());
+                if (spine) {
+                    if (const auto file = assets::readSpineFile(bytes))
+                        for (const assets::SpineAnimation& s : file->animations) w.names.push_back(s.name);
+                } else if (const auto file = assets::readAseprite({reinterpret_cast<const u8*>(bytes.data()), bytes.size()})) {
+                    for (const assets::AsepriteFile::Tag& t : file->tags) w.names.push_back(t.name);
+                }
+            }
+            for (const std::string& name : w.names) choose(a->path + "#" + name);
+        }
+    ui::endCombo();
+    return changed;
+}
+
 const render::CachedTexture* AnimatorPanel::pictureOf(EditorContext& ctx, const std::string& path, math::vec4& uv, ImVec2& size) {
     const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
     if (!a || a->type != assets::AssetType::Animation || !ctx.textures) return nullptr;
@@ -162,7 +197,7 @@ void AnimatorPanel::drawAnimator(EditorContext& ctx) {
     AnimatorController2D& a = m_animator;
     // What the selected object says: whether it's 3D, its model's clips and joints, and what it's playing.
     m_live = {};
-    m_live.in3D = !a.layers.empty() || !a.events.empty() || std::ranges::any_of(a.states, [](const State& s) { return !s.blend.empty() || !s.loop || (!s.clip.empty() && !s.clip.ends_with(".anim")); });
+    m_live.in3D = !a.layers.empty() || !a.events.empty() || std::ranges::any_of(a.states, [](const State& s) { return !s.blend.empty() || (!s.clip.empty() && !s.clip.ends_with(".anim") && s.clip.find('#') == std::string::npos); });
     if (ctx.scene && ctx.scene->exists(ctx.selected)) {
         if (const scene::Animator2D* an = ctx.scene->get<scene::Animator2D>(ctx.selected); ctx.playing && an && an->loaded == m_path) {
             m_live.states.push_back(an->state);
@@ -476,7 +511,7 @@ void AnimatorPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
             dl->AddImage(ui::texture(tex->preview), at, at + picture * scale, {uv.x, uv.y}, {uv.z, uv.w});
             x = a.x + 46.0f * m_zoom;
         }
-        const std::string what = !s.blend.empty() ? std::format("{} clips by {}", s.points.size(), s.blend) : s.clip.empty() ? "No clip" : std::filesystem::path(s.clip).stem().string();
+        const std::string what = !s.blend.empty() ? std::format("{} clips by {}", s.points.size(), s.blend) : s.clip.empty() ? "No clip" : s.clip.find('#') != std::string::npos ? s.clip.substr(s.clip.find('#') + 1) : std::filesystem::path(s.clip).stem().string();
         dl->PushClipRect({x, a.y}, {b.x - 8.0f * m_zoom, b.y}, true);
         ui::drawText(dl, fonts().semibold, m.fontUi * m_zoom, {x, a.y + 6.0f * m_zoom}, c.textPrimary.u32(), s.name);
         ui::drawText(dl, fonts().regular, m.fontCaption * m_zoom, {x, a.y + 24.0f * m_zoom}, c.textMuted.u32(), what);
@@ -802,15 +837,16 @@ void AnimatorPanel::drawSettings(EditorContext& ctx) {
     if (s.name != m_selectedState && ImGui::IsItemActive()) m_selectedState = s.name; // as it's typed
     if (s.blend.empty()) {
         inspector::propertyLabel("Clip");
-        if (!m_live.in3D ? assetCombo(ctx, "##clip", s.clip, assets::AssetType::Animation, fill()) : nameCombo("##clip", s.clip, m_live.clips, "None: what's under it", fill())) saveAnimator(ctx, "Change State Clip");
+        if (!m_live.in3D ? clipCombo(ctx, "##clip", s.clip, fill()) : nameCombo("##clip", s.clip, m_live.clips, "None: what's under it", fill())) saveAnimator(ctx, "Change State Clip");
     }
     inspector::propertyLabel("Speed");
     ImGui::SetNextItemWidth(fill());
     ui::dragFloat("##speed", &s.speed, 0.01f, 0.0f, 10.0f, "%.2f");
     if (ImGui::IsItemDeactivatedAfterEdit()) saveAnimator(ctx, "Change State Speed");
+    inspector::propertyLabel("Loop", m_live.in3D ? "Starts again at its end; else it stays there" : "Starts again at its end, if its clip does; else it stays there");
+    if (ui::checkboxField("##loop", s.loop)) saveAnimator(ctx, "Change State Loop");
+    ui::debugRect("animator.loop");
     if (m_live.in3D) {
-        inspector::propertyLabel("Loop", "Starts again at its end; else it stays there");
-        if (ui::checkboxField("##loop", s.loop)) saveAnimator(ctx, "Change State Loop");
         inspector::propertyLabel("Blend by", "Mixes clips by a number: idle, walk and run by the speed");
         std::vector<std::string> numbers;
         for (const Param& p : m_animator.params)

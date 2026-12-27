@@ -1,13 +1,16 @@
 #include "AnimatorPanel.h"
 #include "AnimatorFields.h"
 
+#include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
 
 #include <ayana/assets/AssetDatabase.h>
+#include <ayana/assets/SpineFile.h>
 #include <ayana/core/Log.h>
 #include <ayana/render/TextureCache.h>
+#include <ayana/scene/SpineImport.h>
 #include <ayana/scene/SpriteSkin.h>
 
 #include <algorithm>
@@ -152,6 +155,7 @@ void AnimatorPanel::draw(EditorContext& ctx) {
             if (std::string p = make(""); !p.empty()) m_path = p;
         return;
     }
+    if (endsWith(m_path, ".json")) return drawSpine(ctx);
     if (m_path != m_drawn) { // another file: from its start
         m_drawn = m_path;
         m_run = 0;
@@ -167,6 +171,33 @@ void AnimatorPanel::draw(EditorContext& ctx) {
     for (const std::string& e : m_errors) ImGui::TextColored(c.statusError.vec4(), "%s", e.c_str());
     if (endsWith(m_path, ".animator")) drawAnimator(ctx);
     else drawClip(ctx, m_path, {});
+}
+
+// A character made in Spine is its own animator, a state for each animation (D-378). One with parameters and transitions is a file of its own.
+void AnimatorPanel::drawSpine(EditorContext& ctx) {
+    const int pressed = ui::emptyState(icon(), "Its states are its animations in Spine", "For parameters and transitions between them, start an animator of your own with the same states.",
+                                       {{"##ownAnimator", icons::kPlus, "New Animator With Them"}});
+    ui::debugRect("animator.fromSpine");
+    if (pressed != 0 || ctx.playing || !ctx.assetOps.newAnimator || !ctx.assetOps.writeText) return;
+    const std::string from = m_path;
+    std::string error = "it can't be read";
+    const std::optional<assets::SpineFile> file = assets::readSpineFile(readAsset(ctx, from).value_or(std::string()), &error);
+    if (!file) return log::error("{}: {}", from, error);
+    const usize slash = from.find_last_of('/');
+    const std::string made = ctx.assetOps.newAnimator(slash == std::string::npos ? std::string() : from.substr(0, slash));
+    if (made.empty()) return;
+    AnimatorController2D own = scene::spineAnimator(*file, from);
+    const auto oneWord = [](std::string& name) { std::ranges::replace(name, ' ', '_'); }; // the file's lines have spaces between their parts
+    for (AnimatorController2D::State& s : own.states) oneWord(s.name);
+    oneWord(own.start);
+    m_animator = own;
+    m_path = made;
+    saveAnimator(ctx, "Start With Spine's Animations");
+    m_revision = ~0ull;
+    if (scene::Animator2D* a = ctx.scene && ctx.scene->exists(ctx.selected) ? ctx.scene->get<scene::Animator2D>(ctx.selected) : nullptr; a && a->animator == from) {
+        a->animator = made;
+        ctx.commands->markEdit("Change Animator");
+    }
 }
 
 void AnimatorPanel::drawClip(EditorContext& ctx, const std::string& path, const std::string& fallbackTexture) {
@@ -276,7 +307,7 @@ void AnimatorPanel::drawBoneTracks(EditorContext& ctx, AnimationClip2D& clip, co
     using Track = AnimationClip2D::BoneTrack;
     scene::SpriteSkin* skin = ctx.scene && ctx.scene->exists(ctx.selected) && !ctx.playing ? ctx.scene->get<scene::SpriteSkin>(ctx.selected) : nullptr;
     if (skin && !clip.bones.empty() && !skin->bones.empty()) {
-        scene::poseSpriteSkin(*skin, &clip, clip.fps > 0.0f ? m_head / clip.fps : 0.0f);
+        scene::poseSpriteSkin(*skin, &clip, clip.fps > 0.0f ? m_head / clip.fps : 0.0f, nullptr, 0.0f, 1.0f, scene::skinAims(*ctx.scene, ctx.selected, *skin, ctx.textures));
         ctx.skinPreviewFrame = ImGui::GetFrameCount();
     }
     if (!clip.pictures) {

@@ -548,7 +548,7 @@ int EditorApp::run() {
         for (const assets::AssetType type : {assets::AssetType::Prefab, assets::AssetType::Ui, assets::AssetType::Scene}) {
             std::vector<std::string> paths; // saving rescans nothing, but keep the list apart from the database
             for (const assets::AssetInfo* a : m_assets.all())
-                if (a->type == type && !assets::isMapFile(a->extension)) paths.push_back(a->path); // maps aren't ours to write
+                if (a->type == type && !assets::madeElsewhere(a->path)) paths.push_back(a->path); // other programs' aren't ours to write
             for (const std::string& asset : paths) {
                 std::string error;
                 const auto path = m_assets.absolutePath(asset);
@@ -786,7 +786,7 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     // Sprite animation files (D-190): Play reads the new version.
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Timeline || c.type == assets::AssetType::Model ||
-            c.type == assets::AssetType::Texture) { // an Aseprite file's tags are clips (D-282)
+            c.type == assets::AssetType::Texture || c.path.ends_with(".json")) { // an Aseprite file's tags are clips (D-282), Spine's animations too (D-378)
             m_scripts.invalidateAnimation(c.path);
             m_timelinePreview.invalidate(c.path);
             if (c.kind == assets::AssetChange::Kind::Moved) m_scripts.invalidateAnimation(c.from);
@@ -797,9 +797,10 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     for (const assets::AssetChange& c : changes) {
         if (assets::isPrefabLike(c.type)) prefabs.push_back(c); // UI documents too (D-104)
         const usize dot = c.path.find_last_of('.');
-        if (dot == std::string::npos || !assets::isMapPartFile(c.path.substr(dot + 1))) continue;
+        const bool atlas = c.path.ends_with(".atlas"); // of a character's pictures (D-378)
+        if (dot == std::string::npos || (!atlas && !assets::isMapPartFile(c.path.substr(dot + 1)))) continue;
         for (const assets::AssetInfo* a : m_assets.all()) // a tileset or a level in a file of its own: any map may have it (D-376)
-            if (assets::isMapFile(a->extension) && m_prefabs.cached(a->path) && std::ranges::find(changes, a->path, &assets::AssetChange::path) == changes.end() &&
+            if ((atlas ? a->extension == "json" && a->type == assets::AssetType::Prefab : assets::isMapFile(a->extension)) && m_prefabs.cached(a->path) && std::ranges::find(changes, a->path, &assets::AssetChange::path) == changes.end() &&
                 std::ranges::find(prefabs, a->path, &assets::AssetChange::path) == prefabs.end()) {
                 m_prefabs.expire(a->path);
                 prefabs.push_back({assets::AssetChange::Kind::Modified, a->path, a->type});

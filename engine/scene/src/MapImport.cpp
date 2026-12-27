@@ -385,7 +385,8 @@ std::optional<Scene> importMap(const std::filesystem::path& file, std::string* e
     assets::MapImport settings;
     std::string folder;
     if (assets && assets->isOpen()) {
-        const std::string path = file.lexically_relative(assets->root()).generic_string();
+        std::error_code ec;
+        const std::string path = std::filesystem::relative(file, assets->root(), ec).generic_string();
         if (const assets::AssetInfo* a = assets->find(path)) settings = assets::MapImport::from(a->settings);
         if (const usize slash = path.find_last_of('/'); slash != std::string::npos) folder = path.substr(0, slash + 1);
     }

@@ -9,6 +9,7 @@ add_library(ayana_assets STATIC
     src/Import.cpp
     src/MapFile.cpp
     src/Sky.cpp
+    src/SpineFile.cpp
     src/Slicing.cpp
     src/Tangents.cpp
     src/Planting.cpp

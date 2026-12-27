@@ -1187,6 +1187,10 @@ In 3D (D-264) the same functions take the object that has a **Navigation Mesh** 
   side by side, with a pivot from a slice that has one (named `pivot`, or the first). A tag is a clip of its own:
   `state = Run 1 Art/hero.aseprite#run`, with the frames' own times and the tag's direction and repeats. Saving the
   file in Aseprite changes them in the running game.
+* **Spine characters** (the JSON export with its `.atlas` and picture, D-378) are prefabs: drag the `.json` into the scene. Each animation is a clip,
+  `state = Run 1 Art/hero.json#run`, and the file itself is an animator with a state for each, so `self:play_anim("run")` works at once. Its events
+  call `on_animation_event`. `self.SpriteSkin.outfit = "winter, hat/red"` changes what it wears. Exporting again changes it in the running game.
+* `once = Jump` in an animator (**Loop** off in the Animator panel) keeps a state at its clip's end, even if the clip loops.
 * The **Animator 2D** component plays an animator on the object's Sprite Renderer during Play. Edit animators and
   clips in the **Animator** panel (Window > Animator): it shows the one selected in Assets, or the selected object's,
   with the frame preview; during Play it marks the state the selected object is in. Every edit is one undo step.
@@ -1207,6 +1211,16 @@ function on_animation_event(self, name)
     if name == "step" then audio.play("Audio/step.wav") end
 end
 ```
+
+**Bones that reach** (D-378), for an object with a Sprite Skin, on top of whatever plays, for one frame at a time:
+
+```lua
+self:reach_for("Hand", ladder.position, 1)            -- bends the arm; 1 is how much of it shows
+self:look_toward("Head", input.mouse_world(), 1, 60)  -- turns by at most 60 degrees
+local hand = self:joint_position("Hand")              -- where a bone starts, in the world
+```
+
+A foot that stays on its place, or a hand that holds an object, needs no script: add it to the Sprite Skin's **Reaches** in the Inspector.
 
 ### Game settings and localization (M3-G, D-191)
 

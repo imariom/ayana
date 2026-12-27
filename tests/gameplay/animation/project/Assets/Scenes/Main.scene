@@ -29,3 +29,54 @@ entity 00000000000000000000000000000a01 {
     ]
   }
 }
+
+entity 00000000000000000000000000000a02 {
+  EntityInfo {
+    name "Arm"
+  }
+  Transform {
+    position (10 5 0)
+    scale (2 2 1)
+  }
+  SpriteSkin {
+    reaches [
+      {
+        bone "Fore"
+        target 00000000000000000000000000000a03
+        bend Left
+      }
+    ]
+    bones [
+      {
+        name "Upper"
+        parent -1
+        start (0 0)
+        angle 0
+        length 1
+      }
+      {
+        name "Fore"
+        parent 0
+        start (1 0)
+        angle 0
+        length 1
+      }
+      {
+        name "Hand"
+        parent 1
+        start (2 0)
+        angle 0
+        length 0.5
+      }
+    ]
+  }
+}
+
+entity 00000000000000000000000000000a03 {
+  EntityInfo {
+    name "Ball"
+  }
+  Transform {
+    position (10 8 0)
+  }
+}

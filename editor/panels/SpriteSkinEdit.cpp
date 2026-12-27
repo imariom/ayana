@@ -60,43 +60,14 @@ void bonesChanged(EditorContext& ctx, scene::SpriteSkin& skin, const char* what)
     ctx.commands->markEdit(what);
 }
 
-// Where a bone is now: posed when something poses it (the Animator panel's preview), else at rest. Sprite units.
-void bonePlace(const scene::SpriteSkin& skin, usize b, vec2& start, vec2& end) {
-    start = skin.bones[b].start;
-    end = scene::boneEnd(skin.bones[b]);
-    if (skin.pose.size() != skin.bones.size()) return;
-    const math::vec3 s = math::transformPoint(skin.pose[b], {start.x, start.y, 0.0f}), e = math::transformPoint(skin.pose[b], {end.x, end.y, 0.0f});
-    start = {s.x, s.y};
-    end = {e.x, e.y};
-}
-
 } // namespace
 
-vec2 SkinPlace::toWorld(vec2 p) const {
-    const vec2 l{p.x * scale.x * (flip ? -1.0f : 1.0f), p.y * scale.y};
-    return center + vec2{l.x * cos - l.y * sin, l.x * sin + l.y * cos};
-}
-
-vec2 SkinPlace::toLocal(vec2 w) const {
-    const vec2 d = w - center;
-    const vec2 l{d.x * cos + d.y * sin, -d.x * sin + d.y * cos};
-    return {scale.x != 0.0f ? l.x / scale.x * (flip ? -1.0f : 1.0f) : 0.0f, scale.y != 0.0f ? l.y / scale.y : 0.0f};
-}
-
-std::optional<SkinPlace> skinPlace(const EditorContext& ctx, scene::EntityId id) {
+std::optional<scene::SkinPlace> skinPlace(const EditorContext& ctx, scene::EntityId id) {
     if (!ctx.scene || !ctx.textures || !ctx.scene->exists(id)) return std::nullopt;
     const scene::SpriteRenderer* sr = ctx.scene->get<scene::SpriteRenderer>(id);
     const render::CachedTexture* tex = sr && !sr->texture.empty() ? ctx.textures->get(sr->texture) : nullptr;
     if (!tex || tex->failed) return std::nullopt;
-    const math::mat4 w = ctx.scene->worldMatrix(id);
-    const scene::SpritePlacement at = scene::placeSprite(*sr, *tex, w);
-    SkinPlace p;
-    p.center = at.center;
-    p.scale = {math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};
-    p.cos = std::cos(at.rotation);
-    p.sin = std::sin(at.rotation);
-    p.flip = sr->flipX;
-    return p;
+    return scene::skinPlace(*ctx.scene, id, ctx.textures);
 }
 
 std::string makeSkinMesh(EditorContext& ctx, scene::EntityId id) {
@@ -134,10 +105,15 @@ std::string makeSkinMesh(EditorContext& ctx, scene::EntityId id) {
 bool handleSkinTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     // The Animator panel's preview poses the selected skin while it shows a bone clip; after that, they rest.
     if (ctx.scene && !ctx.playing && ctx.skinPreviewFrame < ImGui::GetFrameCount() - 1)
-        ctx.scene->world().view<scene::SpriteSkin>().each([](scene::SpriteSkin& s) { s.pose.clear(); });
+        ctx.scene->world().view<scene::SpriteSkin>().each([&](scene::EntityId e, scene::SpriteSkin& s) {
+            s.pose.clear();
+            // Bones that reach follow their targets here too (D-378), but not under a tool, which edits them at rest.
+            if (!s.enabled || s.reaches.empty() || (e == ctx.selected && ctx.skinTool != EditorContext::SkinTool::None)) return;
+            scene::poseSpriteSkin(s, nullptr, 0.0f, nullptr, 0.0f, 1.0f, scene::skinAims(*ctx.scene, e, s, ctx.textures));
+        });
     if (!ctx.scene || ctx.playing || !ctx.camera2D || !ctx.scene->exists(ctx.selected)) return false;
     scene::SpriteSkin* skin = ctx.scene->get<scene::SpriteSkin>(ctx.selected);
-    const std::optional<SkinPlace> place = skin ? skinPlace(ctx, ctx.selected) : std::nullopt;
+    const std::optional<scene::SkinPlace> place = skin ? skinPlace(ctx, ctx.selected) : std::nullopt;
     if (!skin || !place) {
         ctx.skinTool = EditorContext::SkinTool::None;
         return false;
@@ -177,7 +153,7 @@ bool handleSkinTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     i32 hoverTip = -1, hoverStart = -1, hoverBody = -1;
     for (usize b = 0; b < skin->bones.size(); ++b) {
         vec2 s, e;
-        bonePlace(*skin, b, s, e);
+        scene::bonePlace(*skin, b, s, e);
         const ImVec2 p = toScreen(s), q = toScreen(e);
         const float len = std::max(1.0f, screenDistance(p, q));
         const ImVec2 dir{(q.x - p.x) / len, (q.y - p.y) / len}, across{-dir.y, dir.x};
@@ -295,6 +271,33 @@ void drawSkinExtras(EditorContext& ctx, scene::EntityId id, scene::SpriteSkin& s
     if (ctx.playing) return;
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
+    if (!skin.slots.empty()) { // made in Spine (D-378): its bones and meshes are changed there
+        if (const std::vector<std::string> all = scene::outfitsOf(skin); !all.empty()) {
+            propertyLabel("Wears", "Pick those it wears: a whole outfit, or several that make one");
+            ImGui::SetNextItemWidth(-1.0f);
+            const inspector::ComboStyle style;
+            if (ui::beginCombo("##skin-outfit", skin.outfit.empty() ? "Nothing more" : skin.outfit.c_str(), ImGuiComboFlags_HeightLarge)) {
+                if (ui::comboItem("Nothing more", skin.outfit.empty()) && !skin.outfit.empty()) {
+                    skin.outfit.clear();
+                    ctx.commands->markEdit("Change Outfit");
+                }
+                for (const std::string& name : all) {
+                    const bool on = scene::wears(skin, name);
+                    if (!ui::comboItem(name.c_str(), on)) continue;
+                    std::string now;
+                    for (const std::string& other : all) // in their order, without this one or with it
+                        if (other == name ? !on : scene::wears(skin, other)) now += (now.empty() ? "" : ", ") + other;
+                    skin.outfit = now;
+                    ctx.commands->markEdit("Change Outfit");
+                    break;
+                }
+                ui::endCombo();
+            }
+            ui::debugRect("skin.outfit");
+        }
+        readonlyRow("Spine's", icons::kUser, std::format("{} parts · {} bones", skin.parts.size(), skin.bones.size()).c_str());
+        return;
+    }
     static std::string s_error;
     static scene::EntityId s_errorFor;
     propertyLabel("Mesh", "Made from the outline of the Sprite Renderer's picture, as it shows now");

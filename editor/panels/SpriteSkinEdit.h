@@ -6,6 +6,7 @@
 #include "../app/EditorContext.h"
 
 #include <ayana/scene/Components.h>
+#include <ayana/scene/SpriteSkin.h>
 
 #include <imgui.h>
 
@@ -14,15 +15,8 @@
 
 namespace ayana::editor {
 
-// Where an object's Sprite Skin lies in the world: its picture's middle, its scale, flip and turn.
-struct SkinPlace {
-    math::vec2 center{}, scale{1.0f, 1.0f};
-    float cos = 1.0f, sin = 0.0f;
-    bool flip = false;
-    math::vec2 toWorld(math::vec2 p) const;
-    math::vec2 toLocal(math::vec2 w) const;
-};
-std::optional<SkinPlace> skinPlace(const EditorContext& ctx, scene::EntityId id);
+// Where an object's Sprite Skin lies in the world. Nothing without a picture that can be read.
+std::optional<scene::SkinPlace> skinPlace(const EditorContext& ctx, scene::EntityId id);
 
 // Makes the mesh from the outline of the Sprite Renderer's picture (its frame showing now), with weights for the bones
 // it has. An error to show, or empty.
