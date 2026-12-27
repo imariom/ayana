@@ -141,6 +141,7 @@ add_executable(ayana-editor
     panels/AssistPanel.cpp
     app/AssistApply.cpp
     app/Recovery.cpp
+    app/ShaderGraph.cpp
     app/ShaderReload.cpp
     app/RecoveryUi.cpp
     panels/FileSystemPanel.cpp
