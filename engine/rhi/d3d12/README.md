@@ -1,12 +1,16 @@
-# Direct3D 12 backend (not implemented)
+# Direct3D 12 backend
 
-Reserved for the Direct3D 12 implementation of the Ayana RHI. Target platforms: Windows, Xbox-class PC targets.
+Windows only (D-381). Built when CMake finds DXC, the shader compiler of the Windows SDK (`cmake/FindDxc.cmake`); `-DAYANA_RHI_D3D12=OFF`
+leaves it out.
 
-To implement it, follow the steps in docs/ARCHITECTURE.md ("Adding an RHI backend"):
+* **Use it:** `ayana-editor --rhi d3d12`, `ayana-player --rhi d3d12`, the variable `AYANA_RHI=d3d12`, or Preferences > Graphics backend.
+  Without any of these, Windows uses Vulkan, and Direct3D 12 when Vulkan can't start.
+* **Test it:** `ctest --preset windows-debug -L d3d12` runs every GPU test on it.
+* **`AYANA_VALIDATION=1`** turns on Direct3D's debug layer (the Windows feature "Graphics Tools") and logs what it says.
+* **`AYANA_D3D12_ADAPTER=warp`** uses Windows' software adapter instead of the GPU, as CI does. It's slow.
 
-1. Add a `CMakeLists.txt` here that builds `ayana_rhi_d3d12` and calls
-   `ayana_register_rhi_backend(ayana_rhi_d3d12)`.
-2. Implement `ayana::rhi::Device`, `CommandList` and `Swapchain`.
-3. Define `extern "C" void ayana_register_ayana_rhi_d3d12()` that calls
-   `ayana::rhi::registerBackend(...)`.
-4. Add `add_subdirectory(d3d12)` in `engine/rhi/CMakeLists.txt` behind a platform check.
+| File | What it holds |
+|---|---|
+| `D3D12Device.cpp` | Device, command list and swapchain |
+| `Dxil.h`, `Dxil.cpp` | Packs of compiled shaders, and what's read out of one. Built and tested on every system |
+| `depth_resolve.slang` | Resolves multisampled depth, which Direct3D 12 only does itself on some GPUs |

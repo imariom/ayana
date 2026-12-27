@@ -8,7 +8,7 @@ new backends (including private console modules) plug in.
 ```
 core ─► math ─► assets ─► audio ─► physics ─► platform ─► rhi ─► render ─► scene ─► scripting ─┬─► editor  (ayana-editor)
   │                                               │          │                                 └─► runtime (ayana-player)
-  └─► ecs ─► reflect  (used by scene and up)                        └─ sdl3/   └─ metal/, vulkan/  (backends; d3d12/, webgpu/ reserved)
+  └─► ecs ─► reflect  (used by scene and up)                        └─ sdl3/   └─ metal/, vulkan/, d3d12/  (backends; webgpu/ reserved)
 ```
 
 Every module is a static library target (`ayana::core`, `ayana::math`, …). A module links **only** to
@@ -28,6 +28,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | rhi | `engine/rhi` | Render Hardware Interface: `Device`, `CommandList`, `Swapchain`, handles, backend registry | core, platform (for the native surface type) |
 | rhi/metal | `engine/rhi/metal` | Metal backend (metal-cpp) | rhi, metal-cpp |
 | rhi/vulkan | `engine/rhi/vulkan` | Vulkan 1.3 backend (volk, VMA; D-029) | rhi, Vulkan-Headers, volk, VMA |
+| rhi/d3d12 | `engine/rhi/d3d12` | Direct3D 12 backend, on Windows (D-381) | rhi, D3D12 Memory Allocator |
 | render | `engine/render` | Camera + fly controls, meshes, forward renderer, screenshots, built-in shaders; fonts (`Font`: stb_truetype, `layoutText`, `caretStops`; `FontCache`: glyph atlases) and the game UI pass (`drawUi`) | rhi, math |
 | scene | `engine/scene` | `Scene`: an entity tree on an `ecs::World` (EntityInfo, Hierarchy, Transform on every entity; reflected optional components in `Components.h`); builds a `RenderWorld`; `PhysicsSystem2D` with collision layers; scene files v2 (and the v1 reader); prefabs and scene deltas (undo); game UI (`Ui.h`: the UI components, `updateUi` layout to quads, `updateUiInput` pointer, focus, editing and events; docs/UI.md) | render, physics, ecs, reflect, platform |
 | physics3d | `engine/physics3d` | 3D physics on Jolt behind `scene::Physics3D` (no Jolt types leak); left out with `AYANA_PHYSICS_3D=OFF` | scene, Jolt |
@@ -245,7 +246,7 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 * **Descriptor sets** are created from layouts. `UniformBufferDynamic` bindings take per-draw offsets,
   which the renderer uses for its per-frame uniform ring.
 * **Explicit barriers** (`CommandList::barrier`) declare state transitions. The Metal backend records them as
-  no-ops because Metal tracks hazards itself; Vulkan translates them, and D3D12 will.
+  no-ops because Metal tracks hazards itself; Vulkan and Direct3D 12 translate them.
 * **Frames in flight:** `kMaxFramesInFlight = 3`. Destruction is deferred per frame slot.
 * **Native interop:** `Device::nativeDevice()`, `nativeTexture()` and `CommandList::native()` expose backend
   objects for code that has to be backend-specific (the ImGui renderer).
@@ -254,8 +255,8 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 
 Shaders are written in Slang (`shaders/*.slang`). `ayana_add_shaders()` (in `cmake/Shaders.cmake`) compiles each
 module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`): Metal Shading
-Language, which the Metal backend compiles at load time, and SPIR-V for Vulkan. Precompiled `.metallib`, DXIL and
-WGSL outputs will be added to the same header with the backends that need them. The header's accessors ask
+Language, which the Metal backend compiles at load time, SPIR-V for Vulkan, and DXIL for Direct3D 12 (on Windows, with the
+compiler of the Windows SDK). `shaders::NAME::codes()` has them all, and `rhi::shaderDesc()` takes the one a device reads. The accessors ask
 `ayana::shaders::code()` (core `ShaderCode.h`) first: an editor built from source compiles a saved shader again with
 `slangc` and replaces its code there, then each `Renderer` makes its passes again (`editor/app/ShaderReload`, D-277).
 
@@ -266,38 +267,42 @@ result in the import cache. Packaging puts the compiled code in the game, which 
 Convention: shaders declare resources in `(set, binding)` order with `[[vk::binding(b, s)]]`. Slang then numbers
 Metal resources per kind (buffers, textures, samplers) in that order, and the Metal backend derives the same
 numbers from the pipeline's descriptor set layouts. Vertex buffers use the top of the Metal buffer table
-(`30 - slot`).
+(`30 - slot`). Direct3D 12 counts its registers (`b`, `t`, `u`, `s`) in the same order, so a layout says which of its buffers the
+shader writes: `DescriptorBinding::writes`, for a `RWStructuredBuffer`. `SV_VulkanInstanceID` and `SV_VulkanVertexID` count from the
+draw's first instance and vertex on every backend.
 
 Conventions shared by all backends: right-handed world, column vectors (`M * v`), column-major matrices,
 reverse-Z depth (clear to 0, `GREATER` test), clip-space z in [0, 1].
 
 ## Adding an RHI backend
 
-Example: D3D12. Metal and Vulkan (`engine/rhi/metal`, `engine/rhi/vulkan`) are complete references.
+`engine/rhi/metal`, `engine/rhi/vulkan` and `engine/rhi/d3d12` are complete references. For a new one, `foo`:
 
-1. Create `engine/rhi/d3d12/CMakeLists.txt`:
+1. Create `engine/rhi/foo/CMakeLists.txt`:
    ```cmake
-   add_library(ayana_rhi_d3d12 STATIC D3D12Device.cpp ...)
-   target_link_libraries(ayana_rhi_d3d12 PUBLIC ayana::rhi PRIVATE d3d12 dxgi)
-   ayana_set_warnings(ayana_rhi_d3d12)
-   ayana_register_rhi_backend(ayana_rhi_d3d12)
+   add_library(ayana_rhi_foo STATIC FooDevice.cpp)
+   target_link_libraries(ayana_rhi_foo PUBLIC ayana::rhi)
+   ayana_set_warnings(ayana_rhi_foo)
+   ayana_register_rhi_backend(ayana_rhi_foo)
    ```
 2. Implement `rhi::Device`, `rhi::CommandList` and `rhi::Swapchain`.
 3. Export the registration function. Its name is derived from the target name:
    ```cpp
-   extern "C" void ayana_register_ayana_rhi_d3d12() {
-       ayana::rhi::registerBackend({"d3d12", ayana::rhi::Backend::D3D12,
-                                    ayana::platform::SurfaceKind::Win32Window, &createD3D12Device});
+   extern "C" void ayana_register_ayana_rhi_foo() {
+       ayana::rhi::registerBackend({"foo", ayana::rhi::Backend::Foo,
+                                    ayana::platform::SurfaceKind::Win32Window, &createFooDevice});
    }
    ```
-4. Add `add_subdirectory(d3d12)` in `engine/rhi/CMakeLists.txt` behind the right platform check, and the
-   matching Slang target (DXIL) in `ayana_add_shaders()` plus a `ShaderCodeFormat` for it. The editor needs
-   nothing: Dear ImGui is drawn through the RHI.
+4. Add its folder in `engine/rhi/CMakeLists.txt` behind the right platform check. If it reads another kind of shader, add that to
+   `ayana_add_shaders()`, `ShaderCodes`, `rhi::shaderDesc()`, `scripting::compileShader()` (a project's own shaders) and
+   `packaging::Package`. The editor needs nothing: Dear ImGui is drawn through the RHI.
 5. Teach the platform layer to provide the native surface (`platform::SurfaceKind`) for that backend if it's new.
+6. Add a group to the GPU tests in `tests/CMakeLists.txt` (`ayana_gpu_group`). They're what says that a backend is complete.
 
 `ayana_link_backends(<exe>)` links every registered backend into an executable and generates
 `ayana::registerAllBackends()`, which calls each registration function. No static-initializer tricks are needed.
-At runtime `rhi::findBackend(name)` picks a backend (the first registered one by default).
+At runtime `rhi::findBackend(name)` picks a backend (the first registered one by default). When that one can't start and wasn't asked for
+by name, `rhi::createDeviceOrAnother()` tries the others.
 
 ## Private console modules
 

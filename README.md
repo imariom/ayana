@@ -4,8 +4,8 @@
 </picture>
 
 Ayana is a 2D/3D game engine and editor written in C++20. Long-term targets are Windows, Linux/Steam Deck,
-macOS, consoles, iOS, Android and the Web. It renders with Metal (macOS) and Vulkan (Linux, Windows, and macOS
-through MoltenVK for development).
+macOS, consoles, iOS, Android and the Web. It renders with Metal (macOS), Vulkan (Linux, Windows, and macOS
+through MoltenVK for development) and Direct3D 12 (Windows).
 
 It makes complete 2D and 3D games: an editor on macOS, Windows and Linux, gameplay in Lua, C# and C++ with hot reload, physics,
 animation, game UI, sound, and one-step builds of a finished game. **[FEATURES.md](FEATURES.md) lists every feature, what each still
@@ -25,8 +25,8 @@ dependencies into `.cache/cpm`).
   Optional: Apple's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`), so that games you build start faster the first time.
 * **Linux** (Vulkan): clang, the SDL3 X11/Wayland development packages, ALSA/PulseAudio headers and a Vulkan
   driver. The exact Ubuntu 24.04 package list is in [tools/linux/Dockerfile](tools/linux/Dockerfile).
-* **Windows** (Vulkan): Visual Studio 2022+ (MSVC) and a GPU driver with Vulkan 1.3. Configure from a
-  Developer Command Prompt so CMake finds `cl.exe`.
+* **Windows** (Vulkan and Direct3D 12): Visual Studio 2022+ (MSVC) and a GPU driver with Vulkan 1.3. Configure from a
+  Developer Command Prompt so CMake finds `cl.exe`. Direct3D 12 (`--rhi d3d12`) is built when the Windows SDK has the shader compiler DXC.
 
 **Optional, for C# scripting (M3):** the .NET SDK version in [global.json](global.json), currently 11.0.100.
 Install it without admin rights with Microsoft's script:
@@ -242,7 +242,7 @@ engine/assets     project file, asset database, image and glTF import
 engine/audio      audio playback (miniaudio)
 engine/physics    2D physics (Box2D)
 engine/platform   Platform interface + sdl3/ implementation
-engine/rhi        Render Hardware Interface + metal/ and vulkan/ (d3d12/, webgpu/ reserved)
+engine/rhi        Render Hardware Interface + metal/, vulkan/ and d3d12/ (webgpu/ reserved)
 engine/render     cameras, meshes, forward + 2D sprite renderer, texture and model caches
 engine/scene      scene (entities + components), tilemaps, scene files, prefabs, 2D physics system, particles,
                   2D shadows, game UI, sample scenes

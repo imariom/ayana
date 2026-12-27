@@ -130,7 +130,7 @@ jobs:
           ctest --preset linux-tsan -R '^(core|jobs|import|assets|audio|model)$'
 
   windows:
-    name: Windows - build + test (no GPU)
+    name: Windows - build + test (software GPU)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -142,9 +142,15 @@ jobs:
         with:
           global-json-file: global.json
       - uses: ilammy/msvc-dev-cmd@v1.13.0
+      - name: Install Direct3D's debug layer
+        run: Add-WindowsCapability -Online -Name "Tools.Graphics.DirectX~~~~0.0.1.0"
       - name: Configure
         run: cmake --preset windows-debug -DAYANA_WARNINGS_AS_ERRORS=ON
       - name: Build (engine, editor, player)
         run: cmake --build --preset windows-debug -- -k 0
-      - name: Test (GPU and smoke tests need a GPU the runners don't have)
+      - name: Test (Vulkan and smoke tests need a GPU the runners don't have)
         run: ctest --preset windows-debug -LE gpu --output-on-failure
+      - name: GPU tests on Direct3D 12, on Windows' software adapter (D-381)
+        env:
+          AYANA_VALIDATION: 1
+        run: ctest --preset windows-debug -L d3d12 --output-on-failure

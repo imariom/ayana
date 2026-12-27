@@ -4150,6 +4150,22 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-381 Direct3D 12 on Windows, beside Vulkan (2026-12-28)
+
+* **A third backend behind the same interface.** Everything is drawn by the same code and the same Slang shaders, and the GPU tests that Metal and Vulkan pass run on it too. Where Direct3D differs, the backend hides it:
+  first instance and first vertex (which Direct3D doesn't tell a shader) come from a buffer that counts, multisampled depth is resolved by a shader, rows of pixels are padded through a buffer in between.
+* **Vulkan stays the default on Windows,** because it has been tried on real machines. Direct3D 12 is chosen by `--rhi d3d12`, `AYANA_RHI` or Preferences, and is used by itself when Vulkan can't start: a PC with an old driver then still works.
+  A backend named by the user is never swapped for another.
+* **Buffers are root descriptors, textures and samplers are tables.** Our dynamic offsets are then just addresses. Two big descriptor heaps last the whole run, and equal sampler tables are shared, since only 2048 samplers fit.
+* **Registers are counted, not reflected,** as on Metal (ARCHITECTURE.md). A layout therefore says which buffers a shader writes (`DescriptorBinding::writes`).
+* **DXIL is made by DXC from the Windows SDK,** when the engine is built and when the editor compiles a project's shader. We don't ship DXC: its licenses aren't among ours (D-003). An editor on a PC without the Windows SDK can't compile
+  a project's own shaders for Direct3D 12, says so, and packages the game with Vulkan's alone.
+* **One pack per module.** DXIL has a container for each entry point where SPIR-V and Metal have a module, so `cmake/PackDxil.cmake` puts them in one block with a table of names.
+* **D3D12 Memory Allocator** (MIT) hands out memory, as VMA does for Vulkan.
+* **CI runs the GPU tests on WARP,** Windows' software adapter, so a change that breaks the backend is seen. Before this, no GPU test ran on Windows in CI.
+* **Consoles:** nothing of theirs is here (D-001). What this adds for them is an interface that three different APIs fit, and shaders in a third format.
+* **Not done:** render passes and bindless of newer Direct3D, HDR displays, several GPUs, and WebGPU.
+
 ## D-380 Levels are made as a grid of characters, then laid onto a Tilemap (2026-12-27)
 
 * **A plan is separate from the tiles.** `levels.start` makes a grid of marks, one character each, that rooms, caves, noise and rules write into. `lay_tiles`, `lay_terrain` and `lay_area` then put each mark onto a Tilemap,
