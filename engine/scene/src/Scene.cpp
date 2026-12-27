@@ -99,13 +99,10 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
     // The cells inside the view, plus one of margin (the map's rotation isn't drawn, so neither is it here).
     CellRect in{std::numeric_limits<i32>::min(), std::numeric_limits<i32>::min(), std::numeric_limits<i32>::max(),
                 std::numeric_limits<i32>::max()};
-    if (view && scale.x > 0.0f && scale.y > 0.0f) {
-        const auto cell = [](float v) {
-            return static_cast<i32>(std::clamp(std::floor(v), -1.0e9f, 1.0e9f));
-        };
-        in = {cell((view->x - origin.x) / scale.x) - 1, cell((view->y - origin.y) / scale.y) - 1,
-              cell((view->z - origin.x) / scale.x) + 1, cell((view->w - origin.y) / scale.y) + 1};
-    }
+    const TileGrid grid = tm.cells();
+    const bool culls = view && scale.x > 0.0f && scale.y > 0.0f;
+    const vec2 low = culls ? vec2{(view->x - origin.x) / scale.x, (view->y - origin.y) / scale.y} : vec2{};
+    const vec2 high = culls ? vec2{(view->z - origin.x) / scale.x, (view->w - origin.y) / scale.y} : vec2{};
     for (const TileLayer& layer : tm.layers) {
         if (!layer.visible) continue;
         const Tileset tiles = tm.tilesetOf(layer);
@@ -113,10 +110,14 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
         if (!tex || tex->failed) continue;
         const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
         const bool byY = drawn.sortY != 0.0f;
-        CellRect near = in; // larger tiles reach in from the cells left of the view and below it
-        if (view && layer.tileSize.x > 1.0f) near.x0 -= static_cast<i32>(std::min(layer.tileSize.x, 256.0f));
-        if (view && layer.tileSize.y > 1.0f) near.y0 -= static_cast<i32>(std::min(layer.tileSize.y, 256.0f));
-        layer.drawChunks(*tex, tiles, near, [&](const TileLayer::DrawnChunk& chunk) {
+        CellRect near = in;
+        if (culls) { // tiles that are larger than their cell, or moved, reach in from cells outside the view
+            const auto reach = [](float v) { return std::clamp(v, 0.0f, 256.0f); };
+            const vec2 size = layer.tileSize, by = layer.tileOffset;
+            near = grid.cellsIn(low - vec2{reach(by.x + size.x - 1.0f), reach(by.y + size.y - grid.height)}, high + vec2{reach(-by.x), reach(-by.y)});
+        }
+        const usize begun = out.sprites.size();
+        layer.drawChunks(*tex, tiles, grid, near, [&](const TileLayer::DrawnChunk& chunk) {
             render::SpriteDraw d;
             d.texture = tex->texture;
             d.filter = tex->filter;
@@ -127,19 +128,25 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
             d.chunk = static_cast<i32>(out.chunks.size());
             d.count = static_cast<u32>(chunk.sprites->quads.size());
             out.chunks.push_back(chunk.sprites);
-            if (!byY) {
+            // Hexagons reach into the next block's lines, so theirs are put in order below.
+            if (!byY && !grid.hexagonal()) {
                 out.sprites.push_back(d);
                 return;
             }
-            for (i32 row = 0; row < TileLayer::kChunk; ++row) { // each row by its bottom edge, among the sprites
-                const i32 y = chunk.y + row;
-                d.first = chunk.rows[static_cast<usize>(row)];
-                d.count = chunk.rows[static_cast<usize>(row) + 1] - d.first;
-                if (d.count == 0 || y < near.y0 || y > near.y1) continue;
-                d.sortY = -(origin.y + static_cast<float>(y) * scale.y);
+            for (i32 i = 0; i < TileLayer::kLines; ++i) { // line by line, among the sprites
+                const i32 line = chunk.line - i;
+                d.first = chunk.lines[static_cast<usize>(i)];
+                d.count = chunk.lines[static_cast<usize>(i) + 1] - d.first;
+                if (d.count == 0 || (grid.square() && (line < near.y0 || line > near.y1))) continue;
+                d.sortY = -(origin.y + grid.lineY(line) * scale.y);
                 out.sprites.push_back(d);
             }
         });
+        if (!byY && grid.hexagonal()) {
+            const auto mine = std::span(out.sprites).subspan(begun);
+            std::ranges::stable_sort(mine, {}, &render::SpriteDraw::sortY);
+            for (render::SpriteDraw& d : mine) d.sortY = 0.0f;
+        }
     }
 }
 
@@ -996,9 +1003,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
             const vec3 origin = w.cols[3].xyz();
             vec4 box{};
-            if (CellRect c; (layered.period.x > 0.0f || layered.period.y > 0.0f) && tileBounds(tm, c))
-                box = {origin.x + static_cast<float>(c.x0) * scale.x, origin.y + static_cast<float>(c.y0) * scale.y,
-                       origin.x + static_cast<float>(c.x1 + 1) * scale.x, origin.y + static_cast<float>(c.y1 + 1) * scale.y};
+            if (vec4 b; (layered.period.x > 0.0f || layered.period.y > 0.0f) && tileExtent(tm, b))
+                box = {origin.x + b.x * scale.x, origin.y + b.y * scale.y, origin.x + b.z * scale.x, origin.y + b.w * scale.y};
             eachParallaxCopy(layered.period, box, tileView, [&](vec2 copy) {
                 appendTiles(out, tm, *textures, {origin.x + copy.x, origin.y + copy.y, origin.z}, scale, tileView);
             });

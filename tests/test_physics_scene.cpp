@@ -743,3 +743,44 @@ TEST_CASE("a tilted object keeps its tilt: set from code and with a body (D-228)
         CHECK(std::fabs(now.z - 10.0f) > 1.0f); // it did turn
     }
 }
+
+TEST_CASE("the ground of an isometric or hexagonal tilemap is as its cells are (D-377)") {
+    for (const TileGridShape shape : {TileGridShape::Isometric, TileGridShape::Hexagonal, TileGridShape::HexagonalFlat}) {
+        CAPTURE(static_cast<int>(shape));
+        Scene s;
+        const EntityId e = s.create("Map");
+        s.transform(e).scale = {2.0f, 2.0f, 1.0f};
+        Tilemap map;
+        map.grid = shape;
+        const TileGrid grid = map.cells();
+        TileLayer layer;
+        layer.collision = true;
+        layer.fillRect(-1, -1, 1, 1, 0);
+        layer.erase(0, 0); // a ring around an empty cell
+        map.layers.push_back(layer);
+        s.set(e, map);
+        const auto world = [&](i32 x, i32 y) { return grid.center(x, y) * 2.0f; };
+        const EntityId ball = s.create("Ball"); // in the hole, where it stays however it's pulled
+        s.transform(ball).position = {world(0, 0).x, world(0, 0).y, 0.0f};
+        Collider2D c;
+        c.shape = ColliderShape2D::Circle;
+        c.radius = 0.15f;
+        s.set(ball, c);
+        s.set<RigidBody2D>(ball);
+        PhysicsSystem2D p;
+        p.start(s, {0.0f, -20.0f});
+        run(p, s, 120);
+        CHECK((grid.at(at(s, ball) * 0.5f) == Cell{0, 0}));
+        CHECK(at(s, ball).y < world(0, 0).y - 0.05f); // it fell to the bottom of it
+        // A ray from the middle of the hole meets the side of each neighbor.
+        for (i32 side = 0; side < grid.sides(); ++side) {
+            const Cell n = grid.neighbor({0, 0}, side);
+            if (layer.get(n.x, n.y) < 0) continue; // a corner of the block isn't always beside its middle
+            const auto hit = p.raycast(world(0, 0), world(n.x, n.y), 0xFFFF, false, ball);
+            REQUIRE(hit);
+            const math::vec2 half = (world(0, 0) + world(n.x, n.y)) * 0.5f;
+            CHECK(hit->entity == e);
+            CHECK(math::length(hit->point - half) < 0.02f);
+        }
+    }
+}

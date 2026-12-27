@@ -516,7 +516,7 @@ void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1,
 i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer) {
     scene::TileLayer* l = layerOf(ctx, e, "flood_fill", layer);
     if (!l || !tileOk(ctx, e, "flood_fill", tile, *l)) return 0;
-    const usize n = l->floodFill(x, y, tile);
+    const usize n = l->floodFill(x, y, tile, 1, ctx.scene->get<scene::Tilemap>(e)->cells());
     if (n > 0) tilesChanged(ctx, e, *l);
     return static_cast<i32>(n);
 }
@@ -610,12 +610,29 @@ i32 entity_tile_count(Context& ctx, EntityId e, std::optional<std::string_view> 
 math::vec2 entity_cell_at(Context& ctx, EntityId e, math::vec3 point) {
     if (!finite(ctx, "cell_at", point) || !tilemapOf(ctx, e, "cell_at")) return {};
     const math::vec3 local = math::transformPoint(math::inverse(ctx.scene->worldMatrix(e)), point);
-    return {std::floor(local.x), std::floor(local.y)};
+    const scene::Cell cell = ctx.scene->get<scene::Tilemap>(e)->cells().at({local.x, local.y});
+    return {static_cast<float>(cell.x), static_cast<float>(cell.y)};
 }
 
 math::vec3 entity_cell_center(Context& ctx, EntityId e, i32 x, i32 y) {
-    if (!tilemapOf(ctx, e, "cell_center")) return {};
-    return math::transformPoint(ctx.scene->worldMatrix(e), {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, 0.0f});
+    const scene::Tilemap* map = tilemapOf(ctx, e, "cell_center");
+    if (!map) return {};
+    const math::vec2 middle = map->cells().center(x, y);
+    return math::transformPoint(ctx.scene->worldMatrix(e), {middle.x, middle.y, 0.0f});
+}
+
+i32 entity_cell_distance(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1) {
+    const scene::Tilemap* map = tilemapOf(ctx, e, "cell_distance");
+    return map ? map->cells().distance({x0, y0}, {x1, y1}) : 0;
+}
+
+math::vec2 entity_cell_neighbor(Context& ctx, EntityId e, i32 x, i32 y, i32 side) {
+    const scene::Tilemap* map = tilemapOf(ctx, e, "cell_neighbor");
+    if (!map) return {};
+    const scene::TileGrid grid = map->cells();
+    if (side < 1 || side > grid.sides()) return ctx.fail(std::format("cell_neighbor: a cell of this tilemap has sides 1 to {}, not {}", grid.sides(), side)), math::vec2{};
+    const scene::Cell cell = grid.neighbor({std::clamp(x, -1'000'000'000, 1'000'000'000), std::clamp(y, -1'000'000'000, 1'000'000'000)}, side - 1);
+    return {static_cast<float>(cell.x), static_cast<float>(cell.y)};
 }
 
 // --- pathfinding (M3-G step 17, D-189) ---------------------------------------------------------------------

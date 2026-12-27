@@ -73,6 +73,7 @@ struct MapLayer {
 struct MapTileset {
     std::string image; // from the map's folder
     i32 tileWidth = 16, tileHeight = 16, margin = 0, spacing = 0;
+    math::vec2 offset{}; // of the tiles from their cells, y down
     i32 columns = 1, rows = 1;
     math::vec2 imageSize{};
 };
@@ -84,9 +85,18 @@ struct MapLevel {
     std::vector<MapLayer> layers; // from the back to the front
 };
 
+// Tiled's kinds of maps. Staggered is isometric with the cells numbered in rows; both it and Hexagonal move every second
+// row, or column with staggerX, by half a cell.
+enum class MapShape : u8 { Orthogonal, Isometric, Staggered, Hexagonal };
+
 struct MapFile {
     bool ldtk = false;
     i32 tileWidth = 16, tileHeight = 16;
+    MapShape shape = MapShape::Orthogonal;
+    bool staggerX = false, staggerEven = false; // the columns are moved, not the rows; the even ones
+    i32 hexSide = 0;                            // pixels of a hexagon's side that lies along the moved axis
+    // The top left of the rectangle around a cell, in pixels.
+    math::vec2 cellCorner(i32 x, i32 y) const;
     std::vector<MapTileset> tilesets;
     std::vector<MapLevel> levels;
     std::map<std::string, std::map<i32, std::string>> valueNames; // LDtk's IntGrid: by layer and value

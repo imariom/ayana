@@ -28,6 +28,13 @@ function on_start(self)
     land:set_terrain(3, 0, "")
     print(`parity: a column less {row(2)} / {row(1)} / {row(0)}, count {land:tile_count()}`)
     print(`parity: no such terrain fails {fails(function() land:set_terrain(0, 0, "Lava") end)}, no terrains fails {fails(function() map:set_terrain(0, 0, "Grass") end)}`)
+    -- A hexagonal grid (D-377), with a solid tile at (1, 1).
+    local hive = scene.find("Hive")
+    local up = hive:cell_neighbor(0, 1, 2)
+    local middle = hive:cell_center(up.x, up.y)
+    local back = hive:cell_at(middle)
+    print(`parity: hexagons: up right of (0,1) is ({up.x},{up.y}), its middle x100 ({r(middle.x)},{r(middle.y)}) is in ({back.x},{back.y}), (0,0) to (3,-4) is {hive:cell_distance(0, 0, 3, -4)} steps`)
+    print(`parity: side 7 fails {fails(function() hive:cell_neighbor(0, 0, 7) end)}, side 5 of a square fails {fails(function() map:cell_neighbor(0, 0, 5) end)}, a way of {#path.find(hive, hive:cell_center(0, 1), hive:cell_center(2, 1))} cells around a tile`)
 end
 
 function on_update(self, dt)

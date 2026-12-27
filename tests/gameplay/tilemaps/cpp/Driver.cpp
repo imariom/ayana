@@ -63,6 +63,15 @@ struct Driver : Behaviour {
         engine::print("parity: a column less " + row(2) + " / " + row(1) + " / " + row(0) + ", count " + std::to_string(land.tile_count()));
         engine::print("parity: no such terrain fails " + b(fails([&] { land.set_terrain(0, 0, "Lava"); })) + ", no terrains fails " +
                       b(fails([&] { map.set_terrain(0, 0, "Grass"); })));
+        // A hexagonal grid (D-377), with a solid tile at (1, 1).
+        Entity hive = *scene::find("Hive");
+        const Vec2 up = hive.cell_neighbor(0, 1, 2);
+        const Vec3 middle = hive.cell_center(static_cast<int>(up.x), static_cast<int>(up.y));
+        const Vec2 back = hive.cell_at(middle);
+        engine::print("parity: hexagons: up right of (0,1) is (" + i(up.x) + "," + i(up.y) + "), its middle x100 (" + r(middle.x) + "," + r(middle.y) + ") is in (" +
+                      i(back.x) + "," + i(back.y) + "), (0,0) to (3,-4) is " + std::to_string(hive.cell_distance(0, 0, 3, -4)) + " steps");
+        engine::print("parity: side 7 fails " + b(fails([&] { hive.cell_neighbor(0, 0, 7); })) + ", side 5 of a square fails " + b(fails([this] { map.cell_neighbor(0, 0, 5); })) +
+                      ", a way of " + std::to_string(path::find(hive, hive.cell_center(0, 1), hive.cell_center(2, 1)).size()) + " cells around a tile");
     }
 
     void onUpdate(float) override {

@@ -186,7 +186,7 @@ TEST_CASE("a Tiled map's tiles can be packed, and in JSON") {
     CHECK(!assets::readMapFile(tmx("<data encoding=\"base64\" compression=\"zstd\">AAAA</data>"), "tmx", [](const std::string&) { return std::optional<std::string>(kTsx); }, &error));
     CHECK(error.find("CSV") != std::string::npos); // it says what to do
     error.clear();
-    CHECK(!assets::readMapFile(R"({"orientation": "staggered", "layers": []})", "tmj", {}, &error));
+    CHECK(!assets::readMapFile(R"({"orientation": "round", "layers": []})", "tmj", {}, &error));
     CHECK(!error.empty());
 
     const auto json = assets::readMapFile(R"({"orientation":"orthogonal","tilewidth":8,"tileheight":8,"infinite":true,
@@ -358,4 +358,88 @@ TEST_CASE("damaged maps are refused with a reason, or read as far as they go") {
     std::string deep(100000, '[');
     std::string error;
     CHECK(!assets::readMapFile(deep, "ldtk", read, &error));
+}
+
+TEST_CASE("Tiled's isometric, staggered and hexagonal maps: every tile is where Tiled has it (D-377)") {
+    struct Kind {
+        std::string attributes;
+        int w, h, side;
+        bool x, even;
+        scene::TileGridShape shape;
+    };
+    const Kind kinds[] = {
+        {R"(orientation="isometric" tilewidth="64" tileheight="32")", 64, 32, 0, false, false, scene::TileGridShape::Isometric},
+        {R"(orientation="staggered" tilewidth="64" tileheight="32" staggeraxis="y" staggerindex="odd")", 64, 32, 0, false, false, scene::TileGridShape::Isometric},
+        {R"(orientation="staggered" tilewidth="64" tileheight="32" staggeraxis="y" staggerindex="even")", 64, 32, 0, false, true, scene::TileGridShape::Isometric},
+        {R"(orientation="staggered" tilewidth="64" tileheight="32" staggeraxis="x" staggerindex="odd")", 64, 32, 0, true, false, scene::TileGridShape::Isometric},
+        {R"(orientation="staggered" tilewidth="64" tileheight="32" staggeraxis="x" staggerindex="even")", 64, 32, 0, true, true, scene::TileGridShape::Isometric},
+        {R"(orientation="hexagonal" tilewidth="14" tileheight="12" hexsidelength="6" staggeraxis="y" staggerindex="odd")", 14, 12, 6, false, false, scene::TileGridShape::Hexagonal},
+        {R"(orientation="hexagonal" tilewidth="18" tileheight="18" hexsidelength="10" staggeraxis="y" staggerindex="even")", 18, 18, 10, false, true, scene::TileGridShape::Hexagonal},
+        {R"(orientation="hexagonal" tilewidth="40" tileheight="34" hexsidelength="20" staggeraxis="x" staggerindex="odd")", 40, 34, 20, true, false, scene::TileGridShape::HexagonalFlat},
+        {R"(orientation="hexagonal" tilewidth="40" tileheight="30" hexsidelength="24" staggeraxis="x" staggerindex="even")", 40, 30, 24, true, true, scene::TileGridShape::HexagonalFlat},
+    };
+    constexpr int kWide = 5, kHigh = 6;
+    for (const Kind& k : kinds) {
+        CAPTURE(k.attributes);
+        std::string cells;
+        for (int i = 1; i <= kWide * kHigh; ++i) cells += std::to_string(i) + (i < kWide * kHigh ? "," : "");
+        Project p;
+        p.write("tiles.png", "");
+        p.write("map.tmx", "<map version=\"1.10\" " + k.attributes + " width=\"5\" height=\"6\" infinite=\"0\"><tileset firstgid=\"1\" name=\"t\" tilewidth=\"" +
+                               std::to_string(k.w) + "\" tileheight=\"" + std::to_string(k.h + 8) + "\" tilecount=\"30\" columns=\"5\"><tileoffset x=\"2\" y=\"4\"/><image source=\"tiles.png\" width=\"" +
+                               std::to_string(k.w * 5) + "\" height=\"" + std::to_string((k.h + 8) * 6) + "\"/></tileset><layer id=\"1\" name=\"Ground\" width=\"5\" height=\"6\"><data encoding=\"csv\">" + cells +
+                               "</data></layer></map>");
+        p.open();
+        std::string error;
+        std::vector<std::string> warnings;
+        const auto s = loadSceneFile(p.db.absolutePath("map.tmx"), &error, &p.db, &warnings);
+        REQUIRE_MESSAGE(s, error);
+        EntityId e = kNoEntity;
+        for (const EntityId any : s->all())
+            if (s->has<Tilemap>(any)) e = any;
+        REQUIRE(e != kNoEntity);
+        const Tilemap& map = *s->get<Tilemap>(e);
+        CHECK((map.grid == k.shape));
+        const scene::TileGrid grid = map.cells();
+        const math::mat4 world = s->worldMatrix(e);
+        const TileLayer& layer = map.layers.at(0);
+        REQUIRE(layer.size() == kWide * kHigh);
+        const float unit = math::length(world.cols[0].xyz());
+        CHECK(unit == doctest::Approx(1.0f)); // a cell is a unit wide
+        const float pixels = static_cast<float>(k.w) / layer.tileSize.x;
+        CHECK(layer.tileSize.y * pixels == doctest::Approx(k.h + 8));
+        layer.forEach([&](i32 x, i32 y, i32 tile) {
+            const int col = tile % kWide, row = tile / kWide;
+            // As in Tiled's documentation, in its pixels with y down: the bottom left of the cell's rectangle.
+            const float w = static_cast<float>(k.w), h = static_cast<float>(k.h), side = static_cast<float>(k.side);
+            float left = 0.0f, bottom = 0.0f;
+            const bool moved = ((k.x ? col : row) % 2 == 1) != k.even;
+            if (k.attributes.find("isometric") != std::string::npos) {
+                left = static_cast<float>(col - row) * w / 2 - w / 2;
+                bottom = static_cast<float>(col + row) * h / 2 + h;
+            } else if (k.x) {
+                left = static_cast<float>(col) * (w + side) / 2;
+                bottom = static_cast<float>(row) * h + (moved ? h / 2 : 0) + h;
+            } else {
+                left = static_cast<float>(col) * w + (moved ? w / 2 : 0);
+                bottom = static_cast<float>(row) * (h + side) / 2 + h;
+            }
+            const math::vec2 at = grid.center(x, y) - math::vec2{0.5f, grid.height * 0.5f} + layer.tileOffset; // where its picture starts
+            CHECK(std::abs((world.cols[3].x + at.x) * pixels - (left + 2.0f)) < 0.01f);
+            CHECK(std::abs((world.cols[3].y + at.y) * pixels + bottom + 4.0f) < 0.01f);
+        });
+    }
+}
+
+TEST_CASE("an isometric map's objects lie on its ground (D-377)") {
+    const auto map = assets::readMapFile(R"({"orientation":"isometric","tilewidth":64,"tileheight":32,"tilesets":[],"layers":[{"type":"objectgroup","id":1,"name":"o","objects":[
+        {"id":1,"x":64,"y":32,"point":true},{"id":2,"x":32,"y":0,"width":32,"height":64}]}]})",
+                                         "tmj", [](const std::string&) { return std::nullopt; });
+    REQUIRE(map);
+    const auto& objects = map->levels.at(0).layers.at(0).objects;
+    CHECK(objects[0].position.x == doctest::Approx(32)); // 2 cells down to the right, 1 down to the left
+    CHECK(objects[0].position.y == doctest::Approx(48));
+    CHECK((objects[1].shape == assets::MapObject::Shape::Polygon));
+    CHECK(objects[1].position.x + objects[1].points.at(0).x == doctest::Approx(32)); // its first corner, 1 cell down to the right
+    CHECK(objects[1].position.y + objects[1].points.at(0).y == doctest::Approx(16));
 }

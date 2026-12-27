@@ -31,7 +31,7 @@ Last checked against the code on 2026-12-27.
 | [Platforms and rendering base](#platforms-and-rendering-base) | 6 | 5 |
 | [Editor](#editor) | 22 | 6 |
 | [Assets](#assets) | 8 | 3 |
-| [2D](#2d) | 21 | 6 |
+| [2D](#2d) | 22 | 7 |
 | [3D: picture](#3d-picture) | 15 | 8 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
@@ -39,9 +39,9 @@ Last checked against the code on 2026-12-27.
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 7 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 5 | 4 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **116** | **57** |
+| **All** | **117** | **58** |
 
-**Still to build:** 20 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 19 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -104,8 +104,9 @@ Last checked against the code on 2026-12-27.
 | Sorting | Named layers, and sorting by Y for top-down games | D-214 | |
 | Pixel-perfect camera | Whole-pixel scaling and snapping | D-218 | A fixed virtual resolution with bars around it |
 | Follow camera and parallax | Dead zone, bounds, zoom, shake and layers that move slower | D-218, D-219 | |
-| Tilemaps | Large maps with layers and merged collision | D-217 | Normal maps on tiles; isometric and hexagonal grids |
-| Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376 | Isometric and hexagonal maps; Zstandard; mirrored tiles' own collision shapes |
+| Tilemaps | Large maps with layers and merged collision | D-217 | Normal maps on tiles |
+| Isometric and hexagonal grids | Painting, collision, shadows, sorting, pathfinding and scripts on diamonds and hexagons | D-377 | Terrains that fit hexagons; heights |
+| Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376 | Zstandard; mirrored tiles' own collision shapes |
 | Terrains and area painting | Tiles pick their own edges; a painted forest makes its own tiles by rules | D-222, D-283 | |
 | Animation | Clips with events, and state machines | D-190 | |
 | Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Inverse kinematics; Spine files; keying a pose in the view |
@@ -234,7 +235,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
-| [Isometric and hexagonal grids](#isometric-and-hexagonal-grids) | 2D | `L` | Supports more kinds of strategy and role-playing games |
 | [Inverse kinematics for 2D bones, and Spine import](#inverse-kinematics-for-2d-bones-and-spine-import) | 2D | `L` | Smooth character animation with few images |
 | [Spline terrain, vector shapes and SDF shapes](#spline-terrain-vector-shapes-and-sdf-shapes) | 2D | `L` | Organic 2D levels and sharp graphics at any size |
 | [Procedural level generation](#procedural-level-generation) | 2D | `M` | Useful for roguelikes |
@@ -344,16 +344,6 @@ Size `XL`.
 * **Approach:** to be planned; the undo steps (D-036) are already small changes that could be sent
 
 ## 2D, to build
-
-### Isometric and hexagonal grids
-
-Size `L`, task 6.4 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** supports more kinds of strategy and role-playing games
-* **Current state:** square grids only (`engine/scene/include/ayana/scene/Tilemap.h`)
-* **Done when:** painting, sorting, collision and pathfinding work on both
-* **Depends on:** 1.4, 1.7
-* **Approach:** put cell-to-world conversion behind a grid type
 
 ### Inverse kinematics for 2D bones, and Spine import
 

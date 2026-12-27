@@ -938,7 +938,43 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
     };
     tilesetField(tm.tileset, tm.columns, tm.rows, {});
     const std::string grid = std::to_string(tm.columns) + " × " + std::to_string(tm.rows) + " tiles";
-    readonlyRow("Grid", icons::kGrid2x2, grid.c_str());
+    readonlyRow("Tiles", icons::kGrid2x2, grid.c_str());
+    const render::CachedTexture* sheet = ctx.textures && !tm.tileset.empty() ? ctx.textures->get(tm.tileset) : nullptr;
+    if (sheet && sheet->failed) sheet = nullptr;
+    const auto tilePixels = [&] { // of the map's own tileset
+        return math::vec2{static_cast<float>(sheet->width) / static_cast<float>(std::max(1, tm.columns)), static_cast<float>(sheet->height) / static_cast<float>(std::max(1, tm.rows))};
+    };
+    // Tiles keep the shape they have in the picture, as wide as a cell; a square cell is filled.
+    const auto fitTiles = [&] {
+        for (scene::TileLayer& layer : tm.layers) {
+            math::vec2 pixels{static_cast<float>(layer.tileWidth), static_cast<float>(layer.tileHeight)};
+            if (layer.tileset.empty()) {
+                if (!sheet) continue;
+                pixels = tilePixels();
+            } else if (pixels.x <= 0.0f || pixels.y <= 0.0f) {
+                const render::CachedTexture* own = ctx.textures ? ctx.textures->get(layer.tileset) : nullptr;
+                if (!own || own->failed) continue;
+                pixels = {static_cast<float>(own->width) / static_cast<float>(std::max(1, layer.columns)), static_cast<float>(own->height) / static_cast<float>(std::max(1, layer.rows))};
+            }
+            layer.tileSize = tm.grid == scene::TileGridShape::Square ? math::vec2{1.0f, 1.0f} : math::vec2{1.0f, pixels.y / std::max(1.0f, pixels.x)};
+        }
+    };
+    if (sheet) {
+        math::vec2 pixels = tilePixels();
+        if (vectorRow("Tile Pixels", &pixels.x, 2, 0.2f, "%.0f", "The size of a tile in the tileset's picture")) {
+            tm.columns = std::max(1, static_cast<i32>(static_cast<float>(sheet->width) / std::max(1.0f, std::round(pixels.x))));
+            tm.rows = std::max(1, static_cast<i32>(static_cast<float>(sheet->height) / std::max(1.0f, std::round(pixels.y))));
+            if (tm.grid != scene::TileGridShape::Square) fitTiles();
+        }
+    }
+    int shape = static_cast<int>(tm.grid);
+    if (choiceRow("Grid", shape, {"Square", "Isometric", "Hexagonal", "Hexagonal Flat"}, "The shape of a cell. Hexagonal has a point on top, Hexagonal Flat a side")) {
+        tm.grid = static_cast<scene::TileGridShape>(shape);
+        fitTiles();
+        ctx.commands->markEdit();
+    }
+    if (tm.grid != scene::TileGridShape::Square)
+        floatRow("Cell Height", tm.cellHeight, 0.01f, 0.0f, 2.0f, "%.3f", "Of a cell that's 1 wide. 0 is the usual: 0.5 for isometric, a regular hexagon's");
 
     // Layers (top first), like the Hierarchy: click to paint into it, eye to hide.
     ImGui::Dummy({0, 4.0f});
@@ -1025,6 +1061,7 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
         if (vectorRow("Tile Size", &layer->tileSize.x, 2, 0.1f, "%.2f",
                       "In cells, from the cell's bottom left: 1 x 2 for tiles that are twice as tall"))
             layer->tileSize = {std::max(layer->tileSize.x, 0.01f), std::max(layer->tileSize.y, 0.01f)};
+        vectorRow("Tile Offset", &layer->tileOffset.x, 2, 0.05f, "%.2f", "Moves the pictures, not the cells: for blocks whose top is the cell");
         ImGui::PopID();
     }
 }

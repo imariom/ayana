@@ -38,7 +38,10 @@ public:
     Builder(const MapFile& map, const assets::MapImport& settings, std::string folder, const assets::AssetDatabase* assets, PrefabLibrary* prefabs,
             std::vector<std::string>& warnings)
         : m_map(map), m_settings(settings), m_folder(std::move(folder)), m_assets(assets), m_prefabs(prefabs), m_warnings(warnings),
-          m_unit(settings.pixelsPerUnit > 0.0f ? settings.pixelsPerUnit : static_cast<float>(map.tileWidth)) {}
+          m_unit(settings.pixelsPerUnit > 0.0f ? settings.pixelsPerUnit : static_cast<float>(map.tileWidth)) {
+        slant();
+        if (m_slanted.on && settings.pixelsPerUnit <= 0.0f) m_unit = m_slanted.cell;
+    }
 
     Scene build(const std::string& name) {
         m_scene = Scene(name);
@@ -97,6 +100,12 @@ private:
                     m_scene.transform(e).position = place(layer.offset);
                     m_scene.transform(e).scale = {key.wide / m_unit, key.high / m_unit, 1.0f};
                     Tilemap tiles;
+                    if (const Slanted& s = m_slanted; s.on) {
+                        m_scene.transform(e).position = m_scene.transform(e).position + place({s.origin.x * s.cell, -s.origin.y * s.cell});
+                        m_scene.transform(e).scale = {s.cell / m_unit, s.cell / m_unit, 1.0f};
+                        tiles.grid = s.grid.shape;
+                        tiles.cellHeight = s.grid.height;
+                    }
                     tiles.columns = tiles.rows = 1;
                     m_scene.set(e, std::move(tiles));
                     if (moves) scrolls(e, layer);
@@ -129,6 +138,46 @@ private:
         Parallax2D p;
         p.scroll = layer.scroll;
         m_scene.set(e, p);
+    }
+
+    // Tiled's isometric, staggered and hexagonal maps as a grid of ours (D-377), whose rows go up and are numbered another way.
+    struct Slanted {
+        bool on = false;
+        TileGrid grid;
+        float cell = 1.0f;   // pixels of the file to a cell's width
+        vec2 origin{};       // of the Tilemap, in cells, y up
+        vec2 offset{};       // of the pictures: a cell of the file can be larger than its hexagon
+    };
+    void slant() {
+        using assets::MapShape;
+        if (m_map.shape == MapShape::Orthogonal) return;
+        const float w = static_cast<float>(m_map.tileWidth), h = static_cast<float>(m_map.tileHeight), side = static_cast<float>(m_map.hexSide);
+        Slanted& s = m_slanted;
+        s.on = true;
+        s.cell = w;
+        float high = h;
+        TileGridShape shape = TileGridShape::Isometric;
+        // Hexagons fit together when three quarters of one are as far as the next line is.
+        if (m_map.shape == MapShape::Hexagonal && m_map.staggerX) {
+            shape = TileGridShape::HexagonalFlat;
+            s.cell = (w + side) * 0.5f / 0.75f;
+        } else if (m_map.shape == MapShape::Hexagonal) {
+            shape = TileGridShape::Hexagonal;
+            high = (h + side) * 0.5f / 0.75f;
+        }
+        s.grid = TileGrid::of(shape, high / s.cell);
+        s.offset = {(1.0f - w / s.cell) * 0.5f, (s.grid.height - h / s.cell) * 0.5f};
+        // The file's first cell is one of ours that's moved as it is.
+        const Cell first = shape == TileGridShape::Hexagonal && !m_map.staggerEven ? Cell{0, 0} : Cell{0, -1};
+        s.origin = middle(0, 0) - s.grid.center(first.x, first.y);
+    }
+    vec2 middle(i32 x, i32 y) const { // of a cell of the file, in ours
+        const vec2 corner = m_map.cellCorner(x, y);
+        return {(corner.x + static_cast<float>(m_map.tileWidth) * 0.5f) / m_slanted.cell, -(corner.y + static_cast<float>(m_map.tileHeight) * 0.5f) / m_slanted.cell};
+    }
+    Cell cellOf(i32 x, i32 y) const {
+        if (m_slanted.on) return m_slanted.grid.at(middle(x, y) - m_slanted.origin);
+        return {x, -1 - y}; // rows go up here
     }
 
     void addTiles(Tilemap& tiles, const MapLayer& layer, i32 order) {
@@ -169,21 +218,25 @@ private:
                 l.spacing = set.spacing;
                 l.collision = all;
                 l.opacity = layer.opacity;
-                l.tileSize = {static_cast<float>(set.tileWidth) / static_cast<float>(layer.cellWidth), static_cast<float>(set.tileHeight) / static_cast<float>(layer.cellHeight)};
+                const float wide = m_slanted.on ? m_slanted.cell : static_cast<float>(layer.cellWidth), high = m_slanted.on ? m_slanted.cell : static_cast<float>(layer.cellHeight);
+                l.tileSize = {static_cast<float>(set.tileWidth) / wide, static_cast<float>(set.tileHeight) / high};
+                l.tileOffset = {set.offset.x / wide, -set.offset.y / high};
+                if (m_slanted.on) l.tileOffset = l.tileOffset + m_slanted.offset;
                 tiles.layers.push_back(std::move(l));
             }
             depth = made[at].depth + 1;
-            tiles.layers[first + at].set(c.x, -1 - c.y, c.tile); // rows go up here
+            const Cell to = cellOf(c.x, c.y);
+            tiles.layers[first + at].set(to.x, to.y, c.tile);
         }
         // What's solid without being drawn as a layer of its own.
         TileLayer solid;
-        for (const auto& [x, y] : layer.solidCells) solid.set(x, -1 - y, 0);
+        for (const auto& [x, y] : layer.solidCells) solid.set(cellOf(x, y).x, cellOf(x, y).y, 0);
         for (const auto& [value, cells] : layer.values) {
             bool on = all;
             if (byValue)
                 if (const auto name = names->second.find(value); name != names->second.end()) on = m_settings.isSolid(name->second);
             if (on)
-                for (const auto& [x, y] : cells) solid.set(x, -1 - y, 0);
+                for (const auto& [x, y] : cells) solid.set(cellOf(x, y).x, cellOf(x, y).y, 0);
         }
         if (solid.size() > 0 && !(all && layer.values.empty() && !layer.cells.empty())) {
             solid.name = freeName(tiles, layer.name + " Solid");
@@ -310,6 +363,7 @@ private:
     Scene m_scene;
     std::string m_level;
     std::set<std::string> m_used;
+    Slanted m_slanted;
 };
 
 } // namespace

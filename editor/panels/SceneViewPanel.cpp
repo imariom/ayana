@@ -145,6 +145,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
         std::ranges::none_of(taskTools(ctx), [&](const TaskTool& t) { return t.tile == ctx.tileTool; }))
         ctx.tileTool = kTileSelect;
     if (ctx.is2D()) {
+        drawTileGrid(ctx, min, max);
         drawColliders(ctx, min, max);
         drawEffectGizmos(ctx, min, max);
         handleTileTools(ctx, min, max);
@@ -409,6 +410,43 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
     dl->PopClipRect();
 }
 
+// The cells of the selected tilemap in view, when they aren't the squares that the view's own grid has (D-377).
+void SceneViewPanel::drawTileGrid(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const scene::Tilemap* map = ctx.showGrid ? activeTilemap(ctx) : nullptr;
+    if (!map || map->grid == scene::TileGridShape::Square) return;
+    const scene::TileGrid grid = map->cells();
+    const render::Camera2D& cam = *ctx.camera2D;
+    const math::vec2 view{max.x - min.x, max.y - min.y};
+    const float fb = ctx.framebufferScale;
+    const math::mat4 world = ctx.scene->worldMatrix(ctx.selected);
+    const math::vec2 origin{world.cols[3].x, world.cols[3].y}, scale{math::length(world.cols[0].xyz()), math::length(world.cols[1].xyz())};
+    if (scale.x < 1e-6f || scale.y < 1e-6f) return;
+    const math::vec2 a = cam.screenToWorld({0.0f, view.y}, view, fb), b = cam.screenToWorld({view.x, 0.0f}, view, fb);
+    const math::vec2 low{(a.x - origin.x) / scale.x, (a.y - origin.y) / scale.y}, high{(b.x - origin.x) / scale.x, (b.y - origin.y) / scale.y};
+    const auto toScreen = [&](math::vec2 p) {
+        const math::vec2 at = cam.worldToScreen({origin.x + p.x * scale.x, origin.y + p.y * scale.y}, view, fb);
+        return ImVec2{min.x + at.x, min.y + at.y};
+    };
+    const float cell = toScreen({1.0f, 0.0f}).x - toScreen({0.0f, 0.0f}).x;
+    if (cell < 8.0f) return; // too small to tell apart
+    const ImU32 color = colors().viewportCellLine.u32();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(min, max, true);
+    const scene::CellRect in = grid.cellsIn(low, high);
+    if (!grid.hexagonal()) { // lines right across
+        const auto line = [&](scene::CellCorner from, scene::CellCorner to) { dl->AddLine(toScreen(grid.point(from)), toScreen(grid.point(to)), color); };
+        for (i32 x = in.x0; x <= in.x1 + 1; ++x) line({x, in.y0}, {x, in.y1 + 1});
+        for (i32 y = in.y0; y <= in.y1 + 1; ++y) line({in.x0, y}, {in.x1 + 1, y});
+    } else
+        for (i32 y = in.y0; y <= in.y1; ++y)
+            for (i32 x = in.x0; x <= in.x1; ++x) { // three sides each; its neighbors have the others
+                const std::vector<scene::CellCorner> corners = grid.corners(x, y);
+                const ImVec2 points[4] = {toScreen(grid.point(corners[0])), toScreen(grid.point(corners[1])), toScreen(grid.point(corners[2])), toScreen(grid.point(corners[3]))};
+                dl->AddPolyline(points, 4, color, 1.0f);
+            }
+    dl->PopClipRect();
+}
+
 void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const ThemeColors& c = colors();
     scene::Tilemap* tilemap = activeTilemap(ctx);
@@ -444,16 +482,11 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     if (!ImGui::IsMousePosValid(&mouse)) return; // no pointer (it left the window): no cell; a stroke resumes on return
     const math::vec2 wp = cam.screenToWorld({mouse.x - min.x, mouse.y - min.y}, view, fb);
-    const i32 cx = cellAt((wp.x - origin.x) / scale.x);
-    const i32 cy = cellAt((wp.y - origin.y) / scale.y);
-    auto cellRect = [&](i32 x0, i32 y0, i32 x1, i32 y1) {
-        const math::vec2 a = cam.worldToScreen({origin.x + static_cast<float>(std::min(x0, x1)) * scale.x,
-                                                origin.y + static_cast<float>(std::max(y0, y1) + 1) * scale.y},
-                                               view, fb);
-        const math::vec2 b = cam.worldToScreen({origin.x + static_cast<float>(std::max(x0, x1) + 1) * scale.x,
-                                                origin.y + static_cast<float>(std::min(y0, y1)) * scale.y},
-                                               view, fb);
-        return ImRect({min.x + a.x, min.y + a.y}, {min.x + b.x, min.y + b.y});
+    const scene::TileGrid grid = tilemap->cells();
+    const auto [cx, cy] = grid.at({(wp.x - origin.x) / scale.x, (wp.y - origin.y) / scale.y});
+    const auto toScreen = [&](math::vec2 p) { // from the map's own space
+        const math::vec2 at = cam.worldToScreen({origin.x + p.x * scale.x, origin.y + p.y * scale.y}, view, fb);
+        return ImVec2{min.x + at.x, min.y + at.y};
     };
 
     // Only when the press lands on the viewport itself (not on an overlay chip).
@@ -479,8 +512,8 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
             const scene::TileLayer* areas = nullptr;
             for (const scene::TileLayer& l : tilemap->layers)
                 if (l.name == scene::kAreasLayer) areas = &l;
-            if (areas) cells = areas->connected(cx, cy, 2, [&](i32 v) { return v == was; });
-            else cells = layer->connected(cx, cy, 2, [&](i32) { return true; });
+            if (areas) cells = areas->connected(cx, cy, 2, [&](i32 v) { return v == was; }, grid);
+            else cells = layer->connected(cx, cy, 2, [&](i32) { return true; }, grid);
             paintArea(area, cells);
             m_painting = false;
         } else if (tool == kTileFill) {
@@ -488,10 +521,10 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
                 const i32 target = layer->get(cx, cy), kind = scene::terrainOf(terrains, target);
                 const auto cells = layer->connected(cx, cy, 2, [&](i32 tile) {
                     return kind >= 0 ? scene::terrainOf(terrains, tile) == kind : tile == target;
-                });
+                }, grid);
                 scene::paintTerrain(*layer, terrains, terrain, cells);
             } else {
-                for (const auto& [x, y] : layer->connected(cx, cy, 2)) layer->paint(x, y, x, y, stamp, cx, cy);
+                for (const auto& [x, y] : layer->connected(cx, cy, 2, grid)) layer->paint(x, y, x, y, stamp, cx, cy);
             }
             ctx.commands->markEdit();
             m_painting = false;
@@ -550,8 +583,8 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
     dl->PushClipRect(min, max, true);
     const bool rectDrag = (tool == kTileRect || tool == kTilePick) && m_painting;
     const bool block = tool == kTileBrush; // the whole stamp under the mouse
-    const ImRect r = rectDrag ? cellRect(m_rectStart[0], m_rectStart[1], cx, cy) : block ? cellRect(sx, sy, sx + stamp.width - 1, sy + stamp.height - 1)
-                             : cellRect(cx, cy, cx, cy);
+    const scene::CellRect r = rectDrag ? scene::CellRect{std::min(m_rectStart[0], cx), std::min(m_rectStart[1], cy), std::max(m_rectStart[0], cx), std::max(m_rectStart[1], cy)}
+                              : block ? scene::CellRect{sx, sy, sx + stamp.width - 1, sy + stamp.height - 1} : scene::CellRect{cx, cy, cx, cy};
     const render::CachedTexture* tex = ctx.textures ? ctx.textures->get(tiles.texture) : nullptr;
     if (tool != kTileErase && tool != kTilePick && tex && !tex->failed) {
         if (const ImTextureID native = ui::texture(tex->preview)) {
@@ -563,19 +596,27 @@ void SceneViewPanel::handleTileTools(EditorContext& ctx, ImVec2 min, ImVec2 max)
                     if (tile == scene::TileLayer::kEmpty) continue;
                     const math::vec4 uv = tiles.uv(scene::TileLayer::plain(tile), tex->width, tex->height);
                     const i32 px = block ? sx + x : cx, py = block ? sy + y : cy;
-                    const ImRect one = cellRect(px, py, px, py);
-                    dl->AddImage(native, one.Min, one.Max, {uv.x, uv.y}, {uv.z, uv.w}, c.viewportBrushTint.u32());
+                    const math::vec2 low = grid.center(px, py) - math::vec2{0.5f, grid.height * 0.5f} + layer->tileOffset; // as it will be drawn
+                    const ImVec2 a = toScreen({low.x, low.y + layer->tileSize.y}), b = toScreen({low.x + layer->tileSize.x, low.y});
+                    dl->AddImage(native, a, b, {uv.x, uv.y}, {uv.z, uv.w}, c.viewportBrushTint.u32());
                 }
         }
     }
     const ImU32 outline = tool == kTileErase ? c.statusError.u32() : c.viewportBrushOutline.u32();
     // Dashed outline (mockup 05).
-    const ImVec2 pts[4] = {r.Min, {r.Max.x, r.Min.y}, r.Max, {r.Min.x, r.Max.y}};
-    for (int i = 0; i < 4; ++i) {
-        const ImVec2 a = pts[i], b = pts[(i + 1) % 4];
+    const auto dashed = [&](ImVec2 a, ImVec2 b) {
         const float len = ImSqrt(ImLengthSqr(ImVec2(b.x - a.x, b.y - a.y)));
         for (float t = 0.0f; t < len; t += 6.0f)
             dl->AddLine(ImLerp(a, b, t / len), ImLerp(a, b, ImMin(t + 3.5f, len) / len), outline, 1.5f);
+    };
+    scene::TileLayer marked; // the cells inside the outline
+    if (!grid.hexagonal()) { // its corners are enough, however large it is
+        const scene::CellCorner corners[4] = {{r.x0, r.y0}, {r.x1 + 1, r.y0}, {r.x1 + 1, r.y1 + 1}, {r.x0, r.y1 + 1}};
+        for (int i = 0; i < 4; ++i) dashed(toScreen(grid.point(corners[i])), toScreen(grid.point(corners[(i + 1) % 4])));
+    } else if ((i64{r.x1} - r.x0 + 1) * (i64{r.y1} - r.y0 + 1) <= 4096) {
+        marked.fillRect(r.x0, r.y0, r.x1, r.y1, 0);
+        for (const std::vector<scene::CellCorner>& loop : scene::outlineCells(marked, grid))
+            for (usize i = 0; i < loop.size(); ++i) dashed(toScreen(grid.point(loop[i])), toScreen(grid.point(loop[(i + 1) % loop.size()])));
     }
     dl->PopClipRect();
 }
@@ -813,8 +854,8 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             std::string cell = std::format("Cell ({}, {})", cellAt(wpos.x), cellAt(wpos.y));
             if (scene::Tilemap* te = activeTilemap(ctx)) {
                 const math::mat4 tw = ctx.scene->worldMatrix(ctx.selected);
-                const int lx = cellAt(wpos.x - tw.cols[3].x);
-                const int ly = cellAt(wpos.y - tw.cols[3].y);
+                const math::vec2 size{std::max(math::length(tw.cols[0].xyz()), 1e-6f), std::max(math::length(tw.cols[1].xyz()), 1e-6f)};
+                const auto [lx, ly] = te->cells().at({(wpos.x - tw.cols[3].x) / size.x, (wpos.y - tw.cols[3].y) / size.y});
                 const scene::TileLayer* tl = te->active();
                 cell = std::format("Cell ({}, {}){}{}", lx, ly, tl ? " · " : "", tl ? tl->name : "");
             }

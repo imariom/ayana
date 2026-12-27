@@ -3,6 +3,7 @@
 #include "ayana/core/Types.h"
 #include "ayana/math/Math.h"
 #include "ayana/reflect/Annotations.h"
+#include "ayana/scene/TileGrid.h"
 
 #include <array>
 #include <functional>
@@ -29,11 +30,6 @@ struct Tileset {
     math::vec4 uv(i32 tile, u32 width, u32 height) const; // of a picture this large: left, top, right, bottom
 };
 
-// Axis-aligned block of cells, inclusive.
-struct CellRect {
-    i32 x0, y0, x1, y1;
-};
-
 // A block of tiles to paint with (D-221), row by row from the bottom left. An empty cell in it paints nothing.
 struct TileStamp {
     i32 width = 1, height = 1;
@@ -43,8 +39,8 @@ struct TileStamp {
 };
 
 // One layer of a tilemap: a sparse grid of tile indices, so levels can grow
-// in any direction without resizing. Cell (x, y) covers world units
-// [x, x+1) x [y, y+1) relative to the tilemap entity.
+// in any direction without resizing. The tilemap's grid says where a cell is
+// (TileGrid): a square one covers [x, x+1) x [y, y+1) relative to the entity.
 //
 // Reflection covers the layer settings; the cells are a private map that the
 // scene file reads and writes itself.
@@ -79,7 +75,9 @@ public:
     AYANA_FIELD(Advanced, Min = 0, Tooltip = "Pixels between two tiles")
     i32 spacing = 0;
     AYANA_FIELD(Advanced, DisplayName = "Tile Size", Min = 0.01, Step = 0.5, Tooltip = "In cells, from the cell's bottom left: 1 x 2 for tiles that are twice as tall")
-    math::vec2 tileSize{1.0f, 1.0f};
+    math::vec2 tileSize{1.0f, 1.0f}; // of cells as wide as they're tall: 1 x 0.5 covers an isometric one
+    AYANA_FIELD(Advanced, DisplayName = "Tile Offset", Step = 0.1, Tooltip = "Moves the pictures, not the cells: for blocks whose top is the cell")
+    math::vec2 tileOffset{0.0f, 0.0f};
 
     i32 get(i32 x, i32 y) const;
     void set(i32 x, i32 y, i32 tile); // kEmpty erases
@@ -97,28 +95,30 @@ public:
 
     // The layer's cells in blocks of kChunk x kChunk, for drawing (D-217).
     static constexpr i32 kChunk = 32;
+    static constexpr i32 kLines = kChunk * 2; // the most lines (TileGrid::line) that a block's cells are on
     struct DrawnChunk {
         i32 x, y; // its first cell
-        const std::shared_ptr<const render::SpriteChunk>& sprites; // row by row from the bottom, in cells
-        std::span<const u16, kChunk + 1> rows;                     // where each row starts in it, and the end
+        const std::shared_ptr<const render::SpriteChunk>& sprites; // from the farthest line to the nearest
+        i32 line;                                                  // the farthest; the next one is 1 less
+        std::span<const u16, kLines + 1> lines;                    // where each starts in it, and the end
     };
-    // Calls fn for the blocks with tiles of the sheet's across x down cells that have a cell in x0..x1, y0..y1. A
-    // block's sprites are made the first time and again after one of its cells, or the tileset, changed.
-    void drawChunks(const render::CachedTexture& sheet, const Tileset& tiles, const CellRect& in,
+    // Calls fn for the blocks that have a cell in `in`, the farther ones first. A block's sprites are made the first
+    // time, and again after one of its cells, the tileset or the grid changed.
+    void drawChunks(const render::CachedTexture& sheet, const Tileset& tiles, const TileGrid& grid, const CellRect& in,
                     const std::function<void(const DrawnChunk&)>& fn) const;
     // Inclusive bounds of the non-empty cells; false if the layer is empty.
     bool bounds(i32& minX, i32& minY, i32& maxX, i32& maxY) const;
 
     // Fills the rectangle between two corner cells (inclusive, any order).
     void fillRect(i32 x0, i32 y0, i32 x1, i32 y1, i32 tile);
-    // Replaces the 4-connected region of cells equal to the one at (x, y).
+    // Replaces the region of cells equal to the one at (x, y), side to side.
     // Empty space is unbounded, so the fill stays inside the layer's bounds
     // grown by `around` cells. Returns the number of cells changed.
-    usize floodFill(i32 x, i32 y, i32 tile, i32 around = 1);
-    // The cells that would change: the 4-connected region of (x, y), inside the same bounds.
-    std::vector<std::pair<i32, i32>> connected(i32 x, i32 y, i32 around = 1) const;
+    usize floodFill(i32 x, i32 y, i32 tile, i32 around = 1, const TileGrid& grid = {});
+    // The cells that would change: the region of (x, y), inside the same bounds.
+    std::vector<std::pair<i32, i32>> connected(i32 x, i32 y, i32 around = 1, const TileGrid& grid = {}) const;
     // The same, for cells whose tile is `like` the clicked one.
-    std::vector<std::pair<i32, i32>> connected(i32 x, i32 y, i32 around, const std::function<bool(i32 tile)>& like) const;
+    std::vector<std::pair<i32, i32>> connected(i32 x, i32 y, i32 around, const std::function<bool(i32 tile)>& like, const TileGrid& grid = {}) const;
 
     // Paints the rectangle between two corner cells with the stamp, repeated. Its bottom left tile goes to (originX,
     // originY), wherever that is, so that strokes with the same origin join up.
@@ -130,10 +130,12 @@ private:
     static u64 key(i32 x, i32 y) { return (u64{static_cast<u32>(x)} << 32) | static_cast<u32>(y); }
     struct Drawn { // a chunk's sprites, and what they were made for
         std::shared_ptr<const render::SpriteChunk> sprites;
-        std::array<u16, kChunk + 1> rows{};
+        std::array<u16, kLines + 1> lines{};
         math::vec4 region{};
-        std::array<i32, 6> grid{}; // columns, rows, tile size, margin and spacing
-        math::vec2 size{};
+        std::array<i32, 6> sheet{}; // columns, rows, tile size, margin and spacing
+        TileGridShape shape = TileGridShape::Square;
+        float cellHeight = 1.0f;
+        math::vec2 size{}, offset{};
         float opacity = 1.0f;
     };
     struct Chunk {
@@ -153,14 +155,6 @@ private:
 // shapes also means fewer seams between neighbouring boxes.
 std::vector<CellRect> mergeCells(const TileLayer& layer);
 
-// The edges around a layer's cells as closed loops of corners, in cells (D-216): counter-clockwise around each group of
-// cells, clockwise around each hole. Straight runs are one edge. Cells that only touch at a corner get loops of their own.
-struct CellCorner {
-    i32 x, y;
-    bool operator==(const CellCorner&) const = default;
-};
-std::vector<std::vector<CellCorner>> outlineCells(const TileLayer& layer);
-
 // A grid of tiles drawn from a tileset. A layer can have one of its own.
 AYANA_COMPONENT(Category = "Rendering", Icon = "grid-2x2")
 struct Tilemap {
@@ -169,10 +163,15 @@ struct Tilemap {
     std::string tileset;          // texture asset path
     i32 columns = 8;
     i32 rows = 4;
+    AYANA_FIELD(Tooltip = "The shape of a cell. Hexagonal has a point on top, Hexagonal Flat a side")
+    TileGridShape grid = TileGridShape::Square;
+    AYANA_FIELD(DisplayName = "Cell Height", Min = 0, Step = 0.05, Tooltip = "Of a cell that's 1 wide. 0 is the usual: 0.5 for isometric, a regular hexagon's")
+    float cellHeight = 0.0f; // not for square cells
     std::vector<TileLayer> layers;
     AYANA_FIELD(Hidden)
     i32 activeLayer = 0;          // layer the editor paints into
 
+    TileGrid cells() const { return TileGrid::of(grid, cellHeight); }
     TileLayer* active() {
         return activeLayer >= 0 && activeLayer < static_cast<i32>(layers.size()) ? &layers[static_cast<usize>(activeLayer)]
                                                                                  : nullptr;
@@ -184,5 +183,7 @@ struct Tilemap {
 
 // Inclusive bounds of the cells in a map's visible layers; false if they're all empty.
 bool tileBounds(const Tilemap& map, CellRect& out);
+// The same as a rectangle in the map's own space: left, bottom, right, top.
+bool tileExtent(const Tilemap& map, math::vec4& out);
 
 } // namespace ayana::scene

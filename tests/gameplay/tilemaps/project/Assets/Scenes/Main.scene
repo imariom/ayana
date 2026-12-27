@@ -114,3 +114,35 @@ entity 00000000000000000000000000000a04 {
     ]
   }
 }
+
+entity 00000000000000000000000000000a05 {
+  EntityInfo {
+    name "Hive"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (60 0 0)
+    rotation (0 0 0 1)
+    scale (2 2 1)
+  }
+  Tilemap {
+    enabled true
+    tileset @00000000000000000000000000000b01 "Textures/terrain.png"
+    columns 3
+    rows 3
+    grid Hexagonal
+    layers [
+      {
+        name "Ground"
+        order 0
+        visible true
+        collision true
+        cells [
+          1 1 4
+        ]
+      }
+    ]
+  }
+}

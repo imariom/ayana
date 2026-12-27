@@ -73,7 +73,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids"};
 
 } // namespace
 
@@ -592,6 +592,63 @@ void EditorApp::debugWorkflow() {
             m_ctx.selectedAsset = "level.tmx";
         });
         w.then(12, [expect] { expect(w.find("asset.solid") != nullptr, "the Inspector has the map's settings"); });
+    }
+
+    if (name == "tile-grids") { // isometric and hexagonal cells, painted with the mouse (D-377)
+        static scene::EntityId map;
+        static const auto tiles = [this] { // never null: an undo too many removes the map
+            static scene::Tilemap none{.layers = {scene::TileLayer{}}};
+            scene::Tilemap* t = m_scene.exists(map) ? m_scene.get<scene::Tilemap>(map) : nullptr;
+            return t && !t->layers.empty() ? t : &none;
+        };
+        const auto aim = [this](scene::Cell cell, math::vec2 from) { // at a point of a cell: `from` its middle, in cells
+            w.then(2, [this, cell, from] {
+                const scene::TileGrid grid = tiles()->cells();
+                const math::vec2 p = grid.center(cell.x, cell.y) + math::vec2{from.x, from.y * grid.height};
+                const math::vec2 at = m_ctx.camera2D->worldToScreen(p, {m_ctx.viewportSize.x, m_ctx.viewportSize.y}, m_ctx.framebufferScale);
+                ImGui::GetIO().AddMousePosEvent(m_ctx.viewportPos.x + at.x, m_ctx.viewportPos.y + at.y);
+            });
+        };
+        const auto press = [](bool down) { w.then(2, [down] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down); }); };
+        w.then(1, [this] {
+            m_ctx.dimension = 1;
+            map = m_commands.create(EditorCommands::Create::Tilemap, scene::kNoEntity, math::vec3{});
+            for (const scene::EntityId e : m_scene.all()) // nothing else to click on
+                if (e != map && m_scene.parent(e) == scene::kNoEntity) m_scene.info(e).active = false;
+            m_ctx.camera2D->position = {3.0f, 0.0f};
+            showPanel("Inspector");
+        });
+        click("scene.task.brush");
+        // The mouse near the lower right edge of a cell, where a square one would already be another.
+        const auto paints = [this, aim, press, click, expect](const char* kind, const char* before, const char* label, scene::TileGridShape shape, scene::Cell at, math::vec2 from) {
+            click(std::string("combo.") + before);
+            click(std::string("menu.") + label);
+            w.then(4, [expect, kind, shape] {
+                const scene::Tilemap& t = *tiles();
+                expect(t.grid == shape, std::format("the Inspector makes the grid {}", kind));
+                expect(!t.layers.empty() && t.layers[0].tileSize.y == 1.0f, "and its tiles keep their picture's shape");
+            });
+            aim(at, from);
+            press(true);
+            press(false);
+            w.then(2, [expect, kind, at] {
+                const scene::TileLayer& layer = tiles()->layers[0];
+                expect(layer.size() == 1 && layer.get(at.x, at.y) >= 0, std::format("a click paints the {} cell under the mouse", kind));
+            });
+            w.then(2, [this] { m_commands.undo(); });
+            w.then(2, [expect] { expect(tiles()->layers[0].size() == 0, "and undo takes it back"); });
+        };
+        paints("isometric", "Square", "Isometric", scene::TileGridShape::Isometric, {2, 1}, {0.2f, -0.2f});
+        paints("hexagonal", "Isometric", "Hexagonal", scene::TileGridShape::Hexagonal, {3, 1}, {0.22f, -0.3f});
+        w.then(2, [expect] { // something to look at
+            scene::TileLayer& layer = tiles()->layers[0];
+            for (i32 i = 0; i < 6; ++i) {
+                const scene::Cell c = tiles()->cells().neighbor({2, 0}, i);
+                layer.set(c.x, c.y, 1);
+            }
+            expect(layer.size() == 6, "a ring of six around a cell");
+        });
+        w.then(4, [] {});
     }
 
     if (name == "ground") { // a terrain shaped and painted with the mouse (D-367)
