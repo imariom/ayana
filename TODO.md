@@ -815,7 +815,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: painting, sorting, collision and pathfinding work on both
   - Depends on: 1.4, 1.7
   - Approach: put cell-to-world conversion behind a grid type
-  - Docs: manual 2d/tile-grids, tutorial hexagon-board
+  - Docs: manual 2d/tile-grids, tutorial hexagon-board, docs/samples/hexfield
 
 - [x] **6.5 Inverse kinematics for 2D bones, and Spine import** `[2D]` `[L]` (D-378)
   - Why: smooth character animation with few images
@@ -839,7 +839,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: noise, rooms-and-corridors and rule-based generators work from scripts with a seed
   - Depends on: 1.10, 6.4
   - Approach: an engine library over the tile API
-  - Docs: manual 2d/made-levels, tutorial endless-dungeon
+  - Docs: manual 2d/made-levels, tutorial endless-dungeon, docs/samples/hexfield
 
 - [ ] **6.8 D3D12 and console readiness** `[REACH]` `[XL]`
   - Why: best Windows support, and a step toward consoles
