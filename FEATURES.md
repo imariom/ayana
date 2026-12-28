@@ -105,7 +105,7 @@ Last checked against the code on 2026-12-27.
 | Pixel-perfect camera | Whole-pixel scaling and snapping | D-218 | A fixed virtual resolution with bars around it |
 | Follow camera and parallax | Dead zone, bounds, zoom, shake and layers that move slower | D-218, D-219 | |
 | Tilemaps | Large maps with layers and merged collision | D-217 | Normal maps on tiles |
-| Isometric and hexagonal grids | Painting, collision, shadows, sorting, pathfinding and scripts on diamonds and hexagons | D-377 | Terrains that fit hexagons; heights |
+| Isometric and hexagonal grids | Painting, collision, shadows, sorting, pathfinding and scripts on diamonds and hexagons | D-377, [Hexfield](docs/samples/hexfield.md) | Terrains that fit hexagons; heights |
 | Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376, [Two Maps](docs/samples/two-maps.md) | Zstandard; mirrored tiles' own collision shapes |
 | Terrains and area painting | Tiles pick their own edges; a painted forest makes its own tiles by rules | D-222, D-283 | |
 | Animation | Clips with events, and state machines | D-190 | |
@@ -113,7 +113,7 @@ Last checked against the code on 2026-12-27.
 | Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378 | |
 | Characters from Spine | Placed like prefabs: animations with events, meshes, constraints and outfits; exporting again updates the scene | D-378 | Clipping, physics constraints, a second atlas page, `.skel` files |
 | Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379 | Holes; lines that change width; gradients |
-| Levels made by rules | Rooms with corridors, caves, noise and rules drawn as small pictures, from scripts; the same level for a seed on every platform | D-380 | In the editor; wave function collapse; 3D levels |
+| Levels made by rules | Rooms with corridors, caves, noise and rules drawn as small pictures, from scripts; the same level for a seed on every platform | D-380, [Hexfield](docs/samples/hexfield.md) | In the editor; wave function collapse; 3D levels |
 | Physics | Bodies, polygon colliders, triggers, joints, forces, one-way platforms, rays and shape casts | D-187, D-212 | |
 | Character controller | Slopes, steps and moving platforms | D-215 | |
 | Lights and shadows | Round lights and cones with soft shadows, patterns, beams, normal maps and glow | D-141, D-278, D-356 | |
