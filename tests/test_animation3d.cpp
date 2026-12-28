@@ -400,3 +400,46 @@ TEST_CASE("inverse kinematics: a head looks at a point, but no further round tha
     lookToward(rig, p, foot, eye - ahead(p)); // right behind: somewhere round, not nowhere
     CHECK(std::isfinite(ahead(p).x));
 }
+
+TEST_CASE("Animator 3D: many at once are posed as each would be alone, with their events in order") { // D-386
+    Stage g("state = Bend 1 Bend\nstart = Bend\nevent = 0.4 left Bend\n"), alone("state = Bend 1 Bend\nstart = Bend\nevent = 0.4 left Bend\n");
+    const auto pace = [](int i) { return 0.5f + 0.01f * static_cast<float>(i); };
+    std::vector<EntityId> all;
+    for (int i = 0; i < 100; ++i) {
+        all.push_back(g.s.duplicate(g.e));
+        g.s.get<Animator3D>(all.back())->speed = pace(i);
+    }
+    usize events = 0;
+    for (int f = 0; f < 50; ++f) {
+        const auto heard = g.system.update(g.s, 1.0f / 30.0f);
+        events += heard.size();
+        for (usize i = 1; i < heard.size(); ++i) CHECK(std::ranges::find(all, heard[i - 1].entity) >= std::ranges::find(all, heard[i].entity)); // as they come in the scene: a duplicate is right after its original
+    }
+    CHECK(events >= 100);
+    for (const int i : {0, 37, 99}) {
+        Animator3D& one = *alone.s.get<Animator3D>(alone.e);
+        one.loaded.clear();
+        one.speed = pace(i);
+        for (int f = 0; f < 50; ++f) alone.system.update(alone.s, 1.0f / 30.0f);
+        const Animator3D& same = *g.s.get<Animator3D>(all[static_cast<usize>(i)]);
+        REQUIRE(same.joints.size() == one.joints.size());
+        for (usize k = 0; k < one.joints.size(); ++k) CHECK(near(same.joints[k].cols[3].xyz(), one.joints[k].cols[3].xyz(), 1e-5f));
+    }
+}
+
+TEST_CASE("Animator 3D: Start Anywhere puts each somewhere else in the clip, without what it skipped") {
+    Stage g("state = Bend 1 Bend\nstart = Bend\nevent = 0.1 early Bend\n");
+    std::vector<EntityId> all;
+    for (int i = 0; i < 40; ++i) {
+        all.push_back(g.s.duplicate(g.e));
+        g.s.get<Animator3D>(all.back())->startAnywhere = true;
+    }
+    usize early = g.system.update(g.s, 0.001f).size();
+    CHECK(early <= 1);
+    std::array<int, 4> quarters{};
+    for (const EntityId e : all) ++quarters[static_cast<usize>(g.s.get<Animator3D>(e)->runs[0].tracks[0].phase * 4.0f) % 4];
+    for (const int n : quarters) CHECK(n >= 5);
+    for (int i = 0; i < 100; ++i) early += g.system.update(g.s, 0.01f).size();
+    CHECK(early >= 40); // and then each plays on from there
+    CHECK(early <= 42);
+}

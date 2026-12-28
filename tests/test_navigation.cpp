@@ -284,3 +284,40 @@ TEST_CASE("Navigation: walkers keep out of each other's way") {
     CHECK(arrived == 8);
     CHECK(closest(false, arrived) < 0.4f);
 }
+
+TEST_CASE("Navigation: a crowd of 420 gets where it's going, and one that grows goes on as it was") { // D-386
+    Level l;
+    l.scene.transform(l.scene.all().front()).scale = {5, 1, 5}; // a floor of 100 by 100
+    std::vector<EntityId> all;
+    std::vector<vec3> goals;
+    const auto send = [&](int from, int to) { // rows on the left go to the right, those on the right to the left
+        for (int i = from; i < to; ++i) {
+            const float side = i % 2 ? 1.0f : -1.0f, x = side * (5.0f + static_cast<float>(i / 2 % 7) * 1.6f), z = static_cast<float>(i / 14) * 1.8f - 27.0f;
+            all.push_back(l.walker({x, 0, z}));
+            goals.push_back({side * (static_cast<float>(i / 2 % 7) * 1.6f - 14.6f), 0, z}); // who starts in front goes furthest
+            REQUIRE(l.walk(all.back(), goals.back()));
+        }
+    };
+    send(0, 60);
+    l.run(2);
+    const vec3 before = l.at(all[0]);
+    CHECK(flat(before, {-5, 0, -27}) > 4.0f);
+    send(60, 420); // more than there was room for, twice over: the first ones don't stop or jump
+    l.nav.update(l.scene, 1.0f / 60.0f);
+    CHECK(flat(l.at(all[0]), before) > 0.02f);
+    CHECK(flat(l.at(all[0]), before) < 0.08f);
+    for (int k = 0; k < 40; ++k) l.scene.destroy(all[static_cast<usize>(100 + k)]); // some leave on the way, and others take their places
+    l.run(1.0f / 30.0f);
+    int through = 0, pairs = 0;
+    l.run(27, [&, n = 0]() mutable {
+        if (++n % 60) return;
+        for (usize i = 0; i < all.size(); ++i)
+            for (usize k = 0; k < i; ++k)
+                if (l.scene.exists(all[i]) && l.scene.exists(all[k]) && std::abs(l.at(all[i]).z - l.at(all[k]).z) < 2.0f) ++pairs, through += flat(l.at(all[i]), l.at(all[k])) < 0.35f;
+    }, 1.0f / 30.0f);
+    int arrived = 0;
+    for (usize i = 0; i < all.size(); ++i) arrived += l.scene.exists(all[i]) && !l.nav.walking(all[i]) && flat(l.at(all[i]), goals[i]) < 4.1f;
+    CHECK(arrived >= 370); // of 380: where a row of others stands in the way, they settle a few steps off
+    CHECK(pairs > 1000);
+    CHECK(through * 200 < pairs); // hardly anyone walks through another
+}

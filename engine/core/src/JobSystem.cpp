@@ -94,4 +94,9 @@ void JobSystem::parallelFor(u32 count, u32 grain, const std::function<void(u32, 
     wait(counter);
 }
 
+JobSystem& sharedWorkers() {
+    static JobSystem jobs;
+    return jobs;
+}
+
 } // namespace ayana

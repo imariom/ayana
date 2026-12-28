@@ -34,14 +34,14 @@ Last checked against the code on 2026-12-27.
 | [2D](#2d) | 26 | 10 |
 | [3D: picture](#3d-picture) | 16 | 9 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
-| [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
+| [3D: movement and effects](#3d-movement-and-effects) | 14 | 11 |
 | [Scripting](#scripting) | 10 | 4 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 4 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **125** | **64** |
+| **All** | **126** | **65** |
 
-**Still to build:** 14 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 13 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -171,6 +171,7 @@ Last checked against the code on 2026-12-27.
 | Feet, hands and heads | Feet on uneven ground, hands that reach, heads that look | D-263 | |
 | Motion matching | Natural starts, turns and stops | D-291, [Stroll](docs/samples/stroll.md) | A library from motion capture files |
 | Navigation | A map of where characters can walk, finding the way, and keeping out of each other's | D-264 | Links to jump across, areas that cost more, moving obstacles |
+| Crowds | Thousands of animated characters that find their ways and keep apart | D-386 | Flat pictures for the furthest; steering on several threads |
 | GPU particles | Hundreds of thousands, bouncing off the scene | D-287 | Light from lamps; shadows |
 | Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |
@@ -242,7 +243,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
-| [Crowds](#crowds) | 3D | `L` | Cities and large battles |
 | [VR and AR](#vr-and-ar) | 3D | `XL` | A separate audience |
 | [Behavior trees and AI perception](#behavior-trees-and-ai-perception) | Gameplay | `L` | Reusable enemy logic |
 | [Gameplay frameworks](#gameplay-frameworks) | Gameplay | `XL` | Abilities, inventory, quests and dialogue recur in many games |
@@ -337,16 +337,6 @@ Size `XL`.
 * **Approach:** to be planned; the undo steps (D-036) are already small changes that could be sent
 
 ## 3D, to build
-
-### Crowds
-
-Size `L`, task 6.11 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** cities and large battles
-* **Current state:** characters already keep out of each other's way on a Navigation Mesh (Detour Crowd, `engine/navigation/src/NavMesh.cpp`); nothing made or measured for a thousand of them
-* **Done when:** 1,000 animated agents move at 60 frames per second
-* **Depends on:** 3.7, 3.9, 3.11
-* **Approach:** Detour Crowd with GPU skinning
 
 ### VR and AR
 

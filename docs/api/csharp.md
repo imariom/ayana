@@ -633,6 +633,7 @@ Plays the animations inside the model that this object's Mesh Renderer shows (TO
 | `Speed` | `float` | get, set |  |
 | `Loop` | `bool` | get, set |  |
 | `Fade` | `float` | get, set |  |
+| `StartAnywhere` | `bool` | get, set | D-386 |
 | `Animator` | `string` | get, set |  |
 | `RootMotion` | `bool` | get, set |  |
 | `RootJoint` | `string` | get, set |  |

@@ -66,6 +66,20 @@ TEST_CASE("setParent reorders siblings, keeps world transforms and rejects cycle
     CHECK(s.parent(a) == kNoEntity);
 }
 
+TEST_CASE("unique names: the smallest number that's free, among the siblings alone") {
+    Scene s;
+    const EntityId box = s.create("Box");
+    for (const char* n : {"Tree", "Tree (2)", "Tree (03)", "Tree (x)", "Treehouse", "Tree (99999999999999999999)"}) s.create(n);
+    s.create("Bush", box);
+    CHECK(s.uniqueName("Tree", kNoEntity) == "Tree (1)");
+    CHECK(s.uniqueName("Tree (2)", kNoEntity) == "Tree (1)");
+    s.create("Tree (1)");
+    CHECK(s.uniqueName("Tree", kNoEntity) == "Tree (3)");
+    CHECK(s.uniqueName("Bush", kNoEntity) == "Bush");
+    CHECK(s.uniqueName("Bush", box) == "Bush (1)");
+    CHECK(s.uniqueName("Bush (7)", kNoEntity) == "Bush");
+}
+
 TEST_CASE("duplicate copies the subtree next to the original with a unique name") {
     Scene s;
     const EntityId a = s.create("Cube");
