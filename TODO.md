@@ -862,7 +862,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: reflections or shadows are traced in hardware where there is any, and look alike where there isn't
   - Depends on: 5.7, 5.12
   - Approach: Metal's and Vulkan's ray tracing behind the RHI. DLSS has its own license and needs approval
-  - Docs: manual 3d/reflections, tutorial hall-of-mirrors
+  - Docs: manual 3d/reflections, tutorial hall-of-mirrors, docs/samples/gallery-of-mirrors
 
 - [x] **6.11 Crowds** `[3D]` `[L]` (D-386)
   - Why: cities and large battles

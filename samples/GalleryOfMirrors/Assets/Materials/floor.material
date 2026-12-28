@@ -1,0 +1,4 @@
+base_color = 1 1 1
+base_color_texture = Textures/floor.png
+roughness = 0.09
+tiling = 6 12

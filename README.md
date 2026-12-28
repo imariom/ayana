@@ -272,6 +272,7 @@ samples/Sketchbook  three pages to draw on: textures made by a script, colors fr
 samples/TwoMaps   a meadow made in Tiled and caves made in LDtk, played as one level (docs/samples/two-maps.md)
 samples/Hexfield  an island that's another one each time, on hexagons or diamonds, and gems to find on it (docs/samples/hexfield.md)
 samples/Inkwood   a wood of vector shapes at dusk, and a wanderer on bones whose feet find the ground (docs/samples/inkwood.md)
+samples/GalleryOfMirrors  a hall of mirrors, traced by the graphics card or not, to compare (docs/samples/gallery-of-mirrors.md)
 samples/Surfaces  lacquer, velvet, wax and leaves, each beside the same thing plain (docs/samples/surfaces.md)
 samples/Stroll    the explorer steered by the stick, moved by motion matching (docs/samples/stroll.md)
 samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswept.md)
