@@ -454,8 +454,9 @@ rhi::PipelineHandle VirtualGeometry::pipeline(Look look) {
     rhi::PipelineHandle& p = m_draw[look.value()];
     if (p) return p;
     const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
-        if (look.rich && look.rays) return m_ctx.shader(shaders::mesh_rich_rays::codes(), stage, entry, entry);
-        if (look.rays) return m_ctx.shader(shaders::mesh_pbr_rays::codes(), stage, entry, entry);
+        const bool rays = look.rays && stage == rhi::ShaderStage::Fragment;
+        if (look.rich && rays) return m_ctx.shader(shaders::mesh_rich_rays::codes(), stage, entry, entry);
+        if (rays) return m_ctx.shader(shaders::mesh_pbr_rays::codes(), stage, entry, entry);
         if (look.rich) return m_ctx.shader(shaders::mesh_rich::codes(), stage, entry, entry);
         return m_ctx.shader(shaders::mesh_pbr::codes(), stage, entry, entry);
     };
