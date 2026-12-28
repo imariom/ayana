@@ -16,7 +16,7 @@ struct alignas(16) ShaftUniforms {
 
 Shafts::Shafts(Context& ctx) : m_ctx(ctx) {
     const auto shader = [&](rhi::ShaderStage stage, std::string_view entry, std::string_view name) {
-        return ctx.shader(shaders::shafts::metalCode(), shaders::shafts::spirvCode(), stage, entry, name);
+        return ctx.shader(shaders::shafts::codes(), stage, entry, name);
     };
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.textureLayout, ctx.uniformLayout};
     rhi::GraphicsPipelineDesc desc{.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain", "shafts.vs"),

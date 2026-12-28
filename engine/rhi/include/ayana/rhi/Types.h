@@ -194,7 +194,7 @@ enum class ShaderCodeFormat : u8 {
     MetalSource,  // MSL text, compiled by the driver at load time
     MetalLibrary, // precompiled .metallib
     SpirV,
-    Dxil,
+    Dxil, // a pack with a container for each entry point (engine/rhi/d3d12/Dxil.h)
     Wgsl,
 };
 
@@ -221,6 +221,7 @@ struct DescriptorBinding {
     u32 binding = 0;
     DescriptorType type = DescriptorType::UniformBuffer;
     ShaderStage stages = ShaderStage::AllGraphics;
+    bool writes = false; // a StorageBuffer that a shader declares as RWStructuredBuffer: Direct3D binds those another way
 };
 
 struct DescriptorSetLayoutDesc {

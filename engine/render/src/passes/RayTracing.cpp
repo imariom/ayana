@@ -47,9 +47,9 @@ RayTracing::RayTracing(Context& ctx) : m_ctx(ctx) {
     std::vector<rhi::DescriptorBinding> bindings{{0, DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Compute}};
     for (u32 i = 1; i < 8; ++i) bindings.push_back({i, DescriptorType::StorageBuffer, rhi::ShaderStage::Compute});
     m_layout = d.createDescriptorSetLayout({bindings});
-    m_read = ctx.computePipeline({.shader = ctx.shader(shaders::ray_triangles::metalCode(), shaders::ray_triangles::spirvCode(), rhi::ShaderStage::Compute, "csTriangles", "ray_triangles"),
+    m_read = ctx.computePipeline({.shader = ctx.shader(shaders::ray_triangles::codes(), rhi::ShaderStage::Compute, "csTriangles", "ray_triangles"),
                                   .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "RayTriangles"});
-    const auto shader = [&](rhi::ShaderStage stage, const char* entry) { return ctx.shader(shaders::decal_picture::metalCode(), shaders::decal_picture::spirvCode(), stage, entry, "decal_picture"); };
+    const auto shader = [&](rhi::ShaderStage stage, const char* entry) { return ctx.shader(shaders::decal_picture::codes(), stage, entry, "decal_picture"); };
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout, ctx.textureLayout};
     m_picture = ctx.pipeline({.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain"), .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsMain"), .setLayouts = layouts,
                               .cullMode = rhi::CullMode::None, .colorFormats = {&kPictureFormat, 1}, .debugName = "RayPicture"});

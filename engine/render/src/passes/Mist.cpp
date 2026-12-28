@@ -19,7 +19,7 @@ Mist::Mist(Context& ctx) : m_ctx(ctx) {
                                                {9, DescriptorType::StorageTexture, kCompute}};
     m_layout = ctx.device.createDescriptorSetLayout({bindings});
     const auto pipeline = [&](const char* entry) {
-        return ctx.computePipeline({.shader = ctx.shader(shaders::mist_light::metalCode(), shaders::mist_light::spirvCode(), kCompute, entry, entry),
+        return ctx.computePipeline({.shader = ctx.shader(shaders::mist_light::codes(), kCompute, entry, entry),
                                     .setLayouts = {&m_layout, 1}, .groupX = 8, .groupY = 8, .debugName = entry});
     };
     m_light = pipeline("csLight");

@@ -342,7 +342,7 @@ TEST_CASE("custom shaders: compiled code is kept, and used where there's no comp
     REQUIRE(s.materials.shaders.get("one.shader"));
     render::setShaderCompiler({});
     render::ShaderCache game;
-    game.init(s.database, s.device->info().shaderFormat == rhi::ShaderCodeFormat::SpirV ? "spirv" : "metal");
+    game.init(s.database, rhi::shaderTarget(*s.device));
     const auto kept = game.get("one.shader");
     REQUIRE(kept);
     CHECK(kept->draws(render::ShaderUse::Sprite));

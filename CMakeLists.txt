@@ -54,7 +54,14 @@ endif()
 # Platform/RHI availability: Metal on Apple, Vulkan everywhere (loaded at runtime,
 # so building needs no Vulkan SDK). Without Vulkan, only Apple has a backend.
 option(AYANA_RHI_VULKAN "Build the Vulkan RHI backend (loads Vulkan at runtime via volk)" ON)
-if(APPLE OR AYANA_RHI_VULKAN)
+# Direct3D 12 on Windows. Its shaders are compiled with Microsoft's DXC (cmake/Dependencies.cmake).
+if(WIN32)
+    set(_ayana_d3d12 ON)
+else()
+    set(_ayana_d3d12 OFF)
+endif()
+option(AYANA_RHI_D3D12 "Build the Direct3D 12 RHI backend (Windows)" ${_ayana_d3d12})
+if(APPLE OR AYANA_RHI_VULKAN OR AYANA_RHI_D3D12)
     set(_ayana_has_backend ON)
 else()
     set(_ayana_has_backend OFF)

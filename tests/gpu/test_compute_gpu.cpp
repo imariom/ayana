@@ -33,12 +33,11 @@ struct Gpu {
 
     rhi::DescriptorSetLayoutHandle layout(std::initializer_list<DescriptorType> types, ShaderStage stages = ShaderStage::Compute) {
         std::vector<rhi::DescriptorBinding> b;
-        for (const DescriptorType t : types) b.push_back({static_cast<u32>(b.size()), t, stages});
+        for (const DescriptorType t : types) b.push_back({static_cast<u32>(b.size()), t, stages, t == DescriptorType::StorageBuffer}); // the tests write them all
         return device->createDescriptorSetLayout({b});
     }
-    template <typename T>
-    rhi::PipelineHandle compute(const char* entry, rhi::DescriptorSetLayoutHandle set, u32 x, u32 y, T metal, T spirv) {
-        const rhi::ShaderHandle s = device->createShader(rhi::shaderDesc(*device, metal, spirv, ShaderStage::Compute, entry, entry));
+    rhi::PipelineHandle compute(const char* entry, rhi::DescriptorSetLayoutHandle set, u32 x, u32 y, const shaders::ShaderCodes& codes) {
+        const rhi::ShaderHandle s = device->createShader(rhi::shaderDesc(*device, codes, ShaderStage::Compute, entry, entry));
         return device->createComputePipeline({.shader = s, .setLayouts = {&set, 1}, .groupX = x, .groupY = y, .debugName = entry});
     }
     rhi::BufferHandle buffer(u64 size, BufferUsage usage, MemoryType memory = MemoryType::GpuOnly, const void* data = nullptr) {
@@ -76,8 +75,8 @@ TEST_CASE("compute: shaders write buffers, and the next one reads what the last 
     rhi::Device& d = *gpu.device;
     constexpr u32 kCount = 1000;
     const auto set = gpu.layout({DescriptorType::UniformBufferDynamic, DescriptorType::StorageBuffer, DescriptorType::StorageBuffer});
-    const auto squares = gpu.compute("csSquares", set, 16, 1, shaders::compute::metalCode(), shaders::compute::spirvCode());
-    const auto sums = gpu.compute("csSums", set, 16, 1, shaders::compute::metalCode(), shaders::compute::spirvCode());
+    const auto squares = gpu.compute("csSquares", set, 16, 1, shaders::compute::codes());
+    const auto sums = gpu.compute("csSums", set, 16, 1, shaders::compute::codes());
     REQUIRE(squares);
     REQUIRE(sums);
     std::vector<u32> ring(128, 0); // two of them, 256 bytes apart
@@ -116,8 +115,8 @@ TEST_CASE("compute: a texture's mip levels, each made from the one above") {
     if (!gpu.device) return;
     rhi::Device& d = *gpu.device;
     const auto set = gpu.layout({DescriptorType::StorageTexture, DescriptorType::StorageTexture});
-    const auto place = gpu.compute("csPlace", set, 4, 4, shaders::compute_textures::metalCode(), shaders::compute_textures::spirvCode());
-    const auto largest = gpu.compute("csLargest", set, 4, 4, shaders::compute_textures::metalCode(), shaders::compute_textures::spirvCode());
+    const auto place = gpu.compute("csPlace", set, 4, 4, shaders::compute_textures::codes());
+    const auto largest = gpu.compute("csLargest", set, 4, 4, shaders::compute_textures::codes());
     REQUIRE(place);
     REQUIRE(largest);
     constexpr u32 kW = 24, kH = 16, kMips = 5;
@@ -164,9 +163,9 @@ TEST_CASE("compute: draws that a shader wrote, with some left out") {
     if (!gpu.device) return;
     rhi::Device& d = *gpu.device;
     const auto set = gpu.layout({DescriptorType::StorageBuffer});
-    const auto write = gpu.compute("csDraws", set, 4, 1, shaders::compute_draws::metalCode(), shaders::compute_draws::spirvCode());
+    const auto write = gpu.compute("csDraws", set, 4, 1, shaders::compute_draws::codes());
     const auto shader = [&](ShaderStage stage, const char* entry) {
-        return d.createShader(rhi::shaderDesc(d, shaders::compute_draws::metalCode(), shaders::compute_draws::spirvCode(), stage, entry, entry));
+        return d.createShader(rhi::shaderDesc(d, shaders::compute_draws::codes(), stage, entry, entry));
     };
     const rhi::Format format[] = {rhi::Format::RGBA8Unorm};
     const auto cells = d.createGraphicsPipeline({.vertexShader = shader(ShaderStage::Vertex, "vsCell"), .fragmentShader = shader(ShaderStage::Fragment, "fsCell"),

@@ -123,8 +123,7 @@ public:
     rhi::TextureHandle white; // one pixel
     rhi::DescriptorSetHandle whiteSet; // stands in for the light buffer when a view is unlit
 
-    rhi::ShaderHandle shader(std::span<const u8> msl, std::span<const u8> spirv, rhi::ShaderStage stage, std::string_view entry,
-                             std::string_view name);
+    rhi::ShaderHandle shader(const shaders::ShaderCodes& codes, rhi::ShaderStage stage, std::string_view entry, std::string_view name);
     rhi::PipelineHandle pipeline(const rhi::GraphicsPipelineDesc& desc);
     rhi::PipelineHandle computePipeline(const rhi::ComputePipelineDesc& desc);
     u32 pipelinesReady() const { return m_ready; }

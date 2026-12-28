@@ -316,7 +316,7 @@ bool EditorApp::init() {
 
     rhi::DeviceDesc deviceDesc;
     deviceDesc.enableValidation = m_prefs.gpuValidation;
-    m_device = rhi::createDevice(*backend, deviceDesc);
+    m_device = !m_options.rhi.empty() || (envRhi && *envRhi) ? rhi::createDevice(*backend, deviceDesc) : rhi::createDeviceOrAnother(*backend, deviceDesc);
     if (!m_device) return false; // the backend logged why (no loader, no Vulkan 1.3 device, ...)
     i32 pw = 0, ph = 0;
     m_window->sizeInPixels(pw, ph);
@@ -330,7 +330,7 @@ bool EditorApp::init() {
     // A development build reloads the engine's shaders when they're saved (TODO 4.4, D-277); an installed one has no
     // sources or compiler, and start() says no.
     m_shaderReload.start({m_options.shaderFolder.empty() ? std::filesystem::path(AYANA_SOURCE_DIR) / "shaders" : std::filesystem::path(m_options.shaderFolder),
-                          AYANA_SLANGC, m_device->info().shaderFormat == rhi::ShaderCodeFormat::SpirV ? "spirv" : "metal"});
+                          AYANA_SLANGC, rhi::shaderTarget(*m_device)});
 #endif
 
     m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");

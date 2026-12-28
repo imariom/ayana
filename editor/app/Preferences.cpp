@@ -701,12 +701,12 @@ void EditorApp::drawPreferences() {
             labels.push_back(b.name);
             if (b.name == m_prefs.rhi) cur = static_cast<int>(labels.size()) - 1;
         }
-        rows.push_back({7, "Graphics backend", std::format("Used at next launch (now: {})", m_device->info().backend == rhi::Backend::Vulkan ? "vulkan" : "metal"), combo("##rhi", labels[static_cast<usize>(cur)], labels, cur,
+        rows.push_back({7, "Graphics backend", std::format("Used at next launch (now: {})", rhi::toString(m_device->info().backend)), combo("##rhi", labels[static_cast<usize>(cur)], labels, cur,
                               [this, labels](int i) {
                                   m_prefs.rhi = i == 0 ? std::string() : labels[static_cast<usize>(i)];
                                   saveSettings();
                               }),
-                        {}, "metal vulkan rhi gpu renderer"});
+                        {}, "metal vulkan direct3d d3d12 directx rhi gpu renderer"});
     }
     rows.push_back({7, "This computer", "What the editor and Play run on", 
                     [this, muted = c.textSecondary.u32()](ImVec2 at) { // it was in the top bar (D-313)

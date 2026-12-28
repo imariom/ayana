@@ -281,7 +281,7 @@ public:
     void dispatch(u32 x, u32 y, u32 z) override;
     void buildAccelerations(std::span<const AccelerationHandle> triangles) override;
     void buildInstances(AccelerationHandle of, std::span<const AccelerationInstance> instances) override;
-    void drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) override;
+    void drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count, u32 instances) override;
     void setPipeline(PipelineHandle pipeline) override;
     void setViewport(const Viewport& vp) override;
     void setScissor(const Rect& rect) override;
@@ -1919,7 +1919,7 @@ void VulkanCommandList::dispatch(u32 x, u32 y, u32 z) {
     vkCmdDispatch(m_cb, x, y, z);
 }
 
-void VulkanCommandList::drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) {
+void VulkanCommandList::drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count, u32 /*instances*/) {
     Buffer* b = m_device.buffer(arguments);
     AYANA_VERIFY(b, "invalid buffer in drawIndexedIndirect");
     flushBindings();

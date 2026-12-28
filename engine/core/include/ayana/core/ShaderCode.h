@@ -12,7 +12,14 @@
 // anything in a game, and then code() is the embedded code.
 namespace ayana::shaders {
 
-// The code for a module ("sprite") and target ("metal", "spirv"): the replacement if there is one, else `embedded`.
+// A module's code for each graphics API: ayana::shaders::<name>::codes(). A target the build doesn't make is empty.
+struct ShaderCodes {
+    std::span<const u8> metal; // a library or source
+    std::span<const u8> spirv; // Vulkan
+    std::span<const u8> dxil;  // Direct3D 12, on Windows: a pack with a container for each entry point
+};
+
+// The code for a module ("sprite") and target ("metal", "spirv", "dxil"): the replacement if there is one, else `embedded`.
 // The span stays valid for the program's life.
 std::span<const u8> code(std::string_view module, std::string_view target, std::span<const u8> embedded);
 

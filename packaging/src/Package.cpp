@@ -216,6 +216,13 @@ bool compiledShaders(const assets::AssetDatabase& database, const fs::path& cach
         std::string error;
         bool ok = false;
     };
+    // For every backend the player may be asked for: Metal and Vulkan on a Mac, Vulkan and Direct3D 12 on Windows.
+    std::vector<const char*> targets{"spirv"};
+    if (kMac) targets.push_back("metal");
+#if defined(_WIN32)
+    if (!scripting::dxcFolder(scripting::shaderCompiler()).empty()) targets.push_back("dxil");
+    else if (!all.empty()) step("Direct3D's shader compiler isn't here, so the project's shaders are for Vulkan only");
+#endif
     std::vector<Job> jobs;
     for (const auto& [path, text] : all) {
         std::vector<std::string> wrong;
@@ -226,8 +233,7 @@ bool compiledShaders(const assets::AssetDatabase& database, const fs::path& cach
         }
         for (const render::ShaderUse use : {render::ShaderUse::Sprite, render::ShaderUse::Mesh}) {
             if (use == render::ShaderUse::Sprite ? !shader.sprite : !shader.mesh) continue;
-            for (const char* target : {"metal", "spirv"})
-                if (kMac || std::string_view(target) == "spirv") jobs.push_back({path, render::wrapShader(shader, text, use, path), target, {}}); // on a Mac either backend can be asked for
+            for (const char* target : targets) jobs.push_back({path, render::wrapShader(shader, text, use, path), target, {}});
         }
     }
     if (jobs.empty()) return true;

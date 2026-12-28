@@ -41,7 +41,7 @@ Last checked against the code on 2026-12-27.
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
 | **All** | **126** | **65** |
 
-**Still to build:** 13 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 12 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -50,9 +50,9 @@ Last checked against the code on 2026-12-27.
 | Feature | What it does | More | Still missing |
 |---|---|---|---|
 | macOS | Editor, player and packaged games, on Metal. The main development platform | | Signing for other people's Macs ([Part 2](#signing-and-notarization-on-macos)) |
-| Windows | Editor, player and packaged games, on Vulkan | | CI has no GPU there; tried on one real machine with Intel graphics |
+| Windows | Editor, player and packaged games, on Vulkan or Direct3D 12 | D-381 | CI has only a software GPU there; Vulkan was tried on one real machine with Intel graphics |
 | Linux | Editor, player and packaged games, on Vulkan | | Tested with software rendering; Wayland, the Steam Deck and real graphics cards untested |
-| Metal and Vulkan backends | One rendering interface with compute, indirect draws, GPU timings and compressed textures | D-029, D-268 | D3D12 and WebGPU |
+| Metal, Vulkan and Direct3D 12 backends | One rendering interface with compute, indirect draws, GPU timings and compressed textures. Direct3D 12 is a choice on Windows, and steps in when Vulkan can't start | D-029, D-268, D-381, D-387 | WebGPU |
 | Background loading | Textures, models and scenes load on worker threads; scripts can load ahead and follow the progress | D-206 | |
 | Fast first launch | Metal shaders are compiled when the engine is built | D-371 | All pipelines are made at startup, also unused ones |
 
@@ -239,7 +239,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Web export with a shareable link](#web-export-with-a-shareable-link) | Reaching players | `XL` | The easiest way to share a game |
 | [iOS and Android](#ios-and-android) | Reaching players | `XL` | The largest group of players |
 | [Live preview on a device](#live-preview-on-a-device) | Reaching players | `L` | See a change on a phone or handheld while editing |
-| [D3D12 and console readiness](#d3d12-and-console-readiness) | Reaching players | `XL` | Best Windows support, and a step toward consoles |
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
@@ -294,15 +293,6 @@ Size `L`.
 * **Depends on:** iOS and Android
 * **Approach:** to be planned
 
-### D3D12 and console readiness
-
-Size `XL`, task 6.8 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** best Windows support, and a step toward consoles
-* **Current state:** `engine/rhi/d3d12/README.md` only
-* **Done when:** all GPU tests pass on D3D12
-* **Depends on:** 3.11
-* **Approach:** a third RHI backend. Console code stays in private repositories (D-001)
 
 ## Making games with less code
 

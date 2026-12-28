@@ -54,8 +54,8 @@ VirtualGeometry::VirtualGeometry(Context& ctx) : m_ctx(ctx) {
     using rhi::ShaderStage;
     rhi::Device& d = ctx.device;
     const rhi::DescriptorBinding select[] = {{0, DescriptorType::UniformBufferDynamic, ShaderStage::Compute}, {1, DescriptorType::StorageBuffer, ShaderStage::Compute},
-                                             {2, DescriptorType::StorageBuffer, ShaderStage::Compute},        {3, DescriptorType::StorageBuffer, ShaderStage::Compute},
-                                             {4, DescriptorType::StorageBuffer, ShaderStage::Compute},        {5, DescriptorType::StorageBuffer, ShaderStage::Compute}};
+                                             {2, DescriptorType::StorageBuffer, ShaderStage::Compute},        {3, DescriptorType::StorageBuffer, ShaderStage::Compute, true},
+                                             {4, DescriptorType::StorageBuffer, ShaderStage::Compute, true},        {5, DescriptorType::StorageBuffer, ShaderStage::Compute, true}};
     m_selectLayout = d.createDescriptorSetLayout({select});
     // Binding 0 is mesh_pbr.slang's joints, which Metal's numbering counts: something stands in for them.
     const rhi::DescriptorBinding drawn[] = {{0, DescriptorType::StorageBuffer, ShaderStage::Vertex}, {1, DescriptorType::StorageBuffer, ShaderStage::Vertex}, {2, DescriptorType::StorageBuffer, ShaderStage::Vertex},
@@ -63,7 +63,7 @@ VirtualGeometry::VirtualGeometry(Context& ctx) : m_ctx(ctx) {
                                             {5, DescriptorType::StorageBuffer, ShaderStage::Fragment}};
     m_drawLayout = d.createDescriptorSetLayout({drawn});
     const auto shader = [&](const char* entry) {
-        return ctx.shader(shaders::virtual_geometry::metalCode(), shaders::virtual_geometry::spirvCode(), ShaderStage::Compute, entry, entry);
+        return ctx.shader(shaders::virtual_geometry::codes(), ShaderStage::Compute, entry, entry);
     };
     m_reset = ctx.computePipeline({.shader = shader("csReset"), .setLayouts = {&m_selectLayout, 1}, .groupX = 1, .debugName = "VirtualReset"});
     m_select = ctx.computePipeline({.shader = shader("csSelect"), .setLayouts = {&m_selectLayout, 1}, .groupX = 64, .debugName = "VirtualSelect"});
@@ -447,7 +447,7 @@ void VirtualGeometry::select(PassList& passes, const GpuMesh& mesh, Look look, r
         cmd.bindDescriptorSet(0, set, offsets);
         cmd.dispatch(1);
     }});
-    m_prepared.push_back({look, b.draw, b.drawSet, m_objects.set, textures});
+    m_prepared.push_back({look, b.draw, b.drawSet, m_objects.set, textures, b.room});
 }
 
 rhi::PipelineHandle VirtualGeometry::pipeline(Look look) {
@@ -455,10 +455,10 @@ rhi::PipelineHandle VirtualGeometry::pipeline(Look look) {
     if (p) return p;
     const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
         const bool rays = look.rays && stage == rhi::ShaderStage::Fragment;
-        if (look.rich && rays) return m_ctx.shader(shaders::mesh_rich_rays::metalCode(), shaders::mesh_rich_rays::spirvCode(), stage, entry, entry);
-        if (rays) return m_ctx.shader(shaders::mesh_pbr_rays::metalCode(), shaders::mesh_pbr_rays::spirvCode(), stage, entry, entry);
-        if (look.rich) return m_ctx.shader(shaders::mesh_rich::metalCode(), shaders::mesh_rich::spirvCode(), stage, entry, entry);
-        return m_ctx.shader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), stage, entry, entry);
+        if (look.rich && rays) return m_ctx.shader(shaders::mesh_rich_rays::codes(), stage, entry, entry);
+        if (rays) return m_ctx.shader(shaders::mesh_pbr_rays::codes(), stage, entry, entry);
+        if (look.rich) return m_ctx.shader(shaders::mesh_rich::codes(), stage, entry, entry);
+        return m_ctx.shader(shaders::mesh_pbr::codes(), stage, entry, entry);
     };
     const bool plain = !look.textured && !look.colored && !look.rich;
     const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_mapsLayout, m_viewLayout, m_drawLayout};
@@ -483,7 +483,7 @@ void VirtualGeometry::draw(rhi::CommandList& cmd, u32 frame, rhi::DescriptorSetH
         cmd.bindDescriptorSet(2, viewSet);
         cmd.bindDescriptorSet(3, p.set);
         cmd.setIndexBuffer(m_corners, rhi::IndexType::U16);
-        cmd.drawIndexedIndirect(p.draw, 0);
+        cmd.drawIndexedIndirect(p.draw, 0, 1, p.room);
         ++m_ctx.stats.drawCalls;
     }
 }

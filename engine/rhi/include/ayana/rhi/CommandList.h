@@ -47,7 +47,8 @@ public:
                              u32 firstInstance = 0) = 0;
 
     // `count` DrawIndexedArguments, one after the other from `offset`, as if each were a drawIndexed(). The buffer needs BufferUsage::Indirect.
-    virtual void drawIndexedIndirect(BufferHandle arguments, u64 offset = 0, u32 count = 1) = 0;
+    // `instances`: no draw has an instance number (firstInstance + instanceCount) above it. Only the GPU knows them, and Direct3D has to.
+    virtual void drawIndexedIndirect(BufferHandle arguments, u64 offset = 0, u32 count = 1, u32 instances = 1u << 16) = 0;
 
     virtual void barrier(std::span<const TextureBarrier> textures, std::span<const BufferBarrier> buffers = {}) = 0;
 

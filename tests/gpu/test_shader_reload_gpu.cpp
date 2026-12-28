@@ -4,6 +4,7 @@
 #include <ayana/render/Camera.h>
 #include <ayana/render/Mesh.h>
 #include <ayana/render/Renderer.h>
+#include <ayana/scripting/ShaderCompiler.h>
 #include <ayana/rhi/Device.h>
 #include <doctest/doctest.h>
 
@@ -66,18 +67,11 @@ std::vector<u8> magentaTonemap(const std::string& target) {
     REQUIRE(at != std::string::npos);
     text.replace(at, line.size(), "return float4(1.0, 0.0, 1.0, 1.0);");
     std::ofstream(dir / "tonemap.slang", std::ios::binary) << text;
-    const fs::path out = dir / "out.bin";
-    const std::string command = std::string("\"") + AYANA_SLANGC + "\" \"" + (dir / "tonemap.slang").string() + "\" -target " + target +
-                                (target == "spirv" ? " -fvk-use-entrypoint-name" : "") + " -I \"" + dir.string() + "\" -o \"" + out.string() + "\"";
-#if defined(_WIN32)
-    const int status = std::system(("\"" + command + "\"").c_str());
-#else
-    const int status = std::system(command.c_str());
-#endif
-    REQUIRE(status == 0);
-    std::ifstream f(out, std::ios::binary);
-    std::vector<u8> code{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-    f.close();
+    std::vector<u8> code;
+    std::string errors;
+    const bool compiled = scripting::compileShaderFile(AYANA_SLANGC, dir / "tonemap.slang", dir, target, code, errors);
+    INFO(errors);
+    REQUIRE(compiled);
     std::error_code ec;
     fs::remove_all(dir, ec);
     return code;
@@ -91,7 +85,7 @@ TEST_CASE("live shader reload: new code replaces the embedded one, and broken co
     if (!device) return; // no GPU here
     render::Renderer renderer;
     REQUIRE(renderer.init(*device, rhi::Format::BGRA8Unorm));
-    const std::string target = device->info().shaderFormat == rhi::ShaderCodeFormat::SpirV ? "spirv" : "metal";
+    const std::string target = rhi::shaderTarget(*device);
 
     render::RenderWorld world;
     world.drawGrid = world.drawSky = false;

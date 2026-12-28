@@ -186,7 +186,9 @@ int main(int argc, char** argv) {
             if (const auto image = assets::decodeImage(*bytes)) window->setIcon(image->width, image->height, image->rgba);
     if (fullscreen) window->setFullscreen(true);
 
-    auto device = rhi::createDevice(*backend);
+    // One that was asked for by name is the only one that will do.
+    const char* named = std::getenv("AYANA_RHI");
+    auto device = !options.rhi.empty() || (named && *named) ? rhi::createDevice(*backend) : rhi::createDeviceOrAnother(*backend);
     if (!device) return 1; // the backend logged why (no loader, no Vulkan 1.3 device, ...)
     i32 pw = 0, ph = 0;
     window->sizeInPixels(pw, ph);

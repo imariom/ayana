@@ -122,6 +122,7 @@ private:
         Look look;
         rhi::BufferHandle draw;
         rhi::DescriptorSetHandle set, objects, textures;
+        u32 room = 0; // for clusters: an instance each
     };
     std::vector<Prepared> m_prepared;
     std::vector<rhi::BufferHandle> m_copied; // from, in the passes of the last view

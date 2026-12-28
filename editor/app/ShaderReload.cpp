@@ -1,13 +1,11 @@
 #include "ShaderReload.h"
 
 #include <ayana/core/Log.h>
-#include <ayana/scripting/NativeModule.h>
+#include <ayana/scripting/ShaderCompiler.h>
 
 #include <algorithm>
-#include <atomic>
 #include <fstream>
 #include <iterator>
-#include <random>
 
 namespace ayana::editor {
 
@@ -20,16 +18,6 @@ std::string readText(const fs::path& path) {
     return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
 }
 
-std::string quoted(const fs::path& path) { return "\"" + path.string() + "\""; }
-
-// A name no other compile uses, also when two editors run.
-fs::path scratchFile(const std::string& module, const std::string& target) {
-    static std::atomic<u32> counter{0};
-    static const u32 salt = std::random_device{}();
-    return fs::temp_directory_path() /
-           ("ayana-shader-" + module + "-" + std::to_string(salt) + "-" + std::to_string(counter++) + (target == "metal" ? ".metal" : ".spv"));
-}
-
 } // namespace
 
 ShaderReload::~ShaderReload() {
@@ -38,7 +26,7 @@ ShaderReload::~ShaderReload() {
 
 bool ShaderReload::start(Setup setup) {
     std::error_code ec;
-    if (setup.target != "metal" && setup.target != "spirv") return false;
+    if (setup.target != "metal" && setup.target != "spirv" && setup.target != "dxil") return false;
     if (!fs::is_directory(setup.folder, ec) || !fs::is_regular_file(setup.slangc, ec)) return false;
     m_setup = std::move(setup);
     m_active = true;
@@ -91,27 +79,8 @@ std::vector<std::string> ShaderReload::touched(const fs::path& folder, const fs:
 }
 
 bool ShaderReload::compile(const Setup& setup, const std::string& module, std::vector<u8>& code, std::string& errors) {
-    const fs::path out = scratchFile(module, setup.target);
-    // The same flags as the build's (cmake/Shaders.cmake), for one target.
-    std::string command = quoted(setup.slangc) + " " + quoted(setup.folder / (module + ".slang")) + " -target " + setup.target +
-                          (setup.target == "spirv" ? " -fvk-use-entrypoint-name" : "") + " -I " + quoted(setup.folder) + " -o " + quoted(out);
-    std::string output;
-    const int status = scripting::runProcess(std::move(command), output);
-    std::error_code ec;
-    if (status != 0 || !fs::is_regular_file(out, ec)) {
-        errors = output.empty() ? "slangc failed with status " + std::to_string(status) : output;
-        fs::remove(out, ec);
-        return false;
-    }
-    std::ifstream f(out, std::ios::binary);
-    code.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-    f.close();
-    fs::remove(out, ec);
-    if (code.empty()) {
-        errors = "slangc wrote nothing for " + module;
-        return false;
-    }
-    return true;
+    code.clear();
+    return scripting::compileShaderFile(setup.slangc, setup.folder / (module + ".slang"), setup.folder, setup.target, code, errors);
 }
 
 std::optional<ShaderReload::Result> ShaderReload::poll() {

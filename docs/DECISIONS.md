@@ -4150,6 +4150,14 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-387 The Windows editor ships with Microsoft's shader compiler (2026-12-28)
+
+* **`dxcompiler.dll` and `dxil.dll` are installed beside `slangc`,** so an editor on any Windows PC compiles a project's own shaders for Direct3D 12 and packages them. Before, that needed the Windows SDK. They add about 25 MB. A game has
+  neither: its shaders are compiled already.
+* **From Microsoft's release on GitHub, pinned** in `cmake/Dependencies.cmake` as Slang is, not from the SDK that happens to be on the PC. The engine's shaders are made with the same one, so every build gives the same code.
+* **Its licenses.** Microsoft's notes for the release put both files under the LLVM (NCSA) license, which is permissive. The release also carries Microsoft's own terms, without saying what they're for; the project owner agreed to ship both files.
+  All its texts are in `licenses/` and THIRD_PARTY_NOTICES.md. Those terms ask that whoever gets the files agrees to terms that protect Microsoft as much, so an editor for the public needs an agreement of its own that does: settle that with Ayana's license.
+
 ## D-386 Crowds are ordinary objects, made quick enough (2026-12-28)
 
 * **No crowd component, and no second kind of character.** Each of a thousand is an object like any other: with a script, its own speed and color, and an animator, so a game can turn anyone in the crowd into someone who matters. Characters
@@ -4220,6 +4228,21 @@ tooltip could open as a separate window with a dark background, which made it un
 * **Less motion** stops camera shake, and interface animations only fade. Scripts can ask, for what they move themselves.
 * **The settings aren't saved by the engine,** as display settings aren't (D-191): a game keeps them with its own.
 * **Not done:** screen readers, high contrast modes, captions' own fonts and places, and arrows that say where a sound comes from.
+
+## D-381 Direct3D 12 on Windows, beside Vulkan (2026-12-28)
+
+* **A third backend behind the same interface.** Everything is drawn by the same code and the same Slang shaders, and the GPU tests that Metal and Vulkan pass run on it too. Where Direct3D differs, the backend hides it:
+  first instance and first vertex (which Direct3D doesn't tell a shader) come from a buffer that counts, multisampled depth is resolved by a shader, rows of pixels are padded through a buffer in between.
+* **Vulkan stays the default on Windows,** because it has been tried on real machines. Direct3D 12 is chosen by `--rhi d3d12`, `AYANA_RHI` or Preferences, and is used by itself when Vulkan can't start: a PC with an old driver then still works.
+  A backend named by the user is never swapped for another.
+* **Buffers are root descriptors, textures and samplers are tables.** Our dynamic offsets are then just addresses. Two big descriptor heaps last the whole run, and equal sampler tables are shared, since only 2048 samplers fit.
+* **Registers are counted, not reflected,** as on Metal (ARCHITECTURE.md). A layout therefore says which buffers a shader writes (`DescriptorBinding::writes`).
+* **DXIL is made by Microsoft's DXC,** when the engine is built and when the editor compiles a project's shader. Where it comes from: D-387.
+* **One pack per module.** DXIL has a container for each entry point where SPIR-V and Metal have a module, so `cmake/PackDxil.cmake` puts them in one block with a table of names.
+* **D3D12 Memory Allocator** (MIT) hands out memory, as VMA does for Vulkan.
+* **CI runs the GPU tests on WARP,** Windows' software adapter, so a change that breaks the backend is seen. Before this, no GPU test ran on Windows in CI.
+* **Consoles:** nothing of theirs is here (D-001). What this adds for them is an interface that three different APIs fit, and shaders in a third format.
+* **Not done:** render passes and bindless of newer Direct3D, HDR displays, several GPUs, and WebGPU.
 
 ## D-380 Levels are made as a grid of characters, then laid onto a Tilemap (2026-12-27)
 

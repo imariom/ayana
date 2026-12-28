@@ -9,8 +9,8 @@ namespace ayana::render {
 using namespace math;
 
 Lights2D::Lights2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites) {
-    const auto vs = ctx.shader(shaders::light2d::metalCode(), shaders::light2d::spirvCode(), rhi::ShaderStage::Vertex, "vsMain", "light2d.vs");
-    const auto fs = ctx.shader(shaders::light2d::metalCode(), shaders::light2d::spirvCode(), rhi::ShaderStage::Fragment, "fsMain", "light2d.fs");
+    const auto vs = ctx.shader(shaders::light2d::codes(), rhi::ShaderStage::Vertex, "vsMain", "light2d.vs");
+    const auto fs = ctx.shader(shaders::light2d::codes(), rhi::ShaderStage::Fragment, "fsMain", "light2d.fs");
     const rhi::BlendState sum[] = {{.enable = true,
                                     .srcColor = rhi::BlendFactor::One,
                                     .dstColor = rhi::BlendFactor::One,
@@ -25,7 +25,7 @@ Lights2D::Lights2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprit
                                .blend = sum,
                                .debugName = "Lights2D"});
     m_beams = ctx.pipeline({.vertexShader = vs,
-                            .fragmentShader = ctx.shader(shaders::light2d::metalCode(), shaders::light2d::spirvCode(), rhi::ShaderStage::Fragment, "fsBeam", "light2d.beam"),
+                            .fragmentShader = ctx.shader(shaders::light2d::codes(), rhi::ShaderStage::Fragment, "fsBeam", "light2d.beam"),
                             .setLayouts = layouts,
                             .cullMode = rhi::CullMode::None,
                             .depth = {false, false, rhi::CompareOp::Always},

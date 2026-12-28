@@ -85,6 +85,23 @@ if(AYANA_BUILD_RENDERER AND DEFINED _slang_pkg)
     message(STATUS "Ayana: slangc = ${AYANA_SLANGC}")
 endif()
 
+# --- DirectX Shader Compiler (NCSA; Microsoft's terms come with it) --
+# Makes Direct3D 12's shaders (DXIL) out of what Slang gives it: the engine's at build time, and in the editor for
+# the projects' own, so it ships with the editor on Windows (D-387). A game has nothing from it. AYANA_DXC is the
+# folder of dxcompiler.dll and dxil.dll, for the same processor as slangc's.
+if(AYANA_BUILD_RENDERER AND AYANA_RHI_D3D12)
+    CPMAddPackage(
+        NAME dxc_bin
+        URL https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip
+        URL_HASH SHA256=c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113
+        DOWNLOAD_ONLY YES)
+    set(AYANA_DXC ${dxc_bin_SOURCE_DIR}/bin/x64)
+    if(NOT EXISTS ${AYANA_DXC}/dxcompiler.dll OR NOT EXISTS ${AYANA_DXC}/dxil.dll)
+        message(FATAL_ERROR "Ayana: no dxcompiler.dll and dxil.dll in ${AYANA_DXC}")
+    endif()
+    message(STATUS "Ayana: DXC = ${AYANA_DXC}")
+endif()
+
 # --- metal-cpp (Apache-2.0) --------------------------------------------------
 if(APPLE AND AYANA_BUILD_RENDERER)
     CPMAddPackage(
@@ -278,6 +295,15 @@ CPMAddPackage(
     GITHUB_REPOSITORY mmikk/MikkTSpace
     GIT_TAG 3e895b49d05ea07e4c2133156cfa94369e19e409
     DOWNLOAD_ONLY YES)
+
+# --- Direct3D 12 backend (D-381): D3D12 Memory Allocator (MIT), VMA's sibling ---
+if(AYANA_BUILD_RENDERER AND AYANA_RHI_D3D12)
+    CPMAddPackage(
+        NAME D3D12MemoryAllocator
+        URL https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator/archive/refs/tags/v3.3.1.tar.gz
+        URL_HASH SHA256=64cdadb72f45b2ab61423d86d1617beb9285f9225e907bed8e4dca460d751a6c
+        DOWNLOAD_ONLY YES)
+endif()
 
 # --- Vulkan backend (M2): Vulkan-Headers (Apache-2.0 / MIT), volk (MIT), VMA (MIT) ---
 # volk loads the Vulkan loader at runtime, so nothing links against libvulkan and

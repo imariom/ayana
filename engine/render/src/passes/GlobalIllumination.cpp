@@ -78,13 +78,13 @@ GlobalIllumination::GlobalIllumination(Context& ctx) : m_ctx(ctx) {
     using rhi::ShaderStage;
     const auto c = ShaderStage::Compute;
     const rhi::DescriptorBinding bindings[] = {{0, DescriptorType::UniformBufferDynamic, c}, {1, DescriptorType::StorageBuffer, c},
-                                               {2, DescriptorType::StorageBuffer, c},        {3, DescriptorType::StorageBuffer, c},
-                                               {4, DescriptorType::StorageBuffer, c},        {5, DescriptorType::StorageBuffer, c},
+                                               {2, DescriptorType::StorageBuffer, c},        {3, DescriptorType::StorageBuffer, c, true},
+                                               {4, DescriptorType::StorageBuffer, c, true},        {5, DescriptorType::StorageBuffer, c, true},
                                                {6, DescriptorType::StorageBuffer, c},        {7, DescriptorType::StorageBuffer, c},
                                                {8, DescriptorType::StorageBuffer, c},        {9, DescriptorType::StorageBuffer, c}};
     m_layout = ctx.device.createDescriptorSetLayout({bindings});
     const auto shader = [&](const char* entry) {
-        return ctx.shader(shaders::global_illumination::metalCode(), shaders::global_illumination::spirvCode(), ShaderStage::Compute, entry, entry);
+        return ctx.shader(shaders::global_illumination::codes(), ShaderStage::Compute, entry, entry);
     };
     m_trace = ctx.computePipeline({.shader = shader("csTrace"), .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "GiTrace"});
     m_update = ctx.computePipeline({.shader = shader("csUpdate"), .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "GiUpdate"});

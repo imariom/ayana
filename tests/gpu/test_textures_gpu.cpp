@@ -68,7 +68,7 @@ struct Gpu {
                                                    {4, Sampler, fragment}};
         layout = d.createDescriptorSetLayout({bindings});
         const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
-            return d.createShader(rhi::shaderDesc(d, shaders::texture_kinds::metalCode(), shaders::texture_kinds::spirvCode(),
+            return d.createShader(rhi::shaderDesc(d, shaders::texture_kinds::codes(),
                                                   stage, entry, entry));
         };
         const rhi::ShaderHandle vs = shader(rhi::ShaderStage::Vertex, "vsMain");

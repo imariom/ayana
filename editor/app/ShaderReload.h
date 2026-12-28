@@ -20,7 +20,7 @@ public:
     struct Setup {
         std::filesystem::path folder; // the engine's shaders/
         std::filesystem::path slangc;
-        std::string target; // "metal" or "spirv": what the device takes (and the name shaders::code() is asked by)
+        std::string target; // "metal", "spirv" or "dxil": what the device takes (and the name shaders::code() is asked by)
     };
 
     // A finished compile.

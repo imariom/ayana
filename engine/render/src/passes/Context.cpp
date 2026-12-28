@@ -113,9 +113,8 @@ Context::~Context() {
     device.destroy(m_uniformRing);
 }
 
-rhi::ShaderHandle Context::shader(std::span<const u8> msl, std::span<const u8> spirv, rhi::ShaderStage stage,
-                                  std::string_view entry, std::string_view name) {
-    const rhi::ShaderHandle h = device.createShader(rhi::shaderDesc(device, msl, spirv, stage, entry, name));
+rhi::ShaderHandle Context::shader(const shaders::ShaderCodes& codes, rhi::ShaderStage stage, std::string_view entry, std::string_view name) {
+    const rhi::ShaderHandle h = device.createShader(rhi::shaderDesc(device, codes, stage, entry, name));
     if (h) m_shaders.push_back(h);
     return h;
 }

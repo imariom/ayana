@@ -20,7 +20,7 @@ MaterialCache::~MaterialCache() = default;
 void MaterialCache::init(rhi::Device& device, const assets::AssetDatabase& database) {
     m_device = &device;
     m_database = &database;
-    shaders.init(database, device.info().shaderFormat == rhi::ShaderCodeFormat::SpirV ? "spirv" : "metal");
+    shaders.init(database, rhi::shaderTarget(device));
     skies.init(device, database);
     terrains->init(&device, database, *this);
 }

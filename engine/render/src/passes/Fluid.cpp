@@ -70,7 +70,7 @@ FluidPass::FluidPass(Context& ctx) : m_ctx(ctx) {
     rhi::Device& d = ctx.device;
     const auto c = ShaderStage::Compute;
     std::vector<rhi::DescriptorBinding> sim = {{0, DescriptorType::UniformBufferDynamic, c}};
-    for (u32 b = 1; b <= 11; ++b) sim.push_back({b, DescriptorType::StorageBuffer, c});
+    for (u32 b = 1; b <= 11; ++b) sim.push_back({b, DescriptorType::StorageBuffer, c, true});
     m_simLayout = d.createDescriptorSetLayout({sim});
     const auto g = ShaderStage::Vertex | ShaderStage::Fragment;
     const rhi::DescriptorBinding surface[] = {{0, DescriptorType::UniformBufferDynamic, g}, {1, DescriptorType::UniformBufferDynamic, g},
@@ -78,7 +78,7 @@ FluidPass::FluidPass(Context& ctx) : m_ctx(ctx) {
                                               {4, DescriptorType::SampledTexture, ShaderStage::Fragment}};
     m_surfaceLayout = d.createDescriptorSetLayout({surface});
     const auto compute = [&](const char* entry, u32 group) {
-        return ctx.computePipeline({.shader = ctx.shader(shaders::fluid::metalCode(), shaders::fluid::spirvCode(), ShaderStage::Compute, entry, entry),
+        return ctx.computePipeline({.shader = ctx.shader(shaders::fluid::codes(), ShaderStage::Compute, entry, entry),
                                     .setLayouts = {&m_simLayout, 1},
                                     .groupX = group,
                                     .debugName = entry});
@@ -97,7 +97,7 @@ FluidPass::FluidPass(Context& ctx) : m_ctx(ctx) {
     m_stats = compute("csStats", 1);
     m_reorder = compute("csReorder", 64);
     const auto shader = [&](ShaderStage stage, const char* entry) {
-        return ctx.shader(shaders::fluid_surface::metalCode(), shaders::fluid_surface::spirvCode(), stage, entry, entry);
+        return ctx.shader(shaders::fluid_surface::codes(), stage, entry, entry);
     };
     const rhi::Format distance[] = {rhi::Format::R32Float};
     m_sphere = ctx.pipeline({.vertexShader = shader(ShaderStage::Vertex, "vsSphere"),

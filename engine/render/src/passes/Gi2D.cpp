@@ -44,7 +44,7 @@ Gi2D::Gi2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites) {
                                                {14, DescriptorType::SampledTexture, c}};
     m_layout = ctx.device.createDescriptorSetLayout({bindings});
     const auto shader = [&](ShaderStage stage, const char* entry) {
-        return ctx.shader(shaders::gi2d::metalCode(), shaders::gi2d::spirvCode(), stage, entry, entry);
+        return ctx.shader(shaders::gi2d::codes(), stage, entry, entry);
     };
     const auto compute = [&](const char* entry, const char* name) {
         return ctx.computePipeline({.shader = shader(ShaderStage::Compute, entry), .setLayouts = {&m_layout, 1}, .groupX = 8, .groupY = 8, .debugName = name});

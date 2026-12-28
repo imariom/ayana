@@ -74,10 +74,10 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 
 Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_rays(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx), m_weather(ctx) {
     using rhi::ShaderStage;
-    const auto skyVs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Vertex, "vsMain", "sky.vs");
-    const auto skyFs = ctx.shader(shaders::sky::metalCode(), shaders::sky::spirvCode(), ShaderStage::Fragment, "fsMain", "sky.fs");
-    const auto gridVs = ctx.shader(shaders::grid::metalCode(), shaders::grid::spirvCode(), ShaderStage::Vertex, "vsMain", "grid.vs");
-    const auto gridFs = ctx.shader(shaders::grid::metalCode(), shaders::grid::spirvCode(), ShaderStage::Fragment, "fsMain", "grid.fs");
+    const auto skyVs = ctx.shader(shaders::sky::codes(), ShaderStage::Vertex, "vsMain", "sky.vs");
+    const auto skyFs = ctx.shader(shaders::sky::codes(), ShaderStage::Fragment, "fsMain", "sky.fs");
+    const auto gridVs = ctx.shader(shaders::grid::codes(), ShaderStage::Vertex, "vsMain", "grid.vs");
+    const auto gridFs = ctx.shader(shaders::grid::codes(), ShaderStage::Fragment, "fsMain", "grid.fs");
 
     const rhi::DescriptorSetLayoutHandle frameLayouts[] = {ctx.uniformLayout};
     const rhi::DescriptorSetLayoutHandle skyLayouts[] = {ctx.uniformLayout, ctx.textureLayout, ctx.textureLayout};
@@ -165,8 +165,8 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                            .depthFormat = kDepthFormat,
                            .debugName = "Grid"});
 
-    const auto lineVs = ctx.shader(shaders::line::metalCode(), shaders::line::spirvCode(), ShaderStage::Vertex, "vsMain", "line.vs");
-    const auto lineFs = ctx.shader(shaders::line::metalCode(), shaders::line::spirvCode(), ShaderStage::Fragment, "fsMain", "line.fs");
+    const auto lineVs = ctx.shader(shaders::line::codes(), ShaderStage::Vertex, "vsMain", "line.vs");
+    const auto lineFs = ctx.shader(shaders::line::codes(), ShaderStage::Fragment, "fsMain", "line.fs");
     for (const bool onTop : {false, true})
         (onTop ? m_lineOnTop : m_line) = ctx.pipeline({.vertexShader = lineVs,
                                                        .fragmentShader = lineFs,
@@ -1180,10 +1180,10 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     AYANA_PROFILE_SCOPE_IN(Render, "Make a pipeline");
     const auto shader = [&](rhi::ShaderStage stage, std::string_view entry) {
         const bool rays = key.rays && stage == rhi::ShaderStage::Fragment; // the vertex shaders are the same ones
-        if (rays && key.rich) return m_ctx.shader(shaders::mesh_rich_rays::metalCode(), shaders::mesh_rich_rays::spirvCode(), stage, entry, entry);
-        if (rays) return m_ctx.shader(shaders::mesh_pbr_rays::metalCode(), shaders::mesh_pbr_rays::spirvCode(), stage, entry, entry);
-        if (key.rich) return m_ctx.shader(shaders::mesh_rich::metalCode(), shaders::mesh_rich::spirvCode(), stage, entry, entry);
-        return m_ctx.shader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), stage, entry, entry);
+        if (rays && key.rich) return m_ctx.shader(shaders::mesh_rich_rays::codes(), stage, entry, entry);
+        if (rays) return m_ctx.shader(shaders::mesh_pbr_rays::codes(), stage, entry, entry);
+        if (key.rich) return m_ctx.shader(shaders::mesh_rich::codes(), stage, entry, entry);
+        return m_ctx.shader(shaders::mesh_pbr::codes(), stage, entry, entry);
     };
     const bool cutout = key.blend == MaterialBlend::Cutout;
     const VertexInput input = vertexInput(key.streams());
@@ -1191,7 +1191,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     const rhi::CullMode cull = key.shell ? (key.mirrored ? rhi::CullMode::Back : rhi::CullMode::Front) : key.doubleSided ? rhi::CullMode::None : key.mirrored ? rhi::CullMode::Front : rhi::CullMode::Back;
     if (key.shadow) {
         const auto depthOnly = [&](rhi::ShaderStage stage, std::string_view entry) {
-            return m_ctx.shader(shaders::mesh_shadow::metalCode(), shaders::mesh_shadow::spirvCode(), stage, entry, entry);
+            return m_ctx.shader(shaders::mesh_shadow::codes(), stage, entry, entry);
         };
         return it->second = m_ctx.pipeline({.vertexShader = depthOnly(rhi::ShaderStage::Vertex, key.posed ? "vsPosed" : "vsMain"),
                                             .fragmentShader = cutout ? depthOnly(rhi::ShaderStage::Fragment, "fsCutout") : rhi::ShaderHandle{},
@@ -1206,7 +1206,7 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
                                             .debugName = "MeshShadow"});
     }
     if (key.early) {
-        const auto early = [&](rhi::ShaderStage stage, std::string_view entry) { return m_ctx.shader(shaders::mesh_motion::metalCode(), shaders::mesh_motion::spirvCode(), stage, entry, entry); };
+        const auto early = [&](rhi::ShaderStage stage, std::string_view entry) { return m_ctx.shader(shaders::mesh_motion::codes(), stage, entry, entry); };
         const rhi::Format motion[] = {Screen::kMotionFormat};
         return it->second = m_ctx.pipeline({.vertexShader = early(rhi::ShaderStage::Vertex, key.posed ? "vsPosed" : "vsMain"),
                                             .fragmentShader = early(rhi::ShaderStage::Fragment, cutout ? "fsCutout" : "fsMain"),
@@ -1460,7 +1460,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         bindVertices(cmd, *d.mesh, key.streams());
         cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);
         const MeshLevel level = d.mesh->level(d.level);
-        if (culled) cmd.drawIndexedIndirect(m_occlusion.draws(), std::exchange(arguments, arguments + sizeof(rhi::DrawIndexedArguments)));
+        if (culled) cmd.drawIndexedIndirect(m_occlusion.draws(), std::exchange(arguments, arguments + sizeof(rhi::DrawIndexedArguments)), 1, m_occlusion.objectRoom());
         else cmd.drawIndexed(level.indexCount, count, level.firstIndex, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
         ++m_ctx.stats.drawCalls;
         if (!key.shadow && !key.early && !key.shell) m_ctx.stats.meshes += count;

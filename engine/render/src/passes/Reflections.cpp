@@ -34,7 +34,7 @@ constexpr u64 kAgain[] = {15, 60, 180, 360}; // frames after the first
 
 Reflections::Reflections(Context& ctx) : m_ctx(ctx) {
     const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
-        return ctx.shader(shaders::reflection_probe::metalCode(), shaders::reflection_probe::spirvCode(), stage, entry, "reflection_probe");
+        return ctx.shader(shaders::reflection_probe::codes(), stage, entry, "reflection_probe");
     };
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout, ctx.textureLayout};
     rhi::GraphicsPipelineDesc desc{.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain"), .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsFace"), .setLayouts = layouts,

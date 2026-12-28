@@ -18,9 +18,9 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx), m_custom(ctx.device) {
     ctx.createRing(ring, ring.perFrame);
 
     using rhi::ShaderStage;
-    const auto vs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMain", "sprite.vs");
-    const auto meshVs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsMesh", "spriteMesh.vs");
-    const auto fs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsMain", "sprite.fs");
+    const auto vs = ctx.shader(shaders::sprite::codes(), ShaderStage::Vertex, "vsMain", "sprite.vs");
+    const auto meshVs = ctx.shader(shaders::sprite::codes(), ShaderStage::Vertex, "vsMesh", "spriteMesh.vs");
+    const auto fs = ctx.shader(shaders::sprite::codes(), ShaderStage::Fragment, "fsMain", "sprite.fs");
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.ringLayout, ctx.textureLayout, ctx.textureLayout};
     const rhi::BlendState alphaBlend[] = {{.enable = true}};
     // Additive: add the sprite's color, weighted by its alpha, and leave the target's alpha alone.
@@ -67,7 +67,7 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx), m_custom(ctx.device) {
     make(flat2D, 1, desc);
 
     // The normal pass (D-278): written as they are, no depth, onto RGBA8.
-    const auto normalFs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsNormal", "normal.fs");
+    const auto normalFs = ctx.shader(shaders::sprite::codes(), ShaderStage::Fragment, "fsNormal", "normal.fs");
     const rhi::Format normalFormats[] = {kNormalFormat};
     make(normals2D, 0, {.vertexShader = vs,
                         .fragmentShader = normalFs,
@@ -79,7 +79,7 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx), m_custom(ctx.device) {
     normals2D[3] = normals2D[2];
 
     // Game UI: the sprite shader onto the output format, alpha-blended, no depth (D-102).
-    const auto uiFs = ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsUi", "ui.fs");
+    const auto uiFs = ctx.shader(shaders::sprite::codes(), ShaderStage::Fragment, "fsUi", "ui.fs");
     const rhi::Format output[] = {ctx.outputFormat};
     m_uiPipeline = ctx.pipeline({.vertexShader = vs,
                                  .fragmentShader = uiFs,
@@ -161,10 +161,10 @@ rhi::PipelineHandle Sprites::shapePipeline(const SpriteBatch& b, bool path, cons
     // Made when the first shape is drawn: most games have none, and each one costs time at the start (D-371).
     using rhi::ShaderStage;
     if (!m_shapeVs) {
-        m_shapeVs = m_ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsShape", "shape.vs");
-        m_pathVs = m_ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Vertex, "vsPath", "path.vs");
-        m_shapeFs = m_ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsShape", "shape.fs");
-        m_shapeNormalFs = m_ctx.shader(shaders::sprite::metalCode(), shaders::sprite::spirvCode(), ShaderStage::Fragment, "fsShapeNormal", "shapeNormal.fs");
+        m_shapeVs = m_ctx.shader(shaders::sprite::codes(), ShaderStage::Vertex, "vsShape", "shape.vs");
+        m_pathVs = m_ctx.shader(shaders::sprite::codes(), ShaderStage::Vertex, "vsPath", "path.vs");
+        m_shapeFs = m_ctx.shader(shaders::sprite::codes(), ShaderStage::Fragment, "fsShape", "shape.fs");
+        m_shapeNormalFs = m_ctx.shader(shaders::sprite::codes(), ShaderStage::Fragment, "fsShapeNormal", "shapeNormal.fs");
     }
     const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_ctx.textureLayout, m_ctx.textureLayout};
     const rhi::Format normalFormats[] = {kNormalFormat};

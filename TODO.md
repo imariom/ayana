@@ -841,12 +841,13 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Approach: an engine library over the tile API
   - Docs: manual 2d/made-levels, tutorial endless-dungeon, docs/samples/hexfield
 
-- [ ] **6.8 D3D12 and console readiness** `[REACH]` `[XL]`
+- [x] **6.8 D3D12 and console readiness** `[REACH]` `[XL]` (D-381)
   - Why: best Windows support, and a step toward consoles
   - Current state: `engine/rhi/d3d12/README.md` only
   - Done when: all GPU tests pass on D3D12
   - Depends on: 3.11
   - Approach: a third RHI backend, tried in CI on Windows' software adapter. Console code stays in private repositories (D-001)
+  - Docs: manual ship/graphics-backends
 
 - [x] **6.9 Game accessibility, analytics and build automation** `[REACH]` `[L]` (D-382, D-383, D-384)
   - Why: helps finished games reach and keep more players

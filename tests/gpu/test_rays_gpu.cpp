@@ -54,7 +54,7 @@ TEST_CASE("rays: a shader finds the nearest triangle, its instance, and sees thr
     const auto set = d.createDescriptorSet(layout);
     const rhi::DescriptorWrite writes[] = {{.binding = 0, .acceleration = scene}, {.binding = 1, .buffer = from}, {.binding = 2, .buffer = hits}};
     d.updateDescriptorSet(set, writes);
-    const auto shader = d.createShader(rhi::shaderDesc(d, shaders::rays::metalCode(), shaders::rays::spirvCode(), ShaderStage::Compute, "csTrace", "rays"));
+    const auto shader = d.createShader(rhi::shaderDesc(d, shaders::rays::codes(), ShaderStage::Compute, "csTrace", "rays"));
     const auto pipeline = d.createComputePipeline({.shader = shader, .setLayouts = {&layout, 1}, .debugName = "rays"});
     REQUIRE(pipeline);
 

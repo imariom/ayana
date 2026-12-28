@@ -17,8 +17,8 @@ struct alignas(16) WaterUniforms { // water2d.slang
 } // namespace
 
 Water2D::Water2D(Context& ctx, Sprites& sprites, Lights2D& lights) : m_ctx(ctx), m_sprites(sprites), m_lights(lights) {
-    const auto vs = ctx.shader(shaders::water2d::metalCode(), shaders::water2d::spirvCode(), rhi::ShaderStage::Vertex, "vsMain", "water2d.vs");
-    const auto fs = ctx.shader(shaders::water2d::metalCode(), shaders::water2d::spirvCode(), rhi::ShaderStage::Fragment, "fsMain", "water2d.fs");
+    const auto vs = ctx.shader(shaders::water2d::codes(), rhi::ShaderStage::Vertex, "vsMain", "water2d.vs");
+    const auto fs = ctx.shader(shaders::water2d::codes(), rhi::ShaderStage::Fragment, "fsMain", "water2d.fs");
     // The reflection is premultiplied (D-145): covered pixels replace the water by their coverage, and additive glows add
     // their light.
     const rhi::BlendState premultiplied[] = {{.enable = true, .srcColor = rhi::BlendFactor::One}};

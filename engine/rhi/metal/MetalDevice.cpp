@@ -266,7 +266,7 @@ public:
     void dispatch(u32 x, u32 y, u32 z) override;
     void buildAccelerations(std::span<const AccelerationHandle> triangles) override;
     void buildInstances(AccelerationHandle of, std::span<const AccelerationInstance> instances) override;
-    void drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) override;
+    void drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count, u32 instances) override;
     void setPipeline(PipelineHandle pipeline) override;
     void setViewport(const Viewport& vp) override;
     void setScissor(const Rect& rect) override;
@@ -1192,7 +1192,7 @@ void MetalCommandList::dispatch(u32 x, u32 y, u32 z) {
     m_compute->dispatchThreadgroups(MTL::Size(x, y, z), m_pipeline->group);
 }
 
-void MetalCommandList::drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) {
+void MetalCommandList::drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count, u32 /*instances*/) {
     Buffer* b = m_device.buffer(arguments);
     AYANA_VERIFY(b != nullptr, "invalid buffer in drawIndexedIndirect");
     flushBindings();

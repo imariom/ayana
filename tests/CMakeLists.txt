@@ -40,10 +40,11 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_tile_grid.cpp test_map_import.cpp test_spine.cpp test_shape2d.cpp test_level_plan.cpp test_accessibility.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_timeline.cpp test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp test_light_gameplay.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_tile_grid.cpp test_map_import.cpp test_spine.cpp test_shape2d.cpp test_level_plan.cpp test_dxil.cpp test_accessibility.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_timeline.cpp test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp test_light_gameplay.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
-    target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting)
+    target_link_libraries(ayana_tests PRIVATE ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana_dxil)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
+    add_test(NAME dxil COMMAND ayana_tests --source-file=*test_dxil.cpp)
     add_test(NAME pass_list COMMAND ayana_tests --source-file=*test_pass_list.cpp)
     add_test(NAME view_camera COMMAND ayana_tests --source-file=*test_view_camera.cpp)
     add_test(NAME sky COMMAND ayana_tests --source-file=*test_sky.cpp)
@@ -347,6 +348,7 @@ if(TARGET ayana_render)
             list(APPEND _names ${_group}_gpu${suffix})
         endforeach()
         set_tests_properties(${_names} PROPERTIES LABELS gpu TIMEOUT 300 ${ARGN})
+        set(_gpu${suffix}_names ${_names} PARENT_SCOPE)
     endfunction()
     ayana_gpu_group("")
     # The same pixel tests on the Vulkan backend where a Vulkan loader exists
@@ -356,6 +358,12 @@ if(TARGET ayana_render)
         if(AYANA_VULKAN_LOADER)
             ayana_gpu_group("_vulkan" ENVIRONMENT "AYANA_RHI=vulkan")
         endif()
+    endif()
+    # And on Direct3D 12 (D-381), with the GPU that's there or Windows' software adapter. Label "d3d12": CI runs them, on the
+    # software adapter, which takes some minutes.
+    if(TARGET ayana_rhi_d3d12)
+        ayana_gpu_group("_d3d12")
+        set_tests_properties(${_gpu_d3d12_names} PROPERTIES LABELS "gpu;d3d12" TIMEOUT 1500 ENVIRONMENT "AYANA_RHI=d3d12;AYANA_REQUIRE_GPU=1")
     endif()
 endif()
 
@@ -493,6 +501,9 @@ if(TARGET ayana-player AND TARGET ayana-editor)
     set(_installed_flags --cpp)
     if(TARGET ayana_dotnet)
         list(APPEND _installed_flags --dotnet)
+    endif()
+    if(AYANA_DXC)
+        list(APPEND _installed_flags --dxc)
     endif()
     add_test(NAME installed_copy
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_installed_copy.py
