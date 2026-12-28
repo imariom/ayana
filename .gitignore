@@ -12,3 +12,5 @@ __pycache__/
 # dotnet builds started from an IDE (CMake puts them in the build tree)
 managed/**/obj/
 managed/**/bin/
+# What the player and the editor keep of a sample
+/samples/*/Library/

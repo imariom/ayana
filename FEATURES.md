@@ -134,7 +134,7 @@ Last checked against the code on 2026-12-27.
 | Materials | Textured, realistic surfaces, with see-through and cutout | D-238, D-258 | |
 | Rich surfaces | Clear coat, velvet, and light passing through wax and leaves | D-361, [Surfaces](docs/samples/surfaces.md) | |
 | Your own shaders | A few lines of Slang, with settings in the Inspector; for sprites too | D-354 | Shadows follow the mesh without its shader |
-| Materials made of nodes | A graph that writes a shader you can read, with a live preview; for sprites too | D-374 | Groups, graphs inside graphs, a preview on each node |
+| Materials made of nodes | A graph that writes a shader you can read, with a live preview; for sprites too | D-374, [Curios](docs/samples/curios.md) | Groups, graphs inside graphs, a preview on each node |
 | Ready-made styles | Outline, Dissolve, Flash, Glow, Palette Swap, Toon and Rim Light | D-355 | Outlines on see-through meshes |
 | Lights and shadows | Sun, point and spot lights, all with shadows | D-247, D-248, D-260 | |
 | Sky and image lighting | A sky of colors and clouds, or a picture that lights the scene | D-255, D-259 | |

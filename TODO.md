@@ -791,7 +791,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: a graph produces readable Slang and previews live; a material uses it as any shader; each edit is one undo step; a packaged game has it compiled
   - Depends on: 5.3
   - Approach: the graph is kept in the `.shader` file it writes, so everything that takes one takes a graph. A canvas for nodes that Flow (4.5) can use later
-  - Docs: manual 3d/material-graphs, tutorial force-field
+  - Docs: manual 3d/material-graphs, tutorial force-field, docs/samples/curios
 
 - [x] **6.2 Files and textures from scripts** `[SCRIPTS]` `[S]` (D-375)
   - Why: game balance kept in a data file, and minimaps drawn from the level
