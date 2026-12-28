@@ -43,6 +43,10 @@ class Scene3D {
 public:
     Scene3D(Context& ctx, Sprites& sprites);
     ~Scene3D();
+    // Whether this world's reflections are traced (D-385), and whether its edges are smoothed over several frames: with rays also in place of
+    // four samples a pixel, as Apple's graphics chips run a shader that can trace for each sample, which takes many times as long.
+    bool traces(const RenderWorld& world) const;
+    bool temporal(const RenderWorld& world) const;
     void finish(const RenderWorld& world); // once the passes have run
     // Before add(), in a list of its own: the pictures that reflection probes need now (D-358).
     void updateReflections(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, Bloom& bloom, Shafts& shafts);
@@ -93,7 +97,7 @@ private:
     };
 
     const GpuMesh* mesh(MeshId id); // the rock: once it's made
-    static PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh);
+    PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh) const;
     rhi::PipelineHandle pipelineFor(PipelineKey key, const GpuMaterial* material = nullptr);
     u32 texturesOf(const GpuMaterial& material, bool custom = false); // its place in m_textureSets; custom: for its own shader
     void releaseStaleTextureSets();
@@ -142,7 +146,8 @@ private:
     Decals m_decals;                    // D-360
     rhi::TextureHandle m_mistSetFor;
     RayTracing m_rays;                  // D-385
-    bool m_traced = false;              // this view's reflections are
+    bool m_traced = false;
+    bool m_wet = false; // it rains, or has              // this view's reflections are
     std::vector<RayTracing::Item> m_tracedItems;
     bool m_capture = false;   // this view is a probe's: only the scene itself, and nothing that lasts from one view to the next
     math::mat4 m_reflectBefore; // viewProj of Screen::before()

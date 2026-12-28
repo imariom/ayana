@@ -390,6 +390,8 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
 }
 
 void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, const SceneTarget& full, Bloom& bloom, Shafts& shafts) {
+    m_traced = traces(world) && !m_capture;
+    m_wet = world.weather.wet > 0.0f;
     resolveDraws(world, camera);
     const auto width = static_cast<float>(scene.width), height = static_cast<float>(scene.height);
     FrameUniforms fu;
@@ -397,7 +399,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.proj = camera.projection(width / height);
     const bool upscales = &scene != &full;
     const float up = static_cast<float>(full.height) / height;
-    m_temporal = (world.post.temporal || upscales) && !m_capture;
+    m_temporal = temporal(world) && !m_capture;
     fu.steady = fu.proj * fu.view;
     const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, scene.width != full.width || scene.height != full.height);
     fu.before = history ? m_viewProjBefore : fu.steady;
@@ -464,7 +466,6 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                         .record = [](rhi::CommandList&) {}});
         m_noShadowReady = true;
     }
-    m_traced = world.post.tracedReflections > 0.0f && !m_capture && world.shading == Shading::Lit && m_rays.available(); // D-385
     addLights(world, camera, width / height, fu);
     if (m_traced) {
         m_tracedItems.clear();
@@ -473,6 +474,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_rays.prepare(passes, m_tracedItems, camera.position, m_joints.buffer, u64{m_joints.perFrame} * m_joints.stride * rhi::kMaxFramesInFlight, m_firstJoint);
         fu.rays.x = std::clamp(world.post.tracedReflections, 0.0f, 1.0f);
         fu.rays.z = 2.0f * std::tan(camera.fovY * 0.5f) / height;
+        fu.rays.w = m_temporal ? 2.0f : 4.0f; // rays for each pixel of a rough surface: fewer where frames are blended
     }
     m_decals.prepare(passes, fu, world, camera, width / height); // D-360
     if (m_lamps) addLocalShadows(passes, world);
@@ -540,7 +542,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             for (; i < m_virtualDraws.size() && m_virtualDraws[i].mesh == first.mesh && m_virtualDraws[i].textures == first.textures && m_virtualDraws[i].key.value() == k.value(); ++i)
                 instances.push_back({m_virtualDraws[i].item->model, objectOf(*m_virtualDraws[i].item, false, m_firstJoint, beforeOf(*m_virtualDraws[i].item))});
             m_virtual.select(passes, *first.mesh,
-                             {.textured = k.textured, .normalMapped = k.normalMapped, .colored = k.colored, .doubleSided = k.doubleSided, .mirrored = k.mirrored, .rich = k.rich, .samples = k.samples, .wire = k.wire, .rays = m_traced && !k.wire},
+                             {.textured = k.textured, .normalMapped = k.normalMapped, .colored = k.colored, .doubleSided = k.doubleSided, .mirrored = k.mirrored, .rich = k.rich, .samples = k.samples, .wire = k.wire, .rays = k.rays && !k.wire},
                              k.textured ? m_textureSets[first.textures].second : rhi::DescriptorSetHandle{}, instances, view);
         }
         const VirtualGeometry::Drawn drawn = m_virtual.drawn();
@@ -661,6 +663,10 @@ void Scene3D::updateReflections(rhi::CommandList& cmd, const RenderWorld& world,
     }
     m_capture = false;
 }
+
+bool Scene3D::traces(const RenderWorld& world) const { return world.post.tracedReflections > 0.0f && world.shading == Shading::Lit && m_rays.available(); }
+
+bool Scene3D::temporal(const RenderWorld& world) const { return world.post.smooths() || (world.antiAlias && traces(world)); }
 
 void Scene3D::finish(const RenderWorld& world) {
     if (m_temporal) rememberObjects(world);
@@ -1144,8 +1150,10 @@ void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u3
     ++m_ctx.stats.drawCalls;
 }
 
-Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
+Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) const {
     PipelineKey key{.mirrored = mirrored(item.model), .colored = has(mesh.streams(), VertexStreams::Colors), .posed = item.firstJoint >= 0 && has(mesh.streams(), VertexStreams::Skin)};
+    // Only what's smooth enough to mirror something is drawn with rays, or can be wet: a shader that can trace takes longer even where it doesn't.
+    key.rays = m_traced && (m_wet || item.material.roughness < 0.6f || (item.gpuMaterial && item.gpuMaterial->asset.clearCoat > 0.0f));
     if (!item.gpuMaterial) return key;
     const GpuMaterial& m = *item.gpuMaterial;
     key.blend = m.asset.blend;
@@ -1162,7 +1170,7 @@ Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
 }
 
 rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* material) {
-    key.rays = m_traced && !key.shader && !key.shadow && !key.early && !key.wire;
+    key.rays = key.rays && !key.shader && !key.shadow && !key.early && !key.wire;
     auto it = m_meshes.end(); // the project's shaders have theirs in m_custom
     if (!key.shader) {
         bool isNew = false;

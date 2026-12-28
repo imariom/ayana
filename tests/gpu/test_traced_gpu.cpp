@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstdio>
 #include <format>
 
 using namespace ayana;
@@ -226,4 +227,57 @@ TEST_CASE("traced reflections: without the hardware for it, the screen's are in 
     int off = 0; // the same with rays or without: it's all on the screen
     for (usize i = 0; i < screen.p.size(); ++i) off += std::abs(int(screen.p[i][2]) - int(traced.p[i][2])) > 60;
     CHECK(off < static_cast<int>(screen.p.size()) / 100);
+}
+
+TEST_CASE("traced reflections: cost" * doctest::skip()) {
+    MirrorRoom r;
+    SKIP_WITHOUT_RAYS(r);
+    r.world.draws.clear();
+    r.mirror({0, -0.1f, 0}, {20, 0.2f, 20}, 0.05f);
+    r.camera.position = {0, 2, 8};
+    r.camera.lookAt({0, 0.5f, 0});
+    r.world.skyAmbient = {0.5f, 0.5f, 0.6f};
+    r.world.sun.shadows = true;
+    r.world.sun.intensity = 3.0f;
+    for (int i = 0; i < 400; ++i) {
+        render::DrawItem& d = r.box({static_cast<float>(i % 20) - 10.0f, 0.5f, 6.0f - static_cast<float>(i / 20)}, {0.5f, 0.9f, 0.5f});
+        d.mesh = i % 2 ? render::MeshId::Sphere : render::MeshId::Cube;
+        d.material.baseColor = {0.5f, 0.5f, 0.6f};
+        d.material.roughness = 1.0f;
+    }
+    const auto took = [&](const char* what) {
+        double ms = 0.0;
+        r.run(60, 1920, 1080, &ms);
+        std::printf("%s: %.2f ms:%s\n", what, ms, r.parts.c_str());
+    };
+    for (const float rough : {0.05f, 0.25f}) {
+        r.world.draws[0].material.roughness = rough;
+        r.world.post = {};
+        took("none");
+        r.world.post.reflections = 1.0f;
+        took("the screen");
+        r.world.post.tracedReflections = 1.0f;
+        took("rays");
+        for (int i = 0; i < 32; ++i) r.world.lights.push_back({.position = {static_cast<float>(i % 8) * 2.5f - 9, 2, static_cast<float>(i / 8) * 4.0f - 8}, .range = 4, .color = {1, 1, 1}});
+        took("rays, 32 lamps");
+        r.world.lights.clear();
+    }
+    r.world.draws[0].material.roughness = 0.12f;
+    r.world.globalLight = {.enabled = true, .center = {0, 2, 0}, .size = {16, 6, 14}, .spacing = 0.6f, .intensity = 1.0f};
+    took("rays and bounced light");
+    r.world.globalLight.enabled = false;
+    r.world.reflectionProbes.push_back({.id = 1, .center = {0, 2, 0}, .half = {10, 3, 10}, .always = true});
+    took("rays and a probe");
+    r.world.reflectionProbes.clear();
+    r.camera.position = {0, 0.5f, 8};
+    r.camera.lookAt({0, 0, 0});
+    r.box({0, 0, -9}, {20, 20, 0.1f});
+    for (const auto& [w, h] : {std::pair{1920u, 1080u}, std::pair{2560u, 1440u}})
+        for (const bool smooth : {false, true}) {
+            double ms = 0.0;
+            r.world.antiAlias = smooth;
+            r.run(30, w, h, &ms);
+            std::printf("full picture %u, %d: %.2f ms:%s\n", w, smooth, ms, r.parts.c_str());
+    }
+    std::printf("%u objects, %llu triangles\n", r.renderer.stats().tracedObjects, static_cast<unsigned long long>(r.renderer.stats().tracedTriangles));
 }

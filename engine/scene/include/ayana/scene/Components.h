@@ -354,7 +354,7 @@ struct PostProcessing3D {
     float occlusionRadius = 0.6f;
     AYANA_FIELD(Category = "Reflections", DisplayName = "Screen Reflections", Min = 0, Max = 1, Step = 0.05, Tooltip = "How much smooth surfaces mirror of what's in the picture. What isn't in it comes from Reflection Probes and the sky. 0: off")
     float screenReflections = 0.0f; // D-358
-    AYANA_FIELD(DisplayName = "Traced Reflections", Min = 0, Max = 1, Step = 0.05, Tooltip = "How much smooth surfaces mirror of the whole scene, also what isn't in the picture, by rays that the graphics card traces. Where the card can't, it's Screen Reflections instead. 0: off")
+    AYANA_FIELD(DisplayName = "Traced Reflections", Min = 0, Max = 1, Step = 0.05, Tooltip = "How much smooth surfaces mirror of the whole scene, also what isn't in the picture, by rays that the graphics card traces. Edges are then smoothed over several pictures. Where the card can't, it's Screen Reflections instead. 0: off")
     float tracedReflections = 0.0f; // D-385
     AYANA_FIELD(Category = "Smoothing", DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
     bool temporalSmoothing = false;

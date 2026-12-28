@@ -121,7 +121,9 @@ float3 hitLight(RayHit h, float3 from, float3 along, float wide) {
     }
     // From around: as a matte surface takes it in, and what this one mirrors in turn, of the probes and the sky.
     const float3 back = mirroredShare(NdotV, roughness, F0), again = reflect(along, N);
-    light += aroundRich(place, N, N) * albedo * ((1.0 - back) * (1.0 - metallic)) + mirroredRich(again, roughness, fromProbes(place, N, again, roughness)) * back;
+    const float4 probes = fromProbes(place, N, again, roughness);
+    const float3 rest = frame.giLow.w > 0.0 ? aroundRich(place, N, again) : mirroredRich(again, roughness, float4(0.0)); // indoors, bounced light rather than the sky
+    light += aroundRich(place, N, N) * albedo * ((1.0 - back) * (1.0 - metallic)) + (rest * (1.0 - probes.a) + probes.rgb) * back;
     light += o.emissive.rgb * hitPicture(int(o.more.z), uv, level).rgb;
 #ifdef RICH
     richCoat = coat;
@@ -136,7 +138,7 @@ float4 fromRays(float2 pixel, float3 worldPos, float3 face, float3 R, float roug
     const float eye = max(length(worldPos - frame.cameraPos.xyz), 0.1);
     const float3 from = worldPos + face * (eye * 0.002 + 0.002);
     const float spread = roughness * roughness;
-    const int count = roughness < 0.1 ? 1 : 4; // a rough one mirrors a wider part of the scene
+    const int count = roughness < 0.1 ? 1 : int(frame.rays.w); // a rough one mirrors a wider part of the scene
     const float grain = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))) + dot(frame.turn.zw, float2(1.0, 3.0))); // as in onScreen
     const float3 side = normalize(abs(R.y) < 0.9 ? cross(R, float3(0.0, 1.0, 0.0)) : cross(R, float3(1.0, 0.0, 0.0))), up = cross(side, R);
     float4 sum = float4(0.0);

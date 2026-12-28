@@ -115,6 +115,7 @@ pass that reads something no earlier pass wrote. The passes are in `engine/rende
 |---|---|
 | `Scene3D` | sky, meshes by material (`MaterialCache`, D-238) and sprites, and the 3D grid, which the scene hides and bloom doesn't touch |
 | `Reflections` | before the main view: the pictures of reflection probes, from the scene drawn in six directions, folded into tiles from sharp to rough (D-358). `mesh_pbr.slang` reads them, and `Screen` keeps the last picture for what's mirrored from the screen |
+| `RayTracing` | in compute, before the main view, where reflections are traced (D-385): the triangles of new and moving meshes (`ray_triangles.slang`), the structures that rays search, and copies of the pictures. `mesh_pbr_rays.slang` and `mesh_rich_rays.slang` are the mesh shaders that trace (`rays.slangh`) |
 | `mesh_rich.slang` | `mesh_pbr.slang` built once more for materials with a clear coat, sheen or light that passes through (D-361); `Scene3D` picks it by the material |
 | `VirtualGeometry` | in compute, before the scene: which clusters of the virtual meshes (the rock, D-289, and models imported as Virtual, D-362) each view needs. Reads their finer levels from the import cache as they're needed. The clusters are made by `assets::buildVirtualMesh` |
 | `TerrainCache` | a Terrain's chunks as meshes with simpler versions, and its layers as a material for `shaders/terrain.shader` (D-367). `MaterialCache` has it; `Scene::buildRenderWorld` puts its chunks among the meshes |
@@ -240,6 +241,7 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 * **Handles, not pointers.** `BufferHandle`, `TextureHandle`, `PipelineHandle`, … are 32-bit index +
   generation pairs (`rhi/Types.h`). Backends store objects in a `HandlePool`. A stale handle is detected
   rather than causing a crash.
+* **Rays** (`DeviceInfo::rayQueries`, D-385): `createAcceleration` makes a mesh's structure or a scene's, `buildAccelerations` and `buildInstances` fill them on the GPU, and a shader asks them through a binding of type `Acceleration`. A device without them ignores the calls.
 * **Textures** are 2D, arrays or cubes (`TextureDesc::type`), with mip levels. A render pass or a copy works on one level of
   one layer (`mip`, `layer`). Initial data holds every level of layer 0, then of layer 1, and so on.
 * **Command lists** record render passes, pipeline/descriptor binding, draws, copies and barriers.
