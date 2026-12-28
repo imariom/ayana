@@ -142,13 +142,20 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
     return o;
 }
 
-[shader("vertex")]
+// With RAYS, only the fragment shaders: a surface is placed by the same vertex shaders, traced or not, and a second copy would only make games larger.
+#ifdef RAYS
+#define VERTEX
+#else
+#define VERTEX [shader("vertex")]
+#endif
+
+VERTEX
 VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
     return transform(i, float4(1.0), objects[instance]);
 }
 
 #ifndef CUSTOM_SET
-[shader("vertex")]
+VERTEX
 VSOut vsPlant(VSIn i, uint instance : SV_VulkanInstanceID) { // a landscape's (D-368)
     PlantVertex v = plantVertex(i.position, i.normal, instance, plantPart.now.xyz);
     ObjectData object = plantPart.look;
@@ -172,7 +179,7 @@ float3 unfolded(uint folded) { // assets::foldNormal
     return normalize(float3(at + select(at >= 0.0, float2(-back), float2(back)), z));
 }
 
-[shader("vertex")]
+VERTEX
 VSOutVirtual vsVirtual(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     uint2 seen = virtualVisible[instance];
     VirtualCluster c = virtualClusters[seen.x];
@@ -199,7 +206,7 @@ struct VSOutVirtualFull {
     nointerpolation uint object : TEXCOORD1;
 };
 
-[shader("vertex")]
+VERTEX
 VSOutVirtualFull vsVirtualFull(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     uint2 seen = virtualVisible[instance];
     VirtualCluster c = virtualClusters[seen.x];
@@ -225,7 +232,7 @@ struct VSInColored {
     [[vk::location(6)]] float4 color : COLOR;
 };
 
-[shader("vertex")]
+VERTEX
 VSOut vsColored(VSInColored i, uint instance : SV_VulkanInstanceID) {
     return transform({i.position, i.normal, i.uv}, i.color, objects[instance]);
 }
@@ -249,7 +256,7 @@ VSOutMapped mapped(VSIn i, float4 color, float4 tangent, ObjectData object) {
     return o;
 }
 
-[shader("vertex")]
+VERTEX
 VSOutMapped vsMapped(VSInMapped i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     return mapped({i.position, i.normal, i.uv}, float4(1.0), i.tangent, object);
@@ -263,7 +270,7 @@ struct VSInMappedColored {
     [[vk::location(6)]] float4 color : COLOR;
 };
 
-[shader("vertex")]
+VERTEX
 VSOutMapped vsMappedColored(VSInMappedColored i, uint instance : SV_VulkanInstanceID) {
     return mapped({i.position, i.normal, i.uv}, i.color, i.tangent, objects[instance]);
 }
@@ -282,7 +289,7 @@ struct VSInPosed {
     [[vk::location(4)]] uint4 joints : BLENDINDICES;
     [[vk::location(5)]] float4 weights : BLENDWEIGHT;
 };
-[shader("vertex")]
+VERTEX
 VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     return transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), float4(1.0), object);
@@ -296,7 +303,7 @@ struct VSInPosedColored {
     [[vk::location(5)]] float4 weights : BLENDWEIGHT;
     [[vk::location(6)]] float4 color : COLOR;
 };
-[shader("vertex")]
+VERTEX
 VSOut vsPosedColored(VSInPosedColored i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     return transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), i.color, object);
@@ -310,7 +317,7 @@ struct VSInPosedMapped {
     [[vk::location(4)]] uint4 joints : BLENDINDICES;
     [[vk::location(5)]] float4 weights : BLENDWEIGHT;
 };
-[shader("vertex")]
+VERTEX
 VSOutMapped vsPosedMapped(VSInPosedMapped i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     float4 tangent = float4(mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.tangent.xyz, 0.0)).xyz, i.tangent.w);
@@ -326,7 +333,7 @@ struct VSInPosedMappedColored {
     [[vk::location(5)]] float4 weights : BLENDWEIGHT;
     [[vk::location(6)]] float4 color : COLOR;
 };
-[shader("vertex")]
+VERTEX
 VSOutMapped vsPosedMappedColored(VSInPosedMappedColored i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     float4 tangent = float4(mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.tangent.xyz, 0.0)).xyz, i.tangent.w);

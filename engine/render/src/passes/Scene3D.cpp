@@ -1179,8 +1179,9 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     }
     AYANA_PROFILE_SCOPE_IN(Render, "Make a pipeline");
     const auto shader = [&](rhi::ShaderStage stage, std::string_view entry) {
-        if (key.rays && key.rich) return m_ctx.shader(shaders::mesh_rich_rays::metalCode(), shaders::mesh_rich_rays::spirvCode(), stage, entry, entry);
-        if (key.rays) return m_ctx.shader(shaders::mesh_pbr_rays::metalCode(), shaders::mesh_pbr_rays::spirvCode(), stage, entry, entry);
+        const bool rays = key.rays && stage == rhi::ShaderStage::Fragment; // the vertex shaders are the same ones
+        if (rays && key.rich) return m_ctx.shader(shaders::mesh_rich_rays::metalCode(), shaders::mesh_rich_rays::spirvCode(), stage, entry, entry);
+        if (rays) return m_ctx.shader(shaders::mesh_pbr_rays::metalCode(), shaders::mesh_pbr_rays::spirvCode(), stage, entry, entry);
         if (key.rich) return m_ctx.shader(shaders::mesh_rich::metalCode(), shaders::mesh_rich::spirvCode(), stage, entry, entry);
         return m_ctx.shader(shaders::mesh_pbr::metalCode(), shaders::mesh_pbr::spirvCode(), stage, entry, entry);
     };
