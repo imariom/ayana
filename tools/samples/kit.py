@@ -92,6 +92,11 @@ class Sample:
             with open(os.path.join(ROOT, "samples", "Sandbox", "Assets", "Fonts", font), "rb") as fh:
                 self.file(f"Fonts/{font}", fh.read())
 
+    def explorer(self) -> None:
+        """The character of The Lost Gate: 1.5 high, with the clips Idle, Walk, Run and Jump. It looks along +Z."""
+        with open(os.path.join(ROOT, "samples", "LostGate", "Assets", "Models", "explorer.glb"), "rb") as fh:
+            self.file("Models/explorer.glb", fh.read())
+
     def project(self, settings="") -> None:
         self.write("project.ayana", f"# Ayana project settings (key = value)\nname = {self.name}\nstart_scene = Scenes/Main.scene\n"
                    f"engine_version = 0.1.0\ntargets = macOS, Windows, Linux\nlayer.0 = Default\n{settings}")

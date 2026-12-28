@@ -140,7 +140,7 @@ Last checked against the code on 2026-12-27.
 | Sky and image lighting | A sky of colors and clouds, or a picture that lights the scene | D-255, D-259 | |
 | Global illumination | Light that bounces, and follows as things move | D-290, [Atrium](docs/samples/atrium.md) | |
 | Reflections | From probes and from the screen | D-358 | |
-| Ray-traced reflections | The whole scene, also what the camera doesn't see, traced by the graphics card; from the screen where it can't | D-385 | Direct3D 12, and Vulkan on a Mac; foliage, hair and particles in them; traced shadows |
+| Ray-traced reflections | The whole scene, also what the camera doesn't see, traced by the graphics card; from the screen where it can't | D-385, [Gallery of Mirrors](docs/samples/gallery-of-mirrors.md) | Direct3D 12, and Vulkan on a Mac; foliage, hair and particles in them; traced shadows |
 | Fog and beams | Mist with light falling through it | D-359 | Fog on particles, hair and unlit sprites |
 | Decals | Dirt, cracks and posters on any surface | D-360 | Decals on animated characters |
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too | D-353, D-281 | `.cube` looks; fading between looks; motion blur |
