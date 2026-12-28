@@ -4188,6 +4188,8 @@ tooltip could open as a separate window with a dark background, which made it un
   It builds Ayana from source the first time and keeps the result: there are no downloads of Ayana yet. That relies on the repository being public; when that changes, the workflow has to fetch a release instead.
 * **The .zip is written by our own code.** The systems' tools differ, Windows' forgets which files are programs, and a build shouldn't need one more program. Files over 4 GB in all aren't supported.
 * **A program with letters outside ASCII in its name is called `Game` inside a macOS app.** codesign sealed "É" written in one way and looked for it in the other, so such games had a broken signature. Players see the name in Info.plist.
+* **Every Ayana program on Windows has a manifest that makes its code page UTF-8** (Windows 10 version 1903 and later). A game named "It's É" was written there as
+  "It's Ã‰": its name is UTF-8, and a path made from it was read in the system's old code page. The manifest settles that for all paths at once, saves and projects included.
 * **Not done:** other services than GitHub, signing with a certificate (TODO 5.2), and uploading to stores.
 
 ## D-383 Analytics belong to the game's maker and need the player's yes (2026-12-28)
