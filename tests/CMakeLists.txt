@@ -179,6 +179,29 @@ if(TARGET ayana-player)
     add_test(NAME sample_breeze
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_breeze.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_breeze PROPERTIES LABELS sample TIMEOUT 240)
+    if(TARGET ayana-editor) # its tests, further down, write the graphs' code
+        add_test(NAME sample_curios
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_curios.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR} $<TARGET_FILE:ayana_editor_tests>)
+        set_tests_properties(sample_curios PROPERTIES LABELS sample TIMEOUT 240)
+    endif()
+    add_test(NAME sample_sketchbook
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_sketchbook.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_sketchbook PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_twomaps
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_twomaps.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_twomaps PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_hexfield
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_hexfield.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_hexfield PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_inkwood
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_inkwood.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_inkwood PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_galleryofmirrors
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_galleryofmirrors.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_galleryofmirrors PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_marketday
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_marketday.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_marketday PROPERTIES LABELS sample TIMEOUT 240)
     add_test(NAME sample_countryside
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_countryside.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_countryside PROPERTIES LABELS sample TIMEOUT 240)
@@ -377,7 +400,7 @@ if(TARGET ayana-editor)
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderGraph.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
-    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SLANGC="${AYANA_SLANGC}")
+    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SAMPLES="${PROJECT_SOURCE_DIR}/samples" AYANA_SLANGC="${AYANA_SLANGC}")
     target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)

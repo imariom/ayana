@@ -791,7 +791,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: a graph produces readable Slang and previews live; a material uses it as any shader; each edit is one undo step; a packaged game has it compiled
   - Depends on: 5.3
   - Approach: the graph is kept in the `.shader` file it writes, so everything that takes one takes a graph. A canvas for nodes that Flow (4.5) can use later
-  - Docs: manual 3d/material-graphs, tutorial force-field
+  - Docs: manual 3d/material-graphs, tutorial force-field, docs/samples/curios
 
 - [x] **6.2 Files and textures from scripts** `[SCRIPTS]` `[S]` (D-375)
   - Why: game balance kept in a data file, and minimaps drawn from the level
@@ -799,7 +799,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: a script reads a JSON file of the project, and shows a texture it made, in Lua, C# and C++; a packaged game has the file
   - Depends on: none
   - Approach: `assets.read_text`, and textures by name that go wherever a texture's path does
-  - Docs: scripting/guides/data-files, scripting/guides/textures-from-scripts, tutorial minimap
+  - Docs: scripting/guides/data-files, scripting/guides/textures-from-scripts, tutorial minimap, docs/samples/sketchbook
 
 - [x] **6.3 LDtk and Tiled import** `[2D]` `[M]` (D-376)
   - Why: many 2D teams already use these editors
@@ -807,7 +807,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: sample maps from both import with layers and collision, and reimport on save
   - Depends on: 1.7
   - Approach: a map is read as a prefab, so placing it, reimport and packaging are the prefabs' own
-  - Docs: manual 2d/ldtk-and-tiled, tutorial tiled-level
+  - Docs: manual 2d/ldtk-and-tiled, tutorial tiled-level, docs/samples/two-maps
 
 - [x] **6.4 Isometric and hexagonal grids** `[2D]` `[L]` (D-377)
   - Why: supports more kinds of strategy and role-playing games
@@ -815,7 +815,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: painting, sorting, collision and pathfinding work on both
   - Depends on: 1.4, 1.7
   - Approach: put cell-to-world conversion behind a grid type
-  - Docs: manual 2d/tile-grids, tutorial hexagon-board
+  - Docs: manual 2d/tile-grids, tutorial hexagon-board, docs/samples/hexfield
 
 - [x] **6.5 Inverse kinematics for 2D bones, and Spine import** `[2D]` `[L]` (D-378)
   - Why: smooth character animation with few images
@@ -823,7 +823,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: a rigged sprite's hand or foot reaches a point, and a Spine file plays
   - Depends on: 4.24
   - Approach: solvers on the sprite's rig; our own reader for Spine's documented formats, as its runtime has a license of its own
-  - Docs: manual 2d/spine-and-reaching, tutorial spine-character
+  - Docs: manual 2d/spine-and-reaching, tutorial spine-character, docs/samples/inkwood
 
 - [x] **6.6 Spline terrain, vector shapes and SDF shapes** `[2D]` `[L]` (D-379)
   - Why: organic 2D levels and sharp graphics at any size
@@ -831,7 +831,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: a spline can be edited, filled, textured and collided with; shapes stay sharp at any zoom
   - Depends on: 1.2
   - Approach: a shared path type with a triangulated mesh; the other shapes are formulas in the shader
-  - Docs: manual 2d/shapes, tutorial rolling-hills
+  - Docs: manual 2d/shapes, tutorial rolling-hills, docs/samples/inkwood
 
 - [x] **6.7 Procedural level generation** `[2D]` `[M]` (D-380)
   - Why: useful for roguelikes
@@ -839,7 +839,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: noise, rooms-and-corridors and rule-based generators work from scripts with a seed
   - Depends on: 1.10, 6.4
   - Approach: an engine library over the tile API
-  - Docs: manual 2d/made-levels, tutorial endless-dungeon
+  - Docs: manual 2d/made-levels, tutorial endless-dungeon, docs/samples/hexfield
 
 - [x] **6.8 D3D12 and console readiness** `[REACH]` `[XL]` (D-381)
   - Why: best Windows support, and a step toward consoles
@@ -855,7 +855,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: games get text scaling, color-blind filters and captions; builds run from one command in CI; analytics is opt-in
   - Depends on: 0.14
   - Approach: three separate pieces; accessibility first
-  - Docs: manual ship/accessibility, ship/analytics and ship/build-automation, tutorials settings-for-everyone, what-players-do
+  - Docs: manual ship/accessibility, ship/analytics and ship/build-automation, tutorials settings-for-everyone, what-players-do, docs/samples/market-day
 
 - [x] **6.10 Ray tracing** `[3D]` `[XL]` (D-385)
   - Why: higher image quality on strong hardware
@@ -863,7 +863,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: reflections or shadows are traced in hardware where there is any, and look alike where there isn't
   - Depends on: 5.7, 5.12
   - Approach: Metal's and Vulkan's ray tracing behind the RHI. DLSS has its own license and needs approval
-  - Docs: manual 3d/reflections, tutorial hall-of-mirrors
+  - Docs: manual 3d/reflections, tutorial hall-of-mirrors, docs/samples/gallery-of-mirrors
 
 - [x] **6.11 Crowds** `[3D]` `[L]` (D-386)
   - Why: cities and large battles
@@ -871,7 +871,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: 1,000 animated agents move at 60 frames per second
   - Depends on: 3.7, 3.9, 3.11
   - Approach: Detour Crowd with GPU skinning
-  - Docs: manual 3d/crowds, tutorial busy-square
+  - Docs: manual 3d/crowds, tutorial busy-square, docs/samples/market-day
 
 ## Backlog: good-to-have features
 

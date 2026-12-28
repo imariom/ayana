@@ -1,0 +1,88 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_curios.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 5945a7e98813b31378318e5d57ba73e5 {
+  EntityInfo { name "Floor" }
+  Transform { position (0 -0.5 0) rotation (0 0 0 1) scale (400 1 400) }
+  MeshRenderer { mesh Cube material { baseColor (0.16 0.17 0.21) roughness 0.35 } }
+}
+
+entity 1c4bd26d9fb505942e090e58a063c96c {
+  EntityInfo { name "Moon" }
+  Transform { position (0 0 0) rotation (-0.38 0.2 0.08 0.9) scale (1 1 1) }
+  Light { color (0.7 0.8 1) intensity 1.1 shadowDistance 25 }
+}
+
+entity 011ee7c5074da32d370a9436064e6516 {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.05 0.06 0.13) skyHorizon (0.13 0.13 0.24) skyGround (0.05 0.05 0.09) clouds 0 ambientSky (0.3 0.33 0.48) ambientGround (0.16 0.15 0.22) fogDensity 0.035 fogColor (0.13 0.13 0.24) sunGlow 0 }
+}
+
+entity af809d35a507bf3743fbfc1cbeb8f047 {
+  EntityInfo { name "Camera" }
+  Transform { position (0 1.9 8.4) rotation (-0.055 0 0 0.998) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 34 farPlane 250 bloomStrength 0.45 }
+}
+
+entity b033e9bc24a803cf3fc01400fb53f49a {
+  EntityInfo { name "Pedestal 1" }
+  Transform { position (-3.5 0.35 0) rotation (0 0 0 1) scale (1.1 0.7 1.1) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.3 0.31 0.36) roughness 0.6 } }
+}
+
+entity ad7a49c83c04e3ac91bc4980febee4f4 {
+  EntityInfo { name "Force Field" }
+  Transform { position (-3.5 1.35 0) rotation (0 0.3 0 0.954) scale (1 1 1) }
+  MeshRenderer { mesh Sphere materialAsset @941ea9fa9051a82db359fa5463e0428d "Materials/force-field.material" }
+}
+
+entity 6f959cf191cd0fe4099e8970d59c4b9f {
+  EntityInfo { name "Pedestal 2" }
+  Transform { position (-1.75 0.35 0) rotation (0 0 0 1) scale (1.1 0.7 1.1) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.3 0.31 0.36) roughness 0.6 } }
+}
+
+entity 3dcdb93ac23dc0d9b26b4d9bc7d2eda8 {
+  EntityInfo { name "Lava" }
+  Transform { position (-1.75 1.35 0) rotation (0 0.3 0 0.954) scale (1 1 1) }
+  MeshRenderer { mesh Sphere materialAsset @86582ae3aa30cf446f757e4bfe4ace1d "Materials/lava.material" }
+}
+
+entity f94642882f6642196c054314c4b0cbdb {
+  EntityInfo { name "Pedestal 3" }
+  Transform { position (0 0.35 0) rotation (0 0 0 1) scale (1.1 0.7 1.1) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.3 0.31 0.36) roughness 0.6 } }
+}
+
+entity 552b14c108299496af32555ce6140512 {
+  EntityInfo { name "Hologram" }
+  Transform { position (0 1.35 0) rotation (0 0.3 0 0.954) scale (0.8 0.8 0.8) }
+  MeshRenderer { mesh Cube materialAsset @2e79c0f3e93c76a51acebb0b63410fca "Materials/hologram.material" }
+}
+
+entity 23c45fa64448b3fd851aae342959672e {
+  EntityInfo { name "Pedestal 4" }
+  Transform { position (1.75 0.35 0) rotation (0 0 0 1) scale (1.1 0.7 1.1) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.3 0.31 0.36) roughness 0.6 } }
+}
+
+entity 0600441204ff2c556e0a5eae2f430ec6 {
+  EntityInfo { name "Jelly" }
+  Transform { position (1.75 1.35 0) rotation (0 0.3 0 0.954) scale (1 1 1) }
+  MeshRenderer { mesh Sphere materialAsset @bd0bb04d2b81cfda4e4b886c6f6f865d "Materials/jelly.material" }
+}
+
+entity 78e2ce4c6906bc9e9a11db5e06280c18 {
+  EntityInfo { name "Pedestal 5" }
+  Transform { position (3.5 0.35 0) rotation (0 0 0 1) scale (1.1 0.7 1.1) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.3 0.31 0.36) roughness 0.6 } }
+}
+
+entity 42d3c73c2597b9eb653370f5a4346983 {
+  EntityInfo { name "Burning" }
+  Transform { position (3.5 1.35 0) rotation (0 0.3 0 0.954) scale (0.8 0.8 0.8) }
+  MeshRenderer { mesh Cube materialAsset @bf019b931e2f4cc2487faece742dd0f5 "Materials/burning.material" }
+}

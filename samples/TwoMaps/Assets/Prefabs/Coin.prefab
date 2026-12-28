@@ -1,0 +1,11 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Coin"
+
+entity e541966059c67a4393fd5b1233fa9aa6 {
+  EntityInfo { name "Coin" tag "Coin" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @446f6f44fa63c3750aa35eaaded4c6b5 "Textures/coin.png" columns 4 rows 1 order 15 pixelsPerUnit 16 frameCount 4 fps 8 }
+  Collider2D { shape Circle radius 0.35 sensor true }
+  Scripts { entries [ { id 44dcb26c282ba98a30aab1a7264b32bb language Lua path "Scripts/coin.lua" className "" enabled true properties [  ] } ] }
+}

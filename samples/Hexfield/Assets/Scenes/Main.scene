@@ -1,0 +1,70 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_hexfield.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 6d6114e18db83f405a5c4b28599b3a18 {
+  EntityInfo { name "Camera" tag "MainCamera" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Orthographic2D viewHeight 15.2 pixelPerfect false }
+}
+
+entity 7f4fd596af38c426bcc163ce4c8417a2 {
+  EntityInfo { name "Sea" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Shape2D { kind Rectangle size (400 400) color (0.2 0.42 0.64 1) order -10 }
+}
+
+entity 742066a4bc05f9561614cf81e5f9f68e {
+  EntityInfo { name "Hexagons" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Tilemap { tileset @03d28812a58b6f692c50df0af1f01ce9 "Tiles/hex-ground.png" columns 5 rows 1 grid Hexagonal layers [ { name "Ground" sortingLayer "" order 0 collision false tileset @03d28812a58b6f692c50df0af1f01ce9 "Tiles/hex-ground.png" columns 5 rows 1 tileWidth 32 tileHeight 46 tileSize (1 1.4375) tileOffset (0 -0.2812) } { name "Shore" sortingLayer "" order 1 collision true tileset @7c73f6433ab3aad46282bbbc000fc0ef "Tiles/hex-marks.png" columns 3 rows 1 tileWidth 32 tileHeight 37 tileSize (1 1.1562) tileOffset (0 0) } { name "Marks" sortingLayer "" order 2 collision false tileset @7c73f6433ab3aad46282bbbc000fc0ef "Tiles/hex-marks.png" columns 3 rows 1 tileWidth 32 tileHeight 37 tileSize (1 1.1562) tileOffset (0 0) } { name "Solid" sortingLayer "Standing" order 0 collision true tileset @10cab49e8b011eea09189824e0f03bd0 "Tiles/hex-things.png" columns 4 rows 1 tileWidth 32 tileHeight 58 tileSize (1 1.8125) tileOffset (0 0) } { name "Gems" sortingLayer "Standing" order 1 collision false tileset @10cab49e8b011eea09189824e0f03bd0 "Tiles/hex-things.png" columns 4 rows 1 tileWidth 32 tileHeight 58 tileSize (1 1.8125) tileOffset (0 0) } ] }
+}
+
+entity e0edbd047886456947ed31ca2d270378 {
+  EntityInfo { name "Diamonds" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Tilemap { tileset @e9f2c97f5eeeef63b5b01b687e24617f "Tiles/iso-ground.png" columns 5 rows 1 grid Isometric layers [ { name "Ground" sortingLayer "" order 0 collision false tileset @e9f2c97f5eeeef63b5b01b687e24617f "Tiles/iso-ground.png" columns 5 rows 1 tileWidth 32 tileHeight 25 tileSize (1 0.7812) tileOffset (0 -0.2812) } { name "Shore" sortingLayer "" order 1 collision true tileset @7087ecafb0fcb96fb78dd36658bf3013 "Tiles/iso-marks.png" columns 3 rows 1 tileWidth 32 tileHeight 16 tileSize (1 0.5) tileOffset (0 0) } { name "Marks" sortingLayer "" order 2 collision false tileset @7087ecafb0fcb96fb78dd36658bf3013 "Tiles/iso-marks.png" columns 3 rows 1 tileWidth 32 tileHeight 16 tileSize (1 0.5) tileOffset (0 0) } { name "Solid" sortingLayer "Standing" order 0 collision true tileset @4f37889e1c31eadc59d51fd520333ebb "Tiles/iso-things.png" columns 4 rows 1 tileWidth 32 tileHeight 58 tileSize (1 1.8125) tileOffset (0 0) } { name "Gems" sortingLayer "Standing" order 1 collision false tileset @4f37889e1c31eadc59d51fd520333ebb "Tiles/iso-things.png" columns 4 rows 1 tileWidth 32 tileHeight 58 tileSize (1 1.8125) tileOffset (0 0) } ] }
+}
+
+entity 345503afcfdd23ff9c4fffef1cad5852 {
+  EntityInfo { name "Traveler" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @c3a22a1cb4db651f190cccead0328279 "Tiles/traveler.png" pixelsPerUnit 32 sortingLayer "Standing" order 2 }
+}
+
+entity 908bb48a24e13a2f2e368cbd258df47a {
+  EntityInfo { name "Game" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Scripts { entries [ { id b5906e8efb953b56f3dfbf2824ed4ed1 language Lua path "Scripts/island.lua" className "" enabled true properties [ { name "seed" type Number number 3 } ] } ] }
+}
+
+entity 751e5123c19a8724e85ef2a09f684b1c {
+  EntityInfo { name "Interface" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 0 }
+}
+
+entity 31f6e010f0f0452830bde061e026c1b3 {
+  parent 751e5123c19a8724e85ef2a09f684b1c
+  EntityInfo { name "Status" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0.5) position (0 28) size (800 40) }
+  UiText { text "" size 24 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 8c630d6395d4542dfaa8477087747cb5 {
+  parent 751e5123c19a8724e85ef2a09f684b1c
+  EntityInfo { name "Hint" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 0.5) position (0 -26) size (1100 40) }
+  UiText { text "Click a yellow cell to go there     N: another island     Tab: hexagons or diamonds     A: let it go by itself" size 17 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity a60f2a04453989c64e311d130cc37f9d {
+  parent 751e5123c19a8724e85ef2a09f684b1c
+  EntityInfo { name "Done" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0.5) position (0 72) size (800 50) }
+  UiText { text "" size 30 color (1 0.95 0.6 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}

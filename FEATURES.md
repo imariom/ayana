@@ -105,15 +105,15 @@ Last checked against the code on 2026-12-27.
 | Pixel-perfect camera | Whole-pixel scaling and snapping | D-218 | A fixed virtual resolution with bars around it |
 | Follow camera and parallax | Dead zone, bounds, zoom, shake and layers that move slower | D-218, D-219 | |
 | Tilemaps | Large maps with layers and merged collision | D-217 | Normal maps on tiles |
-| Isometric and hexagonal grids | Painting, collision, shadows, sorting, pathfinding and scripts on diamonds and hexagons | D-377 | Terrains that fit hexagons; heights |
-| Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376 | Zstandard; mirrored tiles' own collision shapes |
+| Isometric and hexagonal grids | Painting, collision, shadows, sorting, pathfinding and scripts on diamonds and hexagons | D-377, [Hexfield](docs/samples/hexfield.md) | Terrains that fit hexagons; heights |
+| Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376, [Two Maps](docs/samples/two-maps.md) | Zstandard; mirrored tiles' own collision shapes |
 | Terrains and area painting | Tiles pick their own edges; a painted forest makes its own tiles by rules | D-222, D-283 | |
 | Animation | Clips with events, and state machines | D-190 | |
 | Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Keying a pose in the view |
-| Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378 | |
+| Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378, [Inkwood](docs/samples/inkwood.md) | |
 | Characters from Spine | Placed like prefabs: animations with events, meshes, constraints and outfits; exporting again updates the scene | D-378 | Clipping, physics constraints, a second atlas page, `.skel` files |
-| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379 | Holes; lines that change width; gradients |
-| Levels made by rules | Rooms with corridors, caves, noise and rules drawn as small pictures, from scripts; the same level for a seed on every platform | D-380 | In the editor; wave function collapse; 3D levels |
+| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379, [Inkwood](docs/samples/inkwood.md) | Holes; lines that change width; gradients |
+| Levels made by rules | Rooms with corridors, caves, noise and rules drawn as small pictures, from scripts; the same level for a seed on every platform | D-380, [Hexfield](docs/samples/hexfield.md) | In the editor; wave function collapse; 3D levels |
 | Physics | Bodies, polygon colliders, triggers, joints, forces, one-way platforms, rays and shape casts | D-187, D-212 | |
 | Character controller | Slopes, steps and moving platforms | D-215 | |
 | Lights and shadows | Round lights and cones with soft shadows, patterns, beams, normal maps and glow | D-141, D-278, D-356 | |
@@ -134,13 +134,13 @@ Last checked against the code on 2026-12-27.
 | Materials | Textured, realistic surfaces, with see-through and cutout | D-238, D-258 | |
 | Rich surfaces | Clear coat, velvet, and light passing through wax and leaves | D-361, [Surfaces](docs/samples/surfaces.md) | |
 | Your own shaders | A few lines of Slang, with settings in the Inspector; for sprites too | D-354 | Shadows follow the mesh without its shader |
-| Materials made of nodes | A graph that writes a shader you can read, with a live preview; for sprites too | D-374 | Groups, graphs inside graphs, a preview on each node |
+| Materials made of nodes | A graph that writes a shader you can read, with a live preview; for sprites too | D-374, [Curios](docs/samples/curios.md) | Groups, graphs inside graphs, a preview on each node |
 | Ready-made styles | Outline, Dissolve, Flash, Glow, Palette Swap, Toon and Rim Light | D-355 | Outlines on see-through meshes |
 | Lights and shadows | Sun, point and spot lights, all with shadows | D-247, D-248, D-260 | |
 | Sky and image lighting | A sky of colors and clouds, or a picture that lights the scene | D-255, D-259 | |
 | Global illumination | Light that bounces, and follows as things move | D-290, [Atrium](docs/samples/atrium.md) | |
 | Reflections | From probes and from the screen | D-358 | |
-| Ray-traced reflections | The whole scene, also what the camera doesn't see, traced by the graphics card; from the screen where it can't | D-385 | Direct3D 12, and Vulkan on a Mac; foliage, hair and particles in them; traced shadows |
+| Ray-traced reflections | The whole scene, also what the camera doesn't see, traced by the graphics card; from the screen where it can't | D-385, [Gallery of Mirrors](docs/samples/gallery-of-mirrors.md) | Direct3D 12, and Vulkan on a Mac; foliage, hair and particles in them; traced shadows |
 | Fog and beams | Mist with light falling through it | D-359 | Fog on particles, hair and unlit sprites |
 | Decals | Dirt, cracks and posters on any surface | D-360 | Decals on animated characters |
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too | D-353, D-281 | `.cube` looks; fading between looks; motion blur |
@@ -171,7 +171,7 @@ Last checked against the code on 2026-12-27.
 | Feet, hands and heads | Feet on uneven ground, hands that reach, heads that look | D-263 | |
 | Motion matching | Natural starts, turns and stops | D-291, [Stroll](docs/samples/stroll.md) | A library from motion capture files |
 | Navigation | A map of where characters can walk, finding the way, and keeping out of each other's | D-264 | Links to jump across, areas that cost more, moving obstacles |
-| Crowds | Thousands of animated characters that find their ways and keep apart | D-386 | Flat pictures for the furthest; steering on several threads |
+| Crowds | Thousands of animated characters that find their ways and keep apart | D-386, [Market Day](docs/samples/market-day.md) | Flat pictures for the furthest; steering on several threads |
 | GPU particles | Hundreds of thousands, bouncing off the scene | D-287 | Light from lamps; shadows |
 | Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |
@@ -190,7 +190,7 @@ Last checked against the code on 2026-12-27.
 | Scenes and objects | Load, add and unload scenes, prefabs by path, objects that survive | D-178, D-179 | |
 | Save data | By key or by file, never half written | D-180 | |
 | Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
-| Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375 | A camera that draws into a texture |
+| Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | A camera that draws into a texture |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
 | Debugging | Attach a debugger to C# and C++, and draw debug shapes | D-064, D-186 | Tried on macOS only |
 
@@ -205,7 +205,7 @@ Last checked against the code on 2026-12-27.
 | Sounds and music | Volume groups, crossfades and streaming | D-185 | |
 | Placed sound | In 2D and 3D, with distance and pan | D-209 | |
 | Sound with space | Walls that muffle, and rooms that echo | D-366, [Hollow](docs/samples/hollow.md) | Sound around corners; different wall materials |
-| Accessibility | Larger text and interface, color filters, captions from sounds and scripts, less motion, and the Game view as color-blind players see it | D-382 | Screen readers, high contrast |
+| Accessibility | Larger text and interface, color filters, captions from sounds and scripts, less motion, and the Game view as color-blind players see it | D-382, [Market Day](docs/samples/market-day.md) | Screen readers, high contrast |
 
 ## Testing and shipping
 

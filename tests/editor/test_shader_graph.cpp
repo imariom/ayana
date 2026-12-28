@@ -1,11 +1,14 @@
 // Material graphs (TODO 6.1, D-374): what they write, keep and refuse.
 #include "ShaderGraph.h"
 
+#include <ayana/core/Files.h>
 #include <ayana/render/ShaderAsset.h>
 #include <ayana/scripting/ShaderCompiler.h>
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <random>
 #include <string>
@@ -189,6 +192,51 @@ TEST_CASE("material graphs: every node compiles, connected and not, for sprites 
     for (auto& [names, run] : runs) {
         const std::string wrong = run.get();
         INFO(names, "\n", wrong);
+        CHECK(wrong.empty());
+    }
+    std::error_code ec;
+    fs::remove_all(cache, ec);
+}
+
+// tools/samples/gen_curios.py has this write the code of the graphs it describes, with AYANA_WRITE_GRAPHS set.
+TEST_CASE("material graphs: the samples' are as the editor writes them") {
+    const char* write = std::getenv("AYANA_WRITE_GRAPHS"); // a folder
+    usize seen = 0;
+    for (const auto& e : fs::recursive_directory_iterator(write ? write : AYANA_SAMPLES)) {
+        if (e.path().extension() != ".shader") continue;
+        const std::string text = readTextFile(e.path()).value_or(std::string());
+        const auto file = readShaderGraph(text);
+        if (!file) continue;
+        ++seen;
+        INFO(e.path().string());
+        REQUIRE(file->errors.empty());
+        std::vector<ShaderGraphProblem> problems;
+        const std::string now = writeShaderGraph(file->graph, problems);
+        CHECK_MESSAGE(problems.empty(), problemsOf(problems));
+        if (write) std::ofstream(e.path(), std::ios::binary) << now;
+        else {
+            std::string was;
+            for (const char c : text)
+                if (c != '\r') was += c;
+            CHECK(was == now);
+        }
+    }
+    CHECK(seen >= 5);
+}
+
+TEST_CASE("material graphs: the samples' compile" * doctest::skip(!scripting::useShaderCompiler())) {
+    const fs::path cache = fs::temp_directory_path() / ("ayana-sample-graphs-" + std::to_string(std::random_device{}()));
+    fs::create_directories(cache);
+    std::vector<std::pair<std::string, std::future<std::string>>> runs;
+    for (const auto& e : fs::recursive_directory_iterator(AYANA_SAMPLES)) {
+        if (e.path().extension() != ".shader") continue;
+        if (const auto file = readShaderGraph(readTextFile(e.path()).value_or(std::string())))
+            runs.emplace_back(e.path().string(), std::async(std::launch::async, [g = file->graph, cache] { return compiled(g, cache); }));
+    }
+    CHECK(runs.size() >= 5);
+    for (auto& [name, run] : runs) {
+        const std::string wrong = run.get();
+        INFO(name, "\n", wrong);
         CHECK(wrong.empty());
     }
     std::error_code ec;
