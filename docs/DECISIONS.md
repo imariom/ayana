@@ -4150,6 +4150,19 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-380 Levels are made as a grid of characters, then laid onto a Tilemap (2026-12-27)
+
+* **A plan is separate from the tiles.** `levels.start` makes a grid of marks, one character each, that rooms, caves, noise and rules write into. `lay_tiles`, `lay_terrain` and `lay_area` then put each mark onto a Tilemap,
+  so a generator doesn't depend on a tileset, and terrains fit their edges once, at the end.
+* **Marks are characters** because a level can then be printed, a room can be drawn by hand in a script (`levels.write`), and a rule is two small pictures: `levels.replace("d", "#,#/?.?", "#+#/???")` puts doors where corridors
+  meet rooms. Only `#` and the space are solid; what the others mean is up to the game.
+* **Rules are rewriting, not constraints.** Wave function collapse can fail and is hard to steer; rules like these are quick, never fail, and do what they say. They're enough for doors, wall tiles, pools and treasure.
+* **The same seed is the same level on every platform and in every language.** Everything that decides is in whole numbers, noise too, with a random number generator of our own: the ones of Lua, C# and C++ differ. A test compares a
+  level with one made on another machine. Another version of Ayana may make other levels from a seed.
+* **Every room can be reached,** by the shortest corridors that join them all, and `levels.connect` does the same for caves.
+* **Plans have names, as made textures do** (D-375), and are gone when the game stops. At most 64 of a million cells.
+* **Not done:** a generator in the editor, wave function collapse, levels in 3D, and making a level over several frames (1024 x 1024 cells take a moment).
+
 ## D-379 One component for shapes and paths, sharp at any size (2026-12-27)
 
 * **Shape 2D is a rectangle, an ellipse, a star or a path,** filled with a color or a repeating texture, with an outline and a glow. One component and not one for each: they share all but their size, and a kind can be changed

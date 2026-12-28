@@ -1,0 +1,12 @@
+ayana-meta 1
+guid 00000000000000000000000000000b01
+texture.terrain Grass
+texture.terrain_tile 0 0 193
+texture.terrain_tile 0 1 241
+texture.terrain_tile 0 2 112
+texture.terrain_tile 0 3 199
+texture.terrain_tile 0 4 255
+texture.terrain_tile 0 5 124
+texture.terrain_tile 0 6 7
+texture.terrain_tile 0 7 31
+texture.terrain_tile 0 8 28

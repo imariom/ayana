@@ -31,7 +31,7 @@ Last checked against the code on 2026-12-27.
 | [Platforms and rendering base](#platforms-and-rendering-base) | 6 | 5 |
 | [Editor](#editor) | 22 | 6 |
 | [Assets](#assets) | 8 | 3 |
-| [2D](#2d) | 25 | 9 |
+| [2D](#2d) | 26 | 10 |
 | [3D: picture](#3d-picture) | 15 | 8 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
@@ -39,9 +39,9 @@ Last checked against the code on 2026-12-27.
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 7 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 5 | 4 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **120** | **60** |
+| **All** | **121** | **61** |
 
-**Still to build:** 17 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 16 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -113,6 +113,7 @@ Last checked against the code on 2026-12-27.
 | Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378 | |
 | Characters from Spine | Placed like prefabs: animations with events, meshes, constraints and outfits; exporting again updates the scene | D-378 | Clipping, physics constraints, a second atlas page, `.skel` files |
 | Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379 | Holes; lines that change width; gradients |
+| Levels made by rules | Rooms with corridors, caves, noise and rules drawn as small pictures, from scripts; the same level for a seed on every platform | D-380 | In the editor; wave function collapse; 3D levels |
 | Physics | Bodies, polygon colliders, triggers, joints, forces, one-way platforms, rays and shape casts | D-187, D-212 | |
 | Character controller | Slopes, steps and moving platforms | D-215 | |
 | Lights and shadows | Round lights and cones with soft shadows, patterns, beams, normal maps and glow | D-141, D-278, D-356 | |
@@ -238,7 +239,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
-| [Procedural level generation](#procedural-level-generation) | 2D | `M` | Useful for roguelikes |
 | [Ray tracing](#ray-tracing) | 3D | `XL` | Higher image quality on strong hardware |
 | [Crowds](#crowds) | 3D | `L` | Cities and large battles |
 | [VR and AR](#vr-and-ar) | 3D | `XL` | A separate audience |
@@ -343,18 +343,6 @@ Size `XL`.
 * **Done when:** two editors share a scene, with each person's changes and undo kept apart
 * **Depends on:** none
 * **Approach:** to be planned; the undo steps (D-036) are already small changes that could be sent
-
-## 2D, to build
-
-### Procedural level generation
-
-Size `M`, task 6.7 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** useful for roguelikes
-* **Current state:** areas paint by rules (4.6) and Scatter places things in 3D (4.21); no level generators
-* **Done when:** noise, rooms-and-corridors and rule-based generators work from scripts with a seed
-* **Depends on:** 1.10
-* **Approach:** an engine library over the tile API
 
 ## 3D, to build
 

@@ -833,12 +833,13 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Approach: a shared path type with a triangulated mesh; the other shapes are formulas in the shader
   - Docs: manual 2d/shapes, tutorial rolling-hills
 
-- [ ] **6.7 Procedural level generation** `[2D]` `[M]`
+- [x] **6.7 Procedural level generation** `[2D]` `[M]` (D-380)
   - Why: useful for roguelikes
   - Current state: areas paint by rules (4.6) and Scatter places things in 3D (4.21); no level generators
   - Done when: noise, rooms-and-corridors and rule-based generators work from scripts with a seed
   - Depends on: 1.10, 6.4
   - Approach: an engine library over the tile API
+  - Docs: manual 2d/made-levels, tutorial endless-dungeon
 
 - [ ] **6.8 D3D12 and console readiness** `[REACH]` `[XL]`
   - Why: best Windows support, and a step toward consoles

@@ -968,7 +968,7 @@ when that changes. **Speed**, **Loop** and **Fade** are fields too.
 
 ```lua
 function on_update(self, dt)
-    self.Animator3D.clip = if self.velocity:length() > 0.5 then "Run" else "Idle"   -- fades by itself
+    self.Animator3D.clip = if vector.magnitude(self.velocity) > 0.5 then "Run" else "Idle"   -- fades by itself
     if input.pressed("space") then self:play_clip("Jump", 0.1) end                  -- from its start, over 0.1 seconds
 end
 ```
@@ -978,7 +978,7 @@ the same functions as in 2D (D-262).
 
 ```lua
 function on_update(self, dt)
-    self:set_anim_float("speed", vec(self.velocity.x, 0, self.velocity.z):length())  -- a state that blends Idle, Walk and Run by it
+    self:set_anim_float("speed", vector.magnitude(vec(self.velocity.x, 0, self.velocity.z)))  -- a state that blends Idle, Walk and Run by it
     if input.pressed("space") then self:trigger_anim("jump") end
 end
 
@@ -1165,6 +1165,35 @@ end
 | `e:remove_path_point(i)`, `e:clear_path()` | takes one or all of them out |
 
 The first four work on every kind of shape, the others on a **Path**. What's drawn, an **Outline** collider and shadows follow a change by themselves. The rest is in the component: `e.Shape2D.rounding = 0.2`.
+
+### Levels made by rules (TODO 6.7, D-380)
+
+A plan is a grid of marks, one character each, with (0, 0) at the bottom left. `#` and the space are solid. Make one, then lay it onto a Tilemap:
+
+```lua
+levels.start("crypt", 48, 27, 7)                       -- a name, a size, and a seed: the same seed is the same level
+levels.rooms("crypt", 9, 5, 9)                         -- up to 9 rooms of ".", 5 to 9 cells wide and high; corridors of ","
+levels.replace("crypt", "#,#/?.?", "#+#/???")          -- a rule: doors where a corridor meets a room
+levels.replace("crypt", ".", "$", 1, 8)                -- 8 coins
+print("\n" .. levels.text("crypt"))                    -- to look at it
+
+self:lay_tiles("crypt", "#", 0, 0, 0, "Walls")         -- tile 0 for every "#", from cell (0, 0), on the layer Walls
+self:lay_terrain("crypt", ".", "Stone")                -- or a terrain, whose tiles fit each other
+```
+
+| Function | What it does |
+|---|---|
+| `levels.rooms(plan, most, smallest, largest, corridor, loops)` | rooms and the corridors that join them; `levels.room(plan, i)` gives `x`, `y`, `width` and `height` |
+| `levels.caves(plan, open, smooth)`, `levels.connect(plan, mark, smallest)` | caves; joins the parts that no way goes between |
+| `levels.noise(plan, mark, above, size, over)` | patches of a mark: water, grass, ore |
+| `levels.replace(plan, find, put, chance, most, turn)` | a rule. Rows from the top with `/` between them; `?` is any mark, or stays as it is |
+| `levels.write(plan, x, y, picture)`, `levels.text(plan)` | puts a room drawn by hand; the whole plan as text |
+| `levels.get`, `levels.set`, `levels.count` | single cells, and how many have a mark |
+| `levels.pick(plan, mark)`, `levels.farthest(plan, x, y, mark)` | a cell by chance; the one that's the longest walk away |
+| `levels.random(plan)`, `levels.random_int(plan, a, b)` | chance that follows the plan's seed |
+| `levels.noise_at(x, y, seed, size, detail)` | smooth noise from 0 to 1, without a plan |
+
+Plans are there until the game stops. At most 64 of them, with up to 1048576 cells.
 
 ### Pathfinding (M3-G, D-189)
 
