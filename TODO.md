@@ -799,7 +799,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: a script reads a JSON file of the project, and shows a texture it made, in Lua, C# and C++; a packaged game has the file
   - Depends on: none
   - Approach: `assets.read_text`, and textures by name that go wherever a texture's path does
-  - Docs: scripting/guides/data-files, scripting/guides/textures-from-scripts, tutorial minimap
+  - Docs: scripting/guides/data-files, scripting/guides/textures-from-scripts, tutorial minimap, docs/samples/sketchbook
 
 - [x] **6.3 LDtk and Tiled import** `[2D]` `[M]` (D-376)
   - Why: many 2D teams already use these editors

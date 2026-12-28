@@ -1,0 +1,85 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_sketchbook.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 6c15a18340406563e3a239503008d6a1 {
+  EntityInfo { name "Camera" tag "MainCamera" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Orthographic2D viewHeight 9 pixelPerfect false }
+}
+
+entity d4c369a3d4270128ca415c45560cc6b2 {
+  EntityInfo { name "Desk" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Shape2D { kind Rectangle size (24 14) color (1 1 1 1) order -20 texture @efc73be9a16317dbcd3516a8ac40f4c1 "Textures/desk.png" textureSize (4 4) }
+}
+
+entity a11bd997afaef6601e9f529881ef9ac7 {
+  EntityInfo { name "Shade" }
+  Transform { position (-1.48 0.39 0) rotation (0 0 0 1) scale (1 1 1) }
+  Shape2D { kind Rectangle size (12.1 7.6) color (0.08 0.04 0.03 0.55) order -3 outline 0.02 outlineColor (0.08 0.04 0.03 0.55) glow 0.45 }
+}
+
+entity df50f27335c528ac38e0524aad959f24 {
+  EntityInfo { name "Book" }
+  Transform { position (-1.6 0.55 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { pixelsPerUnit 8 order 0 }
+  Scripts { entries [ { id fb410b6f2c7f6a77f126d843a4bef59f language Lua path "Scripts/book.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 34c8ebd3a2c14d54761b235fcecbc3dc {
+  EntityInfo { name "Brush" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Shape2D { kind Rectangle size (1 1) color (0 0 0 0) order 9 filled false outline 0.12 outlineColor (0.17 0.16 0.23 0.9) }
+}
+
+entity 84d5441976c783e1a8fb634bfc6bb395 {
+  EntityInfo { name "Colors" }
+  Transform { position (-1.6 -3.88 0) rotation (0 0 0 1) scale (0.95 0.62 1) }
+  SpriteRenderer { pixelsPerUnit 1 order 1 }
+}
+
+entity 14213be938344c758005390b183b520c {
+  EntityInfo { name "Chosen Color" }
+  Transform { position (-1.6 -3.88 0) rotation (0 0 0 1) scale (1 1 1) }
+  Shape2D { kind Rectangle size (1.05 0.74) color (0 0 0 0) order 3 filled false rounding 0.08 outline 0.09 outlineColor (1 1 1 1) }
+}
+
+entity 5ff03d2bf2b9d034f80aa23a369b6446 {
+  EntityInfo { name "Chosen Page" }
+  Transform { position (6.2 3.1 0) rotation (0 0 0 1) scale (1 1 1) }
+  Shape2D { kind Rectangle size (2.82 1.8) color (1 1 1 1) order -1 rounding 0.06 }
+}
+
+entity 6d8d20f77396965a094495411513b009 {
+  EntityInfo { name "Page 1" }
+  Transform { position (6.2 3.1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { pixelsPerUnit 36 order 1 }
+}
+
+entity baa70a78e43ffb7b754f0baefa362a50 {
+  EntityInfo { name "Page 2" }
+  Transform { position (6.2 1.05 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { pixelsPerUnit 36 order 1 }
+}
+
+entity 1fc95c88eeb42dca183ee3651b5b0726 {
+  EntityInfo { name "Page 3" }
+  Transform { position (6.2 -1 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { pixelsPerUnit 36 order 1 }
+}
+
+entity 70dace592f1231b941c229722b38da02 {
+  EntityInfo { name "Interface" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 0 }
+}
+
+entity 1d7a74b8e381bf6dffafaaaeae834a3a {
+  parent 70dace592f1231b941c229722b38da02
+  EntityInfo { name "Help" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (0.5 0.5) position (-138 -98) size (228 150) }
+  UiText { text "Draw with the mouse\nRight button: erase\nWheel: brush size\n1 2 3: pages\nZ: undo   C: clear" size 17 color (1 0.94 0.86 0.85) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
