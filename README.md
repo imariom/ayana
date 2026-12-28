@@ -269,6 +269,7 @@ samples/Highland  a mountain valley to walk around: one Terrain with painted gra
 samples/Lookout   a cabin where a day takes four minutes: rain, storms, snow, night and lamps, on one Weather and Time (docs/samples/lookout.md)
 samples/Curios    a force field, lava, a hologram, jelly and a burning crate, each a material made of nodes (docs/samples/curios.md)
 samples/Sketchbook  three pages to draw on: textures made by a script, colors from a data file, drawings kept in saves (docs/samples/sketchbook.md)
+samples/TwoMaps   a meadow made in Tiled and caves made in LDtk, played as one level (docs/samples/two-maps.md)
 samples/Surfaces  lacquer, velvet, wax and leaves, each beside the same thing plain (docs/samples/surfaces.md)
 samples/Stroll    the explorer steered by the stick, moved by motion matching (docs/samples/stroll.md)
 samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswept.md)

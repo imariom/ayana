@@ -1,0 +1,71 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_twomaps.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 778cda18a529431d29aa44dac026dd08 {
+  EntityInfo { name "Camera" tag "MainCamera" }
+  Transform { position (9.8 5.5 0) rotation (0 0 0 1) scale (1 1 1) }
+  CameraComponent { mode Orthographic2D viewHeight 11 pixelPerfect false }
+  CameraFollow2D { target a8d25c5a34d8c66a5a5feb191dae833e offset (0 0.8) smoothing (0.12 0.2) useBounds true boundsMin (0 0) boundsMax (106 20) }
+}
+
+entity daa30d7752d80b2a7e68c2ffde4acf57 {
+  parent 778cda18a529431d29aa44dac026dd08
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (640 12 1) }
+  SpriteRenderer { texture @3bc390ad0fd7bdbc766b15f477ad2927 "Textures/sky.png" order -100 pixelsPerUnit 64 }
+}
+
+entity 12eda2d8024a6433ba60a2e41de91065 {
+  prefab @5df0caf231a3f40f14816c6f80a6d891 "Maps/meadow.tmx"
+  source 269a58ba71dd941f70335a05e1f99bdf
+  Transform { position (0 14 0) }
+}
+
+entity acece4e64198aaefd5ee5fcce2fa9e49 {
+  prefab @dec8f14fb28ea2a26e50122f16373b22 "Maps/caves.ldtk"
+  source 269a58ba71dd941f70335a05e1f99bdf
+  Transform { position (44 14 0) }
+}
+
+entity a8d25c5a34d8c66a5a5feb191dae833e {
+  EntityInfo { name "Player" tag "Player" }
+  Transform { position (3 3.6 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @e82452e8dddb69b82dbbfa5ff8e9ed08 "Textures/player.png" columns 6 rows 1 order 20 pixelsPerUnit 16  }
+  Collider2D { shape Capsule size (0.6 0.95) friction 0 }
+  RigidBody2D { }
+  CharacterController2D { }
+  Scripts { entries [ { id 9d1a29a51cb3d4d9c7326928cdabf9e0 language Lua path "Scripts/player.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity bd3e396e688b77c64dda5c665a2b072a {
+  EntityInfo { name "Interface" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 0 }
+}
+
+entity 6a57e067f659f0495939476d1c4448ac {
+  parent bd3e396e688b77c64dda5c665a2b072a
+  EntityInfo { name "Coins" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0.5 0.5) position (104 32) size (170 40) }
+  UiText { text "Coins" size 26 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  Scripts { entries [ { id d781470efa9707ce406e90d926d97fe4 language Lua path "Scripts/hud.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 4b65614bff45e5fd5f72cccb6931b6d8 {
+  parent bd3e396e688b77c64dda5c665a2b072a
+  EntityInfo { name "Hint" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0.5) position (0 32) size (900 40) }
+  UiText { text "A and D or the arrows: run     Space: jump" size 18 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 9e8ef1571aeafcefb563389bf41a0808 {
+  parent bd3e396e688b77c64dda5c665a2b072a
+  EntityInfo { name "Message" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0.5) position (0 150) size (900 60) }
+  UiText { text "" size 34 color (1 1 1 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
