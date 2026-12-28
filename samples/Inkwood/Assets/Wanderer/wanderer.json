@@ -1,0 +1,440 @@
+{
+ "skeleton": {
+  "hash": " ",
+  "spine": "4.1.24",
+  "x": -40,
+  "y": 0,
+  "width": 80,
+  "height": 175
+ },
+ "bones": [
+  {
+   "name": "root"
+  },
+  {
+   "name": "hips",
+   "parent": "root",
+   "y": 75
+  },
+  {
+   "name": "torso",
+   "parent": "hips",
+   "length": 50,
+   "rotation": 90
+  },
+  {
+   "name": "head",
+   "parent": "torso",
+   "length": 34,
+   "x": 54
+  },
+  {
+   "name": "scarf-1",
+   "parent": "torso",
+   "length": 20,
+   "x": 50,
+   "y": 6,
+   "rotation": 100
+  },
+  {
+   "name": "scarf-2",
+   "parent": "scarf-1",
+   "length": 20,
+   "x": 20
+  },
+  {
+   "name": "scarf-3",
+   "parent": "scarf-2",
+   "length": 20,
+   "x": 20
+  },
+  {
+   "name": "scarf-4",
+   "parent": "scarf-3",
+   "length": 20,
+   "x": 20
+  },
+  {
+   "name": "upper-back",
+   "parent": "torso",
+   "length": 30,
+   "x": 42,
+   "y": 5,
+   "rotation": 172
+  },
+  {
+   "name": "fore-back",
+   "parent": "upper-back",
+   "length": 30,
+   "x": 30,
+   "rotation": -4
+  },
+  {
+   "name": "thigh-back",
+   "parent": "hips",
+   "length": 37,
+   "x": 5,
+   "rotation": -90
+  },
+  {
+   "name": "shin-back",
+   "parent": "thigh-back",
+   "length": 37,
+   "x": 37
+  },
+  {
+   "name": "foot-back",
+   "parent": "shin-back",
+   "length": 20,
+   "x": 37,
+   "rotation": 90
+  },
+  {
+   "name": "upper-front",
+   "parent": "torso",
+   "length": 30,
+   "x": 42,
+   "y": -5,
+   "rotation": -172
+  },
+  {
+   "name": "fore-front",
+   "parent": "upper-front",
+   "length": 30,
+   "x": 30,
+   "rotation": 16
+  },
+  {
+   "name": "thigh-front",
+   "parent": "hips",
+   "length": 37,
+   "x": -5,
+   "rotation": -90
+  },
+  {
+   "name": "shin-front",
+   "parent": "thigh-front",
+   "length": 37,
+   "x": 37
+  },
+  {
+   "name": "foot-front",
+   "parent": "shin-front",
+   "length": 20,
+   "x": 37,
+   "rotation": 90
+  },
+  {
+   "name": "lantern",
+   "parent": "fore-front",
+   "x": 32
+  }
+ ],
+ "slots": [
+  {
+   "name": "upper-back",
+   "bone": "upper-back",
+   "attachment": "upper",
+   "color": "b8b8d0ff"
+  },
+  {
+   "name": "fore-back",
+   "bone": "fore-back",
+   "attachment": "fore",
+   "color": "b8b8d0ff"
+  },
+  {
+   "name": "foot-back",
+   "bone": "foot-back",
+   "attachment": "foot",
+   "color": "b8b8d0ff"
+  },
+  {
+   "name": "shin-back",
+   "bone": "shin-back",
+   "attachment": "shin",
+   "color": "b8b8d0ff"
+  },
+  {
+   "name": "thigh-back",
+   "bone": "thigh-back",
+   "attachment": "thigh",
+   "color": "b8b8d0ff"
+  },
+  {
+   "name": "scarf-4",
+   "bone": "scarf-4",
+   "attachment": "scarf"
+  },
+  {
+   "name": "scarf-3",
+   "bone": "scarf-3",
+   "attachment": "scarf"
+  },
+  {
+   "name": "scarf-2",
+   "bone": "scarf-2",
+   "attachment": "scarf"
+  },
+  {
+   "name": "scarf-1",
+   "bone": "scarf-1",
+   "attachment": "scarf"
+  },
+  {
+   "name": "foot-front",
+   "bone": "foot-front",
+   "attachment": "foot"
+  },
+  {
+   "name": "shin-front",
+   "bone": "shin-front",
+   "attachment": "shin"
+  },
+  {
+   "name": "thigh-front",
+   "bone": "thigh-front",
+   "attachment": "thigh"
+  },
+  {
+   "name": "torso",
+   "bone": "torso",
+   "attachment": "body"
+  },
+  {
+   "name": "head",
+   "bone": "head",
+   "attachment": "head"
+  },
+  {
+   "name": "lantern",
+   "bone": "lantern",
+   "attachment": "lantern"
+  },
+  {
+   "name": "upper-front",
+   "bone": "upper-front",
+   "attachment": "upper"
+  },
+  {
+   "name": "fore-front",
+   "bone": "fore-front",
+   "attachment": "fore"
+  }
+ ],
+ "skins": [
+  {
+   "name": "default",
+   "attachments": {
+    "upper-back": {
+     "upper": {
+      "x": 14,
+      "y": 0.0,
+      "width": 42,
+      "height": 14
+     }
+    },
+    "fore-back": {
+     "fore": {
+      "x": 14,
+      "y": 0.0,
+      "width": 42,
+      "height": 14
+     }
+    },
+    "foot-back": {
+     "foot": {
+      "x": 5,
+      "y": 1,
+      "width": 32,
+      "height": 16
+     }
+    },
+    "shin-back": {
+     "shin": {
+      "x": 18,
+      "y": 0.0,
+      "width": 50,
+      "height": 16
+     }
+    },
+    "thigh-back": {
+     "thigh": {
+      "x": 18,
+      "y": 0.0,
+      "width": 52,
+      "height": 18
+     }
+    },
+    "scarf-4": {
+     "scarf": {
+      "x": 10,
+      "y": 0.0,
+      "width": 34,
+      "height": 16
+     }
+    },
+    "scarf-3": {
+     "scarf": {
+      "x": 10,
+      "y": 0.0,
+      "width": 34,
+      "height": 16
+     }
+    },
+    "scarf-2": {
+     "scarf": {
+      "x": 10,
+      "y": 0.0,
+      "width": 34,
+      "height": 16
+     }
+    },
+    "scarf-1": {
+     "scarf": {
+      "x": 10,
+      "y": 0.0,
+      "width": 34,
+      "height": 16
+     }
+    },
+    "foot-front": {
+     "foot": {
+      "x": 5,
+      "y": 1,
+      "width": 32,
+      "height": 16
+     }
+    },
+    "shin-front": {
+     "shin": {
+      "x": 18,
+      "y": 0.0,
+      "width": 50,
+      "height": 16
+     }
+    },
+    "thigh-front": {
+     "thigh": {
+      "x": 18,
+      "y": 0.0,
+      "width": 52,
+      "height": 18
+     }
+    },
+    "torso": {
+     "body": {
+      "x": 22,
+      "y": 0,
+      "width": 60,
+      "height": 76,
+      "rotation": -90
+     }
+    },
+    "head": {
+     "head": {
+      "x": 14,
+      "y": 2,
+      "width": 58,
+      "height": 52,
+      "rotation": -90
+     }
+    },
+    "lantern": {
+     "lantern": {
+      "x": 0,
+      "y": 0.0,
+      "width": 30,
+      "height": 44
+     }
+    },
+    "upper-front": {
+     "upper": {
+      "x": 14,
+      "y": 0.0,
+      "width": 42,
+      "height": 14
+     }
+    },
+    "fore-front": {
+     "fore": {
+      "x": 14,
+      "y": 0.0,
+      "width": 42,
+      "height": 14
+     }
+    }
+   }
+  }
+ ],
+ "animations": {
+  "idle": {
+   "bones": {
+    "torso": {
+     "rotate": [
+      {
+       "time": 0,
+       "value": 0
+      },
+      {
+       "time": 1.2,
+       "value": -1.5
+      },
+      {
+       "time": 2.4,
+       "value": 0
+      }
+     ]
+    },
+    "head": {
+     "rotate": [
+      {
+       "time": 0,
+       "value": 0
+      },
+      {
+       "time": 1.2,
+       "value": 3
+      },
+      {
+       "time": 2.4,
+       "value": 0
+      }
+     ]
+    },
+    "upper-back": {
+     "rotate": [
+      {
+       "time": 0,
+       "value": 0
+      },
+      {
+       "time": 1.2,
+       "value": 6
+      },
+      {
+       "time": 2.4,
+       "value": 0
+      }
+     ]
+    },
+    "fore-back": {
+     "rotate": [
+      {
+       "time": 0,
+       "value": 0
+      },
+      {
+       "time": 1.2,
+       "value": 5
+      },
+      {
+       "time": 2.4,
+       "value": 0
+      }
+     ]
+    }
+   }
+  }
+ }
+}

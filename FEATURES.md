@@ -110,9 +110,9 @@ Last checked against the code on 2026-12-27.
 | Terrains and area painting | Tiles pick their own edges; a painted forest makes its own tiles by rules | D-222, D-283 | |
 | Animation | Clips with events, and state machines | D-190 | |
 | Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Keying a pose in the view |
-| Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378 | |
+| Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378, [Inkwood](docs/samples/inkwood.md) | |
 | Characters from Spine | Placed like prefabs: animations with events, meshes, constraints and outfits; exporting again updates the scene | D-378 | Clipping, physics constraints, a second atlas page, `.skel` files |
-| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379 | Holes; lines that change width; gradients |
+| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379, [Inkwood](docs/samples/inkwood.md) | Holes; lines that change width; gradients |
 | Levels made by rules | Rooms with corridors, caves, noise and rules drawn as small pictures, from scripts; the same level for a seed on every platform | D-380, [Hexfield](docs/samples/hexfield.md) | In the editor; wave function collapse; 3D levels |
 | Physics | Bodies, polygon colliders, triggers, joints, forces, one-way platforms, rays and shape casts | D-187, D-212 | |
 | Character controller | Slopes, steps and moving platforms | D-215 | |
