@@ -358,7 +358,15 @@ public:
         dtVcopy(a->npos, a->corridor.getPos());
     }
     void step(float dt) override {
-        if (m_crowd) m_crowd->update(dt, nullptr);
+        if (!m_crowd) return;
+        if (const bool many = m_walkers > kMany; many != m_many) { // each tries fewer ways round the others: in a crowd nobody sees which one was the best
+            dtObstacleAvoidanceParams p = *m_crowd->getObstacleAvoidanceParams(3);
+            p.adaptiveDivs = many ? 5 : 7;
+            p.adaptiveDepth = many ? 2 : 5;
+            m_crowd->setObstacleAvoidanceParams(3, &p);
+            m_many = many;
+        }
+        m_crowd->update(dt, nullptr);
     }
     vec3 position(i32 id) const override { return v3(m_crowd->getAgent(id)->npos); }
     vec3 velocity(i32 id) const override { return v3(m_crowd->getAgent(id)->vel); }
@@ -383,6 +391,7 @@ private:
             if (old.targetState != DT_CROWDAGENT_TARGET_NONE && old.targetState != DT_CROWDAGENT_TARGET_FAILED) next->requestMoveTarget(id, old.targetRef, old.targetPos);
         }
         m_crowd = std::move(next);
+        m_many = false; // it starts with the finer settings
         return true;
     }
     dtCrowdAgentParams paramsOf(const NavigationAgent& a, float speed) const {
@@ -404,7 +413,9 @@ private:
     Owned<dtNavMeshQuery, dtFreeNavMeshQuery> m_query;
     Owned<dtCrowd, dtFreeCrowd> m_crowd; // made when someone walks
     static constexpr int kWay = 256; // the longest way that dtCrowd keeps, in polygons
+    static constexpr int kMany = 300; // walkers, from which on they steer more simply
     int m_walkers = 0;
+    bool m_many = false;
     dtQueryFilter m_filter;
     float m_reach[3] = {1.0f, 2.0f, 1.0f}; // how far from the mesh a point may be
     float m_radius = 0.0f;

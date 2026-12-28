@@ -6,6 +6,7 @@
 #include "ayana/core/Files.h"
 #include "ayana/core/JobSystem.h"
 #include "ayana/core/Log.h"
+#include "ayana/core/Profile.h"
 #include "ayana/scene/Physics3D.h"
 
 #include <algorithm>
@@ -617,6 +618,7 @@ void AnimatorSystem3D::show(Scene& scene, EntityId e) {
 std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, float dt) {
     std::vector<Event> events;
     if (scene.world().count<Animator3D>() == 0) return events;
+    AYANA_PROFILE_SCOPE_IN(Game, "Animation 3D");
     // Those that only change themselves are posed by several threads at once (D-386): a crowd. The others move objects, or ask physics and the
     // scene. What's looked up and kept for all is looked up here first.
     struct Own {

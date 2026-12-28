@@ -155,9 +155,10 @@ void NavigationSystem::update(Scene& scene, float step) {
         const vec3 at = scene.worldMatrix(w.entity).cols[3].xyz(), velocity = map.velocity(w.id);
         const NavigationAgent* agent = scene.get<NavigationAgent>(w.entity);
         const float near = std::max(agent ? agent->stopDistance : 0.15f, w.speed * step), left = std::hypot(w.to.x - at.x, w.to.z - at.z);
-        // Someone may stand right where it's going: close by and not getting on is there too.
+        // Someone may stand right where it's going, or a whole row before it: close by and not getting on is there too, and the longer it's held up,
+        // the further off it settles for.
         w.slow = std::hypot(velocity.x, velocity.z) < w.speed * 0.1f ? w.slow + step : 0.0f;
-        const bool crowded = w.slow > 0.4f && left < 4.0f * (agent ? agent->radius : 0.4f);
+        const bool crowded = w.slow > 0.4f && left < (4.0f + 2.0f * std::min(w.slow, 3.0f)) * (agent ? agent->radius : 0.4f);
         if (left <= near || crowded) {
             w.going = false;
             map.halt(w.id);

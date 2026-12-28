@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-386 Crowds are ordinary objects, made quick enough (2026-12-28)
+
+* **No crowd component, and no second kind of character.** Each of a thousand is an object like any other: with a script, its own speed and color, and an animator, so a game can turn anyone in the crowd into someone who matters. Characters
+  were already posed on the graphics card and drawn many at a time; what held crowds back was elsewhere, and measured before it was changed.
+* **Any number of walkers.** Detour's crowd has a fixed size, so a full one moves to one four times as large, with everybody's place, speed and way (it was 256 for good). A way that's found when `walk_to` is called is used at once, rather than
+  found again by Detour a few at a time.
+* **Above 300 walkers, each tries fewer ways round the others.** In a test of 380 that walk through each other's lines, as many arrive and fewer brush, in three quarters of the time.
+* **Held up near its goal, a walker settles for a place nearby,** further off the longer it takes: a row of others who have arrived may leave no gap.
+* **Characters are posed on several threads,** except those whose animation moves them, that place their feet or that scripts aim, as these ask the scene and physics.
+* **Names for copies in one pass.** `scene.spawn` looked for a free number by comparing each number with every sibling: 1,400 copies took over a second, and 6,000 take a quarter of one now.
+* **Start Anywhere** in Animator 3D, as a crowd in step looks like an army.
+* **Measured** on an Apple M5 at 2560 x 1440 with the explorer (17 joints, 1,426 triangles): 1,000 walkers at 120 pictures a second, which is that display's limit (2.4 ms of steering, 0.5 ms of animation, 9 ms on the graphics card), and 3,000 at 80.
+* **Not done:** characters as flat pictures far away, crowds that flow by a field instead of each finding a way, and spreading steering over threads.
+
 ## D-385 Reflections traced by the graphics card (2026-12-28)
 
 * **Reflections first, not shadows.** Shadow maps already look right in most scenes. What's missing from a reflection when it isn't on the screen can't be had any other way than by a probe, which is one place's view and has to be placed
