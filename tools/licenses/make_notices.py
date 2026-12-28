@@ -54,6 +54,9 @@ Licensed under the Apache License, Version 2.0: see "Apache License 2.0" below."
 SLANG = """Its license texts and those of the libraries inside it are installed with the editor, in share/ayana/slang
 (LICENSE, LICENSES and third-party-notices). The license itself is the Apache License 2.0, below, with the LLVM exception."""
 
+DXC = """Only in the editor for Windows (dxcompiler.dll and dxil.dll). Microsoft's notes for the release put both under the LLVM license
+that comes first here. The release also has Microsoft's own terms, which follow, and the compiler's source has the notices at the end."""
+
 DOTNET = """The notices of the code inside .NET are in licenses/dotnet-third-party-notices.txt, which goes with the editor and with
 each game that has C# scripts."""
 
@@ -123,6 +126,9 @@ LIBRARIES = [
         ["LICENSE.MIT", Text(JSON_PARTS)], cpm="nlohmann_json"),
     Lib("Slang", "https://github.com/shader-slang/slang", "2026.23", "Apache-2.0 with the LLVM exception",
         "Compiling shaders (D-354)", EDITOR, [Text(SLANG)], cpm="slang_bin"),
+    Lib("DirectX Shader Compiler", "https://github.com/microsoft/DirectXShaderCompiler", "v1.10.2611", "NCSA; Microsoft's terms come with it",
+        "Compiling shaders for Direct3D 12, on Windows (D-387)", EDITOR,
+        [Text(DXC), "/licenses/dxc-LICENSE-LLVM.txt", "/licenses/dxc-LICENSE-MS.txt", "/licenses/dxc-ThirdPartyNotices.txt"], cpm="dxc_bin"),
     Lib("JetBrains Mono", "https://github.com/JetBrains/JetBrainsMono", "v2.304", "SIL OFL 1.1", "Font for code", EDITOR,
         ["/editor/assets/fonts/JetBrainsMono-OFL.txt"]),
     Lib("Space Grotesk", "https://github.com/floriankarsten/space-grotesk", "2.0.0", "SIL OFL 1.1", "Font for headings", EDITOR,

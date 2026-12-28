@@ -16,7 +16,7 @@ std::filesystem::path shaderCompiler(); // empty: it isn't here
 // what it includes is.
 bool compileShaderFile(const std::filesystem::path& slangc, const std::filesystem::path& file, const std::filesystem::path& includes, const std::string& target,
                        std::vector<u8>& code, std::string& errors);
-// The folder of Microsoft's shader compiler (dxcompiler.dll), which makes "dxil": beside slangc, or in the newest Windows SDK. Empty: it isn't here.
+// The folder of Microsoft's shader compiler (dxcompiler.dll), which makes "dxil". In an installed copy it's beside slangc (D-387). Empty: it isn't here.
 std::filesystem::path dxcFolder(const std::filesystem::path& slangc);
 // Puts containers after each other into such a pack: each with its entry point's name. Empty when a name is too long.
 std::vector<u8> packDxil(const std::vector<std::pair<std::string, std::vector<u8>>>& entries);

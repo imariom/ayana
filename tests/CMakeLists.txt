@@ -502,6 +502,9 @@ if(TARGET ayana-player AND TARGET ayana-editor)
     if(TARGET ayana_dotnet)
         list(APPEND _installed_flags --dotnet)
     endif()
+    if(AYANA_DXC)
+        list(APPEND _installed_flags --dxc)
+    endif()
     add_test(NAME installed_copy
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_installed_copy.py
                 ${CMAKE_COMMAND} ${CMAKE_BINARY_DIR} ${PROJECT_SOURCE_DIR} ${_installed_flags})

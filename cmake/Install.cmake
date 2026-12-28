@@ -46,6 +46,9 @@ function(_ayana_install_files component bin managed data)
         foreach(_lib IN LISTS _slang_libs) # links stay links
             install(PROGRAMS ${_lib} DESTINATION ${data}/slang/${_slang_to} COMPONENT ${component} ${ARGN})
         endforeach()
+        if(AYANA_DXC) # Direct3D's, beside it (D-387). Its licenses are in licenses/
+            install(PROGRAMS ${AYANA_DXC}/dxcompiler.dll ${AYANA_DXC}/dxil.dll DESTINATION ${data}/slang/bin COMPONENT ${component} ${ARGN})
+        endif()
         install(FILES ${_slang}/LICENSE DESTINATION ${data}/slang COMPONENT ${component} ${ARGN})
         install(DIRECTORY ${_slang}/LICENSES ${_slang}/third-party-notices DESTINATION ${data}/slang COMPONENT ${component} ${ARGN} OPTIONAL)
     endif()

@@ -26,7 +26,7 @@ dependencies into `.cache/cpm`).
 * **Linux** (Vulkan): clang, the SDL3 X11/Wayland development packages, ALSA/PulseAudio headers and a Vulkan
   driver. The exact Ubuntu 24.04 package list is in [tools/linux/Dockerfile](tools/linux/Dockerfile).
 * **Windows** (Vulkan and Direct3D 12): Visual Studio 2022+ (MSVC) and a GPU driver with Vulkan 1.3. Configure from a
-  Developer Command Prompt so CMake finds `cl.exe`. Direct3D 12 (`--rhi d3d12`) is built when the Windows SDK has the shader compiler DXC.
+  Developer Command Prompt so CMake finds `cl.exe`. Direct3D 12 (`--rhi d3d12`) is built too.
 
 **Optional, for C# scripting (M3):** the .NET SDK version in [global.json](global.json), currently 11.0.100.
 Install it without admin rights with Microsoft's script:

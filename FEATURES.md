@@ -52,7 +52,7 @@ Last checked against the code on 2026-12-27.
 | macOS | Editor, player and packaged games, on Metal. The main development platform | | Signing for other people's Macs ([Part 2](#signing-and-notarization-on-macos)) |
 | Windows | Editor, player and packaged games, on Vulkan or Direct3D 12 | D-381 | CI has only a software GPU there; Vulkan was tried on one real machine with Intel graphics |
 | Linux | Editor, player and packaged games, on Vulkan | | Tested with software rendering; Wayland, the Steam Deck and real graphics cards untested |
-| Metal, Vulkan and Direct3D 12 backends | One rendering interface with compute, indirect draws, GPU timings and compressed textures. Direct3D 12 is a choice on Windows, and steps in when Vulkan can't start | D-029, D-268, D-381 | WebGPU; compiling a project's own shaders for Direct3D 12 needs the Windows SDK |
+| Metal, Vulkan and Direct3D 12 backends | One rendering interface with compute, indirect draws, GPU timings and compressed textures. Direct3D 12 is a choice on Windows, and steps in when Vulkan can't start | D-029, D-268, D-381, D-387 | WebGPU |
 | Background loading | Textures, models and scenes load on worker threads; scripts can load ahead and follow the progress | D-206 | |
 | Fast first launch | Metal shaders are compiled when the engine is built | D-371 | All pipelines are made at startup, also unused ones |
 

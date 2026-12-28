@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <random>
@@ -66,7 +65,7 @@ std::vector<std::pair<std::string, std::string>> entryPoints(const std::string& 
 bool compileDxil(const fs::path& slangc, const fs::path& file, const fs::path& includes, std::vector<u8>& code, std::string& errors) {
     const fs::path dxc = dxcFolder(slangc);
     if (dxc.empty()) {
-        errors = "Direct3D's shader compiler, dxcompiler.dll, isn't here: it comes with the Windows SDK";
+        errors = "Direct3D's shader compiler, dxcompiler.dll, isn't here: it comes with the editor on Windows";
         return false;
     }
     const std::string start = quoted(slangc) + " " + quoted(file) + " -I " + quoted(includes) +
@@ -130,19 +129,10 @@ std::vector<u8> packDxil(const std::vector<std::pair<std::string, std::vector<u8
     return out;
 }
 
-fs::path dxcFolder([[maybe_unused]] const fs::path& slangc) {
-#if defined(_WIN32)
+fs::path dxcFolder(const fs::path& slangc) {
+    const fs::path folder = installedData().empty() ? fs::path(AYANA_DXC) : slangc.parent_path();
     std::error_code ec;
-    if (fs::is_regular_file(slangc.parent_path() / "dxcompiler.dll", ec)) return slangc.parent_path();
-    const char* programs = std::getenv("ProgramFiles(x86)");
-    const fs::path kits = fs::path(programs ? programs : "C:\\Program Files (x86)") / "Windows Kits" / "10" / "bin";
-    fs::path newest;
-    for (const fs::directory_entry& e : fs::directory_iterator(kits, ec)) // 10.0.22621.0, 10.0.26100.0, ...
-        if (const fs::path folder = e.path() / "x64"; fs::is_regular_file(folder / "dxcompiler.dll", ec) && folder > newest) newest = folder;
-    return newest;
-#else
-    return {};
-#endif
+    return !folder.empty() && fs::is_regular_file(folder / "dxcompiler.dll", ec) ? folder : fs::path();
 }
 
 bool compileShaderFile(const fs::path& slangc, const fs::path& file, const fs::path& includes, const std::string& target, std::vector<u8>& code, std::string& errors) {

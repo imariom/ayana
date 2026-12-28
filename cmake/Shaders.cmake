@@ -97,7 +97,7 @@ function(ayana_add_shaders target)
                 add_custom_command(
                     OUTPUT ${_out}
                     COMMAND ${CMAKE_COMMAND} -DSLANGC=${AYANA_SLANGC} -DDXC=${AYANA_DXC} -DINPUT=${_abs} -DOUTPUT=${_out} "-DINCLUDES=${_folders}" -P ${AYANA_DXIL_SCRIPT}
-                    DEPENDS ${_abs} ${AYANA_SLANGC} ${AYANA_DXIL_SCRIPT}
+                    DEPENDS ${_abs} ${AYANA_SLANGC} ${AYANA_DXC}/dxcompiler.dll ${AYANA_DXIL_SCRIPT}
                     DEPFILE ${_out}.d
                     COMMENT "Slang: ${_name}.slang -> dxil"
                     VERBATIM)

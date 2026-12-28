@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """An installed copy of Ayana runs without the source and build folders (D-203).
 
-    test_installed_copy.py CMAKE BUILD_DIR SOURCE_DIR [--dotnet] [--cpp] [--app]
+    test_installed_copy.py CMAKE BUILD_DIR SOURCE_DIR [--dotnet] [--cpp] [--app] [--dxc]
 
 Installs into a temporary folder with a space in its name, moves it, and from there plays the sample it carries, a C#
 project (--dotnet, built there) and a C++ one (--cpp, built there). On macOS the programs can't read the source or
 build folder while they do (sandbox-exec), so a path compiled into them fails the test.
 
 --app does the same with Ayana.app (D-234), and also checks its signature and icon, and starts its editor.
+--dxc: it has Direct3D's shader compiler too (Windows, D-387).
 """
 
 import json
@@ -23,7 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from run_parity import scratch_dir  # noqa: E402
 
 
-def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool) -> int:
+def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool, dxc: bool) -> int:
     build, source = os.path.realpath(build), os.path.realpath(source)
     with scratch_dir("ayana-installed-") as tmp:
         tmp = os.path.realpath(tmp)
@@ -52,6 +53,9 @@ def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool
                     return 1
             print("the app's signature and icon ok")
 
+        # No compiler or build server may outlive this: started in the sandbox below, it couldn't read the source folder, and
+        # would fail the C# builds of whatever test runs next.
+        os.environ.update(UseSharedCompilation="false", MSBUILDDISABLENODEREUSE="1")
         prefix = []
         if sys.platform == "darwin" and os.path.exists("/usr/bin/sandbox-exec"):
             # The build folder is normally inside the source folder; deny both in case it isn't.
@@ -76,6 +80,19 @@ def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool
                                 "-target", target, "-o", made], capture_output=True, text=True, cwd=tmp, timeout=120)
             if r.returncode != 0 or not os.path.isfile(made):
                 print("FAILED: the shader compiler:", r.stdout[-2000:], r.stderr[-2000:])
+                return 1
+        if dxc:  # Direct3D's compiler comes with it (D-387), not from a Windows SDK
+            for file in ("dxcompiler.dll", "dxil.dll"):
+                if not os.path.isfile(os.path.join(data, "slang", "bin", file)):
+                    print("FAILED:", file, "isn't installed")
+                    return 1
+            made = os.path.join(tmp, "sprite.dxil")
+            r = subprocess.run([os.path.join(data, "slang", "bin", "slangc" + exe), os.path.join(data, "shaders", "sprite.slang"), "-target", "dxil",
+                                "-profile", "sm_6_0", "-DSV_VulkanInstanceID=AYANA_INSTANCE", "-DSV_VulkanVertexID=AYANA_VERTEX", "-dxc-path",
+                                os.path.join(data, "slang", "bin"), "-entry", "fsMain", "-stage", "fragment", "-o", made],
+                               capture_output=True, text=True, cwd=tmp, timeout=120)
+            if r.returncode != 0 or not os.path.isfile(made):
+                print("FAILED: Direct3D's shader compiler:", r.stdout[-2000:], r.stderr[-2000:])
                 return 1
         print("the shader compiler ok")
 
@@ -115,4 +132,4 @@ def main(cmake: str, build: str, source: str, dotnet: bool, cpp: bool, app: bool
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:4], "--dotnet" in sys.argv[4:], "--cpp" in sys.argv[4:], "--app" in sys.argv[4:]))
+    sys.exit(main(*sys.argv[1:4], "--dotnet" in sys.argv[4:], "--cpp" in sys.argv[4:], "--app" in sys.argv[4:], "--dxc" in sys.argv[4:]))

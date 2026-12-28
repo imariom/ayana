@@ -221,7 +221,7 @@ bool compiledShaders(const assets::AssetDatabase& database, const fs::path& cach
     if (kMac) targets.push_back("metal");
 #if defined(_WIN32)
     if (!scripting::dxcFolder(scripting::shaderCompiler()).empty()) targets.push_back("dxil");
-    else if (!all.empty()) step("No Windows SDK is here, so the project's shaders are for Vulkan only");
+    else if (!all.empty()) step("Direct3D's shader compiler isn't here, so the project's shaders are for Vulkan only");
 #endif
     std::vector<Job> jobs;
     for (const auto& [path, text] : all) {

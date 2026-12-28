@@ -258,8 +258,8 @@ The RHI follows the explicit APIs (D3D12 / Vulkan / Metal 3):
 
 Shaders are written in Slang (`shaders/*.slang`). `ayana_add_shaders()` (in `cmake/Shaders.cmake`) compiles each
 module at build time and embeds the output in a generated header (`<ayana/shaders/NAME.h>`): Metal Shading
-Language, which the Metal backend compiles at load time, SPIR-V for Vulkan, and DXIL for Direct3D 12 (on Windows, with the
-compiler of the Windows SDK). `shaders::NAME::codes()` has them all, and `rhi::shaderDesc()` takes the one a device reads. The accessors ask
+Language, which the Metal backend compiles at load time, SPIR-V for Vulkan, and DXIL for Direct3D 12 (on Windows, with
+Microsoft's DXC, D-387). `shaders::NAME::codes()` has them all, and `rhi::shaderDesc()` takes the one a device reads. The accessors ask
 `ayana::shaders::code()` (core `ShaderCode.h`) first: an editor built from source compiles a saved shader again with
 `slangc` and replaces its code there, then each `Renderer` makes its passes again (`editor/app/ShaderReload`, D-277).
 

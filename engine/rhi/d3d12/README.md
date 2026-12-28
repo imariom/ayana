@@ -1,7 +1,7 @@
 # Direct3D 12 backend
 
-Windows only (D-381). Built when CMake finds DXC, the shader compiler of the Windows SDK (`cmake/FindDxc.cmake`); `-DAYANA_RHI_D3D12=OFF`
-leaves it out.
+Windows only (D-381). Its shaders are compiled with Microsoft's DXC, which CMake downloads and the editor ships with (D-387);
+`-DAYANA_RHI_D3D12=OFF` leaves both out.
 
 * **Use it:** `ayana-editor --rhi d3d12`, `ayana-player --rhi d3d12`, the variable `AYANA_RHI=d3d12`, or Preferences > Graphics backend.
   Without any of these, Windows uses Vulkan, and Direct3D 12 when Vulkan can't start.
