@@ -192,6 +192,9 @@ if(TARGET ayana-player)
     add_test(NAME sample_hexfield
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_hexfield.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_hexfield PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_inkwood
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_inkwood.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_inkwood PROPERTIES LABELS sample TIMEOUT 240)
     add_test(NAME sample_countryside
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_countryside.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_countryside PROPERTIES LABELS sample TIMEOUT 240)

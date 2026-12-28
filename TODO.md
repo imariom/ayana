@@ -823,7 +823,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: a rigged sprite's hand or foot reaches a point, and a Spine file plays
   - Depends on: 4.24
   - Approach: solvers on the sprite's rig; our own reader for Spine's documented formats, as its runtime has a license of its own
-  - Docs: manual 2d/spine-and-reaching, tutorial spine-character
+  - Docs: manual 2d/spine-and-reaching, tutorial spine-character, docs/samples/inkwood
 
 - [x] **6.6 Spline terrain, vector shapes and SDF shapes** `[2D]` `[L]` (D-379)
   - Why: organic 2D levels and sharp graphics at any size
@@ -831,7 +831,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: a spline can be edited, filled, textured and collided with; shapes stay sharp at any zoom
   - Depends on: 1.2
   - Approach: a shared path type with a triangulated mesh; the other shapes are formulas in the shader
-  - Docs: manual 2d/shapes, tutorial rolling-hills
+  - Docs: manual 2d/shapes, tutorial rolling-hills, docs/samples/inkwood
 
 - [x] **6.7 Procedural level generation** `[2D]` `[M]` (D-380)
   - Why: useful for roguelikes

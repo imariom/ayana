@@ -271,6 +271,7 @@ samples/Curios    a force field, lava, a hologram, jelly and a burning crate, ea
 samples/Sketchbook  three pages to draw on: textures made by a script, colors from a data file, drawings kept in saves (docs/samples/sketchbook.md)
 samples/TwoMaps   a meadow made in Tiled and caves made in LDtk, played as one level (docs/samples/two-maps.md)
 samples/Hexfield  an island that's another one each time, on hexagons or diamonds, and gems to find on it (docs/samples/hexfield.md)
+samples/Inkwood   a wood of vector shapes at dusk, and a wanderer on bones whose feet find the ground (docs/samples/inkwood.md)
 samples/Surfaces  lacquer, velvet, wax and leaves, each beside the same thing plain (docs/samples/surfaces.md)
 samples/Stroll    the explorer steered by the stick, moved by motion matching (docs/samples/stroll.md)
 samples/Windswept a cape, a flag and a curtain in the wind (docs/samples/windswept.md)
