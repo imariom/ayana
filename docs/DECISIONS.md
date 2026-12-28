@@ -4164,10 +4164,10 @@ tooltip could open as a separate window with a dark background, which made it un
 * **A hit is lit as the picture is:** the sun with a shadow ray, up to 96 lamps, global illumination, glow and fog. Its colors come from copies of the project's pictures, 256 pixels wide, in one array. What it mirrors in turn comes from probes or bounced light: one bounce of rays.
 * **Not in it:** foliage, hair, particles, plain sprites, and the project's own shaders, which are seen as a plain surface in their picture's average color. See-through things are left out as well.
 * **Where the card can't trace,** the same setting turns on the reflections from the screen, so a scene is made once. That's so on older cards, on Vulkan on a Mac (MoltenVK has no ray queries) and, for now, on Direct3D 12.
-* **Tested** on an Apple M5 with Metal, and on Linux with a software Vulkan driver and the validation layer. No Vulkan graphics card has run it yet. DLSS isn't used: its license needs the owner's word.* **What it costs a game:** 0.8 MB of the download on a Mac (Meadow Dash 7.9 to 8.7 MB, still within its limit of 9) and 1.4 MB on disk. The first build cost 1.9 and 4.7:
+* **Tested** on an Apple M5 with Metal, and on Linux with a software Vulkan driver and the validation layer. No Vulkan graphics card has run it yet. DLSS isn't used: its license needs the owner's word.
+* **What it costs a game:** 0.8 MB of the download on a Mac (Meadow Dash 7.9 to 8.7 MB, still within its limit of 9) and 1.4 MB on disk. The first build cost 1.9 and 4.7:
   it held the ray shaders for Vulkan too, which can't trace on a Mac, and every vertex shader a second time. They're now built only for the API that can trace on the system, with only
   their fragment shaders. The limits on disk went up, 21 to 24 MB and The Lost Gate's 34 to 37; those of the download stay.
-
 
 ## D-384 Games build themselves with one command, on this computer or on GitHub's (2026-12-28)
 
