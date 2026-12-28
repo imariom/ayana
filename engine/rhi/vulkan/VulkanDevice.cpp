@@ -198,19 +198,21 @@ struct Acceleration {
 struct SetLayout {
     VkDescriptorSetLayout layout = VK_NULL_HANDLE;
     std::vector<DescriptorBinding> bindings;
+    u32 kind = 0; // the same for layouts that are defined the same: Vulkan takes one for the other
 };
 
 struct DescriptorSet {
     VkDescriptorSet set = VK_NULL_HANDLE;
     VkDescriptorPool pool = VK_NULL_HANDLE;
     std::vector<u32> storageTextures; // the bindings that are
+    u32 kind = 0;                     // SetLayout::kind
 };
 
 struct Pipeline {
     VkPipeline pipeline = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipelineBindPoint point = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    u32 setCount = 0;
+    std::vector<u32> setKinds; // SetLayout::kind of each set
 };
 
 class VulkanDevice;
@@ -434,6 +436,7 @@ private:
     HandlePool<ShaderHandle, Shader> m_shaders;
     HandlePool<PipelineHandle, Pipeline> m_pipelines;
     HandlePool<DescriptorSetLayoutHandle, SetLayout> m_setLayouts;
+    std::vector<std::vector<DescriptorBinding>> m_layoutKinds; // by SetLayout::kind
     HandlePool<DescriptorSetHandle, DescriptorSet> m_sets;
     HandlePool<AccelerationHandle, Acceleration> m_accelerations;
     VkDeviceSize m_rayAlignment = 256;
@@ -1012,6 +1015,11 @@ DescriptorSetLayoutHandle VulkanDevice::createDescriptorSetLayout(const Descript
     SetLayout l;
     AYANA_VK_CHECK(vkCreateDescriptorSetLayout(m_device, &ci, nullptr, &l.layout));
     l.bindings.assign(desc.bindings.begin(), desc.bindings.end());
+    const auto same = std::ranges::find_if(m_layoutKinds, [&](const std::vector<DescriptorBinding>& k) {
+        return std::ranges::equal(k, l.bindings, [](const DescriptorBinding& a, const DescriptorBinding& b) { return a.binding == b.binding && a.type == b.type && a.stages == b.stages; });
+    });
+    l.kind = static_cast<u32>(same - m_layoutKinds.begin());
+    if (same == m_layoutKinds.end()) m_layoutKinds.push_back(l.bindings);
     return m_setLayouts.add(std::move(l));
 }
 
@@ -1019,6 +1027,7 @@ DescriptorSetHandle VulkanDevice::createDescriptorSet(DescriptorSetLayoutHandle 
     SetLayout* layout = m_setLayouts.get(layoutHandle);
     AYANA_VERIFY(layout, "invalid descriptor set layout");
     DescriptorSet s;
+    s.kind = layout->kind;
     for (int attempt = 0; attempt < 2 && !s.set; ++attempt) {
         VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         ai.descriptorPool = m_pools.back();
@@ -1096,10 +1105,12 @@ PipelineHandle VulkanDevice::createGraphicsPipeline(const GraphicsPipelineDesc& 
     Pipeline p;
     std::vector<VkDescriptorSetLayout> setLayouts;
     for (DescriptorSetLayoutHandle h : desc.setLayouts)
-        if (SetLayout* l = m_setLayouts.get(h)) setLayouts.push_back(l->layout);
-    p.setCount = static_cast<u32>(setLayouts.size());
+        if (SetLayout* l = m_setLayouts.get(h)) {
+            setLayouts.push_back(l->layout);
+            p.setKinds.push_back(l->kind);
+        }
     VkPipelineLayoutCreateInfo lci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    lci.setLayoutCount = p.setCount;
+    lci.setLayoutCount = static_cast<u32>(setLayouts.size());
     lci.pSetLayouts = setLayouts.data();
     AYANA_VK_CHECK(vkCreatePipelineLayout(m_device, &lci, nullptr, &p.layout));
 
@@ -1212,10 +1223,12 @@ PipelineHandle VulkanDevice::createComputePipeline(const ComputePipelineDesc& de
     p.point = VK_PIPELINE_BIND_POINT_COMPUTE;
     std::vector<VkDescriptorSetLayout> setLayouts;
     for (DescriptorSetLayoutHandle h : desc.setLayouts)
-        if (SetLayout* l = m_setLayouts.get(h)) setLayouts.push_back(l->layout);
-    p.setCount = static_cast<u32>(setLayouts.size());
+        if (SetLayout* l = m_setLayouts.get(h)) {
+            setLayouts.push_back(l->layout);
+            p.setKinds.push_back(l->kind);
+        }
     VkPipelineLayoutCreateInfo lci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    lci.setLayoutCount = p.setCount;
+    lci.setLayoutCount = static_cast<u32>(setLayouts.size());
     lci.pSetLayouts = setLayouts.data();
     AYANA_VK_CHECK(vkCreatePipelineLayout(m_device, &lci, nullptr, &p.layout));
     VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
@@ -1962,11 +1975,11 @@ void VulkanCommandList::bindDescriptorSet(u32 setIndex, DescriptorSetHandle set,
 void VulkanCommandList::flushBindings() {
     if (!m_pipeline) return;
     // Only the sets the current pipeline declares (a stale higher set must not be bound).
-    for (u32 i = 0; i < m_pipeline->setCount; ++i) {
+    for (u32 i = 0; i < m_pipeline->setKinds.size(); ++i) {
         BoundSet& b = m_sets[i];
         if (!b.dirty) continue;
         DescriptorSet* s = m_device.descriptorSet(b.set);
-        if (!s) continue;
+        if (!s || s->kind != m_pipeline->setKinds[i]) continue; // what an earlier pipeline had there: this one doesn't use it, or it would have been set
         vkCmdBindDescriptorSets(m_cb, m_pipeline->point, m_pipeline->layout, i, 1, &s->set, b.offsetCount,
                                 b.offsets.data());
         b.dirty = false;

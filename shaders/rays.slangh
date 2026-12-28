@@ -131,7 +131,7 @@ float3 hitLight(RayHit h, float3 from, float3 along, float wide) {
     return lerp(light, fog.rgb, fog.w);
 }
 
-// What rays see in the direction a surface mirrors: light, and how much of the reflection it is; the rest is the sky's, where they met nothing.
+// What rays see in the direction a surface mirrors: the scene's light, or the sky's where they meet nothing. All of the reflection (w = 1).
 float4 fromRays(float2 pixel, float3 worldPos, float3 face, float3 R, float roughness) {
     const float eye = max(length(worldPos - frame.cameraPos.xyz), 0.1);
     const float3 from = worldPos + face * (eye * 0.002 + 0.002);
@@ -150,7 +150,10 @@ float4 fromRays(float2 pixel, float3 worldPos, float3 face, float3 R, float roug
             if (down < 0.01) along = normalize(along + face * (0.01 - down));
         }
         const RayHit h = trace(from, along, 1000.0);
-        if (h.away < 0.0) continue;
+        if (h.away < 0.0) { // the sky, which nothing hides
+            sum += float4(max(mirroredRich(along, roughness, float4(0.0)), 0.0), 1.0);
+            continue;
+        }
         const float wide = (eye + h.away) * frame.rays.z + h.away * spread * 0.5;
         sum += float4(min(hitLight(h, from, along, wide), 30.0), 1.0);
     }

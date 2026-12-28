@@ -173,6 +173,19 @@ TEST_CASE("traced reflections: a posed mesh is seen as it's posed, and a mirror 
     render::destroyMesh(*r.device, mesh);
 }
 
+TEST_CASE("traced reflections: past everything there's the sky, also where the bounced light says it's dark") {
+    MirrorRoom r;
+    SKIP_WITHOUT_RAYS(r);
+    r.world.skyAmbient = r.world.groundAmbient = {0.5f, 0.5f, 0.5f};
+    r.box({-2, 0, 3.95f}, {1.5f, 1.5f, 0.1f}).material.baseColor = {0, 0, 0};
+    const float sky = r.seen(r.run(1), 1.5f).x;
+    CHECK(sky > 100);
+    r.world.globalLight = {.enabled = true, .center = {0, 0, 0}, .size = {10, 6, 10}, .spacing = 1.0f, .intensity = 1.0f};
+    const Picture on = r.run(8); // while its probes know little of the light yet
+    CHECK(r.seen(on, 1.5f).x == doctest::Approx(sky).epsilon(0.05));
+    CHECK(r.seen(on, -2).x < sky * 0.5f);
+}
+
 TEST_CASE("traced reflections: a scene that grows is all there") {
     MirrorRoom r;
     SKIP_WITHOUT_RAYS(r);
