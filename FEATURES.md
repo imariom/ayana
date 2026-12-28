@@ -36,12 +36,12 @@ Last checked against the code on 2026-12-27.
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
 | [Scripting](#scripting) | 10 | 4 |
-| [Game UI, sound and languages](#game-ui-sound-and-languages) | 7 | 3 |
-| [Testing and shipping](#testing-and-shipping) | 5 | 4 |
+| [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 4 |
+| [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **121** | **61** |
+| **All** | **124** | **63** |
 
-**Still to build:** 16 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 15 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -203,12 +203,15 @@ Last checked against the code on 2026-12-27.
 | Sounds and music | Volume groups, crossfades and streaming | D-185 | |
 | Placed sound | In 2D and 3D, with distance and pan | D-209 | |
 | Sound with space | Walls that muffle, and rooms that echo | D-366, [Hollow](docs/samples/hollow.md) | Sound around corners; different wall materials |
+| Accessibility | Larger text and interface, color filters, captions from sounds and scripts, less motion, and the Game view as color-blind players see it | D-382 | Screen readers, high contrast |
 
 ## Testing and shipping
 
 | Feature | What it does | More | Still missing |
 |---|---|---|---|
 | Build Game | A finished game for the system you're on, with name, icon and version | D-207, D-333 | Building for another system than your own |
+| Build automation | One command that builds, zips, plays and reports a game, and a workflow that does it on GitHub for macOS, Windows and Linux | D-384 | Other services than GitHub |
+| Analytics | Events from scripts to a server of your own, only when the player agrees, kept while there's no connection | D-383 | |
 | Compiled C# | Games ship with native code, without .NET | D-059 | Tests on Windows |
 | Automatic playtests | Games play without a window and give a report | D-055 | Input written down in a file, for long runs |
 | Size and startup limits | CI measures two packaged games | D-276, D-370 | |
@@ -235,7 +238,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [iOS and Android](#ios-and-android) | Reaching players | `XL` | The largest group of players |
 | [Live preview on a device](#live-preview-on-a-device) | Reaching players | `L` | See a change on a phone or handheld while editing |
 | [D3D12 and console readiness](#d3d12-and-console-readiness) | Reaching players | `XL` | Best Windows support, and a step toward consoles |
-| [Game accessibility, analytics and build automation](#game-accessibility-analytics-and-build-automation) | Reaching players | `L` | Helps finished games reach and keep more players |
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
@@ -301,16 +303,6 @@ Size `XL`, task 6.8 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
 * **Done when:** all GPU tests pass on D3D12
 * **Depends on:** 3.11
 * **Approach:** a third RHI backend. Console code stays in private repositories (D-001)
-
-### Game accessibility, analytics and build automation
-
-Size `L`, task 6.9 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** helps finished games reach and keep more players
-* **Current state:** editor Reduce motion (`editor/app/Preferences.cpp`) and engine CI
-* **Done when:** games get text scaling, color-blind filters and captions; builds run from one command in CI; analytics is opt-in
-* **Depends on:** 0.14
-* **Approach:** three separate pieces; start with accessibility
 
 ## Making games with less code
 

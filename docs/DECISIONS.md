@@ -4150,6 +4150,44 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-384 Games build themselves with one command, on this computer or on GitHub's (2026-12-28)
+
+* **`ayana-build` does the whole job:** `--version`, `--zip`, `--check SECONDS` (plays the finished game without a window and fails when anything was logged as an error) and `--report FILE` (what was made, as JSON). A build
+  machine then needs no script of its own, and the same command works on the developer's computer.
+* **`--setup-ci github` writes a workflow, once, for the project's owner to read and change.** It never replaces one. It builds for macOS, Windows and Linux, on a tag (`v1.2` becomes the version) or on demand, and keeps each .zip.
+  It builds Ayana from source the first time and keeps the result: there are no downloads of Ayana yet. That relies on the repository being public; when that changes, the workflow has to fetch a release instead.
+* **The .zip is written by our own code.** The systems' tools differ, Windows' forgets which files are programs, and a build shouldn't need one more program. Files over 4 GB in all aren't supported.
+* **A program with letters outside ASCII in its name is called `Game` inside a macOS app.** codesign sealed "É" written in one way and looked for it in the other, so such games had a broken signature. Players see the name in Info.plist.
+* **Every Ayana program on Windows has a manifest that makes its code page UTF-8** (Windows 10 version 1903 and later). A game named "It's É" was written there as
+  "It's Ã‰": its name is UTF-8, and a path made from it was read in the system's old code page. The manifest settles that for all paths at once, saves and projects included.
+* **Not done:** other services than GitHub, signing with a certificate (TODO 5.2), and uploading to stores.
+
+## D-383 Analytics belong to the game's maker and need the player's yes (2026-12-28)
+
+* **Events go to an address of the maker's own,** set in Project Settings > Game. Ayana has no server and sees nothing. The format is one JSON object in a POST, documented, so a few lines on any server receive it.
+* **Nothing is kept or sent before the player says yes.** `analytics.should_ask()` says when to ask, the game asks in its own words, and `analytics.set_consent` keeps the answer. A no later forgets the player's number and what
+  wasn't sent. There's no setting that turns consent off: it's the law for many players, and right for the others.
+* **Only what scripts report is sent,** with the game's name and version, the system, the time, and a random number for the player made when they agree. No hardware, address, name or language, and no events of Ayana's own.
+* **It never gets in the game's way.** Events wait in a list of at most 1,000, go out each 30 seconds or when 50 wait, and are kept for the next time when there's no connection or the game ends. After failures it waits longer
+  each time. A server that says that a request is wrong isn't sent the same one again.
+* **The editor and playtests only log events,** so a day of testing isn't in the numbers. `ayana-player --send-analytics` sends from a project, to try a server out.
+* **The HTTP client moved from the editor to `engine/http`,** and with it into games. On Linux it loads libcurl when the first request is made, so that a game doesn't need it to start. Assist, its providers and keys stay in the editor (D-043).
+* **Only https,** except to this computer.
+* **Not done:** a page that shows the numbers, crash reports by the same way, and pictures or files with an event.
+
+## D-382 Accessibility is the engine's work, not each game's (2026-12-28)
+
+* **Settings that work on any game,** set from scripts and drawn by the engine: larger text, larger interface, color filters, captions and less motion. A game offers them in its menu with one line for each.
+* **Text grows only as far as its box lets it,** and larger text never ends up smaller than it was designed. So no layout breaks, and a designer who leaves room gets larger text. Text fields keep their size.
+* **The color filter works on the finished picture,** interface included. It moves the differences that a person can't see into colors that they can (daltonization, with the simulation of Machado and others, 2009), by an amount
+  the player chooses. Being one matrix, it costs nearly nothing, and nothing at all when it's off.
+* **The editor shows the game through other eyes:** View > Show > Game View Seen With. Finding out that two things look alike is worth more than any filter. A note in the Game view says so.
+* **Captions come from the sounds.** An Audio Source has a Caption, a text or the key of one, shown when it plays near enough to hear. Scripts add speech with a speaker's name. At most three show, for as long as they take to read,
+  and they're kept while captions are off, so turning them on shows the current ones.
+* **Less motion** stops camera shake, and interface animations only fade. Scripts can ask, for what they move themselves.
+* **The settings aren't saved by the engine,** as display settings aren't (D-191): a game keeps them with its own.
+* **Not done:** screen readers, high contrast modes, captions' own fonts and places, and arrows that say where a sound comes from.
+
 ## D-380 Levels are made as a grid of characters, then laid onto a Tilemap (2026-12-27)
 
 * **A plan is separate from the tiles.** `levels.start` makes a grid of marks, one character each, that rooms, caves, noise and rules write into. `lay_tiles`, `lay_terrain` and `lay_area` then put each mark onto a Tilemap,

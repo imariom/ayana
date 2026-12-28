@@ -11,6 +11,7 @@
 // without vsync (polish 6.5).
 // Save data (D-180): --save-dir DIR instead of the per-user folder (the player) or <project>/Library/SaveData
 // (--headless).
+// Analytics (D-383): --send-analytics sends them from a project that isn't packaged too, to try a server out.
 // Debugging: --wait-for-debugger [--debugger-timeout S] holds OnStart until a debugger attaches (D-064).
 
 #include "CSharpGame.h"
@@ -75,6 +76,7 @@ struct Options {
     std::string projectPath;    // --project <dir>
     std::string scene;          // --scene <asset path>: instead of the project's start scene
     std::string rhi;            // --rhi metal|vulkan
+    bool sendAnalytics = false; // --send-analytics: also from a project that isn't packaged, to try a server out (D-383)
     bool headless = false;      // --headless (D-055)
     bool buildScripts = false;  // --build-scripts: rebuild the C# game code first (D-057)
     runtime::HeadlessOptions playtest;
@@ -117,6 +119,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--hold" && i + 1 < argc) o.playtest.hold.emplace_back(argv[++i]);
         else if (a == "--mouse" && i + 1 < argc) o.playtest.mouse.emplace_back(argv[++i]);
         else if (a == "--wheel" && i + 1 < argc) o.playtest.wheel.emplace_back(argv[++i]);
+        else if (a == "--send-analytics") o.sendAnalytics = true;
         else if (a == "--save-dir" && i + 1 < argc) o.playtest.saveDir = argv[++i];
         else if (a == "--crash-dir" && i + 1 < argc) o.playtest.crashDir = argv[++i];
         else if (a == "--debug-crash" && i + 1 < argc) o.playtest.debugCrash = argv[++i];
@@ -305,6 +308,7 @@ int main(int argc, char** argv) {
         scripts.setRestartHandler([&restart] { restart = true; });
         scripts.setQuitHandler([&running] { running = false; }); // game.quit(): this frame is the last
         scripts.setSaveFolder(saveFolder);
+        if (gameProject) scripts.setAnalytics(*gameProject, (packaged && !scripted) || options.sendAnalytics); // D-383
         scripts.setInputActions(gameProject ? &*gameProject : nullptr); // after the save folder: the rebinds
         scripts.setRumbleHandler([&platform](u32 id, float low, float high, float seconds) { // input.rumble
             return platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
@@ -455,6 +459,8 @@ int main(int argc, char** argv) {
         else if (!options.view2D)
             scripts.drawDebug(world, camera, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, density,
                               assetDb.isOpen() ? &fonts : nullptr);
+        scene::drawAccessibility(world, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, assetDb.isOpen() ? &textures : nullptr,
+                                 assetDb.isOpen() ? &fonts : nullptr);
 
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {

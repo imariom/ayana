@@ -183,6 +183,8 @@ public:
     // Where save.* keeps its data (M3-G step 8, D-180): SaveData::userFolder in a shipped game, projectFolder in the
     // editor and playtests. Without it, values live in memory only. Call after init(); shutdown() writes them.
     void setSaveFolder(const std::filesystem::path& folder);
+    // analytics.* (D-383): the project's address. `send`: a finished game; otherwise events are only logged. After setSaveFolder.
+    void setAnalytics(const assets::Project& project, bool send);
     // The main scene's asset path (scene.current()).
     std::string currentScene() const;
     // The game's screen (M3-G step 9, D-181): its size in pixels, pixels per point, and the mouse in pixels from the

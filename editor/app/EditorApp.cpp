@@ -1552,8 +1552,13 @@ void EditorApp::renderFrame() {
             m_scripts.drawDebug(m_gameWorld, cam2, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                                 m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr,
                                 m_assets.isOpen() ? &m_fonts : nullptr);
+        const auto accessible = [&] { // D-382, over all of it
+            scene::drawAccessibility(m_gameWorld, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
+                                     m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr, m_ctx.seenAs);
+        };
         render::Camera cam3;
         if (game2D) {
+            accessible();
             m_gameWorld.clearColor = {0.030f, 0.040f, 0.075f};
             m_gameRenderer.render2D(*cmd, m_gameWorld, cam2, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight,
                                     m_ctx.framebufferScale);
@@ -1563,6 +1568,7 @@ void EditorApp::renderFrame() {
             if (m_ctx.playing && m_scripts.initialized())
                 m_scripts.drawDebug(m_gameWorld, cam3, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                                     m_ctx.framebufferScale, m_assets.isOpen() ? &m_fonts : nullptr);
+            accessible();
             m_gameRenderer.render(*cmd, m_gameWorld, cam3, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight);
         }
         const rhi::TextureBarrier b[] = {{m_ctx.gameTexture, rhi::ResourceState::RenderTarget, rhi::ResourceState::ShaderRead}};
@@ -1659,7 +1665,10 @@ void EditorApp::play(bool runScripts) {
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });
         // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.
-        if (m_project) m_scripts.setSaveFolder(scripting::SaveData::projectFolder(m_project->root));
+        if (m_project) {
+            m_scripts.setSaveFolder(scripting::SaveData::projectFolder(m_project->root));
+            m_scripts.setAnalytics(*m_project, false); // logged, never sent (D-383)
+        }
         m_scripts.setInputActions(m_project ? &*m_project : nullptr); // after the save folder: the rebinds (D-182)
         // Display settings (D-191): the Game view's; requests are noted, not applied (the editor keeps its window).
         scripting::api::DisplaySettings display;

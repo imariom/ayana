@@ -99,6 +99,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/grid.slang
         ${PROJECT_SOURCE_DIR}/shaders/meter.slang
         ${PROJECT_SOURCE_DIR}/shaders/tonemap.slang
+        ${PROJECT_SOURCE_DIR}/shaders/color_filter.slang
         ${PROJECT_SOURCE_DIR}/shaders/sprite.slang
         ${PROJECT_SOURCE_DIR}/shaders/light2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/bloom.slang

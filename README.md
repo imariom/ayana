@@ -208,6 +208,9 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 Ayana, .NET or the project. Build Ayana in Release first (`macos-release`, ...) for a fast, small player. On macOS,
 a game others download also needs your Apple certificate and notarization, which Ayana doesn't do yet. See D-207.
 
+`ayana-build path/to/project --version 1.2 --zip --check 10` also zips the game and plays it for ten seconds without a window, and fails if there were
+errors. `ayana-build path/to/project --setup-ci github` writes a GitHub Actions workflow that does this for macOS, Windows and Linux (D-384).
+
 ### Headless playtests
 
 `ayana-player --headless` plays a scene with no window, GPU or audio. It runs at a fixed 1/60 s step with a

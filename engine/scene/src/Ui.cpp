@@ -10,7 +10,9 @@
 #include "ayana/render/FontCache.h"
 #include "ayana/render/RenderWorld.h"
 #include "ayana/render/TextureCache.h"
+#include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
+#include <utility>
 
 #include "ayana/scene/Sprites.h"
 #include <algorithm>
@@ -373,6 +375,7 @@ struct Drawer {
     render::FontCache* fonts;
     vec4 clip{0, 0, -1, -1}; // the scroll views' (D-110)
     int forceState = -1;     // the UI Designer's State preview
+    float textScale = 1.0f;  // the player's (D-382)
 
     void quad(rhi::TextureHandle texture, vec4 rect, vec4 uv, vec4 color, render::SpriteFilter filter) {
         if (rect.z <= 0.0f || rect.w <= 0.0f || color.w <= 0.0f) return;
@@ -696,6 +699,16 @@ struct Drawer {
         const auto fits = [&](const render::TextLayout& l) { return l.size.x <= box.x + 0.5f && l.size.y <= box.y + 0.5f; };
         std::string shown = t.text;
         render::TextLayout layout = layoutOf(shown);
+        // The player's text size (D-382): as much of it as fits the box, so that nothing is cut off or runs into its neighbours.
+        const float designed = style.size, asked = std::round(std::max(1.0f, designed * textScale));
+        if (asked < designed || (asked > designed && fits(layout))) {
+            style.size = asked;
+            layout = layoutOf(shown);
+            while (asked > designed && style.size > designed && !fits(layout)) {
+                style.size = std::max(designed, std::floor(style.size * 0.95f));
+                layout = layoutOf(shown);
+            }
+        }
         // Auto-fit (polish 3.15): the largest whole-pixel size, down to Min Size, at which it fits.
         if (t.autoFit && !fits(layout)) {
             int lo = static_cast<int>(std::max(1.0f, std::round(std::min(t.minSize, t.size) * scale)));
@@ -1805,6 +1818,56 @@ void updateUi(Scene& scene, vec2 screen, render::RenderWorld* out, render::Textu
     updateUiImpl(scene, screen, out, textures, fonts, only, forceState, false);
 }
 
+namespace {
+void drawCaptions(render::RenderWorld& out, vec2 screen, render::TextureCache* textures, render::FontCache* fonts) {
+    const Accessibility& a = accessibility();
+    if (!a.captions || a.shown.empty() || !fonts || screen.x <= 0.0f || screen.y <= 0.0f) return;
+    render::FontCache::Entry* font = fonts->defaultFont();
+    const render::CachedTexture* white = textures ? textures->white() : nullptr;
+    if (!font) {
+        static bool said = false;
+        if (!std::exchange(said, true)) log::warn("Captions need a font: add one to the project (the Inspector's font field of a UI Text can)");
+        return;
+    }
+    Drawer draw{out, textures, fonts};
+    const float unit = std::min(screen.y, screen.x * 0.75f) / 1080.0f; // a phone held upright has less room across
+    UiText t;
+    t.size = 42.0f * a.textScale;
+    t.color = {1.0f, 1.0f, 1.0f, 1.0f};
+    t.align = render::TextAlign::Center;
+    t.verticalAlign = render::TextVAlign::Middle;
+    t.wrap = true;
+    t.overflow = UiTextOverflow::Visible;
+    // From the bottom up, the newest at the bottom.
+    float bottom = screen.y * 0.93f;
+    for (usize i = a.shown.size(); i-- > 0;) {
+        const Caption& c = a.shown[i];
+        t.text = c.speaker.empty() ? c.text : c.speaker + ": " + c.text;
+        render::TextStyle style;
+        style.size = std::round(std::max(1.0f, t.size * unit));
+        style.align = t.align;
+        style.lineSpacing = t.lineSpacing;
+        style.wrap = true;
+        const float widest = screen.x * 0.8f;
+        const vec2 size = render::layoutText(*font->font, t.text, style, {widest, 0.0f}).size;
+        const vec2 pad{std::round(style.size * 0.5f), std::round(style.size * 0.25f)};
+        const vec4 text{std::round((screen.x - widest) * 0.5f), std::round(bottom - pad.y - size.y), widest, std::ceil(size.y)};
+        if (text.y < 0.0f) break;
+        draw.quad(white ? white->texture : rhi::TextureHandle{}, {std::round((screen.x - size.x) * 0.5f) - pad.x, text.y - pad.y, std::ceil(size.x) + 2.0f * pad.x, text.w + 2.0f * pad.y}, {0, 0, 1, 1},
+                  {0.0f, 0.0f, 0.0f, std::clamp(a.captionBackground, 0.0f, 1.0f)}, render::SpriteFilter::Nearest);
+        draw.drawText(t, text, unit);
+        bottom = text.y - pad.y;
+    }
+}
+} // namespace
+
+void drawAccessibility(render::RenderWorld& out, vec2 screen, render::TextureCache* textures, render::FontCache* fonts, ColorVision seenAs) {
+    const Accessibility& a = accessibility();
+    drawCaptions(out, screen, textures, fonts);
+    out.colorFilter.reset();
+    if ((a.vision != ColorVision::Normal && a.visionAmount > 0.0f) || seenAs != ColorVision::Normal) out.colorFilter = after(seenWith(seenAs), helping(a.vision, a.visionAmount));
+}
+
 void drawWorldUi(Scene& scene, render::RenderWorld& out, render::TextureCache* textures, render::FontCache* fonts) {
     updateUiImpl(scene, {1.0f, 1.0f}, &out, textures, fonts, kNoEntity, -1, true);
 }
@@ -1853,7 +1916,7 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
             // In the world (3.27): its own resolution, at a fixed scale; the designer shows it like a screen.
             const bool world = isWorldCanvas(*canvas) && only == kNoEntity;
             if (worldOnly && !world) continue;
-            canvas->scale = world ? kWorldUiScale : canvasScale(*canvas, screen);
+            canvas->scale = world ? kWorldUiScale : canvasScale(*canvas, screen) * (only == kNoEntity ? accessibility().uiScale : 1.0f);
             const vec4 rect = world ? vec4{0.0f, 0.0f, canvas->resolution.x, canvas->resolution.y}
                                     : vec4{0.0f, 0.0f, screen.x / canvas->scale, screen.y / canvas->scale};
             canvas->area = {rect.z, rect.w};
@@ -1960,6 +2023,8 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
     for (const EntityId e : uiObjects(scene))
         if (const UiKeyboard* k = scene.get<UiKeyboard>(e); k && k->open) keyboardShift = k->shift;
     draw.forceState = std::clamp(forceState, -1, 4);
+    if (only == kNoEntity) draw.textScale = accessibility().textScale; // the UI Designer shows it as it's designed
+    const bool still = only == kNoEntity && accessibility().reduceMotion;
     // The button an element belongs to (itself, or the nearest above it): its state's text color and scale.
     const auto buttonOf = [&](EntityId e) -> std::pair<EntityId, const UiButton*> {
         for (EntityId at = e; at != kNoEntity && scene.has<UiRect>(at); at = scene.parent(at))
@@ -2021,7 +2086,11 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
                 for (EntityId at = e; at != kNoEntity && scene.has<UiRect>(at); at = scene.parent(at)) {
                     const UiTween* tw = scene.get<UiTween>(at);
                     if (!tw) continue;
-                    const UiTweenEffect fx = uiTweenEffect(*tw);
+                    UiTweenEffect fx = uiTweenEffect(*tw);
+                    if (still) { // it still fades
+                        fx.offset = {};
+                        fx.scale = {1.0f, 1.0f};
+                    }
                     if (fx.identity() || !placed.contains(at.bits())) continue;
                     const Placed& tp = placed.at(at.bits());
                     const vec4 tr = scaled(tp.rect, tp.scale);

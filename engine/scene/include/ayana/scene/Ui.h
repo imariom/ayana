@@ -9,6 +9,7 @@
 #include "ayana/math/Math.h"
 #include "ayana/reflect/Annotations.h"
 #include "ayana/render/Font.h"
+#include "ayana/scene/Accessibility.h"
 
 #include <string>
 #include <span>
@@ -650,6 +651,10 @@ void drawWorldUi(Scene& scene, render::RenderWorld& out, render::TextureCache* t
                  render::FontCache* fonts = nullptr);
 
 // --- Input (D-107) ---
+
+// What the player asked for (Accessibility.h), on the game's picture: the captions there are now, over everything, and the color filter. Call it
+// last. `seenAs`: the picture as someone with that color vision sees it, for the editor.
+void drawAccessibility(render::RenderWorld& out, math::vec2 screen, render::TextureCache* textures, render::FontCache* fonts, ColorVision seenAs = ColorVision::Normal);
 
 // This frame's pointer and keys, in screen pixels like updateUi's. Pressed and released are this frame only.
 struct UiInput {

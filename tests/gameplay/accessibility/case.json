@@ -1,0 +1,12 @@
+{
+  "about": "Accessibility settings from scripts (TODO 6.9, D-382): text and UI scale, the color filter, less motion (the camera stops shaking), captions by scripts and by an Audio Source, by localization key, and what fails.",
+  "seconds": 3,
+  "watch": [
+    "=accessibility.color_filter()",
+    "=captions.enabled()"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}
