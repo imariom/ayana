@@ -171,7 +171,7 @@ Last checked against the code on 2026-12-27.
 | Feet, hands and heads | Feet on uneven ground, hands that reach, heads that look | D-263 | |
 | Motion matching | Natural starts, turns and stops | D-291, [Stroll](docs/samples/stroll.md) | A library from motion capture files |
 | Navigation | A map of where characters can walk, finding the way, and keeping out of each other's | D-264 | Links to jump across, areas that cost more, moving obstacles |
-| Crowds | Thousands of animated characters that find their ways and keep apart | D-386 | Flat pictures for the furthest; steering on several threads |
+| Crowds | Thousands of animated characters that find their ways and keep apart | D-386, [Market Day](docs/samples/market-day.md) | Flat pictures for the furthest; steering on several threads |
 | GPU particles | Hundreds of thousands, bouncing off the scene | D-287 | Light from lamps; shadows |
 | Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |
@@ -205,7 +205,7 @@ Last checked against the code on 2026-12-27.
 | Sounds and music | Volume groups, crossfades and streaming | D-185 | |
 | Placed sound | In 2D and 3D, with distance and pan | D-209 | |
 | Sound with space | Walls that muffle, and rooms that echo | D-366, [Hollow](docs/samples/hollow.md) | Sound around corners; different wall materials |
-| Accessibility | Larger text and interface, color filters, captions from sounds and scripts, less motion, and the Game view as color-blind players see it | D-382 | Screen readers, high contrast |
+| Accessibility | Larger text and interface, color filters, captions from sounds and scripts, less motion, and the Game view as color-blind players see it | D-382, [Market Day](docs/samples/market-day.md) | Screen readers, high contrast |
 
 ## Testing and shipping
 

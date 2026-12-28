@@ -1,10 +1,16 @@
 // Navigation in 3D (TODO 3.9): making the mesh from a level, finding the way, and walking it, alone and among others.
+#include <ayana/assets/AssetDatabase.h>
 #include <ayana/scene/Navigation.h>
 #include <ayana/scene/Physics3D.h>
+#include <ayana/scene/SceneFile.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -320,4 +326,41 @@ TEST_CASE("Navigation: a crowd of 420 gets where it's going, and one that grows 
     CHECK(arrived >= 370); // of 380: where a row of others stands in the way, they settle a few steps off
     CHECK(pairs > 1000);
     CHECK(through * 200 < pairs); // hardly anyone walks through another
+}
+
+// tools/samples/gen_marketday.py has this write the mesh of its square, with AYANA_WRITE_NAVMESH set to the sample's folder.
+TEST_CASE("navigation: Market Day's mesh is that of its square") {
+    const char* write = std::getenv("AYANA_WRITE_NAVMESH");
+    const std::filesystem::path root = std::filesystem::path(write ? write : AYANA_SOURCE_DIR "/samples/MarketDay") / "Assets", file = root / "Scenes" / "Main.navmesh";
+    assets::AssetDatabase db;
+    REQUIRE(db.open(root));
+    std::string error;
+    auto level = scene::loadSceneFile(root / "Scenes" / "Main.scene", &error, &db);
+    REQUIRE_MESSAGE(level.has_value(), error);
+    EntityId map;
+    level->world().view<scene::NavigationMesh>().each([&](EntityId e, scene::NavigationMesh&) { map = e; });
+    const auto* settings = level->get<scene::NavigationMesh>(map);
+    REQUIRE(settings);
+    const std::vector<u8> made = scene::buildNavMesh(scene::levelTriangles(*level, &db), *settings, level->worldMatrix(map).cols[3].xyz(), &error);
+    REQUIRE_MESSAGE(!made.empty(), error);
+    if (write) std::ofstream(file, std::ios::binary).write(reinterpret_cast<const char*>(made.data()), static_cast<std::streamsize>(made.size()));
+    std::ifstream in(file, std::ios::binary);
+    const std::vector<u8> kept{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto now = scene::openNavMesh(made, &error), was = scene::openNavMesh(kept, &error);
+    REQUIRE_MESSAGE((now && was), error);
+    // Not byte for byte, as another processor may round otherwise: but every way is as long.
+    const auto length = [](const scene::NavMap& m, vec3 from, vec3 to) {
+        float sum = 0.0f;
+        for (const vec3 p : m.path(from, to)) {
+            sum += math::length(p - from);
+            from = p;
+        }
+        return sum;
+    };
+    const vec3 places[] = {{0, 0, 14.5f}, {6, 0, 11}, {6, 0, -6}, {-6.5f, 0, -11.5f}, {-6.5f, 0, 0}, {15, 0, 5}, {-15, 0, 8}};
+    for (const vec3 a : places)
+        for (const vec3 b : places) {
+            CHECK(length(*was, a, b) == doctest::Approx(length(*now, a, b)).epsilon(0.02));
+            if (math::length(a - b) > 1.0f) CHECK(length(*was, a, b) > 1.0f);
+        }
 }
