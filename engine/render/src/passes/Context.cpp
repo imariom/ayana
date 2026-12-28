@@ -21,7 +21,7 @@ Context::Context(rhi::Device& d, rhi::Format format) : device(d), outputFormat(f
     const rhi::DescriptorBinding uniform[] = {{0, DescriptorType::UniformBufferDynamic, ShaderStage::AllGraphics}};
     uniformLayout = d.createDescriptorSetLayout({uniform});
     const rhi::DescriptorBinding ring[] = {{0, DescriptorType::UniformBufferDynamic, ShaderStage::AllGraphics},
-                                           {1, DescriptorType::StorageBuffer, ShaderStage::Vertex}};
+                                           {1, DescriptorType::StorageBuffer, ShaderStage::AllGraphics}}; // (a shape reads its record for each pixel, D-379)
     ringLayout = d.createDescriptorSetLayout({ring});
     const rhi::DescriptorBinding texture[] = {{0, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                               {1, DescriptorType::Sampler, ShaderStage::Fragment}};

@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Shape2D.h"
 #include "ayana/scene/SpriteSkin.h"
 
 #include "ayana/scene/ClothShape.h"
@@ -66,7 +67,7 @@ EntityKind Scene::kind(EntityId id) const {
     if (has<CameraComponent>(id)) return EntityKind::Camera;
     if (has<Light>(id)) return EntityKind::Light;
     if (has<MeshRenderer>(id)) return EntityKind::Mesh;
-    if (has<SpriteRenderer>(id)) return EntityKind::Sprite;
+    if (has<SpriteRenderer>(id) || has<Shape2D>(id)) return EntityKind::Sprite;
     if (has<Tilemap>(id)) return EntityKind::Tilemap;
     if (has<Light2D>(id)) return EntityKind::Light;
     if (has<ParticleEmitter2D>(id)) return EntityKind::Particles;
@@ -80,6 +81,7 @@ const char* toString(ColliderShape2D shape) {
     case ColliderShape2D::Circle: return "Circle";
     case ColliderShape2D::Capsule: return "Capsule";
     case ColliderShape2D::Polygon: return "Polygon";
+    case ColliderShape2D::Outline: return "Outline";
     }
     return "?";
 }
@@ -185,6 +187,89 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
         d.emissive = std::clamp(e.emissive, 0.0f, 1.0f);
         out.sprites.push_back(d);
     }
+}
+
+// A Shape 2D (D-379): what's inside it, the strips along its edge, and the line around it.
+void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCache& textures, const mat4& w, vec2 period, const vec4* view) {
+    const std::optional<vec4> bounds = shapeBounds(s);
+    if (!bounds) return;
+    const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
+    if (!(scale.x > 0.0f) || !(scale.y > 0.0f)) return;
+    const float turn = std::atan2(w.cols[0].y, w.cols[0].x), cs = std::cos(turn), sn = std::sin(turn);
+    // A shape mirrored by its scale (one side of it negative) keeps its look: turned by half a circle and mirrored.
+    const vec2 facing{scale.x, w.cols[0].x * w.cols[1].y - w.cols[0].y * w.cols[1].x < 0.0f ? -scale.y : scale.y};
+    const vec2 at{w.cols[3].x, w.cols[3].y}, mid{(bounds->x + bounds->z) * 0.5f * facing.x, (bounds->y + bounds->w) * 0.5f * facing.y};
+    const vec2 middle = at + vec2{mid.x * cs - mid.y * sn, mid.x * sn + mid.y * cs}, seen{(bounds->z - bounds->x) * scale.x, (bounds->w - bounds->y) * scale.y};
+    const bool path = s.kind == ShapeKind::Path;
+    std::shared_ptr<const ShapeMesh> mesh;
+    if (path) {
+        // A quarter of a pixel off at most, if the view is 2000 pixels wide; without a view, a thousandth of its size.
+        const float across = view ? view->z - view->x : 8.0f * std::max(seen.x, seen.y);
+        std::vector<float> aspects;
+        for (const PathEdge& e : s.edges) {
+            const render::CachedTexture* t = e.texture.empty() ? nullptr : textures.get(e.texture);
+            aspects.push_back(t && !t->failed && t->height > 0 ? static_cast<float>(t->width) / static_cast<float>(t->height) : 1.0f);
+        }
+        mesh = shapeMesh(s, across / 8000.0f / std::max(scale.x, scale.y), aspects);
+    }
+    const float k = std::max(0.0f, s.brightness);
+    const auto linear = [&](const vec4& c) { return vec4{srgbToLinear(c.x) * k, srgbToLinear(c.y) * k, srgbToLinear(c.z) * k, c.w}; };
+    const render::CachedTexture* own = s.texture.empty() ? nullptr : textures.get(s.texture);
+    if (!own || own->failed) own = textures.white();
+    if (!own) return;
+    const float reach = length(seen) * 0.5f;
+    eachParallaxCopy(period, vec4{middle.x - reach, middle.y - reach, middle.x + reach, middle.y + reach}, view, [&](vec2 copy) {
+        if (view && !rectInView(middle + copy, seen, turn, *view)) return;
+        render::SpriteDraw d;
+        d.texture = own->texture;
+        d.filter = own->filter;
+        d.uvRect = own->inTexture({0.0f, 0.0f, 1.0f, 1.0f});
+        d.center = middle + copy;
+        d.size = seen;
+        d.rotation = turn;
+        d.depth = w.cols[3].z;
+        d.color = linear(s.color);
+        const DrawOrder drawn = drawOrder(out.sortingLayers, s.sortingLayer, s.order, w.cols[3].y + copy.y + s.ySortOffset * scale.y);
+        d.order = drawn.order;
+        d.sortY = drawn.sortY;
+        d.blend = s.blend;
+        d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
+        render::SpriteShape shape;
+        shape.origin = at + copy;
+        shape.scale = facing;
+        shape.outlineColor = linear(s.outlineColor);
+        shape.outline = std::max(0.0f, s.outline);
+        shape.glow = std::max(0.0f, s.glow);
+        shape.tiles = {1.0f / std::max(0.001f, s.textureSize.x), 1.0f / std::max(0.001f, s.textureSize.y)};
+        if (!path) {
+            shape.kind = s.kind == ShapeKind::Rectangle ? render::SpriteShape::Kind::Rectangle : s.kind == ShapeKind::Ellipse ? render::SpriteShape::Kind::Ellipse : render::SpriteShape::Kind::Star;
+            shape.units = {std::abs(s.size.x), std::abs(s.size.y)};
+            shape.rounding = std::clamp(s.rounding, 0.0f, std::min(shape.units.x, shape.units.y) * 0.5f);
+            shape.tips = static_cast<float>(std::clamp(s.tips, 3, 64));
+            shape.inner = std::clamp(s.inner, 0.05f, 1.0f);
+            if (!s.filled) d.color.w = 0.0f;
+            d.shape = std::make_shared<const render::SpriteShape>(shape);
+            out.sprites.push_back(std::move(d));
+            return;
+        }
+        shape.noInnerGlow = shapeCloses(s) && s.filled;
+        for (const ShapeMesh::Part& part : mesh->parts) {
+            render::SpriteDraw piece = d;
+            shape.kind = part.outline ? render::SpriteShape::Kind::Line : render::SpriteShape::Kind::Inside;
+            shape.corners = part.corners;
+            shape.glow = part.strip >= 0 || (!part.outline && s.outline > 0.0f) ? 0.0f : std::max(0.0f, s.glow);
+            if (part.strip >= 0) {
+                const render::CachedTexture* t = textures.get(s.edges[static_cast<usize>(part.strip)].texture);
+                if (!t || t->failed) continue;
+                piece.texture = t->texture;
+                piece.filter = t->filter;
+                piece.uvRect = t->inTexture({0.0f, 0.0f, 1.0f, 1.0f});
+                piece.color = linear({1.0f, 1.0f, 1.0f, s.color.w});
+            }
+            piece.shape = std::make_shared<const render::SpriteShape>(shape);
+            out.sprites.push_back(std::move(piece));
+        }
+    });
 }
 
 } // namespace
@@ -893,6 +978,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 }
             }
         }
+        if (const Shape2D* s = get<Shape2D>(id); s && s->enabled && textures) appendShape(out, *s, *textures, moved(worldMatrix(id), layered.shift), layered.period, tileView);
         if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
             e && e->enabled && textures && !e->state.particles.empty()) {
             const render::CachedTexture* tex = e->texture.empty() ? textures->white() : textures->get(e->texture);

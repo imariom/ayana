@@ -1,4 +1,5 @@
 #include "ayana/scene/Shadows2D.h"
+#include "ayana/scene/Shape2D.h"
 
 #include "ayana/scene/Scene.h"
 
@@ -65,7 +66,7 @@ ShadowOutline shadowOutline(const ShadowCaster2D& caster, const Collider2D* coll
         points = &collider->points;
         shape = collider->shape == ColliderShape2D::Circle    ? ShadowShape2D::Circle
                 : collider->shape == ColliderShape2D::Capsule ? ShadowShape2D::Capsule
-                : collider->shape == ColliderShape2D::Polygon ? ShadowShape2D::Polygon
+                : collider->shape == ColliderShape2D::Polygon || collider->shape == ColliderShape2D::Outline ? ShadowShape2D::Polygon
                                                               : ShadowShape2D::Box;
     }
     const vec2 scale{math::length(world.cols[0].xyz()), math::length(world.cols[1].xyz())};
@@ -112,12 +113,24 @@ ShadowOutline shadowOutline(const ShadowCaster2D& caster, const Collider2D* coll
     return out;
 }
 
+ShadowOutline shadowOutline(const Scene& scene, EntityId id) {
+    const ShadowCaster2D* caster = scene.get<ShadowCaster2D>(id);
+    if (!caster) return {};
+    const Collider2D* collider = scene.get<Collider2D>(id);
+    // Without a collider, a shape casts its own shadow.
+    std::optional<Collider2D> made;
+    if (collider) made = colliderAsMade(scene, id, *collider);
+    else if (caster->useCollider && scene.has<Shape2D>(id)) made = colliderAsMade(scene, id, {.shape = ColliderShape2D::Outline});
+    if (made && made->shape == ColliderShape2D::Outline) return {}; // a line has no inside to be dark behind
+    return shadowOutline(*caster, made ? &*made : nullptr, scene.worldMatrix(id));
+}
+
 std::vector<ShadowOutline> gatherShadowCasters(const Scene& scene) {
     std::vector<ShadowOutline> out;
     for (const EntityId id : scene.all()) {
         if (!scene.isActiveInHierarchy(id)) continue;
         if (const ShadowCaster2D* c = scene.get<ShadowCaster2D>(id); c && c->enabled) {
-            ShadowOutline o = shadowOutline(*c, scene.get<Collider2D>(id), scene.worldMatrix(id));
+            ShadowOutline o = shadowOutline(scene, id);
             if (o.points.size() >= 3) out.push_back(std::move(o));
         }
         if (const Tilemap* tm = scene.get<Tilemap>(id); tm && tm->enabled) {

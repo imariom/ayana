@@ -2,6 +2,7 @@
 
 #include <ayana/render/TerrainCache.h>
 #include <ayana/scene/Terrain3D.h>
+#include <ayana/scene/Shape2D.h>
 #include <ayana/render/Mesh.h>
 #include <ayana/render/VirtualMesh.h>
 #include <ayana/scene/Sprites.h>
@@ -62,6 +63,8 @@ void add(const EditorContext& ctx, scene::EntityId e, Grow& to) {
             to.point({p.center.x - half.x, p.center.y - half.y, w.cols[3].z});
             to.point({p.center.x + half.x, p.center.y + half.y, w.cols[3].z});
         }
+    if (const scene::Shape2D* shape = s.get<scene::Shape2D>(e))
+        if (const auto b = scene::shapeBounds(*shape)) to.corners(w, {b->x, b->y, 0.0f}, {b->z, b->w, 0.0f});
     if (const scene::Terrain3D* t = s.get<scene::Terrain3D>(e)) {
         const render::TerrainShape shape = scene::terrainShape(*t);
         to.corners(w, {-shape.size.x * 0.5f, shape.lowest, -shape.size.z * 0.5f}, {shape.size.x * 0.5f, shape.lowest + shape.size.y, shape.size.z * 0.5f});

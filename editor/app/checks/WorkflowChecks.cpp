@@ -73,7 +73,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine"};
+constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes"};
 
 } // namespace
 
@@ -649,6 +649,109 @@ void EditorApp::debugWorkflow() {
             expect(layer.size() == 6, "a ring of six around a cell");
         });
         w.then(4, [] {});
+    }
+
+    if (name == "shapes") { // a path's points and curves with the mouse, and the other kinds of shape (D-379)
+        static scene::EntityId ground;
+        static const auto shape = [this]() -> scene::Shape2D& { // never null: an undo too many removes it
+            static scene::Shape2D none;
+            scene::Shape2D* s = m_scene.exists(ground) ? m_scene.get<scene::Shape2D>(ground) : nullptr;
+            return s ? *s : none;
+        };
+        static const auto point = [](usize i) { return i < shape().points.size() ? shape().points[i] : scene::PathPoint{}; };
+        const auto aim = [this](std::function<math::vec2()> at) {
+            w.then(2, [this, at] {
+                const math::vec2 p = m_ctx.camera2D->worldToScreen(at(), {m_ctx.viewportSize.x, m_ctx.viewportSize.y}, m_ctx.framebufferScale);
+                ImGui::GetIO().AddMousePosEvent(m_ctx.viewportPos.x + p.x, m_ctx.viewportPos.y + p.y);
+            });
+        };
+        const auto press = [](bool down) { w.then(2, [down] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down); }); };
+        const auto off = [](math::vec2 a, math::vec2 b) { return math::length(a - b); };
+        w.then(1, [this] {
+            m_ctx.dimension = 1;
+            m_ctx.snapEnabled = false;
+            for (const scene::EntityId e : m_scene.all()) // nothing else to click on
+                if (m_scene.parent(e) == scene::kNoEntity) m_scene.info(e).active = false;
+            ground = m_commands.create(EditorCommands::Create::Ground2D, scene::kNoEntity, math::vec3{});
+            m_ctx.camera2D->position = {0.0f, 0.0f};
+            m_ctx.camera2D->zoom = 40.0f;
+            showPanel("Inspector");
+        });
+        w.then(4, [this, expect] {
+            expect(shape().points.size() == 6 && m_scene.has<scene::Collider2D>(ground), "a Ground is a path with a collider that follows it");
+            m_ctx.selectOnly(scene::kNoEntity);
+        });
+        aim([] { return math::vec2{0.0f, -1.0f}; });
+        press(true);
+        press(false);
+        w.then(2, [this, expect] { expect(m_ctx.selected == ground, "a click on its inside selects it"); });
+        aim([] { return math::vec2{0.0f, 2.5f}; });
+        press(true);
+        press(false);
+        w.then(2, [this, expect] {
+            expect(m_ctx.selected == scene::kNoEntity, "and one above it doesn't");
+            m_ctx.selectOnly(ground);
+        });
+        click("scene.task.shape");
+        // A point dragged, and undone.
+        aim([] { return point(3).at; });
+        press(true);
+        aim([] { return math::vec2{2.0f, 2.0f}; });
+        press(false);
+        w.then(3, [expect, off] { expect(off(point(3).at, {2.0f, 2.0f}) < 0.06f, "a point goes where it's dragged"); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(3, [expect, off] { expect(off(point(3).at, {2.5f, 0.9f}) < 0.01f, "and undo puts it back"); });
+        // One more on the line, which keeps its form; taken out with Delete.
+        aim([] { return math::vec2{0.0f, -2.0f}; });
+        press(true);
+        press(false);
+        press(true);
+        press(false);
+        w.then(3, [expect, off] { expect(shape().points.size() == 7 && off(point(1).at, {0.0f, -2.0f}) < 0.06f, "a double-click on the line adds a point"); });
+        w.then(2, [this] { deleteCommand(); }); // Edit > Delete (the Del key), as the menu runs it
+        w.then(3, [this, expect] { expect(m_scene.exists(ground) && shape().points.size() == 6, "Delete removes the point, not the object"); });
+        // The kinds of a point, and a handle.
+        aim([] { return point(4).at; });
+        press(true);
+        press(false);
+        click("path.Free");
+        w.then(3, [expect] { expect(point(4).joint == scene::PathJoint::Free && math::length(point(4).handleOut) > 0.5f, "Free gives a point the handles of the curve it had"); });
+        aim([] { return point(4).at + point(4).handleOut; });
+        press(true);
+        aim([] { return point(4).at + math::vec2{-1.0f, 1.0f}; });
+        press(false);
+        w.then(3, [expect, off] {
+            const scene::PathPoint p = point(4);
+            expect(off(p.handleOut, {-1.0f, 1.0f}) < 0.06f, "a handle goes where it's dragged");
+            const float across = p.handleIn.x * p.handleOut.y - p.handleIn.y * p.handleOut.x;
+            expect(std::abs(across) < 0.02f && p.handleIn.x > 0.0f, "and the other one stays in line with it");
+        });
+        click("path.Corner");
+        w.then(3, [expect] { expect(point(4).joint == scene::PathJoint::Corner, "Corner makes its sides straight"); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(2, [expect] { expect(point(4).joint == scene::PathJoint::Free, "and undo makes them curves again"); });
+        // A star, by the Inspector; its size with the mouse.
+        w.then(4, [] {});
+        click("combo.Path");
+        click("menu.Star");
+        w.then(4, [expect] { expect(shape().kind == scene::ShapeKind::Star, "the Inspector makes it a star"); });
+        static math::vec2 before;
+        w.then(1, [] { before = shape().size; });
+        aim([] { return shape().size * 0.5f; });
+        press(true);
+        aim([] { return math::vec2{1.5f, 2.0f}; });
+        press(false);
+        w.then(3, [expect, off] { expect(off(shape().size, {3.0f, 4.0f}) < 0.12f, std::format("a corner of its box makes it larger: {:.2f} x {:.2f}, was {:.2f} x {:.2f}", shape().size.x, shape().size.y, before.x, before.y)); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(4, [this, expect] {
+            expect(shape().kind == scene::ShapeKind::Path && shape().points.size() == 6, "undone, it's the ground again");
+            m_ctx.showColliders = true;
+        });
+        aim([] { return point(4).at; });
+        press(true);
+        press(false);
+        w.then(6, [] {});
     }
 
     if (name == "spine") { // a character made in Spine: placed, dressed, given an animator of its own, and saved again (D-378)

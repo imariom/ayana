@@ -32,6 +32,31 @@ struct SpriteMesh {
     bool flipped = false;      // flipX: normals across are the other way
 };
 
+// A shape in place of a quad (TODO 6.6, D-379): its edge is worked out for each pixel, so it's sharp at any size. The sprite's texture
+// repeats over it, `tiles` times a unit; its color is the inside's.
+struct SpriteShape {
+    enum class Kind : u8 {
+        Rectangle, Ellipse, Star, // the sprite's size, from a formula
+        Inside,                   // `corners`: a path's inside, or a strip along it
+        Line,                     // `corners`: a line along a path
+    } kind = Kind::Rectangle;
+    math::vec2 origin{}, scale{1.0f, 1.0f}; // where its middle, or a path's own zero, is in the world, and its scale; the sprite turns it
+    math::vec4 outlineColor{0, 0, 0, 1}; // linear, straight alpha
+    float outline = 0.0f;                // how wide the line along its edge is, half of it outside. In the shape's units, as all of these
+    float glow = 0.0f;                   // how far it fades out past that
+    float rounding = 0.0f;
+    float tips = 5.0f, inner = 0.5f;     // of a star; 1: a polygon
+    math::vec2 units{1.0f, 1.0f};        // a formula's shape: how large it is before the object's scale
+    math::vec2 tiles{1.0f, 1.0f};
+    bool noInnerGlow = false;            // Line: around an inside that's drawn
+    struct Corner {
+        math::vec2 at;     // in the shape's units
+        math::vec2 across; // how far it is out from the edge, or from the line's middle; and how far past its end
+        math::vec2 uv;     // in the repeating texture
+    };
+    std::shared_ptr<const std::vector<Corner>> corners; // three to a triangle
+};
+
 // One textured quad. Sizes and positions in world units (2D: 1 unit = 1 tile).
 struct SpriteDraw {
     rhi::TextureHandle texture;
@@ -58,6 +83,7 @@ struct SpriteDraw {
     // Not a quad but these triangles (D-299). Texture, filter, blend, order, depth, color, emissive and normal map are
     // this one's; center, size and rotation stand for where it is, for whoever culls.
     std::shared_ptr<const SpriteMesh> mesh;
+    std::shared_ptr<const SpriteShape> shape; // not a picture but a shape (D-379); center and size are the box it's in
     // A material whose shader draws it (D-354), and this object's own values for the shader's settings.
     const GpuMaterial* material = nullptr;
     std::shared_ptr<const std::vector<MaterialSetting>> values;
@@ -88,6 +114,7 @@ struct SpriteBatch {
     u32 count = 0;
     bool chunk = false; // one sprite, which stands for part of a chunk
     bool mesh = false;  // one sprite, with a mesh of its own
+    bool shape = false; // shapes, two records each; or one path
     const GpuMaterial* material = nullptr;
     const std::vector<MaterialSetting>* values = nullptr;
 };

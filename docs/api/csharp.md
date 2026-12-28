@@ -16,7 +16,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
 * Static classes: [Assets](#assets), [Audio](#audio), [Camera](#camera), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [Shape2D](#shape2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -90,6 +90,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | Method | Returns | Description |
 |---|---|---|
 | `Add(string component)` | `bool` | Adds a component of this type with default values (nothing happens if there is one). In Lua it returns the component. |
+| `AddPathPoint(Vector3 point, bool smooth = false)` | `void` | Adds a point in the world to the end of the object's path. `smooth`: the path curves through it. |
 | `AnimBool(string param)` | `bool` | A bool or trigger parameter of the object's Animator 2D or 3D. |
 | `AnimFloat(string param)` | `float` | A float or int parameter of the object's Animator 2D or 3D. |
 | `AnimState()` | `string` | The state the object's Animator 2D or 3D is in ("" before it starts). |
@@ -106,6 +107,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `CellDistance(int x0, int y0, int x1, int y1)` | `int` | With a Tilemap: how many steps from side to side it is from cell (x0, y0) to cell (x1, y1), on its kind of grid and with nothing in the way. |
 | `CellNeighbor(int x, int y, int side)` | `Vector2` | With a Tilemap: the cell on the other side of side `side` of cell (x, y). A cell has 4 sides, or 6 on a hexagonal grid, numbered from 1, counter-clockwise from the right. |
 | `ClearMaterialValue(string name)` | `void` | Takes back this object's own value for a setting of its material's shader, so the material's counts again. |
+| `ClearPath()` | `void` | Takes every point out of the object's path, to draw another with add_path_point. |
 | `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
 | `ClipLength(string clip = "")` | `float` | How long one of the animations of the object's model is, in seconds (without a name: the one it's playing). 0 if there's none. |
 | `ClipTime()` | `float` | Seconds the object's Animator 3D has been playing its clip, without starting over when it loops (it runs at the component's speed). |
@@ -130,6 +132,12 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `PaintArea(int x0, int y0, int x1, int y1, string area)` | `void` | Makes the rectangle between two corner cells (inclusive, any order) an area of the tileset's, such as "Forest" ("" for none): its rules make the ground, the decorations and what's solid, there and around it (D-283). |
 | `PaintCells(Vector2 point, float radius, string material)` | `int` | Makes every cell of its Pixel World (D-298) within `radius` of a point in the world into `material`: "empty", "stone", "sand", "water", "wood", "fire" or "smoke". Returns how many cells changed. |
 | `ParticleCount()` | `int` | How many particles of the object's Particle Emitter 2D are alive. |
+| `PathDirection(float distance)` | `Vector3` | With a Shape 2D: which way its path goes there, of length 1. |
+| `PathLength()` | `float` | With a Shape 2D: how long its path is in the world, or the way around it for a closed one and for the other kinds of shape. |
+| `PathNearest(Vector3 point)` | `float` | With a Shape 2D: how far along its path the place nearest to a point in the world is. |
+| `PathPoint(int index)` | `Vector3` | Where point `index` (1 to path_points) of the object's path is in the world. |
+| `PathPoints()` | `int` | How many points the path of the object's Shape 2D has. |
+| `PathPosition(float distance)` | `Vector3` | With a Shape 2D: the point in the world that's `distance` along its path from the start. Past its end it's the end; a closed one goes round again. |
 | `PixelAt(Vector2 point)` | `string` | What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip; an Animator 3D fades to it. |
@@ -139,6 +147,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `ReachFor(string joint, Vector3 point, float weight = 1.0f, Vector3? pole = null)` | `void` | Bends a limb of the object's animated model so that a joint, a hand or a foot, is at a point in the world, or as near as it reaches. The two joints above it turn. For this frame, over what the animations do: call it in on_update for as long as it should hold. `weight`: how much of it shows, 0 to 1. `pole`: a point that the elbow or the knee turns to (default: it bends the way it does in the clip). With a Sprite Skin, the end of a bone gets there: it turns, and so does the bone it hangs from. |
 | `Record(float seconds)` | `void` | Gameplay rewind (D-285): keeps the object's last `seconds` of game time (where it was, its turn, scale and velocity), to rewind it or show its ghosts. 0 stops and forgets. An error if negative. |
 | `Remove(string component)` | `bool` | Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform. |
+| `RemovePathPoint(int index)` | `void` | Takes point `index` (1 to path_points) out of the object's path. |
 | `RestartParticles()` | `void` | Starts the object's Particle Emitter 2D again from nothing: its burst, and for a one-shot (Loop off) its duration. Plays a pooled explosion again. |
 | `Rewind(float seconds)` | `float` | Puts the object back where it was `seconds` ago (as far as it's kept): its place, turn, scale and velocity; what came after is forgotten. Called each frame while a key is held, it plays the object backwards. How far it went back. |
 | `SetAnimBool(string param, bool value)` | `void` | Sets a bool parameter of the object's Animator 2D or 3D. |
@@ -146,6 +155,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `SetMaterial(string material)` | `void` | Draws its sprite or mesh with another material: a file ("Materials/ice.material"), one of the engine's styles ("engine:Outline", "engine:Flash"...), which goes on top of its own look, or "" for none. |
 | `SetMaterialValue(string name, float x, float y = 0.0f, float z = 0.0f, float w = 1.0f)` | `void` | Gives a setting of its material's shader a value for this object only, in its Material Values: a number in x, a color in x, y and z. The others that share the material stay as they are. A name the shader doesn't have changes nothing. |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
+| `SetPathPoint(int index, Vector3 point)` | `void` | Moves point `index` (1 to path_points) of the object's path to a point in the world. What's drawn and an Outline collider follow. |
 | `SetTerrain(int x, int y, string terrain, string? layer = null)` | `void` | Makes cell (x, y) a terrain of the tileset's ("" erases it): picks the tile that fits, and fits the cells around it. |
 | `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
 | `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
@@ -182,7 +192,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `AudioZone?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `Decal?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `Foliage?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Haze2D?`, `Joint2D?`, `Joint3D?`, `JointFollower?`, `Light?`, `Light2D?`, `MaterialValues?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `ReflectionProbe?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Terrain3D?`, `Tilemap?`, `TimelinePlayer?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `Weather?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `AudioZone?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `Decal?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `Foliage?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Haze2D?`, `Joint2D?`, `Joint3D?`, `JointFollower?`, `Light?`, `Light2D?`, `MaterialValues?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `ReflectionProbe?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `Shape2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Terrain3D?`, `Tilemap?`, `TimelinePlayer?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `Weather?`, `WorldStreamer?`
 
 ## Assets
 
@@ -1340,6 +1350,33 @@ Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's 
 | `Radius` | `float` | get, set |  |
 | `Offset` | `Vector2` | get, set |  |
 
+### Shape2D
+
+A shape drawn from its description, not from a picture (TODO 6.6, D-379): sharp however large it's seen. A path can be the ground of a level: filled with a texture, with grass along its top, and solid with a Collider 2D of the shape Outline.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Kind` | `ShapeKind` | get, set |  |
+| `Size` | `Vector2` | get, set |  |
+| `Rounding` | `float` | get, set |  |
+| `Tips` | `int` | get, set |  |
+| `Inner` | `float` | get, set |  |
+| `Closed` | `bool` | get, set |  |
+| `Filled` | `bool` | get, set |  |
+| `Color` | `Vector4` | get, set | sRGB |
+| `Texture` | `string` | get, set |  |
+| `TextureSize` | `Vector2` | get, set |  |
+| `Outline` | `float` | get, set |  |
+| `OutlineColor` | `Vector4` | get, set | sRGB |
+| `Glow` | `float` | get, set |  |
+| `SortingLayer` | `string` | get, set |  |
+| `Order` | `int` | get, set |  |
+| `YSortOffset` | `float` | get, set |  |
+| `Blend` | `SpriteBlend` | get, set |  |
+| `Emissive` | `float` | get, set |  |
+| `Brightness` | `float` | get, set |  |
+
 ### SolidShadow2D
 
 Makes the shadow of the object's Shadow Caster 2D solid while the game runs (TODO 5.1, D-351): characters and bodies stand on it, on its collision layer. As the light or the object moves, the shadow turns about the object's corners and lifts what's on it. It doesn't drag it along: a shadow has nothing to hold on to. LightQueries.h.
@@ -1798,7 +1835,7 @@ A physics.raycast hit.
 
 ### ColliderShape2D
 
-`Box`, `Circle`, `Capsule`, `Polygon`
+`Box`, `Circle`, `Capsule`, `Polygon`, `Outline`
 
 ### ColliderShape3D
 
@@ -1861,6 +1898,12 @@ Rock: 1.3 million triangles, as virtualized geometry (D-289)
 ### Shape
 
 `Point`, `Sphere`, `Box`
+
+### ShapeKind
+
+Vector shapes (TODO 6.6, D-379).
+
+`Rectangle`, `Ellipse`, `Star`, `Path`
 
 ### SoundFalloff
 

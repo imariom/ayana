@@ -653,6 +653,99 @@ struct SpriteRenderer {
     i32 currentFrame(i32 frames) const; // of `frames` there are (render::frameCount)
 };
 
+// Vector shapes (TODO 6.6, D-379).
+AYANA_ENUM()
+enum class ShapeKind : u8 { Rectangle, Ellipse, Star, Path };
+
+// How a path goes through one of its points.
+AYANA_ENUM()
+enum class PathJoint : u8 {
+    Corner, // straight to its neighbors
+    Smooth, // in a curve that follows its neighbors
+    Free,   // in a curve by handles of its own
+};
+
+// A point of a path, in the object's own space.
+AYANA_STRUCT()
+struct PathPoint {
+    math::vec2 at{};
+    AYANA_FIELD(Tooltip = "Corner: straight lines. Smooth: a curve that follows the points next to it. Free: a curve by its two handles")
+    PathJoint joint = PathJoint::Corner;
+    AYANA_FIELD(Advanced, Tooltip = "Free: from the point, where the curve comes from")
+    math::vec2 handleIn{};
+    AYANA_FIELD(Advanced, Tooltip = "Free: from the point, where the curve goes to")
+    math::vec2 handleOut{};
+    bool operator==(const PathPoint&) const = default;
+};
+
+// A picture that repeats along a path, where the path faces a certain way: grass on top of the ground.
+AYANA_STRUCT()
+struct PathEdge {
+    AYANA_FIELD(Asset = Texture, Tooltip = "A strip that repeats along the edge, with its upper side out")
+    std::string texture;
+    AYANA_FIELD(Min = 0.01, Step = 0.05, Tooltip = "How high the strip is, in units")
+    float height = 0.5f;
+    AYANA_FIELD(Step = 0.05, Tooltip = "How far out it is: 0 puts its middle on the edge")
+    float offset = 0.0f;
+    AYANA_FIELD(Min = -180, Max = 180, Step = 5, Tooltip = "Where the edge faces, degrees: 90 is up, 0 right. The strip is on what faces between From and To")
+    float from = 30.0f;
+    AYANA_FIELD(Min = -180, Max = 360, Step = 5)
+    float to = 150.0f;
+    bool operator==(const PathEdge&) const = default;
+};
+
+struct ShapeMesh; // Shape2D.h
+
+// A shape drawn from its description, not from a picture (TODO 6.6, D-379): sharp however large it's seen. A path can be the ground of
+// a level: filled with a texture, with grass along its top, and solid with a Collider 2D of the shape Outline.
+AYANA_COMPONENT(DisplayName = "Shape 2D", Category = "Rendering", Icon = "hexagon")
+struct Shape2D {
+    bool enabled = true;
+    ShapeKind kind = ShapeKind::Rectangle;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How large it is, in units. A path is as large as its points say")
+    math::vec2 size{2.0f, 2.0f};
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "How round its corners are, in units")
+    float rounding = 0.0f;
+    AYANA_FIELD(Min = 3, Max = 64, Tooltip = "Star: how many tips it has")
+    i32 tips = 5;
+    AYANA_FIELD(Min = 0.05, Max = 1, Step = 0.01, Tooltip = "Star: how far out it is between its tips. 1 makes a polygon with straight sides")
+    float inner = 0.5f;
+    AYANA_FIELD(Tooltip = "A path's points, in order (edit them with the Edit Shape tool)")
+    std::vector<PathPoint> points;
+    AYANA_FIELD(Tooltip = "A path that ends where it starts, and can be filled")
+    bool closed = true;
+    bool filled = true;
+    AYANA_FIELD(Color)
+    math::vec4 color{1, 1, 1, 1}; // sRGB
+    AYANA_FIELD(Asset = Texture, Tooltip = "Repeats over the inside, times the color")
+    std::string texture;
+    AYANA_FIELD(DisplayName = "Texture Size", Min = 0.01, Step = 0.1, Tooltip = "How large the texture is each time, in units")
+    math::vec2 textureSize{1.0f, 1.0f};
+    AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "A line along its edge, this wide, in units. 0: none")
+    float outline = 0.0f;
+    AYANA_FIELD(Color, DisplayName = "Outline Color")
+    math::vec4 outlineColor{0, 0, 0, 1}; // sRGB
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Fades out over this many units past its edge: a glow, or a soft shadow")
+    float glow = 0.0f;
+    AYANA_FIELD(Tooltip = "Path: strips of pictures along the edge, such as grass on what faces up")
+    std::vector<PathEdge> edges;
+    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "Layers are drawn in their order in Project Settings, whatever Order says. Default is where everything starts")
+    std::string sortingLayer;
+    AYANA_FIELD(Tooltip = "Within its layer: drawn over lower orders")
+    i32 order = 0;
+    AYANA_FIELD(Advanced, DisplayName = "Y Sort Offset", Step = 0.05, Tooltip = "In a layer sorted by Y: where the object's feet are, in its own units above its position")
+    float ySortOffset = 0.0f;
+    AYANA_FIELD(Advanced, Tooltip = "Additive adds its light to what's behind it")
+    render::SpriteBlend blend = render::SpriteBlend::Alpha;
+    AYANA_FIELD(Advanced, Min = 0, Max = 1, Tooltip = "2D lighting: 0 takes the scene's light, 1 ignores it")
+    float emissive = 0.0f;
+    AYANA_FIELD(Advanced, Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 is brighter than white")
+    float brightness = 1.0f;
+
+    AYANA_IGNORE()
+    mutable std::shared_ptr<const ShapeMesh> mesh; // runtime: a path's triangles, made again when it changes
+};
+
 // A bone of a Sprite Skin, as it lies at rest on the picture: in the sprite's own units (its pixels over Pixels/Unit),
 // from the sprite's middle, +Y up.
 AYANA_STRUCT()
@@ -1179,7 +1272,7 @@ struct RigidBody2D {
 };
 
 AYANA_ENUM()
-enum class ColliderShape2D : u8 { Box, Circle, Capsule, Polygon };
+enum class ColliderShape2D : u8 { Box, Circle, Capsule, Polygon, Outline };
 const char* toString(ColliderShape2D shape);
 
 // 2D collision shape, in the entity's local space (scaled by its transform).

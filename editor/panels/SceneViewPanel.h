@@ -85,6 +85,8 @@ private:
     // The Edit Collider tool (D-135): handles on the selected object's Collider 2D. True while one is hovered or
     // dragged (picking stays off).
     bool handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 max);
+    bool handlePathTool(EditorContext& ctx, ImVec2 min, ImVec2 max, scene::EntityId e); // a Shape 2D's path (SceneViewPaths.cpp)
+    void toolHint(ImVec2 min, ImVec2 max, const char* text, bool raised) const;
     bool handleScatterBrush(EditorContext& ctx, ImVec2 min, ImVec2 max); // D-296: true while it paints
 
     // A selected light's radius, and a selected emitter's spawn area and direction (2D view).
@@ -125,6 +127,7 @@ private:
     int m_colliderPart = -1;      // 0..3 corners / 4..7 edges (box, capsule edges), 8 the middle, 9..12 circle radius
     math::vec2 m_colliderSize{}, m_colliderOffset{}, m_colliderGrab{};
     float m_colliderRadius = 0.0f;
+    int m_pathHandle = 0;       // of that point, being dragged: -1 the one in, 1 the one out, 0 the point itself
     int m_shapePoint = -1;      // the selected polygon point of a Shadow Caster 2D (D-142)
     bool m_editShadow = false;  // with both a collider and a caster of its own: edit the caster
     ImGuiID m_viewportId = 0;

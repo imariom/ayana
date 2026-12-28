@@ -1,0 +1,139 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000a01 {
+  EntityInfo {
+    name "Driver"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 20 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}
+
+entity 00000000000000000000000000000a02 {
+  EntityInfo {
+    name "Track"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (10 0 0)
+    rotation (0 0 0 1)
+    scale (2 2 1)
+  }
+  Shape2D {
+    enabled true
+    kind Path
+    points [
+      {
+        at (0 0)
+        joint Corner
+      }
+      {
+        at (3 0)
+        joint Corner
+      }
+      {
+        at (3 4)
+        joint Corner
+      }
+    ]
+    closed false
+    outline 0.1
+  }
+}
+
+entity 00000000000000000000000000000a03 {
+  EntityInfo {
+    name "Ring"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (30 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Shape2D {
+    enabled true
+    kind Rectangle
+    size (4 2)
+  }
+}
+
+entity 00000000000000000000000000000a04 {
+  EntityInfo {
+    name "Ground"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Shape2D {
+    enabled true
+    kind Path
+    points [
+      {
+        at (-4 -2)
+        joint Corner
+      }
+      {
+        at (4 -2)
+        joint Corner
+      }
+      {
+        at (4 0)
+        joint Corner
+      }
+      {
+        at (-4 0)
+        joint Corner
+      }
+    ]
+  }
+  Collider2D {
+    enabled true
+    shape Outline
+  }
+}
+
+entity 00000000000000000000000000000a05 {
+  EntityInfo {
+    name "Ball"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 1 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    radius 0.5
+  }
+}

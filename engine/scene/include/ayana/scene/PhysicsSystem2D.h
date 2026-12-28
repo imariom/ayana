@@ -114,6 +114,7 @@ private:
         bool hasCollider = false;
         RigidBody2D body;
         Collider2D collider;
+        bool outline = false; // of the object's Shape 2D (D-379)
         i32 layer = 0;
         math::vec2 scale{1.0f, 1.0f};
         math::vec2 position{};

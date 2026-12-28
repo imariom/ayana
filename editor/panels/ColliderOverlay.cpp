@@ -4,6 +4,7 @@
 
 #include <ayana/physics/Polygon.h>
 #include <ayana/scene/Components.h>
+#include <ayana/scene/Shape2D.h>
 #include <ayana/scene/Tilemap.h>
 
 #include <algorithm>
@@ -36,7 +37,7 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
         if (onlySelected && !selected) continue;
         const ColliderFrame f = ColliderFrame::of(scene, e);
         if (const scene::Collider2D* collider = scene.get<scene::Collider2D>(e)) {
-            const scene::Collider2D& col = *collider;
+            const scene::Collider2D col = scene::colliderAsMade(scene, e, *collider);
             const ImU32 color = colorFor(col.sensor, selected);
             const float thick = selected ? 2.0f : 1.0f;
             const vec2 o = col.offset;
@@ -57,6 +58,10 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
                 // One that can't collide (crossed edges, too few corners) shows in the error color.
                 const bool usable = !physics::convexPieces(col.points).empty();
                 dl->AddPolyline(pts.Data, pts.Size, usable ? color : c.statusError.u32(), thick, ImDrawFlags_Closed);
+            } else if (col.shape == scene::ColliderShape2D::Outline) { // a line without an inside (D-379)
+                ImVector<ImVec2> pts;
+                for (const vec2 p : col.points) pts.push_back(toScreen(f.toWorld(o + p)));
+                dl->AddPolyline(pts.Data, pts.Size, color, thick);
             } else { // capsule: two half circles joined by lines (in world units, as physics builds it)
                 const float wdt = std::abs(col.size.x * f.scale.x), hgt = std::abs(col.size.y * f.scale.y);
                 const float r = wdt * 0.5f, half = std::max(0.0f, hgt * 0.5f - r);

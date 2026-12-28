@@ -31,14 +31,17 @@ std::vector<SpriteBatch> buildSpriteBatches(std::span<const SpriteDraw> sprites,
         return false;
     });
     std::vector<SpriteBatch> batches;
+    bool alone = false; // the last one is a path, which has a draw of its own
     for (u32 i = 0; i < sorted.size(); ++i) {
         const SpriteDraw& s = sprites[sorted[i]];
-        if (s.chunk < 0 && !s.mesh && !batches.empty() && !batches.back().chunk && !batches.back().mesh && batches.back().texture == s.texture &&
+        const bool path = s.shape && s.shape->corners;
+        if (s.chunk < 0 && !s.mesh && !path && !batches.empty() && !alone && batches.back().shape == (s.shape != nullptr) && !batches.back().chunk && !batches.back().mesh && batches.back().texture == s.texture &&
             batches.back().filter == s.filter && batches.back().blend == s.blend && batches.back().normalMap == s.normalMap &&
             batches.back().material == s.material && batches.back().values == s.values.get()) {
             ++batches.back().count;
         } else {
-            batches.push_back({s.texture, s.filter, s.blend, s.normalMap, i, 1, s.chunk >= 0, s.mesh != nullptr, s.material, s.values.get()});
+            batches.push_back({s.texture, s.filter, s.blend, s.normalMap, i, 1, s.chunk >= 0, s.mesh != nullptr, s.shape != nullptr, s.material, s.values.get()});
+            alone = path;
         }
     }
     return batches;

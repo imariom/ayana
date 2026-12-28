@@ -5,6 +5,7 @@
 #include "ayana/assets/MapFile.h"
 #include <ayana/render/Styles.h>
 #include <ayana/scene/ScriptList.h>
+#include <ayana/scene/Shape2D.h>
 #include <ayana/scene/Procedural.h>
 #include <ayana/scene/SceneFile.h>
 
@@ -54,6 +55,20 @@ bool colliderFieldVisible(const reflect::FieldInfo& f, const void* object) {
     if (f.name == "radius") return c.shape == scene::ColliderShape2D::Circle;
     if (f.name == "size") return c.shape == scene::ColliderShape2D::Box || c.shape == scene::ColliderShape2D::Capsule;
     if (f.name == "points") return c.shape == scene::ColliderShape2D::Polygon;
+    return true;
+}
+
+bool shapeFieldVisible(const reflect::FieldInfo& f, const void* object) { // D-379
+    const auto& s = *static_cast<const scene::Shape2D*>(object);
+    using Kind = scene::ShapeKind;
+    if (f.name == "size") return s.kind != Kind::Path;
+    if (f.name == "rounding") return s.kind == Kind::Rectangle || s.kind == Kind::Star;
+    if (f.name == "tips" || f.name == "inner") return s.kind == Kind::Star;
+    if (f.name == "points" || f.name == "closed" || f.name == "edges") return s.kind == Kind::Path;
+    if (f.name == "filled") return s.kind != Kind::Path || s.closed;
+    if (f.name == "texture") return s.filled && scene::shapeCloses(s);
+    if (f.name == "textureSize") return s.filled && scene::shapeCloses(s) && !s.texture.empty();
+    if (f.name == "outlineColor") return s.outline > 0.0f;
     return true;
 }
 
@@ -573,6 +588,12 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                                 const math::vec2 h = c2->size * 0.5f;
                                 c2->points = {{-h.x, -h.y}, {h.x, -h.y}, {h.x, h.y}, {-h.x, h.y}};
                             }
+                    if (t->id == reflect::typeId<scene::Shape2D>() && f.name == "kind") // a new path starts as the box it was
+                        for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow)
+                            if (scene::Shape2D* s2 = scn.get<scene::Shape2D>(o); s2 && s2->kind == scene::ShapeKind::Path && s2->points.empty()) {
+                                const math::vec2 h = s2->size * 0.5f;
+                                s2->points = {{{-h.x, -h.y}}, {{h.x, -h.y}}, {{h.x, h.y}}, {{-h.x, h.y}}};
+                            }
                     if (!ctx.playing) return;
                     for (const scene::EntityId o : selectedNow.empty() ? std::vector<scene::EntityId>{id} : selectedNow) {
                         const EditorContext::LiveEdit edit{scn.guid(o), t->id, std::string(f.name)};
@@ -587,6 +608,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::UiRect>()) uiAnchorRow(ctx, *static_cast<scene::UiRect*>(comp), targets);
                 FieldFilter filter = nullptr;
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
+                if (t->id == reflect::typeId<scene::Shape2D>()) filter = shapeFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
                 if (t->id == reflect::typeId<scene::AudioZone>()) filter = audioZoneFieldVisible;
                 if (t->id == reflect::typeId<scene::Joint3D>()) filter = joint3DFieldVisible;
@@ -823,12 +845,15 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
             }
             if (added->id == reflect::typeId<scene::CharacterController3D>() && !ctx.scene->has<scene::Collider3D>(o)) // what it can't move without
                 ctx.scene->set<scene::Collider3D>(o, {.shape = scene::ColliderShape3D::Capsule, .radius = 0.35f, .height = 1.8f, .offset = {0.0f, 0.9f, 0.0f}});
-            if (added->id == reflect::typeId<scene::Collider2D>()) // D-213: the shape set up for the sprite, if any
-                if (std::vector<math::vec2> shape = spriteShapeOf(ctx, o); !shape.empty()) {
+            if (added->id == reflect::typeId<scene::Collider2D>()) { // D-213: the shape set up for the sprite, if any
+                if (ctx.scene->has<scene::Shape2D>(o)) { // D-379
+                    static_cast<scene::Collider2D*>(c)->shape = scene::ColliderShape2D::Outline;
+                } else if (std::vector<math::vec2> shape = spriteShapeOf(ctx, o); !shape.empty()) {
                     auto& collider = *static_cast<scene::Collider2D*>(c);
                     collider.shape = scene::ColliderShape2D::Polygon;
                     collider.points = std::move(shape);
                 }
+            }
             if (added->id == reflect::typeId<scene::ShadowCaster2D>()) { // D-141
                 // The collider's shape when there is one; else its own box, the size of the sprite's frame.
                 auto& caster = *static_cast<scene::ShadowCaster2D*>(c);

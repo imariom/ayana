@@ -10,6 +10,7 @@
 #include <ayana/scene/Components.h>
 #include <ayana/scene/LightQueries.h>
 #include <ayana/scene/Shadows2D.h>
+#include <ayana/scene/Shape2D.h>
 
 #include <imgui_internal.h>
 
@@ -39,7 +40,7 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         const bool selected = ctx.isSelected(e);
         if (!all && !selected) continue;
         const scene::ShadowOutline o =
-            scene::shadowOutline(*caster, ctx.scene->get<scene::Collider2D>(e), ctx.scene->worldMatrix(e));
+            scene::shadowOutline(*ctx.scene, e);
         if (o.points.size() < 3) continue;
         std::vector<ImVec2> pts;
         pts.reserve(o.points.size());
@@ -97,16 +98,21 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
                      c.textPrimary.u32(), text);
     };
     ctx.deleteInTool = nullptr;
-    if (!col && !ownCaster) { // say what the tool needs
+    // A Shape 2D (D-379), unless its collider or shadow has a shape of its own to edit.
+    scene::Shape2D* drawn = e ? ctx.scene->get<scene::Shape2D>(e) : nullptr;
+    if (drawn && ((col && col->shape != scene::ColliderShape2D::Outline) || ownCaster)) drawn = nullptr;
+    if (drawn && drawn->kind == scene::ShapeKind::Path) return handlePathTool(ctx, min, max, e);
+    if (!drawn && col && col->shape == scene::ColliderShape2D::Outline) col = nullptr; // nothing to edit without a shape
+    if (!col && !ownCaster && !drawn) { // say what the tool needs
         m_colliderPart = -1;
         m_shapePoint = -1;
-        chip("Edit Shape: select an object with a Collider 2D or Shadow Caster 2D", false);
+        chip("Edit Shape: select an object with a Shape 2D, Collider 2D or Shadow Caster 2D", false);
         return false;
     }
     const bool shadow = ownCaster && (!col || m_editShadow);
 
     // Both: a switch between them, at the bottom middle.
-    if (col && ownCaster) {
+    if (col && ownCaster && !drawn) {
         const char* labels[2] = {"Collider", "Shadow"};
         float w = 0.0f;
         for (const char* l : labels) w += ui::textSize(fonts().regular, m.fontUi, l).x + 24.0f;
@@ -150,7 +156,7 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
     const ImU32 handleBorder = shadow ? c.gizmoShadow.u32() : c.accent.u32();
 
     // --- A polygon, the collider's or the caster's: its points ---
-    if (shadow ? caster->shape == scene::ShadowShape2D::Polygon : col->shape == scene::ColliderShape2D::Polygon) {
+    if (!drawn && (shadow ? caster->shape == scene::ShadowShape2D::Polygon : col->shape == scene::ColliderShape2D::Polygon)) {
         std::vector<vec2>& pts = shadow ? caster->points : col->points;
         vec2& offset = shadow ? caster->offset : col->offset;
         const char* editStep = shadow ? "Edit Shadow Shape" : "Edit Collider";
@@ -247,7 +253,7 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
     m_shapePoint = -1;
 
     // --- A box, circle or capsule: the collider's handles, on the collider or the caster's own shape ---
-    scene::Collider2D shape = shadow ? casterAsCollider(*caster) : *col;
+    scene::Collider2D shape = drawn ? scene::Collider2D{.size = drawn->size} : shadow ? casterAsCollider(*caster) : *col;
     const bool circle = shape.shape == scene::ColliderShape2D::Circle;
     const bool capsule = shape.shape == scene::ColliderShape2D::Capsule;
     struct Handle {
@@ -270,7 +276,7 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
             handles.push_back({i, toScreen(f.toWorld(shape.offset + vec2{d.x * half.x, d.y * half.y}))});
         }
     }
-    handles.push_back({8, toScreen(f.toWorld(shape.offset))});
+    if (!drawn) handles.push_back({8, toScreen(f.toWorld(shape.offset))}); // a shape's middle is the object
 
     // Hover: the nearest handle within reach.
     int hovered = -1;
@@ -296,11 +302,12 @@ bool SceneViewPanel::handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 m
     if (m_colliderPart >= 0 && m_colliderPart < 1000 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 1.0f)) {
         const scene::Collider2D before = shape;
         const ColliderDrag drag{m_colliderPart, m_colliderSize, m_colliderOffset, m_colliderGrab, m_colliderRadius};
-        dragColliderHandle(shape, drag, f, mouseWorld, io.KeyAlt, snap);
+        dragColliderHandle(shape, drag, f, mouseWorld, io.KeyAlt || drawn, snap);
         if (shape.size != before.size || shape.offset != before.offset || shape.radius != before.radius) {
-            if (shadow) setCasterFromCollider(*caster, shape);
+            if (drawn) drawn->size = shape.size;
+            else if (shadow) setCasterFromCollider(*caster, shape);
             else *col = shape;
-            ctx.commands->markEdit(shadow ? "Edit Shadow Shape" : "Edit Collider");
+            ctx.commands->markEdit(drawn ? "Edit Shape" : shadow ? "Edit Shadow Shape" : "Edit Collider");
         }
     }
 
