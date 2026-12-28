@@ -4150,6 +4150,25 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-385 Reflections traced by the graphics card (2026-12-28)
+
+* **Reflections first, not shadows.** Shadow maps already look right in most scenes. What's missing from a reflection when it isn't on the screen can't be had any other way than by a probe, which is one place's view and has to be placed
+  by hand. `tracedReflections` in Post Processing 3D turns it on; it's off in new scenes.
+* **Rays are asked for inside the ordinary mesh shader** (ray queries), not in a pipeline or a pass of their own. The surface is at hand there with its normal map, clear coat, decals and rain, and see-through surfaces mirror too. The shader is
+  built a second time with rays (`mesh_pbr_rays.slang`, `mesh_rich_rays.slang`), since a device without them can't even load it, and only surfaces smooth enough to mirror something use it: its mere presence costs time.
+* **What a surface mirrors, in this order:** the screen where it surely shows it, which is exact and free of the limits below; then rays; and probes only where rays fade out (roughness 0.35 to 0.6). A ray that meets nothing sees the sky.
+* **Edges are smoothed over time, not by four samples a pixel, while rays are on.** Apple's chips run a shader that can trace for every sample: Atrium took 158 ms a frame that way, and 26 this way. It also lets rough surfaces do with two rays a
+  frame in place of four.
+* **One scene for all views,** with everything that's in the world, also what's outside the picture. A mesh's own structure is built once. Animated bodies and cloth get theirs again in each frame, from triangles that a compute shader poses.
+  Limits: 400,000 such triangles a frame, nearest first, and 4 million in all; meshes above 200,000 triangles use a simpler level.
+* **A hit is lit as the picture is:** the sun with a shadow ray, up to 96 lamps, global illumination, glow and fog. Its colors come from copies of the project's pictures, 256 pixels wide, in one array. What it mirrors in turn comes from probes or bounced light: one bounce of rays.
+* **Not in it:** foliage, hair, particles, plain sprites, and the project's own shaders, which are seen as a plain surface in their picture's average color. See-through things are left out as well.
+* **Where the card can't trace,** the same setting turns on the reflections from the screen, so a scene is made once. That's so on older cards, on Vulkan on a Mac (MoltenVK has no ray queries) and, for now, on Direct3D 12.
+* **Tested** on an Apple M5 with Metal, and on Linux with a software Vulkan driver and the validation layer. No Vulkan graphics card has run it yet. DLSS isn't used: its license needs the owner's word.
+* **What it costs a game:** 0.8 MB of the download on a Mac (Meadow Dash 7.9 to 8.7 MB, still within its limit of 9) and 1.4 MB on disk. The first build cost 1.9 and 4.7:
+  it held the ray shaders for Vulkan too, which can't trace on a Mac, and every vertex shader a second time. They're now built only for the API that can trace on the system, with only
+  their fragment shaders. The limits on disk went up, 21 to 24 MB and The Lost Gate's 34 to 37; those of the download stay.
+
 ## D-384 Games build themselves with one command, on this computer or on GitHub's (2026-12-28)
 
 * **`ayana-build` does the whole job:** `--version`, `--zip`, `--check SECONDS` (plays the finished game without a window and fails when anything was logged as an error) and `--report FILE` (what was made, as JSON). A build

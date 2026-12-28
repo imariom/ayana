@@ -72,8 +72,10 @@ struct GpuMesh {
     rhi::BufferHandle vertexBuffer;
     rhi::BufferHandle tangentBuffer, skinBuffer, colorBuffer; // null: the mesh doesn't have them
     rhi::BufferHandle indexBuffer;
+    u32 vertexCount = 0;
     u32 indexCount = 0;
     rhi::IndexType indexType = rhi::IndexType::U16;
+    bool moving = false; // its vertices are written again and again (a cloth's)
     std::vector<MeshLevel> levels; // the simpler ones
     // The simplest that's off by `error` at most: 0 is the mesh itself.
     u32 levelFor(float error) const;
@@ -85,6 +87,9 @@ struct GpuMesh {
                (colorBuffer ? VertexStreams::Colors : VertexStreams::None);
     }
 };
+
+// What else a mesh's buffers are used for, where the device traces rays (D-385): its triangles are read, and rays are traced through them.
+rhi::BufferUsage tracedUsage(const rhi::Device& device);
 
 GpuMesh uploadMesh(rhi::Device& device, const MeshData& data, std::string_view name);
 // 32-bit indices (imported models). `tangents`, `skin` and `colors`: empty, or one for each vertex.

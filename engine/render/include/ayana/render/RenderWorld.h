@@ -149,6 +149,7 @@ struct PostProcess {
     float occlusion = 0.0f;       // ambient occlusion's strength (D-271); 0: none
     float occlusionRadius = 0.6f; // world units
     float reflections = 0.0f;     // how much smooth surfaces mirror of what's on the screen (D-358); 0: none
+    float tracedReflections = 0.0f; // and of the whole scene, by rays (D-385); where the device has none, of the screen in their place
     bool temporal = false;        // smooth edges from several frames, in place of RenderWorld::antiAlias
     // Upscaling (D-363): how large a 3D view is drawn, 0.5 to 1 of its width and height, before it's brought to full size from several frames.
     // Below 1 that smooths its edges too, whatever `temporal` is. And how much it's sharpened then, 0 to 1.

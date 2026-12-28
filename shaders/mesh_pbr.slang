@@ -30,7 +30,7 @@ struct LocalLight {
     float4 color;     // w = the cosine where a cone ends (-2: no cone)
     float4 direction; // w = 1 / how much the cosine grows from there to where it's at full strength
     float4 shadow;    // x = its first shadow map, y = strength (0: none), z = 1 when it has six, w = a pixel's size one unit away
-    float4 more;      // x = its strength in the fog (mist_light.slang)
+    float4 more;      // x = its strength in the fog (mist_light.slang), y = its shadows', whether they have a map or not, z = what's nearer casts none
 };
 [[vk::binding(2, 2)]] StructuredBuffer<LocalLight> lights;
 [[vk::binding(3, 2)]] StructuredBuffer<uint> lightCells; // render::LightGrid: which lights reach each part of the view
@@ -57,6 +57,18 @@ struct Decal { // D-360
 [[vk::binding(17, 2)]] StructuredBuffer<uint> decalCells; // as lightCells
 [[vk::binding(18, 2)]] Texture2DArray decalPictures;
 [[vk::binding(19, 2)]] Texture2DArray decalNormals;
+struct RayObject { // what rays can hit (D-385): render::RayTracing
+    float4 toWorld0, toWorld1, toWorld2; // for normals, a row each; w = its scale, metallic, roughness
+    float4 color;    // a = opacity
+    float4 emissive; // w = below which opacity there's a hole
+    float4 uv;       // xy = how often its pictures repeat (0: only their average color), zw = from where on
+    uint4 more;      // its first triangle; its pictures' layers: color, glow, and metal and roughness (-1: none)
+};
+// Declared for every variant, as Metal's slots follow the order of these lines; only those with RAYS read them.
+[[vk::binding(20, 2)]] RaytracingAccelerationStructure rayScene;
+[[vk::binding(21, 2)]] StructuredBuffer<RayObject> rayObjects;
+[[vk::binding(22, 2)]] StructuredBuffer<uint> rayTriangles; // ray_triangles.slang
+[[vk::binding(23, 2)]] Texture2DArray rayPictures;
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
@@ -130,13 +142,20 @@ VSOut transform(VSIn i, float4 color, ObjectData object) {
     return o;
 }
 
-[shader("vertex")]
+// With RAYS, only the fragment shaders: a surface is placed by the same vertex shaders, traced or not, and a second copy would only make games larger.
+#ifdef RAYS
+#define VERTEX
+#else
+#define VERTEX [shader("vertex")]
+#endif
+
+VERTEX
 VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
     return transform(i, float4(1.0), objects[instance]);
 }
 
 #ifndef CUSTOM_SET
-[shader("vertex")]
+VERTEX
 VSOut vsPlant(VSIn i, uint instance : SV_VulkanInstanceID) { // a landscape's (D-368)
     PlantVertex v = plantVertex(i.position, i.normal, instance, plantPart.now.xyz);
     ObjectData object = plantPart.look;
@@ -160,7 +179,7 @@ float3 unfolded(uint folded) { // assets::foldNormal
     return normalize(float3(at + select(at >= 0.0, float2(-back), float2(back)), z));
 }
 
-[shader("vertex")]
+VERTEX
 VSOutVirtual vsVirtual(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     uint2 seen = virtualVisible[instance];
     VirtualCluster c = virtualClusters[seen.x];
@@ -187,7 +206,7 @@ struct VSOutVirtualFull {
     nointerpolation uint object : TEXCOORD1;
 };
 
-[shader("vertex")]
+VERTEX
 VSOutVirtualFull vsVirtualFull(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     uint2 seen = virtualVisible[instance];
     VirtualCluster c = virtualClusters[seen.x];
@@ -213,7 +232,7 @@ struct VSInColored {
     [[vk::location(6)]] float4 color : COLOR;
 };
 
-[shader("vertex")]
+VERTEX
 VSOut vsColored(VSInColored i, uint instance : SV_VulkanInstanceID) {
     return transform({i.position, i.normal, i.uv}, i.color, objects[instance]);
 }
@@ -237,7 +256,7 @@ VSOutMapped mapped(VSIn i, float4 color, float4 tangent, ObjectData object) {
     return o;
 }
 
-[shader("vertex")]
+VERTEX
 VSOutMapped vsMapped(VSInMapped i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     return mapped({i.position, i.normal, i.uv}, float4(1.0), i.tangent, object);
@@ -251,7 +270,7 @@ struct VSInMappedColored {
     [[vk::location(6)]] float4 color : COLOR;
 };
 
-[shader("vertex")]
+VERTEX
 VSOutMapped vsMappedColored(VSInMappedColored i, uint instance : SV_VulkanInstanceID) {
     return mapped({i.position, i.normal, i.uv}, i.color, i.tangent, objects[instance]);
 }
@@ -270,7 +289,7 @@ struct VSInPosed {
     [[vk::location(4)]] uint4 joints : BLENDINDICES;
     [[vk::location(5)]] float4 weights : BLENDWEIGHT;
 };
-[shader("vertex")]
+VERTEX
 VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     return transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), float4(1.0), object);
@@ -284,7 +303,7 @@ struct VSInPosedColored {
     [[vk::location(5)]] float4 weights : BLENDWEIGHT;
     [[vk::location(6)]] float4 color : COLOR;
 };
-[shader("vertex")]
+VERTEX
 VSOut vsPosedColored(VSInPosedColored i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     return transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), i.color, object);
@@ -298,7 +317,7 @@ struct VSInPosedMapped {
     [[vk::location(4)]] uint4 joints : BLENDINDICES;
     [[vk::location(5)]] float4 weights : BLENDWEIGHT;
 };
-[shader("vertex")]
+VERTEX
 VSOutMapped vsPosedMapped(VSInPosedMapped i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     float4 tangent = float4(mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.tangent.xyz, 0.0)).xyz, i.tangent.w);
@@ -314,7 +333,7 @@ struct VSInPosedMappedColored {
     [[vk::location(5)]] float4 weights : BLENDWEIGHT;
     [[vk::location(6)]] float4 color : COLOR;
 };
-[shader("vertex")]
+VERTEX
 VSOutMapped vsPosedMappedColored(VSInPosedMappedColored i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     float4 tangent = float4(mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.tangent.xyz, 0.0)).xyz, i.tangent.w);
@@ -722,9 +741,8 @@ float4 onScreen(float2 pixel, float3 worldPos, float3 face, float3 R, float roug
     return float4(0.0);
 }
 
-// What a surface mirrors of the scene itself (D-358), from the screen and from reflection probes, and how much of the reflection that
-// makes up. The rest is the sky's.
-float4 fromScene(float2 pixel, float3 worldPos, float3 face, float3 R, float roughness) {
+// What reflection probes know of what a surface mirrors (D-358), and how much of the reflection that makes up.
+float4 fromProbes(float3 worldPos, float3 face, float3 R, float roughness) {
     float3 mixed = float3(0.0);
     float parts = 0.0, known = 0.0;
     if (frame.reflect.x > 0.0)
@@ -748,8 +766,18 @@ float4 fromScene(float2 pixel, float3 worldPos, float3 face, float3 R, float rou
             parts += part;
             known = max(known, here);
         }
-    const float4 found = parts > 0.0 ? float4(mixed / parts, 1.0) * known : float4(0.0);
+    return parts > 0.0 ? float4(mixed / parts, 1.0) * known : float4(0.0);
+}
+
+// What a surface mirrors of the scene itself, and how much of the reflection that makes up: from the screen where it's there to see, else by
+// rays (D-385), else from probes. The rest is the sky's.
+float4 fromScene(float2 pixel, float3 worldPos, float3 face, float3 R, float roughness) {
+    float4 found = fromProbes(worldPos, face, R, roughness);
     const float4 screen = onScreen(pixel, worldPos, face, R, roughness);
+#ifdef RAYS
+    const float rays = frame.rays.x * (1.0 - smoothstep(0.35, 0.6, roughness));
+    if (rays > 0.0 && screen.a < 0.99) found = lerp(found, fromRays(pixel, worldPos, face, R, roughness), rays);
+#endif
     return lerp(found, float4(screen.rgb, 1.0), screen.a);
 }
 
@@ -784,7 +812,11 @@ float4 fsVirtual(VSOutVirtual i, bool front : SV_IsFrontFace) : SV_Target {
     return float4(throughFog(color, i.worldPos, o.uvScale.w), 1.0);
 }
 
-#ifdef RICH
+#ifdef RAYS
+#include "rays.slangh"
+#endif
+
+#if defined(RICH) || defined(RAYS)
 // The light around a place, as a matte surface that faces along N takes it in, and what a surface mirrors along R. In the units of what's drawn.
 float3 aroundRich(float3 worldPos, float3 face, float3 N) {
     const float3 light = frame.picture.x > 0.0 ? skyLight(inPicture(frame, N)) * frame.picture.w : lerp(frame.groundColor.rgb, frame.skyColor.rgb, N.y * 0.5 + 0.5);
@@ -799,6 +831,12 @@ float3 mirroredRich(float3 R, float roughness, float4 scene) { // scene: from fr
                                              : lerp(frame.groundColor.rgb, frame.skyColor.rgb, R.y * 0.5 + 0.5);
     return sky * (1.0 - scene.a) + scene.rgb;
 }
+#endif
+
+#ifdef RAYS
+#define MIRRORS (frame.reflect.x + frame.reflect.y + frame.rays.x > 0.0)
+#else
+#define MIRRORS (frame.reflect.x + frame.reflect.y > 0.0)
 #endif
 
 // `face`: the surface's own normal; `N`: with its normal map. `open`: how much of the light from around gets here; `sun`: how much of the sun's.
@@ -835,14 +873,14 @@ float3 shade(float2 pixel, float3 worldPos, float3 face, float3 N, float3 albedo
     const float3 R = reflect(-V, N);
 #ifdef RICH
     float4 scene = float4(0.0), sceneOnCoat = float4(0.0);
-    if (frame.reflect.x + frame.reflect.y > 0.0)
+    if (MIRRORS)
         for (int n = 0; n < (richCoat.x > 0.0 ? 2 : 1); ++n) { // in a loop, as a second copy of that code costs more than running it
             const float4 found = fromScene(pixel, worldPos, face, n == 0 ? R : reflect(-V, face), n == 0 ? roughness : richCoat.y);
             if (n == 0) scene = found;
             else sceneOnCoat = found;
         }
 #else
-    const float4 scene = frame.reflect.x + frame.reflect.y > 0.0 ? fromScene(pixel, worldPos, face, R, roughness) : float4(0.0);
+    const float4 scene = MIRRORS ? fromScene(pixel, worldPos, face, R, roughness) : float4(0.0);
 #endif
 #ifdef RICH
     float coated = 0.0;

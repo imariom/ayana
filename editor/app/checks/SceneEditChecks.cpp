@@ -614,6 +614,16 @@ void EditorApp::debugMaterial(u64 frame) {
             if (d.gpuMaterial) return d.gpuMaterial->asset;
         return render::MaterialAsset{.roughness = -1.0f};
     };
+    // Shaders are compiled in the background, which takes longer on a busy computer: these frames are waited at until it's done.
+    static u64 held = 0;
+    frame -= held;
+    const auto draws = [&](std::string_view shader) {
+        return std::ranges::any_of(m_world.draws, [&](const render::DrawItem& d) { return d.gpuMaterial && d.gpuMaterial->asset.shader == shader && d.gpuMaterial->shaderFor(render::ShaderUse::Mesh); });
+    };
+    if (held < 1800 && ((frame == 129 && !draws(path) && m_materials.shaders.errors(path).empty()) || (frame == 189 && m_materials.shaders.errors(path).empty()) || (frame == 309 && !draws("engine:Toon")))) {
+        ++held;
+        return;
+    }
     switch (frame) {
     case 8: {
         ui::collectDebugRects(&rects);

@@ -9,6 +9,7 @@
 #include "GlobalIllumination.h"
 #include "Decals.h"
 #include "Mist.h"
+#include "RayTracing.h"
 #include "Reflections.h"
 #include "Particles3D.h"
 #include "VirtualGeometry.h"
@@ -42,6 +43,10 @@ class Scene3D {
 public:
     Scene3D(Context& ctx, Sprites& sprites);
     ~Scene3D();
+    // Whether this world's reflections are traced (D-385), and whether its edges are smoothed over several frames: with rays also in place of
+    // four samples a pixel, as Apple's graphics chips run a shader that can trace for each sample, which takes many times as long.
+    bool traces(const RenderWorld& world) const;
+    bool temporal(const RenderWorld& world) const;
     void finish(const RenderWorld& world); // once the passes have run
     // Before add(), in a list of its own: the pictures that reflection probes need now (D-358).
     void updateReflections(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, Bloom& bloom, Shafts& shafts);
@@ -64,8 +69,9 @@ private:
         bool wire = false;         // only its edges
         bool shell = false;        // once more, inside out (D-355)
         bool rich = false;         // a clear coat, sheen or light that passes through (D-361)
+        bool rays = false;         // its reflections are traced (D-385)
         u32 shader = 0;            // the project's that draws it (GpuShader::id, D-354); 0: the engine's
-        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u); }
+        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u) | (rays ? 16384u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -91,7 +97,7 @@ private:
     };
 
     const GpuMesh* mesh(MeshId id); // the rock: once it's made
-    static PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh);
+    PipelineKey keyOf(const DrawItem& item, const GpuMesh& mesh) const;
     rhi::PipelineHandle pipelineFor(PipelineKey key, const GpuMaterial* material = nullptr);
     u32 texturesOf(const GpuMaterial& material, bool custom = false); // its place in m_textureSets; custom: for its own shader
     void releaseStaleTextureSets();
@@ -139,6 +145,10 @@ private:
     rhi::DescriptorSetHandle m_mistSet; // for the sky
     Decals m_decals;                    // D-360
     rhi::TextureHandle m_mistSetFor;
+    RayTracing m_rays;                  // D-385
+    bool m_traced = false;
+    bool m_wet = false; // it rains, or has              // this view's reflections are
+    std::vector<RayTracing::Item> m_tracedItems;
     bool m_capture = false;   // this view is a probe's: only the scene itself, and nothing that lasts from one view to the next
     math::mat4 m_reflectBefore; // viewProj of Screen::before()
     // How things were in the last frame, for temporal smoothing.
@@ -203,6 +213,9 @@ private:
         rhi::TextureHandle probes, early, before; // for reflections
         rhi::TextureHandle mist, decalPictures;
         rhi::BufferHandle decals, decalCells;
+        rhi::AccelerationHandle traced;
+        rhi::BufferHandle tracedObjects, tracedTriangles;
+        rhi::TextureHandle tracedPictures;
         rhi::BufferHandle giLight; // global illumination's probes, when the set was made
         u32 layers = 0;
     };
@@ -230,6 +243,7 @@ private:
     StorageRing m_lights, m_lightCells, m_lines;
     LightGrid m_lightGrid;
     std::vector<LocalLight> m_viewLights; // those that reach this view
+    std::vector<LocalLight> m_farLights;  // and the others that rays may see at work
     // The built-in meshes, by MeshId; the rock is m_virtual's.
     static constexpr std::pair<MeshId, const char*> kShapes[] = {{MeshId::Cube, "Cube"}, {MeshId::Sphere, "Sphere"}, {MeshId::Quad, "Quad"}, {MeshId::Plane, "Plane"},
                                                                  {MeshId::Cylinder, "Cylinder"}, {MeshId::Capsule, "Capsule"}, {MeshId::Cone, "Cone"}};

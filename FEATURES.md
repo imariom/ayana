@@ -32,16 +32,16 @@ Last checked against the code on 2026-12-27.
 | [Editor](#editor) | 22 | 6 |
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 10 |
-| [3D: picture](#3d-picture) | 15 | 8 |
+| [3D: picture](#3d-picture) | 16 | 9 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 13 | 10 |
 | [Scripting](#scripting) | 10 | 4 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 4 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **124** | **63** |
+| **All** | **125** | **64** |
 
-**Still to build:** 15 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 14 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -140,6 +140,7 @@ Last checked against the code on 2026-12-27.
 | Sky and image lighting | A sky of colors and clouds, or a picture that lights the scene | D-255, D-259 | |
 | Global illumination | Light that bounces, and follows as things move | D-290, [Atrium](docs/samples/atrium.md) | |
 | Reflections | From probes and from the screen | D-358 | |
+| Ray-traced reflections | The whole scene, also what the camera doesn't see, traced by the graphics card; from the screen where it can't | D-385 | Direct3D 12, and Vulkan on a Mac; foliage, hair and particles in them; traced shadows |
 | Fog and beams | Mist with light falling through it | D-359 | Fog on particles, hair and unlit sprites |
 | Decals | Dirt, cracks and posters on any surface | D-360 | Decals on animated characters |
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too | D-353, D-281 | `.cube` looks; fading between looks; motion blur |
@@ -241,7 +242,6 @@ The order within a group isn't a promise. Entries that link to Milestone 6 are i
 | [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
-| [Ray tracing](#ray-tracing) | 3D | `XL` | Higher image quality on strong hardware |
 | [Crowds](#crowds) | 3D | `L` | Cities and large battles |
 | [VR and AR](#vr-and-ar) | 3D | `XL` | A separate audience |
 | [Behavior trees and AI perception](#behavior-trees-and-ai-perception) | Gameplay | `L` | Reusable enemy logic |
@@ -337,16 +337,6 @@ Size `XL`.
 * **Approach:** to be planned; the undo steps (D-036) are already small changes that could be sent
 
 ## 3D, to build
-
-### Ray tracing
-
-Size `XL`, task 6.10 in [TODO.md](TODO.md#milestone-6-tools-and-reach).
-
-* **Why:** higher image quality on strong hardware
-* **Current state:** none; global illumination and reflections trace in compute (4.15, 5.7). Upscaling is 5.12
-* **Done when:** reflections or shadows are traced in hardware where there is any, and look alike where there isn't
-* **Depends on:** 5.7, 5.12
-* **Approach:** Metal's and Vulkan's ray tracing behind the RHI. DLSS has its own license and needs approval
 
 ### Crowds
 

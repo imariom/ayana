@@ -15,6 +15,7 @@
 #include <memory>
 #include <semaphore>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace ayana::rhi::metal {
@@ -164,6 +165,17 @@ struct Shader {
     ShaderStage stage = ShaderStage::None;
 };
 
+struct Acceleration {
+    MTL::AccelerationStructure* structure = nullptr;
+    MTL::AccelerationStructureDescriptor* desc = nullptr; // what it's built from
+    NS::UInteger scratchSize = 0;
+    MTL::Buffer* scratch = nullptr;   // kept while it's built again and again
+    MTL::Buffer* instances = nullptr; // of one of instances: a region for each frame in flight
+    u32 maxInstances = 0;
+    NS::Array* of = nullptr; // the structures of triangles that it was last built with
+    std::vector<const MTL::Resource*> resources; // the same: a pass that traces has to name them
+};
+
 struct SetLayout {
     struct Entry {
         DescriptorBinding binding;
@@ -252,6 +264,8 @@ public:
     void beginComputePass(std::string_view debugName) override;
     void endComputePass() override;
     void dispatch(u32 x, u32 y, u32 z) override;
+    void buildAccelerations(std::span<const AccelerationHandle> triangles) override;
+    void buildInstances(AccelerationHandle of, std::span<const AccelerationInstance> instances) override;
     void drawIndexedIndirect(BufferHandle arguments, u64 offset, u32 count) override;
     void setPipeline(PipelineHandle pipeline) override;
     void setViewport(const Viewport& vp) override;
@@ -303,6 +317,7 @@ private:
     MTL::IndexType m_indexType = MTL::IndexTypeUInt16;
     std::array<BoundSet, kMaxDescriptorSets> m_sets{};
     u32 m_dirtySets = 0;
+    AccelerationHandle m_traced; // whose structures the open pass has been told of
 };
 
 // --- Device --------------------------------------------------------------------------
@@ -316,6 +331,7 @@ public:
         m_queue = m_device->newCommandQueue();
         m_info.backend = Backend::Metal;
         m_info.adapterName = m_device->name()->utf8String();
+        m_info.rayQueries = m_device->supportsRaytracing() && m_device->supportsRaytracingFromRender();
         if (m_device->supportsCounterSampling(MTL::CounterSamplingPointAtStageBoundary))
             if (const NS::Array* sets = m_device->counterSets())
                 for (NS::UInteger i = 0; i < sets->count(); ++i)
@@ -342,6 +358,10 @@ public:
             if (p.state) p.state->release();
             if (p.compute) p.compute->release();
             if (p.depthState) p.depthState->release();
+        });
+        m_accelerations.forEach([](Acceleration& a) {
+            for (NS::Object* o : std::initializer_list<NS::Object*>{a.structure, a.desc, a.scratch, a.instances, a.of})
+                if (o) o->release();
         });
         for (Timing& t : m_timing)
             if (t.samples) t.samples->release();
@@ -623,7 +643,61 @@ public:
         AYANA_VERIFY(running[0] + kMaxVertexBuffers <= kVertexBufferTop + 1, "too many buffer bindings for the Metal argument table");
     }
 
+    AccelerationHandle createAcceleration(const AccelerationDesc& desc) override {
+        if (!m_info.rayQueries) return {};
+        ScopedPool pool;
+        Acceleration a;
+        if (desc.maxInstances > 0) {
+            a.maxInstances = desc.maxInstances;
+            a.instances = m_device->newBuffer(desc.maxInstances * sizeof(MTL::AccelerationStructureUserIDInstanceDescriptor) * kMaxFramesInFlight,
+                                              MTL::ResourceStorageModeShared);
+            auto* d = MTL::InstanceAccelerationStructureDescriptor::alloc()->init();
+            d->setInstanceDescriptorType(MTL::AccelerationStructureInstanceDescriptorTypeUserID);
+            d->setInstanceDescriptorStride(sizeof(MTL::AccelerationStructureUserIDInstanceDescriptor));
+            d->setInstanceDescriptorBuffer(a.instances);
+            d->setInstanceCount(desc.maxInstances); // what it needs at most
+            d->setUsage(MTL::AccelerationStructureUsagePreferFastBuild);
+            a.desc = d;
+        } else {
+            const Buffer* vertices = m_buffers.get(desc.vertices);
+            const Buffer* indices = m_buffers.get(desc.indices);
+            const u32 triangles = (indices ? desc.indexCount : desc.vertexCount) / 3;
+            if (!vertices || triangles == 0) {
+                log::error("Metal: acceleration structure '{}' has no triangles", desc.debugName);
+                return {};
+            }
+            auto* g = MTL::AccelerationStructureTriangleGeometryDescriptor::alloc()->init();
+            g->setVertexBuffer(vertices->buffer);
+            g->setVertexBufferOffset(desc.vertexOffset);
+            g->setVertexStride(desc.vertexStride);
+            g->setVertexFormat(MTL::AttributeFormatFloat3);
+            if (indices) {
+                g->setIndexBuffer(indices->buffer);
+                g->setIndexBufferOffset(desc.indexOffset);
+                g->setIndexType(desc.indexType == IndexType::U16 ? MTL::IndexTypeUInt16 : MTL::IndexTypeUInt32);
+            }
+            g->setTriangleCount(triangles);
+            g->setOpaque(true); // an instance can say otherwise
+            auto* d = MTL::PrimitiveAccelerationStructureDescriptor::alloc()->init();
+            d->setGeometryDescriptors(NS::Array::array(g));
+            d->setUsage(desc.rebuilt ? MTL::AccelerationStructureUsagePreferFastBuild : MTL::AccelerationStructureUsageNone);
+            g->release();
+            a.desc = d;
+        }
+        const MTL::AccelerationStructureSizes sizes = m_device->accelerationStructureSizes(a.desc);
+        a.structure = m_device->newAccelerationStructure(sizes.accelerationStructureSize);
+        a.scratchSize = std::max<NS::UInteger>(sizes.buildScratchBufferSize, 16);
+        if (desc.rebuilt || desc.maxInstances > 0) a.scratch = m_device->newBuffer(a.scratchSize, MTL::ResourceStorageModePrivate);
+        if (!desc.debugName.empty()) a.structure->setLabel(nsString(desc.debugName));
+        return m_accelerations.add(std::move(a));
+    }
+
     // --- Destruction (deferred) ---
+    void destroy(AccelerationHandle h) override {
+        if (!m_accelerations.get(h)) return;
+        const Acceleration a = m_accelerations.take(h);
+        for (NS::Object* o : std::initializer_list<NS::Object*>{a.structure, a.desc, a.scratch, a.instances, a.of}) defer(o);
+    }
     void destroy(BufferHandle h) override { defer(m_buffers.take(h).buffer); }
     void destroy(TextureHandle h) override {
         Texture t = m_textures.take(h);
@@ -804,6 +878,16 @@ public:
     Sampler* sampler(SamplerHandle h) { return m_samplers.get(h); }
     Pipeline* pipeline(PipelineHandle h) { return m_pipelines.get(h); }
     DescriptorSet* descriptorSet(DescriptorSetHandle h) { return m_sets.get(h); }
+    Acceleration* acceleration(AccelerationHandle h) { return m_accelerations.get(h); }
+    // A buffer for one frame's building.
+    MTL::Buffer* scratch(NS::UInteger size) {
+        MTL::Buffer* b = m_device->newBuffer(size, MTL::ResourceStorageModePrivate);
+        defer(b);
+        return b;
+    }
+    void defer(NS::Object* obj) {
+        if (obj) m_deletionQueues[m_frameIndex].push_back(obj);
+    }
     SetLayout* setLayout(DescriptorSetLayoutHandle h) { return m_setLayouts.get(h); }
     MTL::Device* mtlDevice() { return m_device; }
 
@@ -866,9 +950,6 @@ private:
         t.compute.clear();
     }
 
-    void defer(NS::Object* obj) {
-        if (obj) m_deletionQueues[m_frameIndex].push_back(obj);
-    }
     static void flush(std::vector<NS::Object*>& q) {
         for (NS::Object* o : q) o->release();
         q.clear();
@@ -896,6 +977,7 @@ private:
     HandlePool<PipelineHandle, Pipeline> m_pipelines;
     HandlePool<DescriptorSetLayoutHandle, SetLayout> m_setLayouts;
     HandlePool<DescriptorSetHandle, DescriptorSet> m_sets;
+    HandlePool<AccelerationHandle, Acceleration> m_accelerations;
 
     std::counting_semaphore<kMaxFramesInFlight> m_frameSemaphore{kMaxFramesInFlight};
     std::array<std::vector<NS::Object*>, kMaxFramesInFlight> m_deletionQueues;
@@ -1012,6 +1094,7 @@ void MetalCommandList::beginRenderPass(const RenderPassDesc& desc) {
     if (!desc.debugName.empty()) m_render->setLabel(nsString(desc.debugName));
     m_pipeline = nullptr;
     m_dirtySets = ~0u;
+    m_traced = {};
 }
 
 void MetalCommandList::endRenderPass() {
@@ -1030,12 +1113,76 @@ void MetalCommandList::beginComputePass(std::string_view debugName) {
     if (!debugName.empty()) m_compute->setLabel(nsString(debugName));
     m_pipeline = nullptr;
     m_dirtySets = ~0u;
+    m_traced = {};
 }
 
 void MetalCommandList::endComputePass() {
     AYANA_ASSERT(m_compute != nullptr, "no compute pass open");
     m_compute->endEncoding();
     m_compute = nullptr;
+}
+
+void MetalCommandList::buildAccelerations(std::span<const AccelerationHandle> triangles) {
+    AYANA_VERIFY(!m_render && !m_compute, "buildAccelerations inside a pass");
+    endBlit();
+    NS::UInteger shared = 0; // those built once share a buffer that goes after this frame, each with its part of it
+    const auto part = [](NS::UInteger size) { return (size + 255) & ~NS::UInteger{255}; };
+    bool any = false;
+    for (const AccelerationHandle h : triangles)
+        if (const Acceleration* a = m_device.acceleration(h)) {
+            any = true;
+            if (!a->scratch) shared += part(a->scratchSize);
+        }
+    if (!any) return;
+    MTL::Buffer* scratch = shared ? m_device.scratch(shared) : nullptr;
+    MTL::AccelerationStructureCommandEncoder* encoder = m_cb->accelerationStructureCommandEncoder();
+    NS::UInteger at = 0;
+    for (const AccelerationHandle h : triangles)
+        if (const Acceleration* a = m_device.acceleration(h)) {
+            encoder->buildAccelerationStructure(a->structure, a->desc, a->scratch ? a->scratch : scratch, a->scratch ? 0 : at);
+            if (!a->scratch) at += part(a->scratchSize);
+        }
+    encoder->endEncoding();
+}
+
+void MetalCommandList::buildInstances(AccelerationHandle of, std::span<const AccelerationInstance> instances) {
+    AYANA_VERIFY(!m_render && !m_compute, "buildInstances inside a pass");
+    Acceleration* a = m_device.acceleration(of);
+    if (!a || a->maxInstances == 0) return;
+    ScopedPool pool;
+    endBlit();
+    using Instance = MTL::AccelerationStructureUserIDInstanceDescriptor;
+    const NS::UInteger offset = u64{m_device.frameIndex()} * a->maxInstances * sizeof(Instance);
+    auto* out = reinterpret_cast<Instance*>(static_cast<u8*>(a->instances->contents()) + offset);
+    std::vector<const NS::Object*> parts;
+    std::unordered_map<u32, u32> places; // of a handle's index, in `parts`
+    u32 count = 0;
+    for (const AccelerationInstance& i : instances) {
+        const Acceleration* t = m_device.acceleration(i.triangles);
+        if (!t || count == a->maxInstances) continue;
+        const auto [place, fresh] = places.try_emplace(i.triangles.index, static_cast<u32>(parts.size()));
+        if (fresh) parts.push_back(t->structure);
+        Instance d{};
+        for (int column = 0; column < 4; ++column)
+            for (int row = 0; row < 3; ++row) d.transformationMatrix.columns[column][row] = i.transform[row * 4 + column];
+        d.options = i.opaque ? MTL::AccelerationStructureInstanceOptionOpaque : MTL::AccelerationStructureInstanceOptionNonOpaque;
+        d.mask = i.mask;
+        d.accelerationStructureIndex = place->second;
+        d.userID = i.id;
+        std::memcpy(out + count++, &d, sizeof d);
+    }
+    m_device.defer(a->of);
+    a->of = NS::Array::array(parts.data(), parts.size())->retain();
+    a->resources.clear();
+    for (const NS::Object* o : parts) a->resources.push_back(static_cast<const MTL::Resource*>(o));
+    auto* desc = static_cast<MTL::InstanceAccelerationStructureDescriptor*>(a->desc);
+    desc->setInstanceDescriptorBufferOffset(offset);
+    desc->setInstanceCount(count);
+    desc->setInstancedAccelerationStructures(a->of);
+    MTL::AccelerationStructureCommandEncoder* encoder = m_cb->accelerationStructureCommandEncoder();
+    if (!parts.empty()) encoder->useResources(a->resources.data(), a->resources.size(), MTL::ResourceUsageRead);
+    encoder->buildAccelerationStructure(a->structure, desc, a->scratch, 0);
+    encoder->endEncoding();
 }
 
 void MetalCommandList::dispatch(u32 x, u32 y, u32 z) {
@@ -1126,6 +1273,21 @@ void MetalCommandList::flushBindings() {
             const bool storage = entry.binding.type == DescriptorType::StorageTexture;
             switch (kind) {
             case SlotKind::Buffer: {
+                if (entry.binding.type == DescriptorType::Acceleration) {
+                    const Acceleration* a = m_device.acceleration(w.acceleration);
+                    if (!a) break;
+                    const auto count = static_cast<NS::UInteger>(m_traced == w.acceleration ? 0 : a->resources.size());
+                    if (m_compute) {
+                        m_compute->setAccelerationStructure(a->structure, index);
+                        if (count) m_compute->useResources(a->resources.data(), count, MTL::ResourceUsageRead);
+                    } else {
+                        if (vs) m_render->setVertexAccelerationStructure(a->structure, index);
+                        if (fs) m_render->setFragmentAccelerationStructure(a->structure, index);
+                        if (count) m_render->useResources(a->resources.data(), count, MTL::ResourceUsageRead, MTL::RenderStageVertex | MTL::RenderStageFragment);
+                    }
+                    m_traced = w.acceleration;
+                    break;
+                }
                 Buffer* b = m_device.buffer(w.buffer);
                 if (!b) break;
                 u64 offset = w.offset;

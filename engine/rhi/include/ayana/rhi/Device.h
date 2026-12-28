@@ -42,6 +42,7 @@ struct DeviceInfo {
     std::string adapterName;
     ShaderCodeFormat shaderFormat = ShaderCodeFormat::MetalSource; // what createShader() consumes
     bool wireframe = true;        // GraphicsPipelineDesc::wireframe works; else such a pipeline fills its triangles
+    bool rayQueries = false;      // AccelerationDesc, and RayQuery in fragment and compute shaders
     bool resolvesFurthest = true; // DepthAttachment::resolveFurthest works: not every Vulkan driver has to
 };
 
@@ -91,6 +92,10 @@ public:
     virtual DescriptorSetHandle createDescriptorSet(DescriptorSetLayoutHandle layout) = 0;
     virtual void updateDescriptorSet(DescriptorSetHandle set, std::span<const DescriptorWrite> writes) = 0;
 
+    // Null where there's no DeviceInfo::rayQueries. It's empty until a command list builds it.
+    virtual AccelerationHandle createAcceleration(const AccelerationDesc& /*desc*/) { return {}; }
+
+    virtual void destroy(AccelerationHandle /*h*/) {}
     virtual void destroy(BufferHandle h) = 0;
     virtual void destroy(TextureHandle h) = 0;
     virtual void destroy(SamplerHandle h) = 0;

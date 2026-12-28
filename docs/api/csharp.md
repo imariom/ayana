@@ -1306,6 +1306,7 @@ What's done to the finished picture (TODO 3.4, D-270). The first one counts; wit
 | `AmbientOcclusion` | `float` | get, set |  |
 | `OcclusionRadius` | `float` | get, set |  |
 | `ScreenReflections` | `float` | get, set | D-358 |
+| `TracedReflections` | `float` | get, set | D-385 |
 | `TemporalSmoothing` | `bool` | get, set |  |
 | `RenderScale` | `float` | get, set | D-363 |
 | `Sharpness` | `float` | get, set |  |

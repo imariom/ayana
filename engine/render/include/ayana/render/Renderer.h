@@ -29,6 +29,7 @@ struct RenderStats {
     bool virtualBuilding = false;
     bool virtualLoading = false; // a finer level is still being read (D-362)
     u64 virtualBytes = 0;        // of the GPU's memory that virtual meshes take, with the levels they've needed
+    u32 tracedObjects = 0, tracedTriangles = 0; // what rays go through (D-385); 0: nothing is traced
     // Fluid particles (D-294), as the GPU last told (some frames ago), of the first fluid: how many there are, how many are
     // in its basin, and the highest and the lowest of them.
     u32 fluidParticles = 0, fluidInside = 0;
