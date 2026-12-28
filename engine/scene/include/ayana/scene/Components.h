@@ -354,6 +354,8 @@ struct PostProcessing3D {
     float occlusionRadius = 0.6f;
     AYANA_FIELD(Category = "Reflections", DisplayName = "Screen Reflections", Min = 0, Max = 1, Step = 0.05, Tooltip = "How much smooth surfaces mirror of what's in the picture. What isn't in it comes from Reflection Probes and the sky. 0: off")
     float screenReflections = 0.0f; // D-358
+    AYANA_FIELD(DisplayName = "Traced Reflections", Min = 0, Max = 1, Step = 0.05, Tooltip = "How much smooth surfaces mirror of the whole scene, also what isn't in the picture, by rays that the graphics card traces. Edges are then smoothed over several pictures. Where the card can't, it's Screen Reflections instead. 0: off")
+    float tracedReflections = 0.0f; // D-385
     AYANA_FIELD(Category = "Smoothing", DisplayName = "Temporal Smoothing", Tooltip = "Smooths edges over several pictures, in place of the project's anti-aliasing: also what shimmers inside surfaces. A little softer")
     bool temporalSmoothing = false;
     AYANA_FIELD(DisplayName = "3D Size", Min = 0.5, Max = 1, Step = 0.05, Tooltip = "How large the 3D picture is drawn before it's brought to full size from several frames: 0.5 is half as wide and high, a quarter of the pixels. Faster where the graphics card has much to do for each pixel. Below 1 it smooths edges too")
@@ -1460,6 +1462,8 @@ struct Animator3D {
     bool loop = true;
     AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Seconds it takes to change from one clip to another")
     float fade = 0.2f;
+    AYANA_FIELD(Tooltip = "Starts somewhere in its first clip instead of at the beginning, each object at a place of its own: a crowd then doesn't walk in step")
+    bool startAnywhere = false; // D-386
     AYANA_FIELD(Asset = Animator, Tooltip = "Plays states and the transitions between them, instead of Clip (D-262)")
     std::string animator;
     AYANA_FIELD(Tooltip = "The way its root joint walks and turns in the clips moves the object, or its Character Controller 3D, instead of the model in its place")

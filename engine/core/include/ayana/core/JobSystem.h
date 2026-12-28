@@ -65,4 +65,7 @@ private:
     std::vector<std::jthread> m_workers;
 };
 
+// The pool that the engine's own systems share, for what they do in a frame: pixel worlds, animated characters. Started when it's first used.
+JobSystem& sharedWorkers();
+
 } // namespace ayana

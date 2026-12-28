@@ -857,19 +857,21 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Approach: three separate pieces; accessibility first
   - Docs: manual ship/accessibility, ship/analytics and ship/build-automation, tutorials settings-for-everyone, what-players-do
 
-- [ ] **6.10 Ray tracing** `[3D]` `[XL]`
+- [x] **6.10 Ray tracing** `[3D]` `[XL]` (D-385)
   - Why: higher image quality on strong hardware
-  - Current state: none; global illumination and reflections trace in compute (4.15, 5.7)
+  - Current state: Traced Reflections in Post Processing 3D, on Metal and Vulkan (`engine/render/src/passes/RayTracing.cpp`); the screen's where the card can't. Not tried on a Vulkan graphics card, nor built for Direct3D 12
   - Done when: reflections or shadows are traced in hardware where there is any, and look alike where there isn't
   - Depends on: 5.7, 5.12
   - Approach: Metal's and Vulkan's ray tracing behind the RHI. DLSS has its own license and needs approval
+  - Docs: manual 3d/reflections, tutorial hall-of-mirrors
 
-- [ ] **6.11 Crowds** `[3D]` `[L]`
+- [x] **6.11 Crowds** `[3D]` `[L]` (D-386)
   - Why: cities and large battles
-  - Current state: characters keep out of each other's way on a Navigation Mesh (Detour Crowd, `engine/navigation/src/NavMesh.cpp`); nothing made or measured for a thousand
+  - Current state: characters keep out of each other's way on a Navigation Mesh (Detour Crowd, `engine/navigation/src/NavMesh.cpp`), and 1,000 of them run at 120 pictures a second on an Apple M5
   - Done when: 1,000 animated agents move at 60 frames per second
   - Depends on: 3.7, 3.9, 3.11
   - Approach: Detour Crowd with GPU skinning
+  - Docs: manual 3d/crowds, tutorial busy-square
 
 ## Backlog: good-to-have features
 

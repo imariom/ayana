@@ -9,6 +9,8 @@
 #include <ayana/shaders/mesh_motion.h>
 #include <ayana/shaders/mesh_pbr.h>
 #include <ayana/shaders/mesh_rich.h>
+#include <ayana/shaders/mesh_pbr_rays.h>
+#include <ayana/shaders/mesh_rich_rays.h>
 #include <ayana/shaders/mesh_shadow.h>
 #include <ayana/shaders/sky.h>
 
@@ -32,6 +34,8 @@ struct alignas(16) LightInstance {
 struct alignas(16) LineInstance {
     vec4 a, b, color;
 };
+constexpr u32 kFarLights = 32;    // lights out of the view that rays see at work, at most
+constexpr u32 kTracedLights = 96; // and in all: rays ask every one of them
 static_assert(LightGrid::kTilesX == 16 && LightGrid::kTilesY == 9 && LightGrid::kSlices == 24, "as in mesh_pbr.slang");
 
 bool casts(const DrawItem& item) { // what's see-through doesn't
@@ -68,7 +72,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx), m_weather(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_rays(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx), m_weather(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::codes(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::codes(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -119,7 +123,11 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {16, DescriptorType::StorageBuffer, ShaderStage::Fragment},
                                            {17, DescriptorType::StorageBuffer, ShaderStage::Fragment},
                                            {18, DescriptorType::SampledTexture, ShaderStage::Fragment},
-                                           {19, DescriptorType::SampledTexture, ShaderStage::Fragment}};
+                                           {19, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {20, DescriptorType::Acceleration, ShaderStage::Fragment}, // the last four: only for RAYS (D-385)
+                                           {21, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {22, DescriptorType::StorageBuffer, ShaderStage::Fragment},
+                                           {23, DescriptorType::SampledTexture, ShaderStage::Fragment}};
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
     m_foliage.setLayouts(m_mapsLayout, m_viewLayout);
@@ -246,11 +254,13 @@ const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
                 const u32 a = j * c.columns + i, b = a + 1, e = a + c.columns, f = e + 1;
                 indices.insert(indices.end(), {a, e, b, b, e, f});
             }
-        const rhi::BufferHandle ib = d.createBuffer({.size = indices.size() * sizeof(u32), .usage = rhi::BufferUsage::Index, .memory = rhi::MemoryType::GpuOnly,
+        const rhi::BufferHandle ib = d.createBuffer({.size = indices.size() * sizeof(u32), .usage = rhi::BufferUsage::Index | tracedUsage(d), .memory = rhi::MemoryType::GpuOnly,
                                                      .initialData = indices.data(), .debugName = "ClothIndices"});
         for (GpuMesh& f : m.frames) {
-            f.vertexBuffer = d.createBuffer({.size = c.points.size() * sizeof(Vertex), .usage = rhi::BufferUsage::Vertex, .memory = rhi::MemoryType::Upload,
+            f.vertexBuffer = d.createBuffer({.size = c.points.size() * sizeof(Vertex), .usage = rhi::BufferUsage::Vertex | tracedUsage(d), .memory = rhi::MemoryType::Upload,
                                              .debugName = "ClothVertices"});
+            f.vertexCount = static_cast<u32>(c.points.size());
+            f.moving = true;
             f.indexBuffer = ib;
             f.indexCount = static_cast<u32>(indices.size());
             f.indexType = rhi::IndexType::U32;
@@ -380,6 +390,8 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
 }
 
 void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, const SceneTarget& full, Bloom& bloom, Shafts& shafts) {
+    m_traced = traces(world) && !m_capture;
+    m_wet = world.weather.wet > 0.0f;
     resolveDraws(world, camera);
     const auto width = static_cast<float>(scene.width), height = static_cast<float>(scene.height);
     FrameUniforms fu;
@@ -387,7 +399,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     fu.proj = camera.projection(width / height);
     const bool upscales = &scene != &full;
     const float up = static_cast<float>(full.height) / height;
-    m_temporal = (world.post.temporal || upscales) && !m_capture;
+    m_temporal = temporal(world) && !m_capture;
     fu.steady = fu.proj * fu.view;
     const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, scene.width != full.width || scene.height != full.height);
     fu.before = history ? m_viewProjBefore : fu.steady;
@@ -455,11 +467,21 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_noShadowReady = true;
     }
     addLights(world, camera, width / height, fu);
+    if (m_traced) {
+        m_tracedItems.clear();
+        for (const DrawItem& item : m_draws)
+            if (const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh)) m_tracedItems.push_back({&item, gm});
+        m_rays.prepare(passes, m_tracedItems, camera.position, m_joints.buffer, u64{m_joints.perFrame} * m_joints.stride * rhi::kMaxFramesInFlight, m_firstJoint);
+        fu.rays.x = std::clamp(world.post.tracedReflections, 0.0f, 1.0f);
+        fu.rays.z = 2.0f * std::tan(camera.fovY * 0.5f) / height;
+        fu.rays.w = m_temporal ? 2.0f : 4.0f; // rays for each pixel of a rough surface: fewer where frames are blended
+    }
     m_decals.prepare(passes, fu, world, camera, width / height); // D-360
     if (m_lamps) addLocalShadows(passes, world);
     const rhi::TextureHandle lampMaps = m_lamps ? m_localMaps.texture : m_noShadow.texture;
     const bool opens = world.post.occlusion > 0.0f && !m_capture;
-    const bool reflects = world.post.reflections > 0.0f && !m_capture && world.shading == Shading::Lit; // of what's on the screen (D-358)
+    const float mirrors = m_traced ? world.post.reflections : std::max(world.post.reflections, world.post.tracedReflections); // in place of the rays that the device hasn't
+    const bool reflects = mirrors > 0.0f && !m_capture && world.shading == Shading::Lit; // of what's on the screen (D-358)
     const bool focuses = world.post.blur > 0.0f && !m_capture; // depth of field (D-281): it needs the early pass's depth too
     const bool bounces = !m_capture && std::ranges::any_of(world.particles3D, [](const ParticleDraw3D& p) { return p.collide; }); // and particles (D-287)
     const bool early = opens || m_temporal || focuses || bounces || reflects;
@@ -468,7 +490,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, opens, m_temporal, focuses);
     if (!m_capture) m_screen.prepareBefore(full.width, full.height, reflects);
     const bool pictured = reflects && m_screen.hasBefore();
-    fu.reflect = vec4(0.0f, reflects ? world.post.reflections : 0.0f, pictured ? 1.0f : 0.0f, 0.0f);
+    fu.reflect = vec4(0.0f, reflects ? mirrors : 0.0f, pictured ? 1.0f : 0.0f, 0.0f);
     fu.reflectBefore = m_reflectBefore;
     if (reflects) m_reflectBefore = fu.steady;
     if (pictured) passes.keep(m_screen.before(), rhi::ResourceState::ShaderRead);
@@ -520,7 +542,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
             for (; i < m_virtualDraws.size() && m_virtualDraws[i].mesh == first.mesh && m_virtualDraws[i].textures == first.textures && m_virtualDraws[i].key.value() == k.value(); ++i)
                 instances.push_back({m_virtualDraws[i].item->model, objectOf(*m_virtualDraws[i].item, false, m_firstJoint, beforeOf(*m_virtualDraws[i].item))});
             m_virtual.select(passes, *first.mesh,
-                             {.textured = k.textured, .normalMapped = k.normalMapped, .colored = k.colored, .doubleSided = k.doubleSided, .mirrored = k.mirrored, .rich = k.rich, .samples = k.samples, .wire = k.wire},
+                             {.textured = k.textured, .normalMapped = k.normalMapped, .colored = k.colored, .doubleSided = k.doubleSided, .mirrored = k.mirrored, .rich = k.rich, .samples = k.samples, .wire = k.wire, .rays = k.rays && !k.wire},
                              k.textured ? m_textureSets[first.textures].second : rhi::DescriptorSetHandle{}, instances, view);
         }
         const VirtualGeometry::Drawn drawn = m_virtual.drawn();
@@ -641,6 +663,10 @@ void Scene3D::updateReflections(rhi::CommandList& cmd, const RenderWorld& world,
     }
     m_capture = false;
 }
+
+bool Scene3D::traces(const RenderWorld& world) const { return world.post.tracedReflections > 0.0f && world.shading == Shading::Lit && m_rays.available(); }
+
+bool Scene3D::temporal(const RenderWorld& world) const { return world.post.smooths() || (world.antiAlias && traces(world)); }
 
 void Scene3D::finish(const RenderWorld& world) {
     if (m_temporal) rememberObjects(world);
@@ -795,7 +821,7 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
     const rhi::TextureHandle probes = m_reflections.ready() ? m_reflections.atlas() : m_ctx.white;
     const rhi::TextureHandle mist = m_mist.on() ? m_mist.picture() : m_ctx.white;
     if (m.set && m.decals == m_decals.decals().buffer && m.decalCells == m_decals.cells().buffer && m.decalPictures == m_decals.pictures() && m.mist == mist && m.probes == probes && m.early == early && m.before == before && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
-        m.giLight == m_gi.light())
+        m.giLight == m_gi.light() && (!m_traced || (m.traced == m_rays.scene() && m.tracedObjects == m_rays.objects().buffer && m.tracedTriangles == m_rays.triangles() && m.tracedPictures == m_rays.pictures())))
         return m.set;
     m.giLight = m_gi.light();
     if (m.set) m_ctx.device.destroy(m.set);
@@ -835,6 +861,17 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
                                            {.binding = 18, .texture = m_decals.pictures()},
                                            {.binding = 19, .texture = m_decals.normals()}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
+    m.traced = {};
+    if (!m_traced) return m.set;
+    m.traced = m_rays.scene();
+    m.tracedObjects = m_rays.objects().buffer;
+    m.tracedTriangles = m_rays.triangles();
+    m.tracedPictures = m_rays.pictures();
+    const rhi::DescriptorWrite rays[] = {{.binding = 20, .acceleration = m.traced},
+                                         {.binding = 21, .buffer = m.tracedObjects, .range = bytes(m_rays.objects())},
+                                         {.binding = 22, .buffer = m.tracedTriangles, .range = m_rays.triangleBytes()},
+                                         {.binding = 23, .texture = m.tracedPictures}};
+    m_ctx.device.updateDescriptorSet(m.set, rays);
     return m.set;
 }
 
@@ -844,18 +881,27 @@ void Scene3D::addLights(const RenderWorld& world, const Camera& camera, float as
     AYANA_PROFILE_SCOPE_IN(Render, "Sort the lights");
     const Frustum view(fu.viewProj);
     m_viewLights.clear();
-    for (const LocalLight& l : world.lights)
-        if (const vec3 r{l.range, l.range, l.range}; view.sees(math::translation(l.position), -r, r)) m_viewLights.push_back(l);
+    m_farLights.clear();
+    for (const LocalLight& l : world.lights) {
+        const vec3 r{l.range, l.range, l.range};
+        if (view.sees(math::translation(l.position), -r, r)) m_viewLights.push_back(l);
+        else if (m_traced) m_farLights.push_back(l);
+    }
     if (m_viewLights.size() > LightGrid::kMaxLights) { // the nearest ones count
         if (!m_warnedLights) log::warn("Too many lights in view: {} of {} shine", LightGrid::kMaxLights, m_viewLights.size());
         m_warnedLights = true;
         std::ranges::stable_sort(m_viewLights, {}, [&](const LocalLight& l) { return length(l.position - camera.position) - l.range; });
         m_viewLights.resize(LightGrid::kMaxLights);
     }
-    if (m_viewLights.empty()) return;
+    if (m_farLights.size() > kFarLights) {
+        std::ranges::nth_element(m_farLights, m_farLights.begin() + kFarLights, {}, [&](const LocalLight& l) { return length(l.position - camera.position) - l.range; });
+        m_farLights.resize(kFarLights);
+    }
+    if (m_viewLights.empty() && m_farLights.empty()) return;
     m_lightGrid.build(m_viewLights, camera, aspect);
     m_localShadows.share(m_viewLights, camera.position);
-    auto count = static_cast<u32>(m_viewLights.size()), cells = static_cast<u32>(m_lightGrid.cells.size());
+    const auto near = static_cast<u32>(m_viewLights.size());
+    auto count = near + static_cast<u32>(m_farLights.size()), cells = static_cast<u32>(m_lightGrid.cells.size());
     const u32 wantedLights = count, wantedCells = cells;
     void *lightData = nullptr, *cellData = nullptr;
     const u32 firstLight = m_ctx.allocFrom(m_lights, count, lightData), firstCell = m_ctx.allocFrom(m_lightCells, cells, cellData);
@@ -867,8 +913,11 @@ void Scene3D::addLights(const RenderWorld& world, const Camera& camera, float as
         const LocalShadows::Lit& lit = m_localShadows.lights()[i];
         shadows |= lit.maps > 0;
         *out++ = {vec4(l.position, l.range), vec4(l.color, l.cosOuter), vec4(l.direction, 1.0f / std::max(l.cosInner - l.cosOuter, 1e-4f)),
-                  lit.maps ? vec4(static_cast<float>(lit.first), l.shadowStrength, lit.maps == 6 ? 1.0f : 0.0f, lit.texel) : vec4(0, 0, 0, 0), vec4(l.inFog, 0, 0, 0)};
+                  lit.maps ? vec4(static_cast<float>(lit.first), l.shadowStrength, lit.maps == 6 ? 1.0f : 0.0f, lit.texel) : vec4(0, 0, 0, 0), vec4(l.inFog, l.shadows ? l.shadowStrength : 0.0f, l.shadowStart, 0)};
     }
+    for (const LocalLight& l : m_farLights) // no part of the view has them in its list
+        *out++ = {vec4(l.position, l.range), vec4(l.color, l.cosOuter), vec4(l.direction, 1.0f / std::max(l.cosInner - l.cosOuter, 1e-4f)), {}, vec4(l.inFog, l.shadows ? l.shadowStrength : 0.0f, l.shadowStart, 0)};
+    fu.rays.y = m_traced ? static_cast<float>(std::min(count, kTracedLights)) : 0.0f;
     m_lamps = shadows;
     if (shadows) {
         // From -1 to 1 with y up, to a texture's 0 to 1 with y down.
@@ -881,9 +930,9 @@ void Scene3D::addLights(const RenderWorld& world, const Camera& camera, float as
     std::memcpy(cellData, m_lightGrid.cells.data(), m_lightGrid.cells.size() * sizeof(u32));
     fu.lights[0] = firstLight;
     fu.lights[1] = firstCell;
-    fu.lights[2] = count;
+    fu.lights[2] = near;
     fu.lightSlices = vec4(m_lightGrid.start, m_lightGrid.scale, 0, 0);
-    m_ctx.stats.lights = count;
+    m_ctx.stats.lights = near;
 }
 
 u32 Scene3D::levelOf(const DrawItem& item, const GpuMesh& mesh) const {
@@ -1101,8 +1150,10 @@ void Scene3D::fullscreen(rhi::CommandList& cmd, rhi::PipelineHandle pipeline, u3
     ++m_ctx.stats.drawCalls;
 }
 
-Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
+Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) const {
     PipelineKey key{.mirrored = mirrored(item.model), .colored = has(mesh.streams(), VertexStreams::Colors), .posed = item.firstJoint >= 0 && has(mesh.streams(), VertexStreams::Skin)};
+    // Only what's smooth enough to mirror something is drawn with rays, or can be wet: a shader that can trace takes longer even where it doesn't.
+    key.rays = m_traced && (m_wet || item.material.roughness < 0.6f || (item.gpuMaterial && item.gpuMaterial->asset.clearCoat > 0.0f));
     if (!item.gpuMaterial) return key;
     const GpuMaterial& m = *item.gpuMaterial;
     key.blend = m.asset.blend;
@@ -1119,6 +1170,7 @@ Scene3D::PipelineKey Scene3D::keyOf(const DrawItem& item, const GpuMesh& mesh) {
 }
 
 rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* material) {
+    key.rays = key.rays && !key.shader && !key.shadow && !key.early && !key.wire;
     auto it = m_meshes.end(); // the project's shaders have theirs in m_custom
     if (!key.shader) {
         bool isNew = false;
@@ -1127,6 +1179,8 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     }
     AYANA_PROFILE_SCOPE_IN(Render, "Make a pipeline");
     const auto shader = [&](rhi::ShaderStage stage, std::string_view entry) {
+        if (key.rays && key.rich) return m_ctx.shader(shaders::mesh_rich_rays::codes(), stage, entry, entry);
+        if (key.rays) return m_ctx.shader(shaders::mesh_pbr_rays::codes(), stage, entry, entry);
         if (key.rich) return m_ctx.shader(shaders::mesh_rich::codes(), stage, entry, entry);
         return m_ctx.shader(shaders::mesh_pbr::codes(), stage, entry, entry);
     };

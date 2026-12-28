@@ -19,6 +19,7 @@
 #include <ayana/reflect/Registry.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <utility>
 #include <limits>
@@ -472,16 +473,22 @@ std::string Scene::uniqueName(const std::string& base, EntityId parent) const {
         if (!digits.empty() && std::all_of(digits.begin(), digits.end(), [](char ch) { return ch >= '0' && ch <= '9'; }))
             stem = stem.substr(0, open);
     }
-    auto taken = [&](const std::string& n) {
-        for (const EntityId e : children(parent))
-            if (name(e) == n) return true;
-        return false;
-    };
-    if (!taken(stem)) return stem;
-    for (int i = 1;; ++i) {
-        std::string n = stem + " (" + std::to_string(i) + ")";
-        if (!taken(n)) return n;
+    // One look at each sibling, as a game may spawn thousands: which numbers are taken. One more than the siblings is free in any case.
+    const std::vector<EntityId>& siblings = children(parent);
+    std::vector<bool> taken(siblings.size() + 2);
+    for (const EntityId e : siblings) {
+        const std::string_view n = name(e);
+        if (!n.starts_with(stem)) continue;
+        std::string_view rest = n.substr(stem.size());
+        if (rest.empty()) taken[0] = true;
+        if (!rest.starts_with(" (") || !rest.ends_with(')')) continue;
+        rest = rest.substr(2, rest.size() - 3);
+        usize number = 0;
+        const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), number);
+        if (error == std::errc() && end == rest.data() + rest.size() && rest[0] != '0' && number < taken.size()) taken[number] = true;
     }
+    if (!taken[0]) return stem;
+    return stem + " (" + std::to_string(std::find(taken.begin() + 1, taken.end(), false) - taken.begin()) + ")";
 }
 
 EntityId Scene::duplicate(EntityId id) {
@@ -1398,7 +1405,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         out.post = {.exposure = clamp(p->exposure, -10.0f, 10.0f), .autoExposure = p->autoExposure, .autoRange = clamp(p->autoRange, 0.0f, 10.0f), .autoSpeed = std::max(p->autoSpeed, 0.0f),
                     .contrast = clamp(p->contrast, 0.0f, 2.0f), .saturation = clamp(p->saturation, 0.0f, 2.0f), .temperature = clamp(p->temperature, -1.0f, 1.0f),
                     .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)},
-                    .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .reflections = clamp(p->screenReflections, 0.0f, 1.0f), .temporal = p->temporalSmoothing,
+                    .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .reflections = clamp(p->screenReflections, 0.0f, 1.0f), .tracedReflections = clamp(p->tracedReflections, 0.0f, 1.0f), .temporal = p->temporalSmoothing,
                     .scale = clamp(p->renderScale, 0.5f, 1.0f), .sharpness = clamp(p->sharpness, 0.0f, 1.0f),
                     .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f),
                     .curve = p->toneCurve, .vignette = clamp(p->vignette, 0.0f, 1.0f), .vignetteSoftness = clamp(p->vignetteSoftness, 0.05f, 1.0f),

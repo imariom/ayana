@@ -1134,6 +1134,7 @@ std::shared_ptr<const RootSignature> D3D12Device::rootSignature(std::span<const 
                 reg = {DxilRegister::Sampler, samplers++};
                 range(samplerRanges, D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, reg.number, s.index);
                 break;
+            case DescriptorType::Acceleration: break; // not without DeviceInfo::rayQueries
             }
             root->all.push_back({reg.kind, reg.number});
             if (!isBuffer(s.binding.type)) continue;

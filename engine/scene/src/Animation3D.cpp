@@ -4,7 +4,9 @@
 
 #include "ayana/assets/Import.h"
 #include "ayana/core/Files.h"
+#include "ayana/core/JobSystem.h"
 #include "ayana/core/Log.h"
+#include "ayana/core/Profile.h"
 #include "ayana/scene/Physics3D.h"
 
 #include <algorithm>
@@ -410,6 +412,7 @@ void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& 
         for (usize k = 0; k < run.tracks.size(); ++k) {
             Animator3D::Track& t = run.tracks[k];
             const Mix mix = mixOf(rig, a, states, t.name);
+            if (a.startAnywhere && t.time == 0.0f && t.part >= 1.0f && run.tracks.size() == 1) t.phase = static_cast<float>((e.bits() * 0x9E3779B97F4A7C15ull) >> 40) / 16777216.0f; // even over the clip, whatever the objects' numbers
             const float before = t.phase, step = dt * a.speed * mix.speed;
             t.time += step;
             if (mix.seconds > 0.0f) t.phase += step / mix.seconds;
@@ -450,7 +453,7 @@ void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& 
                 blendPose(own, at, counts);
                 if (ctrl && part * (c == 0 ? 1.0f - mix.second : mix.second) >= 0.5f && clip->seconds > 0.0f && step > 0.0f) {
                     // Its events since the last frame. The very first frame has those at its start.
-                    const float from = t.time <= step ? -1e-4f : before * clip->seconds, to = std::min(t.phase, mix.loop ? t.phase : 1.0f) * clip->seconds;
+                    const float from = t.time <= step && before == 0.0f ? -1e-4f : before * clip->seconds, to = std::min(t.phase, mix.loop ? t.phase : 1.0f) * clip->seconds;
                     std::vector<std::pair<float, const std::string*>> due;
                     for (const auto& ev : ctrl->events)
                         if (ev.clip == clip->name)
@@ -615,13 +618,32 @@ void AnimatorSystem3D::show(Scene& scene, EntityId e) {
 std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, float dt) {
     std::vector<Event> events;
     if (scene.world().count<Animator3D>() == 0) return events;
+    AYANA_PROFILE_SCOPE_IN(Game, "Animation 3D");
+    // Those that only change themselves are posed by several threads at once (D-386): a crowd. The others move objects, or ask physics and the
+    // scene. What's looked up and kept for all is looked up here first.
+    struct Own {
+        EntityId entity;
+        Animator3D* animator;
+        const Rig* rig;
+        std::vector<Event> events;
+    };
+    std::vector<Own> own;
     for (const EntityId e : scene.all()) {
         const Rig* r = ready(scene, e);
         if (!r) continue;
         Animator3D* a = scene.get<Animator3D>(e);
         if (MotionMatcher* m = scene.get<MotionMatcher>(e); m && m->enabled && a->shown.empty() && match(scene, e, *a, *m, *r, dt)) continue;
-        pose(scene, e, *a, *r, dt, events);
+        if (!a->rootMotion && a->aims.empty() && !scene.get<FootPlacement>(e)) {
+            if (!a->animator.empty()) start(*a);
+            own.push_back({e, a, r, {}});
+        } else {
+            pose(scene, e, *a, *r, dt, events);
+        }
     }
+    sharedWorkers().parallelFor(static_cast<u32>(own.size()), 16, [&](u32 begin, u32 end) {
+        for (u32 i = begin; i < end; ++i) pose(scene, own[i].entity, *own[i].animator, *own[i].rig, dt, own[i].events);
+    });
+    for (Own& o : own) events.insert(events.end(), std::make_move_iterator(o.events.begin()), std::make_move_iterator(o.events.end()));
     followJoints(scene);
     return events;
 }

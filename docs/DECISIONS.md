@@ -4150,6 +4150,36 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-386 Crowds are ordinary objects, made quick enough (2026-12-28)
+
+* **No crowd component, and no second kind of character.** Each of a thousand is an object like any other: with a script, its own speed and color, and an animator, so a game can turn anyone in the crowd into someone who matters. Characters
+  were already posed on the graphics card and drawn many at a time; what held crowds back was elsewhere, and measured before it was changed.
+* **Any number of walkers.** Detour's crowd has a fixed size, so a full one moves to one four times as large, with everybody's place, speed and way (it was 256 for good). A way that's found when `walk_to` is called is used at once, rather than
+  found again by Detour a few at a time.
+* **Above 300 walkers, each tries fewer ways round the others.** In a test of 380 that walk through each other's lines, as many arrive and fewer brush, in three quarters of the time.
+* **Held up near its goal, a walker settles for a place nearby,** further off the longer it takes: a row of others who have arrived may leave no gap.
+* **Characters are posed on several threads,** except those whose animation moves them, that place their feet or that scripts aim, as these ask the scene and physics.
+* **Names for copies in one pass.** `scene.spawn` looked for a free number by comparing each number with every sibling: 1,400 copies took over a second, and 6,000 take a quarter of one now.
+* **Start Anywhere** in Animator 3D, as a crowd in step looks like an army.
+* **Measured** on an Apple M5 at 2560 x 1440 with the explorer (17 joints, 1,426 triangles): 1,000 walkers at 120 pictures a second, which is that display's limit (2.4 ms of steering, 0.5 ms of animation, 9 ms on the graphics card), and 3,000 at 80.
+* **Not done:** characters as flat pictures far away, crowds that flow by a field instead of each finding a way, and spreading steering over threads.
+
+## D-385 Reflections traced by the graphics card (2026-12-28)
+
+* **Reflections first, not shadows.** Shadow maps already look right in most scenes. What's missing from a reflection when it isn't on the screen can't be had any other way than by a probe, which is one place's view and has to be placed
+  by hand. `tracedReflections` in Post Processing 3D turns it on; it's off in new scenes.
+* **Rays are asked for inside the ordinary mesh shader** (ray queries), not in a pipeline or a pass of their own. The surface is at hand there with its normal map, clear coat, decals and rain, and see-through surfaces mirror too. The shader is
+  built a second time with rays (`mesh_pbr_rays.slang`, `mesh_rich_rays.slang`), since a device without them can't even load it, and only surfaces smooth enough to mirror something use it: its mere presence costs time.
+* **What a surface mirrors, in this order:** the screen where it surely shows it, which is exact and free of the limits below; then rays; and probes only where rays fade out (roughness 0.35 to 0.6). A ray that meets nothing sees the sky.
+* **Edges are smoothed over time, not by four samples a pixel, while rays are on.** Apple's chips run a shader that can trace for every sample: Atrium took 158 ms a frame that way, and 26 this way. It also lets rough surfaces do with two rays a
+  frame in place of four.
+* **One scene for all views,** with everything that's in the world, also what's outside the picture. A mesh's own structure is built once. Animated bodies and cloth get theirs again in each frame, from triangles that a compute shader poses.
+  Limits: 400,000 such triangles a frame, nearest first, and 4 million in all; meshes above 200,000 triangles use a simpler level.
+* **A hit is lit as the picture is:** the sun with a shadow ray, up to 96 lamps, global illumination, glow and fog. Its colors come from copies of the project's pictures, 256 pixels wide, in one array. What it mirrors in turn comes from probes or bounced light: one bounce of rays.
+* **Not in it:** foliage, hair, particles, plain sprites, and the project's own shaders, which are seen as a plain surface in their picture's average color. See-through things are left out as well.
+* **Where the card can't trace,** the same setting turns on the reflections from the screen, so a scene is made once. That's so on older cards, on Vulkan on a Mac (MoltenVK has no ray queries) and, for now, on Direct3D 12.
+* **Tested** on an Apple M5 with Metal, and on Linux with a software Vulkan driver and the validation layer. No Vulkan graphics card has run it yet. DLSS isn't used: its license needs the owner's word.
+
 ## D-384 Games build themselves with one command, on this computer or on GitHub's (2026-12-28)
 
 * **`ayana-build` does the whole job:** `--version`, `--zip`, `--check SECONDS` (plays the finished game without a window and fails when anything was logged as an error) and `--report FILE` (what was made, as JSON). A build

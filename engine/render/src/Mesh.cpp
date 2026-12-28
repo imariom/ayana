@@ -186,6 +186,10 @@ void bindVertices(rhi::CommandList& cmd, const GpuMesh& mesh, VertexStreams stre
     if (has(streams, VertexStreams::Colors)) cmd.setVertexBuffer(slot++, mesh.colorBuffer);
 }
 
+rhi::BufferUsage tracedUsage(const rhi::Device& device) {
+    return device.info().rayQueries ? rhi::BufferUsage::Storage | rhi::BufferUsage::Rays : rhi::BufferUsage::None;
+}
+
 namespace {
 
 // A buffer that never changes, or none for no data.
@@ -193,7 +197,7 @@ template <typename T>
 rhi::BufferHandle upload(rhi::Device& device, std::span<const T> data, rhi::BufferUsage usage, std::string_view name) {
     if (data.empty()) return {};
     return device.createBuffer(
-        {.size = data.size_bytes(), .usage = usage, .memory = rhi::MemoryType::GpuOnly, .initialData = data.data(), .debugName = name});
+        {.size = data.size_bytes(), .usage = usage | tracedUsage(device), .memory = rhi::MemoryType::GpuOnly, .initialData = data.data(), .debugName = name});
 }
 
 template <typename Index>
@@ -208,7 +212,14 @@ GpuMesh uploadStreams(rhi::Device& device, std::span<const Vertex> vertices, std
     g.tangentBuffer = upload(device, tangents, rhi::BufferUsage::Vertex, name);
     g.skinBuffer = upload(device, skin, rhi::BufferUsage::Vertex, name);
     g.colorBuffer = upload(device, colors, rhi::BufferUsage::Vertex, name);
-    g.indexBuffer = upload(device, indices, rhi::BufferUsage::Index, name);
+    if (sizeof(Index) == 2 && indices.size() % 2 == 1) { // whole words, as a shader may read them
+        std::vector<Index> even(indices.begin(), indices.end());
+        even.push_back(0);
+        g.indexBuffer = upload(device, std::span<const Index>(even), rhi::BufferUsage::Index, name);
+    } else {
+        g.indexBuffer = upload(device, indices, rhi::BufferUsage::Index, name);
+    }
+    g.vertexCount = static_cast<u32>(vertices.size());
     g.indexCount = static_cast<u32>(indices.size());
     g.indexType = sizeof(Index) == 2 ? rhi::IndexType::U16 : rhi::IndexType::U32;
     if (!vertices.empty()) g.boundsMin = g.boundsMax = vertices.front().position;

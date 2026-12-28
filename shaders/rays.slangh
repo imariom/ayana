@@ -1,0 +1,163 @@
+// What a surface mirrors, by rays through the scene (D-385). Part of mesh_pbr.slang, where RAYS is defined: only for devices that trace.
+// render::RayTracing fills what it reads.
+
+float3 unfoldedNormal(uint q) { // ray_triangles.slang
+    const float2 p = float2(q & 0xffff, q >> 16) / 65535.0 * 2.0 - 1.0;
+    float3 n = float3(p, 1.0 - abs(p.x) - abs(p.y));
+    if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * select(n.xy >= 0.0, float2(1.0), float2(-1.0));
+    return normalize(n);
+}
+float4 colorAt(uint c) { return float4(c & 0xff, (c >> 8) & 0xff, (c >> 16) & 0xff, c >> 24) / 255.0; }
+
+// The place of a hit in its object's pictures. weights: of the triangle's corners.
+float2 hitPlace(RayObject o, uint record, float3 weights) {
+    float2 uv = float2(0.0);
+    for (uint k = 0; k < 3; ++k) {
+        const uint p = rayTriangles[record + 3 + k];
+        uv += float2(f16tof32(p & 0xffff), f16tof32(p >> 16)) * weights[k];
+    }
+    return uv * o.uv.xy + o.uv.zw;
+}
+float4 hitPicture(int layer, float2 uv, float level) {
+    if (layer < 0) return float4(1.0);
+    return rayPictures.SampleLevel(screenSampler, float3(frac(uv), float(layer)), level);
+}
+
+// Whether a triangle that has holes is there, where a ray meets it.
+bool solidAt(uint object, uint triangle, float2 bary) {
+    const RayObject o = rayObjects[object];
+    const uint record = (o.more.x + triangle) * 10;
+    const float3 w = float3(1.0 - bary.x - bary.y, bary);
+    float a = o.color.a * hitPicture(int(o.more.y), hitPlace(o, record, w), 1.0).a;
+    a *= dot(w, float3(colorAt(rayTriangles[record + 6]).a, colorAt(rayTriangles[record + 7]).a, colorAt(rayTriangles[record + 8]).a));
+    return a >= o.emissive.w;
+}
+
+struct RayHit {
+    float away; // -1: nothing
+    uint object, triangle;
+    float2 bary;
+};
+static const uint kSeen = 1, kCasting = 2; // which objects a ray meets
+
+RayHit trace(float3 from, float3 along, float far) {
+    RayDesc d;
+    d.Origin = from;
+    d.TMin = 0.0;
+    d.Direction = along;
+    d.TMax = far;
+    RayQuery<RAY_FLAG_NONE> q;
+    q.TraceRayInline(rayScene, RAY_FLAG_NONE, kSeen, d);
+    while (q.Proceed())
+        if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE && solidAt(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics())) q.CommitNonOpaqueTriangleHit();
+    RayHit h;
+    h.away = -1.0;
+    h.object = h.triangle = 0;
+    h.bary = float2(0.0);
+    if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {
+        h.away = q.CommittedRayT();
+        h.object = q.CommittedInstanceID();
+        h.triangle = q.CommittedPrimitiveIndex();
+        h.bary = q.CommittedTriangleBarycentrics();
+    }
+    return h;
+}
+bool blocked(float3 from, float3 along, float far) {
+    RayDesc d;
+    d.Origin = from;
+    d.TMin = 0.0;
+    d.Direction = along;
+    d.TMax = far;
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
+    q.TraceRayInline(rayScene, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, kCasting, d);
+    while (q.Proceed())
+        if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE && solidAt(q.CandidateInstanceID(), q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics())) q.CommitNonOpaqueTriangleHit();
+    return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+}
+
+// The light that a hit sends back along the ray. `wide`: how wide the ray is there.
+float3 hitLight(RayHit h, float3 from, float3 along, float wide) {
+    const RayObject o = rayObjects[h.object];
+    const uint record = (o.more.x + h.triangle) * 10;
+    const float3 w = float3(1.0 - h.bary.x - h.bary.y, h.bary);
+    const float3 n = unfoldedNormal(rayTriangles[record]) * w.x + unfoldedNormal(rayTriangles[record + 1]) * w.y + unfoldedNormal(rayTriangles[record + 2]) * w.z;
+    float3 N = normalize(float3(dot(o.toWorld0.xyz, n), dot(o.toWorld1.xyz, n), dot(o.toWorld2.xyz, n)));
+    if (dot(N, along) > 0.0) N = -N; // a sheet seen from behind
+    const float2 uv = hitPlace(o, record, w);
+    const float often = asfloat(rayTriangles[record + 9]) * max(abs(o.uv.x), abs(o.uv.y)) / max(o.toWorld0.w, 1e-6); // the picture's repeats in a unit
+    const float level = o.uv.x == 0.0 ? 8.0 : clamp(log2(max(wide * often * 256.0, 1e-3)), 0.0, 8.0);
+    const float4 tint = colorAt(rayTriangles[record + 6]) * w.x + colorAt(rayTriangles[record + 7]) * w.y + colorAt(rayTriangles[record + 8]) * w.z;
+    const float3 albedo = o.color.rgb * tint.rgb * hitPicture(int(o.more.y), uv, level).rgb;
+    const float3 mr = hitPicture(int(o.more.w), uv, level).rgb;
+    const float metallic = o.toWorld1.w * mr.b, roughness = clamp(o.toWorld2.w * mr.g, 0.04, 1.0);
+    const float3 V = -along, place = from + along * h.away, off = place + N * (h.away * 0.001 + 0.003);
+    const float NdotV = max(dot(N, V), 1e-3);
+    const float3 F0 = lerp(float3(0.04), albedo, metallic);
+#ifdef RICH // the mirroring surface's own aren't those of what it mirrors
+    const float4 coat = richCoat, sheen = richSheen;
+    richCoat = richSheen = float4(0.0);
+#endif
+    float3 light = float3(0.0);
+    const float3 L = normalize(-frame.lightDir.xyz);
+    if (frame.lightDir.w > 0.0 && dot(N, L) > 0.0) {
+        const float shade = frame.shadow.x > 0.0 && blocked(off, L, 1000.0) ? 1.0 - frame.shadow.y : 1.0;
+        light += reflected(N, V, L, albedo, metallic, roughness, F0) * frame.lightColor.rgb * (frame.lightDir.w * shade);
+    }
+    for (uint i = 0; i < uint(frame.rays.y); ++i) {
+        const LocalLight lamp = lights[frame.lights.x + i];
+        const float3 to = lamp.position.xyz - place;
+        const float square = dot(to, to), range = lamp.position.w;
+        if (square >= range * range) continue;
+        const float3 way = to / sqrt(max(square, 1e-8));
+        if (dot(N, way) <= 0.0) continue;
+        const float part = square / (range * range), window = 1.0 - part * part;
+        float strength = window * window / max(square, 1e-4);
+        if (lamp.color.w > -1.5) {
+            const float cone = saturate((dot(-way, lamp.direction.xyz) - lamp.color.w) * lamp.direction.w);
+            strength *= cone * cone;
+        }
+        if (strength > 1e-4 && lamp.more.y > 0.0 && blocked(off, way, max(sqrt(square) - max(lamp.more.z, 0.01), 0.0))) strength *= 1.0 - lamp.more.y;
+        light += reflected(N, V, way, albedo, metallic, roughness, F0) * lamp.color.rgb * strength;
+    }
+    // From around: as a matte surface takes it in, and what this one mirrors in turn, of the probes and the sky.
+    const float3 back = mirroredShare(NdotV, roughness, F0), again = reflect(along, N);
+    const float4 probes = fromProbes(place, N, again, roughness);
+    const float3 rest = frame.giLow.w > 0.0 ? aroundRich(place, N, again) : mirroredRich(again, roughness, float4(0.0)); // indoors, bounced light rather than the sky
+    light += aroundRich(place, N, N) * albedo * ((1.0 - back) * (1.0 - metallic)) + (rest * (1.0 - probes.a) + probes.rgb) * back;
+    light += o.emissive.rgb * hitPicture(int(o.more.z), uv, level).rgb;
+#ifdef RICH
+    richCoat = coat;
+    richSheen = sheen;
+#endif
+    const float4 fog = fogBetween(frame, along, h.away);
+    return lerp(light, fog.rgb, fog.w);
+}
+
+// What rays see in the direction a surface mirrors: the scene's light, or the sky's where they meet nothing. All of the reflection (w = 1).
+float4 fromRays(float2 pixel, float3 worldPos, float3 face, float3 R, float roughness) {
+    const float eye = max(length(worldPos - frame.cameraPos.xyz), 0.1);
+    const float3 from = worldPos + face * (eye * 0.002 + 0.002);
+    const float spread = roughness * roughness;
+    const int count = roughness < 0.1 ? 1 : int(frame.rays.w); // a rough one mirrors a wider part of the scene
+    const float grain = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))) + dot(frame.turn.zw, float2(1.0, 3.0))); // as in onScreen
+    const float3 side = normalize(abs(R.y) < 0.9 ? cross(R, float3(0.0, 1.0, 0.0)) : cross(R, float3(1.0, 0.0, 0.0))), up = cross(side, R);
+    float4 sum = float4(0.0);
+    for (int n = 0; n < count; ++n) {
+        float3 along = R;
+        if (count > 1) {
+            float sine, cosine;
+            sincos((float(n) * 0.61803399 + grain) * 6.2831853, sine, cosine);
+            along = normalize(R + (side * cosine + up * sine) * (spread * 0.9 * sqrt((float(n) + frac(grain * 7.0)) / float(count))));
+            const float down = dot(along, face); // not into the surface
+            if (down < 0.01) along = normalize(along + face * (0.01 - down));
+        }
+        const RayHit h = trace(from, along, 1000.0);
+        if (h.away < 0.0) { // the sky, which nothing hides
+            sum += float4(max(mirroredRich(along, roughness, float4(0.0)), 0.0), 1.0);
+            continue;
+        }
+        const float wide = (eye + h.away) * frame.rays.z + h.away * spread * 0.5;
+        sum += float4(min(hitLight(h, from, along, wide), 30.0), 1.0);
+    }
+    return sum / float(count);
+}

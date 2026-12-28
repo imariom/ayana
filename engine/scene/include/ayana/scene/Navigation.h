@@ -83,6 +83,9 @@ private:
     Physics3D* m_physics = nullptr;
     std::unordered_map<EntityId, std::unique_ptr<NavMap>> m_maps; // null: can't be used, which was said
     std::vector<Walker> m_walkers; // also those that have arrived: the others walk around them
+    std::unordered_map<EntityId, usize> m_places; // where each is among them
+    Walker* walkerOf(EntityId e);
+    void leave(EntityId e);
 };
 
 } // namespace ayana::scene

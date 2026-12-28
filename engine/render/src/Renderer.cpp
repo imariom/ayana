@@ -140,7 +140,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     const rhi::TextureHandle shown = target;
     if (world.colorFilter) target = r.output.beforeFilter(width, height); // D-382
     else r.output.dropFilter();
-    r.ensureSamples(world.antiAlias && !world.post.smooths());
+    r.ensureSamples(world.antiAlias && !r.scene3D.temporal(world));
     r.scene3D.add(passes, world, camera, upscales ? r.small : r.scene, r.scene, r.bloom, r.shafts);
     if (world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time);
     else r.output.add(passes, r.scene, target, Output::Curve::Filmic);

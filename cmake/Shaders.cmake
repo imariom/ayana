@@ -1,4 +1,4 @@
-# ayana_add_shaders(<target> SOURCES <file.slang>... [INCLUDE_DIRS <dir>...])
+# ayana_add_shaders(<target> SOURCES <file.slang>... [RAYS <file.slang>...] [INCLUDE_DIRS <dir>...])
 #
 # Compiles each Slang module at build time and embeds the result in a
 # generated header, so shaders ship inside the binary:
@@ -9,6 +9,7 @@
 #   ayana::shaders::<name>::dxilCode()    // on Windows: DXIL, a container for each entry point (Direct3D 12, D-381)
 #   ayana::shaders::<name>::codes()       // all of them, for rhi::shaderDesc()
 #
+# Those after RAYS trace rays, and have no DXIL: Direct3D 12 doesn't trace them yet.
 # Every [shader("...")]-attributed entry point in the module is compiled.
 # WGSL can be added here later the same way.
 
@@ -31,16 +32,12 @@ if(APPLE AND NOT DEFINED AYANA_METAL_LIBRARIES)
 endif()
 
 function(ayana_add_shaders target)
-    cmake_parse_arguments(ARG "" "" "SOURCES;INCLUDE_DIRS" ${ARGN})
+    cmake_parse_arguments(ARG "" "" "SOURCES;RAYS;INCLUDE_DIRS" ${ARGN})
     if(NOT AYANA_SLANGC)
         message(FATAL_ERROR "ayana_add_shaders: slangc was not found")
     endif()
 
     set(_outdir ${CMAKE_CURRENT_BINARY_DIR}/generated/shaders)
-    set(_targets metal spirv)
-    if(AYANA_RHI_D3D12)
-        list(APPEND _targets dxil)
-    endif()
     set(_includes "")
     set(_folders "")
     foreach(_dir IN LISTS ARG_INCLUDE_DIRS)
@@ -50,7 +47,11 @@ function(ayana_add_shaders target)
     endforeach()
 
     set(_headers "")
-    foreach(_src IN LISTS ARG_SOURCES)
+    foreach(_src IN LISTS ARG_SOURCES ARG_RAYS)
+        set(_targets metal spirv)
+        if(AYANA_RHI_D3D12 AND NOT _src IN_LIST ARG_RAYS) # Direct3D 12 doesn't trace rays yet (D-385)
+            list(APPEND _targets dxil)
+        endif()
         get_filename_component(_abs ${_src} ABSOLUTE)
         get_filename_component(_name ${_src} NAME_WE)
         string(MAKE_C_IDENTIFIER ${_name} _ident)

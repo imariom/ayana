@@ -5,6 +5,8 @@
 
 #include <ayana/shaders/mesh_pbr.h>
 #include <ayana/shaders/mesh_rich.h>
+#include <ayana/shaders/mesh_pbr_rays.h>
+#include <ayana/shaders/mesh_rich_rays.h>
 #include <ayana/shaders/virtual_geometry.h>
 
 #include <algorithm>
@@ -452,6 +454,8 @@ rhi::PipelineHandle VirtualGeometry::pipeline(Look look) {
     rhi::PipelineHandle& p = m_draw[look.value()];
     if (p) return p;
     const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
+        if (look.rich && look.rays) return m_ctx.shader(shaders::mesh_rich_rays::codes(), stage, entry, entry);
+        if (look.rays) return m_ctx.shader(shaders::mesh_pbr_rays::codes(), stage, entry, entry);
         if (look.rich) return m_ctx.shader(shaders::mesh_rich::codes(), stage, entry, entry);
         return m_ctx.shader(shaders::mesh_pbr::codes(), stage, entry, entry);
     };
