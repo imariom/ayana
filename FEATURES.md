@@ -106,7 +106,7 @@ Last checked against the code on 2026-12-27.
 | Follow camera and parallax | Dead zone, bounds, zoom, shake and layers that move slower | D-218, D-219 | |
 | Tilemaps | Large maps with layers and merged collision | D-217 | Normal maps on tiles |
 | Isometric and hexagonal grids | Painting, collision, shadows, sorting, pathfinding and scripts on diamonds and hexagons | D-377 | Terrains that fit hexagons; heights |
-| Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376 | Zstandard; mirrored tiles' own collision shapes |
+| Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376, [Two Maps](docs/samples/two-maps.md) | Zstandard; mirrored tiles' own collision shapes |
 | Terrains and area painting | Tiles pick their own edges; a painted forest makes its own tiles by rules | D-222, D-283 | |
 | Animation | Clips with events, and state machines | D-190 | |
 | Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Keying a pose in the view |

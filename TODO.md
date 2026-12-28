@@ -807,7 +807,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: sample maps from both import with layers and collision, and reimport on save
   - Depends on: 1.7
   - Approach: a map is read as a prefab, so placing it, reimport and packaging are the prefabs' own
-  - Docs: manual 2d/ldtk-and-tiled, tutorial tiled-level
+  - Docs: manual 2d/ldtk-and-tiled, tutorial tiled-level, docs/samples/two-maps
 
 - [x] **6.4 Isometric and hexagonal grids** `[2D]` `[L]` (D-377)
   - Why: supports more kinds of strategy and role-playing games

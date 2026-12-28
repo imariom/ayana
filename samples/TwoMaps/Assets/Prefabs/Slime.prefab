@@ -1,0 +1,12 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Slime"
+
+entity 70b38f66559ea5982a26abad9aadfdcc {
+  EntityInfo { name "Slime" tag "Enemy" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  SpriteRenderer { texture @943766e8a3f9a44aa69b6a79b2a27284 "Textures/slime.png" columns 2 rows 1 order 15 pixelsPerUnit 16 frameCount 2 fps 3 }
+  RigidBody2D { type Kinematic }
+  Collider2D { shape Circle radius 0.35 offset (0 -0.1) sensor true }
+  Scripts { entries [ { id 294431f16ffc94bf13a9a59e4804b3f5 language Lua path "Scripts/slime.lua" className "" enabled true properties [ { name "speed" type Number number 1.5 } ] } ] }
+}
