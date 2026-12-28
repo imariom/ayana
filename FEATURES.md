@@ -190,7 +190,7 @@ Last checked against the code on 2026-12-27.
 | Scenes and objects | Load, add and unload scenes, prefabs by path, objects that survive | D-178, D-179 | |
 | Save data | By key or by file, never half written | D-180 | |
 | Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
-| Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375 | A camera that draws into a texture |
+| Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | A camera that draws into a texture |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
 | Debugging | Attach a debugger to C# and C++, and draw debug shapes | D-064, D-186 | Tried on macOS only |
 
