@@ -1,0 +1,2 @@
+shader = Materials/burning.shader
+blend = cutout

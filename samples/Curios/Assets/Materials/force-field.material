@@ -1,0 +1,2 @@
+shader = Materials/force-field.shader
+blend = transparent
