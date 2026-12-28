@@ -108,7 +108,8 @@ def main(builder: str, source: str, build: str, languages: str, window: bool) ->
         count = packed.count(b"Imported/") - shaders
         if count != 2:  # as a color, and as a normal map
             raise SystemExit(f"FAILED: {count} compressed textures in the pack, not 2")
-        if shaders != 2 * (2 if mac else 1):  # the project's and the one style it names, which is for meshes; for Metal and Vulkan
+        # The project's and the one style it names, which is for meshes: for Metal and Vulkan on a Mac, Vulkan and Direct3D 12 on Windows, Vulkan on Linux.
+        if shaders != 2 * (1 if sys.platform.startswith("linux") else 2):
             raise SystemExit(f"FAILED: {shaders} compiled shaders in the pack")
         print("textures and shaders ok")
 
