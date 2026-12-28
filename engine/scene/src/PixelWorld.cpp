@@ -25,12 +25,6 @@ u32 mix(u32 x) {
 u32 hash3(u32 a, u32 b, u32 c) { return mix(a * 73856093u ^ mix(b * 19349663u ^ mix(c * 83492791u + 1u))); }
 float unit(u32 h) { return static_cast<float>(h & 0xffffff) / 16777216.0f; }
 
-// Shared by every pixel world: the workers that step its chunks.
-JobSystem& workers() {
-    static JobSystem jobs;
-    return jobs;
-}
-
 u32 rgba(u32 r, u32 g, u32 b, u32 a) { return r | g << 8 | b << 16 | a << 24; }
 
 // A cell's color: its material's, a little lighter or darker by where it is; fire flickers as it burns down.
@@ -337,7 +331,7 @@ void stepPixelWorld(PixelWorld& w) {
                 s.chunk(due[0] % cx, due[0] / cx);
                 continue;
             }
-            workers().parallelFor(static_cast<u32>(due.size()), 1, [&](u32 begin, u32 end) {
+            sharedWorkers().parallelFor(static_cast<u32>(due.size()), 1, [&](u32 begin, u32 end) {
                 for (u32 k = begin; k < end; ++k) s.chunk(due[k] % cx, due[k] / cx);
             });
         }

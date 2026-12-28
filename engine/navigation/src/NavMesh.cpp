@@ -292,19 +292,23 @@ public:
     }
 
     i32 addWalker(vec3 at, const NavigationAgent& agent, float speed) override {
-        if (!m_crowd) {
-            m_crowd.reset(dtAllocCrowd());
-            if (!m_crowd || !m_crowd->init(256, 2.0f, m_mesh.get())) return -1;
-        }
+        if (m_walkers == (m_crowd ? m_crowd->getAgentCount() : 0) && !grow()) return -1;
+        dtPolyRef ref = 0;
+        float there[3];
+        if (!find(at, ref, there)) return -1;
         const dtCrowdAgentParams p = paramsOf(agent, speed);
-        const int id = m_crowd->addAgent(f(at), &p);
+        const int id = m_crowd->addAgent(there, &p);
+        if (id >= 0) ++m_walkers;
         if (id >= 0 && m_crowd->getAgent(id)->state == DT_CROWDAGENT_STATE_INVALID) {
-            m_crowd->removeAgent(id);
+            removeWalker(id);
             return -1;
         }
         return id;
     }
-    void removeWalker(i32 id) override { m_crowd->removeAgent(id); }
+    void removeWalker(i32 id) override {
+        m_crowd->removeAgent(id);
+        --m_walkers;
+    }
     void setWalker(i32 id, const NavigationAgent& agent, float speed) override {
         const dtCrowdAgentParams p = paramsOf(agent, speed);
         m_crowd->updateAgentParameters(id, &p);
@@ -312,7 +316,21 @@ public:
     bool send(i32 id, vec3 to) override {
         dtPolyRef ref = 0;
         float at[3];
-        return find(to, ref, at) && !path(v3(m_crowd->getAgent(id)->npos), to).empty() && m_crowd->requestMoveTarget(id, ref, at);
+        if (!find(to, ref, at)) return false;
+        dtCrowdAgent* a = m_crowd->getEditableAgent(id);
+        dtPolyRef way[1024];
+        int count = 0;
+        const dtPolyRef from = a->corridor.getFirstPoly();
+        if (!from || dtStatusFailed(m_query->findPath(from, ref, a->npos, at, &m_filter, way, &count, 1024)) || count == 0 || way[count - 1] != ref) return false;
+        if (!m_crowd->requestMoveTarget(id, ref, at)) return false;
+        if (count <= kWay) { // it's found already: a crowd that's sent off all at once would wait for Detour to find them again, a few in each step
+            a->corridor.setCorridor(at, way, count);
+            a->boundary.reset();
+            a->partial = false;
+            a->targetState = DT_CROWDAGENT_TARGET_VALID;
+            a->targetReplanTime = 0.0f;
+        }
+        return true;
     }
     void halt(i32 id) override { m_crowd->resetMoveTarget(id); }
     void place(i32 id, vec3 at) override {
@@ -349,6 +367,24 @@ private:
     bool find(vec3 point, dtPolyRef& ref, float* at) const {
         return dtStatusSucceed(m_query->findNearestPoly(f(point), m_reach, &m_filter, &ref, at)) && ref != 0;
     }
+    // Detour's crowd has a fixed size, so a full one's walkers move to a larger one. They keep their numbers: it was full, and gives them out in order.
+    bool grow() {
+        const int count = m_crowd ? m_crowd->getAgentCount() : 0;
+        Owned<dtCrowd, dtFreeCrowd> next(dtAllocCrowd());
+        // Its grid's cells are three times the radius given: small enough that a dense crowd isn't all in one.
+        if (!next || !next->init(count ? count * 4 : 64, std::max(m_radius, 0.3f) * 1.5f, m_mesh.get())) return false;
+        for (int i = 0; i < count; ++i) {
+            const dtCrowdAgent& old = *m_crowd->getAgent(i);
+            const int id = next->addAgent(old.npos, &old.params);
+            dtCrowdAgent* a = next->getEditableAgent(id);
+            dtVcopy(a->vel, old.vel);
+            dtVcopy(a->nvel, old.nvel);
+            dtVcopy(a->dvel, old.dvel);
+            if (old.targetState != DT_CROWDAGENT_TARGET_NONE && old.targetState != DT_CROWDAGENT_TARGET_FAILED) next->requestMoveTarget(id, old.targetRef, old.targetPos);
+        }
+        m_crowd = std::move(next);
+        return true;
+    }
     dtCrowdAgentParams paramsOf(const NavigationAgent& a, float speed) const {
         dtCrowdAgentParams p{};
         p.radius = std::max(a.radius, 0.01f);
@@ -367,6 +403,8 @@ private:
     Owned<dtNavMesh, dtFreeNavMesh> m_mesh;
     Owned<dtNavMeshQuery, dtFreeNavMeshQuery> m_query;
     Owned<dtCrowd, dtFreeCrowd> m_crowd; // made when someone walks
+    static constexpr int kWay = 256; // the longest way that dtCrowd keeps, in polygons
+    int m_walkers = 0;
     dtQueryFilter m_filter;
     float m_reach[3] = {1.0f, 2.0f, 1.0f}; // how far from the mesh a point may be
     float m_radius = 0.0f;

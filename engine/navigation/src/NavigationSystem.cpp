@@ -23,8 +23,27 @@ std::vector<vec3> levelTriangles(const Scene& scene, const assets::AssetDatabase
     return physics->standingTriangles(copy);
 }
 
+NavigationSystem::Walker* NavigationSystem::walkerOf(EntityId e) {
+    const auto it = m_places.find(e);
+    return it == m_places.end() ? nullptr : &m_walkers[it->second];
+}
+
+void NavigationSystem::leave(EntityId e) {
+    const auto it = m_places.find(e);
+    if (it == m_places.end()) return;
+    const usize at = it->second;
+    if (const auto m = m_maps.find(m_walkers[at].map); m != m_maps.end() && m->second) m->second->removeWalker(m_walkers[at].id);
+    m_places.erase(it);
+    if (at + 1 < m_walkers.size()) {
+        m_walkers[at] = m_walkers.back();
+        m_places[m_walkers[at].entity] = at;
+    }
+    m_walkers.pop_back();
+}
+
 void NavigationSystem::reset() {
     m_walkers.clear();
+    m_places.clear();
     m_maps.clear();
 }
 
@@ -62,16 +81,16 @@ bool NavigationSystem::walk(Scene& scene, EntityId e, EntityId map, vec3 to, flo
     const vec3 at = scene.worldMatrix(e).cols[3].xyz();
     const NavigationAgent* own = scene.get<NavigationAgent>(e);
     NavigationAgent agent = own ? *own : NavigationAgent{.radius = scene.get<NavigationMesh>(map)->agentRadius, .height = scene.get<NavigationMesh>(map)->agentHeight};
-    auto w = std::ranges::find(m_walkers, e, &Walker::entity);
-    if (w != m_walkers.end() && w->map != map) {
-        if (const auto old = m_maps.find(w->map); old != m_maps.end() && old->second) old->second->removeWalker(w->id);
-        m_walkers.erase(w);
-        w = m_walkers.end();
+    Walker* w = walkerOf(e);
+    if (w && w->map != map) {
+        leave(e);
+        w = nullptr;
     }
-    if (w == m_walkers.end()) {
+    if (!w) {
         const i32 id = m->addWalker(at, agent, speed);
         if (id < 0) return false; // it isn't on the mesh: there's no way from here
-        w = m_walkers.insert(m_walkers.end(), {.entity = e, .map = map, .id = id});
+        m_places[e] = m_walkers.size();
+        w = &m_walkers.emplace_back(Walker{.entity = e, .map = map, .id = id});
     } else {
         m->setWalker(w->id, agent, speed);
         m->place(w->id, at);
@@ -86,12 +105,13 @@ bool NavigationSystem::walk(Scene& scene, EntityId e, EntityId map, vec3 to, flo
 }
 
 bool NavigationSystem::walking(EntityId e) const {
-    return std::ranges::any_of(m_walkers, [&](const Walker& w) { return w.entity == e && w.going; });
+    const auto it = m_places.find(e);
+    return it != m_places.end() && m_walkers[it->second].going;
 }
 
 void NavigationSystem::stop(Scene& scene, EntityId e) {
-    const auto w = std::ranges::find(m_walkers, e, &Walker::entity);
-    if (w == m_walkers.end() || !w->going) return;
+    Walker* w = walkerOf(e);
+    if (!w || !w->going) return;
     w->going = false;
     if (const auto m = m_maps.find(w->map); m != m_maps.end() && m->second) m->second->halt(w->id);
     if (scene.exists(e)) move(scene, *w, {}, 0.0f);
@@ -121,13 +141,10 @@ void NavigationSystem::update(Scene& scene, float step) {
     if (m_walkers.empty() || step <= 0.0f) return;
     step = std::min(step, 0.1f); // after a long frame: no leaps
     AYANA_PROFILE_SCOPE_IN(Game, "Navigation");
-    std::erase_if(m_walkers, [&](const Walker& w) {
-        const auto m = m_maps.find(w.map);
-        const bool gone = !scene.exists(w.map) || m == m_maps.end() || !m->second;
-        if (!gone && scene.exists(w.entity) && scene.isActiveInHierarchy(w.entity)) return false;
-        if (!gone) m->second->removeWalker(w.id);
-        return true;
-    });
+    for (usize i = m_walkers.size(); i-- > 0;) { // from the end: the last one takes the place of one that leaves
+        const Walker& w = m_walkers[i];
+        if (!scene.exists(w.map) || !scene.exists(w.entity) || !scene.isActiveInHierarchy(w.entity)) leave(w.entity);
+    }
     std::erase_if(m_maps, [&](const auto& m) { return !scene.exists(m.first); });
     for (const Walker& w : m_walkers) m_maps.at(w.map)->place(w.id, scene.worldMatrix(w.entity).cols[3].xyz());
     for (const auto& [e, map] : m_maps)

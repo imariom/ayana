@@ -1462,6 +1462,8 @@ struct Animator3D {
     bool loop = true;
     AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Seconds it takes to change from one clip to another")
     float fade = 0.2f;
+    AYANA_FIELD(Tooltip = "Starts somewhere in its first clip instead of at the beginning, each object at a place of its own: a crowd then doesn't walk in step")
+    bool startAnywhere = false; // D-386
     AYANA_FIELD(Asset = Animator, Tooltip = "Plays states and the transitions between them, instead of Clip (D-262)")
     std::string animator;
     AYANA_FIELD(Tooltip = "The way its root joint walks and turns in the clips moves the object, or its Character Controller 3D, instead of the model in its place")
