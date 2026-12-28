@@ -854,7 +854,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: games get text scaling, color-blind filters and captions; builds run from one command in CI; analytics is opt-in
   - Depends on: 0.14
   - Approach: three separate pieces; accessibility first
-  - Docs: manual ship/accessibility, ship/analytics and ship/build-automation, tutorials settings-for-everyone, what-players-do
+  - Docs: manual ship/accessibility, ship/analytics and ship/build-automation, tutorials settings-for-everyone, what-players-do, docs/samples/market-day
 
 - [x] **6.10 Ray tracing** `[3D]` `[XL]` (D-385)
   - Why: higher image quality on strong hardware
@@ -870,7 +870,7 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Done when: 1,000 animated agents move at 60 frames per second
   - Depends on: 3.7, 3.9, 3.11
   - Approach: Detour Crowd with GPU skinning
-  - Docs: manual 3d/crowds, tutorial busy-square
+  - Docs: manual 3d/crowds, tutorial busy-square, docs/samples/market-day
 
 ## Backlog: good-to-have features
 
