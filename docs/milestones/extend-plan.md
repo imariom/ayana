@@ -33,7 +33,8 @@ character ahead so that it answers at once. A host is a player's own game, or `a
 **Not in it:** joining over the internet by a code (it needs a service that someone runs and pays for), voice, and undoing whole
 physics worlds. Objects that physics moves belong to the host.
 
-**The risk is c:** a predicted character replays its last inputs from the host's answer. It's tried first, right after a and b.
+**The risk was c:** a predicted character that the host disagrees with. It was tried first, right after a and b, and works without
+replaying inputs (D-400).
 
 ## 7.2 Plugin API, packages and mods
 

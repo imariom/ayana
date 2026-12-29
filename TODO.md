@@ -886,7 +886,7 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - Approach: GameNetworkingSockets; the host decides, shared values are marked in the reflection, one's own character is predicted
   - [x] a. The connection (`engine/net`, D-398)
   - [x] b. Shared objects (`engine/multiplayer`, D-399)
-  - [ ] c. Movement: smoothing and prediction
+  - [x] c. Movement: smoothing and prediction (D-400)
   - [ ] d. Scripts
   - [ ] e. The editor: several players, a Network panel
   - [ ] f. The sample Dust Relay, the manual and a tutorial

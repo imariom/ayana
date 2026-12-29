@@ -302,7 +302,7 @@ TEST_CASE("a shared scene on a bad line, and with someone who sends nonsense" * 
                 if (asked) continue;
                 asked = true; // the first is the scene: "loaded"
                 Writer w;
-                w.number<u8>(7);
+                w.number<u8>(8);
                 w.bytes(std::span(m.bytes).subspan(1, 4));
                 ear.send(kHost, w.data(), Delivery::Sure);
             }
@@ -354,7 +354,7 @@ TEST_CASE("a shared scene on a bad line, and with someone who sends nonsense" * 
         liar.send(ben, hello.data(), Delivery::Sure);
         for (int i = 0; i < 40; ++i) {
             Writer w;
-            w.number(static_cast<u8>(2 + random() % 5));
+            w.number(static_cast<u8>(2 + random() % 6));
             w.number<u32>(1);
             const u32 n = random() % 60;
             for (u32 k = 0; k < n; ++k) w.number(static_cast<u8>(random() % 3 ? random() % 4 : random()));

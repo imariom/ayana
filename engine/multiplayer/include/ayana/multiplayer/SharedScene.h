@@ -4,11 +4,16 @@
 #include "ayana/scene/Scene.h"
 
 #include <functional>
+#include <span>
+#include <vector>
 #include <memory>
 #include <string>
 
 // A scene that everyone in a session has a copy of (D-399). The host's is the true one: each step it says which Network Objects came,
 // changed and went, and the others make theirs like it. Everything else in the scene is each player's own.
+//
+// What a player moves themselves can't wait for the host (D-400): it runs ahead here with the same input that the host gets, and the
+// host's answers pull it right where they differ. What others move is shown a moment late, between two places that are known.
 
 namespace ayana::net {
 
@@ -20,6 +25,7 @@ public:
         std::function<void(scene::EntityId)> remove;                                      // with what's under it
         std::function<void(scene::EntityId)> moved;                                       // its Transform was set
         std::function<void(const std::string& scene)> load; // someone who joined: load it, then call loaded()
+        std::function<std::vector<u8>()> input;             // what this player holds and points at, for a step: up to kMostInput bytes
     };
 
     SharedScene(Session& session, scene::Scene& scene, Hooks hooks);
@@ -30,7 +36,11 @@ public:
     // The scene was loaded: the host's others load it too; someone who joined is now told what's in it.
     void loaded(const std::string& path);
     // What came in since: once a frame, before the game's step.
-    void receive();
+    void receive(float dt = 1.0f / 60.0f);
+    // A fixed step of the game begins: before its scripts, with every object where the last step left it.
+    void beginStep();
+    // The input that a player's objects run on in this step, on the host and for the player alike. Empty: none came yet.
+    std::span<const u8> inputOf(PlayerId player) const;
     // What changed since: after the step. Only the host has something to say.
     void send();
 
@@ -43,6 +53,11 @@ public:
 
     // The session's, once this has dealt with them.
     bool nextEvent(Event& out);
+
+    static constexpr usize kMostInput = 256;
+
+    // How far this player's own objects were from the host's answer, at the last one (world units). 0 on the host.
+    float lastError() const;
 
     struct Traffic {
         u64 messages = 0, bytes = 0; // sent and received, of objects
