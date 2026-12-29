@@ -1,4 +1,5 @@
 #include "SceneViewPanel.h"
+#include "../app/FirstSteps.h"
 
 #include <ayana/scene/Procedural.h>
 
@@ -953,6 +954,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                 ctx.particlesPaused = !ctx.particlesPaused;
         }
     }
+    FirstSteps::draw(ctx, min, max, emitter ? h + 8.0f : 0.0f);
 }
 
 void SceneViewPanel::drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius) {

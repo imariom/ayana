@@ -74,7 +74,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes"};
 
 } // namespace
 
@@ -740,6 +740,71 @@ void EditorApp::debugWorkflow() {
         click("add");
         hover("add.Light");
         w.then(4, [expect] { expect(w.find("help.tip") != nullptr, "and so does its row in Add Component"); });
+    }
+
+    if (name == "first-steps") { // the card for someone's first minutes (D-397)
+        static scene::EntityId box;
+        static const auto steps = [this] { return m_ctx.firstSteps; };
+        w.then(3, [this, expect] {
+            expect(steps() == FirstSteps::kClosed && !w.find("steps.card"), "a scripted run doesn't get the card");
+            m_ctx.dimension = 0;
+            box = m_scene.create("Box");
+            m_scene.set(box, scene::MeshRenderer{});
+            m_commands.markEdit("A box");
+            m_ctx.selectOnly(scene::kNoEntity);
+            m_ctx.firstSteps = 0;
+        });
+        w.then(4, [expect] {
+            expect(w.find("steps.card") != nullptr && steps() == 0, "it opens with nothing done");
+        });
+        click("steps.card");
+        w.then(3, [this, expect] { expect(m_ctx.selected == scene::kNoEntity, "a click on the card doesn't reach the scene"); });
+        w.then(3, [this] { ImGui::GetIO().AddMousePosEvent(m_ctx.viewportPos.x + m_ctx.viewportSize.x * 0.5f, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.4f); });
+        w.then(4, [this] { m_camera.position.x += 1.0f; }); // as a scene that opens does
+        w.then(3, [this, expect] {
+            expect(m_ctx.viewportHovered && steps() == 0, "a view that moves by itself doesn't count, though the mouse is over it");
+            platform::Event wheel;
+            wheel.type = platform::EventType::MouseWheel;
+            wheel.wheelY = 1.0f;
+            m_debugEvents.push_back(wheel);
+        });
+        w.then(3, [this, expect] {
+            expect(steps() == 1 << FirstSteps::Look, "moved with the wheel, it does");
+            m_ctx.selectOnly(box);
+        });
+        w.then(3, [this, expect] {
+            expect(steps() == (1 << FirstSteps::Look | 1 << FirstSteps::Select), "a selected object ticks the second, and not the third");
+            m_scene.transform(box).position.x += 1.0f;
+            m_commands.markEdit("Move");
+        });
+        w.then(3, [this, expect] {
+            expect(steps() >> FirstSteps::Move & 1, "moving it ticks the third");
+            play();
+        });
+        w.then(5, [this, expect] {
+            expect(m_ctx.playing && (steps() >> FirstSteps::Play & 1) && !(steps() >> FirstSteps::Save & 1), "Play ticks the fourth");
+            stop();
+        });
+        w.then(4, [this, expect] {
+            const std::string file = m_scenePath;
+            m_scenePath = (std::filesystem::temp_directory_path() / "ayana-first-steps.scene").string(); // not over the sample's
+            expect(saveScene() && steps() == FirstSteps::kAll, "and saving the last");
+            std::error_code ec;
+            std::filesystem::remove(m_scenePath, ec);
+            m_scenePath = file;
+            showPanel("Scene");
+        });
+        w.then(4, [] {});
+        click("steps.done");
+        w.then(4, [expect] { expect(steps() == FirstSteps::kClosed && !w.find("steps.card"), "Done puts it away"); });
+        w.then(1, [this] { m_ctx.firstSteps = 0; });
+        w.then(4, [] {});
+        click("steps.close");
+        w.then(4, [expect] {
+            expect(steps() == FirstSteps::kClosed, "and so does its close button");
+            Preferences p;
+            expect(p.firstSteps == FirstSteps::kClosed && p.set("first_steps=3") && p.firstSteps == 3, "settings remember how far it is");
+        });
     }
 
     if (name == "shapes") { // a path's points and curves with the mouse, and the other kinds of shape (D-379)

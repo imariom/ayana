@@ -65,6 +65,7 @@ struct Preferences {
     bool panelWindows = true; // panels outside the main window are windows of their own (D-241)
     bool throttleUnfocused = true; // about 10 fps while the window isn't focused
     bool statusStats = true;       // the frame rate and memory in the status bar (off for clean screenshots)
+    int firstSteps = -1; // EditorContext's: how far the First Steps card is, or closed (D-397)
     // Layout (View > Layout)
     std::string layout = "Default";
     // AI (Preferences > AI, M3-B1): what Assist talks to. Keys are never here: they're in the OS's store (D-197).

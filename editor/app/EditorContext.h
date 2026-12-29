@@ -152,6 +152,8 @@ struct EditorContext {
     const platform::InputState* input = nullptr;
     const FrameTimer* timer = nullptr;
 
+    int firstSteps = -1; // the First Steps card: a bit for each step that's done, or closed (FirstSteps.h)
+
     // Scene viewport (owned by the SceneView panel, rendered by EditorApp).
     rhi::TextureHandle viewportTexture;
     u32 viewportWidth = 0;

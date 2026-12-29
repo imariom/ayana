@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/FirstSteps.h"
 #include "app/NavigationMeshes.h"
 #include "EditorContext.h"
 #include "FontPicker.h"
@@ -692,6 +693,7 @@ private:
     float m_viewDistance = 8.0f; // from the 3D view's camera to what it last framed
     render::Camera2D m_camera2D;
     render::Camera2DController m_pan2D;
+    FirstSteps m_firstSteps;
     platform::InputState m_input;
     FrameTimer m_timer;
     EditorContext m_ctx;

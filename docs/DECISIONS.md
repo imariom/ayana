@@ -4150,6 +4150,13 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-397 First Steps (2026-12-29)
+
+* **A card in the Scene view's corner, not a tour.** Five things to do: look around, select, move, play, save. Each is ticked off by
+  doing it, in any order; the next one shows how. Nothing is dimmed or blocked, and it closes at any time.
+* **Once, by itself:** when there are no settings yet, so whoever already uses the editor never sees it. The settings remember how
+  far it is; Help > First Steps brings it back from the start. Scripted runs and pictures don't get it.
+
 ## D-396 Every component says what it's for (2026-12-29)
 
 * **A sentence or two, for someone new:** what it does, and what else the object needs. It's the component's `Tooltip` in the
