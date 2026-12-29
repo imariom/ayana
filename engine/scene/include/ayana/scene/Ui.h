@@ -44,7 +44,8 @@ enum class UiRenderMode : u8 {
 };
 
 // The root of a UI: everything under it with a UI Rect is laid out on the screen.
-AYANA_COMPONENT(DisplayName = "UI Canvas", Category = "UI", Icon = "app-window")
+AYANA_COMPONENT(DisplayName = "UI Canvas", Category = "UI", Icon = "app-window",
+                Tooltip = "The screen that UI elements are on. Put every element under an object with one.")
 struct UiCanvas {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "The size the UI is designed at, in canvas units")
@@ -78,7 +79,8 @@ struct UiCanvas {
 // top-left; 1, 1 = bottom-right). With both anchors at one point, `position` is the pivot's offset from it and
 // `size` the element's size. When the anchors are apart on an axis, the element stretches with the parent:
 // `size` is then how much bigger (or, negative, smaller) than the anchored area it is.
-AYANA_COMPONENT(DisplayName = "UI Rect", Category = "UI", Icon = "frame")
+AYANA_COMPONENT(DisplayName = "UI Rect", Category = "UI", Icon = "frame",
+                Tooltip = "Where a UI element is and how large. Its anchors tie it to a side, a corner or the whole of its parent.")
 struct UiRect {
     math::vec2 position{};
     math::vec2 size{100.0f, 100.0f};
@@ -113,7 +115,8 @@ enum class UiAlign : u8 { Start, Center, End, Stretch };
 
 // Places the element's children (D-106), in Hierarchy order, instead of their anchors: in a row, a column or a
 // grid. Inactive children take no room. Children keep their own size, except where Stretch says otherwise.
-AYANA_COMPONENT(DisplayName = "UI Layout", Category = "UI", Icon = "columns")
+AYANA_COMPONENT(DisplayName = "UI Layout", Category = "UI", Icon = "columns",
+                Tooltip = "Places the elements under this one for you, in a row, a column or a grid.")
 struct UiLayout {
     bool enabled = true;
     UiLayoutMode mode = UiLayoutMode::Row;
@@ -162,7 +165,8 @@ struct UiEventHandler {
 };
 
 // The element's other event handlers (polish 3.17), beside its On Click, On Value Changed and On Submit.
-AYANA_COMPONENT(DisplayName = "UI Events", Category = "UI", Icon = "pointer-click")
+AYANA_COMPONENT(DisplayName = "UI Events", Category = "UI", Icon = "pointer-click",
+                Tooltip = "Runs script functions when more happens to the element than a click, such as the mouse entering it.")
 struct UiEvents {
     std::vector<UiEventHandler> handlers;
 };
@@ -180,7 +184,8 @@ enum class UiKeyAction : u8 {
 };
 
 // A key of an on-screen keyboard: a button that types into the field the keyboard is open for.
-AYANA_COMPONENT(DisplayName = "UI Keyboard Key", Category = "UI", Icon = "type")
+AYANA_COMPONENT(DisplayName = "UI Keyboard Key", Category = "UI", Icon = "type",
+                Tooltip = "One key of an on-screen keyboard.")
 struct UiKeyboardKey {
     UiKeyAction action = UiKeyAction::Character;
     AYANA_FIELD(Tooltip = "Character: what it types (lower case; Shift capitalises letters)")
@@ -190,7 +195,8 @@ struct UiKeyboardKey {
 // An on-screen keyboard (polish 3.26): shown, with its first key focused, when a gamepad starts typing in a text
 // input; its keys (UI Keyboard Key) type into that field. Done submits, the gamepad's East button (or Escape)
 // cancels; either way it hides and the focus goes back to the field. Create > UI > On-Screen Keyboard makes one.
-AYANA_COMPONENT(DisplayName = "UI Keyboard", Category = "UI", Icon = "type")
+AYANA_COMPONENT(DisplayName = "UI Keyboard", Category = "UI", Icon = "type",
+                Tooltip = "An on-screen keyboard that appears when a gamepad starts typing in a text input.")
 struct UiKeyboard {
     bool enabled = true;
 
@@ -258,7 +264,8 @@ struct UiTweenTrack {
 // Animates an element and everything on it (polish 3.25): moves, scales, fades and tints, drawn over where layout
 // put it (clicks still go to that place). Before it first plays the element looks as designed; after a Once track
 // finishes it holds its end. Plays in the game and in the UI Designer's Preview.
-AYANA_COMPONENT(DisplayName = "UI Tween", Category = "UI", Icon = "sparkles")
+AYANA_COMPONENT(DisplayName = "UI Tween", Category = "UI", Icon = "sparkles",
+                Tooltip = "Animates the element: moves, scales, fades or tints it.")
 struct UiTween {
     bool enabled = true;
     UiTweenStart start = UiTweenStart::OnShow;
@@ -295,7 +302,8 @@ enum class UiTransition : u8 {
 
 // Something to press (D-107): the mouse, a touch, or (3.8) the keyboard and gamepad. Its look follows its state,
 // through the UI Image on the same element.
-AYANA_COMPONENT(DisplayName = "UI Button", Category = "UI", Icon = "pointer-click")
+AYANA_COMPONENT(DisplayName = "UI Button", Category = "UI", Icon = "pointer-click",
+                Tooltip = "Something to press with the mouse, a touch, the keyboard or a gamepad.")
 struct UiButton {
     AYANA_FIELD(Tooltip = "Off: shown disabled and can't be pressed")
     bool enabled = true;
@@ -371,7 +379,8 @@ struct UiButton {
 };
 
 // Which element the keyboard and gamepad go to from this one (D-108). None: the nearest that way.
-AYANA_COMPONENT(DisplayName = "UI Navigation", Category = "UI", Icon = "move")
+AYANA_COMPONENT(DisplayName = "UI Navigation", Category = "UI", Icon = "move",
+                Tooltip = "Which element the keyboard and gamepad go to next from this one. Left empty, it's the nearest that way.")
 struct UiNavigation {
     ecs::Entity up{};
     ecs::Entity down{};
@@ -388,7 +397,8 @@ enum class UiFillDirection : u8 { LeftToRight, RightToLeft, TopToBottom, BottomT
 
 // A bar that shows a value (D-109). Its Fill element shows the fraction: a Filled image is cut to it, any other
 // is shortened to it along the direction (so a Sliced fill keeps its ends).
-AYANA_COMPONENT(DisplayName = "UI Progress Bar", Category = "UI", Icon = "gauge")
+AYANA_COMPONENT(DisplayName = "UI Progress Bar", Category = "UI", Icon = "gauge",
+                Tooltip = "A bar that shows a value, such as health or loading.")
 struct UiProgressBar {
     float value = 0.5f;
     float min = 0.0f;
@@ -400,7 +410,8 @@ struct UiProgressBar {
 
 // On or off (D-109): a checkbox, or a radio button with a group. Pressing it (a UI Button on the same element)
 // flips it. Its Checkmark element shows only while it's on.
-AYANA_COMPONENT(DisplayName = "UI Toggle", Category = "UI", Icon = "toggle")
+AYANA_COMPONENT(DisplayName = "UI Toggle", Category = "UI", Icon = "toggle",
+                Tooltip = "Something that's on or off: a checkbox, or one choice of a group. Needs a UI Button on the same element.")
 struct UiToggle {
     bool isOn = true;
     AYANA_FIELD(Tooltip = "Shown while on (with what it holds)")
@@ -414,7 +425,8 @@ struct UiToggle {
 // A value the user drags or steps (D-109), between Min and Max. The UI Button on the same element takes the
 // presses; the arrows along its direction step it while it's focused. Fill shows the value as a Progress Bar's
 // does, and Handle is moved to it.
-AYANA_COMPONENT(DisplayName = "UI Slider", Category = "UI", Icon = "sliders")
+AYANA_COMPONENT(DisplayName = "UI Slider", Category = "UI", Icon = "sliders",
+                Tooltip = "A value the player drags between a smallest and a largest. Needs a UI Button on the same element.")
 struct UiSlider {
     float value = 0.5f;
     float min = 0.0f;
@@ -442,7 +454,8 @@ struct UiTextSnapshot {
 // A one-line text field (D-111). The UI Button on the same element gives it hover, focus and its look; a click,
 // or Enter on it while focused, starts editing. Its Text element (a UI Text) shows the text, the placeholder when
 // empty, a caret and the selection, scrolled to keep the caret in view.
-AYANA_COMPONENT(DisplayName = "UI Text Input", Category = "UI", Icon = "text-input")
+AYANA_COMPONENT(DisplayName = "UI Text Input", Category = "UI", Icon = "text-input",
+                Tooltip = "A line of text the player can type in. Needs a UI Button on the same element.")
 struct UiTextInput {
     std::string text;
     std::string placeholder = "Type here...";
@@ -504,7 +517,8 @@ struct UiTextInput {
 // A window onto bigger content (D-110): its Content element moves inside it, and everything under the scroll
 // view is clipped to its rectangle. Scrolled by the wheel, by dragging, by the gamepad's right stick, and to keep
 // the keyboard and gamepad focus in view.
-AYANA_COMPONENT(DisplayName = "UI Scroll View", Category = "UI", Icon = "scroll")
+AYANA_COMPONENT(DisplayName = "UI Scroll View", Category = "UI", Icon = "scroll",
+                Tooltip = "A window onto something larger, which the player scrolls.")
 struct UiScrollView {
     AYANA_FIELD(Tooltip = "The element that scrolls (usually a Column that fits its content)")
     ecs::Entity content{};
@@ -535,7 +549,8 @@ enum class UiScrollbarDirection : u8 { Vertical, Horizontal };
 // A scrollbar for a scroll view (polish 3.22): this element is the track, its Handle shows how much of the content
 // is visible and where. Drag the handle to scroll, or press the track to jump there. Needs a UI Button on the same
 // element (Create adds one); it isn't focused by the keyboard or gamepad, which scroll the view themselves.
-AYANA_COMPONENT(DisplayName = "UI Scrollbar", Category = "UI", Icon = "scroll")
+AYANA_COMPONENT(DisplayName = "UI Scrollbar", Category = "UI", Icon = "scroll",
+                Tooltip = "Shows how far a scroll view is scrolled, and scrolls it when dragged. Needs a UI Button on the same element.")
 struct UiScrollbar {
     AYANA_FIELD(Tooltip = "The scroll view it scrolls")
     ecs::Entity scrollView{};
@@ -562,7 +577,8 @@ enum class UiImageMode : u8 {
 };
 
 // An image, or a plain color without one (a panel).
-AYANA_COMPONENT(DisplayName = "UI Image", Category = "UI", Icon = "image")
+AYANA_COMPONENT(DisplayName = "UI Image", Category = "UI", Icon = "image",
+                Tooltip = "Draws a picture, or a plain color without one.")
 struct UiImage {
     bool enabled = true;
     AYANA_FIELD(Asset = Texture, DisplayName = "Sprite")
@@ -595,7 +611,8 @@ enum class UiTextOverflow : u8 {
     Ellipsis, // shortened to fit, ending in "…"
 };
 
-AYANA_COMPONENT(DisplayName = "UI Text", Category = "UI", Icon = "type")
+AYANA_COMPONENT(DisplayName = "UI Text", Category = "UI", Icon = "type",
+                Tooltip = "Draws text in the UI.")
 struct UiText {
     bool enabled = true;
     AYANA_FIELD(Multiline)

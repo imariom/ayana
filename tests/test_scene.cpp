@@ -1045,3 +1045,15 @@ TEST_CASE("a prefab doesn't take an object's eye and lock, but keeps a UI elemen
     const Scene menu = makePrefab(s, canvas, "UI/Menu.ui");
     CHECK(menu.has<UiEditorFlags>(menu.children(menu.roots().front()).front()));
 }
+
+TEST_CASE("every component that can be added says what it's for (D-396)") {
+    registerReflection();
+    for (const reflect::TypeInfo* t : reflect::registry().components()) {
+        if (t->attributes.flag("Hidden") || t->name.find("Test") == 0) continue; // the reflection tests' own
+        const std::string_view help = t->attributes.text("Tooltip");
+        INFO(t->displayName);
+        CHECK(help.size() > 10);
+        CHECK(help.size() < 200); // a tooltip, not a page
+        CHECK(help.ends_with('.'));
+    }
+}

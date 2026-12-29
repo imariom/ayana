@@ -54,7 +54,7 @@ void closeBody(float bottom) {
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
                      const char* badge, ImU32 badgeColor, const char* trailingIcon,
                      const std::function<void()>& menuItems,
-                     const std::function<void()>& onTitle) {
+                     const std::function<void()>& onTitle, std::string_view help) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     ImGui::PushID(id);
@@ -92,10 +92,19 @@ bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyp
     }
     // Rest of the row toggles too.
     ImGui::SetCursorScreenPos({x, pos.y});
-    if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (x - pos.x) - m.iconButton - 2.0f), h})) open = !open;
+    if (ImGui::InvisibleButton("##title", {ImMax(1.0f, w - (x - pos.x) - m.iconButton - 2.0f - (help.empty() ? 0.0f : h)), h})) open = !open;
     ui::debugRect(std::string("header.") + id);
     if (onTitle) onTitle();
     if (menuItems && over && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) ImGui::OpenPopup("##componentMenu");
+    if (!help.empty()) { // what the component is for, in a sentence or two (D-396)
+        const ImVec2 at{pos.x + w - ImMin(m.iconButton, h - 2.0f) - h, pos.y};
+        ImGui::SetCursorScreenPos(at);
+        ImGui::InvisibleButton("##help", {h, h});
+        const bool hovered = ImGui::IsItemHovered();
+        ui::drawIcon(dl, icons::kCircleHelp, {at.x + h * 0.5f, cy}, m.iconSize - 2.0f, (hovered ? c.textPrimary : c.textMuted).u32());
+        ui::debugRect(std::string("help.") + id);
+        if (hovered && !ui::anyPopupOpen()) ui::helpTooltip(help);
+    }
     if (trailingIcon) {
         const float size = ImMin(m.iconButton, h - 2.0f);
         ImGui::SetCursorScreenPos({pos.x + w - size, pos.y + 1.0f + (h - 1.0f - size) * 0.5f});

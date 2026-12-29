@@ -435,6 +435,8 @@ where there's more room; a context menu opens at the mouse.
 prefab, create, view. An item that doesn't apply now is disabled, not gone, so the others keep their places. Every
 change is one undo step.
 
+**Component help (D-396).** A "?" in `text.muted`, `text.primary` under the mouse, left of a component's menu: a tooltip up to 280px wide.
+
 **Inspector sections (D-317).** `componentHeader` … `endSection`: a strip of 22px over the panel's whole width in
 `section.header` (`section.header.hover` under the mouse), 1px `section.line` on top; from the left: chevron, icon, switch,
 title 12.5 / 600, language badge; ⋮ at the right. A right click on it opens the same menu as ⋮. Below, `section.body`, with 6px

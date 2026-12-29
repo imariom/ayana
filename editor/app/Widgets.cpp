@@ -94,6 +94,15 @@ ImU32 hoverColor(bool hovered, bool held, ImU32 normal, ImU32 hover) {
     return (hovered || held) ? hover : normal;
 }
 
+void helpTooltip(std::string_view text) {
+    if (!ImGui::BeginTooltip()) return;
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 280.0f); // tooltips size to their content, so wrapping needs a width
+    ImGui::TextUnformatted(text.data(), text.data() + text.size());
+    debugRect("help.tip");
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+
 bool iconButton(const char* id, const char* glyph, float size, const char* tooltip, bool active, bool filled) {
     const ThemeColors& c = colors();
     if (size <= 0.0f) size = metrics().iconButton;

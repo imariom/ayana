@@ -24,11 +24,11 @@ void sectionDivider();
 
 // Collapsible component header: chevron, optional enable checkbox, icon, title,
 // badge, and a menu with `menuItems` (the button at the right, or a right click on the header).
-// `onTitle` runs right after the title's click area, for drag and drop.
+// `onTitle` runs right after the title's click area, for drag and drop. `help`: what a "?" beside the menu says (D-396).
 bool componentHeader(const char* id, bool& open, bool* enabled, const char* glyph, ImU32 iconColor, const char* title,
                      const char* badge, ImU32 badgeColor, const char* trailingIcon,
                      const std::function<void()>& menuItems = {},
-                     const std::function<void()>& onTitle = {});
+                     const std::function<void()>& onTitle = {}, std::string_view help = {});
 
 // After a component's header and what it shows: its background ends here (D-317).
 void endSection();
