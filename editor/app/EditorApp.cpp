@@ -462,11 +462,6 @@ bool EditorApp::init() {
         m_reloadStatusTime = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
     });
     installAssetOps();
-    for (const scene::EntityId e : m_scene.all())
-        if (m_scene.has<scene::MeshRenderer>(e)) {
-            m_ctx.selected = e; // the first mesh (the demo cube)
-            break;
-        }
     if (!m_options.selectName.empty())
         for (const scene::EntityId e : m_scene.all())
             if (m_scene.name(e) == m_options.selectName) {

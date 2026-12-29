@@ -141,7 +141,7 @@ struct ThemeMetrics {
     float treeIndent = 16.0f;
     float gripWidth = 11.0f;
     // Radii. Panels, dialogs and menus at most 6 pt; everything inside them at most 2 pt (D-312).
-    float radiusPanel = 6.0f;
+    float radiusPanel = 2.0f; // as what's inside (D-395)
     float radiusTab = 2.0f; // D-069 (STYLE.md had 6)
     float radiusButton = 2.0f;
     float radiusInput = 2.0f;

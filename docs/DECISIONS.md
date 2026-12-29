@@ -4150,6 +4150,19 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-395 Panels have the corners of what's in them (2026-12-29)
+
+* **2 px, at the owner's request,** as buttons, fields, cards and tabs. They had 6 px, and their round corners met square ones a
+  few points away. Panels in windows inside the editor are the same. Dialogs keep 6 px and menus 10.
+
+## D-394 A quieter start (2026-12-29)
+
+* **A scene opens with nothing selected.** It was the first mesh, for the demo cube of the first milestone: usually the ground, with
+  its arrows in the middle of the view.
+* **Names too long for the Hierarchy** end with "…", and show whole under the pointer. They were cut through a letter.
+* The renderer's note that it made room for more meshes is a debug message: the status bar doesn't show those, and the Console
+  hides them behind a button of their own.
+
 ## D-393 The Scene view shows only the selection's colliders at first (2026-12-29)
 
 * In a scene with hundreds of colliders the outlines hid what's being made. **Show > All Colliders** (was Colliders) brings them

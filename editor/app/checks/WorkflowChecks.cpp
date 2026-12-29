@@ -668,6 +668,7 @@ void EditorApp::debugWorkflow() {
             w.then(2, [] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false); });
         };
         w.then(1, [this, expect] {
+            expect(!m_scene.exists(m_ctx.selected), "a scene opens with nothing selected");
             expect(!m_ctx.showColliders, "only the selection's colliders show, until asked for all");
             m_ctx.dimension = 0;
             showPanel("Inspector");

@@ -165,9 +165,9 @@ void ConsolePanel::draw(EditorContext& ctx) {
     const ThemeMetrics& m = metrics();
     pullNewEntries();
 
-    int errors = 0, warnings = 0, infos = 0;
+    int errors = 0, warnings = 0, infos = 0, debugs = 0;
     for (const LogEntry& e : m_entries) {
-        int& count = e.level == LogLevel::Error ? errors : e.level == LogLevel::Warn ? warnings : infos;
+        int& count = e.level == LogLevel::Error ? errors : e.level == LogLevel::Warn ? warnings : e.level == LogLevel::Info ? infos : debugs;
         count += static_cast<int>(std::min<u32>(e.repeats, 1000000));
     }
 
@@ -178,6 +178,11 @@ void ConsolePanel::draw(EditorContext& ctx) {
     filterChip("##warn", icons::kTriangleAlert, c.statusWarning, warnings, "warnings", m_showWarnings);
     ImGui::SameLine();
     filterChip("##info", icons::kInfo, c.statusInfo, infos, "info messages", m_showInfo);
+    if (debugs > 0) { // the engine's notes to itself, hidden until asked for (D-394)
+        ImGui::SameLine();
+        filterChip("##debug", icons::kTerminal, c.textMuted, debugs, "debug messages", m_showDebug);
+        ui::debugRect("console.debug");
+    }
     ImGui::SameLine(0.0f, 8.0f);
     if (textChip("##clear", "Clear", "Clear the Console")) clear();
     { // on the right: only the messages with this text in them (D-335)
@@ -213,7 +218,8 @@ void ConsolePanel::draw(EditorContext& ctx) {
     for (const LogEntry& e : m_entries) {
         if (e.level == LogLevel::Error && !m_showErrors) continue;
         if (e.level == LogLevel::Warn && !m_showWarnings) continue;
-        if (e.level <= LogLevel::Info && !m_showInfo) continue;
+        if (e.level == LogLevel::Info && !m_showInfo) continue;
+        if (e.level == LogLevel::Debug && !m_showDebug) continue;
         if (m_search[0] && !containsText(e.message, m_search) && !(e.diagnostic && containsText(locationLabel(*e.diagnostic), m_search))) continue;
         ++rows;
         const ImVec2 p = ImGui::GetCursorScreenPos();

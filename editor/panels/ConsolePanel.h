@@ -33,7 +33,7 @@ private:
     std::vector<LogEntry> m_entries;
     std::vector<LinkRow> m_linkRows;
     u64 m_lastSequence = 0;
-    bool m_showErrors = true, m_showWarnings = true, m_showInfo = true;
+    bool m_showErrors = true, m_showWarnings = true, m_showInfo = true, m_showDebug = false;
     bool m_scrollToBottom = true;
     char m_command[256] = {};
     char m_search[128] = {};

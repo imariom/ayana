@@ -198,14 +198,14 @@ font atlases (scale by the display's content scale).
 
 ## 4. Spacing, size, shape
 
-The editor is compact: sizes below are about 10% smaller than a typical desktop app. Panels and dialogs
-have corners of at most 6px; nothing inside them is rounder than 2px, except search boxes (D-312). Menus float over
+The editor is compact: sizes below are about 10% smaller than a typical desktop app. Dialogs
+have corners of at most 6px; panels, and everything inside either, 2px (D-395), except search boxes (D-312). Menus float over
 everything and are rounder: 10px, their rows 5px (D-315).
 
 - Base unit 4px. Common steps: 3, 4, 6, 8, 10, 12, 16, 24.
 - **Gap between panels:** 6px. Hovering or dragging the gap shows a 3px rounded bar in its middle, in the
   theme's neutral gray (`text.faint`, `text.muted` while dragging), like VS Code's sash (D-073). Outer window padding: 6px (sides and bottom).
-- **Corner radius:** panels and dialogs 6 · menus 10, their highlight 5 (D-315) · tooltips 3 · everything inside them 2: tabs (top corners, D-069), buttons,
+- **Corner radius:** panels 2, as what's inside them (D-395) · dialogs 6 · menus 10, their highlight 5 (D-315) · tooltips 3 · everything inside them 2: tabs (top corners, D-069), buttons,
   inputs, chips and key caps, cards, viewport chips, switches, checkboxes, progress bars and hover
   backgrounds (D-312) · search boxes stay fully rounded pills.
 - **Heights:** top bar 40px (28px controls) · status bar 30px · panel header 24px ·
@@ -288,7 +288,7 @@ The window can't shrink below what the panels need, and never below 980 × 560.
 
 ## 6. Components
 
-**Panel (card).** `bg.panel`, `border.panel`, radius 6, clipped content.
+**Panel (card).** `bg.panel`, `border.panel`, radius 2, clipped content.
 
 **Panel header / tab strip.** 24px (VS Code-like, D-070), `bg.tabstrip`, bottom border. Left: tabs.
 Only the tabs (and the "LIVE" badge in Play mode, right). A panel's own actions (view toggles, refresh, create, ⋮,
