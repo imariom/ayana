@@ -3,14 +3,14 @@
 Every feature of Ayana in one place: what works today, and what is still to be built. **This file is the one to keep up to date**
 when a feature is added, finished or planned.
 
-Last checked against the code on 2026-12-29.
+Last checked against the code on 2026-12-30.
 
 | Looking for | Go to |
 |---|---|
 | What the engine can do | [Part 1: what works](#part-1-what-works) |
 | What it can't do yet | [Part 2: still to build](#part-2-still-to-build) |
 | Why something works as it does | [docs/DECISIONS.md](docs/DECISIONS.md), by the `D-nnn` numbers here |
-| How finished tasks were planned and checked | [TODO.md](TODO.md), milestones 0 to 6 |
+| How finished tasks were planned and checked | [TODO.md](TODO.md), milestones 0 to 7 |
 
 **How to read it**
 
@@ -231,8 +231,8 @@ None of this is in the games you build (D-043).
 
 # Part 2: still to build
 
-The order within a group isn't a promise. Entries that link to Milestone 6 are in progress or next, in the order of
-[its plan](docs/milestones/tools-plan.md); nothing else here is started.
+The order within a group isn't a promise. The four under Gameplay are in progress or next, in the order of
+[Milestone 7's plan](docs/milestones/extend-plan.md); nothing else here is started.
 
 | Feature | Group | Size | Why |
 |---|---|---|---|
@@ -343,7 +343,7 @@ Size `XL`.
 
 ### Behavior trees and AI perception
 
-Size `L`.
+Size `L`, task [7.3](TODO.md#milestone-7-together-and-extended).
 
 * **Why:** reusable enemy logic
 * **Current state:** none
@@ -353,7 +353,7 @@ Size `L`.
 
 ### Gameplay frameworks
 
-Size `XL`.
+Size `XL`, task [7.4](TODO.md#milestone-7-together-and-extended).
 
 * **Why:** abilities, inventory, quests and dialogue recur in many games
 * **Current state:** sample scripts only
@@ -363,7 +363,7 @@ Size `XL`.
 
 ### Plugin API, packages and mods
 
-Size `XL`.
+Size `XL`, task [7.2](TODO.md#milestone-7-together-and-extended).
 
 * **Why:** lets others extend the editor and games
 * **Current state:** external engine modules (`CMakeLists.txt`) and C++ gameplay modules
@@ -373,13 +373,13 @@ Size `XL`.
 
 ### Multiplayer
 
-Size `XL`.
+Size `XL`, task [7.1](TODO.md#milestone-7-together-and-extended).
 
 * **Why:** a common request that is hard to add late
 * **Current state:** none
 * **Done when:** two players share a scene with prediction under simulated lag
-* **Depends on:** 4.2 for rollback
-* **Approach:** GameNetworkingSockets (BSD) and replicated fields in the manifest
+* **Depends on:** none
+* **Approach:** GameNetworkingSockets (BSD) and replicated fields in the manifest; the host decides
 
 ## Not in any plan yet
 
