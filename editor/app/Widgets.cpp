@@ -21,6 +21,18 @@ ImVec2 textSize(ImFont* font, float size, std::string_view text) {
     return font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.data(), text.data() + text.size());
 }
 
+std::string shortened(ImFont* font, float size, std::string_view text, float width) {
+    if (textSize(font, size, text).x <= width) return std::string(text);
+    constexpr std::string_view kDots = "\xe2\x80\xa6";
+    const float room = width - textSize(font, size, kDots).x;
+    if (room <= 0.0f) return std::string(kDots);
+    const char* end = nullptr;
+    font->CalcTextSizeA(size, room, 0.0f, text.data(), text.data() + text.size(), &end); // where it stops fitting
+    std::string out(text.data(), end);
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out + std::string(kDots);
+}
+
 void drawText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 color, std::string_view text) {
     dl->AddText(font, size, pos, color, text.data(), text.data() + text.size());
 }

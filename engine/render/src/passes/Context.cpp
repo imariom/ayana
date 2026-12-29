@@ -197,7 +197,7 @@ u32 Context::allocFrom(StorageRing& ring, u32& count, void*& cpu) {
     if (u64{ring.head} + count > ring.perFrame && ring.perFrame < ring.maxPerFrame) {
         u32 grown = ring.perFrame;
         while (grown < ring.maxPerFrame && u64{ring.head} + count > grown) grown *= 2;
-        log::info("Renderer: room for {} {} a frame (was {})", grown, ring.what, ring.perFrame);
+        log::debug("Renderer: room for {} {} a frame (was {})", grown, ring.what, ring.perFrame);
         createRing(ring, grown); // the head carries on: this frame's earlier draws used the old buffer
     }
     count = std::min(count, ring.perFrame - ring.head);

@@ -63,6 +63,8 @@ bool slider(const char* id, float& v, float lo, float hi, float step, float widt
 
 // --- Text & icons ---
 ImVec2 textSize(ImFont* font, float size, std::string_view text);
+// The text, or its start and "…" when it's wider than `width`.
+std::string shortened(ImFont* font, float size, std::string_view text, float width);
 void drawText(ImDrawList* dl, ImFont* font, float size, ImVec2 pos, ImU32 color, std::string_view text);
 // Draws an icon glyph centered in a square of `size` at `center`.
 void drawIcon(ImDrawList* dl, const char* icon, ImVec2 center, float size, ImU32 color);

@@ -182,13 +182,14 @@ bool HierarchyPanel::row(EditorContext&, const char* id, int depth, const char* 
     ImFont* font = bold ? fonts().semibold : fonts().regular;
     const float fs = m.fontUi;
     const ImVec2 ts = ui::textSize(font, fs, label);
-    // The name stops before the trailing label (or the row's end): clipped, not drawn over it.
+    // The name stops before the trailing label (or the row's end) with "…", and the pointer shows all of it (D-394).
     const ImVec2 rs = trailing ? ui::textSize(fonts().regular, m.fontCaption, trailing) : ImVec2{};
     const float trailingX = max.x - 10.0f - trailingInset - rs.x;
-    dl->PushClipRect({x, pos.y}, {trailing ? trailingX - 8.0f : max.x - 4.0f - trailingInset, max.y}, true);
+    const float room = (trailing ? trailingX - 8.0f : max.x - 4.0f - trailingInset) - x;
+    const std::string shown = ui::shortened(font, fs, label, room);
+    if (hovered && shown != label && !ui::anyPopupOpen() && ImGui::GetIO().MousePos.x < x + room) ImGui::SetTooltip("%s", label);
     ui::drawText(dl, font, fs, {x, IM_ROUND(cy - ts.y * 0.5f)},
-                 faint ? c.textMuted.u32() : selected ? c.textOnSelected.u32() : c.textPrimary.u32(), label);
-    dl->PopClipRect();
+                 faint ? c.textMuted.u32() : selected ? c.textOnSelected.u32() : c.textPrimary.u32(), shown);
     if (trailing)
         ui::drawText(dl, fonts().regular, m.fontCaption, {trailingX, IM_ROUND(cy - rs.y * 0.5f)}, c.textFaint.u32(), trailing);
     return clicked && !toggled;
