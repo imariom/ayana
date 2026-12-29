@@ -550,6 +550,7 @@ private:
     static constexpr float kSplashSeconds = 1.6f, kSplashW = 644.0f, kSplashH = 420.0f;
     void drawSplash();
     bool hubMotionOn() const; // the Hub animates: not with Reduce motion, nor in checks and screenshots
+    bool m_fillScreen = false;         // the editor's window starts as large as the screen (D-389)
     bool m_editorWindowSaved = false;  // and the editor's size, to give back, is in these
     i32 m_editorWindowW = 0, m_editorWindowH = 0;
     PaletteState m_palette;
@@ -755,6 +756,7 @@ private:
     bool m_running = true;
     bool m_resetLayout = false;
     bool m_layoutBuilt = false;
+    u64 m_dockFrames = 0; // how many frames the panels have been drawn, which the Hub's aren't (D-389)
     int m_focusFrames = 0;
     // Undocking (D-241). Where each panel was last docked: its dock node, and the panels it shared that with.
     struct DockedAt {

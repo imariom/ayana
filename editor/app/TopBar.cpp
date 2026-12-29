@@ -673,7 +673,7 @@ void EditorApp::updateUiWorkspace() {
     // Not while a layout is being applied or focused, nor in Fullscreen Panel or Focus Mode. Nor in the first frames:
     // started from a saved layout, the dock's tabs haven't been laid out yet and every panel still counts as the
     // selected tab, which switched the editor to the UI workspace on every start (D-156).
-    if (!m_layoutBuilt || m_timer.frameIndex() < 3 || m_focusFrames > 0 || !m_pendingLayout.empty() || m_pendingLayoutData || m_fullscreenRestore ||
+    if (!m_layoutBuilt || m_dockFrames < 3 || m_focusFrames > 0 || !m_pendingLayout.empty() || m_pendingLayoutData || m_fullscreenRestore ||
         m_focusMode || !m_uiDesigner)
         return;
     const bool designer = m_uiDesigner->open && m_uiDesigner->tabSelected();
@@ -685,6 +685,7 @@ void EditorApp::updateUiWorkspace() {
         Layout ui = m_uiLayout ? parseLayout(serializeLayout(*m_uiLayout)).value_or(builtinLayout("UI")) : builtinLayout("UI");
         ui.name = "UI";
         keepFloating(ui, now); // undocked panels stay where they are
+        keepSideSizes(ui, now); // and the areas around the viewport as large as they are (D-389)
         m_layoutBeforeUi = std::move(now);
         selectCentralTab(ui, "UiDesigner");
         m_pendingLayoutData = std::move(ui);
@@ -694,6 +695,7 @@ void EditorApp::updateUiWorkspace() {
                                        : builtinLayout(m_currentLayout);
         back.name = m_currentLayout;
         keepFloating(back, now);
+        keepSideSizes(back, now);
         m_uiLayout = std::move(now);
         // (In "2 by 3" the Game view has a place of its own.)
         if (!(m_gamePanel && m_gamePanel->tabSelected() && selectCentralTab(back, "Game"))) selectCentralTab(back, "Scene");

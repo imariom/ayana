@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-389 The editor starts in the Scene view, in a window as large as the screen (2026-12-29)
+
+* **A project opens with the Scene view,** whatever tab showed last. The other areas keep the tabs they had. A project opened from the Hub started in the UI Designer: D-156's guards counted the app's frames, and the Hub had used them up before
+  the first panel was drawn. They count the frames that panels are drawn in now. Someone who chose the **UI** layout as theirs keeps it.
+* **Quitting with the UI Designer showing** brings the layout from before back first, as Fullscreen Panel and Focus Mode do. Its panels were saved as the layout's otherwise.
+* **The areas beside the viewport keep their size** between the Scene view and the UI Designer (D-113): each workspace had its own, so the left one jumped. A layout is also rebuilt to the point now: it forgot the splitters' width, and lost
+  two points at each switch.
+* **The window starts as large as the screen allows** beside the menu bar and the Dock or taskbar, and isn't maximized: it can be moved and resized at once. The Hub and the splash keep their sizes. Coming back from the Hub, the editor has the
+  size it had.
+* `editor_quit_layout` tries all of it but the window's size, which depends on the screen.
+
 ## D-388 Vulkan's multisampled depth is resolved by our shader too (2026-12-29)
 
 * **A shader takes one depth out of each pixel's four,** the first or the furthest, on Vulkan as on Direct3D 12 (`engine/rhi/shaders/depth_resolve.slang`). Metal's own resolve stays.
