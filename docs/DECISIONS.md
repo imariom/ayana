@@ -4150,6 +4150,24 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-398 Multiplayer's connection (2026-12-30, TODO 7.1 a)
+
+* **GameNetworkingSockets v1.6.1** (BSD-3-Clause, chosen by the project owner): encrypted connections over UDP, with messages that
+  surely arrive and ones that may be lost. Its types stay in `engine/net/src/Transport.cpp`; everything else sees `net::Session`.
+* **One host, and players joined to it.** Players don't connect to each other. The host is a player too, or a server where nobody
+  plays. The default is port 7777 and at most 8 players. An address or name is typed in; finding a way through home routers needs a
+  service to meet at, so that part of the library is left out.
+* **It costs nothing until it's used.** The library, its thread and its port start with the first session and stop with the last.
+* **Everything received is untrusted.** A greeting comes first (the game, its version, a password), within 5 seconds, from at most 16
+  strangers at a time. Every read is checked against what's left. Who sends what a game of Ayana wouldn't is disconnected.
+* **Encrypted, but nobody proves who they are.** Listening in doesn't work; standing in between does, as with any typed address
+  without certificates. A password keeps strangers out, not such an attacker, and the manual has to say so.
+* **What's sure is never dropped in silence.** Who is 2 MB behind is disconnected, with that as the reason. A goodbye is a message
+  that's confirmed, for which leaving waits up to a quarter of a second.
+* **Built here, from archives:** protobuf's small runtime (a two-line patch lets the library use it), the parts of Abseil it needs, and
+  on macOS and Linux OpenSSL's libcrypto without what isn't used, which needs perl and make. Windows uses its own encryption (BCrypt).
+  protoc is fetched ready-made and never ships. `AYANA_NETWORK=OFF` leaves all of it out.
+
 ## D-397 First Steps (2026-12-29)
 
 * **A card in the Scene view's corner, not a tour.** Five things to do: look around, select, move, play, save. Each is ticked off by

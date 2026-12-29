@@ -26,6 +26,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 # ---------------------------------------------------------------------------
 option(AYANA_PHYSICS_3D "Build 3D physics (Jolt); off for a 2D-only engine (D-252)" ON)
 option(AYANA_NAVIGATION "Build 3D navigation (Recast and Detour); needs 3D physics for the level (D-264)" ON)
+option(AYANA_NETWORK "Build multiplayer (GameNetworkingSockets, D-398); macOS and Linux need perl and make for its OpenSSL" ON)
 option(AYANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(AYANA_BUILD_TESTS "Build unit tests" ON)
 option(AYANA_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)

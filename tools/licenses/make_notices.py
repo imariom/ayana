@@ -57,6 +57,9 @@ SLANG = """Its license texts and those of the libraries inside it are installed 
 DXC = """Only in the editor for Windows (dxcompiler.dll and dxil.dll). Microsoft's notes for the release put both under the LLVM license
 that comes first here. The release also has Microsoft's own terms, which follow, and the compiler's source has the notices at the end."""
 
+DONNA = """Only on Windows. Public domain, by Andrew M. (floodyberry): curve25519-donna ("Public Domain, or MIT") and ed25519-donna
+("fully public-domain"). Valve's additions to them are under the license of GameNetworkingSockets."""
+
 DOTNET = """The notices of the code inside .NET are in licenses/dotnet-third-party-notices.txt, which goes with the editor and with
 each game that has C# scripts."""
 
@@ -93,6 +96,18 @@ LIBRARIES = [
     Lib("Jolt Physics", "https://github.com/jrouwe/JoltPhysics", "v5.7.0", "MIT", "3D physics", GAMES, ["LICENSE"], cpm="JoltPhysics"),
     Lib("Recast Navigation", "https://github.com/recastnavigation/recastnavigation", "v1.6.0", "zlib", "Finding the way in 3D", GAMES,
         ["License.txt"], cpm="recastnavigation"),
+    Lib("GameNetworkingSockets", "https://github.com/ValveSoftware/GameNetworkingSockets", "v1.6.1", "BSD-3-Clause",
+        "Multiplayer's connections, changed by cmake/patches (D-398)", GAMES, ["LICENSE"], cpm="gamenetworkingsockets"),
+    Lib("curve25519-donna and ed25519-donna (inside GameNetworkingSockets)", "https://github.com/floodyberry", "as in GameNetworkingSockets",
+        "Public domain", "Encryption, on Windows", GAMES, [Text(DONNA)]),
+    Lib("OpenSSL", "https://github.com/openssl/openssl", "4.1.1", "Apache-2.0", "Encryption, on macOS and Linux (its libcrypto)", GAMES,
+        ["LICENSE.txt"], cpm="openssl"),
+    Lib("Protocol Buffers", "https://github.com/protocolbuffers/protobuf", "v37.1", "BSD-3-Clause", "GameNetworkingSockets' messages", GAMES,
+        ["LICENSE"], cpm="protobuf"),
+    Lib("utf8_range (inside Protocol Buffers)", "https://github.com/protocolbuffers/utf8_range", "as in Protocol Buffers", "MIT",
+        "Checking text", GAMES, ["third_party/utf8_range/LICENSE"], folder="protobuf"),
+    Lib("Abseil", "https://github.com/abseil/abseil-cpp", "20260817.0", "Apache-2.0", "What Protocol Buffers is built on", GAMES,
+        ["LICENSE"], cpm="abseil"),
     Lib("Luau", "https://github.com/luau-lang/luau", "0.748", "MIT", "Lua scripts", GAMES, ["LICENSE.txt"], cpm="luau"),
     Lib("Lua (inside Luau)", "https://www.lua.org", "as in Luau", "MIT", "Lua scripts", GAMES, ["lua_LICENSE.txt"], folder="luau"),
     Lib(".NET", "https://github.com/dotnet/runtime", "SDK 11.0.100 or later (global.json)", "MIT",
@@ -136,6 +151,8 @@ LIBRARIES = [
     Lib("Lucide", "https://github.com/lucide-icons/lucide", "1.82.0", "ISC, parts MIT", "Icons", EDITOR,
         ["/editor/assets/fonts/lucide-LICENSE.txt"]),
     Lib("CPM.cmake", "https://github.com/cpm-cmake/CPM.cmake", "v0.43.2", "MIT", "Fetching libraries (cmake/CPM.cmake)", NEVER),
+    Lib("protoc", "https://github.com/protocolbuffers/protobuf", "37.1", "BSD-3-Clause", "Writing the code of GameNetworkingSockets' messages",
+        NEVER, cpm="protoc_bin"),
     Lib("doctest", "https://github.com/doctest/doctest", "v2.5.3", "MIT", "Tests", NEVER, cpm="doctest"),
     Lib("Tracy", "https://github.com/wolfpld/tracy", "v0.15.0", "BSD-3-Clause", "Profiling, only with AYANA_ENABLE_TRACY", NEVER, cpm="tracy"),
 ]

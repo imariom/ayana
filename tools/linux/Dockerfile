@@ -6,7 +6,7 @@
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        clang lld cmake ninja-build git python3 ca-certificates curl \
+        clang lld cmake ninja-build make perl git python3 ca-certificates curl \
         libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
         libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libgl-dev libdecor-0-dev \
         libasound2-dev libpulse-dev libudev-dev libdbus-1-dev libibus-1.0-dev \
