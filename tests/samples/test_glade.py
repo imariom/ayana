@@ -5,12 +5,13 @@ without an error or a warning (a field the scene names that the engine doesn't h
     test_glade.py PLAYER REPO_DIR
 """
 
-import filecmp
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+
+from compare import same
 
 
 def main(player: str, repo: str) -> int:
@@ -22,7 +23,7 @@ def main(player: str, repo: str) -> int:
         for root, _, files in os.walk(made):
             for name in files:
                 rel = os.path.relpath(os.path.join(root, name), made)
-                if not filecmp.cmp(os.path.join(made, rel), os.path.join(sample, rel), shallow=False):
+                if not same(os.path.join(made, rel), os.path.join(sample, rel)):
                     raise SystemExit(f"FAILED: samples/Glade/{rel} isn't what gen_glade.py writes: run it again")
         project = os.path.join(tmp, "Glade")
         shutil.copytree(sample, project)
