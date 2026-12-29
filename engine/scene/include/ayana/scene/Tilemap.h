@@ -156,7 +156,8 @@ private:
 std::vector<CellRect> mergeCells(const TileLayer& layer);
 
 // A grid of tiles drawn from a tileset. A layer can have one of its own.
-AYANA_COMPONENT(Category = "Rendering", Icon = "grid-2x2")
+AYANA_COMPONENT(Category = "Rendering", Icon = "grid-2x2",
+                Tooltip = "A grid of tiles to paint 2D levels with. Pick a tileset, then paint in the Scene view.")
 struct Tilemap {
     bool enabled = true;
     AYANA_FIELD(Asset = Texture)

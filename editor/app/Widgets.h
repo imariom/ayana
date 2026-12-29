@@ -74,6 +74,8 @@ void icon(const char* icon, ImU32 color, float size = 0.0f);
 void text(std::string_view str, ImFont* font, float size, ImU32 color);
 
 // --- Buttons ---
+// A sentence or two in a tooltip, on lines of a comfortable length (D-396).
+void helpTooltip(std::string_view text);
 bool iconButton(const char* id, const char* icon, float size = 0.0f, const char* tooltip = nullptr,
                 bool active = false, bool filled = false); // filled: with a button's background, as beside a field
 // Accent-filled button, one per screen.

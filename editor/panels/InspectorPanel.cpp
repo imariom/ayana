@@ -561,7 +561,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
             }
         };
         if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), kindColor(componentKind(*t)).u32(),
-                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, menuItems)) {
+                            title.c_str(), badge, badgeColor, icons::kEllipsisVertical, menuItems, {}, t->attributes.text("Tooltip"))) {
             ImGui::PushID(headerId.c_str());
             std::vector<const void*> copies; // the other selected objects' (D-391)
             for (const scene::EntityId o : selectedNow)
@@ -826,6 +826,7 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
                 continue;
             const std::string label(t->displayName);
             if (ui::menuItem(label.c_str(), nullptr, false, !t->component->has(world, id))) added = t;
+            if (const std::string_view help = t->attributes.text("Tooltip"); !help.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ui::helpTooltip(help);
             ui::debugRect("add." + label);
         }
     }

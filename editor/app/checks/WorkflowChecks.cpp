@@ -733,7 +733,13 @@ void EditorApp::debugWorkflow() {
         });
         w.then(2, [this] { m_commands.undo(); });
         w.then(3, [this, expect] { expect(m_scene.exists(b) && m_scene.transform(b).scale.y == 2.0f, "and undoes"); });
-        w.then(4, [] {});
+        // What a component is for (D-396).
+        w.then(3, [expect] { expect(w.find("help.tip") == nullptr, "no help until it's asked for"); });
+        hover("help.MeshRenderer");
+        w.then(4, [expect] { expect(w.find("help.tip") != nullptr, "the ? of a component says what it's for"); });
+        click("add");
+        hover("add.Light");
+        w.then(4, [expect] { expect(w.find("help.tip") != nullptr, "and so does its row in Add Component"); });
     }
 
     if (name == "shapes") { // a path's points and curves with the mouse, and the other kinds of shape (D-379)

@@ -4150,6 +4150,13 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-396 Every component says what it's for (2026-12-29)
+
+* **A sentence or two, for someone new:** what it does, and what else the object needs. It's the component's `Tooltip` in the
+  engine's headers, next to its fields' own, so it can't drift far from them, and a test asks every component that can be added for one.
+* **A quiet "?" in its header, beside the menu,** shows it, and so does its row in Add Component, where one is chosen.
+  No link to the manual yet: it isn't on the web.
+
 ## D-395 Panels have the corners of what's in them (2026-12-29)
 
 * **2 px, at the owner's request,** as buttons, fields, cards and tabs. They had 6 px, and their round corners met square ones a

@@ -55,7 +55,8 @@ struct PrefabLink {
     Guid instance;       // the instance root's Guid
 };
 
-AYANA_COMPONENT(Category = "Core")
+AYANA_COMPONENT(Category = "Core",
+                Tooltip = "Where the object is, how it's turned and how large it is. Every object has one, and children move with their parent.")
 struct Transform {
     AYANA_FIELD(Step = 0.05)
     math::vec3 position{};
@@ -70,7 +71,8 @@ struct Transform {
 
 // A built-in mesh, or a model asset when `model` is set. For models the
 // imported materials are used and `material.baseColor` tints them.
-AYANA_COMPONENT(Category = "Rendering", Icon = "box")
+AYANA_COMPONENT(Category = "Rendering", Icon = "box",
+                Tooltip = "Draws a 3D shape: a built-in mesh or a model from Assets, with its materials.")
 struct MeshRenderer {
     bool enabled = true;
     render::MeshId mesh = render::MeshId::Cube;
@@ -99,7 +101,8 @@ struct MaterialValue {
 
 // This object's own values for the settings of its material's shader (D-354), in place of the material's: one enemy dissolves while the
 // others that share its material don't. Scripts change them with entity:set_material_value().
-AYANA_COMPONENT(DisplayName = "Material Values", Category = "Rendering", Icon = "sliders-horizontal")
+AYANA_COMPONENT(DisplayName = "Material Values", Category = "Rendering", Icon = "sliders-horizontal",
+                Tooltip = "Gives this object its own values for its material's settings, while others with the same material keep theirs.")
 struct MaterialValues {
     bool enabled = true;
     std::vector<MaterialValue> values;
@@ -107,7 +110,8 @@ struct MaterialValues {
 
 // A light for 3D scenes. Directional: the sun, the same everywhere, along the entity's local -Z axis (the first one counts).
 // Point: from where the entity is, in every direction. Spot: from there along its -Z axis, in a cone.
-AYANA_COMPONENT(DisplayName = "Light", Category = "Rendering", Icon = "sun")
+AYANA_COMPONENT(DisplayName = "Light", Category = "Rendering", Icon = "sun",
+                Tooltip = "Lights a 3D scene. Directional is a sun, the same everywhere; Point shines in every direction; Spot shines in a cone.")
 struct Light {
     AYANA_ENUM()
     enum class Kind : u8 { Directional, Point, Spot };
@@ -142,7 +146,8 @@ struct Light {
 // Light that bounces (D-290): a box of probes around the entity that learn, as the game runs, the light reaching them
 // from every side, sun and lamps and what those light, and light everything in it with that in place of the flat ambient.
 // The first one counts.
-AYANA_COMPONENT(DisplayName = "Global Illumination", Category = "Rendering", Icon = "sun")
+AYANA_COMPONENT(DisplayName = "Global Illumination", Category = "Rendering", Icon = "sun",
+                Tooltip = "Light that bounces from surface to surface inside a box around the object, so shade and rooms look natural. A scene uses the first one.")
 struct GlobalIllumination {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "How far the probes reach, along each side, around the entity (its scale too)")
@@ -155,7 +160,8 @@ struct GlobalIllumination {
 
 // A picture on whatever is inside its box (TODO 5.9, D-360): dirt, a poster, a crack, a bullet hole. It falls along the object's -Z, as a light shines, so
 // `look_at` turns it into a wall.
-AYANA_COMPONENT(DisplayName = "Decal", Category = "Rendering", Icon = "image")
+AYANA_COMPONENT(DisplayName = "Decal", Category = "Rendering", Icon = "image",
+                Tooltip = "Puts a picture on whatever is inside its box: dirt, a poster, a crack. It falls along the object's -Z, the way a light shines.")
 struct Decal {
     bool enabled = true;
     AYANA_FIELD(Asset = Material, Tooltip = "What it's made of: its color texture and how see-through that is, its normal map, metallic, roughness and glow")
@@ -176,7 +182,8 @@ struct Decal {
 
 // What smooth surfaces in a box mirror (TODO 5.7, D-358): the scene as it's seen from the middle of the box, put where the box's walls are.
 // So the box should be as large as the room. Boxes may overlap; without one, surfaces mirror only the sky.
-AYANA_COMPONENT(DisplayName = "Reflection Probe", Category = "Rendering", Icon = "box")
+AYANA_COMPONENT(DisplayName = "Reflection Probe", Category = "Rendering", Icon = "box",
+                Tooltip = "What shiny surfaces in its box mirror. Make the box as large as the room. Without one, they mirror only the sky.")
 struct ReflectionProbe {
     bool enabled = true;
     AYANA_FIELD(Min = 0.1, Step = 0.1, Tooltip = "The room it's for, around the object: its sides belong where the walls are")
@@ -191,7 +198,8 @@ struct ReflectionProbe {
 
 // What's around a 3D scene (D-255): the sky's colors and clouds, the light that comes from everywhere, and fog. The first one
 // counts; without any, there's a plain blue sky.
-AYANA_COMPONENT(DisplayName = "Sky and Fog", Category = "Rendering", Icon = "sun")
+AYANA_COMPONENT(DisplayName = "Sky and Fog", Category = "Rendering", Icon = "sun",
+                Tooltip = "The sky, the clouds, the light from all around and the fog of a 3D scene. A scene uses the first one.")
 struct Environment3D {
     bool enabled = true;
     AYANA_FIELD(DisplayName = "Sky Picture", Asset = Sky, Tooltip = "A .hdr picture of all that's around, in place of the sky's colors and clouds. It lights the scene too, times Ambient Strength")
@@ -264,7 +272,8 @@ struct WeatherState {
 };
 
 // The time of day and the weather (TODO 5.18, D-369): it turns the sun, and changes the light, the sky and the fog that the scene set. The first one counts. For 3D scenes.
-AYANA_COMPONENT(DisplayName = "Weather and Time", Category = "Rendering", Icon = "sun")
+AYANA_COMPONENT(DisplayName = "Weather and Time", Category = "Rendering", Icon = "sun",
+                Tooltip = "The time of day and the weather of a 3D scene. It turns the sun and changes the light, the sky and the fog.")
 struct Weather {
     bool enabled = true;
     AYANA_FIELD(Category = "Time", DisplayName = "Time of Day", Min = 0, Max = 24, Step = 0.05, Tooltip = "In hours: 6 is sunrise, 12 noon, 18 sunset. It turns the scene's Directional Light")
@@ -311,7 +320,8 @@ struct Weather {
 
 // What's done to the finished picture (TODO 3.4, D-270). The first one counts; without any, nothing is. In a 2D scene: the
 // exposure, the color and the finish (TODO 5.2, D-353); the rest is for 3D.
-AYANA_COMPONENT(DisplayName = "Post Processing", Category = "Rendering", Icon = "sliders")
+AYANA_COMPONENT(DisplayName = "Post Processing", Category = "Rendering", Icon = "sliders",
+                Tooltip = "Finishes the whole picture: exposure, color, glow and more. In a 2D scene, only exposure, color and the finish count.")
 struct PostProcessing3D {
     bool enabled = true;
     AYANA_FIELD(Min = -10, Max = 10, Step = 0.05, Tooltip = "Stops: 1 is twice as bright, -1 half")
@@ -373,7 +383,8 @@ struct PostProcessing3D {
 // A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras
 // look down -Z at the entity's (x, y) and show `viewHeight` world units
 // vertically (pixel-perfect: the nearest integer art-pixel scale).
-AYANA_COMPONENT(DisplayName = "Camera", Category = "Rendering", Icon = "video")
+AYANA_COMPONENT(DisplayName = "Camera", Category = "Rendering", Icon = "video",
+                Tooltip = "What the player sees. A game needs at least one: perspective or orthographic in 3D, or a flat 2D view.")
 struct CameraComponent {
     AYANA_ENUM()
     enum class Mode : u8 { Perspective, Orthographic2D, Orthographic3D };
@@ -401,7 +412,8 @@ struct CameraComponent {
 };
 
 // Moves a 2D camera after an object (TODO 1.8, D-218), once scripts and physics have moved it.
-AYANA_COMPONENT(DisplayName = "Camera Follow 2D", Category = "Rendering", Icon = "camera")
+AYANA_COMPONENT(DisplayName = "Camera Follow 2D", Category = "Rendering", Icon = "camera",
+                Tooltip = "Keeps a 2D camera on an object, such as the player.")
 struct CameraFollow2D {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "The object to follow")
@@ -428,7 +440,8 @@ struct CameraFollow2D {
 
 // Draws its object, and the objects under it, as if farther from or nearer to the 2D game camera (TODO 1.8, D-219). Only
 // the picture moves: the Transform, physics and the Scene view stay where they were placed.
-AYANA_COMPONENT(DisplayName = "Parallax 2D", Category = "Rendering", Icon = "layers")
+AYANA_COMPONENT(DisplayName = "Parallax 2D", Category = "Rendering", Icon = "layers",
+                Tooltip = "Makes its object, and those under it, move slower or faster than the camera, so a 2D background looks far away.")
 struct Parallax2D {
     bool enabled = true;
     AYANA_FIELD(Step = 0.05, Tooltip = "How much it passes by as the camera moves: 1 like the level, less for far away, 0 stays in view, more than 1 for the foreground")
@@ -442,7 +455,8 @@ struct Parallax2D {
 };
 
 // A 2D point light (D-088). It lights sprites and tiles in the 2D view; emissive sprites ignore it.
-AYANA_COMPONENT(DisplayName = "Light 2D", Category = "Rendering", Icon = "lightbulb")
+AYANA_COMPONENT(DisplayName = "Light 2D", Category = "Rendering", Icon = "lightbulb",
+                Tooltip = "Lights the sprites and tiles around it in a 2D scene.")
 struct Light2D {
     bool enabled = true;
     AYANA_FIELD(Color)
@@ -478,7 +492,8 @@ struct Light2D {
 
 // Haze in the 2D view (TODO 5.5, D-356): air with a color, over what's behind its sorting layer and in it, up to its order. What's in front stays
 // clear, so far things look far. Its object's place is where it starts to thin.
-AYANA_COMPONENT(DisplayName = "Haze 2D", Category = "Rendering", Icon = "waves")
+AYANA_COMPONENT(DisplayName = "Haze 2D", Category = "Rendering", Icon = "waves",
+                Tooltip = "Colored air over what's far away in a 2D scene, so distant layers fade.")
 struct Haze2D {
     bool enabled = true;
     AYANA_FIELD(Color)
@@ -508,7 +523,8 @@ struct Haze2D {
 AYANA_ENUM()
 enum class Water2DShape : u8 { Rectangle, Ellipse };
 
-AYANA_COMPONENT(DisplayName = "Water 2D", Category = "Rendering", Icon = "waves")
+AYANA_COMPONENT(DisplayName = "Water 2D", Category = "Rendering", Icon = "waves",
+                Tooltip = "A pool of water for 2D scenes.")
 struct Water2D {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "Ellipse: the oval inside the rectangle, for round ponds")
@@ -543,7 +559,8 @@ enum class ShadowShape2D : u8 { Box, Circle, Capsule, Polygon };
 
 // Blocks Light 2D light that has Shadows on (D-141). The shape is in the object's space, scaled and turned with
 // it. The far half of the caster, as seen from a light, is in its own shadow (D-137).
-AYANA_COMPONENT(DisplayName = "Shadow Caster 2D", Category = "Rendering", Icon = "hexagon")
+AYANA_COMPONENT(DisplayName = "Shadow Caster 2D", Category = "Rendering", Icon = "hexagon",
+                Tooltip = "Blocks the light of 2D lights that have Shadows on, so the object casts a shadow.")
 struct ShadowCaster2D {
     bool enabled = true;
     AYANA_FIELD(DisplayName = "Use Collider", Tooltip = "Take the shape from the object's Collider 2D")
@@ -562,7 +579,8 @@ struct ShadowCaster2D {
 // Makes the shadow of the object's Shadow Caster 2D solid while the game runs (TODO 5.1, D-351): characters and bodies stand
 // on it, on its collision layer. As the light or the object moves, the shadow turns about the object's corners and lifts
 // what's on it. It doesn't drag it along: a shadow has nothing to hold on to. LightQueries.h.
-AYANA_COMPONENT(DisplayName = "Solid Shadow 2D", Category = "Physics 2D", Icon = "layers")
+AYANA_COMPONENT(DisplayName = "Solid Shadow 2D", Category = "Physics 2D", Icon = "layers",
+                Tooltip = "Makes the object's 2D shadow solid while the game runs, so characters can stand on it. Needs a Shadow Caster 2D.")
 struct SolidShadow2D {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "The Light 2D that throws it. None: the one with Shadows that's brightest on the object")
@@ -612,7 +630,8 @@ std::vector<RewindGhost> rewindGhosts(const Rewind& rewind, math::vec3 now);
 // casts shadows, cut out where it's see-through) as placed or turned upright toward the camera.
 AYANA_ENUM()
 enum class Sprite3D : u8 { Unlit, Lit, FacingCamera };
-AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "square")
+AYANA_COMPONENT(DisplayName = "Sprite Renderer", Category = "Rendering", Icon = "square",
+                Tooltip = "Draws a picture in a 2D scene.")
 struct SpriteRenderer {
     bool enabled = true;
     AYANA_FIELD(Asset = Texture)
@@ -700,7 +719,8 @@ struct ShapeMesh; // Shape2D.h
 
 // A shape drawn from its description, not from a picture (TODO 6.6, D-379): sharp however large it's seen. A path can be the ground of
 // a level: filled with a texture, with grass along its top, and solid with a Collider 2D of the shape Outline.
-AYANA_COMPONENT(DisplayName = "Shape 2D", Category = "Rendering", Icon = "hexagon")
+AYANA_COMPONENT(DisplayName = "Shape 2D", Category = "Rendering", Icon = "hexagon",
+                Tooltip = "Draws a shape from points and curves instead of a picture. It stays sharp at any size, and can be the ground of a level.")
 struct Shape2D {
     bool enabled = true;
     ShapeKind kind = ShapeKind::Rectangle;
@@ -819,7 +839,8 @@ struct SpriteReach {
 // Sprite mesh deformation (TODO 4.24, D-299): a mesh made from the outline of the object's Sprite Renderer picture, and
 // bones that bend it, each point following up to four of them. Make Mesh, Auto Weights and the Scene view's bone and
 // weight tools are in the Inspector; the Animator 2D plays clips whose bone tracks pose it, and scripts turn bones.
-AYANA_COMPONENT(DisplayName = "Sprite Skin", Category = "Rendering", Icon = "user")
+AYANA_COMPONENT(DisplayName = "Sprite Skin", Category = "Rendering", Icon = "user",
+                Tooltip = "Bends a sprite with bones, so one picture can walk or wave. Needs a Sprite Renderer.")
 struct SpriteSkin {
     bool enabled = true;
     AYANA_FIELD(Min = 2, Max = 64, Step = 1, Tooltip = "Pixels between the mesh's points when it's made: smaller bends more smoothly, with more triangles")
@@ -891,7 +912,8 @@ struct SpriteSkin {
 
 // CPU particles in the 2D view (D-088): flames, sparks, smoke, fireflies. Visual only. Scripts can emit
 // with Emit(count), and turn Emitting on and off.
-AYANA_COMPONENT(DisplayName = "Particle Emitter 2D", Category = "Rendering", Icon = "sparkles")
+AYANA_COMPONENT(DisplayName = "Particle Emitter 2D", Category = "Rendering", Icon = "sparkles",
+                Tooltip = "Makes many small moving pictures in 2D: flames, sparks, smoke, fireflies.")
 struct ParticleEmitter2D {
     AYANA_ENUM()
     enum class ParticleSpace : u8 {
@@ -1009,7 +1031,8 @@ struct ParticleEmitter2D {
 // `folder` named cell_X_Z.scene (X and Z count cells from the origin, along x and z), placed in world coordinates.
 // While the game runs, the cells within Load Distance of what it streams around come in, read on worker threads, and
 // those past Unload Distance go, keeping how their objects were for when they come back.
-AYANA_COMPONENT(DisplayName = "World Streamer", Category = "Scene", Icon = "map")
+AYANA_COMPONENT(DisplayName = "World Streamer", Category = "Scene", Icon = "map",
+                Tooltip = "Loads a large world in square pieces around the player while the game runs, and lets go of those far away.")
 struct WorldStreamer {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "The folder of its cells: scenes named cell_X_Z.scene")
@@ -1026,7 +1049,8 @@ struct WorldStreamer {
 
 // GPU particles in 3D (TODO 4.12, D-287): sparks, embers, smoke and dust by the hundred thousand, simulated on the GPU,
 // lit by the sun and the sky, colliding with what the camera sees. The 2D emitter's presets make them too.
-AYANA_COMPONENT(DisplayName = "Particle Emitter 3D", Category = "Rendering", Icon = "sparkles")
+AYANA_COMPONENT(DisplayName = "Particle Emitter 3D", Category = "Rendering", Icon = "sparkles",
+                Tooltip = "Makes many small moving pictures in 3D: sparks, embers, smoke, dust.")
 struct ParticleEmitter3D {
     AYANA_ENUM()
     enum class Shape : u8 { Point, Sphere, Box };
@@ -1106,7 +1130,8 @@ struct ParticleEmitter3D {
 
 
 // 3D physics body (TODO 2.8). Entities with a Collider3D but no RigidBody3D are static.
-AYANA_COMPONENT(DisplayName = "Rigidbody 3D", Category = "Physics 3D", Icon = "activity")
+AYANA_COMPONENT(DisplayName = "Rigidbody 3D", Category = "Physics 3D", Icon = "activity",
+                Tooltip = "Lets 3D physics move the object: it falls, bounces and is pushed. Give it a Collider 3D as its shape.")
 struct RigidBody3D {
     bool enabled = true;
     AYANA_FIELD(DisplayName = "Body Type")
@@ -1146,7 +1171,8 @@ enum class JointKind3D : u8 { Fixed, Ball, Hinge, Slider, Distance, Spring, Rope
 
 // Joins this object's body to another's, or to a place in the world (TODO 5.13, D-364), as a Joint 2D does. Both need a Rigidbody 3D or a
 // Collider 3D, and at least one a Dynamic body.
-AYANA_COMPONENT(DisplayName = "Joint 3D", Category = "Physics 3D", Icon = "rotate-cw")
+AYANA_COMPONENT(DisplayName = "Joint 3D", Category = "Physics 3D", Icon = "rotate-cw",
+                Tooltip = "Joins the object to another one, or to a place, in 3D physics: a hinge, a rod, a spring.")
 struct Joint3D {
     bool enabled = true;
     JointKind3D kind = JointKind3D::Hinge;
@@ -1196,7 +1222,8 @@ AYANA_ENUM()
 enum class ColliderShape3D : u8 { Box, Sphere, Capsule, Convex, Mesh, Terrain };
 
 // 3D collision shape, in the entity's local space (scaled by its transform).
-AYANA_COMPONENT(DisplayName = "Collider 3D", Category = "Physics 3D", Icon = "shield")
+AYANA_COMPONENT(DisplayName = "Collider 3D", Category = "Physics 3D", Icon = "shield",
+                Tooltip = "The object's solid shape in 3D physics. Without a Rigidbody 3D it stands still, as a wall or a floor does.")
 struct Collider3D {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "Convex: the smallest shape without dents around a mesh. Mesh: its triangles, for what doesn't move. Terrain: the ground of the object's Terrain")
@@ -1227,7 +1254,8 @@ struct Collider3D {
 
 // A character that scripts move in 3D (TODO 2.9), as the Character Controller 2D: walls stop it, it climbs steps and gentle
 // slopes, rides platforms and pushes things. It needs a Collider 3D that isn't a Mesh, and takes the place of a Rigidbody 3D.
-AYANA_COMPONENT(DisplayName = "Character Controller 3D", Category = "Physics 3D", Icon = "user")
+AYANA_COMPONENT(DisplayName = "Character Controller 3D", Category = "Physics 3D", Icon = "user",
+                Tooltip = "Lets a script walk a character in 3D: walls stop it, and it climbs steps and gentle slopes. Needs a Collider 3D, and replaces a Rigidbody 3D.")
 struct CharacterController3D {
     bool enabled = true;
     AYANA_FIELD(Step = 0.1, Tooltip = "World units a second, relative to what it stands on. Scripts set it; walls and the ground take away what they stop")
@@ -1253,7 +1281,8 @@ struct CharacterController3D {
 };
 
 // 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
-AYANA_COMPONENT(DisplayName = "Rigidbody 2D", Category = "Physics 2D", Icon = "activity")
+AYANA_COMPONENT(DisplayName = "Rigidbody 2D", Category = "Physics 2D", Icon = "activity",
+                Tooltip = "Lets 2D physics move the object: it falls, bounces and is pushed. Give it a Collider 2D as its shape.")
 struct RigidBody2D {
     bool enabled = true; // off: no body is created (the entity doesn't move)
     AYANA_FIELD(DisplayName = "Body Type")
@@ -1278,7 +1307,8 @@ enum class ColliderShape2D : u8 { Box, Circle, Capsule, Polygon, Outline };
 const char* toString(ColliderShape2D shape);
 
 // 2D collision shape, in the entity's local space (scaled by its transform).
-AYANA_COMPONENT(DisplayName = "Collider 2D", Category = "Physics 2D", Icon = "shield")
+AYANA_COMPONENT(DisplayName = "Collider 2D", Category = "Physics 2D", Icon = "shield",
+                Tooltip = "The object's solid shape in 2D physics. Without a Rigidbody 2D it stands still, as a wall or a floor does.")
 struct Collider2D {
     bool enabled = true;
     ColliderShape2D shape = ColliderShape2D::Box;
@@ -1306,7 +1336,8 @@ struct Collider2D {
 // Joins this object's body to another's, or to a point in the world (M3-G step 15, D-187). Both need a Rigidbody 2D
 // or a Collider 2D. Hinge: turns about the anchor (a door, a wheel). Distance: keeps a length (a rod). Spring:
 // springs back to its length. Rope: never further than its length, slack when closer.
-AYANA_COMPONENT(DisplayName = "Joint 2D", Category = "Physics 2D", Icon = "rotate-cw")
+AYANA_COMPONENT(DisplayName = "Joint 2D", Category = "Physics 2D", Icon = "rotate-cw",
+                Tooltip = "Joins the object to another one, or to a point, in 2D physics: a hinge, a rod, a spring or a rope.")
 struct Joint2D {
     bool enabled = true;
     physics::JointKind kind = physics::JointKind::Hinge;
@@ -1347,7 +1378,8 @@ struct Joint2D {
 // A character moved by the game instead of by forces (TODO 1.5, D-215): set its velocity and it slides along walls,
 // climbs slopes and steps, stays on the ground and rides platforms. Needs a Collider 2D and a Rigidbody 2D, whose
 // Body Type counts as Kinematic. A box gets slightly rounded corners, and a polygon moves as the box around it.
-AYANA_COMPONENT(DisplayName = "Character Controller 2D", Category = "Physics 2D", Icon = "user")
+AYANA_COMPONENT(DisplayName = "Character Controller 2D", Category = "Physics 2D", Icon = "user",
+                Tooltip = "Lets a script move a character in 2D: it slides along walls, climbs slopes and steps, and rides platforms. Needs a Collider 2D and a Rigidbody 2D.")
 struct CharacterController2D {
     bool enabled = true;
     AYANA_FIELD(Step = 0.1, Tooltip = "World units a second, relative to what it stands on. Scripts set it; walls and the ground take away what they stop")
@@ -1377,7 +1409,8 @@ struct CharacterController2D {
 // Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D-190) on the object's Sprite
 // Renderer during Play. Scripts set its parameters (set_anim_float, trigger_anim, ...) and hear its clips' events
 // (on_animation_event). Edit animators and clips in the Animator panel.
-AYANA_COMPONENT(DisplayName = "Animator 2D", Category = "Rendering", Icon = "play")
+AYANA_COMPONENT(DisplayName = "Animator 2D", Category = "Rendering", Icon = "play",
+                Tooltip = "Plays animations on the object's Sprite Renderer during Play. Make them in the Animator panel.")
 struct Animator2D {
     bool enabled = true;
     AYANA_FIELD(Asset = Animator, Tooltip = "The animator it plays: states, their clips and the transitions between them")
@@ -1412,7 +1445,8 @@ struct Animator2D {
 
 // Where one can walk in a 3D level (TODO 3.9, D-264): made from the 3D colliders that stand still, for walkers of one size, with Build in the
 // Inspector. Scripts send objects along it: walk_to and path.find take the object with this, as they take one with a Tilemap in 2D.
-AYANA_COMPONENT(DisplayName = "Navigation Mesh", Category = "Physics 3D", Icon = "map")
+AYANA_COMPONENT(DisplayName = "Navigation Mesh", Category = "Physics 3D", Icon = "map",
+                Tooltip = "Works out where characters can walk in a 3D level, from the colliders that stand still. Press Build after the level changes.")
 struct NavigationMesh {
     bool enabled = true;
     AYANA_FIELD(Asset = NavMesh, Tooltip = "What Build has made. None: it's made when the game first needs it, which takes a moment")
@@ -1432,7 +1466,8 @@ struct NavigationMesh {
 };
 
 // How an object walks on a Navigation Mesh (walk_to). Without it, as the mesh says.
-AYANA_COMPONENT(DisplayName = "Navigation Agent", Category = "Physics 3D", Icon = "user")
+AYANA_COMPONENT(DisplayName = "Navigation Agent", Category = "Physics 3D", Icon = "user",
+                Tooltip = "How this object walks on a Navigation Mesh when a script sends it somewhere. Without one, it walks as the mesh says.")
 struct NavigationAgent {
     bool enabled = true;
     AYANA_FIELD(Min = 0.01, Step = 0.05)
@@ -1451,7 +1486,8 @@ struct NavigationAgent {
 
 // Plays the animations inside the model that this object's Mesh Renderer shows (TODO 3.6, D-261), during Play. Setting Clip, here or from a
 // script, fades to it.
-AYANA_COMPONENT(DisplayName = "Animator 3D", Category = "Rendering", Icon = "play")
+AYANA_COMPONENT(DisplayName = "Animator 3D", Category = "Rendering", Icon = "play",
+                Tooltip = "Plays the animations inside the model that the object's Mesh Renderer shows, during Play.")
 struct Animator3D {
     bool enabled = true;
     AYANA_FIELD(ModelClip, Tooltip = "One of the model's animations. None: its first")
@@ -1521,7 +1557,8 @@ struct Animator3D {
 // Motion matching (TODO 4.16, D-291), next to an Animator 3D: the character moves by picking, every tenth of a second,
 // the moment of a library of motion that best matches its pose and where Desired Velocity asks it to go. The library is
 // made from its model's idle, walk and run clips (an hour of starts, stops and turns, by default); it moves the object.
-AYANA_COMPONENT(DisplayName = "Motion Matching", Category = "Rendering", Icon = "user")
+AYANA_COMPONENT(DisplayName = "Motion Matching", Category = "Rendering", Icon = "user",
+                Tooltip = "Moves a character by picking the best matching moment from a library of motion. Needs an Animator 3D.")
 struct MotionMatcher {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "Where to go, in units a second, in the world (up and down don't count). Scripts set it, from the gamepad say")
@@ -1570,7 +1607,8 @@ struct MotionMatcher {
 // A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, at its height, whose waves spread,
 // reflect from its edges and die down. What has a Collider 3D and moves through it pushes the water: it rings out
 // where a ball drops in, and wakes follow what crosses it.
-AYANA_COMPONENT(DisplayName = "Water 3D", Category = "Rendering", Icon = "waves")
+AYANA_COMPONENT(DisplayName = "Water 3D", Category = "Rendering", Icon = "waves",
+                Tooltip = "A lake with waves. Objects with a Collider 3D make rings and wakes in it.")
 struct Water3D {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "Its width (X) and depth (Z), in units")
@@ -1596,7 +1634,8 @@ struct Water3D {
 // Fluid particles (TODO 4.19, D-294): water poured from a spout into a basin, tens of thousands of particles moved on the
 // GPU (position-based fluids) and drawn as one smooth surface. The basin is a box open at the top, its floor at the
 // entity, across its X and Z.
-AYANA_COMPONENT(DisplayName = "Fluid", Category = "Rendering", Icon = "waves")
+AYANA_COMPONENT(DisplayName = "Fluid", Category = "Rendering", Icon = "waves",
+                Tooltip = "Water poured from a spout into a basin, made of thousands of drops drawn as one surface.")
 struct Fluid {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "The basin's inside: width, height and depth, in units")
@@ -1628,7 +1667,8 @@ struct Fluid {
 // where a script breaks it. It's cut into Voronoi pieces when 3D physics starts; until it breaks it's one body as usual.
 // A body that stands still (a wall) keeps standing but for the pieces near the hit, which fall; each later hard hit
 // breaks more. One that moves (a crate) comes apart whole.
-AYANA_COMPONENT(DisplayName = "Breakable", Category = "Physics", Icon = "hexagon")
+AYANA_COMPONENT(DisplayName = "Breakable", Category = "Physics", Icon = "hexagon",
+                Tooltip = "Makes the object break into pieces when it's hit hard, or when a script breaks it. Needs a Collider 3D.")
 struct Breakable {
     bool enabled = true;
     AYANA_FIELD(Min = 2, Max = 128, Tooltip = "How many pieces it breaks into")
@@ -1662,7 +1702,8 @@ struct Breakable {
 // the game runs: it falls, swings, catches on colliders and on characters, and blows in the wind. It hangs from the object
 // down its -Y, across its X; its top edge (or its top corners, or its left edge, for a flag) stays where the object puts
 // it. Under a Joint Follower on an animated model, that's where the joint is: the cloth follows the animation.
-AYANA_COMPONENT(DisplayName = "Cloth", Category = "Physics", Icon = "waves")
+AYANA_COMPONENT(DisplayName = "Cloth", Category = "Physics", Icon = "waves",
+                Tooltip = "A sheet that hangs from the object and moves with it and the wind: a flag, a cape, a curtain.")
 struct Cloth {
     AYANA_ENUM()
     enum class Pin : u8 { TopEdge, TopCorners, LeftEdge };
@@ -1704,7 +1745,8 @@ enum class PixelTerrain : u8 {
 // corner is where the object is; it's Width x Height cells of Cell Size each. Bodies with 2D physics collide with its
 // stone, wood and sand, and one that hits them faster than Break Speed breaks them. Scripts paint cells
 // (paint_cells) and read them (cell_at).
-AYANA_COMPONENT(DisplayName = "Pixel World", Category = "2D", Icon = "box")
+AYANA_COMPONENT(DisplayName = "Pixel World", Category = "2D", Icon = "box",
+                Tooltip = "A 2D world of cells that behave like sand, water, fire, wood, stone or smoke.")
 struct PixelWorld {
     bool enabled = true;
     AYANA_FIELD(Min = 64, Max = 4096, Tooltip = "Cells across")
@@ -1749,7 +1791,8 @@ struct PixelWorld {
 // Light that spreads and bounces in 2D (D-297): emissive sprites light what's around them, through the open space and not
 // through walls (the Shadow Casters 2D, tiles' and objects'), and the walls give back some of the direct light that falls
 // on them, in their own color. On top of the 2D lights; the first one counts.
-AYANA_COMPONENT(DisplayName = "Global Illumination 2D", Category = "Rendering", Icon = "sun")
+AYANA_COMPONENT(DisplayName = "Global Illumination 2D", Category = "Rendering", Icon = "sun",
+                Tooltip = "Light that spreads and bounces in 2D: glowing sprites light what's around them, and walls stop it. A scene uses the first one.")
 struct GlobalIllumination2D {
     bool enabled = true;
     AYANA_FIELD(Min = 0, Max = 8, Step = 0.05, Tooltip = "How bright the light it adds is")
@@ -1798,7 +1841,8 @@ struct ScatterRule {
 // brush), and as each rule allows. The same rules and seed always place the same things. What it placed is ordinary
 // objects under it, made again whenever its rules change (one undo step with the change), and in a game when a script
 // changes them.
-AYANA_COMPONENT(DisplayName = "Scatter", Category = "Level", Icon = "box")
+AYANA_COMPONENT(DisplayName = "Scatter", Category = "Level", Icon = "box",
+                Tooltip = "Places many things over the ground by rules, such as trees and rocks. It places them again when a rule changes.")
 struct Scatter {
     bool enabled = true;
     AYANA_FIELD(Step = 0.5, Tooltip = "The box it places things in, across the object's X and Z")
@@ -1817,7 +1861,8 @@ struct Scatter {
 
 // A road along a curve through Points (in the object's space), laid on the ground as it goes, with fences along it.
 // What it makes is ordinary objects under it, made again whenever it changes, as a Scatter's are.
-AYANA_COMPONENT(DisplayName = "Road", Category = "Level", Icon = "box")
+AYANA_COMPONENT(DisplayName = "Road", Category = "Level", Icon = "box",
+                Tooltip = "Makes a road along a curve, laid on the ground, with fences if you like.")
 struct Road {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "Where it goes, in order, in the object's own space: a smooth curve through them")
@@ -1855,7 +1900,8 @@ struct Generated {
 // Hair (TODO 4.20, D-295): strands that grow from a cap on the object, the top of a ball of Scalp Radius about it (+Y up),
 // moved on the GPU as the game runs: they hang, swing as the object moves, blow in the wind and stay off the scalp; and
 // they're lit along their length. Put it on what follows the head (a Joint Follower) to give a character hair.
-AYANA_COMPONENT(DisplayName = "Hair", Category = "Rendering", Icon = "user")
+AYANA_COMPONENT(DisplayName = "Hair", Category = "Rendering", Icon = "user",
+                Tooltip = "Grows hair from the top of the object, which swings as it moves and blows in the wind.")
 struct Hair {
     bool enabled = true;
     AYANA_FIELD(Min = 1, Max = 100000, Tooltip = "How many strands")
@@ -1895,7 +1941,8 @@ struct Hair {
 
 // Puts the feet of an animated model on the ground there is: on steps and slopes, with the knees bending (TODO 3.8, D-263). Next to an Animator 3D.
 // It looks for 3D colliders under each foot, and takes the object's own height as the ground its clips were made on.
-AYANA_COMPONENT(DisplayName = "Foot Placement", Category = "Rendering", Icon = "user")
+AYANA_COMPONENT(DisplayName = "Foot Placement", Category = "Rendering", Icon = "user",
+                Tooltip = "Puts a walking character's feet on steps and slopes, bending its knees. Needs an Animator 3D.")
 struct FootPlacement {
     bool enabled = true;
     AYANA_FIELD(ModelJoint, Tooltip = "The joint at the left ankle. The knee and the hip are the two above it")
@@ -1920,7 +1967,8 @@ struct FootPlacement {
 
 // Keeps an object at a joint of an animated model (TODO 3.6): a sword in a hand. The model is on this object's parent, or above it. The
 // object's own place is then from the joint.
-AYANA_COMPONENT(DisplayName = "Joint Follower", Category = "Rendering", Icon = "box")
+AYANA_COMPONENT(DisplayName = "Joint Follower", Category = "Rendering", Icon = "box",
+                Tooltip = "Keeps the object at a joint of an animated model, such as a sword in a hand. Put the object under the model.")
 struct JointFollower {
     bool enabled = true;
     AYANA_FIELD(ModelJoint, Tooltip = "Where it is: one of the animated model's joints")
@@ -1948,7 +1996,8 @@ enum class SoundFalloff : u8 { Natural, Linear };
 
 // Plays a sound asset (engine/audio). Started by the script system on Play when
 // `playOnStart` is set, or from Lua with self:play_sound().
-AYANA_COMPONENT(DisplayName = "Audio Source", Category = "Audio", Icon = "volume")
+AYANA_COMPONENT(DisplayName = "Audio Source", Category = "Audio", Icon = "volume",
+                Tooltip = "Plays a sound, when the game starts or when a script asks for it.")
 struct AudioSource {
     bool enabled = true;
     AYANA_FIELD(Asset = Audio)
@@ -1989,7 +2038,8 @@ AYANA_ENUM()
 enum class AudioZoneShape : u8 { Box, Ball, Rectangle2D };
 
 // A place with a sound of its own (TODO 5.15, D-366): while the listener is in it, placed sounds echo, or are muffled as under water.
-AYANA_COMPONENT(DisplayName = "Audio Zone", Category = "Audio", Icon = "volume")
+AYANA_COMPONENT(DisplayName = "Audio Zone", Category = "Audio", Icon = "volume",
+                Tooltip = "Changes how sounds are heard inside it: they echo, or are muffled as under water.")
 struct AudioZone {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "Rectangle 2D: for 2D games, where depth doesn't count")
@@ -2034,7 +2084,8 @@ struct TerrainLayer {
 };
 
 // A landscape's ground (TODO 5.16, D-367): hills shaped with brushes, and up to four layers painted on them. Its middle is where the object is.
-AYANA_COMPONENT(DisplayName = "Terrain", Category = "Rendering", Icon = "mountain")
+AYANA_COMPONENT(DisplayName = "Terrain", Category = "Rendering", Icon = "mountain",
+                Tooltip = "The ground of a landscape. Shape its hills and paint its layers with brushes in the Scene view.")
 struct Terrain3D {
     bool enabled = true;
     AYANA_FIELD(DisplayName = "Ground", Asset = Terrain, Tooltip = "The file with its shape and what's painted on it")
@@ -2098,7 +2149,8 @@ struct PlantKind {
 
 // Plants on the object's Terrain (TODO 5.17, D-368): a hundred thousand and more, that grow on its layers and where they're painted, sway in the wind, and bend away
 // from what walks through. They're only to look at: nothing collides with them.
-AYANA_COMPONENT(DisplayName = "Foliage", Category = "Rendering", Icon = "layers")
+AYANA_COMPONENT(DisplayName = "Foliage", Category = "Rendering", Icon = "layers",
+                Tooltip = "Grass and plants on the object's Terrain, that sway in the wind. Nothing collides with them.")
 struct Foliage {
     bool enabled = true;
     AYANA_FIELD(Tooltip = "The first four count")
@@ -2113,13 +2165,15 @@ struct Foliage {
 
 // Placed Audio Sources are heard from this object, such as the player, instead of from the camera (D-209). The first
 // enabled one counts.
-AYANA_COMPONENT(DisplayName = "Audio Listener", Category = "Audio", Icon = "volume")
+AYANA_COMPONENT(DisplayName = "Audio Listener", Category = "Audio", Icon = "volume",
+                Tooltip = "Where placed sounds are heard from, such as the player. Without one, that's the camera.")
 struct AudioListener {
     bool enabled = true;
 };
 
 // Plays a timeline (TODO 5.14, D-365): a cutscene or a scripted moment, as the Timeline panel laid it out.
-AYANA_COMPONENT(DisplayName = "Timeline", Category = "Scene", Icon = "film")
+AYANA_COMPONENT(DisplayName = "Timeline", Category = "Scene", Icon = "film",
+                Tooltip = "Plays a cutscene or a scripted moment made in the Timeline panel.")
 struct TimelinePlayer {
     bool enabled = true;
     AYANA_FIELD(Asset = Timeline, Tooltip = "What it plays: cameras, movement, animations, sounds and events. Edit it in the Timeline panel")
@@ -2235,7 +2289,8 @@ struct NativeScript {
 };
 
 // Spins the entity around `axis` (placeholder for scripting).
-AYANA_COMPONENT(Category = "Scripting")
+AYANA_COMPONENT(Category = "Scripting",
+                Tooltip = "Turns the object around an axis, without a script.")
 struct Rotator {
     bool enabled = true;
     math::vec3 axis{0.0f, 1.0f, 0.0f};
