@@ -772,7 +772,7 @@ One computer hosts the game and decides what happens; the others join it. The sa
 ```lua
 net.host(4)                          -- up to 4 players, this one too, on port 7777
 net.join("192.168.1.20")             -- or "play.example.com:7777"; a password and a name can follow
-events.on("net_ready", function(me) end)             -- hosting, or the host's scene is here
+events.on("net_ready", function(me) end)             -- the scene is shared, here too: when the game starts, and after each scene.load
 events.on("net_player_joined", function(player) end) -- a number; net.player_name(player)
 events.on("net_player_left", function(player) end)
 events.on("net_ended", function(why) end)            -- this computer isn't in the game anymore
@@ -785,12 +785,19 @@ answers as for a game with one player who hosts, so one script does for both.
 The host makes them, from prefabs, and gives each to a player:
 
 ```lua
-events.on("net_player_joined", function(player)
+local function make_hero(player)
     if not net.is_host() then return end
     local hero = scene.instantiate("Prefabs/Hero.prefab", vec(0, 1, 0))
     net.set_owner(hero, player)
     net.set(hero, "health", 100)      -- a value of the object: number, text, true or false, vector
-end)
+end
+
+function on_start(self)
+    events.on("net_ready", function() -- who's there already, also in the next scene
+        for i = 1, net.player_count() do make_hero(net.player_at(i)) end
+    end)
+    events.on("net_player_joined", make_hero)
+end
 ```
 
 `net.get(hero, "health", 0)` reads it, everywhere. Only the host sets values, makes or destroys shared objects and loads scenes: put that behind
@@ -827,7 +834,11 @@ end)
 
 A value is what an event can have, a shared object included. Someone can change their copy of the game, so the host should check what a message asks for.
 
-**Trying it.** `ayana-player --project Game --host` and `ayana-player --project Game --join 127.0.0.1` start in a multiplayer game without its menu.
+**Trying it.** In the editor, Run > Players or the Network panel (Window > Network) sets how many play. With 2 to 4, Play hosts the game in the Game
+view and opens a window for each of the others, who join it. They play the scene as it's on screen, saved or not. The panel shows each player's ping,
+and its Lag and Lost sliders make the connection worse while you play. What the others log is in the Console, after "Player 2:".
+
+Without the editor, `ayana-player --project Game --host` and `ayana-player --project Game --join 127.0.0.1` start in a multiplayer game without its menu.
 `--server [PORT]` runs the game for others with no window or player, until it's stopped. `--name`, `--password` and `--players` go with them.
 `net.simulate(150, 5)` makes the connection bad: what this computer sends takes 150 ms longer, and 5% of it gets lost.
 

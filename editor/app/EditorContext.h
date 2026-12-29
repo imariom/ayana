@@ -33,6 +33,10 @@
 
 struct ImFont;
 
+namespace ayana::scripting {
+class ScriptSystem;
+}
+
 namespace ayana::editor {
 
 class EditorCommands;
@@ -185,6 +189,10 @@ struct EditorContext {
     bool paused = false;
     bool timeTraveling = false; // a paused game shows its past (D-284): edits are off
     bool simulating = false; // Play without scripts (Run > Simulate Physics)
+    // Play with several players (D-402), and on a connection as bad as this: milliseconds there and back, and percent lost.
+    int playWith = 1;
+    float playLag = 0.0f, playLost = 0.0f;
+    const scripting::ScriptSystem* scripts = nullptr; // the game's
     bool waitForDebugger = false;    // Run > Wait for Debugger: Play holds OnStart until one attaches (D-064)
     bool waitingForDebugger = false; // Play started and is holding OnStart
     bool showGrid = true;

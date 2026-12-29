@@ -2777,7 +2777,7 @@ void ScriptSystem::startScripts() {
     if (start.kind == OnlineStart::Kind::Join) {
         ok = m_online->join({.address = start.address, .password = start.password, .playerName = start.name});
     } else if (start.kind != OnlineStart::Kind::Alone) {
-        ok = m_online->host({.port = start.port, .players = start.players, .password = start.password, .playerName = start.name, .server = start.kind == OnlineStart::Kind::Server});
+        ok = m_online->host({.port = start.port, .players = start.players, .password = start.password, .playerName = start.name, .server = start.kind == OnlineStart::Kind::Server, .local = start.local});
         if (ok) m_online->loaded(m->mainScene);
         if (ok) log::info("Hosting a multiplayer game on port {}", m_online->session.port());
     }
@@ -2794,6 +2794,8 @@ ScriptSystem::OnlineStatus ScriptSystem::onlineStatus() const {
     s.online = session.online();
     s.hosting = session.hosting();
     s.joining = session.state() == net::State::Joining || (session.state() == net::State::Joined && !m_online->shared.ready());
+    s.port = s.hosting ? session.port() : u16{0};
+    s.self = s.online ? session.self() : 0;
     s.problem = m_online->problem();
     if (s.online)
         for (const net::Player& p : session.players()) {

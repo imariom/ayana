@@ -87,7 +87,7 @@ bool Session::host(const HostOptions& options, std::string& error) {
     m_transport->opened = [this](u32 link) { m_links[link] = {kNobody, Clock::now()}; };
     m_transport->closed = [this](u32 link, const std::string& why) { lost(link, why); };
     m_transport->heard = [this](u32 link, std::span<const u8> bytes) { hear(link, bytes); };
-    if (!m_transport->listen(options.port, m_port, error)) {
+    if (!m_transport->listen(options.port, options.local, m_port, error)) {
         m_transport.reset();
         return false;
     }

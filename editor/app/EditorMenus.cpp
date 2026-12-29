@@ -185,6 +185,15 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                          [this] { return m_ctx.playing; }, [this] { return m_ctx.paused; }),
                                     item("Step Frame", "Mod+Alt+P", [this] { stepFrame(); }),
                                     sep(), item("Play From Camera", {}, [this] { playFromCamera(); }, [this] { return !m_ctx.playing; }),
+                                    submenu("Players", [&] {
+                                        std::vector<MenuItem> n;
+                                        for (int i = 1; i <= 4; ++i)
+                                            n.push_back(item(std::to_string(i), {}, [this, i] { m_ctx.playWith = i; }, [this] { return !m_ctx.playing; },
+                                                             [this, i] { return m_ctx.playWith == i; }));
+                                        n.push_back(sep());
+                                        n.push_back(item("Network...", {}, [this] { showPanel("Network"); }));
+                                        return n;
+                                    }()),
                                     sep(),
                                     item("Simulate Physics", {}, [this] { play(false); }, [this] { return !m_ctx.playing; }),
                                     item("Compile C# Scripts", {}, [this] { compileCSharp(true); },

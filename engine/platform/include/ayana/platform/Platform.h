@@ -70,6 +70,8 @@ public:
     virtual void center() {}
     // As large as its screen allows beside the menu bar and the Dock or taskbar, without being maximized: it can still be moved and resized.
     virtual void fillScreen() {}
+    // Beside others along the bottom of the screen, a third of it wide: `index` 0 is at the right.
+    virtual void placeInRow(i32 /*index*/) {}
     // Hides the system's window buttons (macOS: close, minimize, zoom), for the splash screen.
     virtual void setSystemButtonsHidden(bool /*hidden*/) {}
     // The radius, in points, of the corners the system rounds the window to (0: square, or fullscreen). A frame
@@ -129,6 +131,16 @@ struct FileFilter {
 // Called on the main thread (from pollEvents) with the chosen paths; empty = cancelled.
 using FileDialogCallback = std::function<void(std::vector<std::string> paths)>;
 
+// A program that was started and goes on beside this one (Platform::startProgram).
+class Program {
+public:
+    virtual ~Program() = default; // the program goes on
+    virtual bool running() = 0;
+    virtual void stop() = 0;           // asks it to end; `kill` doesn't ask
+    virtual void kill() = 0;
+    virtual std::string output() = 0;  // what it wrote since the last call, without waiting; empty when nothing
+};
+
 class Platform {
 public:
     virtual ~Platform() = default;
@@ -186,6 +198,8 @@ public:
     virtual bool revealInFileManager(std::string_view /*path*/) { return false; }
     // Starts a program and doesn't wait for it: `args` is the program, then its arguments. False if it can't start.
     virtual bool launchProcess(const std::vector<std::string>& /*args*/) { return false; }
+    // Starts one to keep an eye on: null if it can't start.
+    virtual std::unique_ptr<Program> startProgram(const std::vector<std::string>& /*args*/) { return nullptr; }
     // Runs a program and waits for it. Its output (stdout and, with `errors`, stderr) goes to `output` when given. The exit code, or
     // -1 if it can't start.
     virtual int runProcess(const std::vector<std::string>& /*args*/, std::string* /*output*/ = nullptr, bool /*errors*/ = true) { return -1; }

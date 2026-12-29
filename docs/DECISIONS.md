@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-402 Play with several players (2026-12-30, TODO 7.1 e)
+
+* **The others are `ayana-player` windows,** not more games inside the editor: each has its own keyboard focus, scripts and memory, as on another
+  computer. The editor is the host, so what the Hierarchy and the Inspector show is the true game.
+* **The game is this computer's only:** it listens on 127.0.0.1, on a free port, with a password made for each Play. Nobody else can join, and the
+  system's firewall has nothing to ask.
+* **The scene as it's on screen.** With unsaved changes a copy goes to `Library/Players/unsaved.scene` for the others. The scene's file isn't touched.
+* **Lag and loss are made in the editor, both ways,** so the sliders work while playing and the other windows need not know.
+* The number of players isn't remembered when the editor closes: opening windows shouldn't come as a surprise the next day.
+* The others make no sound, save in `Library/Players/<number>`, and close when the game ends, also if the editor crashes.
+
 ## D-401 Multiplayer for scripts (2026-12-30, TODO 7.1 d)
 
 * **The same script everywhere.** A script on a player's object reads that player's input through the usual `input.*`, at the host as well. So a
@@ -4163,6 +4174,7 @@ tooltip could open as a separate window with a dark background, which made it un
 * **A message arrives as the event `"net:" + name`.** So a player can't set off the game's own events at the host by naming them.
 * **What only the host may do is an error elsewhere** when going on would leave the computers different (making a shared object, loading a scene), and
   nothing where the same script runs on both (`net.set`, `destroy`).
+* **"net_ready" comes in each scene,** once it's shared: a scene's scripts are new, and make what each player has.
 * **Loaded scenes keep their Guids,** so an object of the scene file is the same one everywhere. They used to get new ones when a script
   loaded them.
 * **The session outlives a run of the scripts:** `game.restart()` starts again for everyone, and only Stop, Quit and `net.leave` leave.

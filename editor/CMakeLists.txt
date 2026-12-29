@@ -133,6 +133,8 @@ add_executable(ayana-editor
     panels/HistoryPanel.cpp
     panels/SourceControlPanel.cpp
     panels/ProfilerPanel.cpp
+    panels/NetworkPanel.cpp
+    app/OtherPlayers.cpp
     panels/TimelinePanel.cpp
     app/TimelinePreview.cpp
     panels/SlicerPanel.cpp

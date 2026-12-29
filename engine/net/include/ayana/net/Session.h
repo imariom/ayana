@@ -47,6 +47,7 @@ struct HostOptions {
     std::string password;      // empty: none
     std::string playerName;    // the host's
     bool server = false;       // nobody plays on this computer
+    bool local = false;        // only programs on this computer can join
 };
 
 struct JoinOptions {
@@ -92,11 +93,13 @@ struct Quality {
     float inPerSecond = 0.0f, outPerSecond = 0.0f; // bytes
 };
 
-// A bad connection, to try a game with. It's the whole program's, and both ways: 50 ms make a ping of 100.
+// A bad connection, to try a game with. It's the whole program's: what it sends and, with `received`, what comes in too. So 50 ms make a ping
+// of 100, between two sessions in one program or for `received`.
 struct Conditions {
     int lagMs = 0;
     float jitterMs = 0.0f;
     float lossPercent = 0.0f;
+    bool received = false;
 };
 void simulate(const Conditions& conditions);
 

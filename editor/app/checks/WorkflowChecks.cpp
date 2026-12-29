@@ -10,6 +10,7 @@
 #include "../Widgets.h"
 
 #include <ayana/render/TerrainCache.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Terrain3D.h>
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
@@ -74,7 +75,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -804,6 +805,60 @@ void EditorApp::debugWorkflow() {
             expect(steps() == FirstSteps::kClosed, "and so does its close button");
             Preferences p;
             expect(p.firstSteps == FirstSteps::kClosed && p.set("first_steps=3") && p.firstSteps == 3, "settings remember how far it is");
+        });
+    }
+
+    if (name == "network") { // Play with two players: a real second window joins this game (D-402)
+        static const auto status = [this] { return m_scripts.onlineStatus(); };
+        w.then(3, [this] { showPanel("Network"); });
+        w.then(6, [] {});
+        hover("network.players", 0.375f); // the 2
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(3, [this, expect] {
+            expect(m_ctx.playWith == 2, "the panel's 2 is Play with two players");
+            scene::addScript(m_scene, m_scene.create("Together"), scene::ScriptLanguage::Lua, "Scripts/together.lua");
+            m_scene.create("OnlyOnScreen"); // not in the file
+            m_commands.markEdit("A game for two");
+        });
+        w.then(3, [this, expect] {
+            expect(m_commands.dirty(), "the scene has changes that aren't saved");
+            play();
+            expect(status().hosting && status().players.size() == 1 && m_others.running() == 1, "Play hosts, and starts one more player");
+            m_scripts.execute("events.on('net:unsaved', function() game.state.told = net.sender() end)");
+        });
+        w.until([] { return status().players.size() == 2; });
+        w.then(1, [this, expect] {
+            expect(status().players.size() == 2, "who joins");
+            showPanel("Network");
+        });
+        w.until([this] { return m_scripts.execute("game.state.told").text == "2"; });
+        w.then(1, [this, expect] {
+            expect(m_scripts.execute("game.state.told").text == "2", "and plays the scene that's on screen, not the file's");
+            expect(status().objects == 2, "each has a shared hero");
+        });
+        hover("network.lag", 0.4f);
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(2, [this, expect] { expect(m_ctx.playLag >= 150.0f && m_ctx.playLag <= 250.0f, std::format("the Lag slider ({} ms)", m_ctx.playLag)); });
+        w.until([this] { return status().players.size() == 2 && static_cast<float>(status().players[1].pingMs) >= m_ctx.playLag * 0.8f; });
+        w.then(1, [this, expect] {
+            const auto s = status();
+            const int ping = s.players.size() == 2 ? s.players[1].pingMs : -1;
+            expect(static_cast<float>(ping) >= m_ctx.playLag * 0.8f, std::format("makes the ping what it says ({} ms)", ping));
+            m_scripts.execute("game.restart()");
+        });
+        w.then(60, [] {});
+        w.until([] { return status().objects == 2; });
+        w.then(1, [this, expect] {
+            expect(m_ctx.playing && status().players.size() == 2 && status().objects == 2 && m_others.running() == 1, "game.restart() keeps everyone, with a hero each");
+            if (m_options.screenshotPath.empty()) stop();
+        });
+        w.then(1, [this, expect] {
+            if (!m_options.screenshotPath.empty()) return;
+            expect(!m_ctx.playing && m_others.running() == 0 && !status().online, "Stop ends it for everyone");
+            m_ctx.playWith = 1;
+            m_ctx.playLag = 0.0f;
         });
     }
 

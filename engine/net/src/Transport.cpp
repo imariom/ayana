@@ -45,6 +45,9 @@ void applyConditions() {
     setGlobal<float>(k_ESteamNetworkingConfig_FakePacketJitter_Send_Avg, k_ESteamNetworkingConfig_Float, jitter);
     setGlobal<float>(k_ESteamNetworkingConfig_FakePacketJitter_Send_Max, k_ESteamNetworkingConfig_Float, jitter * 4.0f);
     setGlobal<float>(k_ESteamNetworkingConfig_FakePacketJitter_Send_Pct, k_ESteamNetworkingConfig_Float, jitter > 0.0f ? 100.0f : 0.0f);
+    const bool in = g_conditions.received;
+    setGlobal<int32>(k_ESteamNetworkingConfig_FakePacketLag_Recv, k_ESteamNetworkingConfig_Int32, in ? std::clamp(g_conditions.lagMs, 0, 2000) : 0);
+    setGlobal<float>(k_ESteamNetworkingConfig_FakePacketLoss_Recv, k_ESteamNetworkingConfig_Float, in ? std::clamp(g_conditions.lossPercent, 0.0f, 100.0f) : 0.0f);
 }
 
 int g_users = 0;
@@ -119,10 +122,11 @@ public:
         stopLibrary();
     }
 
-    bool listen(u16 port, u16& actual, std::string& error) override {
+    bool listen(u16 port, bool local, u16& actual, std::string& error) override {
         SteamNetworkingIPAddr any;
         any.Clear();
-        any.m_port = port;
+        if (local) any.SetIPv4(0x7f000001, port);
+        else any.m_port = port;
         auto options = common();
         // Port 0 is "any free one", which the library doesn't have: it's looked for among the ones no program is known by.
         std::random_device random;

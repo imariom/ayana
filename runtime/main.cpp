@@ -83,6 +83,13 @@ struct Options {
     bool sendAnalytics = false; // --send-analytics: also from a project that isn't packaged, to try a server out (D-383)
     bool headless = false;      // --headless (D-055)
     bool buildScripts = false;  // --build-scripts: rebuild the C# game code first (D-057)
+    // For the editor's Play with several players (D-402):
+    std::string sceneFrom;      // --scene-from FILE: what --scene looks like, unsaved changes included
+    std::string title;          // --title TEXT: the window's
+    int row = -1;               // --row N: the window goes in a row at the bottom of the screen
+    bool quiet = false;         // --quiet: no sound
+    bool inBackground = false;  // --in-background: the window doesn't take the keyboard
+    bool endsWithHost = false;  // --ends-with-host: closes when the game it joined ends
     runtime::HeadlessOptions playtest;
     bool badOption = false;
 };
@@ -124,6 +131,12 @@ Options parseOptions(int argc, char** argv) {
             o.playtest.online.kind = scripting::ScriptSystem::OnlineStart::Kind::Join;
             o.playtest.online.address = argv[++i];
         } else if (a == "--players" && i + 1 < argc) o.playtest.online.players = static_cast<u32>(std::clamp(std::atoi(argv[++i]), 1, 64));
+        else if (a == "--scene-from" && i + 1 < argc) o.sceneFrom = argv[++i];
+        else if (a == "--title" && i + 1 < argc) o.title = argv[++i];
+        else if (a == "--row" && i + 1 < argc) o.row = std::atoi(argv[++i]);
+        else if (a == "--quiet") o.quiet = true;
+        else if (a == "--in-background") o.inBackground = true;
+        else if (a == "--ends-with-host") o.endsWithHost = true;
         else if (a == "--name" && i + 1 < argc) o.playtest.online.name = argv[++i];
         else if (a == "--password" && i + 1 < argc) o.playtest.online.password = argv[++i];
         else if (a == "--seed" && i + 1 < argc) o.playtest.seed = std::atoi(argv[++i]);
@@ -183,7 +196,7 @@ int main(int argc, char** argv) {
     log::info("Ayana Player {}", versionString());
 
     const bool scripted = options.maxFrames > 0; // a test or a picture: it leaves the mouse and the keyboard to whoever is there
-    if (scripted) platform::stayInBackground();
+    if (scripted || options.inBackground) platform::stayInBackground();
     auto platform = platform::createPlatform();
     const rhi::BackendInfo* backend = rhi::findBackend(options.rhi);
     if (!platform || !backend) return 1;
@@ -203,9 +216,12 @@ int main(int argc, char** argv) {
         }
         if (!project->icon.empty()) icon = (project->assetsDir() / project->icon).string();
     }
+    if (!options.title.empty()) desc.title = options.title;
+    if (options.row >= 0) fullscreen = false;
     desc.surface = backend->surface;
     auto window = platform->createWindow(desc);
     if (!window) return 1;
+    if (options.row >= 0) window->placeInRow(options.row);
     if (!icon.empty())
         if (const auto bytes = readFile(icon))
             if (const auto image = assets::decodeImage(*bytes)) window->setIcon(image->width, image->height, image->rgba);
@@ -261,14 +277,15 @@ int main(int argc, char** argv) {
         preloader.init(assetDb, jobs, &textures, &models, &materials);
         if (sound.init()) {
             sound.setAssetRoot(project->assetsDir());
-            if (options.maxFrames > 0) sound.setMasterVolume(0.0f); // scripted runs stay quiet
+            if (options.maxFrames > 0 || options.quiet) sound.setMasterVolume(0.0f); // scripted runs stay quiet
         }
     }
 
+    const auto sceneFile = [&](const std::string& path) { return !options.sceneFrom.empty() && path == options.scene ? std::filesystem::path(options.sceneFrom) : assetDb.absolutePath(path); };
     scene::Scene scene = scene::Scene::makeDefault();
     if (!startScene.empty() && assetDb.isOpen()) {
         std::string error;
-        if (auto loaded = scene::loadSceneFile(assetDb.absolutePath(startScene), &error, &assetDb)) {
+        if (auto loaded = scene::loadSceneFile(sceneFile(startScene), &error, &assetDb)) {
             scene = std::move(*loaded);
             log::info("Opened {}", startScene);
             preloader.start(startScene, error); // all at once on the workers, rather than one by one when drawn
@@ -341,12 +358,12 @@ int main(int argc, char** argv) {
             return platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
         });
         scripts.setSceneLoader(
-            [&assetDb](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
+            [&assetDb, &sceneFile](const std::string& path, std::string& error) -> std::optional<scene::Scene> {
                 if (!assetDb.isOpen()) {
                     error = "no project is open";
                     return std::nullopt;
                 }
-                return scene::loadSceneFile(assetDb.absolutePath(path), &error, &assetDb);
+                return scene::loadSceneFile(sceneFile(path), &error, &assetDb);
             },
             startScene);
         scripts.setPreloader(&preloader);
@@ -370,6 +387,7 @@ int main(int argc, char** argv) {
 
     std::vector<platform::Event> events;
     int exitCode = 0;
+    bool wasOnline = false;
     f64 titleTimer = 0.0;
     bool previousDown = false; // the left button, last frame (UI clicks are on release)
     bool cursorShown = true;   // what setCursorVisible last applied
@@ -439,6 +457,8 @@ int main(int argc, char** argv) {
             if (cursor.visible != cursorShown) platform->setCursorVisible(cursorShown = cursor.visible);
         }
         scene.update(gameDt, true);                        // sprite clocks, rotators and particles
+        wasOnline |= scripts.online();
+        if (options.endsWithHost && wasOnline && !scripts.online()) running = false;
         if (restart) { // game.restart(): reload the start scene
             restart = false;
             csharp.detach();
@@ -523,7 +543,7 @@ int main(int argc, char** argv) {
         }
 
         titleTimer += dt;
-        if (titleTimer > 0.5 && !packaged) {
+        if (titleTimer > 0.5 && !packaged && options.title.empty()) {
             titleTimer = 0.0;
             window->setTitle(std::format("Ayana Player - {:.0f} fps ({:.2f} ms)", timer.framesPerSecond(),
                                          timer.smoothedMilliseconds()));

@@ -376,7 +376,7 @@ Size `XL`, task [7.2](TODO.md#milestone-7-together-and-extended).
 Size `XL`, task [7.1](TODO.md#milestone-7-together-and-extended).
 
 * **Why:** a common request that is hard to add late
-* **Current state:** none
+* **Current state:** works on one network: connection, shared objects, movement, scripts and the editor (D-398 to D-402); the sample and the manual are left
 * **Done when:** two players share a scene with prediction under simulated lag
 * **Depends on:** none
 * **Approach:** GameNetworkingSockets (BSD) and replicated fields in the manifest; the host decides

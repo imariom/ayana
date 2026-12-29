@@ -307,6 +307,10 @@ endforeach()
 foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git graph assist-type project-settings scroll-tabs cutscene ground material-graph maps tile-grids spine shapes)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
+# Play with two players, the second a window of ayana-player (D-402).
+ayana_editor_check(network ${PROJECT_SOURCE_DIR}/samples/Sandbox
+    ARGS --add ${CMAKE_CURRENT_SOURCE_DIR}/editor/net/together.lua Assets/Scripts/together.lua
+         --add ${CMAKE_CURRENT_SOURCE_DIR}/editor/net/TogetherHero.prefab Assets/Prefabs/TogetherHero.prefab --size 1440x900)
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
 # Proposal cards (Ayana MCP), the font picker, and the dock's size limits.
 foreach(_check play platformer console reload script-cards assist mcp fonts drag-splitter dock-sizes long-session)

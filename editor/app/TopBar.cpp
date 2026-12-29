@@ -285,7 +285,7 @@ void EditorApp::drawTopBar() {
         const auto middle = [&](int i) { return ImVec2{gx + kPlayW * (static_cast<float>(i) + 0.5f), cy}; };
         ImU32 icon = 0;
         const bool playing = m_ctx.playing;
-        if (button(0, "##play", "bar.play", playing, true, (playing ? "Stop (" : "Play (") + shortcut(mac, "⌘P", "Ctrl+P") + ")", icon))
+        if (button(0, "##play", "bar.play", playing, true, (playing ? "Stop (" : m_ctx.playWith > 1 ? "Play with " + std::to_string(m_ctx.playWith) + " players (" : "Play (") + shortcut(mac, "⌘P", "Ctrl+P") + ")", icon))
             playing ? stop() : play();
         const ImVec2 ic = middle(0);
         if (playing) dl->AddRectFilled({ic.x - 5.0f, ic.y - 5.0f}, {ic.x + 5.0f, ic.y + 5.0f}, icon, 1.0f);

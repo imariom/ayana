@@ -888,7 +888,7 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - [x] b. Shared objects (`engine/multiplayer`, D-399)
   - [x] c. Movement: smoothing and prediction (D-400)
   - [x] d. Scripts, in all three languages, and a server without a window (D-401)
-  - [ ] e. The editor: several players, a Network panel
+  - [x] e. The editor: Play with 2 to 4 players, a Network panel (D-402)
   - [ ] f. The sample Dust Relay, the manual and a tutorial
 
 - [ ] **7.2 Plugin API, packages and mods** `[REACH]` `[XL]`

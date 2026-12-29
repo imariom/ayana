@@ -56,7 +56,11 @@ public:
     void leave();
     const std::string& problem() const { return m_problem; }
 
-    void loaded(const std::string& scene) { shared.loaded(scene); }
+    // Another scene's scripts run now, here: they hear "net_ready" once it's shared, as the first ones did.
+    void loaded(const std::string& scene) {
+        shared.loaded(scene);
+        m_ready = false;
+    }
     void receive(float dt);
     void beginFrame(); // before the scripts' update: what the others hold, for it
     void beginStep();

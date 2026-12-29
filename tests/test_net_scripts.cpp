@@ -32,7 +32,7 @@ heard, from, seen = "", 0, nil
 function on_start(self)
     events.on("net_ready", function(me)
         ready = me
-        if net.is_host() then make(me) end
+        if net.is_host() then for i = 1, net.player_count() do make(net.player_at(i)) end end
     end)
     events.on("net_player_joined", function(p) joined = p if net.is_host() then make(p) end end)
     events.on("net_player_left", function(p) left = p end)
@@ -284,12 +284,12 @@ TEST_CASE("net in Lua: two computers, one game (D-401)") {
     host.run("scene.load('Two.scene')");
     REQUIRE(until({&host, &ann}, [&] { return ann.run("scene.find('OnlyInTwo') ~= nil") == "true" && ann.run("net.online()") == "true"; }));
     CHECK(ann.scripts.currentScene() == "Two.scene");
-    host.run("scene.find('Game'):script('game').make(2)");
-    REQUIRE(until({&host, &ann}, [&] { return ann.run("#scene.find_with('NetworkObject')") == "1"; }));
+    REQUIRE(until({&host, &ann}, [&] { return ann.run("#scene.find_with('NetworkObject')") == "2"; })); // its scripts heard net_ready too
+    CHECK(ann.var("Game", "ready") == "2");
     host.run("game.restart()");
     REQUIRE(until({&host, &ann}, [&] { return ann.scripts.currentScene() == "Main.scene" && ann.run("net.online()") == "true"; }));
     CHECK(host.run("net.player_count()") == "2");
-    CHECK(ann.run("#scene.find_with('NetworkObject')") == "0");
+    REQUIRE(until({&host, &ann}, [&] { return ann.run("#scene.find_with('NetworkObject')") == "2"; }));
 
     // The host goes: the other hears why, and can go on alone.
     host.scripts.shutdown();

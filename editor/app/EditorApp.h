@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OtherPlayers.h"
 #include "app/FirstSteps.h"
 #include "app/NavigationMeshes.h"
 #include "EditorContext.h"
@@ -695,6 +696,10 @@ private:
     render::Camera2D m_camera2D;
     render::Camera2DController m_pan2D;
     FirstSteps m_firstSteps;
+    OtherPlayers m_others; // of a Play with several (D-402)
+    std::pair<float, float> m_connection{}; // the lag and loss last set
+    void startGame();     // the scripts, and the other players
+    void updateNetwork();
     platform::InputState m_input;
     FrameTimer m_timer;
     EditorContext m_ctx;

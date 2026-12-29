@@ -136,11 +136,14 @@ public:
         u16 port = 7777;     // Host, Server
         u32 players = 8;
         std::string name, password;
+        bool local = false; // only programs on this computer can join
     };
     void setOnlineStart(OnlineStart start);
     // What a panel shows of the session.
     struct OnlineStatus {
         bool online = false, hosting = false, joining = false;
+        u16 port = 0;  // the host's
+        u32 self = 0;  // this computer's player
         struct Player {
             u32 id = 0;
             std::string name;
