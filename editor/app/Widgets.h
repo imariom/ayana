@@ -103,6 +103,23 @@ void rowBackground(ImDrawList* dl, ImVec2 min, ImVec2 max, bool selected, bool h
 void rowChevron(ImDrawList* dl, ImVec2 center, bool open);
 // A checkbox as tall as the other fields, so a row with one keeps its height.
 bool checkboxField(const char* id, bool& value);
+
+// While it lives, the number, checkbox and combo fields drawn show "—": the selected objects' values differ (D-391).
+// `chosen` is then also true when what was typed or picked is the value the first object already has: the others don't.
+class Mixed {
+public:
+    explicit Mixed(bool on);
+    ~Mixed();
+    Mixed(const Mixed&) = delete;
+    Mixed& operator=(const Mixed&) = delete;
+    bool chosen() const;
+
+private:
+    bool m_before, m_beforeChosen;
+};
+bool mixed();
+// Over the last item, for ImGui's own fields: the same "—", unless it's being edited.
+void mixedCover(float keepRight = 0.0f);
 // What a panel shows when it has nothing to show: an icon, what's missing and what to do, in the middle, with buttons
 // under it. Returns the button pressed, or -1.
 struct EmptyAction {

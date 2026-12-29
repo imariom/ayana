@@ -16,7 +16,8 @@ namespace ayana::editor {
 using math::vec2;
 
 void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const render::Camera2D& cam, ImVec2 min, ImVec2 max,
-                          float fb, const std::function<bool(scene::EntityId)>& isSelected, bool onlySelected) {
+                          float fb, const std::function<bool(scene::EntityId)>& isSelected, bool onlySelected,
+                          const std::function<bool(scene::EntityId)>& hidden) {
     const ThemeColors& c = colors();
     const vec2 view{max.x - min.x, max.y - min.y};
     auto toScreen = [&](vec2 w) {
@@ -34,7 +35,7 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
     for (const scene::EntityId e : scene.all()) {
         if (!scene.isActiveInHierarchy(e)) continue;
         const bool selected = isSelected && isSelected(e);
-        if (onlySelected && !selected) continue;
+        if ((onlySelected && !selected) || (hidden && hidden(e))) continue;
         const ColliderFrame f = ColliderFrame::of(scene, e);
         if (const scene::Collider2D* collider = scene.get<scene::Collider2D>(e)) {
             const scene::Collider2D col = scene::colliderAsMade(scene, e, *collider);

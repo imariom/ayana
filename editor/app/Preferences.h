@@ -42,7 +42,7 @@ struct Preferences {
     bool snapSurfaceTurn = false;
     bool snapRotateEnabled = false;
     bool snapScaleEnabled = false;
-    bool showColliders = true;
+    bool showColliders = false; // every object's; the selection's are always shown (D-393)
     bool showShadowCasters = false;
     bool showGameColliders = false; // D-135
     bool localAxes = true;

@@ -6,6 +6,7 @@
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Widgets.h"
+#include "../app/UiKinds.h"
 
 #include <ayana/scene/Components.h>
 #include <ayana/scene/LightQueries.h>
@@ -25,7 +26,8 @@ using math::vec2;
 void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     drawColliderOutlines(*ctx.scene, ImGui::GetWindowDrawList(), *ctx.camera2D, min, max, ctx.framebufferScale,
                          [&ctx](scene::EntityId e) { return ctx.isSelected(e); },
-                         !ctx.showColliders && ctx.tileTool != kEditCollider); // the selection's are always shown
+                         !ctx.showColliders && ctx.tileTool != kEditCollider, // the selection's are always shown
+                         [&ctx](scene::EntityId e) { return !drawnInScene(ctx, e); });
     // Shadow casters (D-142): their own outline color; all with View > Show > Shadow Casters or the Edit Shape
     // tool, else the selection's. A caster that uses its collider follows it, so it's drawn dashed-free on top.
     const bool all = ctx.showShadowCasters || ctx.tileTool == kEditCollider;
@@ -36,7 +38,7 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     dl->PushClipRect(min, max, true);
     for (const scene::EntityId e : ctx.scene->all()) {
         const scene::ShadowCaster2D* caster = ctx.scene->get<scene::ShadowCaster2D>(e);
-        if (!caster || !caster->enabled || !ctx.scene->isActiveInHierarchy(e)) continue;
+        if (!caster || !caster->enabled || !drawnInScene(ctx, e)) continue;
         const bool selected = ctx.isSelected(e);
         if (!all && !selected) continue;
         const scene::ShadowOutline o =
@@ -55,7 +57,7 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     // Solid shadows (D-351): what characters would stand on, in the shadow color, filled faintly.
     for (const scene::EntityId e : ctx.scene->all()) {
         const bool selected = ctx.isSelected(e);
-        if ((!all && !selected && !ctx.showColliders) || !ctx.scene->has<scene::SolidShadow2D>(e)) continue;
+        if ((!all && !selected && !ctx.showColliders) || !ctx.scene->has<scene::SolidShadow2D>(e) || !drawnInScene(ctx, e)) continue;
         const auto halves = scene::solidShadow(*ctx.scene, e);
         if (!halves) continue;
         std::array<std::vector<ImVec2>, 2> pts;

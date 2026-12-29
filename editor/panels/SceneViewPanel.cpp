@@ -9,6 +9,7 @@
 #include "../app/Icons.h"
 #include "../app/MenuModel.h"
 #include "../app/Widgets.h"
+#include "../app/UiKinds.h"
 #include "HierarchyPanel.h"
 #include "SceneGeometry.h"
 #include "SpriteSkinEdit.h"
@@ -69,7 +70,7 @@ std::vector<TaskTool> taskTools(const EditorContext& ctx) {
     std::vector<TaskTool> tools;
     const scene::Scene& s = *ctx.scene;
     const scene::EntityId e = ctx.selected;
-    if (!s.exists(e)) return tools;
+    if (!s.exists(e) || isLocked(s, e)) return tools;
     if (!ctx.is2D()) {
         if (s.has<scene::Scatter>(e) && !ctx.playing) tools.push_back({.name = "scatter", .icon = icons::kPaintbrush, .tip = "Paint where it scatters (Alt erases)", .scatter = true});
         if (s.has<scene::Terrain3D>(e) && !ctx.playing) {
@@ -154,14 +155,15 @@ void SceneViewPanel::draw(EditorContext& ctx) {
         drawSceneIcons(ctx, min, max);
     }
     handleShortcuts(ctx);
-    const bool lightHot = !ctx.is2D() && m_gizmoPart < 0 && drawLightGizmo(ctx, min, max);
+    const bool locked = isLocked(*ctx.scene, ctx.selected); // selected in the Hierarchy: shown, but not changed here (D-390)
+    const bool lightHot = !locked && !ctx.is2D() && m_gizmoPart < 0 && drawLightGizmo(ctx, min, max);
     const bool shaping = !ctx.is2D() && ctx.ground.kind != EditorContext::GroundTool::Kind::None; // the brush needs the place where the handles are
     bool gizmoHot = lightHot || (!shaping && drawTransformGizmo(ctx, min, max));
     ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
-    if (!ctx.is2D() && ctx.scatterPaint) gizmoHot = handleScatterBrush(ctx, min, max) || gizmoHot;
-    gizmoHot = handleGroundTool(ctx, min, max) || gizmoHot;
-    if (ctx.is2D()) gizmoHot = handleSkinTool(ctx, min, max) || gizmoHot; // a selected Sprite Skin's bones, and its tools (D-299)
+    if (!locked && !ctx.is2D() && ctx.scatterPaint) gizmoHot = handleScatterBrush(ctx, min, max) || gizmoHot;
+    if (!locked) gizmoHot = handleGroundTool(ctx, min, max) || gizmoHot;
+    if (!locked && ctx.is2D()) gizmoHot = handleSkinTool(ctx, min, max) || gizmoHot; // a selected Sprite Skin's bones, and its tools (D-299)
     handlePicking(ctx, min, max, gizmoHot);
     drawRulers(ctx, min, max);
     drawOverlays(ctx, min, max);
@@ -277,7 +279,7 @@ void SceneViewPanel::drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max
     dl->PushClipRect(min, max, true);
     const ImU32 color = c.gizmoLight.u32();
     for (const scene::EntityId e : ctx.scene->all()) {
-        if (!ctx.isSelected(e) || !ctx.scene->isActiveInHierarchy(e)) continue;
+        if (!ctx.isSelected(e) || !drawnInScene(ctx, e)) continue;
         const math::mat4 w = ctx.scene->worldMatrix(e);
         const math::vec2 pos{w.cols[3].x, w.cols[3].y};
         const ImVec2 center = toScreen(pos);
@@ -788,7 +790,7 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         ui::menuItem("Grid", "G", &ctx.showGrid);
         ui::menuItem("Pixel Grid", nullptr, &ctx.showPixelGrid, ctx.is2D());
         ui::menuItem("Rulers", nullptr, &ctx.showRulers, ctx.is2D());
-        ui::menuItem("Colliders", nullptr, &ctx.showColliders);
+        ui::menuItem("All Colliders", nullptr, &ctx.showColliders);
         ui::menuItem("Shadow Casters", nullptr, &ctx.showShadowCasters);
         ui::menuSeparator();
         ui::menuHeading("Overlays");

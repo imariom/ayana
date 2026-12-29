@@ -95,13 +95,14 @@ struct UiRect {
     math::vec4 screenRect{}; // the same in screen pixels
 };
 
-// How the UI Designer shows an element (D-128): the eye and the lock in the UI Elements panel. Editor only: the
-// game, scripts and the player ignore it. Saved with the scene, on the elements that have one of them set.
+// The eye and the lock in the UI Elements panel (D-128) and in the Hierarchy (D-390): how the UI Designer shows an
+// element, and the Scene view an object. Editor only: the game, scripts and the player ignore it. Saved with the scene,
+// on what has one of them set. (Named for the UI it was made for: scene files say it.)
 AYANA_COMPONENT(Hidden, NoScript)
 struct UiEditorFlags {
     bool show = false;   // shown in the designer although inactive (a menu the game opens later)
-    bool hide = false;   // hidden in the designer although active
-    bool locked = false; // not picked on the canvas, moved, resized or edited (its children too)
+    bool hide = false;   // hidden in the designer, or in the Scene view, although active
+    bool locked = false; // not picked with the mouse, moved, resized or edited (its children too)
 };
 
 AYANA_ENUM()

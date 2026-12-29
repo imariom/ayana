@@ -149,7 +149,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                [this] { return m_ctx.showPixelGrid; }),
                           item("Rulers", {}, [this] { m_ctx.showRulers = !m_ctx.showRulers; }, {},
                                [this] { return m_ctx.showRulers; }),
-                          item("Colliders", {}, [this] { m_ctx.showColliders = !m_ctx.showColliders; }, {},
+                          item("All Colliders", {}, [this] { m_ctx.showColliders = !m_ctx.showColliders; }, {},
                                [this] { return m_ctx.showColliders; }),
                           item("Shadow Casters", {}, [this] { m_ctx.showShadowCasters = !m_ctx.showShadowCasters; }, {},
                                [this] { return m_ctx.showShadowCasters; }),

@@ -1,5 +1,7 @@
 #include "SceneGeometry.h"
 
+#include "../app/UiKinds.h"
+
 #include <ayana/render/TerrainCache.h>
 #include <ayana/scene/Terrain3D.h>
 #include <ayana/scene/Shape2D.h>
@@ -160,7 +162,7 @@ std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray) {
     std::optional<SurfaceHit> best;
     float nearest = FLT_MAX;
     for (const scene::EntityId e : ctx.scene->all()) {
-        if (!hasSurface(*ctx.scene, e) || !ctx.scene->isActiveInHierarchy(e) || std::ranges::find(own, e) != own.end()) continue;
+        if (!hasSurface(*ctx.scene, e) || !drawnInScene(ctx, e) || std::ranges::find(own, e) != own.end()) continue;
         vec3 normal;
         if (const std::optional<float> t = hitMesh(ctx, e, ray, &normal); t && *t < nearest) {
             nearest = *t;
@@ -227,7 +229,7 @@ std::optional<vec3> cornerNear(const EditorContext& ctx, const ViewInfo& v, ImVe
     if (ofSelection) std::ranges::for_each(own, look);
     else
         for (const scene::EntityId e : ctx.scene->all())
-            if (ctx.scene->has<scene::MeshRenderer>(e) && ctx.scene->isActiveInHierarchy(e) && std::ranges::find(own, e) == own.end()) look(e);
+            if (ctx.scene->has<scene::MeshRenderer>(e) && drawnInScene(ctx, e) && std::ranges::find(own, e) == own.end()) look(e);
     return best;
 }
 

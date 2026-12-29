@@ -6,6 +6,7 @@
 #include "../EditorApp.h"
 #include "assist/AssistSession.h"
 #include "../TabLayout.h"
+#include "../UiKinds.h"
 #include "../Widgets.h"
 
 #include <ayana/render/TerrainCache.h>
@@ -73,7 +74,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes"};
+constexpr std::string_view kChecks[] = {"scene-editing", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes"};
 
 } // namespace
 
@@ -648,6 +649,89 @@ void EditorApp::debugWorkflow() {
             }
             expect(layer.size() == 6, "a ring of six around a cell");
         });
+        w.then(4, [] {});
+    }
+
+    if (name == "scene-editing") { // the eye and the lock of objects, values that differ, and the reset (D-390 to D-393)
+        static scene::EntityId a, b;
+        static usize undos = 0;
+        static const auto mesh = [this](scene::EntityId e) { // never null: an undo too many removes it
+            const scene::MeshRenderer* m = m_scene.exists(e) ? m_scene.get<scene::MeshRenderer>(e) : nullptr;
+            return m ? *m : scene::MeshRenderer{};
+        };
+        const auto pressScene = [this](scene::EntityId* e) { // a click on the middle of an object in the Scene view
+            w.then(3, [this, e] {
+                const math::vec4 c = m_camera.projection(m_ctx.viewportSize.x / m_ctx.viewportSize.y) * m_camera.view() * math::vec4(m_scene.worldMatrix(*e).cols[3].xyz(), 1.0f);
+                ImGui::GetIO().AddMousePosEvent(m_ctx.viewportPos.x + (c.x / c.w * 0.5f + 0.5f) * m_ctx.viewportSize.x, m_ctx.viewportPos.y + (0.5f - c.y / c.w * 0.5f) * m_ctx.viewportSize.y);
+            });
+            w.then(2, [] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true); });
+            w.then(2, [] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false); });
+        };
+        w.then(1, [this, expect] {
+            expect(!m_ctx.showColliders, "only the selection's colliders show, until asked for all");
+            m_ctx.dimension = 0;
+            showPanel("Inspector");
+            for (const scene::EntityId e : m_scene.all()) // nothing else to click on, and the two at the top of the Hierarchy
+                if (m_scene.parent(e) == scene::kNoEntity) m_scene.destroy(e);
+            const auto make = [this](const char* title, float x, render::MeshId shape) {
+                const scene::EntityId e = m_scene.create(title);
+                m_scene.transform(e).position = {x, 0.0f, 0.0f};
+                m_scene.set(e, scene::MeshRenderer{.mesh = shape});
+                return e;
+            };
+            a = make("Alpha", -1.5f, render::MeshId::Cube);
+            b = make("Beta", 1.5f, render::MeshId::Sphere);
+            m_scene.transform(b).scale = {1.0f, 2.0f, 1.0f};
+            m_camera.position = {0.0f, 1.0f, 8.0f};
+            m_camera.lookAt({0.0f, 0.0f, 0.0f});
+            m_commands.markEdit("Two objects");
+            m_ctx.selectOnly(scene::kNoEntity);
+        });
+        pressScene(&a);
+        w.then(3, [this, expect] { expect(m_ctx.selected == a, "a click in the Scene view selects it"); m_ctx.selectOnly(scene::kNoEntity); undos = m_commands.undoCount(); });
+        // The eye.
+        click("eye.Alpha");
+        w.then(4, [this, expect] {
+            expect(hiddenInScene(m_scene, a) && m_scene.info(a).active, "the eye hides it from the Scene view, and the game keeps it");
+            expect(m_commands.undoCount() == undos + 1 && m_commands.undoName(undos) == "Hide in Scene", "as one undo step");
+        });
+        pressScene(&a);
+        w.then(3, [this, expect] { expect(m_ctx.selected == scene::kNoEntity, "and a click goes through it"); });
+        w.then(2, [this] { m_commands.undo(); });
+        pressScene(&a);
+        w.then(3, [this, expect] { expect(!hiddenInScene(m_scene, a) && m_ctx.selected == a, "undo brings it back"); m_ctx.selectOnly(scene::kNoEntity); });
+        // The lock.
+        click("lock.Beta");
+        w.then(3, [this, expect] { expect(isLocked(m_scene, b), "the lock locks it"); });
+        pressScene(&b);
+        w.then(3, [this, expect] {
+            expect(m_ctx.selected == scene::kNoEntity, "a locked object isn't picked");
+            m_commands.selectAll();
+            expect(m_ctx.isSelected(a) && !m_ctx.isSelected(b), "nor by Select All");
+            m_ctx.selectOnly(b);
+            expect(!m_commands.canPlaceSelection(), "nor moved by the menus");
+        });
+        click("lock.Beta");
+        w.then(3, [this, expect] { expect(!isLocked(m_scene, b), "and the same button unlocks it"); m_ctx.setSelection({a, b}, a); });
+        // What differs.
+        w.then(5, [expect] {
+            expect(w.find("combo.\xe2\x80\x94") != nullptr, "a cube and a sphere: the Mesh field says they differ");
+            expect(mesh(a).mesh == render::MeshId::Cube && mesh(b).mesh == render::MeshId::Sphere, "and neither has changed");
+        });
+        click("combo.\xe2\x80\x94");
+        click("menu.Cube"); // what the first one is already
+        w.then(4, [expect] { expect(mesh(a).mesh == render::MeshId::Cube && mesh(b).mesh == render::MeshId::Cube, "picking Cube makes both cubes"); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(3, [expect] { expect(mesh(b).mesh == render::MeshId::Sphere, "in one step that undoes"); });
+        // The reset.
+        click("reset.Transform.scale");
+        w.then(4, [this, expect] {
+            const math::vec3 p = m_scene.exists(b) ? m_scene.transform(b).scale : math::vec3{};
+            expect(p == math::vec3(1.0f), std::format("Scale's reset puts the other one back too, though the first is at its default ({:.1f})", p.y));
+            expect(m_scene.transform(a).position.x == -1.5f && m_scene.transform(b).position.x == 1.5f, "and leaves the rest");
+        });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(3, [this, expect] { expect(m_scene.exists(b) && m_scene.transform(b).scale.y == 2.0f, "and undoes"); });
         w.then(4, [] {});
     }
 

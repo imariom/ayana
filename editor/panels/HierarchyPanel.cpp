@@ -210,7 +210,7 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
         ui::endPopup();
     }
     // Drag source: the entity.
-    if (!(m_ui && uiLocked(s, id)) && ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) { // a locked element stays (D-128)
+    if (!isLocked(s, id) && ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) { // a locked element stays (D-128)
         ImGui::SetDragDropPayload(kPayloadEntity, &id, sizeof(id));
         if (s.exists(id)) ImGui::TextUnformatted(s.name(id).c_str());
         ImGui::EndDragDropSource();
@@ -361,6 +361,13 @@ void HierarchyPanel::contextMenu(EditorContext& ctx, scene::EntityId id) {
     if (ui::menuItem("Select Children", nullptr, false, onEntity && !ctx.scene->children(id).empty())) cmd.selectChildren();
     if (onEntity) {
         ui::menuSeparator();
+        if (!m_ui) { // the row's eye and lock, for the selection (D-390)
+            const bool hidden = hiddenInSceneSelf(*ctx.scene, id), locked = lockedSelf(*ctx.scene, id);
+            if (ui::menuItem(hidden ? "Show in Scene" : "Hide in Scene", nullptr, false, !ctx.playing && !isUiElement(*ctx.scene, id)))
+                m_pending = [&ctx, hidden] { setHiddenInScene(ctx, ctx.selectedEntities(), !hidden); };
+            if (ui::menuItem(locked ? "Unlock" : "Lock", nullptr, false, !ctx.playing)) m_pending = [&ctx, locked] { setLocked(ctx, ctx.selectedEntities(), !locked); };
+            ui::menuSeparator();
+        }
         if (ui::menuItem("Find References In Scene")) selectReferences(ctx, objectsPointingTo(*ctx.scene, id), ctx.scene->name(id));
         ui::menuSeparator();
         // Prefabs (D-037).
@@ -419,17 +426,17 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
     const ImVec2 rowPos = ImGui::GetCursorScreenPos();
     // UI Elements: the element's kind on the right, or "hidden" (mockup 09).
     const char* trailing = m_ui ? (s.info(id).active ? uiTypeName(s, id) : "hidden") : nullptr;
-    // UI Elements: room on the right for the lock and the eye, and faint when the designer doesn't show it (D-128).
-    // (Only on a row that shows them: pointed at, or locked / hidden / shown by the eye. Others keep the width.)
-    const bool iconsShown = m_ui && [&] {
+    // Room on the right for the lock and the eye, and faint when the designer or the Scene view doesn't show it (D-128,
+    // D-390). (Only on a row that shows them: pointed at, or locked / hidden / shown by the eye. Others keep the width.)
+    const bool iconsShown = [&] {
         const ImVec2 p = ImGui::GetCursorScreenPos(), mouse = ImGui::GetIO().MousePos;
         const bool pointed = ImGui::IsWindowHovered() && mouse.x >= p.x && mouse.x < p.x + ImGui::GetContentRegionAvail().x &&
                              mouse.y >= p.y && mouse.y < p.y + metrics().rowHeight;
-        return pointed || uiLocked(s, id) ||
-               (s.has<scene::UiEditorFlags>(id) && uiShownInDesignerSelf(s, id) != s.info(id).active);
+        return pointed || isLocked(s, id) || hiddenInSceneSelf(s, id) ||
+               (m_ui && s.has<scene::UiEditorFlags>(id) && uiShownInDesignerSelf(s, id) != s.info(id).active);
     }();
     const float inset = iconsShown ? 44.0f : 0.0f;
-    const bool faint = m_ui && !ctx.playing && !uiShownInDesigner(s, id);
+    const bool faint = !ctx.playing && (m_ui ? !uiShownInDesigner(s, id) : hiddenInScene(s, id));
     const bool clicked = row(ctx, rowId.c_str(), depth, m_ui ? uiTypeIcon(s, id) : entityIcon(s, id),
                              m_ui ? colors().iconDefault.u32() : entityIconColor(s, id), renaming ? "" : entityName.c_str(),
                              ctx.isSelected(id), !kids.empty() || hasLayers, expanded, false, trailing, inset, faint, s.has<scene::PrefabLink>(id));
@@ -438,7 +445,7 @@ void HierarchyPanel::drawEntity(EditorContext& ctx, scene::EntityId id, int dept
         if (!ImGui::GetCurrentWindow()->ClipRect.Contains(rect)) ImGui::SetScrollHereY(0.5f);
         m_scrollTo = scene::kNoEntity;
     }
-    const bool toggled = m_ui && rowToggles(ctx, id, rect, clicked);
+    const bool toggled = rowToggles(ctx, id, rect, clicked);
     if (clicked && !toggled) clickRow(ctx, id);
     m_rowOrderNext.push_back(id);
     rowInteractions(ctx, id, depth, rect);
@@ -499,9 +506,10 @@ bool HierarchyPanel::rowToggles(EditorContext& ctx, scene::EntityId id, ImRect r
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const bool rowHovered = ImGui::IsWindowHovered() && rect.Contains(mouse);
     const float cy = (rect.Min.y + rect.Max.y) * 0.5f;
-    const bool ownLock = uiLockedSelf(s, id), inheritedLock = !ownLock && uiLocked(s, id);
-    const bool shown = uiShownInDesignerSelf(s, id);
-    const bool eyeChanged = s.has<scene::UiEditorFlags>(id) && shown != s.info(id).active; // the eye differs from the game
+    const bool ownLock = lockedSelf(s, id), inheritedLock = !ownLock && isLocked(s, id);
+    const bool shown = m_ui ? uiShownInDesignerSelf(s, id) : !hiddenInSceneSelf(s, id);
+    const bool eyeChanged = m_ui ? s.has<scene::UiEditorFlags>(id) && shown != s.info(id).active : !shown; // the eye differs from the game
+    const bool uiHere = !m_ui && isUiElement(s, id); // its eye is in UI Elements, for the designer
     // Figma-like: both on hover; otherwise only what differs from the game (locked, or the eye changed). A row the
     // game hides already says "hidden".
     struct Toggle {
@@ -513,8 +521,9 @@ bool HierarchyPanel::rowToggles(EditorContext& ctx, scene::EntityId id, ImRect r
     const Toggle toggles[2] = {
         {ownLock || inheritedLock ? icons::kLock : icons::kLockOpen, rowHovered || ownLock || inheritedLock, !inheritedLock,
          ownLock ? "Unlock" : inheritedLock ? "Locked by a parent" : "Lock: not picked, moved or edited"},
-        {shown ? icons::kEye : icons::kEyeOff, rowHovered || eyeChanged, true,
-         shown ? (s.info(id).active ? "Hide in the designer (the game still shows it)" : "Hide again in the designer")
+        {shown ? icons::kEye : icons::kEyeOff, (rowHovered || eyeChanged) && !uiHere, true,
+         !m_ui ? (shown ? "Hide in the Scene view (the game still shows it)" : "Show in the Scene view")
+         : shown ? (s.info(id).active ? "Hide in the designer (the game still shows it)" : "Hide again in the designer")
                : (s.info(id).active ? "Show in the designer" : "Show in the designer (the game still starts with it hidden)")},
     };
     bool hit = false;
@@ -522,7 +531,8 @@ bool HierarchyPanel::rowToggles(EditorContext& ctx, scene::EntityId id, ImRect r
         const Toggle& t = toggles[i];
         const ImVec2 center{rect.Max.x - 18.0f - static_cast<float>(1 - i) * 22.0f, cy};
         const ImRect area({center.x - 10.0f, rect.Min.y}, {center.x + 10.0f, rect.Max.y});
-        const bool over = rowHovered && area.Contains(mouse);
+        const bool over = t.show && rowHovered && area.Contains(mouse);
+        ui::debugRect(std::format("{}.{}", i == 0 ? "lock" : "eye", s.name(id)), area.Min, area.Max);
         if (t.show)
             ui::drawIcon(dl, t.icon, center, m.iconSize,
                          over ? c.textPrimary.u32() : t.strong ? c.textSecondary.u32() : c.textFaint.u32());
@@ -530,8 +540,11 @@ bool HierarchyPanel::rowToggles(EditorContext& ctx, scene::EntityId id, ImRect r
         if (clicked && over) {
             hit = true;
             if (ctx.playing) continue; // edit mode only, like other edits to the designer's view
-            if (i == 0 && !inheritedLock) m_pending = [&ctx, id] { toggleUiLocked(ctx, id); };
-            if (i == 1) m_pending = [&ctx, id] { toggleUiShownInDesigner(ctx, id); };
+            // On one of several selected objects, it's for all of them.
+            const std::vector<scene::EntityId> targets = !m_ui && ctx.isSelected(id) ? ctx.selectedEntities() : std::vector<scene::EntityId>{id};
+            if (i == 0 && !inheritedLock) m_pending = [&ctx, targets, ownLock] { setLocked(ctx, targets, !ownLock); };
+            if (i == 1 && m_ui) m_pending = [&ctx, id] { toggleUiShownInDesigner(ctx, id); };
+            if (i == 1 && !m_ui) m_pending = [&ctx, targets, shown] { setHiddenInScene(ctx, targets, shown); };
         }
     }
     return hit;
@@ -614,6 +627,11 @@ void HierarchyPanel::draw(EditorContext& ctx) {
     if (ui::beginPopup("##more")) {
         if (ui::menuItem("Expand All")) m_collapsed.clear();
         if (ui::menuItem("Collapse All")) collapseAll(*ctx.scene);
+        if (!m_ui) {
+            ui::menuSeparator();
+            if (ui::menuItem("Show All in Scene", nullptr, false, !ctx.playing && !hiddenObjects(*ctx.scene).empty())) setHiddenInScene(ctx, hiddenObjects(*ctx.scene), false);
+            if (ui::menuItem("Unlock All", nullptr, false, !ctx.playing && !lockedObjects(*ctx.scene).empty())) setLocked(ctx, lockedObjects(*ctx.scene), false);
+        }
         ui::endPopup();
     }
 

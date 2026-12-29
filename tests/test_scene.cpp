@@ -1031,3 +1031,17 @@ TEST_CASE("scene benchmark: 50,000 objects, ten deep" * doctest::skip()) {
     time("the render world, 1 in 50 trees moves", 20, [&](int i) { for (usize k = 0; k < roots.size(); k += 50) s.transform(roots[k]).position.y = static_cast<float>(i); world.clear(); s.buildRenderWorld(world, nullptr, nullptr); });
     CHECK(std::isfinite(sum));
 }
+
+TEST_CASE("a prefab doesn't take an object's eye and lock, but keeps a UI element's (D-390)") {
+    Scene s{"Test"};
+    const EntityId crate = s.create("Crate"), canvas = s.create("Menu"), title = s.create("Title", canvas);
+    s.set(crate, UiEditorFlags{.hide = true, .locked = true});
+    s.set<UiCanvas>(canvas);
+    s.set<UiRect>(title);
+    s.set(title, UiEditorFlags{.hide = true});
+    const Scene prefab = makePrefab(s, crate, "Prefabs/Crate.prefab");
+    CHECK_FALSE(prefab.has<UiEditorFlags>(prefab.roots().front()));
+    CHECK(s.get<UiEditorFlags>(crate)->locked); // the one it was made from keeps them
+    const Scene menu = makePrefab(s, canvas, "UI/Menu.ui");
+    CHECK(menu.has<UiEditorFlags>(menu.children(menu.roots().front()).front()));
+}

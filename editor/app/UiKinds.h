@@ -52,12 +52,39 @@ std::string saveUiComponent(EditorContext& ctx, scene::EntityId element);
 bool uiShownInDesigner(const scene::Scene& s, scene::EntityId e);
 // The element's own eye: shown in the designer (its parents aside).
 bool uiShownInDesignerSelf(const scene::Scene& s, scene::EntityId e);
-// Locked: it or an element above it. Not picked on the canvas, moved, resized or edited.
-bool uiLocked(const scene::Scene& s, scene::EntityId e);
-bool uiLockedSelf(const scene::Scene& s, scene::EntityId e);
+// Locked: it or something above it, UI or not. Not picked with the mouse, moved, resized or edited.
+bool isLocked(const scene::Scene& s, scene::EntityId e);
+bool lockedSelf(const scene::Scene& s, scene::EntityId e);
 // The eye: shows a hidden element in the designer, or hides a shown one. One undo step.
 void toggleUiShownInDesigner(EditorContext& ctx, scene::EntityId e);
-void toggleUiLocked(EditorContext& ctx, scene::EntityId e);
+void toggleLocked(EditorContext& ctx, scene::EntityId e);
+
+// --- The same for the scene's objects (D-390), in the Hierarchy: the Scene view alone changes ---
+
+// Hidden from the Scene view with the eye: it or an object above it. Never a UI element, whose eye is the designer's.
+bool hiddenInScene(const scene::Scene& s, scene::EntityId e);
+bool hiddenInSceneSelf(const scene::Scene& s, scene::EntityId e);
+// Whether the Scene view shows the object: active, and not hidden with the eye, which does nothing while playing.
+bool drawnInScene(const EditorContext& ctx, scene::EntityId e);
+// Hides or locks these objects, or shows or unlocks them when `on` is false. One undo step.
+void setHiddenInScene(EditorContext& ctx, const std::vector<scene::EntityId>& objects, bool on);
+void setLocked(EditorContext& ctx, const std::vector<scene::EntityId>& objects, bool on);
+// Every object hidden with the eye, or locked (UI elements aside).
+std::vector<scene::EntityId> hiddenObjects(const scene::Scene& s);
+std::vector<scene::EntityId> lockedObjects(const scene::Scene& s);
+
+// While it lives, what's hidden from the Scene view isn't active, for drawing it. As UiDesignerView.
+class SceneEyeView {
+public:
+    SceneEyeView(scene::Scene& s, bool apply);
+    ~SceneEyeView();
+    SceneEyeView(const SceneEyeView&) = delete;
+    SceneEyeView& operator=(const SceneEyeView&) = delete;
+
+private:
+    scene::Scene& m_scene;
+    std::vector<scene::EntityId> m_hidden;
+};
 
 // While it lives, the scene's active flags are as the designer shows them (the eye), for laying out and drawing
 // the designer's canvas. Restored when it ends, except a flag something else changed meanwhile. `apply` false

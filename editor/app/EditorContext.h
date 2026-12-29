@@ -190,7 +190,7 @@ struct EditorContext {
     bool panelWindows = false; // undocked panels are windows of their own (D-241); else they float in the main one
     bool onionSkin = false;    // Animator: the frames before and after, faintly (D-225)
     bool showRulers = true;    // 2D: world units along the top and left edges (D-220)
-    bool showColliders = true;
+    bool showColliders = false; // every object's; the selection's are always shown (D-393)
     bool showGameColliders = false; // the Game view too (D-135)
     scene::ColorVision seenAs = scene::ColorVision::Normal; // the Game view as a color-blind player sees it (D-382)
     bool showShadowCasters = false; // every Shadow Caster 2D's outline, not just the selection's (D-142)
