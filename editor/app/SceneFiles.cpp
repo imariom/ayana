@@ -123,6 +123,7 @@ bool EditorApp::saveScene() {
     updateWindowTitle();
     if (m_assets.isOpen()) m_assets.refresh();
     log::info("Saved {}", sceneAssetPath().empty() ? m_scenePath : sceneAssetPath());
+    FirstSteps::done(m_ctx, FirstSteps::Save);
     return true;
 }
 

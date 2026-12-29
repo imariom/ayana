@@ -435,6 +435,9 @@ where there's more room; a context menu opens at the mouse.
 prefab, create, view. An item that doesn't apply now is disabled, not gone, so the others keep their places. Every
 change is one undo step.
 
+**First Steps (D-397).** 264px over the Scene view's bottom right corner, 12px from its edges: `bg.panel`, `border.control`, the radius
+of a card. Rows 22px: a check in `status.ok`, or a circle in `accent.text` for the next step, which is semibold with its hint under it.
+
 **Component help (D-396).** A "?" in `text.muted`, `text.primary` under the mouse, left of a component's menu: a tooltip up to 280px wide.
 
 **Inspector sections (D-317).** `componentHeader` … `endSection`: a strip of 22px over the panel's whole width in

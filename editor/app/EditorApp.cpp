@@ -279,7 +279,13 @@ bool EditorApp::init() {
         std::ofstream(crashes / ".seen") << report.filename().string() << '\n';
     }
     installCrashReports(crashes, "Ayana Editor");
-    if (!m_options.defaultLayout) m_prefs.load(m_settingsDir + "editor-settings.txt"); // scripted runs: defaults
+    if (!m_options.defaultLayout) { // scripted runs: defaults
+        const std::string settings = m_settingsDir + "editor-settings.txt";
+        // Someone's first time here gets the First Steps card (D-397); a check or a picture never does.
+        if (std::error_code ec; !std::filesystem::exists(settings, ec) && m_options.checkName.empty() && m_options.screenshotPath.empty() && m_options.maxFrames == 0)
+            m_prefs.firstSteps = 0;
+        m_prefs.load(settings);
+    }
     for (const std::string& kv : m_options.prefs)
         if (!m_prefs.set(kv)) log::warn("--pref {}: unknown setting", kv);
 
@@ -929,6 +935,7 @@ void EditorApp::loadSettings() {
     m_ctx.snapRotateEnabled = m_prefs.snapRotateEnabled;
     m_ctx.snapScaleEnabled = m_prefs.snapScaleEnabled;
     m_ctx.showColliders = m_prefs.showColliders;
+    m_ctx.firstSteps = m_prefs.firstSteps == FirstSteps::kAll ? FirstSteps::kClosed : m_prefs.firstSteps;
     m_ctx.showShadowCasters = m_prefs.showShadowCasters;
     m_ctx.showGameColliders = m_prefs.showGameColliders;
     m_ctx.localAxes = m_prefs.localAxes;
@@ -959,6 +966,7 @@ void EditorApp::saveSettings() const {
     p.showGameColliders = m_ctx.showGameColliders;
     p.localAxes = m_ctx.localAxes;
     p.showStats = m_ctx.showStats;
+    p.firstSteps = m_ctx.firstSteps;
     p.shading3D = static_cast<int>(m_ctx.shading3D);
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
@@ -1080,6 +1088,7 @@ void EditorApp::frame(f32 dt) {
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, active);
         if (!m_ctx.flying) m_ctx.flying = m_orbit.update(m_camera, m_input, active, [this] { return orbitPivot(); });
     }
+    m_firstSteps.update(m_ctx);
     { // A game that locks the cursor has the mouse while the Game view has focus (D-272).
         using platform::MouseButton;
         const bool captured = m_gameMouse.update({

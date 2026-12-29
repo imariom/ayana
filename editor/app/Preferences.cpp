@@ -102,6 +102,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "panel_windows") panelWindows = flag(v);
         else if (k == "throttle_unfocused") throttleUnfocused = flag(v);
         else if (k == "status_stats") statusStats = flag(v);
+        else if (k == "first_steps") firstSteps = static_cast<int>(number(v, -1.0f, -1.0f, 31.0f));
         else if (k == "ai_provider") aiProvider = v == "openai" || v == "anthropic" ? v : "mock";
         else if (k == "openai_model") openaiModel = v;
         else if (k == "openai_effort") openaiEffort = v == "high" ? v : "medium";
@@ -157,6 +158,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "panel_windows=" << panelWindows << '\n'
       << "throttle_unfocused=" << throttleUnfocused << '\n'
       << "status_stats=" << statusStats << '\n'
+      << "first_steps=" << firstSteps << '\n'
       << "ai_provider=" << aiProvider << '\n'
       << "openai_model=" << openaiModel << '\n'
       << "openai_effort=" << openaiEffort << '\n'

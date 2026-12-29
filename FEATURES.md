@@ -29,7 +29,7 @@ Last checked against the code on 2026-12-29.
 | Area | Works | Of these, with a known gap |
 |---|---:|---:|
 | [Platforms and rendering base](#platforms-and-rendering-base) | 6 | 5 |
-| [Editor](#editor) | 22 | 6 |
+| [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 10 |
 | [3D: picture](#3d-picture) | 16 | 9 |
@@ -39,7 +39,7 @@ Last checked against the code on 2026-12-29.
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 4 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **126** | **65** |
+| **All** | **127** | **66** |
 
 **Still to build:** 12 features, in [Part 2](#part-2-still-to-build).
 
@@ -62,7 +62,7 @@ Last checked against the code on 2026-12-29.
 |---|---|---|---|
 | Project Hub and templates | Recent projects, and new ones from Top-Down RPG, 3D Adventure, 2D Platformer (Lua or C#), 3D Showcase or Empty | D-038 | |
 | Panels and layouts | Hierarchy, Inspector, Scene, Game, Assets, FileSystem, Console, History and more; docked, in windows of their own, or in saved layouts | D-241, D-345 | |
-| Help where you work | A "?" on every component, and in Add Component, says what it's for | D-396 | A link to the manual, once it's on the web |
+| Help where you work | A "?" on every component, and in Add Component, says what it's for; a First Steps card for someone new | D-396, D-397 | A link to the manual, once it's on the web |
 | Undo for everything | Named steps, a history to jump around in, and undo for file changes too | D-036 | Each step compares the whole scene, which may be slow in very large ones |
 | Prefabs | Reusable objects whose copies keep their own changes, with Apply and Revert | D-037 | Prefabs inside prefabs, variants; moving a part to another parent isn't kept as a change |
 | Scene view | Move, turn, scale and rect tools, snapping, orbit and fly, local and world axes, surface placing, lit, unlit and wireframe; hiding and locking objects | D-254, D-265, D-336, D-390 | |

@@ -218,7 +218,11 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
             };
         };
         std::vector<MenuItem> help = {item("Documentation", "F1", doc("README.md")),
-                                      item("Scripting API", {}, doc("docs/SCRIPTING.md")), sep(),
+                                      item("Scripting API", {}, doc("docs/SCRIPTING.md")),
+                                      item("First Steps", {}, [this] {
+                                          m_ctx.firstSteps = 0;
+                                          showPanel("Scene");
+                                      }), sep(),
                                       item("Show Crash Reports", {}, [this] {
                                           const std::filesystem::path folder = std::filesystem::path(m_settingsDir) / "Crashes";
                                           std::error_code ec;
