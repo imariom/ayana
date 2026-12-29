@@ -20,6 +20,7 @@
 #include <random>
 #include <set>
 #include <thread>
+#include <utility>
 
 // GameNetworkingSockets (D-398): connections over UDP, encrypted, with messages that arrive and ones that may not. It has a thread of its own,
 // from the first Transport to the last; what's here runs in poll().
