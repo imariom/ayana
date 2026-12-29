@@ -3,6 +3,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -385,11 +386,12 @@ void buildNode(const LayoutNode& n, ImGuiID id, ImVec2 size, ImGuiID& centralId,
         return;
     }
     const bool xAxis = n.axis == ImGuiAxis_X;
-    const float total = ImMax(1.0f, xAxis ? size.x : size.y);
+    // What the two share, without the splitter between them: a size that was captured then comes back exactly (D-389).
+    const float total = ImMax(1.0f, (xAxis ? size.x : size.y) - ImGui::GetStyle().DockingSeparatorSize);
     float firstSize = n.sizeOf == LayoutNode::Size::First    ? n.size
                       : n.sizeOf == LayoutNode::Size::Second ? total - n.size
                                                              : total * n.size;
-    firstSize = ImClamp(firstSize, total * 0.05f, total * 0.95f);
+    firstSize = std::round(ImClamp(firstSize, total * 0.05f, total * 0.95f));
     ImGuiID a = 0, b = 0;
     // The child holding the viewport must be the one DockBuilder keeps as
     // central: split the *other* child off.
@@ -403,6 +405,8 @@ void buildNode(const LayoutNode& n, ImGuiID id, ImVec2 size, ImGuiID& centralId,
     ImVec2 sa = size, sb = size;
     (xAxis ? sa.x : sa.y) = firstSize;
     (xAxis ? sb.x : sb.y) = total - firstSize;
+    for (const auto& [child, its] : {std::pair{a, sa}, std::pair{b, sb}}) // splitting by a ratio rounds down
+        if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(child)) node->Size = node->SizeRef = its;
     buildNode(*n.first, a, sa, centralId, assetsId);
     buildNode(*n.second, b, sb, centralId, assetsId);
 }
@@ -456,6 +460,30 @@ void keepFloating(Layout& to, const Layout& from) {
         if (!has(now, id) && has(from.closed, id) && !has(to.closed, id)) to.closed.push_back(id);
     to.floating.clear();
     if (std::optional<Layout> copy = parseLayout(serializeLayout(from))) to.floating = std::move(copy->floating);
+}
+
+namespace {
+// The splits whose first or second child is an area beside the viewport: left, right and under it. The outermost of each.
+std::array<LayoutNode*, 3> sideSplits(LayoutNode& root) {
+    std::array<LayoutNode*, 3> out{};
+    for (LayoutNode* n = &root; n->split;) {
+        const bool first = n->first->containsCentral(), x = n->axis == ImGuiAxis_X;
+        if (!first && !n->second->containsCentral()) break;
+        const int side = x ? (first ? 1 : 0) : first ? 2 : -1;
+        const LayoutNode::Size wanted = first ? LayoutNode::Size::Second : LayoutNode::Size::First;
+        if (side >= 0 && n->sizeOf == wanted && !out[static_cast<std::size_t>(side)]) out[static_cast<std::size_t>(side)] = n;
+        n = first ? n->first.get() : n->second.get();
+    }
+    return out;
+}
+} // namespace
+
+void keepSideSizes(Layout& to, const Layout& from) {
+    std::optional<Layout> copy = parseLayout(serializeLayout(from));
+    if (!copy) return;
+    const auto theirs = sideSplits(copy->root), ours = sideSplits(to.root);
+    for (std::size_t i = 0; i < ours.size(); ++i)
+        if (ours[i] && theirs[i]) ours[i]->size = theirs[i]->size;
 }
 
 // --- Store ----------------------------------------------------------------------------------

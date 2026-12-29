@@ -5,7 +5,8 @@
 
 For each mode: a first start writes the settings (into a folder of the test's own, --settings-dir), a second turns
 the mode on and quits, and a third checks that the whole layout is back. "window": the same for a panel in a
-window of its own (D-241). Needs a GPU and a window server.
+window of its own (D-241). "designer" and "hub" (D-389): quitting with the UI Designer showing, and opening the project
+from the Project Hub, both start in the Scene view. Needs a GPU and a window server.
 """
 
 import os
@@ -26,12 +27,13 @@ def main(editor: str, repo: str) -> int:
         project = os.path.join(tmp, "Sandbox")
         shutil.copytree(os.path.join(repo, "samples", "Sandbox"), project,
                         ignore=shutil.ignore_patterns(".ayana", "build", "bin", "obj"))
-        for mode in ("fullscreen", "focus", "window", "none"):
+        for mode in ("fullscreen", "focus", "window", "designer", "hub", "none"):
             settings = os.path.join(tmp, "settings-" + mode)
             stages = [("first start", ("--frames", "20"))]
-            if mode != "none":
+            if mode not in ("hub", "none"):
                 stages.append((mode, ("--debug-quit-layout", mode)))
-            stages.append(("next start", ("--debug-quit-layout", "window-check" if mode == "window" else "check")))
+            check = {"window": ("window-check",), "hub": ("hub-check", "--hub")}.get(mode, ("check",))
+            stages.append(("next start", ("--debug-quit-layout", *check)))
             for name, args in stages:
                 result = run(editor, project, settings, *args)
                 out = result.stdout + result.stderr

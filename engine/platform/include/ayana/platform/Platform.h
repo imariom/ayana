@@ -68,6 +68,8 @@ public:
     virtual void setResizable(bool /*on*/) {}
     // Moves the window to the middle of its screen (the Project Hub and its splash).
     virtual void center() {}
+    // As large as its screen allows beside the menu bar and the Dock or taskbar, without being maximized: it can still be moved and resized.
+    virtual void fillScreen() {}
     // Hides the system's window buttons (macOS: close, minimize, zoom), for the splash screen.
     virtual void setSystemButtonsHidden(bool /*hidden*/) {}
     // The radius, in points, of the corners the system rounds the window to (0: square, or fullscreen). A frame

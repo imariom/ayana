@@ -99,7 +99,11 @@ void EditorApp::debugEdit(u64 frame) {
     case 36: { // grab the rotate ring at its right side (64 points from the center)
         const math::vec3 p = worldPos(player);
         const math::vec2 s = m_camera2D.worldToScreen({p.x, p.y}, m_ctx.viewportSize, m_ctx.framebufferScale);
-        gizmo = {m_ctx.viewportPos.x + s.x, m_ctx.viewportPos.y + s.y};
+        // The 2D camera moves the picture half a pixel when the view has an odd number of them (Camera2D::projection).
+        const auto shift = [&](float points) {
+            return std::lround(points * m_ctx.framebufferScale) % 2 ? 0.5f / m_ctx.framebufferScale : 0.0f;
+        };
+        gizmo = {m_ctx.viewportPos.x + s.x - shift(m_ctx.viewportSize.x), m_ctx.viewportPos.y + s.y + shift(m_ctx.viewportSize.y)};
         io.AddMousePosEvent(gizmo.x + 64.0f, gizmo.y);
         break;
     }
@@ -109,9 +113,13 @@ void EditorApp::debugEdit(u64 frame) {
     case 40: up(); break;
     case 41: {
         const float z = math::degrees(math::toEuler(m_scene.transform(player).rotation).z);
-        check(m_ctx.activeTool == 2 && near(z, 90.0f, 1.0f),
-              std::format("edit: E picks the rotate tool and a quarter turn of its ring rotates 90 degrees (tool {}, {:.1f})",
-                          m_ctx.activeTool, z));
+        // Dear ImGui takes the mouse at whole points and the ring's center can lie between two, so the turn the mouse
+        // really made is a little off 90 degrees.
+        const auto around = [&](float x, float y) { return std::atan2(gizmo.y - std::floor(y), std::floor(x) - gizmo.x); };
+        const float turned = math::degrees(around(gizmo.x, gizmo.y - 64.0f) - around(gizmo.x + 64.0f, gizmo.y));
+        check(m_ctx.activeTool == 2 && near(turned, 90.0f, 2.0f) && near(z, turned, 0.1f),
+              std::format("edit: E picks the rotate tool and a quarter turn of its ring rotates 90 degrees (tool {}, {:.1f} of {:.1f})",
+                          m_ctx.activeTool, z, turned));
         m_ctx.activeTool = 1;
         break;
     }

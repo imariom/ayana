@@ -124,6 +124,8 @@ void EditorApp::debugLayouts(u64 frame) {
 // --debug-quit-layout fullscreen|focus|check (D-156, polish 6.4; with --settings-dir, so the run saves its settings
 // there; tests/editor/test_quit_layout.py runs the stages). fullscreen / focus: the mode is turned on, then the editor
 // quits as File > Quit does. check: the next start has the whole layout back, not the mode's.
+// designer (D-389): the side panels keep their width between the Scene view and the UI Designer, and the editor quits
+// with the UI Designer showing. hub-check (with --hub): what "check" does, for a project opened from the Hub.
 void EditorApp::debugQuitLayout(u64 frame) {
     const std::string& stage = m_options.debugQuitLayout;
     const auto isOpen = [this](std::string_view id) {
@@ -164,8 +166,49 @@ void EditorApp::debugQuitLayout(u64 frame) {
         endCheck();
         return;
     }
-    if (stage == "check") {
-        if (frame != 20) return;
+    if (stage == "designer") {
+        static float left = 0.0f, right = 0.0f;
+        const auto same = [&](const char* leftPanel, const char* when) {
+            const float l = windowSize(leftPanel).x, r = windowSize("###Inspector").x;
+            check(l == left && r == right, std::format("quit-layout: the side panels are as wide {} ({:.1f} and {:.1f}; before {:.1f} and {:.1f})", when, l, r, left, right));
+        };
+        if (frame == 20) { // as if the splitter had been dragged
+            for (ImGuiDockNode* n = ImGui::FindWindowByName("###Hierarchy")->DockNode; n; n = n->ParentNode)
+                if (n->ParentNode && n->ParentNode->SplitAxis == ImGuiAxis_X) {
+                    n->Size.x = n->SizeRef.x = 283.0f;
+                    n->WantLockSizeOnce = true;
+                    break;
+                }
+        }
+        if (frame == 24) {
+            left = windowSize("###Hierarchy").x;
+            right = windowSize("###Inspector").x;
+            check(left > 270.0f, std::format("quit-layout: the Hierarchy was made wider ({:.1f})", left));
+            showPanel("UiDesigner");
+        }
+        if (frame == 34) {
+            check(m_uiWorkspace && isOpen("UiElements"), "quit-layout: the UI Designer brings UI Elements");
+            same("###UiElements", "with the UI Designer");
+            showPanel("Scene");
+        }
+        if (frame == 44) {
+            check(!m_uiWorkspace && !isOpen("UiElements"), "quit-layout: the Scene view puts UI Elements away");
+            same("###Hierarchy", "back in the Scene view");
+            showPanel("UiDesigner");
+        }
+        if (frame == 54) {
+            same("###UiElements", "with the UI Designer again");
+            requestQuit();
+        }
+        return;
+    }
+    const bool fromHub = stage == "hub-check";
+    if (fromHub && frame == 20) {
+        check(m_showHub, "quit-layout: starts in the Project Hub");
+        openProjectFromHub(m_options.projectPath);
+    }
+    if (stage == "check" || fromHub) {
+        if (frame != (fromHub ? 40u : 20u)) return;
         const std::optional<Layout> layout = m_layoutStore.load(m_currentLayout);
         std::string expected;
         if (layout)

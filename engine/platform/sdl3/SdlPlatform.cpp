@@ -150,6 +150,20 @@ public:
                               static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(d)));
         SDL_SyncWindow(m_window);
     }
+    void fillScreen() override {
+        SDL_Rect usable{};
+        if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(m_window), &usable) || usable.w <= 0 || usable.h <= 0) return;
+        if (SDL_GetWindowFlags(m_window) & SDL_WINDOW_MAXIMIZED) SDL_RestoreWindow(m_window);
+        int top = 0, left = 0, bottom = 0, right = 0; // the system's title bar and edges go around the size
+        SDL_GetWindowBordersSize(m_window, &top, &left, &bottom, &right);
+        SDL_SetWindowSize(m_window, usable.w - left - right, usable.h - top - bottom);
+        SDL_SetWindowPosition(m_window, usable.x + left, usable.y + top);
+        SDL_SyncWindow(m_window);
+        int x = 0, y = 0, w = 0, h = 0;
+        SDL_GetWindowPosition(m_window, &x, &y);
+        SDL_GetWindowSize(m_window, &w, &h);
+        log::debug("Window: {} x {} at {}, {} (the screen has {} x {} at {}, {}; its borders {} {} {} {})", w, h, x, y, usable.w, usable.h, usable.x, usable.y, top, left, bottom, right);
+    }
 #if defined(AYANA_COCOA)
     void setSystemButtonsHidden(bool hidden) override { cocoa::setWindowButtonsHidden(m_window, hidden); }
     float cornerRadius() const override { return fullscreen() ? 0.0f : cocoa::windowCornerRadius(m_window); }

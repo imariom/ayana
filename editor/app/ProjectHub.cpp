@@ -241,6 +241,7 @@ void EditorApp::openProjectFromHub(const fs::path& dir) {
     }
     loadStartScene();
     m_showHub = false;
+    if (m_layoutBuilt) showPanel("Scene"); // another project was open before (D-389)
 }
 
 void EditorApp::openProjectDialog() {
@@ -790,7 +791,7 @@ fs::path projectFolderOf(const fs::path& dropped) {
 
 } // namespace
 
-// The window: the editor's own size; the splash (644 x 420, no window buttons) when the editor starts with the Hub;
+// The window: the editor's own size, which starts as all of the screen but its menu bar and Dock or taskbar (D-389); the splash (644 x 420, no window buttons) when the editor starts with the Hub;
 // then the Hub, 920 x 600 points and fixed. Both are centered on the screen (D-300, D-303).
 void EditorApp::syncHubWindow() {
     WindowMode want = m_showHub ? WindowMode::Hub : WindowMode::Editor;
@@ -819,7 +820,7 @@ void EditorApp::syncHubWindow() {
         m_window->setResizable(false);
         m_window->center();
     };
-    if (want != WindowMode::Editor && !m_editorWindowSaved) {
+    if (want != WindowMode::Editor && !m_editorWindowSaved && (!m_fillScreen || was == WindowMode::Editor)) {
         m_window->sizeInPoints(m_editorWindowW, m_editorWindowH);
         m_editorWindowSaved = true;
     }
@@ -834,7 +835,8 @@ void EditorApp::syncHubWindow() {
         m_minWindowW = m_minWindowH = 0; // the editor sets its own minimum again
         m_window->setMinimumSize(1, 1);
         if (m_editorWindowSaved) m_window->setSize(m_editorWindowW, m_editorWindowH);
-        if (was == WindowMode::Hub || was == WindowMode::Splash) m_window->center();
+        if (m_fillScreen && !m_editorWindowSaved) m_window->fillScreen();
+        else if (was == WindowMode::Hub || was == WindowMode::Splash) m_window->center();
         m_editorWindowSaved = false;
     }
 }

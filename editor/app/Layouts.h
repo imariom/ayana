@@ -67,6 +67,9 @@ Layout captureLayout(ImGuiID dockspace, const std::vector<std::string>& panelIds
 // Leaves the undocked panels of `from` as they are when `to` is applied over it.
 void keepFloating(Layout& to, const Layout& from);
 
+// Gives the areas left of, right of and under the viewport in `to` the sizes they have in `from`, where both have one (D-389).
+void keepSideSizes(Layout& to, const Layout& from);
+
 // Rebuilds `dockspace` (of `size` points) from `layout`. Panels not placed in
 // the tree are docked into the central node. Panels undocked by themselves (FloatingLayout::single) are left to the
 // caller: ImGui takes their place from the window, not from a dock node.

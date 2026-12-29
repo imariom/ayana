@@ -297,7 +297,7 @@ bool EditorApp::init() {
     wd.title = "Ayana Editor";
     wd.width = m_options.width > 0 ? m_options.width : 1440;
     wd.height = m_options.height > 0 ? m_options.height : 900;
-    wd.maximized = m_options.screenshotPath.empty() && m_options.width == 0;
+    m_fillScreen = m_options.screenshotPath.empty() && m_options.width == 0; // syncHubWindow() does it (D-389)
     wd.surface = backend->surface;
 #if !defined(__APPLE__)
     m_options.customChrome = true; // Windows / Linux: borderless window, our own top bar and window buttons
@@ -648,11 +648,21 @@ int EditorApp::run() {
     // Quitting in Fullscreen Panel or Focus Mode: the mode ends first, so the layout kept for the next start is the
     // whole one, not the mode's (D-156). The restored layout is applied the way View > Layout applies one, over a
     // few frames; only when the layout is saved at all (not in scripted runs).
-    if (ImGui::GetIO().IniFilename && (m_fullscreenRestore || m_focusMode)) {
+    // The UI Designer's workspace ends too: its panels aren't the layout's (D-389).
+    const bool designer = m_uiWorkspace && m_currentLayout != "UI";
+    if (ImGui::GetIO().IniFilename && !m_showHub && (m_fullscreenRestore || m_focusMode || designer)) {
         if (m_fullscreenRestore) toggleFullscreenPanel();
         if (m_focusMode) toggleFocusMode();
-        for (int i = 0; i < 10 && (i < 2 || m_focusFrames > 0 || m_pendingLayoutData); ++i) frame(m_timer.tick());
-        log::info("Quit in Fullscreen Panel or Focus Mode: saved the whole layout");
+        const auto settle = [this] {
+            for (int i = 0; i < 10 && (i < 2 || m_focusFrames > 0 || m_pendingLayoutData); ++i) frame(m_timer.tick());
+        };
+        settle();
+        if (m_uiWorkspace && m_currentLayout != "UI") {
+            showPanel("Scene");
+            settle(); // its tab is chosen
+            settle(); // and the layout from before is back
+        }
+        log::info("Quit in Fullscreen Panel, Focus Mode or the UI Designer: saved the whole layout");
     }
     if (m_options.debugClickSearch)
         check(m_searchActivated, "click-search: a click on the title bar's search button reaches it (through the OS)");
@@ -2657,6 +2667,7 @@ void EditorApp::updateWindowMinimumSize(ImVec2 dockMin) {
 }
 
 void EditorApp::drawDockSpace() {
+    ++m_dockFrames;
     const ThemeMetrics& m = metrics();
     ImGuiViewport* vp = ImGui::GetMainViewport();
     const ImVec2 pos{vp->WorkPos.x + m.windowPadding, vp->WorkPos.y + m.panelGap * 0.5f};
@@ -2832,10 +2843,18 @@ void EditorApp::drawDockSpace() {
     // Started from the saved ini, ImGui selects the tabs it saved, then gives each new window the focus as it appears;
     // the last panel made (Assist) kept it, and its tab bar then selected it over the saved tab (D-156). Once the dock
     // chrome has seen the saved selection (frame 2; the focus takes the tab from frame 3), those tabs are focused
-    // again, the way an applied layout's are.
-    if (m_reselectSavedTabs && m_timer.frameIndex() >= 2) {
+    // again, the way an applied layout's are. Only the viewport starts over: with the Scene view, whatever showed last (D-389).
+    if (m_reselectSavedTabs && m_dockFrames >= 2) {
         m_reselectSavedTabs = false;
         m_focusPanels = selectedTabs();
+        const ImGuiWindow* view = ImGui::FindWindowByName("###Scene");
+        if (view && view->DockId && m_sceneView->open && m_currentLayout != "UI") {
+            std::erase_if(m_focusPanels, [&](const std::string& id) {
+                const ImGuiWindow* w = ImGui::FindWindowByName(("###" + id).c_str());
+                return w && w->DockId == view->DockId;
+            });
+            m_focusPanels.emplace_back("Scene");
+        }
         m_focusFrames = 2;
     }
     if (m_focusFrames > 0) {
