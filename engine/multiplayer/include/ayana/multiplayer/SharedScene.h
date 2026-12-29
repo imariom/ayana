@@ -51,6 +51,14 @@ public:
     bool mine(scene::EntityId e) const;
     void setOwner(scene::EntityId e, PlayerId owner); // the host only
 
+    // Whether the object is one that everyone has.
+    bool shares(scene::EntityId e) const;
+
+    // The game's own messages. They surely arrive, in order, and after what changed in the scene before them. The host says them to one
+    // player or to all; someone who joined, to the host.
+    void say(std::span<const u8> bytes, PlayerId to = kNobody);
+    bool nextSaid(PlayerId& from, std::vector<u8>& bytes);
+
     // The session's, once this has dealt with them.
     bool nextEvent(Event& out);
 
@@ -60,7 +68,7 @@ public:
     float lastError() const;
 
     struct Traffic {
-        u64 messages = 0, bytes = 0; // sent and received, of objects
+        u64 messages = 0, bytesIn = 0, bytesOut = 0;
         usize objects = 0;
     };
     Traffic traffic() const;

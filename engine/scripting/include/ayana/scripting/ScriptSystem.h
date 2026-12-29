@@ -49,6 +49,8 @@ struct StreamingStats {
     double longestMs = 0.0; // the most a frame spent on it: deciding, and putting a cell in or taking one out
 };
 
+class Online; // Online.h
+
 class ScriptSystem {
 public:
     // Another script language: C# (D-057), C++ modules (D-060). A script is known by a handle that this system
@@ -122,8 +124,37 @@ public:
     // (the editor's Console VM runs on the edit scene without physics or input).
     void init(scene::Scene& scene, scene::SimulationSystem* simulation, const platform::InputState* input,
               SourceLoader loader, audio::AudioEngine* audio = nullptr);
-    void shutdown();
+    // `restarting`: another init() follows, of the same game (game.restart): a multiplayer session goes on through it (D-401).
+    void shutdown(bool restarting = false);
     bool initialized() const;
+
+    // Multiplayer from the start, without the game's own menu (D-401): the player's --host, --join and --server, the editor's Play with several
+    // players. Before startScripts(); once, not again after a restart.
+    struct OnlineStart {
+        enum class Kind : u8 { Alone, Host, Server, Join } kind = Kind::Alone;
+        std::string address; // Join
+        u16 port = 7777;     // Host, Server
+        u32 players = 8;
+        std::string name, password;
+    };
+    void setOnlineStart(OnlineStart start);
+    // What a panel shows of the session.
+    struct OnlineStatus {
+        bool online = false, hosting = false, joining = false;
+        struct Player {
+            u32 id = 0;
+            std::string name;
+            int pingMs = -1;
+            float lost = 0.0f;
+        };
+        std::vector<Player> players;
+        usize objects = 0;
+        u64 bytesIn = 0, bytesOut = 0; // so far, of the shared scene
+        float error = 0.0f; // how far this player's own objects were off at the host's last answer
+        std::string problem;
+    };
+    OnlineStatus onlineStatus() const;
+    bool online() const; // in a session, or on the way into one
 
     // Starts Audio Sources marked "play on start", creates every enabled script in the scene, enables them all
     // and then starts them all.
@@ -261,6 +292,8 @@ public:
 
 private:
     std::unique_ptr<Impl> m;
+    std::unique_ptr<Online> m_online; // outlives a run: game.restart isn't leaving
+    OnlineStart m_onlineStart;
     usize m_luaMemoryLimit = kLuaMemoryLimit;
     std::optional<bool> m_debugDrawing; // setDebugDrawing; unset: the build's default
     static constexpr int kMaxQuickRestarts = 10;

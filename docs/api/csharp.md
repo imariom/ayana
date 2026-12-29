@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Accessibility](#accessibility), [Analytics](#analytics), [Assets](#assets), [Audio](#audio), [Camera](#camera), [Captions](#captions), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* Static classes: [Accessibility](#accessibility), [Analytics](#analytics), [Assets](#assets), [Audio](#audio), [Camera](#camera), [Captions](#captions), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Net](#net), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
 * [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [NetworkObject](#networkobject), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [Shape2D](#shape2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
@@ -424,6 +424,33 @@ Each component is a property of the same name, `null` when the object has none:
 | `SetVolume(float volume)` | `void` | Sets the music's own volume (0 to 1), under the Music group's. |
 | `Stop(float fade = 0.0f)` | `void` | Stops the music, fading out over `fade` seconds. |
 | `Volume()` | `float` | The music's own volume. |
+
+## Net
+
+`public static class Net`
+
+Plus seven hand-written in `managed/Ayana.Engine/Net.cs` (D-401), for any `Value`: `Set(Entity entity, string name, Value value)` and `Get(Entity entity, string name, Value fallback = default)`, a shared value of an object with a Network Object; `Send(string name, Value value = default)` to the host, `SendTo(int player, string name, Value value = default)` and `SendAll(string name, Value value = default)`, heard with `Events.On("net:" + name, ...)`; and `SetInput(string name, Value value)` and `Input(Entity entity, string name, Value fallback = default)`, more of a player's input than keys and actions. docs/SCRIPTING.md, Multiplayer.
+
+| Method | Returns | Description |
+|---|---|---|
+| `Host(int players = 8, int port = 7777, string password = "", string name = "")` | `bool` | Starts a multiplayer game that others can join, with the scene as it is. This computer decides what happens, and is player 1. `players`: at most this many, with this one. `port`: what they type after the address. `name`: this player's. False if it can't: net.problem says why. |
+| `IsHost()` | `bool` | True where the game is decided: at the host, and in a game for one. What only the host does goes behind it: `if net.is_host() then`. |
+| `Join(string address, string password = "", string name = "")` | `bool` | Joins a game at an address ("192.168.1.20", "play.example.com:7777"). It takes a moment: the event "net_ready" comes when the host's scene is here, or "net_ended" with the reason. False if the address can't be one. |
+| `Kick(int player, string why = "")` | `void` | Shows a player the door. They read `why`. Only the host can. |
+| `Leave()` | `void` | Leaves the multiplayer game. When the host does, it ends for everyone. |
+| `Mine(Entity e)` | `bool` | True if the object is this computer's player's. Always, in a game for one. |
+| `Online()` | `bool` | True in a multiplayer game: hosting it, or joined with the host's scene here. |
+| `Owner(Entity e)` | `int` | The player whose object it is, by its Network Object or the one above it. 1 is the host. |
+| `Ping(int player = 1)` | `int` | Milliseconds to a player and back; -1 when it isn't known. Someone who joined can ask about the host, player 1. |
+| `Player()` | `int` | This computer's player: 1 at the host and in a game for one, 0 on a server. |
+| `PlayerAt(int index)` | `int` | The number of one of the players: `index` is 1 to net.player_count. The numbers of those who left aren't given again. 0 if there's no such one. |
+| `PlayerCount()` | `int` | How many players there are. |
+| `PlayerName(int player)` | `string` | A player's name, or "" when there's no such player. |
+| `Port()` | `int` | The port a hosted game is on: what others type after this computer's address. With `port` 0, net.host picks a free one. 0 when not hosting. |
+| `Problem()` | `string` | Why the last net.host or net.join didn't work, or the game ended. "" when nothing went wrong. |
+| `Sender()` | `int` | Who sent the message, inside a handler of net.send: the player's number. |
+| `SetOwner(Entity e, int player)` | `void` | Gives an object to a player: their input moves it. Only the host can; elsewhere nothing happens. |
+| `Simulate(int lag, float loss = 0.0f)` | `void` | Tries a bad connection: what this computer sends takes `lag` milliseconds longer, and `loss` percent of it gets lost. 0 and 0 is as it is. |
 
 ## Physics
 

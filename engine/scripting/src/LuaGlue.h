@@ -33,6 +33,15 @@ int jsonDecode(lua_State* L);
 int saveSet(lua_State* L);
 int saveGet(lua_State* L);
 
+// --- Implemented in LuaNet.cpp (D-401) ---
+int netSet(lua_State* L);
+int netGet(lua_State* L);
+int netSend(lua_State* L);
+int netSendTo(lua_State* L);
+int netSendAll(lua_State* L);
+int netSetInput(lua_State* L);
+int netInput(lua_State* L);
+
 // --- Generated (LuaApi.g.cpp) ---
 // e.<key>: pushes an API property's value or method and returns true; false if `key` isn't one.
 bool entityIndex(lua_State* L, scene::EntityId self, const char* key);

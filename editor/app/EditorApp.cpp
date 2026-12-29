@@ -1195,7 +1195,9 @@ void EditorApp::frame(f32 dt) {
     if (m_restartRequested) { // game.restart(): back to the scene as it was when Play started
         m_restartRequested = false;
         const bool simulate = m_ctx.simulating;
+        m_restarting = true; // a multiplayer session goes on (D-401)
         stop();
+        m_restarting = false;
         play(!simulate);
     }
     updateGameView();
@@ -1792,7 +1794,7 @@ void EditorApp::stop() {
     if (m_csharp) m_csharp->detach();
 #endif
     if (m_cppModule.loaded()) m_cppModule.runtime().detach();
-    m_scripts.shutdown();
+    m_scripts.shutdown(m_restarting);
     if (m_gamePanel && m_gamePanel->open && !m_restartRequested) {
         m_focusPanels = {"Scene"};
         m_focusFrames = 2;

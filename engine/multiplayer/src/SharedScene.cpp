@@ -25,7 +25,7 @@ using scene::Transform;
 
 namespace {
 
-// From the host, but the last two.
+// From the host, but the last three.
 enum Kind : u8 {
     kScene = 1, // this scene now
     kMade,      // objects, and all that's shared of them
@@ -36,6 +36,7 @@ enum Kind : u8 {
     kOwn,       // to one player: where the host has their objects, and after which of their inputs. May get lost
     kReady,     // to the host: the scene is loaded
     kInputs,    // to the host: the last few steps' input. May get lost
+    kSaid,      // both ways: the game's own
 };
 
 constexpr usize kPacket = 1100;          // what surely fits one packet: a part of the moves lost isn't all of them
@@ -231,6 +232,8 @@ struct SharedScene::Impl {
     float error = 0.0f;
     double hostNow = 0.0, late = 0.0, shown = 0.0; // in the host's steps: now, by how much what's heard is late at worst, and what's shown
     std::deque<Event> events;
+    std::vector<std::pair<PlayerId, Bytes>> toSay; // at the end of the frame
+    std::deque<std::pair<PlayerId, Bytes>> heardSaid;
     Traffic traffic;
 
     Impl(Session& s, scene::Scene& sc, Hooks h) : session(s), scene(sc), hooks(std::move(h)) {}
@@ -238,7 +241,7 @@ struct SharedScene::Impl {
     void say(PlayerId to, const Writer& w, Delivery how = Delivery::Sure) {
         session.send(to, w.data(), how);
         ++traffic.messages;
-        traffic.bytes += w.size();
+        traffic.bytesOut += w.size();
     }
     void tell(const Writer& w, Delivery how = Delivery::Sure) {
         for (const auto& [player, v] : viewers)
@@ -756,6 +759,7 @@ struct SharedScene::Impl {
         case kGone: return readGone(r);
         case kMoves: return readMoves(r);
         case kOwn: return readOwn(r);
+        case kSaid: heardSaid.emplace_back(kHost, Bytes(bytes.begin() + 5, bytes.end())); return true;
         default: return false;
         }
     }
@@ -949,6 +953,10 @@ struct SharedScene::Impl {
         const u32 of = r.number<u32>();
         Viewer& v = viewers[from];
         if (r.ok() && kind == kInputs) return of != epoch || !v.ready || readInputs(r, v);
+        if (r.ok() && kind == kSaid) {
+            if (of == epoch && v.ready) heardSaid.emplace_back(from, Bytes(bytes.begin() + 5, bytes.end()));
+            return true;
+        }
         if (kind != kReady || !r.done()) return false;
         if (of != epoch || v.ready) return true; // of the scene before: another one is on its way
         v = {};
@@ -993,7 +1001,7 @@ void SharedScene::receive(float dt) {
     Message message;
     while (m->session.nextMessage(message)) {
         ++m->traffic.messages;
-        m->traffic.bytes += message.bytes.size();
+        m->traffic.bytesIn += message.bytes.size();
         if (m->session.hosting()) {
             if (m->session.player(message.from) && !m->hearPlayer(message.from, message.bytes)) {
                 log::warn("Player {} sent something wrong", message.from);
@@ -1017,6 +1025,33 @@ void SharedScene::beginStep() {
 void SharedScene::send() {
     if (m->session.hosting() && m->epoch > 0) m->sendChanges();
     else if (m->session.state() == State::Joined) m->sendInputs();
+    for (const auto& [to, bytes] : std::exchange(m->toSay, {})) {
+        Writer w;
+        w.number<u8>(kSaid);
+        w.number(m->epoch);
+        w.bytes(bytes);
+        if (!m->session.hosting()) {
+            if (m->whole) m->say(kHost, w);
+        } else if (to == kNobody) {
+            m->tell(w);
+        } else if (const auto at = m->viewers.find(to); at != m->viewers.end() && at->second.ready) {
+            m->say(to, w);
+        }
+    }
+}
+
+bool SharedScene::shares(EntityId e) const { return m->ids.contains(e); }
+
+void SharedScene::say(std::span<const u8> bytes, PlayerId to) {
+    if (m->session.online()) m->toSay.emplace_back(to, Bytes(bytes.begin(), bytes.end()));
+}
+
+bool SharedScene::nextSaid(PlayerId& from, std::vector<u8>& bytes) {
+    if (m->heardSaid.empty()) return false;
+    from = m->heardSaid.front().first;
+    bytes = std::move(m->heardSaid.front().second);
+    m->heardSaid.pop_front();
+    return true;
 }
 
 std::span<const u8> SharedScene::inputOf(PlayerId player) const {

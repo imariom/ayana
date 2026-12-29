@@ -31,6 +31,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cctype>
+#include <chrono>
+#include <csignal>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -38,10 +40,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 
 namespace ayana::runtime {
 
 namespace {
+
+volatile std::sig_atomic_t stopAsked = 0; // Ctrl+C, or the server's manager
 
 constexpr double kStep = 1.0 / 60.0;          // the fixed simulation step
 constexpr float kViewWidth = 1280.0f;         // the view a 2D game camera is sized for (points)
@@ -380,14 +385,29 @@ int runHeadless(const HeadlessOptions& options) {
         scripts.setSceneChangedHandler(viewSize);
         if (options.waitForDebugger && restarts == 0)
             waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.debuggerTimeout);
+        if (restarts == 0) scripts.setOnlineStart(options.online);
         scripts.startScripts();
     };
-    log::info("Playtest: {} for {} s (seed {})", sceneAsset, options.maxSeconds, options.seed);
+    if (options.endless) log::info("Server: {}, until it's stopped", sceneAsset);
+    else log::info("Playtest: {} for {} s (seed {})", sceneAsset, options.maxSeconds, options.seed);
+    if (options.online.kind != scripting::ScriptSystem::OnlineStart::Kind::Alone) { // stopped, it says goodbye to the others
+        std::signal(SIGINT, [](int) { stopAsked = 1; });
+        std::signal(SIGTERM, [](int) { stopAsked = 1; });
+    }
     start();
 
-    const u64 frames = static_cast<u64>(std::llround(options.maxSeconds / kStep));
+    const u64 frames = options.endless ? ~u64{0} : static_cast<u64>(std::llround(options.maxSeconds / kStep));
+    auto next = std::chrono::steady_clock::now(); // with others, in real time
     u64 frame = 0;
-    for (; frame < frames; ++frame) {
+    for (; frame < frames && !stopAsked; ++frame) {
+        if (scripts.online()) {
+            next += std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(kStep));
+            const auto clock = std::chrono::steady_clock::now();
+            if (next > clock) std::this_thread::sleep_until(next);
+            else if (clock - next > std::chrono::milliseconds(250)) next = clock; // it can't catch up
+        } else {
+            next = std::chrono::steady_clock::now();
+        }
         now = static_cast<double>(frame) * kStep;
         input.beginFrame();
         if (frame == 0)
@@ -496,7 +516,7 @@ int runHeadless(const HeadlessOptions& options) {
             ++restarts;
             csharp.detach();
             cpp.detach();
-            scripts.shutdown();
+            scripts.shutdown(true);
             simulation.stop(scene);
             scene = initialScene;
             start();

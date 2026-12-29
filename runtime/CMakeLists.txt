@@ -8,6 +8,8 @@ ayana_link_backends(ayana-player)
 ayana_set_warnings(ayana-player)
 # Every packaged game holds this program. Without the names that nothing outside it can use, it's 3 MB smaller; crash reports show exported ones only (D-204).
 target_link_options(ayana-player PRIVATE $<$<AND:$<CONFIG:Release>,$<NOT:$<PLATFORM_ID:Windows>>>:LINKER:-x>)
+# And without code that nothing calls: 5 MB more came with multiplayer (D-401), of which a game reaches a part.
+target_link_options(ayana-player PRIVATE $<$<AND:$<CONFIG:Release>,$<PLATFORM_ID:Darwin>>:LINKER:-dead_strip> $<$<AND:$<CONFIG:Release>,$<PLATFORM_ID:Linux>>:LINKER:--gc-sections>)
 ayana_embed_info_plist(ayana-player NAME "Ayana Player" ID "dev.ayana.player" TEMPLATE ${CMAKE_CURRENT_SOURCE_DIR}/macos/Info.plist.in)
 
 # The default sample (D-087): builds Emberwood's C# game code and plays a second of it headless, so

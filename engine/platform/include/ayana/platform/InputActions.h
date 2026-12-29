@@ -75,6 +75,13 @@ public:
     // Remembers what's down, for the next frame's pressed / released. Call once a frame, after the scripts ran.
     void endFrame(const InputState* in);
 
+    // Every action's value now, in their order; and the other way: actions that have these values, whatever is held (another player's,
+    // whose bindings may be others). Too few leave the rest at 0.
+    std::vector<math::vec2> values(const InputState* in) const;
+    void give(const std::vector<math::vec2>& values);
+    usize count() const { return m_actions.size(); }
+    Kind kindAt(usize i) const { return m_actions[i].definition.kind; }
+
     // A binding for the first key, mouse button or pad button that went down this frame, or "": for a controls
     // menu's "press a key".
     static std::string lastPressed(const InputState& in);
@@ -97,6 +104,7 @@ private:
         std::vector<std::string> bindings;
         std::vector<Binding> parsed;
         bool wasDown = false;
+        std::optional<math::vec2> given;
     };
 
     static std::optional<Binding> parse(Kind kind, std::string_view text, std::string& error);

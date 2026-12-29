@@ -198,6 +198,7 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 | `--frame-stats out.json` | Editor and player: write frame times, memory and startup time when the app exits (vsync off) |
 | `--shaders DIR` | Editor built from source: reload this folder's shaders live, not the engine's `shaders/` (D-277) |
 | `ayana-player --headless ...` | A deterministic playtest without a window or GPU, reported as JSON (below) |
+| `ayana-player --host [PORT]`, `--join ADDRESS`, `--server [PORT]` | A multiplayer game without its menu; the server has no window and runs until it's stopped (`docs/SCRIPTING.md`, Multiplayer) |
 | `-DAYANA_ENABLE_TRACY=ON` (CMake) | Enable Tracy profiling |
 | `-DAYANA_WARNINGS_AS_ERRORS=ON` (CMake) | Treat warnings as errors (used in CI) |
 

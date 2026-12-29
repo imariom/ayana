@@ -113,7 +113,8 @@ public:
     Scene subtree(EntityId id) const;
     // Adds copies of `tree`'s root entities (and their children) under `parent`,
     // placed before `before`. Returns the first new root.
-    EntityId instantiate(const Scene& tree, EntityId parent, EntityId before = kNoEntity);
+    // `keepGuids`: the copies have the originals' Guids, where those aren't taken (a scene that is loaded: D-401).
+    EntityId instantiate(const Scene& tree, EntityId parent, EntityId before = kNoEntity, bool keepGuids = false);
     // Copies the entity with its children next to it, named "Name (1)" etc.
     EntityId duplicate(EntityId id);
     // A name not used by any sibling under `parent`: "Cube", "Cube (1)", ...
@@ -211,10 +212,10 @@ private:
     void link(EntityId id, EntityId parent, EntityId before);
     // `remap`: point references between the copied objects at the copies (D-194); instantiate does it once for all
     // the roots it copies.
-    EntityId copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before, bool remap = true);
+    EntityId copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before, bool remap = true, bool keepGuids = false);
     void pointReferencesAtCopies(const Scene& src, const std::vector<std::pair<EntityId, EntityId>>& roots);
     EntityId copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, EntityId before,
-                         std::vector<std::pair<Guid, EntityId>>& made);
+                         std::vector<std::pair<Guid, EntityId>>& made, bool keepGuids);
 
     std::string m_name;
     ecs::World m_world;

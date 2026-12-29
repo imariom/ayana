@@ -378,8 +378,9 @@ bool Scene::setParent(EntityId id, EntityId parent, EntityId before, bool keepWo
 }
 
 EntityId Scene::copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, EntityId before,
-                            std::vector<std::pair<Guid, EntityId>>& made) {
-    const EntityId id = m_world.create();
+                            std::vector<std::pair<Guid, EntityId>>& made, bool keepGuids) {
+    EntityId id = keepGuids ? m_world.create(src.guid(srcId)) : kNoEntity;
+    if (id == kNoEntity) id = m_world.create();
     // Copy every reflected component (built-in or not) through the registry.
     ecs::World& from = const_cast<ecs::World&>(src.m_world); // ComponentOps::get isn't const; we only read
     for (const reflect::TypeInfo* type : reflect::registry().components()) {
@@ -404,7 +405,7 @@ EntityId Scene::copyTreeRec(const Scene& src, EntityId srcId, EntityId parent, E
     h.parent = kNoEntity;
     link(id, parent, before);
     made.emplace_back(src.guid(srcId), id);
-    for (const EntityId c : srcChildren) copyTreeRec(src, c, id, kNoEntity, made);
+    for (const EntityId c : srcChildren) copyTreeRec(src, c, id, kNoEntity, made, keepGuids);
     return id;
 }
 
@@ -430,9 +431,9 @@ void Scene::pointReferencesAtCopies(const Scene& src, const std::vector<std::pai
     }
 }
 
-EntityId Scene::copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before, bool remap) {
+EntityId Scene::copyTree(const Scene& src, EntityId srcId, EntityId parent, EntityId before, bool remap, bool keepGuids) {
     std::vector<std::pair<Guid, EntityId>> made; // source Guid -> copy
-    const EntityId id = copyTreeRec(src, srcId, parent, before, made);
+    const EntityId id = copyTreeRec(src, srcId, parent, before, made, keepGuids);
     if (remap) pointReferencesAtCopies(src, {{srcId, id}});
     // Prefab links point at their instance root: a copied instance links to the copied root;
     // a copy of only part of an instance becomes a plain object (D-037).
@@ -452,12 +453,12 @@ Scene Scene::subtree(EntityId id) const {
     return out;
 }
 
-EntityId Scene::instantiate(const Scene& tree, EntityId parent, EntityId before) {
+EntityId Scene::instantiate(const Scene& tree, EntityId parent, EntityId before, bool keepGuids) {
     if (parent != kNoEntity && !exists(parent)) parent = kNoEntity;
     EntityId first = kNoEntity;
     std::vector<std::pair<EntityId, EntityId>> copies; // the roots: references between them are kept too
     for (const EntityId root : tree.roots()) {
-        const EntityId id = copyTree(tree, root, parent, before, false);
+        const EntityId id = copyTree(tree, root, parent, before, false, keepGuids);
         copies.emplace_back(root, id);
         if (first == kNoEntity) first = id;
     }

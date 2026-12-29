@@ -765,6 +765,77 @@ end
 `json.encode` writes tables with keys 1 to n as arrays and tables with string keys as objects (keys sorted, so the
 text is the same every time); vectors become `[x, y, z]`; `null` reads back as nil.
 
+### Multiplayer (TODO 7.1, D-401)
+
+One computer hosts the game and decides what happens; the others join it. The same scripts run on all of them.
+
+```lua
+net.host(4)                          -- up to 4 players, this one too, on port 7777
+net.join("192.168.1.20")             -- or "play.example.com:7777"; a password and a name can follow
+events.on("net_ready", function(me) end)             -- hosting, or the host's scene is here
+events.on("net_player_joined", function(player) end) -- a number; net.player_name(player)
+events.on("net_player_left", function(player) end)
+events.on("net_ended", function(why) end)            -- this computer isn't in the game anymore
+```
+
+`net.leave()` leaves. If `net.host` or `net.join` returns false, `net.problem()` says why. Without a multiplayer game everything here
+answers as for a game with one player who hosts, so one script does for both.
+
+**What everyone sees.** An object is shared when it has a **Network Object** component. Where it is always is; what else is, you choose there.
+The host makes them, from prefabs, and gives each to a player:
+
+```lua
+events.on("net_player_joined", function(player)
+    if not net.is_host() then return end
+    local hero = scene.instantiate("Prefabs/Hero.prefab", vec(0, 1, 0))
+    net.set_owner(hero, player)
+    net.set(hero, "health", 100)      -- a value of the object: number, text, true or false, vector
+end)
+```
+
+`net.get(hero, "health", 0)` reads it, everywhere. Only the host sets values, makes or destroys shared objects and loads scenes: put that behind
+`net.is_host()`. For a player who joined, `net.set` and `destroy` do nothing to a shared object, and `scene.instantiate` of one and `scene.load` are errors.
+`game.restart()` at the host starts again for everyone, and nobody leaves.
+
+**A player's object.** Its scripts read that player's input, at the host too. So a script that moves a character in `on_fixed_update` is ready for
+several players as it is:
+
+```lua
+function on_fixed_update(self, dt)
+    local move = input.action_axis("move")
+    self.CharacterController2D.velocity = vec(move * 6, self.CharacterController2D.velocity.y, 0)
+end
+```
+
+The player's own computer runs it at once, and the host has the last word. For the two to agree, movement must be in `on_fixed_update` and come
+from input and the object only: not from `on_update`'s `dt`, `math.random`, or the camera. What else it needs, the player sends along, at most 10 numbers or
+vectors: `net.set_input("yaw", yaw)` in `on_update`, and `net.input(self, "yaw", 0)` where it's used. On an object of another player, on a computer
+that isn't the host, nothing is held. Its place arrives from the host.
+
+Menus, cameras and everything else without a Network Object read this computer's input. `net.mine(self)` tells a player's own object from the others':
+the camera follows that one.
+
+**Messages** are for what happens once:
+
+```lua
+net.send("open", door)                      -- to the host
+events.on("net:open", function(door)        -- "net:" and the name
+    local player = net.sender()             -- check that they may
+    net.send_all("opened", door)            -- the host, to everyone and itself; net.send_to(player, name, value) to one
+end)
+```
+
+A value is what an event can have, a shared object included. Someone can change their copy of the game, so the host should check what a message asks for.
+
+**Trying it.** `ayana-player --project Game --host` and `ayana-player --project Game --join 127.0.0.1` start in a multiplayer game without its menu.
+`--server [PORT]` runs the game for others with no window or player, until it's stopped. `--name`, `--password` and `--players` go with them.
+`net.simulate(150, 5)` makes the connection bad: what this computer sends takes 150 ms longer, and 5% of it gets lost.
+
+Players on the same network can join by address. Over the internet the host's port (UDP) must be open to them.
+
+In C# it's `Net.Host(4)`, `Net.Set(hero, "health", 100)`, `Net.Get(hero, "health", 0).AsNumber`; in C++ `net::host(4)`, `net::set(hero, "health", 100)`,
+`net::get(hero, "health", 0).as_number()`.
+
 ### Input (M3-G, D-181)
 
 The same functions in every language (C# `Input.Down`, `Input.MouseWorld`, ...; C++ `input::down`, ...).

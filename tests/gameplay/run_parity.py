@@ -8,7 +8,8 @@ A case is a folder:
     case.json         seconds, seed, hold, click, mouse, wheel, watch (ayana-player --headless options), "script": the
                       behaviour's name ("Driver"), and optionally "expect": report fields every run must have
                       ({"exit": "quit", "frames": 40}), "prefix": the log lines compared (default "parity: "), and
-                      "languages": the ones this case has so far (a sample game written a language at a time)
+                      "languages": the ones this case has so far (a sample game written a language at a time), and
+                      "server": true to run a server of it too, that the player joins (D-401)
     project/          the project; its scenes and prefabs may hold "{{script Name}}" lines, replaced by each
                       language's entry, and "{{method snake_name}}", replaced by the method's name as that language
                       writes it (snake_name, SnakeName, snakeName: a UI button's On Click, D-192)
@@ -28,9 +29,11 @@ import math
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 LANGUAGES = {
     "lua": ("Lua", "Assets/Scripts/{name}.lua", ".lua"),
@@ -110,10 +113,51 @@ def make_project(case: str, language: str, dest: str, script: str) -> None:
         raise SystemExit(f"{case}: {language}/{script}{ext} is missing")
 
 
-def play(player: str, project: str, options: dict, language: str) -> dict:
+class Server:
+    """The same game as a server in a process of its own, for the player to join (D-401)."""
+
+    def __init__(self, player: str, project: str, options: dict, language: str):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.report, self.log = project + "-server.json", project + "-server.log"
+        cmd = [player, "--server", str(self.port), "--project", project, "--max-seconds", str(options.get("seconds", 2) + 10),
+               "--password", "parity", "--report-file", self.report, "--save-dir", project + "-server-saves"]
+        if language != "lua":
+            cmd += ["--build-scripts"]
+        if language == "csharp":
+            cmd += ["--csharp", "jit"]
+        with open(self.log, "w", encoding="utf-8") as fh:
+            self.process = subprocess.Popen(cmd, stdout=fh, stderr=subprocess.STDOUT)
+        end = time.time() + 600
+        while "Hosting a multiplayer game on port" not in self.text():
+            if self.process.poll() is not None or time.time() > end:
+                self.process.kill()
+                raise SystemExit(f"{language}: the server didn't start:\n{self.text()[-3000:]}")
+            time.sleep(0.05)
+
+    def text(self) -> str:
+        with open(self.log, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+
+    def finish(self) -> dict:
+        try:
+            code = self.process.wait(60)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            raise SystemExit(f"the server didn't end:\n{self.text()[-3000:]}")
+        with open(self.report, encoding="utf-8") as fh:
+            report = json.load(fh)
+        report["process_exit"], report["stderr"] = code, self.text()
+        return report
+
+
+def play(player: str, project: str, options: dict, language: str, port: int = 0) -> dict:
     cmd = [player, "--headless", "--project", project, "--max-seconds", str(options.get("seconds", 2)),
            "--seed", str(options.get("seed", 0)), "--report", "json"]
-    if language != "lua":
+    if port:
+        cmd += ["--join", f"127.0.0.1:{port}", "--name", "Ann", "--password", "parity"]
+    if language != "lua" and not port:  # the server has built it
         cmd += ["--build-scripts"]
     if language == "csharp":
         cmd += ["--csharp", "jit"]
@@ -161,15 +205,23 @@ def main() -> int:
     if "languages" in options:  # a case written a language at a time runs the ones it has
         languages = [l for l in languages if l in options["languages"]]
     name = os.path.basename(case)
-    runs = {}
+    runs, servers = {}, {}
     with scratch_dir(f"ayana-parity-{name}-") as tmp:
         for language in languages:
             project = os.path.join(tmp, language)
             make_project(case, language, project, script)
-            runs[language] = play(player, project, options, language)
+            if options.get("server"):
+                server = Server(player, project, options, language)
+                try:
+                    runs[language] = play(player, project, options, language, server.port)
+                    servers[language] = server.finish()
+                finally:
+                    server.process.kill()  # nothing if it has ended
+            else:
+                runs[language] = play(player, project, options, language)
 
     failed = []
-    for language, r in runs.items():
+    for language, r in [(f"{l} server", r) for l, r in servers.items()] + list(runs.items()):
         lines = parity_lines(r)
         print(f"--- {language}: exit {r['process_exit']} ({r.get('exit')} after {r.get('frames')} frames), "
               f"{r.get('errors')} errors, {len(lines)} parity lines")
@@ -193,7 +245,9 @@ def main() -> int:
             failed.append(f"{language}'s parity lines differ from {first}'s")
         if not close(runs[language].get("watch", {}), runs[first].get("watch", {})):
             failed.append(f"{language}'s watched values differ from {first}'s")
-        for key in ("exit", "frames", "restarts"):  # how the run ended: game.quit(), a restart
+        if servers and parity_lines(servers[language]) != parity_lines(servers[first]):
+            failed.append(f"{language}'s server's parity lines differ from {first}'s")
+        for key in ("exit", "restarts") if servers else ("exit", "frames", "restarts"):  # how the run ended: game.quit(), a restart
             if runs[language].get(key) != runs[first].get(key):
                 failed.append(f"{language}'s {key} ({runs[language].get(key)}) differs from {first}'s "
                               f"({runs[first].get(key)})")

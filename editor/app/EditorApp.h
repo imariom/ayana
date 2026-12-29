@@ -611,6 +611,7 @@ private:
     NavigationView m_navigationView;
     TimelinePreview m_timelinePreview; // D-365
     bool m_restartRequested = false;      // game.restart() from a script
+    bool m_restarting = false;            // Play stops only to start again
     bool m_quitRequested = false; // game.quit(): Play stops after the frame
     void updateGameView();               // game camera -> script view size, Game view camera flag
     bool m_thumbnailsRendered = false;

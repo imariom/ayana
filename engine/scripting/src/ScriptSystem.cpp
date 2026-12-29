@@ -11,6 +11,7 @@
 #include "ayana/scripting/Analytics.h"
 #include "ayana/scripting/SaveData.h"
 #include "LuaGlue.h"
+#include "Online.h"
 #include <ayana/generated/reflect_scripting.h>
 
 #include "ayana/audio/AudioEngine.h"
@@ -24,6 +25,7 @@
 #include "ayana/reflect/Registry.h"
 #include "ayana/scene/Accessibility.h"
 #include "ayana/scene/Localization.h"
+#include "ayana/scene/Prefab.h"
 #include "ayana/scene/ScriptList.h"
 
 #include <Luau/Common.h>
@@ -133,7 +135,7 @@ struct LuaHeap {
 
 } // namespace
 
-struct ScriptSystem::Impl final : api::Host {
+struct ScriptSystem::Impl final : api::Host, OnlineGame {
     LuaHeap heap;
     bool lastCallOutOfMemory = false;
     bool collectMemory = false; // a call ran out: free what can be freed at the end of the phase
@@ -172,8 +174,69 @@ struct ScriptSystem::Impl final : api::Host {
     bool restartRefused = false; // a restart loop: no more restarts this run
 
     // --- api::Host ---------------------------------------------------------------------
+    // --- Multiplayer (D-401) ------------------------------------------------------
+    std::string sharedScene;   // the host's, on its way in
+    bool makingShared = false; // the host's object, not a script's idea
+    std::optional<Guid> sharedGuid;
+
+    EntityId makeShared(const std::string& prefab, const Guid& guid) override {
+        makingShared = true;
+        sharedGuid = guid;
+        const EntityId e = instantiate(prefab, std::nullopt, std::nullopt, kNoEntity);
+        makingShared = false;
+        sharedGuid.reset();
+        if (ctx.failed()) log::error("{}", ctx.takeError());
+        return e;
+    }
+    void removeShared(EntityId e) override {
+        pendingDestroy.push_back(e);
+        flushDestroyed();
+    }
+    void sharedMoved(EntityId e) override {
+        if (simulation) simulation->syncTransform(*scene, e);
+    }
+    bool loadShared(const std::string& path, std::string& error) override {
+        sharedScene = path;
+        if (loadScene(path, false)) return true;
+        sharedScene.clear();
+        error = ctx.takeError();
+        return false;
+    }
+    void tellScripts(const std::string& event, const api::CallbackValue& value) override {
+        emit(event, value);
+        if (ctx.failed()) log::error("{}", ctx.takeError());
+    }
+    api::Context& onlineContext() override { return ctx; }
+    // Someone who joined can't make or remove what everyone has: that's the host's.
+    bool joined() const { return ctx.online && ctx.online->session.state() == net::State::Joined; }
+
+    // While a player's object runs, input is that player's.
+    struct InputOf {
+        Impl& m;
+        const platform::InputState* input;
+        platform::InputActions* actions;
+        bool enabled;
+        InputOf(Impl& impl, EntityId e, bool fixed) : m(impl), input(impl.ctx.input), actions(impl.ctx.actions), enabled(impl.ctx.inputEnabled) {
+            if (PlayerInput* theirs = m.ctx.online ? m.ctx.online->inputFor(e, fixed) : nullptr) {
+                m.ctx.input = &theirs->state;
+                m.ctx.actions = &theirs->actions;
+                m.ctx.inputEnabled = true;
+                m.ctx.pointerWorld = theirs->pointer;
+            }
+        }
+        ~InputOf() {
+            m.ctx.input = input;
+            m.ctx.actions = actions;
+            m.ctx.inputEnabled = enabled;
+            m.ctx.pointerWorld.reset();
+        }
+        InputOf(const InputOf&) = delete;
+        InputOf& operator=(const InputOf&) = delete;
+    };
+
     EntityId spawn(EntityId templ, std::optional<math::vec3> position) override { return spawnCopy(templ, position); }
     void destroy(EntityId e) override {
+        if (joined() && ctx.online->shared.shares(e)) return; // the host will, if it's so
         if (std::find(pendingDestroy.begin(), pendingDestroy.end(), e) == pendingDestroy.end()) pendingDestroy.push_back(e);
     }
     void playSound(EntityId e) override { playSource(e); }
@@ -318,6 +381,10 @@ struct ScriptSystem::Impl final : api::Host {
             ctx.fail(std::format("{}: scenes can't be loaded here", what));
             return false;
         }
+        if (joined() && path != sharedScene) {
+            ctx.fail(std::format("{}: in a multiplayer game the host loads scenes; ask net.is_host() first", what));
+            return false;
+        }
         std::string error;
         std::optional<scene::Scene> loaded = sceneLoader(std::string(path), error);
         if (!loaded) {
@@ -392,7 +459,7 @@ struct ScriptSystem::Impl final : api::Host {
                 for (const EntityId e : before) out.insert(e.bits());
                 return out;
             }();
-            if (!r.scene.roots().empty()) scene->instantiate(r.scene, kNoEntity);
+            if (!r.scene.roots().empty()) scene->instantiate(r.scene, kNoEntity, kNoEntity, true); // the same Guids on every computer (D-401)
             std::vector<EntityId> created;
             for (const EntityId root : scene->roots()) {
                 if (old.contains(root.bits())) continue;
@@ -405,6 +472,10 @@ struct ScriptSystem::Impl final : api::Host {
             startSources(created);
             syncScripts(); // the new scene's scripts: made, enabled, then started, in Hierarchy order
             flushDestroyed();
+            if (ctx.online && r.kind == SceneRequest::Kind::Load) {
+                sharedScene.clear();
+                ctx.online->loaded(r.path);
+            }
             if (sceneChangedHandler) sceneChangedHandler();
             for (Instance* inst : existing()) {
                 if (!usable(inst) || !inst->on || !scene->exists(inst->entity)) continue;
@@ -720,12 +791,16 @@ struct ScriptSystem::Impl final : api::Host {
     void run(const std::vector<Instance*>& targets, Backend::Phase phase, float dt) {
         std::vector<u64> batch;
         Backend* batchBackend = nullptr;
+        EntityId batchFor = kNoEntity; // whose input they read is this one's
+        const bool fixed = phase == Backend::Phase::FixedUpdate;
+        const bool online = ctx.online && ctx.online->session.online();
         scene::ScriptLanguage batchLanguage = scene::ScriptLanguage::CSharp;
         std::optional<ProfileScope> lua; // one for each row of Lua scripts
         const auto flush = [&] {
             if (!batch.empty() && batchBackend) {
                 const ProfileScope profile(batchLanguage == scene::ScriptLanguage::CSharp ? "Scripts (C#)" : "Scripts (C++)",
                                            ProfileGroup::Game);
+                const InputOf reading(*this, batchFor, fixed);
                 batchBackend->runScripts(phase, batch, dt);
             }
             batch.clear();
@@ -735,7 +810,8 @@ struct ScriptSystem::Impl final : api::Host {
             if (inst->gone || !inst->created) continue;
             if (!inst->isLua()) {
                 lua.reset();
-                if (inst->backend != batchBackend) flush();
+                if (inst->backend != batchBackend || (online && ctx.online->inputFor(inst->entity, fixed) != ctx.online->inputFor(batchFor, fixed))) flush();
+                if (batch.empty()) batchFor = inst->entity;
                 batchBackend = inst->backend;
                 batchLanguage = inst->language;
                 batch.push_back(inst->handle);
@@ -744,6 +820,7 @@ struct ScriptSystem::Impl final : api::Host {
             flush();
             if (!lua) lua.emplace("Scripts (Lua)", ProfileGroup::Game);
             if (inst->gone || !inst->on || !scene->exists(inst->entity)) continue;
+            const InputOf reading(*this, inst->entity, fixed);
             if (phase == Backend::Phase::Start) {
                 if (inst->started || !inst->loaded) continue;
                 inst->started = true;
@@ -1581,8 +1658,10 @@ struct ScriptSystem::Impl final : api::Host {
     // `tree`'s copy under `parent`: named, active, placed (world position, 2D degrees). Not started yet.
     // `name` by value: a reference into the scene would dangle once the copy is made.
     EntityId placeCopy(const scene::Scene& tree, EntityId parent, std::string name,
-                       std::optional<math::vec3> position, std::optional<float> degrees) {
-        const EntityId root = scene->instantiate(tree, parent);
+                       std::optional<math::vec3> position, std::optional<float> degrees, const std::string& sharedPrefab = {}) {
+        // A shared one keeps its link to the prefab, and gets the Guids that everyone else's has (D-399).
+        const EntityId root = sharedPrefab.empty() ? scene->instantiate(tree, parent)
+                                                   : scene::instantiatePrefab(*scene, tree, sharedPrefab, parent, sharedGuid ? *sharedGuid : Guid::generate());
         scene->info(root).name.clear(); // the copy doesn't take its own name: a prefab's first copy is "Bullet"
         scene->info(root).name = scene->uniqueName(name, parent);
         scene->info(root).active = true; // templates are often kept inactive
@@ -1655,7 +1734,12 @@ struct ScriptSystem::Impl final : api::Host {
         const scene::Scene& prefab = it->second;
         // One root (a prefab has one); its name, the prefab's root's.
         const scene::Scene tree = prefab.roots().size() == 1 ? prefab : prefab.subtree(prefab.roots().front());
-        const EntityId root = placeCopy(tree, parent, prefab.name(tree.roots().front()), position, degrees);
+        const bool shared = std::ranges::any_of(tree.all(), [&tree](EntityId e) { return tree.has<scene::NetworkObject>(e); });
+        if (shared && joined() && !makingShared) {
+            ctx.fail(std::format("scene.instantiate: '{}' has a Network Object, and those are the host's to make; ask net.is_host() first", path));
+            return kNoEntity;
+        }
+        const EntityId root = placeCopy(tree, parent, prefab.name(tree.roots().front()), position, degrees, shared ? key : std::string());
         startCopy(root);
         return root;
     }
@@ -2497,9 +2581,15 @@ bool ScriptSystem::initialized() const { return m && m->L; }
 
 void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation, const platform::InputState* input,
                         SourceLoader loader, audio::AudioEngine* audio) {
-    shutdown();
+    shutdown(true);
     m = std::make_unique<Impl>();
     m->scene = &scene;
+    if (simulation) { // a running game, not the Console
+        if (!m_online || !m_online->boundTo(scene)) m_online = std::make_unique<Online>(scene);
+        m_online->bind(m.get());
+        m_online->setGame({"Ayana", versionString()});
+        m->ctx.online = m_online.get();
+    }
     m->simulation = simulation;
     m->physics = scene::systemOf<scene::PhysicsSystem2D>(simulation);
     m->input = input;
@@ -2615,6 +2705,13 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     lua_pushcfunction(L, tweenTo, "to");
     lua_setfield(L, -2, "to");
     lua_pop(L, 1);
+    lua_getglobal(L, "net"); // the generated library, plus those that take any value (D-401)
+    for (const luaL_Reg& r : {luaL_Reg{"set", lua::netSet}, luaL_Reg{"get", lua::netGet}, luaL_Reg{"send", lua::netSend}, luaL_Reg{"send_to", lua::netSendTo},
+                              luaL_Reg{"send_all", lua::netSendAll}, luaL_Reg{"set_input", lua::netSetInput}, luaL_Reg{"input", lua::netInput}}) {
+        lua_pushcfunction(L, r.func, r.name);
+        lua_setfield(L, -2, r.name);
+    }
+    lua_pop(L, 1);
     lua_getglobal(L, "save"); // the generated library, plus set / get on the Internal save_* functions
     for (const luaL_Reg& r : {luaL_Reg{"set", lua::saveSet}, luaL_Reg{"get", lua::saveGet}}) {
         lua_pushcfunction(L, r.func, r.name);
@@ -2643,7 +2740,9 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     luaL_sandboxthread(m->console);
 }
 
-void ScriptSystem::shutdown() {
+void ScriptSystem::shutdown(bool restarting) {
+    if (m_online) m_online->bind(nullptr);
+    if (!restarting) m_online.reset(); // leaves
     if (!m) return;
     if (std::string error; !m->saveData.flush(error)) log::error("{}", error); // save data is written as the game stops
     scene::strings().setLanguage(m->languageAtStart);
@@ -2671,6 +2770,42 @@ void ScriptSystem::startScripts() {
     if (const usize lua = running(nullptr)) log::info("Scripts started: {}", lua);
     for (Backend* b : std::vector<Backend*>(m->backends)) b->scriptsStarted(running(b));
     m->flushDestroyed();
+    if (!m_online) return;
+    if (m_online->session.hosting()) return m_online->loaded(m->mainScene); // game.restart: for everyone
+    const OnlineStart start = std::exchange(m_onlineStart, {});
+    bool ok = true;
+    if (start.kind == OnlineStart::Kind::Join) {
+        ok = m_online->join({.address = start.address, .password = start.password, .playerName = start.name});
+    } else if (start.kind != OnlineStart::Kind::Alone) {
+        ok = m_online->host({.port = start.port, .players = start.players, .password = start.password, .playerName = start.name, .server = start.kind == OnlineStart::Kind::Server});
+        if (ok) m_online->loaded(m->mainScene);
+        if (ok) log::info("Hosting a multiplayer game on port {}", m_online->session.port());
+    }
+    if (!ok) log::error("{}", m_online->problem());
+}
+
+void ScriptSystem::setOnlineStart(OnlineStart start) { m_onlineStart = std::move(start); }
+bool ScriptSystem::online() const { return m_online && m_online->session.state() != net::State::Offline; }
+
+ScriptSystem::OnlineStatus ScriptSystem::onlineStatus() const {
+    OnlineStatus s;
+    if (!m_online) return s;
+    const net::Session& session = m_online->session;
+    s.online = session.online();
+    s.hosting = session.hosting();
+    s.joining = session.state() == net::State::Joining || (session.state() == net::State::Joined && !m_online->shared.ready());
+    s.problem = m_online->problem();
+    if (s.online)
+        for (const net::Player& p : session.players()) {
+            const net::Quality q = p.id == session.self() ? net::Quality{.pingMs = 0} : session.quality(p.id);
+            s.players.push_back({p.id, p.name, q.pingMs, q.lost});
+        }
+    const net::SharedScene::Traffic t = m_online->shared.traffic();
+    s.objects = t.objects;
+    s.bytesIn = t.bytesIn;
+    s.bytesOut = t.bytesOut;
+    s.error = m_online->shared.lastError();
+    return s;
 }
 
 float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
@@ -2695,14 +2830,23 @@ float ScriptSystem::runFrame(float dt, scene::SimulationSystem& simulation) {
         if (e->whenDone == scene::ParticleEmitter2D::ParticleDone::Disable) m->scene->info(id).active = false;
         else if (e->whenDone == scene::ParticleEmitter2D::ParticleDone::Destroy) m->destroy(id);
     }
+    if (m->ctx.online) {
+        m->ctx.online->receive(m->ctx.unscaledDelta);
+        m->ctx.online->beginFrame();
+    }
     update(dt);
     // Tilemaps whose tiles scripts changed: their colliders follow before the step (M3-G step 16, D-188).
     for (const EntityId id : std::exchange(m->ctx.changedTilemaps, {})) simulation.rebuild(*m->scene, id);
     simulation.syncActive(*m->scene); // what this frame's scripts switched on or off
-    simulation.step(*m->scene, dt, [this](float step) { fixedUpdate(step); });
+    simulation.step(*m->scene, dt, [this](float step) {
+        if (m->ctx.online) m->ctx.online->beginStep();
+        fixedUpdate(step);
+    });
+    if (m->ctx.online) m->ctx.online->endSteps();
     dispatchPhysicsEvents();
     lateUpdate(dt);
     m->actions.endFrame(m->ctx.inputEnabled ? m->ctx.input : nullptr); // for the next frame's action_pressed / released
+    if (m->ctx.online) m->ctx.online->send(); // what this frame changed
     // Sprite animation (D-190): the animators move on, after the scripts set their parameters; then the events.
     m->animationEvents(m->animators.update(*m->scene, dt));
     m->animationEvents(m->animators3D.update(*m->scene, dt));
@@ -2991,6 +3135,7 @@ void ScriptSystem::setInputActions(const assets::Project* project) {
             }
             definitions.push_back({a.name, *kind, a.bindings});
         }
+    if (m_online && project) m_online->setGame({project->name, versionString()});
     for (const std::string& problem : m->actions.define(definitions)) log::warn("{}", problem);
     // The player's rebinds (input.rebind), kept in save data as "@input.<action>" = "binding, binding".
     for (const std::string& name : m->actions.names()) {
@@ -3024,6 +3169,7 @@ void ScriptSystem::processRequests() {
     m->restartRequested = false;
     m->sceneRequests.clear();
     if (m->restartRefused) return;
+    if (m->joined()) return log::warn("game.restart(): in a multiplayer game only the host's does something");
     // A restart asked for before the game has played a moment, run after run, is a loop: it would restart
     // every frame for ever. m_quickRestarts outlives the runs.
     m_quickRestarts = m->updates <= 2 ? m_quickRestarts + 1 : 0;

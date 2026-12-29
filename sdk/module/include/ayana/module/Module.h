@@ -519,6 +519,43 @@ inline Value get(std::string_view key, const Value& fallback = {}) {
 }
 } // namespace save
 
+// net::set, get, send, send_to, send_all, set_input and input (D-401): any Value, on the Internal net_put and net_take; the rest of net::
+// (host, join, is_host, player, mine, ...) is generated. The same as Lua's net.set and C#'s Net.Set.
+namespace net {
+namespace detail_net {
+inline void put(std::int32_t what, std::uint64_t entity, std::int32_t player, std::string_view name, const Value& value) {
+    const std::string& text = value.as_string();
+    detail::api->net_put(detail::ctx, what, static_cast<std::int64_t>(entity), player, AyanaString{name.data(), name.size()},
+                         static_cast<std::int32_t>(value.kind()), value.number(), value.as_vector(), static_cast<std::int64_t>(value.entityBits()),
+                         AyanaString{text.data(), text.size()});
+    detail::check();
+}
+inline Value take(std::int32_t what, std::uint64_t entity, std::string_view name, const Value& fallback) {
+    const std::int32_t kind = detail::api->net_take(detail::ctx, what, static_cast<std::int64_t>(entity), AyanaString{name.data(), name.size()});
+    detail::check();
+    if (kind == 0) return fallback;
+    const double number = detail::api->net_taken_number(detail::ctx);
+    const Vec3 vector = detail::api->net_taken_vector(detail::ctx);
+    const AyanaString text = detail::api->net_taken_text(detail::ctx);
+    return Value::fromParts(kind, number, vector, 0, std::string(text.data, text.size));
+}
+} // namespace detail_net
+// Gives a value to an object with a Network Object, which every player sees. The host's does; elsewhere nothing happens. nil takes it away.
+inline void set(const Entity& entity, std::string_view name, const Value& value) { detail_net::put(0, entity.bits, 0, name, value); }
+// An object's shared value, or `fallback` (nil) if there's none.
+inline Value get(const Entity& entity, std::string_view name, const Value& fallback = {}) { return detail_net::take(0, entity.bits, name, fallback); }
+// Tells the host something. There, events::on("net:" + name, ...) hears it, and net::sender() is who said it.
+inline void send(std::string_view name, const Value& value = {}) { detail_net::put(1, 0, 0, name, value); }
+// Tells one player something. Only the host can.
+inline void send_to(int player, std::string_view name, const Value& value = {}) { detail_net::put(2, 0, player, name, value); }
+// Tells everyone something, the host too. Only the host can.
+inline void send_all(std::string_view name, const Value& value = {}) { detail_net::put(3, 0, 0, name, value); }
+// Gives the host more of this player's input than keys and actions: where they look, say. Read it with input().
+inline void set_input(std::string_view name, const Value& value) { detail_net::put(4, 0, 0, name, value); }
+// What the player whose object it is gave with set_input, the same at the host as for the player, or `fallback`.
+inline Value input(const Entity& entity, std::string_view name, const Value& fallback = {}) { return detail_net::take(4, entity.bits, name, fallback); }
+} // namespace net
+
 } // namespace ayana::module
 
 // Registers a behaviour class and its script properties (AYANA_PROPERTY), once, at namespace scope.

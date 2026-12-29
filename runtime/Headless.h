@@ -3,6 +3,8 @@
 // ayana-player --headless: a deterministic, time-limited playtest with no window, GPU or audio, reporting
 // as JSON (M3-B readiness item d; D-055).
 
+#include <ayana/scripting/ScriptSystem.h>
+
 #include <string>
 #include <vector>
 
@@ -31,6 +33,8 @@ struct HeadlessOptions {
     int screenHeight = 1080;
     std::string crashDir;            // --crash-dir DIR: where crash reports go (default: <project>/Library/Crashes, D-204)
     std::string debugCrash;          // --debug-crash segv|abort|assert|exception: crash once the project is open (tests)
+    scripting::ScriptSystem::OnlineStart online; // --host, --join, --server (D-401); the playtest then runs in real time
+    bool endless = false;            // --server without --max-seconds: until it's stopped
     std::string saveDir;             // --save-dir DIR: where save.* writes (default: <project>/Library/SaveData, D-180)
 };
 

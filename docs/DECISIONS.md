@@ -4150,6 +4150,30 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-401 Multiplayer for scripts (2026-12-30, TODO 7.1 d)
+
+* **The same script everywhere.** A script on a player's object reads that player's input through the usual `input.*`, at the host as well. So a
+  character made for one player moves right with several. Objects without a Network Object read this computer's.
+* **`net` answers in a game for one too,** as its host: a game doesn't need two versions of its rules.
+* **Input goes as what's held in each fixed step:** the project's actions, up to 12 keys, mouse buttons, the gamepad, and in 2D where the
+  mouse is in the world. Pressed and released follow from it, so a press is one press on both computers. A script adds what else it
+  moves by (`net.set_input`), the camera's direction above all: the host doesn't have that camera.
+* **Values on the object, messages for moments.** A value (`net.set`) reaches also who joins later; a message doesn't. Values and messages
+  are what events carry, no tables, the same in Lua, C# and C++.
+* **A message arrives as the event `"net:" + name`.** So a player can't set off the game's own events at the host by naming them.
+* **What only the host may do is an error elsewhere** when going on would leave the computers different (making a shared object, loading a scene), and
+  nothing where the same script runs on both (`net.set`, `destroy`).
+* **Loaded scenes keep their Guids,** so an object of the scene file is the same one everywhere. They used to get new ones when a script
+  loaded them.
+* **The session outlives a run of the scripts:** `game.restart()` starts again for everyone, and only Stop, Quit and `net.leave` leave.
+* **`ayana-player --server`** is the headless player in real time, without an end. It says goodbye when it's stopped.
+* **What it weighs:** every packaged game holds the network library, 1.8 MB of it OpenSSL. The player is now linked without code that nothing
+  calls, which takes away more than half of what came: Meadow Dash is a 9.3 MB download and 23.0 MB on disk, The Lost Gate 14.4 and 34.8. Meadow Dash's
+  download limit went from 9 to 10 MB. Two players, one without a network, would save 0.9 MB and be two things to test.
+* ThreadSanitizer leaves out one function of GameNetworkingSockets (`AllocateNewRecvMessage`): it reads a count without its lock to turn a full queue
+  away early, and checks again with it.
+* **Not here yet:** the host judging a shot by what the player saw (D-400), and joining over the internet by a code.
+
 ## D-400 Movement: ahead of the host, and smooth (2026-12-30, TODO 7.1 c)
 
 * **One's own character runs ahead.** Each fixed step has a number and an input. It moves this player's objects at once, and goes to the
