@@ -44,7 +44,6 @@ struct DeviceInfo {
     ShaderCodeFormat shaderFormat = ShaderCodeFormat::MetalSource; // what createShader() consumes
     bool wireframe = true;        // GraphicsPipelineDesc::wireframe works; else such a pipeline fills its triangles
     bool rayQueries = false;      // AccelerationDesc, and RayQuery in fragment and compute shaders
-    bool resolvesFurthest = true; // DepthAttachment::resolveFurthest works: not every Vulkan driver has to
 };
 
 struct SubmitDesc {

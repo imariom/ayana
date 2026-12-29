@@ -1347,7 +1347,7 @@ bool Scene3D::findOccluders(const Camera& camera, bool samples) {
     constexpr usize kMost = 256;
     constexpr u32 kTriangles = 100'000;   // altogether: they're drawn twice
     m_occluders.clear();
-    if (m_solid.size() < kFewest || (samples && !m_ctx.device.info().resolvesFurthest)) return false;
+    if (m_solid.size() < kFewest) return false;
     std::vector<std::pair<float, const Drawn*>> large;
     for (const Drawn& d : m_solid) {
         if (d.key.blend != MaterialBlend::Opaque || d.key.posed) continue;

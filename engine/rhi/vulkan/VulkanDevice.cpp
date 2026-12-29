@@ -13,6 +13,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/rhi/Device.h"
 #include "ayana/rhi/HandlePool.h"
+#include <ayana/shaders/depth_resolve.h>
 
 #include <volk.h>
 #include <vk_mem_alloc.h>
@@ -37,6 +38,7 @@ typedef unsigned long VisualID;
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -300,6 +302,11 @@ public:
     NativeCommandList native() const override { return {m_cb, nullptr, nullptr}; }
 
 private:
+    struct DepthResolve {
+        TextureHandle from, to; // null: the open pass has none
+        bool furthest = false;
+    };
+    void resolveDepth(const DepthResolve& r);
     void flushBindings();
     void memoryBarrier();
 
@@ -314,6 +321,7 @@ private:
     Pipeline* m_pipeline = nullptr;
     std::array<BoundSet, kMaxDescriptorSets> m_sets{};
     std::vector<TextureHandle> m_passTargets; // attachments of the open pass whose content is kept for reading
+    DepthResolve m_depthResolve;
     bool m_passHasDebugGroup = false;
     bool m_passTimed = false;
     bool m_inPass = false, m_inCompute = false;
@@ -404,6 +412,9 @@ public:
     Pipeline* pipeline(PipelineHandle h) { return m_pipelines.get(h); }
     DescriptorSet* descriptorSet(DescriptorSetHandle h) { return m_sets.get(h); }
     bool debugUtils() const { return m_debugUtils; }
+    // What resolves multisampled depth into a texture of this format, made when first asked for.
+    PipelineHandle depthResolve(Format to, bool furthest);
+    DescriptorSetLayoutHandle depthResolveLayout() const { return m_depthResolve.layout; }
     TextureHandle addTexture(Texture&& t) { return m_textures.add(std::move(t)); }
     void removeTexture(TextureHandle h) { m_textures.take(h); }
     void defer(std::function<void()> fn) { m_deletion[m_frameIndex].push_back(std::move(fn)); }
@@ -441,6 +452,10 @@ private:
     HandlePool<AccelerationHandle, Acceleration> m_accelerations;
     VkDeviceSize m_rayAlignment = 256;
     std::vector<VkDescriptorPool> m_pools;
+    struct {
+        DescriptorSetLayoutHandle layout;
+        std::map<std::pair<Format, bool>, PipelineHandle> pipelines;
+    } m_depthResolve;
 
     struct Frame {
         VkCommandPool pool = VK_NULL_HANDLE;
@@ -621,10 +636,6 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
     if (offers("VK_KHR_portability_subset")) deviceExts.push_back("VK_KHR_portability_subset");
     VkPhysicalDeviceFeatures supported{};
     vkGetPhysicalDeviceFeatures(m_physical, &supported);
-    VkPhysicalDeviceDepthStencilResolveProperties resolves{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_STENCIL_RESOLVE_PROPERTIES};
-    VkPhysicalDeviceProperties2 more{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
-    more.pNext = &resolves;
-    vkGetPhysicalDeviceProperties2(m_physical, &more);
     // Rays (D-385), where all that they take is there.
     VkPhysicalDeviceRayQueryFeaturesKHR rayQueries{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
     VkPhysicalDeviceAccelerationStructureFeaturesKHR accelerations{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
@@ -654,7 +665,6 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
         accelerations.pNext = &rayQueries;
         f12.pNext = &accelerations;
     }
-    m_info.resolvesFurthest = (resolves.supportedDepthResolveModes & VK_RESOLVE_MODE_MIN_BIT) != 0;
     m_info.wireframe = supported.fillModeNonSolid == VK_TRUE;
     m_anisotropy = supported.samplerAnisotropy == VK_TRUE;
     m_blockCompression = supported.textureCompressionBC == VK_TRUE;
@@ -893,7 +903,7 @@ TextureHandle VulkanDevice::createTexture(const TextureDesc& desc) {
     ici.samples = desc.sampleCount == 4 ? VK_SAMPLE_COUNT_4_BIT : VK_SAMPLE_COUNT_1_BIT; // every device has both
     ici.tiling = VK_IMAGE_TILING_OPTIMAL;
     if (desc.sampleCount == 1) ici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    if (any(desc.usage & TextureUsage::Sampled)) ici.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (any(desc.usage & TextureUsage::Sampled) || (depth && desc.sampleCount > 1)) ici.usage |= VK_IMAGE_USAGE_SAMPLED_BIT; // resolveDepth() reads it
     if (any(desc.usage & TextureUsage::RenderTarget)) ici.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (any(desc.usage & TextureUsage::DepthStencil)) ici.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     if (any(desc.usage & TextureUsage::Storage)) ici.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
@@ -1211,6 +1221,28 @@ PipelineHandle VulkanDevice::createGraphicsPipeline(const GraphicsPipelineDesc& 
         return {};
     }
     return m_pipelines.add(std::move(p));
+}
+
+PipelineHandle VulkanDevice::depthResolve(Format to, bool furthest) {
+    PipelineHandle& made = m_depthResolve.pipelines[{to, furthest}];
+    if (made) return made;
+    if (!m_depthResolve.layout) {
+        const DescriptorBinding depths{.binding = 0, .type = DescriptorType::SampledTexture, .stages = ShaderStage::Fragment};
+        m_depthResolve.layout = createDescriptorSetLayout({.bindings = {&depths, 1}});
+    }
+    const shaders::ShaderCodes codes = shaders::depth_resolve::codes();
+    const ShaderHandle vs = createShader(shaderDesc(*this, codes, ShaderStage::Vertex, "vsResolve", "DepthResolve"));
+    const ShaderHandle fs = createShader(shaderDesc(*this, codes, ShaderStage::Fragment, furthest ? "fsFurthest" : "fsFirst", "DepthResolve"));
+    made = createGraphicsPipeline({.vertexShader = vs,
+                                   .fragmentShader = fs,
+                                   .setLayouts = {&m_depthResolve.layout, 1},
+                                   .cullMode = CullMode::None,
+                                   .depth = {.testEnable = true, .writeEnable = true, .compare = CompareOp::Always},
+                                   .depthFormat = to,
+                                   .debugName = "DepthResolve"});
+    destroy(vs);
+    destroy(fs);
+    return made;
 }
 
 PipelineHandle VulkanDevice::createComputePipeline(const ComputePipelineDesc& desc) {
@@ -1741,6 +1773,7 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
     std::array<VkRenderingAttachmentInfo, kMaxColorAttachments> colors{};
     VkExtent2D extent{0, 0};
     m_passTargets.clear();
+    m_depthResolve = {};
     for (usize i = 0; i < desc.colors.size(); ++i) {
         const ColorAttachment& c = desc.colors[i];
         Texture* t = m_device.texture(c.texture);
@@ -1781,12 +1814,9 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
         depth.storeOp = desc.depth.store == StoreOp::Store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         depth.clearValue.depthStencil = {desc.depth.clearDepth, 0};
         if (desc.depth.store == StoreOp::Store) m_passTargets.push_back(desc.depth.texture);
-        if (Texture* to = m_device.texture(desc.depth.resolve)) {
-            to->layout = VK_IMAGE_LAYOUT_UNDEFINED;
-            transition(*to, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
-            depth.resolveMode = desc.depth.resolveFurthest ? VK_RESOLVE_MODE_MIN_BIT : VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
-            depth.resolveImageView = m_device.attachmentView(*to, 0, 0);
-            depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        if (m_device.texture(desc.depth.resolve)) {
+            depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE; // until resolveDepth() has read it
+            m_depthResolve = {.from = desc.depth.texture, .to = desc.depth.resolve, .furthest = desc.depth.resolveFurthest};
             m_passTargets.push_back(desc.depth.resolve);
         }
         if (extent.width == 0) extent = {mipSize(d->desc.width, desc.depth.mip), mipSize(d->desc.height, desc.depth.mip)};
@@ -1809,14 +1839,48 @@ void VulkanCommandList::beginRenderPass(const RenderPassDesc& desc) {
 
 void VulkanCommandList::endRenderPass() {
     vkCmdEndRendering(m_cb);
-    if (m_passTimed) m_device.timePassEnd(m_cb);
     m_inPass = false;
+    if (m_depthResolve.to) resolveDepth(m_depthResolve);
+    if (m_passTimed) m_device.timePassEnd(m_cb);
     if (m_passHasDebugGroup) popDebugGroup();
     // Attachments that can be sampled are ready for it right away.
     for (TextureHandle h : m_passTargets)
         if (Texture* t = m_device.texture(h); t && any(t->desc.usage & TextureUsage::Sampled))
             transition(*t, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
     m_passTargets.clear();
+}
+
+// A triangle over the whole picture, rather than Vulkan's own depth resolve (D-388).
+void VulkanCommandList::resolveDepth(const DepthResolve& r) {
+    const PipelineHandle pipeline = m_device.depthResolve(m_device.texture(r.to)->desc.format, r.furthest);
+    const DescriptorSetHandle set = m_device.createDescriptorSet(m_device.depthResolveLayout());
+    if (!pipeline || !set) return;
+    const DescriptorWrite depths{.binding = 0, .texture = r.from};
+    m_device.updateDescriptorSet(set, {&depths, 1});
+    Texture *from = m_device.texture(r.from), *to = m_device.texture(r.to);
+    transition(*from, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    to->layout = VK_IMAGE_LAYOUT_UNDEFINED; // all of it is written
+    transition(*to, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+    VkRenderingAttachmentInfo depth{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    depth.imageView = m_device.attachmentView(*to, 0, 0);
+    depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+    depth.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+    ri.renderArea = {{0, 0}, {to->desc.width, to->desc.height}};
+    ri.layerCount = 1;
+    ri.pDepthAttachment = &depth;
+    vkCmdBeginRendering(m_cb, &ri);
+    setViewport({0.0f, 0.0f, static_cast<f32>(to->desc.width), static_cast<f32>(to->desc.height), 0.0f, 1.0f});
+    setScissor({0, 0, to->desc.width, to->desc.height});
+    const Pipeline* p = m_device.pipeline(pipeline);
+    const VkDescriptorSet bound = m_device.descriptorSet(set)->set;
+    vkCmdBindPipeline(m_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p->pipeline);
+    vkCmdBindDescriptorSets(m_cb, VK_PIPELINE_BIND_POINT_GRAPHICS, p->layout, 0, 1, &bound, 0, nullptr);
+    vkCmdDraw(m_cb, 3, 1, 0, 0);
+    vkCmdEndRendering(m_cb);
+    m_device.destroy(set); // once the GPU is done with it
+    m_pipeline = nullptr;  // it has to be set again
 }
 
 void VulkanCommandList::beginComputePass(std::string_view debugName) {

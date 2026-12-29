@@ -13,4 +13,4 @@ Windows only (D-381). Its shaders are compiled with Microsoft's DXC, which CMake
 |---|---|
 | `D3D12Device.cpp` | Device, command list and swapchain |
 | `Dxil.h`, `Dxil.cpp` | Packs of compiled shaders, and what's read out of one. Built and tested on every system |
-| `depth_resolve.slang` | Resolves multisampled depth, which Direct3D 12 only does itself on some GPUs |
+| `../shaders/depth_resolve.slang` | Resolves multisampled depth, which Direct3D 12 only does itself on some GPUs |
