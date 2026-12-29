@@ -10,6 +10,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <cstring>
@@ -183,6 +184,13 @@ void propertyMenu(ImVec2 row, const std::function<void()>& items) {
 namespace {
 
 // Copy, Paste, Reset and the path of one property (D-315). True when it changed.
+void resetField(const TypeInfo& type, const FieldInfo& f, void* object) {
+    const std::shared_ptr<void> fresh = copyOf(type, object);
+    type.destruct(fresh.get());
+    type.construct(fresh.get());
+    reflect::copyValue(*f.type, f.get(object), f.get(fresh.get()));
+}
+
 bool fieldMenu(EditorContext& ctx, const TypeInfo& type, const FieldInfo& f, void* object, ImVec2 row) {
     bool changed = false;
     ImGui::PushID(&f);
@@ -199,10 +207,7 @@ bool fieldMenu(EditorContext& ctx, const TypeInfo& type, const FieldInfo& f, voi
         }
         ui::menuSeparator();
         if (ui::menuItem("Reset", nullptr, false, !readOnly)) {
-            const std::shared_ptr<void> fresh = copyOf(type, object);
-            type.destruct(fresh.get());
-            type.construct(fresh.get());
-            reflect::copyValue(*f.type, f.get(object), f.get(fresh.get()));
+            resetField(type, f, object);
             changed = true;
         }
         ui::menuSeparator();
@@ -215,12 +220,77 @@ bool fieldMenu(EditorContext& ctx, const TypeInfo& type, const FieldInfo& f, voi
 
 } // namespace
 
+namespace {
+struct Drawn { // what Others says
+    const TypeInfo* type = nullptr;
+    const void* first = nullptr;
+    std::vector<const void*> others;
+};
+std::vector<Drawn> g_drawn;
+u32 g_mixedAxes = 0;   // of the row being drawn, whose values differ
+u32 g_touchedAxes = 0; // and that were given one
+int g_axis = 0;        // the vector's axis that a row of one number stands for
+bool g_ownValue = false; // the row's value isn't the default: its label is brighter
+
+std::array<float, 4> axesOf(const TypeDesc& t, const void* value) {
+    std::array<float, 4> out{};
+    if (t.kind == Kind::Quat) {
+        const math::vec3 e = math::toEuler(*static_cast<const math::quat*>(value));
+        out = {e.x, e.y, e.z, 0.0f};
+    } else {
+        std::memcpy(out.data(), value, static_cast<usize>(t.kind == Kind::Vec2 ? 2 : t.kind == Kind::Vec3 ? 3 : 4) * sizeof(float));
+    }
+    return out;
+}
+bool hasAxes(const FieldInfo& f, const TypeDesc& t) {
+    return !f.attributes.flag("Color") && (t.kind == Kind::Vec2 || t.kind == Kind::Vec3 || t.kind == Kind::Vec4 || t.kind == Kind::Quat);
+}
+
+// The axes (or all bits) where the objects' values of a field differ; `value` is the first object's.
+u32 mixedAxesOf(const FieldInfo& f, const void* value) {
+    if (g_drawn.empty() || g_drawn.back().others.empty() || f.get(const_cast<void*>(g_drawn.back().first)) != value) return 0;
+    u32 out = 0;
+    for (const void* o : g_drawn.back().others) {
+        const void* other = f.get(const_cast<void*>(o));
+        if (!hasAxes(f, *f.type)) {
+            if (!reflect::valuesEqual(*f.type, value, other)) return ~0u;
+            continue;
+        }
+        const auto a = axesOf(*f.type, value), b = axesOf(*f.type, other);
+        const float least = f.type->kind == Kind::Quat ? 1e-4f : 0.0f; // angles come back from a quaternion a little off
+        for (usize i = 0; i < a.size(); ++i) out |= std::fabs(a[i] - b[i]) > least ? 1u << i : 0u;
+    }
+    return out;
+}
+
+// One number, combo or checkbox of a row.
+struct Cell {
+    explicit Cell(int axis) : bit(1u << (g_axis + axis)), look((g_mixedAxes & bit) != 0) {}
+    bool done(bool changed) const { // whether it was given a value
+        changed |= look.chosen();
+        if (changed) g_touchedAxes |= bit;
+        return changed;
+    }
+    u32 bit;
+    ui::Mixed look;
+};
+} // namespace
+
+Others::Others(const TypeInfo& type, const void* first, std::vector<const void*> others) { g_drawn.push_back({&type, first, std::move(others)}); }
+Others::~Others() { g_drawn.pop_back(); }
+bool differs(std::string_view field) {
+    if (g_drawn.empty()) return false;
+    const FieldInfo* f = g_drawn.back().type->field(field);
+    return f && mixedAxesOf(*f, f->get(const_cast<void*>(g_drawn.back().first))) != 0;
+}
+u32 touchedAxes() { return g_touchedAxes; }
+
 void propertyLabel(const char* label, std::string_view tooltip) {
     const ThemeMetrics& m = metrics();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, label);
     ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, m.fontUi,
-                 {pos.x, IM_ROUND(pos.y + (m.inputHeight - ts.y) * 0.5f)}, colors().textSecondary.u32(), label);
+                 {pos.x, IM_ROUND(pos.y + (m.inputHeight - ts.y) * 0.5f)}, (g_ownValue ? colors().textPrimary : colors().textSecondary).u32(), label);
     if (!tooltip.empty() && ImGui::IsMouseHoveringRect(pos, {pos.x + kLabelWidth - 4.0f, pos.y + m.inputHeight}))
         ImGui::SetTooltip("%.*s", static_cast<int>(tooltip.size()), tooltip.data());
     ImGui::SetCursorScreenPos({pos.x + kLabelWidth, pos.y});
@@ -262,7 +332,8 @@ bool vectorRow(const char* label, float* v, int count, float speed, const char* 
         ImGui::SetNextItemWidth(fieldW);
         FieldStyle fs;
         ImGui::PushID(i);
-        changed |= ui::dragFloat("##v", &v[i], speed, 0.0f, 0.0f, fmt);
+        const Cell cell(i);
+        changed |= cell.done(ui::dragFloat("##v", &v[i], speed, 0.0f, 0.0f, fmt));
         ImGui::PopID();
         if (i < count - 1) ImGui::SameLine(0.0f, gap);
     }
@@ -293,7 +364,8 @@ bool numberField(float& v, float speed, double lo, double hi, double step, const
 bool floatRow(const char* label, float& v, float speed, float lo, float hi, const char* fmt, std::string_view tooltip) {
     ImGui::PushID(label);
     propertyLabel(label, tooltip);
-    const bool changed = numberField(v, speed, lo, hi, 0.0, fmt, ImGui::GetContentRegionAvail().x);
+    const Cell cell(0);
+    const bool changed = cell.done(numberField(v, speed, lo, hi, 0.0, fmt, ImGui::GetContentRegionAvail().x));
     ImGui::PopID();
     return changed;
 }
@@ -304,6 +376,7 @@ bool colorRow(const char* label, math::vec3& col) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     FieldStyle fs;
     const bool changed = ImGui::ColorEdit3("##c", &col.x, ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_NoLabel);
+    ui::mixedCover(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::PopID();
     return changed;
 }
@@ -622,6 +695,7 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
         changed = ImGui::InputText("##s", buf, sizeof(buf));
     }
+    ui::mixedCover();
     if (changed) s = buf;
     return changed;
 }
@@ -802,6 +876,20 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
     if (readOnly) ImGui::BeginDisabled();
     ImGui::PushID(label);
     bool changed = false;
+    g_mixedAxes = mixedAxesOf(f, value);
+    g_touchedAxes = 0;
+    const bool parts = t.kind == Kind::Struct || t.kind == Kind::Vector;
+    if (parts && g_mixedAxes) { // its rows are the first object's
+        ImGui::PushID("differs");
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const char* note = "differs between them";
+        const float w = ui::textSize(fonts().regular, metrics().fontCaption, note).x;
+        ui::drawText(ImGui::GetWindowDrawList(), fonts().regular, metrics().fontCaption, {at.x + ImGui::GetContentRegionAvail().x - w, at.y + 6.0f}, colors().textMuted.u32(), note);
+        ImGui::PopID();
+        g_mixedAxes = 0;
+    }
+    const bool axes = hasAxes(f, t);
+    const ui::Mixed whole(!axes && g_mixedAxes != 0);
     switch (t.kind) {
     case Kind::Bool:
         propertyLabel(label, tooltip);
@@ -838,6 +926,7 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
             changed = ImGui::ColorEdit4("##c", &static_cast<math::vec4*>(value)->x,
                                         ImGuiColorEditFlags_DisplayHex | ImGuiColorEditFlags_NoLabel |
                                             ImGuiColorEditFlags_AlphaBar);
+            ui::mixedCover(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x);
         } else {
             changed = vectorRow(label, &static_cast<math::vec4*>(value)->x, 4, fieldSpeed(f, 0.01f), "%.2f", tooltip);
         }
@@ -878,6 +967,11 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
     }
     case Kind::Vector: changed = vectorField(ctx, f, t, value, label); break;
     }
+    if (!axes) {
+        changed |= whole.chosen();
+        if (changed) g_touchedAxes = ~0u;
+    }
+    g_mixedAxes = 0; // rows that aren't drawn from here have nothing to compare
     ImGui::PopID();
     if (readOnly) ImGui::EndDisabled();
     if (changed) ctx.commands->markEdit();
@@ -888,6 +982,24 @@ namespace {
 std::unordered_map<reflect::TypeId, bool> g_more; // which components show all their settings
 bool g_moreAtFirst = false;
 } // namespace
+
+// At the end of the label while the mouse is on the row. True when it's clicked.
+static bool resetButton(const std::string& name, ImVec2 row, float width) {
+    const ThemeMetrics& m = metrics();
+    const ImVec2 a{row.x + kLabelWidth - 24.0f, row.y}, b{a.x + 20.0f, row.y + m.inputHeight};
+    ui::debugRect(name, a, b);
+    if ((GImGui->CurrentItemFlags & ImGuiItemFlags_Disabled) || !ImGui::IsWindowHovered() || ImGui::IsAnyItemActive() ||
+        !ImGui::IsMouseHoveringRect(row, {row.x + width, b.y}))
+        return false;
+    const bool over = ImGui::IsMouseHoveringRect(a, b);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, b, (over ? colors().bgHover : colors().bgPanel).u32(), m.radiusSmall); // over a long label
+    ui::drawIcon(dl, icons::kRotateCw, {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f}, 12.0f, (over ? colors().textPrimary : colors().textSecondary).u32());
+    if (over) ImGui::SetTooltip("Reset to the default");
+    return over && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+}
+
+void setRowAxis(int axis) { g_axis = axis; }
 
 void showMoreSettings(bool on) {
     if (on == g_moreAtFirst) return;
@@ -903,8 +1015,18 @@ bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFil
         if (f.name == "enabled" && f.type->kind == Kind::Bool && type.isComponent()) return false; // in the header
         return !filter || filter(f, object);
     };
+    // A material's settings are in its Mesh Renderer, but have the menu and the reset as a component's.
+    const bool resets = type.isComponent() || type.id == reflect::typeId<render::Material>();
+    std::shared_ptr<void> fresh; // a new one, for the defaults
+    if (resets) {
+        fresh = copyOf(type, object);
+        type.destruct(fresh.get());
+        type.construct(fresh.get());
+    }
     const auto draw = [&](const FieldInfo& f) {
         const std::string label(f.displayName);
+        // A value that isn't the default has a brighter label, and a button that puts it back while the mouse is on the row (D-392).
+        const bool own = resets && !f.attributes.flag("ReadOnly") && (!reflect::valuesEqual(*f.type, f.get(object), f.get(fresh.get())) || mixedAxesOf(f, f.get(object)));
         if (marked && marked(f)) { // an accent bar left of the label
             const ImVec2 p = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()->AddRectFilled({p.x - 6.0f, p.y + 4.0f}, {p.x - 4.0f, p.y + metrics().inputHeight - 4.0f},
@@ -912,12 +1034,24 @@ bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFil
         }
         const ImVec2 rowStart = ImGui::GetCursorScreenPos();
         const float rowW = ImGui::GetContentRegionAvail().x;
-        const std::optional<bool> own = row ? row(f, f.get(object), label.c_str()) : std::nullopt;
-        if (own && *own) ctx.commands->markEdit();
+        g_ownValue = own;
+        g_mixedAxes = row ? mixedAxesOf(f, f.get(object)) : 0;
+        g_touchedAxes = 0;
+        const std::optional<bool> special = row ? row(f, f.get(object), label.c_str()) : std::nullopt;
+        g_mixedAxes = 0;
+        if (special && *special) ctx.commands->markEdit();
         ui::debugRect(std::format("field.{}.{}", type.name, f.name), rowStart, {rowStart.x + kLabelWidth, rowStart.y + metrics().inputHeight});
-        const bool edited = own ? *own : drawField(ctx, f, *f.type, f.get(object), label.c_str());
+        bool edited = special ? *special : drawField(ctx, f, *f.type, f.get(object), label.c_str());
+        g_ownValue = false;
         const ImVec2 fieldMax = ImGui::GetItemRectMax();
-        if ((type.isComponent() && fieldMenu(ctx, type, f, object, rowStart)) || edited) {
+        bool whole = resets && fieldMenu(ctx, type, f, object, rowStart);
+        if (own && !edited && resetButton(std::format("reset.{}.{}", type.name, f.name), rowStart, rowW)) {
+            resetField(type, f, object);
+            ctx.commands->markEdit("Reset " + label);
+            whole = true;
+        }
+        if (whole) g_touchedAxes = ~0u; // of every selected object, also where the first one has the value already
+        if (whole || edited) {
             changed = true;
             if (onChanged) onChanged(f);
         }
@@ -931,15 +1065,16 @@ bool drawFields(EditorContext& ctx, const TypeInfo& type, void* object, FieldFil
     // The settings used most come first, together; the others are under More, in their parts (D-323).
     int more = 0, set = 0; // the others, and how many of them aren't at their defaults
     if (std::ranges::any_of(type.fields, [](const FieldInfo& f) { return f.attributes.flag("Advanced"); })) {
-        void* fresh = ::operator new(type.size, std::align_val_t(type.align));
-        type.construct(fresh);
+        if (!fresh) {
+            fresh = copyOf(type, object);
+            type.destruct(fresh.get());
+            type.construct(fresh.get());
+        }
         for (const FieldInfo& f : type.fields)
             if (f.attributes.flag("Advanced") && shown(f)) {
                 ++more;
-                set += !reflect::valuesEqual(*f.type, f.get(object), f.get(fresh));
+                set += !reflect::valuesEqual(*f.type, f.get(object), f.get(fresh.get()));
             }
-        type.destruct(fresh);
-        ::operator delete(fresh, std::align_val_t(type.align));
         for (const FieldInfo& f : type.fields)
             if (!f.attributes.flag("Advanced") && shown(f)) draw(f);
         if (extras) extras();

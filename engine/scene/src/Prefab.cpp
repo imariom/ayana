@@ -5,6 +5,7 @@
 #include "ayana/scene/SceneDelta.h"
 #include "ayana/scene/SceneFile.h"
 #include "ayana/scene/ScriptList.h"
+#include "ayana/scene/Ui.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -62,6 +63,8 @@ bool isCore(const TypeInfo& t) { return t.id == reflect::typeId<EntityInfo>() ||
 
 // Sets `dst`'s component of type `t` to `src`'s (adding it), or removes it when `src` has none.
 void copyComponent(const TypeInfo& t, Scene& dst, EntityId d, const Scene& src, EntityId s) {
+    // An object's eye and lock are of the scene it's in (D-390). A UI document's are its own (D-128).
+    if (t.id == reflect::typeId<UiEditorFlags>() && !src.has<UiRect>(s) && !src.has<UiCanvas>(s)) return;
     const void* from = t.component->get(mutableWorld(src), s);
     void* to = t.component->get(dst.world(), d);
     if (!from) {

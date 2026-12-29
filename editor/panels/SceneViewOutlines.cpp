@@ -4,6 +4,7 @@
 #include "SceneViewPanel.h"
 
 #include "../app/Theme.h"
+#include "../app/UiKinds.h"
 
 #include <ayana/render/Mesh.h>
 #include <ayana/render/VirtualMesh.h>
@@ -70,7 +71,7 @@ void SceneViewPanel::drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max) 
 
     for (const scene::EntityId e : s.all()) {
         const bool selected = ctx.isSelected(e);
-        if (!s.isActiveInHierarchy(e)) continue;
+        if (!drawnInScene(ctx, e)) continue;
         if (const scene::ReflectionProbe* probe = s.get<scene::ReflectionProbe>(e); probe && probe->enabled && selected) { // its room (D-358)
             lines.color = c.gizmoLight.u32();
             lines.thick = 1.5f;

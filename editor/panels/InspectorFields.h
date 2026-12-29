@@ -95,6 +95,23 @@ std::shared_ptr<void> copyOf(const reflect::TypeInfo& type, const void* object);
 // Opens the row's menu (`items`) on a right click on its label. `row` is where the row started.
 void propertyMenu(ImVec2 row, const std::function<void()>& items);
 
+// The other selected objects' copies of what's being drawn, while it lives (D-391): a field whose values differ shows "—",
+// each axis of a vector by itself.
+class Others {
+public:
+    Others(const reflect::TypeInfo& type, const void* first, std::vector<const void*> others);
+    ~Others();
+    Others(const Others&) = delete;
+    Others& operator=(const Others&) = delete;
+};
+// Whether a field of the type being drawn differs between them, for a row with a look of its own.
+bool differs(std::string_view field);
+// The axes given a value by the row just drawn, as bits: all of them for what isn't a vector. A value typed that the first
+// object has already counts too.
+u32 touchedAxes();
+// The axis of the vector or rotation that a row of one number edits (a 2D object's rotation is Z), until it's set back to 0.
+void setRowAxis(int axis);
+
 // --- Reflection-driven ---
 
 // Decides per field whether to show it (e.g. Collider2D shows `radius` only for circles).

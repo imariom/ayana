@@ -9,6 +9,7 @@
 #include <ayana/scene/SceneFile.h>
 
 #include "EditorContext.h"
+#include "UiKinds.h"
 
 #include <ayana/core/Log.h>
 
@@ -805,7 +806,8 @@ void EditorCommands::duplicateSelected() {
 }
 
 void EditorCommands::selectAll() {
-    const std::vector<EntityId> all = m_ctx.scene->all();
+    std::vector<EntityId> all = m_ctx.scene->all();
+    std::erase_if(all, [&](EntityId e) { return isLocked(*m_ctx.scene, e) || hiddenInScene(*m_ctx.scene, e); }); // out of the way (D-390)
     m_ctx.setSelection(all, all.empty() ? kNoEntity : all.back());
 }
 
@@ -846,7 +848,7 @@ EntityId EditorCommands::createEmptyParent() {
 
 bool EditorCommands::canPlaceSelection() const {
     const std::vector<EntityId> roots = m_ctx.selectedRoots();
-    return !roots.empty() && std::ranges::none_of(roots, [&](EntityId e) { return m_ctx.scene->kind(e) == scene::EntityKind::Ui; });
+    return !roots.empty() && std::ranges::none_of(roots, [&](EntityId e) { return m_ctx.scene->kind(e) == scene::EntityKind::Ui || isLocked(*m_ctx.scene, e); });
 }
 
 // In the world; its rotation and scale stay.

@@ -1470,6 +1470,7 @@ void EditorApp::renderFrame() {
         const math::vec4 view = m_camera2D.visibleRect(m_ctx.viewportWidth, m_ctx.viewportHeight, m_ctx.framebufferScale);
         if (m_project) m_world.sortingLayers = m_project->sortingLayers;
         m_world.antiAlias = !m_project || m_project->antiAlias;
+        std::optional<SceneEyeView> eye(std::in_place, m_scene, !m_ctx.playing); // what the Hierarchy's eye hides (D-390)
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr, nullptr,
                                  m_assets.isOpen() ? &m_materials : nullptr);
@@ -1482,6 +1483,7 @@ void EditorApp::renderFrame() {
         m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
         // UI in the world (3.27) shows in the Scene view too.
         scene::drawWorldUi(m_scene, m_world, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
+        eye.reset();
         m_world.time = static_cast<f32>(m_timer.totalSeconds());
         if (m_ctx.is2D() && m_ctx.playing && m_scripts.initialized()) // draw.* shows in the Scene view too (D-186)
             m_scripts.drawDebug(m_world, m_camera2D, {static_cast<float>(m_ctx.viewportWidth), static_cast<float>(m_ctx.viewportHeight)},

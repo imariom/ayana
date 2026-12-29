@@ -83,7 +83,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "snap_surface_turn") snapSurfaceTurn = flag(v);
         else if (k == "snap_rotate_on") snapRotateEnabled = flag(v);
         else if (k == "snap_scale_on") snapScaleEnabled = flag(v);
-        else if (k == "show_colliders") showColliders = flag(v);
+        else if (k == "show_all_colliders") showColliders = flag(v);
         else if (k == "show_shadow_casters") showShadowCasters = flag(v);
         else if (k == "show_game_colliders") showGameColliders = flag(v);
         else if (k == "local_axes") localAxes = flag(v);
@@ -138,7 +138,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "snap_surface_turn=" << snapSurfaceTurn << '\n'
       << "snap_rotate_on=" << snapRotateEnabled << '\n'
       << "snap_scale_on=" << snapScaleEnabled << '\n'
-      << "show_colliders=" << showColliders << '\n'
+      << "show_all_colliders=" << showColliders << '\n'
       << "show_shadow_casters=" << showShadowCasters << '\n'
       << "show_game_colliders=" << showGameColliders << '\n'
       << "local_axes=" << localAxes << '\n'

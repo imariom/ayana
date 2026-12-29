@@ -4150,6 +4150,37 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-393 The Scene view shows only the selection's colliders at first (2026-12-29)
+
+* In a scene with hundreds of colliders the outlines hid what's being made. **Show > All Colliders** (was Colliders) brings them
+  back. The setting has a new name (`show_all_colliders`), so everyone starts with it off.
+
+## D-392 A value that isn't the default says so, and can be put back (2026-12-29)
+
+* **The label is brighter,** and a reset button shows at its end while the mouse is on the row. Reset was only in the menu of a
+  right click on the label (D-315), which nothing hinted at. A button always there would be on most rows: most objects have been
+  moved. A material's settings in a Mesh Renderer have the button and the menu too.
+* The accent bar still means something else: that a prefab's copy, or a script's property, has a value of its own.
+
+## D-391 Fields show when the selected objects differ (2026-12-29)
+
+* **"—" in place of the value,** for each axis of a vector by itself. It was the first object's value, as if they all had it.
+* Whatever is typed or picked goes to all of them, also when it's what the first object has already. So does a reset. Only the
+  axes that were touched are given to the others.
+* Lists, and settings with parts of their own, show the first object's with a note that they differ: an edit gives them all of it.
+* **Mesh Renderers** changed only the first object, though the Inspector said "edits apply to all of them". Now they do.
+
+## D-390 The eye and the lock for the scene's objects (2026-12-29)
+
+* **In the Hierarchy, as in UI Elements (D-128):** on the row under the mouse, and always where one is set. On one of several
+  selected objects, they're for all of them. Also in the row's menu; Show All in Scene and Unlock All are in the panel's.
+* **The eye** hides an object, and what's under it, from the Scene view only: it isn't drawn, picked, outlined or snapped to. The Game
+  view, playing and the shipped game don't know about it.
+* **A locked object** isn't picked, moved or painted on in the Scene view, dragged in the Hierarchy or edited in the Inspector.
+  It can still be selected in the Hierarchy, and deleted. Select All leaves out what's hidden or locked.
+* **The same component** as for UI elements (`UiEditorFlags`), so it's saved with the scene, undoes, and is on what has it set only.
+  The name stayed, since scene files say it. Prefabs don't take an object's eye and lock with them: they're about one scene.
+
 ## D-389 The editor starts in the Scene view, in a window as large as the screen (2026-12-29)
 
 * **A project opens with the Scene view,** whatever tab showed last. The other areas keep the tabs they had. A project opened from the Hub started in the UI Designer: D-156's guards counted the app's frames, and the Hub had used them up before

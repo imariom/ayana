@@ -180,7 +180,10 @@ std::optional<bool> transformRow2D(const reflect::FieldInfo& f, void* value, con
     if (f.name == "rotation") {
         math::quat& q = *static_cast<math::quat*>(value);
         float degrees = math::degrees(math::toEuler(q).z);
-        if (!floatRow(label, degrees, 0.5f, 0.0f, 0.0f, "%.1f", "Degrees, counter-clockwise")) return false;
+        setRowAxis(2);
+        const bool turned = floatRow(label, degrees, 0.5f, 0.0f, 0.0f, "%.1f", "Degrees, counter-clockwise");
+        setRowAxis(0);
+        if (!turned) return false;
         q = math::quat::fromEuler({0.0f, 0.0f, math::radians(degrees)});
         return true;
     }
@@ -214,7 +217,7 @@ void copyChangedAxes(const reflect::FieldInfo& f, void* to, void* from, const Ax
     const float least = turn ? 1e-4f : 0.0f; // angles come back from a quaternion a little off
     bool changed = false;
     for (usize i = 0; i < value.size(); ++i)
-        if (std::fabs(now[i] - before[i]) > least) {
+        if (std::fabs(now[i] - before[i]) > least || (touchedAxes() >> i & 1u)) {
             value[i] = now[i];
             changed = true;
         }
@@ -267,16 +270,21 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
     const char* uiBadge = uiElement ? uiTypeName(scn, id) : nullptr;
     const float badgeW = uiBadge ? ui::textSize(fonts().medium, m.fontCaption, uiBadge).x + 18.0f : 0.0f;
 
-    // A locked UI element (D-128): read only until unlocked in the UI Elements panel.
-    const bool locked = uiElement && uiLocked(scn, id);
+    // A locked object or UI element (D-128, D-390): read only until unlocked.
+    const bool locked = isLocked(scn, id);
+    // What's changed here changes on every selected object, but for the locked ones.
+    std::vector<scene::EntityId> selectedNow = ctx.selectedEntities();
+    std::erase_if(selectedNow, [&](scene::EntityId o) { return o != id && isLocked(scn, o); });
+    const auto anyOther = [&](auto&& unlike) { return selectedNow.size() > 1 && std::ranges::any_of(selectedNow, unlike); };
     // --- Header: active checkbox, name, copy ---
     {
         ImGui::BeginDisabled(locked);
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float h = m.fieldHeight;
         ImGui::SetCursorScreenPos({start.x, start.y + (h - m.checkboxSize) * 0.5f});
+        const ui::Mixed mixedActive(anyOther([&](scene::EntityId o) { return scn.info(o).active != scn.info(id).active; }));
         if (ui::checkbox("##active", scn.info(id).active)) {
-            for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).active = scn.info(id).active;
+            for (const scene::EntityId o : selectedNow) scn.info(o).active = scn.info(id).active;
             ctx.commands->markEdit(); // a click on a ui::checkbox is a step of its own
         }
         ImGui::SetCursorScreenPos({start.x + m.checkboxSize + 10.0f, start.y});
@@ -312,6 +320,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
     }
 
     // --- Tag / Layer (not for UI elements) ---
+    ImGui::BeginDisabled(locked);
     if (!uiElement) {
         const float avail = ImGui::GetContentRegionAvail().x;
         const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -332,7 +341,11 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, m.radiusInput);
             ImGui::PushStyleColor(ImGuiCol_Border, 0);
             if (ImGui::InputTextWithHint("##tag", "Untagged", tag, sizeof(tag)))
-                for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).tag = tag;
+                for (const scene::EntityId o : selectedNow) scn.info(o).tag = tag;
+            {
+                const ui::Mixed mixedTag(anyOther([&](scene::EntityId o) { return scn.info(o).tag != scn.info(id).tag; }));
+                ui::mixedCover();
+            }
             ImGui::PopStyleColor();
             ImGui::PopStyleVar(2);
             ImGui::SameLine(0.0f, 0.0f);
@@ -345,8 +358,8 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
             ui::drawIcon(tdl, icons::kChevronDown, {end.x - 12.0f, (field.y + end.y) * 0.5f}, 12.0f, (over ? c.textPrimary : c.textSecondary).u32());
             if (ui::beginPopup("##tagMenu")) {
                 for (const char* t : {"", "Player", "Enemy", "Collectible", "Ground", "Hazard", "Goal", "MainCamera"})
-                    if (ui::menuItem(*t ? t : "Untagged", nullptr, scn.info(id).tag == t) && scn.info(id).tag != t) {
-                        for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).tag = t;
+                    if (ui::menuItem(*t ? t : "Untagged", nullptr, scn.info(id).tag == t)) {
+                        for (const scene::EntityId o : selectedNow) scn.info(o).tag = t;
                         ctx.commands->markEdit();
                     }
                 ui::endPopup();
@@ -364,12 +377,13 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         };
         const i32 current = scn.info(id).layer;
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        const ui::Mixed mixedLayer(anyOther([&](scene::EntityId o) { return scn.info(o).layer != current; }));
         if (ui::beginCombo("##layer", layerName(current).c_str())) {
             for (i32 l = 0; l < 16; ++l) {
                 const bool named = l == 0 || (ctx.project && !ctx.project->layerNames[static_cast<usize>(l)].empty());
                 if (!named && l != current) continue;
-                if (ui::comboItem(std::format("{}  {}", l, layerName(l)).c_str(), l == current) && l != current) {
-                    for (const scene::EntityId o : ctx.selectedEntities()) scn.info(o).layer = l;
+                if (ui::comboItem(std::format("{}  {}", l, layerName(l)).c_str(), l == current) && (l != current || ui::mixed())) {
+                    for (const scene::EntityId o : selectedNow) scn.info(o).layer = l;
                     ctx.commands->markEdit();
                 }
             }
@@ -379,6 +393,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Collision layer: which objects collide is set in Project Settings");
     }
+    ImGui::EndDisabled();
     ImGui::Dummy({0, 4.0f}); // each section brings its own line
 
     // Prefab instance (D-037): the prefab, and Open / Select / Apply / Revert.
@@ -423,7 +438,6 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
     }
 
     // Several objects selected: edits apply to each one that has the component.
-    const std::vector<scene::EntityId> selectedNow = ctx.selectedEntities();
     if (selectedNow.size() > 1) {
         const std::string note = std::format("{} objects selected · edits apply to all of them", selectedNow.size());
         ui::text(note.c_str(), fonts().regular, m.fontCaption, c.textMuted.u32());
@@ -436,18 +450,18 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(p, {p.x + w, p.y + m.inputHeight}, c.bgRaised.u32(), m.radiusInput);
         ui::drawIcon(dl, icons::kLock, {p.x + 14.0f, p.y + m.inputHeight * 0.5f}, m.iconSize, c.textSecondary.u32());
-        const char* note = uiLockedSelf(scn, id) ? "Locked" : "Locked by a parent";
+        const char* note = lockedSelf(scn, id) ? "Locked" : "Locked by a parent";
         const ImVec2 ts = ui::textSize(fonts().regular, m.fontUi, note);
         ui::drawText(dl, fonts().regular, m.fontUi, {p.x + 28.0f, IM_ROUND(p.y + (m.inputHeight - ts.y) * 0.5f)},
                      c.textSecondary.u32(), note);
-        if (uiLockedSelf(scn, id) && !ctx.playing) {
+        if (lockedSelf(scn, id) && !ctx.playing) {
             ImGui::SetCursorScreenPos({p.x + w - 78.0f, p.y + 2.0f});
             if (ui::secondaryButton("##unlock", icons::kLockOpen, "Unlock", {76.0f, m.inputHeight - 4.0f}))
-                toggleUiLocked(ctx, id);
+                toggleLocked(ctx, id);
         }
         ImGui::SetCursorScreenPos({p.x, p.y + m.inputHeight + 8.0f});
     }
-    ImGui::BeginDisabled(locked && uiLocked(scn, id)); // (Unlock may have just run)
+    ImGui::BeginDisabled(locked && isLocked(scn, id)); // (Unlock may have just run)
 
     // --- Components: generated from reflection (D-035) ---
     const ThemeColors& tc = colors();
@@ -549,8 +563,16 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
         if (componentHeader(headerId.c_str(), expanded, enabled, iconByName(t->attributes.text("Icon")), kindColor(componentKind(*t)).u32(),
                             title.c_str(), badge, badgeColor, icons::kEllipsisVertical, menuItems)) {
             ImGui::PushID(headerId.c_str());
+            std::vector<const void*> copies; // the other selected objects' (D-391)
+            for (const scene::EntityId o : selectedNow)
+                if (o != id)
+                    if (const void* other = t->component->get(world, o)) copies.push_back(other);
+            const Others others(*t, comp, std::move(copies));
             if (t->id == reflect::typeId<scene::MeshRenderer>()) {
-                drawMeshRenderer(ctx, id, *static_cast<scene::MeshRenderer*>(comp));
+                std::vector<scene::MeshRenderer*> meshes;
+                for (const scene::EntityId o : selectedNow)
+                    if (scene::MeshRenderer* other = o != id ? scn.get<scene::MeshRenderer>(o) : nullptr) meshes.push_back(other);
+                drawMeshRenderer(ctx, id, *static_cast<scene::MeshRenderer*>(comp), meshes);
             } else if (t->id == reflect::typeId<scene::Tilemap>()) {
                 drawTilemap(ctx, *static_cast<scene::Tilemap*>(comp));
             } else {
@@ -886,15 +908,26 @@ void InspectorPanel::addComponentMenu(EditorContext& ctx, scene::EntityId id) {
     ui::endPopup();
 }
 
-void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, scene::MeshRenderer& mr) {
+void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, scene::MeshRenderer& mr, const std::vector<scene::MeshRenderer*>& others) {
+    // A row's change goes to the other selected objects. Its values may differ (D-391), so also when it's what this one had.
+    const auto differ = [&](auto scene::MeshRenderer::*... field) { return std::ranges::any_of(others, [&](const scene::MeshRenderer* o) { return ((o->*field != mr.*field) || ...); }); };
+    const auto give = [&](auto scene::MeshRenderer::*... field) {
+        for (scene::MeshRenderer* o : others) ((o->*field = mr.*field), ...);
+        ctx.commands->markEdit();
+    };
+    using MR = scene::MeshRenderer;
     const bool isModel = !mr.model.empty() || m_modelPicked;
     using render::MeshId;
     static constexpr MeshId kMeshes[] = {MeshId::Cube, MeshId::Sphere, MeshId::Plane, MeshId::Capsule, MeshId::Cylinder, MeshId::Cone, MeshId::Rock};
     constexpr int kModel = static_cast<int>(std::size(kMeshes));
     const auto at = std::ranges::find(kMeshes, mr.mesh);
     int mesh = isModel ? kModel : at == std::end(kMeshes) ? 0 : static_cast<int>(at - std::begin(kMeshes));
-    if (choiceRow("Mesh", mesh, {"Cube", "Sphere", "Plane", "Capsule", "Cylinder", "Cone", "Rock", "Model"})) {
-        ctx.commands->markEdit();
+    const auto picked = [](bool mixed, auto&& row) { // whether the row was given a value
+        const ui::Mixed look(mixed);
+        const bool changed = row();
+        return look.chosen() || changed;
+    };
+    if (picked(differ(&MR::mesh, &MR::model), [&] { return choiceRow("Mesh", mesh, {"Cube", "Sphere", "Plane", "Capsule", "Cylinder", "Cone", "Rock", "Model"}); })) {
         m_modelPicked = mesh == kModel;
         if (mesh < kModel) {
             mr.model.clear();
@@ -903,10 +936,15 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, sc
         } else {
             mr.material.baseColor = {1.0f, 1.0f, 1.0f}; // models: base color is a tint
         }
+        if (mesh < kModel || !mr.model.empty()) give(&MR::mesh, &MR::model, &MR::part);
+        ctx.commands->markEdit();
     }
     if (isModel) {
-        if (assetField(ctx, "Model", mr.model, assets::AssetType::Model)) mr.part.clear();
-        if (!mr.model.empty() && modelPartField(ctx, mr.model, mr.part)) ctx.commands->markEdit();
+        if (const std::string was = mr.model; picked(differ(&MR::model), [&] { return assetField(ctx, "Model", mr.model, assets::AssetType::Model); })) {
+            if (mr.model != was) mr.part.clear();
+            give(&MR::model, &MR::part);
+        }
+        if (!mr.model.empty() && picked(differ(&MR::part), [&] { return modelPartField(ctx, mr.model, mr.part); })) give(&MR::part);
         const render::CachedModel* cm = ctx.models && !mr.model.empty() ? ctx.models->get(mr.model, mr.part) : nullptr;
         if (!cm && !mr.part.empty()) ui::text("The model has no such part.", fonts().regular, metrics().fontCaption, colors().statusError.u32());
         if (cm) {
@@ -917,10 +955,13 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, sc
         }
     }
     if (const reflect::TypeInfo* t = reflect::registry().get<scene::MeshRenderer>())
-        if (const reflect::FieldInfo* f = t->field("castShadows")) (void)drawField(ctx, *f, *f->type, f->get(&mr), "Cast Shadows");
+        if (const reflect::FieldInfo* f = t->field("castShadows"); f && drawField(ctx, *f, *f->type, f->get(&mr), "Cast Shadows")) give(&MR::castShadows);
     // A material file takes the place of the settings below, so they aren't shown with one.
-    assetField(ctx, "Material", mr.materialAsset, assets::AssetType::Material,
-               "A material file, shared by every object that names it, or one of the engine's styles, on top of the settings here or the model's own", render::ShaderUse::Mesh);
+    if (picked(differ(&MR::materialAsset), [&] {
+            return assetField(ctx, "Material", mr.materialAsset, assets::AssetType::Material,
+                              "A material file, shared by every object that names it, or one of the engine's styles, on top of the settings here or the model's own", render::ShaderUse::Mesh);
+        }))
+        give(&MR::materialAsset);
     const ThemeMetrics& m = metrics();
     const float wide = ImGui::GetContentRegionAvail().x;
     const bool style = render::findStyle(mr.materialAsset) != nullptr; // over the settings below
@@ -933,9 +974,16 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, sc
         return;
     }
     if (isModel) {
-        colorRow("Tint", mr.material.baseColor);
+        const bool tints = std::ranges::any_of(others, [&](const MR* o) { return o->material.baseColor != mr.material.baseColor; });
+        if (picked(tints, [&] { return colorRow("Tint", mr.material.baseColor); }))
+            for (MR* o : others) o->material.baseColor = mr.material.baseColor;
     } else if (const reflect::TypeInfo* mat = reflect::registry().get<render::Material>()) {
-        drawFields(ctx, *mat, &mr.material);
+        std::vector<const void*> materials;
+        for (const MR* o : others) materials.push_back(&o->material);
+        const Others look(*mat, &mr.material, std::move(materials));
+        drawFields(ctx, *mat, &mr.material, nullptr, [&](const reflect::FieldInfo& f) {
+            for (MR* o : others) reflect::copyValue(*f.type, f.get(&o->material), f.get(&mr.material));
+        });
     }
     if (ui::secondaryButton("##newMaterial", icons::kPlus, "New Material File", {wide, m.inputHeight}, !ctx.assetOps.newMaterial || ctx.playing)) {
         // It starts with what the object looks like now.
@@ -948,7 +996,7 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, sc
         if (style) made.shader = mr.materialAsset;
         if (const std::string path = ctx.assetOps.newMaterial(ctx.currentAssetFolder, made); !path.empty()) {
             mr.materialAsset = path;
-            ctx.commands->markEdit();
+            give(&MR::materialAsset);
         }
     }
     ui::debugRect("new-material");

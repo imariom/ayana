@@ -379,7 +379,7 @@ mono input "Run Lua or a console command…".
 **Viewport toolbar (D-074, Unreal-like).** One row of 24px pills (`bg.window` at 85%, `border.control`, fully
 rounded) across the top. Left: ☰ view options (2D: pixels per unit, pixel-perfect, zoom; 3D: camera speed;
 Frame Selected) · Projection ▾ (Perspective; the flat views Top, Bottom, Front, Back, Right and Left; 2D, D-265) · Lit ▾ (3D) · Show ▾
-(Grid, Pixel Grid, Rulers, Colliders; overlays: Stats, Cell Coordinates; View > Show also has Colliders in Game View, D-135). Right: in 3D a magnet for surface snapping with its menu (D-265), then one snap control per transform (move; in 3D also
+(Grid, Pixel Grid, Rulers, All Colliders, off at first (D-393); overlays: Stats, Cell Coordinates; View > Show also has Colliders in Game View, D-135). Right: in 3D a magnet for surface snapping with its menu (D-265), then one snap control per transform (move; in 3D also
 rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
 its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
 hovered cell, small mono labels; in 3D the axis gizmo, whose ends can be clicked: a ring in `gizmoCenter` shows under the mouse. Left: vertical tool strip: Select, Move, Rotate, Scale,

@@ -9,6 +9,7 @@
 #include "../app/Shortcuts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
+#include "../app/UiKinds.h"
 #include "ColliderEdit.h"
 #include "HierarchyPanel.h"
 #include "SceneGeometry.h"
@@ -186,7 +187,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
             }
         };
         for (const scene::EntityId e : s.all()) {
-            if (!s.isActiveInHierarchy(e)) continue;
+            if (!drawnInScene(ctx, e) || isLocked(s, e)) continue;
             if (const auto q = spriteQuad(ctx, e); q && quadContains(*q, p)) {
                 const scene::SpriteRenderer& sr = *ctx.scene->get<scene::SpriteRenderer>(e);
                 const mat4 w = s.worldMatrix(e);
@@ -217,7 +218,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
     // 3D: camera / light icons first, then the nearest surface along the mouse ray.
     float bestPx = 14.0f;
     for (const scene::EntityId e : s.all()) {
-        if (!hasIcon(s, e) || !s.isActiveInHierarchy(e)) continue;
+        if (!hasIcon(s, e) || !drawnInScene(ctx, e) || isLocked(s, e)) continue;
         ImVec2 sp;
         if (!v.toScreen(s.worldMatrix(e).cols[3].xyz(), sp)) continue;
         const float d = ImSqrt(ImLengthSqr(ImVec2(sp.x - mouse.x, sp.y - mouse.y)));
@@ -231,7 +232,7 @@ scene::EntityId SceneViewPanel::pick(EditorContext& ctx, ImVec2 min, ImVec2 max,
     const Ray ray = mouseRay(ctx, v, mouse);
     float bestT = FLT_MAX;
     for (const scene::EntityId e : s.all()) {
-        if (!s.isActiveInHierarchy(e)) continue;
+        if (!drawnInScene(ctx, e) || isLocked(s, e)) continue;
         const mat4 w = s.worldMatrix(e);
         if (const std::optional<float> hit = hitMesh(ctx, e, ray); hit && *hit < bestT) {
             bestT = *hit;
@@ -274,7 +275,7 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
         }
         m_freeDrag = false;
         // 2D: dragging the picked object moves it (tilemaps stay put: they are usually the level).
-        if (const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity; flat && e && !ctx.scene->has<scene::Tilemap>(e)) {
+        if (const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity; flat && e && !isLocked(*ctx.scene, e) && !ctx.scene->has<scene::Tilemap>(e)) {
             const mat4 w = ctx.scene->worldMatrix(e);
             m_freeDrag = !modifier && ctx.tileTool != kEditCollider; // Edit Collider: clicking only selects
             m_freeOffset = mouseWorld2D(ctx, v, mouse) - vec2{w.cols[3].x, w.cols[3].y};
@@ -302,7 +303,7 @@ void SceneViewPanel::handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, b
 void SceneViewPanel::captureGroup(EditorContext& ctx) {
     m_groupStart.clear();
     for (const scene::EntityId e : ctx.selectedRoots())
-        if (e != ctx.selected && !ctx.scene->isDescendantOf(ctx.selected, e))
+        if (e != ctx.selected && !isLocked(*ctx.scene, e) && !ctx.scene->isDescendantOf(ctx.selected, e))
             m_groupStart.emplace_back(e, ctx.scene->worldMatrix(e).cols[3].xyz());
 }
 
@@ -436,7 +437,7 @@ bool SceneViewPanel::drawLightGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) 
 bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity;
     const bool flat = ctx.is2D();
-    if (!e || ctx.flying || (flat && ctx.tileTool != kTileSelect)) {
+    if (!e || ctx.flying || isLocked(*ctx.scene, e) || (flat && ctx.tileTool != kTileSelect)) {
         m_gizmoPart = -1;
         return false;
     }
@@ -894,7 +895,7 @@ void SceneViewPanel::drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max) 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(min, max, true);
     for (const scene::EntityId e : ctx.scene->all()) {
-        if (!hasIcon(*ctx.scene, e) || !ctx.scene->isActiveInHierarchy(e)) continue;
+        if (!hasIcon(*ctx.scene, e) || !drawnInScene(ctx, e)) continue;
         ImVec2 p;
         if (!v.toScreen(ctx.scene->worldMatrix(e).cols[3].xyz(), p)) continue;
         const bool selected = ctx.isSelected(e);

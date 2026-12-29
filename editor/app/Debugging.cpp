@@ -902,7 +902,7 @@ void EditorApp::debugUiInspector(u64 frame) {
             if (const scene::EntityId title = named("Title Screen"); m_scene.exists(title) && m_scene.info(title).active)
                 toggleUiShownInDesigner(m_ctx, title);
         if (frame == 9) toggleUiShownInDesigner(m_ctx, named("Pause Menu")); // one undo step each
-        if (frame == 10) toggleUiLocked(m_ctx, named("Hud Panel"));
+        if (frame == 10) toggleLocked(m_ctx, named("Hud Panel"));
         if (frame == 12) {
             m_ctx.selectOnly(named("Resume"));
             m_focusPanels = {"UiDesigner"};
@@ -912,8 +912,8 @@ void EditorApp::debugUiInspector(u64 frame) {
             const scene::EntityId menu = named("Pause Menu"), resume = named("Resume"), hud = named("Hud Panel");
             log::info("ui-inspector: Pause Menu active in the game: {}, shown in the designer: {}; Resume shown: {}",
                       m_scene.info(menu).active, uiShownInDesigner(m_scene, menu), uiShownInDesigner(m_scene, resume));
-            log::info("ui-inspector: Hud Panel locked: {}, its first child locked: {}", uiLockedSelf(m_scene, hud),
-                      !m_scene.children(hud).empty() && uiLocked(m_scene, m_scene.children(hud).front()));
+            log::info("ui-inspector: Hud Panel locked: {}, its first child locked: {}", lockedSelf(m_scene, hud),
+                      !m_scene.children(hud).empty() && isLocked(m_scene, m_scene.children(hud).front()));
             log::info("ui-inspector: undo steps: '{}', '{}'", m_commands.undoName(m_commands.undoCount() - 2),
                       m_commands.undoName(m_commands.undoCount() - 1));
         }

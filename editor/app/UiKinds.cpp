@@ -147,14 +147,14 @@ bool uiShownInDesigner(const scene::Scene& s, scene::EntityId e) {
     return true;
 }
 
-bool uiLockedSelf(const scene::Scene& s, scene::EntityId e) {
+bool lockedSelf(const scene::Scene& s, scene::EntityId e) {
     const scene::UiEditorFlags* f = s.exists(e) ? s.get<scene::UiEditorFlags>(e) : nullptr;
     return f && f->locked;
 }
 
-bool uiLocked(const scene::Scene& s, scene::EntityId e) {
+bool isLocked(const scene::Scene& s, scene::EntityId e) {
     for (; s.exists(e); e = s.parent(e))
-        if (uiLockedSelf(s, e)) return true;
+        if (lockedSelf(s, e)) return true;
     return false;
 }
 
@@ -174,7 +174,7 @@ void toggleUiShownInDesigner(EditorContext& ctx, scene::EntityId e) {
     setFlags(ctx, e, f, shown ? "Hide in Designer" : "Show in Designer");
 }
 
-void toggleUiLocked(EditorContext& ctx, scene::EntityId e) {
+void toggleLocked(EditorContext& ctx, scene::EntityId e) {
     scene::Scene& s = *ctx.scene;
     if (!s.exists(e)) return;
     const scene::UiEditorFlags* now = s.get<scene::UiEditorFlags>(e);
@@ -197,6 +197,74 @@ UiDesignerView::UiDesignerView(scene::Scene& s, bool apply) : m_scene(s) {
 UiDesignerView::~UiDesignerView() {
     for (const auto& [e, game] : m_changed)
         if (m_scene.exists(e) && m_scene.info(e).active == !game) m_scene.info(e).active = game; // unless changed meanwhile
+}
+
+// --- The scene's objects (D-390) ---
+
+bool hiddenInSceneSelf(const scene::Scene& s, scene::EntityId e) {
+    const scene::UiEditorFlags* f = s.exists(e) ? s.get<scene::UiEditorFlags>(e) : nullptr;
+    return f && f->hide && !isUiElement(s, e);
+}
+
+bool hiddenInScene(const scene::Scene& s, scene::EntityId e) {
+    for (; s.exists(e); e = s.parent(e))
+        if (hiddenInSceneSelf(s, e)) return true;
+    return false;
+}
+
+bool drawnInScene(const EditorContext& ctx, scene::EntityId e) {
+    return ctx.scene->isActiveInHierarchy(e) && (ctx.playing || !hiddenInScene(*ctx.scene, e));
+}
+
+namespace {
+
+void setFlag(EditorContext& ctx, const std::vector<scene::EntityId>& objects, bool scene::UiEditorFlags::*flag, bool on, std::string_view step) {
+    scene::Scene& s = *ctx.scene;
+    bool any = false;
+    for (const scene::EntityId e : objects) {
+        if (!s.exists(e)) continue;
+        const scene::UiEditorFlags* now = s.get<scene::UiEditorFlags>(e);
+        scene::UiEditorFlags f = now ? *now : scene::UiEditorFlags{};
+        if (f.*flag == on) continue;
+        f.*flag = on;
+        setFlags(ctx, e, f, step);
+        any = true;
+    }
+    if (any) ctx.commands->markEdit(step);
+}
+
+std::vector<scene::EntityId> objectsWith(const scene::Scene& s, bool scene::UiEditorFlags::*flag) {
+    std::vector<scene::EntityId> out;
+    for (const scene::EntityId e : s.all())
+        if (const scene::UiEditorFlags* f = s.get<scene::UiEditorFlags>(e); f && f->*flag && !isUiElement(s, e)) out.push_back(e);
+    return out;
+}
+
+} // namespace
+
+void setHiddenInScene(EditorContext& ctx, const std::vector<scene::EntityId>& objects, bool on) {
+    setFlag(ctx, objects, &scene::UiEditorFlags::hide, on, on ? "Hide in Scene" : "Show in Scene");
+}
+
+void setLocked(EditorContext& ctx, const std::vector<scene::EntityId>& objects, bool on) {
+    setFlag(ctx, objects, &scene::UiEditorFlags::locked, on, on ? "Lock" : "Unlock");
+}
+
+std::vector<scene::EntityId> hiddenObjects(const scene::Scene& s) { return objectsWith(s, &scene::UiEditorFlags::hide); }
+std::vector<scene::EntityId> lockedObjects(const scene::Scene& s) { return objectsWith(s, &scene::UiEditorFlags::locked); }
+
+SceneEyeView::SceneEyeView(scene::Scene& s, bool apply) : m_scene(s) {
+    if (!apply) return;
+    for (const scene::EntityId e : hiddenObjects(s)) {
+        if (!s.info(e).active) continue;
+        m_hidden.push_back(e);
+        s.info(e).active = false;
+    }
+}
+
+SceneEyeView::~SceneEyeView() {
+    for (const scene::EntityId e : m_hidden)
+        if (m_scene.exists(e)) m_scene.info(e).active = true;
 }
 
 } // namespace ayana::editor

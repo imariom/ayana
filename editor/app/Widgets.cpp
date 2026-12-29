@@ -254,6 +254,33 @@ ImTextureID texture(rhi::TextureHandle handle) {
     return handle ? ImGuiRenderer::textureId(handle) : ImTextureID_Invalid;
 }
 
+namespace {
+bool g_mixed = false, g_mixedChosen = false;
+constexpr const char* kMixed = "\xe2\x80\x94"; // —
+} // namespace
+
+Mixed::Mixed(bool on) : m_before(g_mixed), m_beforeChosen(g_mixedChosen) {
+    g_mixed = on;
+    g_mixedChosen = false;
+}
+Mixed::~Mixed() {
+    g_mixed = m_before;
+    g_mixedChosen = m_beforeChosen;
+}
+bool Mixed::chosen() const { return g_mixedChosen; }
+bool mixed() { return g_mixed; }
+
+void mixedCover(float keepRight) {
+    if (!g_mixed) return;
+    if (ImGui::IsItemDeactivatedAfterEdit()) g_mixedChosen = true;
+    if (ImGui::IsItemActive()) return;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const ImVec2 a = ImGui::GetItemRectMin(), b{ImGui::GetItemRectMax().x - keepRight, ImGui::GetItemRectMax().y};
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled({a.x + 1.0f, a.y + 1.0f}, {b.x - 1.0f, b.y - 1.0f}, ImGui::GetColorU32(colors().bgInput.vec4()), style.FrameRounding);
+    dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {a.x + style.FramePadding.x, a.y + style.FramePadding.y}, ImGui::GetColorU32(ImGuiCol_Text), kMixed);
+}
+
 bool checkbox(const char* id, bool& value) {
     const ThemeColors& c = colors();
     const float size = metrics().checkboxSize;
@@ -264,7 +291,9 @@ bool checkbox(const char* id, bool& value) {
     const ImVec2 max{pos.x + size, pos.y + size};
     dl->AddRectFilled(pos, max, c.checkFill.u32(), metrics().radiusSmall);
     dl->AddRect(pos, max, (ImGui::IsItemHovered() ? c.borderDashed : c.checkBorder).u32(), metrics().radiusSmall);
-    if (value) {
+    if (g_mixed) { // neither: some are on
+        dl->AddLine({pos.x + size * 0.28f, pos.y + size * 0.5f}, {pos.x + size * 0.72f, pos.y + size * 0.5f}, c.checkMark.u32(), 1.75f);
+    } else if (value) {
         const float s = size;
         dl->AddPolyline(std::array{ImVec2{pos.x + s * 0.25f, pos.y + s * 0.52f}, ImVec2{pos.x + s * 0.43f, pos.y + s * 0.70f},
                                    ImVec2{pos.x + s * 0.76f, pos.y + s * 0.32f}}
@@ -412,6 +441,7 @@ bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const 
     const bool typing = ImGui::TempInputIsActive(gid); // double-click / Ctrl+click text entry
     if (!typing) ImGui::PushStyleColor(ImGuiCol_Text, 0);
     const bool changed = ImGui::DragFloat(id, v, speed, lo, hi, format, flags);
+    if (g_mixed && ImGui::IsItemDeactivatedAfterEdit()) g_mixedChosen = true;
     if (g_dragRects) g_dragRects->emplace_back(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     // The cursor says what the field does: drag left / right, or (while editing) type (D-084).
     const bool editing = ImGui::TempInputIsActive(gid);
@@ -431,7 +461,8 @@ bool dragFloat(const char* id, float* v, float speed, float lo, float hi, const 
     if (!typing) {
         ImGui::PopStyleColor();
         char buf[64];
-        ImGui::DataTypeFormatString(buf, sizeof(buf), ImGuiDataType_Float, v, format);
+        if (g_mixed) std::snprintf(buf, sizeof(buf), "%s", kMixed);
+        else ImGui::DataTypeFormatString(buf, sizeof(buf), ImGuiDataType_Float, v, format);
         const ImVec2 r0 = ImGui::GetItemRectMin();
         const ImVec2 r1 = ImGui::GetItemRectMax();
         const float fs = ImGui::GetFontSize();
@@ -470,7 +501,7 @@ bool slider(const char* id, float& v, float lo, float hi, float step, float widt
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled({a.x + 2.0f, y - 1.5f}, {b.x - 2.0f, y + 1.5f}, ImGui::GetColorU32(c.sliderTrack.vec4()), 1.5f);
     dl->AddRectFilled({a.x + 2.0f, y - 1.5f}, {x, y + 1.5f}, ImGui::GetColorU32((lit ? c.brand : c.sliderFill).vec4()), 1.5f);
-    dl->AddCircleFilled({x, y}, lit ? kHandle * 0.5f : kHandle * 0.5f - 1.0f, ImGui::GetColorU32((lit ? c.brand : c.sliderHandle).vec4()));
+    if (!g_mixed || ImGui::IsItemActive()) dl->AddCircleFilled({x, y}, lit ? kHandle * 0.5f : kHandle * 0.5f - 1.0f, ImGui::GetColorU32((lit ? c.brand : c.sliderHandle).vec4()));
     return changed;
 }
 
@@ -1091,6 +1122,7 @@ bool beginCombo(const char* id, const char* preview, ImGuiComboFlags flags) {
     GImGui->NextWindowData.ClearFlags();
     ImGui::ItemSize(bb, style.FramePadding.y);
     if (!ImGui::ItemAdd(bb, gid, &bb)) return false;
+    if (g_mixed && preview) preview = kMixed;
     if (g_debugRects && preview) debugRect(std::string("combo.") + preview, bb.Min, bb.Max);
     bool hovered = false, held = false;
     const bool pressed = ImGui::ButtonBehavior(bb, gid, &hovered, &held);
@@ -1137,7 +1169,8 @@ void endCombo() {
 }
 
 bool comboItem(const char* label, bool selected) {
-    const bool pressed = iconMenuItem(nullptr, label, nullptr, selected);
+    const bool pressed = iconMenuItem(nullptr, label, nullptr, selected && !g_mixed);
+    if (pressed && selected) g_mixedChosen = true;
     if (selected && ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus(); // and scrolls to it
     return pressed;
 }
