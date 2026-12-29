@@ -17,6 +17,7 @@ if(APPLE)
 elseif(WIN32)
     target_compile_definitions(ayana_rhi_vulkan PRIVATE VK_USE_PLATFORM_WIN32_KHR NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
+ayana_add_shaders(ayana_rhi_vulkan SOURCES ../shaders/depth_resolve.slang NO_METAL)
 ayana_set_warnings(ayana_rhi_vulkan)
 # `VkFooInfo x{VK_STRUCTURE_TYPE_FOO}` (zero-initialize the rest) is the idiomatic
 # way to fill Vulkan structs; the warning would fire on every one of them.

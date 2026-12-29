@@ -6,7 +6,7 @@ add_library(ayana_rhi_d3d12 STATIC
 target_link_libraries(ayana_rhi_d3d12 PUBLIC ayana::rhi PRIVATE ayana_dxil d3d12 dxgi dxguid)
 target_include_directories(ayana_rhi_d3d12 SYSTEM PRIVATE ${D3D12MemoryAllocator_SOURCE_DIR}/include)
 target_compile_definitions(ayana_rhi_d3d12 PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-ayana_add_shaders(ayana_rhi_d3d12 SOURCES depth_resolve.slang)
+ayana_add_shaders(ayana_rhi_d3d12 SOURCES ../shaders/depth_resolve.slang NO_METAL)
 ayana_set_warnings(ayana_rhi_d3d12)
 set_source_files_properties(${D3D12MemoryAllocator_SOURCE_DIR}/src/D3D12MemAlloc.cpp PROPERTIES COMPILE_OPTIONS
                             "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")

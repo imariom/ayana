@@ -520,9 +520,9 @@ public:
     ComPtr<ID3D12Resource> scratch(u64 bytes);
     struct DepthResolve {
         ComPtr<ID3D12RootSignature> root;
-        std::map<Format, ComPtr<ID3D12PipelineState>> states;
+        std::map<std::pair<Format, bool>, ComPtr<ID3D12PipelineState>> states;
     };
-    ID3D12PipelineState* depthResolve(Format to);
+    ID3D12PipelineState* depthResolve(Format to, bool furthest);
     ID3D12RootSignature* depthResolveRoot() const { return m_depthResolve.root.Get(); }
     // Records `fn` into a list of its own and waits for it (uploads at creation time).
     void immediate(const std::function<void(ID3D12GraphicsCommandList*)>& fn);
@@ -1316,26 +1316,24 @@ PipelineHandle D3D12Device::createComputePipeline(const ComputePipelineDesc& des
     return m_pipelines.add(std::move(p));
 }
 
-ID3D12PipelineState* D3D12Device::depthResolve(Format to) {
-    auto& made = m_depthResolve.states[to];
+ID3D12PipelineState* D3D12Device::depthResolve(Format to, bool furthest) {
+    auto& made = m_depthResolve.states[{to, furthest}];
     if (made) return made.Get();
     if (!m_depthResolve.root) {
         const D3D12_DESCRIPTOR_RANGE range{D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 0, 0, 0};
-        D3D12_ROOT_PARAMETER params[2]{};
-        params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        params[0].DescriptorTable = {1, &range};
-        params[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        params[1].Constants = {0, 0, 4};
+        D3D12_ROOT_PARAMETER param{};
+        param.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        param.DescriptorTable = {1, &range};
         D3D12_ROOT_SIGNATURE_DESC rd{};
-        rd.NumParameters = 2;
-        rd.pParameters = params;
+        rd.NumParameters = 1;
+        rd.pParameters = &param;
         ComPtr<ID3DBlob> blob, error;
         if (!check(D3D12SerializeRootSignature(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &error), "the depth resolve's root signature") ||
             !check(m_device->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(&m_depthResolve.root)), "CreateRootSignature"))
             return nullptr;
     }
     const auto pack = shaders::depth_resolve::codes().dxil;
-    const auto vs = findEntry(pack, "vsResolve"), fs = findEntry(pack, "fsResolve");
+    const auto vs = findEntry(pack, "vsResolve"), fs = findEntry(pack, furthest ? "fsFurthest" : "fsFirst");
     D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
     d.pRootSignature = m_depthResolve.root.Get();
     d.VS = {vs.data(), vs.size()};
@@ -1738,7 +1736,7 @@ void D3D12CommandList::endRenderPass() {
 // Direct3D resolves depths only on GPUs with programmable sample positions, so a triangle over the whole picture does it.
 void D3D12CommandList::resolveDepth(const Resolve& r) {
     Texture *from = m_device.texture(r.from), *to = m_device.texture(r.to);
-    ID3D12PipelineState* state = m_device.depthResolve(to->desc.format);
+    ID3D12PipelineState* state = m_device.depthResolve(to->desc.format, r.furthest);
     GpuDescriptors& views = m_device.views();
     const u32 view = views.allocate(1);
     if (!state || view == GpuDescriptors::kNone) return;
@@ -1757,8 +1755,6 @@ void D3D12CommandList::resolveDepth(const Resolve& r) {
     m_cmd->SetGraphicsRootSignature(m_device.depthResolveRoot());
     m_cmd->SetPipelineState(state);
     m_cmd->SetGraphicsRootDescriptorTable(0, views.gpu(view));
-    const u32 which[4] = {r.furthest ? 1u : 0u, 0, 0, 0};
-    m_cmd->SetGraphicsRoot32BitConstants(1, 4, which, 0);
     m_cmd->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     m_cmd->DrawInstanced(3, 1, 0, 0);
     m_pipeline = nullptr; // it has to be set again

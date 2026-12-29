@@ -4150,6 +4150,14 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-388 Vulkan's multisampled depth is resolved by our shader too (2026-12-29)
+
+* **A shader takes one depth out of each pixel's four,** the first or the furthest, on Vulkan as on Direct3D 12 (`engine/rhi/shaders/depth_resolve.slang`). Metal's own resolve stays.
+* **Why:** on an Intel UHD (Gen11, driver 31.0.101.2145, Windows 11) debug lines vanished and occlusion hid what was in view, on Vulkan with smooth edges only. Direct3D 12 was right on the same GPU, and there the shader did it. Our barriers
+  already wait for everything, so the driver's depth resolve is the likely cause; that isn't proved.
+* **For every GPU, not only that one:** one way to do it, tried by the tests on each system. It also works on drivers without a "furthest" resolve, such as Linux's software one, so `DeviceInfo::resolvesFurthest` is gone and occlusion culling works there
+  with smooth edges. The price is that the four depths are kept until they've been read, a little more work for the GPU.
+
 ## D-387 The Windows editor ships with Microsoft's shader compiler (2026-12-28)
 
 * **`dxcompiler.dll` and `dxil.dll` are installed beside `slangc`,** so an editor on any Windows PC compiles a project's own shaders for Direct3D 12 and packages them. Before, that needed the Windows SDK. They add about 25 MB. A game has

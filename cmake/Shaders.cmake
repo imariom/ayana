@@ -1,4 +1,4 @@
-# ayana_add_shaders(<target> SOURCES <file.slang>... [RAYS <file.slang>...] [INCLUDE_DIRS <dir>...])
+# ayana_add_shaders(<target> SOURCES <file.slang>... [RAYS <file.slang>...] [INCLUDE_DIRS <dir>...] [NO_METAL])
 #
 # Compiles each Slang module at build time and embeds the result in a
 # generated header, so shaders ship inside the binary:
@@ -10,7 +10,7 @@
 #   ayana::shaders::<name>::codes()       // all of them, for rhi::shaderDesc()
 #
 # Those after RAYS trace rays (D-385). They're only built for the API that can on this system, Metal on a Mac and Vulkan elsewhere,
-# as they're large; the others' code is empty.
+# as they're large; the others' code is empty. NO_METAL leaves Metal's out, for a shader that only the other backends use.
 # Every [shader("...")]-attributed entry point in the module is compiled.
 # WGSL can be added here later the same way.
 
@@ -33,7 +33,7 @@ if(APPLE AND NOT DEFINED AYANA_METAL_LIBRARIES)
 endif()
 
 function(ayana_add_shaders target)
-    cmake_parse_arguments(ARG "" "" "SOURCES;RAYS;INCLUDE_DIRS" ${ARGN})
+    cmake_parse_arguments(ARG "NO_METAL" "" "SOURCES;RAYS;INCLUDE_DIRS" ${ARGN})
     if(NOT AYANA_SLANGC)
         message(FATAL_ERROR "ayana_add_shaders: slangc was not found")
     endif()
@@ -58,6 +58,9 @@ function(ayana_add_shaders target)
             endif()
         elseif(AYANA_RHI_D3D12)
             list(APPEND _targets dxil)
+        endif()
+        if(ARG_NO_METAL)
+            list(REMOVE_ITEM _targets metal)
         endif()
         get_filename_component(_abs ${_src} ABSOLUTE)
         get_filename_component(_name ${_src} NAME_WE)
