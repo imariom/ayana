@@ -1,0 +1,6 @@
+{
+  "dash": { "cost": { "stamina": 20 }, "cooldown": 1, "self": { "speed": { "times": 3, "seconds": 0.3 } } },
+  "sting": { "range": 5, "target": { "health": -30, "speed": { "plus": -1, "seconds": 0.5 } } },
+  "poison": { "target": { "health": { "amount": -20, "over": 0.5 } } },
+  "fly": { "cost": { "wings": 1 } }
+}

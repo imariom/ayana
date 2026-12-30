@@ -1,0 +1,5 @@
+{
+  "health": { "max": 100 },
+  "stamina": { "max": 50, "value": 10, "regen": 20, "wait": 0.5 },
+  "speed": 4
+}

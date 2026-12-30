@@ -1,0 +1,6 @@
+{
+  "coin": { "name": "Coin", "stack": 50 },
+  "bread": { "name": "Bread", "stack": 3, "price": 4, "use": { "health": 20 } },
+  "hat": { "name": "Sun Hat", "wear": "head", "gives": { "shade": 3 }, "price": 10 },
+  "hood": { "name": "Hood", "wear": "head", "gives": { "shade": { "times": 5 }, "wings": 1 } }
+}

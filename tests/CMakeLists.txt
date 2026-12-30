@@ -240,6 +240,12 @@ if(TARGET ayana-player)
     add_test(NAME sample_nightwatch
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_nightwatch.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_nightwatch PROPERTIES LABELS sample TIMEOUT 240)
+    # The gameplay packages of packages/, each by itself (TODO 7.4).
+    foreach(_package stats items quests dialogue)
+        add_test(NAME gameplay_package_${_package}
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/packages/test_package.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR} ${_package})
+        set_tests_properties(gameplay_package_${_package} PROPERTIES LABELS sample TIMEOUT 120)
+    endforeach()
     if(AYANA_NETWORK)
         add_test(NAME sample_dustrelay
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_dustrelay.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
