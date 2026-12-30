@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-406 The Packages panel (2026-12-30, TODO 7.2 c)
+
+* **Window > Packages** lists what the project has, with its version, source, author, license and what it holds, and says what's changed, missing or unmet.
+* **Nothing is installed unseen.** A package is fetched, then a dialog shows what's in it; the project changes when Install is pressed. C#, C++ and programs
+  get a warning, because nothing keeps them from the rest of the computer. Lua has its sandbox and gets none.
+* **Installing, updating and removing are one undo step each,** the lock file included. What was replaced waits in `Library/Deleted` like any deleted file.
+* **Getting missing packages asks nothing:** it's what the lock file says, to the byte, or an error.
+* **Update gets it from the same place again;** Version lists a repository's tags that are versions. There's no notice of new versions by itself: that would contact
+  other computers each time a project opens.
+* Fetching runs beside the editor, on a thread that never changes the project.
+
 ## D-405 Where packages come from (2026-12-30, TODO 7.2 b)
 
 * **A folder, a `.zip` or a Git address,** with a tag, branch or commit, and a folder inside the repository when it holds several:

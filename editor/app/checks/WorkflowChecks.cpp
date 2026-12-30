@@ -75,7 +75,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -1132,6 +1132,76 @@ void EditorApp::debugWorkflow() {
         w.then(1, [this] { m_ctx.ground.kind = EditorContext::GroundTool::Kind::Raise; });
         aim(0.5f, 0.6f);
         w.then(6, [] {});
+    }
+
+    if (name == "packages") { // the Packages panel (D-406)
+        static std::filesystem::path away;
+        away = m_project->root.parent_path() / "talk";
+        const auto write = [](const char* version, const char* script) {
+            std::filesystem::create_directories(away / "Assets" / "Scripts");
+            std::ofstream(away / "package.ayana") << "id = studio.talk\nname = Talk\nversion = " << version
+                                                  << "\ndescription = People who say things\nauthor = A Studio\nlicense = MIT\nneeds.studio.quests = 1.0\n";
+            std::ofstream(away / "Assets" / "Scripts" / "talk.lua") << script;
+            std::ofstream(away / "Assets" / "Scripts" / "Talker.cs") << "// nothing yet\n";
+        };
+        // Its thread works beside the editor: at most ten seconds.
+        const auto until = [expect](std::string what, std::function<bool()> yes) {
+            for (int i = 0; i < 100; ++i)
+                w.then(1, [yes] { if (!yes()) std::this_thread::sleep_for(std::chrono::milliseconds(100)); });
+            w.then(1, [expect, what, yes] { expect(yes(), what); });
+        };
+        const auto version = [this]() -> std::string {
+            const auto info = m_packages->info();
+            return info->items.size() == 1 ? info->items[0].package.version : std::string();
+        };
+        const auto script = [this] { return m_assets.find("Packages/studio.talk/Scripts/talk.lua"); };
+        const auto shown = [](const char* rect) { return [rect] { return w.find(rect) != nullptr; }; };
+        w.then(1, [this, write] {
+            write("1.0", "-- one\n");
+            showPanel("Packages");
+        });
+        until("a project without packages says so", [this] { return m_packages->info()->looked && m_packages->info()->items.empty(); });
+        w.then(1, [this] { m_packages->fetch(away.string()); });
+        until("what a package holds is shown first", shown("dialog.ok"));
+        w.then(4, [this, expect] { expect(!std::filesystem::exists(m_project->packagesDir()), "and nothing is in the project yet"); });
+        click("dialog.ok");
+        until("Install puts it in the project", [version, script] { return version() == "1.0" && script(); });
+        w.then(1, [this, expect] {
+            expect(m_packages->info()->problems.size() == 1, "what it needs and isn't there is said");
+            m_commands.undo();
+        });
+        until("undo takes it out", [this, script] { return m_packages->info()->items.empty() && !script(); });
+        w.then(1, [this, expect] {
+            expect(!std::filesystem::exists(m_project->packagesDir() / "packages.lock"), "with its lock file");
+            m_commands.redo();
+        });
+        until("redo puts it back", [version, script] { return version() == "1.0" && script(); });
+        w.then(1, [write] { write("1.1", "-- two\n"); });
+        w.then(4, [] {});
+        click("packages.update");
+        until("an update is shown first too", shown("dialog.ok"));
+        w.then(4, [] {});
+        click("dialog.ok");
+        until("Update replaces it", [version] { return version() == "1.1"; });
+        w.then(1, [this] { m_commands.undo(); });
+        until("one undo goes back to the version before", [version] { return version() == "1.0"; });
+        w.then(1, [this] { std::filesystem::remove_all(m_project->packagesDir() / "studio.talk"); });
+        w.then(1, [write] { write("1.0", "-- one\n"); });
+        until("one that's missing is noticed", [this] { return m_packages->info()->items.size() == 1 && m_packages->info()->items[0].missing; });
+        w.then(4, [] {});
+        click("packages.restore");
+        until("Get It brings it back, and asks nothing", [this, version] { return version() == "1.0" && !m_packages->info()->items[0].missing; });
+        w.then(4, [this, expect] {
+            expect(!w.find("dialog.ok"), "no dialog is left");
+            expect(m_packages->error().empty(), "and no error");
+        });
+        click("packages.remove");
+        w.then(6, [] {});
+        click("dialog.ok");
+        until("Remove takes it out", [this, script] { return m_packages->info()->items.empty() && !script(); });
+        w.then(1, [this] { m_commands.undo(); });
+        until("and undo brings it back", [version] { return version() == "1.0"; });
+        w.then(4, [] {});
     }
 
     if (name == "git") {

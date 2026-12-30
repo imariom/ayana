@@ -11,6 +11,7 @@
 
 #include <imgui_internal.h>
 #include "ImGuiBackend.h"
+#include "Packages.h"
 #include "SourceControl.h"
 #include "SystemInfo.h"
 
@@ -460,6 +461,8 @@ private:
     platform::MenuItem shadingItem(const char* label, render::Shading shading);
     void rebuildMenus(); // after the list of saved layouts changes
     void installFileOps(); // FileOps.cpp
+    void installPackageOps(); // PackageOps.cpp
+    void updatePackages();
     void openAsset(const std::string& path);
     void playPreview(const std::string& path);
     audio::Voice m_previewVoice;
@@ -745,6 +748,8 @@ private:
 
     std::unique_ptr<SourceControl> m_git; // the project's repository (D-337)
     u64 m_gitDone = 0;
+    std::unique_ptr<Packages> m_packages; // (D-406)
+    u64 m_packagesSeen = 0; // the asset database's version
     std::filesystem::file_time_type m_sceneTime{}; // the open scene's file, before Git changed anything
     void followGit();
     // Editor events (D-051) and the status bar's view of the last script reload.

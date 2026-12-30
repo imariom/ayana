@@ -10,6 +10,7 @@
 #include "../panels/SourceControlPanel.h"
 #include "../panels/SceneGeometry.h"
 #include "../panels/NetworkPanel.h"
+#include "../panels/PackagesPanel.h"
 #include "../panels/ProfilerPanel.h"
 #include "../panels/SlicerPanel.h"
 #include "../panels/GamePanel.h"
@@ -226,6 +227,7 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 }
 
 EditorApp::~EditorApp() {
+    m_packages.reset();
     m_git.reset(); // its thread runs programs through the platform, which goes last
     m_assist.reset();
     stopAgents("The editor closed");
@@ -443,6 +445,7 @@ bool EditorApp::init() {
     m_ctx.revealFile = [this](const std::string& path) { m_platform->revealInFileManager(path); };
     m_git = std::make_unique<SourceControl>(*m_platform);
     m_ctx.git = m_git.get();
+    installPackageOps();
     m_ctx.beforeFilesChange = [this](std::function<void()> run) {
         confirmDiscard([this, run = std::move(run)] {
             std::error_code ec;
@@ -519,6 +522,8 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<HistoryPanel>());
     m_panels.push_back(std::make_unique<SourceControlPanel>());
     m_panels.back()->open = false; // closed until the status bar's Git or Window > Git (D-337)
+    m_panels.push_back(std::make_unique<PackagesPanel>());
+    m_panels.back()->open = false; // closed until Window > Packages (D-406)
     m_panels.push_back(std::make_unique<AssistPanel>());
     m_assistPanel = static_cast<AssistPanel*>(m_panels.back().get());
 
@@ -1057,6 +1062,7 @@ void EditorApp::frame(f32 dt) {
     {
         AYANA_PROFILE_SCOPE("Watch files");
         followGit();
+        updatePackages();
         pollAssets(dt);
     }
     updateRecovery(dt);
@@ -2776,7 +2782,7 @@ void EditorApp::drawDockSpace() {
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
             if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "MaterialGraph") &&
+                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }

@@ -112,6 +112,8 @@ add_executable(ayana-editor
     app/ProjectSettings.cpp
     app/SceneFiles.cpp
     app/TopBar.cpp
+    app/PackageOps.cpp
+    app/Packages.cpp
     app/SourceControl.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
@@ -134,6 +136,7 @@ add_executable(ayana-editor
     panels/SourceControlPanel.cpp
     panels/ProfilerPanel.cpp
     panels/NetworkPanel.cpp
+    panels/PackagesPanel.cpp
     app/OtherPlayers.cpp
     panels/TimelinePanel.cpp
     app/TimelinePreview.cpp

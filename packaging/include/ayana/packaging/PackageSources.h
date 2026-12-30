@@ -16,12 +16,15 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <ayana/assets/Package.h>
+#include <ayana/core/Types.h>
 
 namespace ayana::packaging {
 
@@ -51,6 +54,7 @@ using PackageLock = std::map<std::string, LockedPackage>; // by id
 
 // No file: an empty lock. nullopt, with `error` set, when it can't be read.
 std::optional<PackageLock> readPackageLock(const std::filesystem::path& project, std::string& error);
+std::string packageLockText(const PackageLock& lock); // what's in the file
 bool writePackageLock(const std::filesystem::path& project, const PackageLock& lock, std::string& error);
 
 // What a package's files add up to, without .meta files (the editor writes those) and hidden ones. Empty when it can't be read.
@@ -59,6 +63,16 @@ std::string packageContents(const std::filesystem::path& folder);
 bool packageChanged(const std::filesystem::path& project, const std::string& id, const LockedPackage& locked);
 // In the lock file, but not in the project.
 std::vector<std::string> missingPackages(const std::filesystem::path& project, const PackageLock& lock);
+
+// What's in a package, by kind: {"Scenes", 2}, {"C# scripts", 4}. In the order of a list to show.
+struct PackageHolds {
+    std::vector<std::pair<std::string, usize>> kinds;
+    usize files = 0;
+    u64 bytes = 0;
+    // C#, C++ and programs aren't kept from anything on this computer; Lua is, by its sandbox.
+    bool unlimitedCode = false;
+};
+PackageHolds packageHolds(const std::filesystem::path& folder);
 
 struct PackageResult {
     bool ok = false;
@@ -72,6 +86,22 @@ struct PackageOptions {
     bool force = false; // replace a package that was changed, or that's the project's own
     std::function<void(const std::string& step)> progress;
 };
+
+// A package that's here and checked, but not in the project yet: `files` is ready to be renamed to Packages/<id>.
+struct FetchedPackage {
+    assets::Package package;
+    LockedPackage entry;        // for the lock file
+    std::filesystem::path files;
+    std::string before;         // the version that would be replaced; empty: none
+    std::string loses;          // why replacing it would lose work; empty: it wouldn't
+    std::shared_ptr<void> place; // the temporary folder `files` is in: it goes with this
+};
+// `id`: the package it has to be; `exactly`: the files too (restoring). nullopt, with `error` set, when there's none to use.
+std::optional<FetchedPackage> fetchPackage(const PackageOptions& options, const PackageSource& source, const std::string& id, const LockedPackage* exactly, std::string& error);
+// The source of one that's in the lock file, at another `revision` if one is given.
+std::optional<PackageSource> lockedSource(const PackageOptions& options, const PackageLock& lock, const std::string& id, const std::string& revision, std::string& error);
+// The tags of a Git address that are versions ("v1.2.0", "1.2"), the newest first.
+std::vector<std::string> packageVersions(const PackageSource& source, std::string& error);
 
 // Each takes as long as the source does: seconds, for a Git address. Nothing in Packages changes unless all of it worked.
 PackageResult installPackage(const PackageOptions& options, const PackageSource& source);

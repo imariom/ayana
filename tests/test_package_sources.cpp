@@ -155,6 +155,30 @@ TEST_CASE("a package from a folder: installed, changed, updated, removed and res
     CHECK(dir.has("Game/project.ayana"));
 }
 
+TEST_CASE("a package can be looked at before it's in the project") {
+    TempDir dir;
+    dir.talk("shared/talk", "1.0");
+    dir.write("shared/talk/Assets/Talker.CS", "");
+    dir.write("shared/talk/README.md", "hello");
+    std::string error;
+    {
+        const auto fetched = fetchPackage(dir.options(), *parsePackageSource("shared/talk", dir.path, error), {}, nullptr, error);
+        REQUIRE_MESSAGE(fetched, error);
+        CHECK_FALSE(dir.has("Game/Packages"));
+        const PackageHolds holds = packageHolds(fetched->files);
+        CHECK((holds.kinds == std::vector<std::pair<std::string, usize>>{{"C# scripts", 1}, {"Lua scripts", 1}, {"Other files", 1}}));
+        CHECK(holds.files == 3);
+        CHECK(holds.unlimitedCode);
+        CHECK(fetched->loses == "");
+    }
+    CHECK_FALSE(dir.has("Game/Library/Packages")); // not wanted: gone
+    dir.talk(kPlace, "0.1");
+    const auto fetched = fetchPackage(dir.options(), *parsePackageSource("shared/talk", dir.path, error), {}, nullptr, error);
+    REQUIRE(fetched);
+    CHECK(fetched->loses != "");
+    CHECK(fetched->before == "0.1");
+}
+
 TEST_CASE("what can't be installed changes nothing") {
     TempDir dir;
     dir.talk(kPlace, "0.1"); // the project's own work
@@ -264,6 +288,14 @@ TEST_CASE("a package from Git: a tag, a branch that moves on, a folder in it, an
     CHECK(r.before == "1.0");
     CHECK(r.package.version == "2.0");
     CHECK(dir.lock().at("studio.talk").commit == two);
+    dir.git({"tag", "v0.9"});
+    dir.git({"tag", "v0.10"});
+    dir.git({"tag", "nightly"});
+    std::string error;
+    CHECK((packageVersions(*parsePackageSource(url, dir.path, error), error) == std::vector<std::string>{"v1.0", "v0.10", "v0.9"}));
+    CHECK(error == "");
+    CHECK(packageVersions(*parsePackageSource(url + "-gone", dir.path, error), error).empty());
+    CHECK(error != "");
     CHECK_FALSE(updatePackage(dir.options(), "studio.talk", "no-such").ok);
     CHECK_FALSE(updatePackage(dir.options(), "studio.talk", "--all").ok);
     CHECK(dir.read(kPlace / "Assets/talk.lua") == "-- 2.0\n");

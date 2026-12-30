@@ -37,6 +37,10 @@ namespace ayana::scripting {
 class ScriptSystem;
 }
 
+namespace ayana::packaging {
+struct FetchedPackage;
+}
+
 namespace ayana::editor {
 
 class EditorCommands;
@@ -55,6 +59,7 @@ enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileEr
 enum class SceneViewSide : int { Perspective, Top, Bottom, Front, Back, Right, Left };
 inline constexpr const char* kSceneViewSides[] = {"Perspective", "Top", "Bottom", "Front", "Back", "Right", "Left"};
 
+class Packages;
 class SourceControl;
 
 // Project Settings' pages, in their order (D-344).
@@ -403,6 +408,14 @@ struct EditorContext {
         std::function<bool()> hasCSharpProject;
         std::function<void()> openCSharpProject;
     } assetOps;
+
+    Packages* packages = nullptr; // the project's packages (D-406)
+    // Each is one undo step; an error, or "".
+    struct PackageOps {
+        std::function<void(bool zip)> choose; // the system's dialog for a folder or a .zip, then fetches it
+        std::function<std::string(const packaging::FetchedPackage&)> place;
+        std::function<std::string(const std::string& id)> remove;
+    } packageOps;
 
     SourceControl* git = nullptr; // the project's repository (D-337)
     // Before Git changes files, or keeps them: asks about unsaved changes first, then goes on.

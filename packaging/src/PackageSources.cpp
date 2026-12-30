@@ -162,101 +162,6 @@ bool fetchGit(const PackageSource& source, const std::string& commit, const fs::
     return true;
 }
 
-// Fetches, checks and puts in place. `exactly`: what it has to be (restoring).
-PackageResult put(const PackageOptions& options, const PackageSource& source, const std::string& wantedId, const LockedPackage* exactly) {
-    PackageResult result;
-    const auto fail = [&](std::string why) {
-        result.error = std::move(why);
-        return result;
-    };
-    const auto step = [&](const std::string& what) {
-        if (options.progress) options.progress(what);
-    };
-    std::error_code ec;
-    if (!fs::is_regular_file(options.project / "project.ayana", ec)) return fail("no project at " + options.project.string());
-    std::string error;
-    std::optional<PackageLock> lock = readPackageLock(options.project, error);
-    if (!lock) return fail(error);
-    const Workplace work(options.project);
-    if (work.path.empty()) return fail("can't write in " + (options.project / "Library").string());
-
-    LockedPackage entry;
-    entry.from = source.text();
-    fs::path from;
-    step("Getting " + entry.from);
-    if (source.kind == PackageSource::Kind::Git) {
-        if (!fetchGit(source, exactly ? exactly->commit : std::string(), work.path / "fetched", entry.commit, error)) return fail(error);
-        const fs::path all = work.path / "fetched" / "files";
-        from = source.folder.empty() ? packageIn(all) : all / pathOf(source.folder);
-    } else {
-        fs::path where = pathOf(source.where);
-        if (where.is_relative()) where = options.project / where;
-        if (source.kind == PackageSource::Kind::Zip) {
-            if (!readZip(where, work.path / "fetched", error)) return fail(error);
-            where = work.path / "fetched";
-        } else if (!fs::is_directory(where, ec)) {
-            return fail("there's no folder " + where.string());
-        }
-        from = packageIn(where);
-    }
-    if (from.empty()) return fail(std::format("{}: there's no {} in it, or in one folder of it", entry.from, assets::kPackageFile));
-    const std::optional<assets::Package> package = assets::readPackage(from, error);
-    if (!package) return fail(std::format("{}: {}", entry.from, error));
-    const std::string& id = package->id;
-    if (!wantedId.empty() && id != wantedId) return fail(std::format("{} is the package {} now, not {}", entry.from, id, wantedId));
-    if (!package->engine.empty() && assets::compareVersions(versionString(), package->engine) < 0)
-        return fail(std::format("{} {} needs Ayana {} or later; this is {}", package->name, package->version, package->engine, versionString()));
-    entry.version = package->version;
-
-    // What's there now.
-    const fs::path place = options.project / "Packages" / id;
-    const bool there = fs::exists(fs::symlink_status(place, ec));
-    const auto known = lock->find(id);
-    if (there && !options.force) {
-        if (known == lock->end()) return fail(std::format("Packages/{} is the project's own: nothing says it was installed", id));
-        if (packageChanged(options.project, id, known->second)) return fail(std::format("Packages/{} was changed since it was installed, and that would be lost", id));
-    }
-    if (there)
-        if (const auto old = assets::readPackage(place, error)) result.before = old->version;
-
-    step(std::format("Copying {} {}", package->name, package->version));
-    const auto files = filesIn(from);
-    if (!files) return fail(entry.from + ": its files can't be read, or are too many");
-    const fs::path made = work.path / "new", old = work.path / "old";
-    for (const fs::path& file : *files) {
-        fs::create_directories((made / file).parent_path(), ec);
-        if (!fs::copy_file(from / file, made / file, fs::copy_options::none, ec)) return fail(std::format("can't copy {}: {}", utf8(file), ec.message()));
-        fs::permissions(made / file, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::add, ec);
-    }
-    entry.contents = packageContents(made);
-    if (entry.contents.empty()) return fail("can't read what was copied");
-    if (exactly && entry.contents != exactly->contents) return fail(std::format("{}: its files aren't the ones that {} {} was installed with", entry.from, id, exactly->version));
-    // A .meta says which file a scene means: those that the editor made stay, unless the package brings its own.
-    if (there)
-        for (const fs::path& file : filesIn(place).value_or(std::vector<fs::path>{})) {
-            if (file.extension() != ".meta" || fs::exists(made / file, ec)) continue;
-            fs::path subject = made / file;
-            if (fs::exists(subject.replace_extension(), ec)) fs::copy_file(place / file, made / file, ec);
-        }
-
-    fs::create_directories(place.parent_path(), ec);
-    if (there) fs::rename(place, old, ec);
-    if (ec) return fail(std::format("can't move Packages/{} away: {}", id, ec.message()));
-    fs::rename(made, place, ec);
-    if (!ec) (*lock)[id] = entry;
-    if (ec || !writePackageLock(options.project, *lock, error)) {
-        const std::string why = ec ? ec.message() : error;
-        std::error_code back;
-        if (!ec) fs::rename(place, made, back);
-        if (there) fs::rename(old, place, back);
-        return fail(std::format("can't put Packages/{} in place: {}", id, why));
-    }
-    result.package = *package;
-    result.package.root = place;
-    result.problems = assets::unmetNeeds(assets::installedPackages(options.project / "Packages"), versionString());
-    result.ok = true;
-    return result;
-}
 } // namespace
 
 std::string PackageSource::text() const {
@@ -360,6 +265,16 @@ std::optional<PackageLock> readPackageLock(const fs::path& project, std::string&
     return lock;
 }
 
+std::string packageLockText(const PackageLock& lock) {
+    std::string out = "ayana-packages 1\n# The packages that were installed, and exactly which. Ayana writes this file: commit it, with the packages.\n";
+    for (const auto& [id, e] : lock) {
+        out += std::format("\n[{}]\nversion = {}\nfrom = {}\n", id, e.version, e.from);
+        if (!e.commit.empty()) out += std::format("commit = {}\n", e.commit);
+        out += std::format("contents = {}\n", e.contents);
+    }
+    return out;
+}
+
 bool writePackageLock(const fs::path& project, const PackageLock& lock, std::string& error) {
     const fs::path file = project / "Packages" / kLockFile;
     std::error_code ec;
@@ -368,12 +283,7 @@ bool writePackageLock(const fs::path& project, const PackageLock& lock, std::str
     partial += ".partial";
     {
         std::ofstream out(partial, std::ios::binary | std::ios::trunc);
-        out << "ayana-packages 1\n# The packages that were installed, and exactly which. Ayana writes this file: commit it, with the packages.\n";
-        for (const auto& [id, e] : lock) {
-            out << "\n[" << id << "]\nversion = " << e.version << "\nfrom = " << e.from << "\n";
-            if (!e.commit.empty()) out << "commit = " << e.commit << "\n";
-            out << "contents = " << e.contents << "\n";
-        }
+        out << packageLockText(lock);
         out.close();
         if (!out) {
             error = "can't write " + file.string();
@@ -416,44 +326,220 @@ std::vector<std::string> missingPackages(const fs::path& project, const PackageL
     return out;
 }
 
-PackageResult installPackage(const PackageOptions& options, const PackageSource& given) {
+std::optional<FetchedPackage> fetchPackage(const PackageOptions& options, const PackageSource& given, const std::string& wantedId, const LockedPackage* exactly, std::string& error) {
+    const auto fail = [&](std::string why) {
+        error = std::move(why);
+        return std::nullopt;
+    };
+    const auto step = [&](const std::string& what) {
+        if (options.progress) options.progress(what);
+    };
     PackageSource source = given;
-    if (source.kind != PackageSource::Kind::Git) { // so that the project can be somewhere else on another computer
-        std::error_code ec;
+    std::error_code ec;
+    if (source.kind != PackageSource::Kind::Git && pathOf(source.where).is_absolute()) { // so that the project can be somewhere else on another computer
         const fs::path near = pathOf(source.where).lexically_relative(fs::weakly_canonical(options.project, ec));
         if (!near.empty()) source.where = utf8(near);
     }
-    return put(options, source, {}, nullptr);
+    if (!fs::is_regular_file(options.project / "project.ayana", ec)) return fail("no project at " + options.project.string());
+    const std::optional<PackageLock> lock = readPackageLock(options.project, error);
+    if (!lock) return std::nullopt;
+    const auto work = std::make_shared<Workplace>(options.project);
+    if (work->path.empty()) return fail("can't write in " + (options.project / "Library").string());
+
+    FetchedPackage out;
+    LockedPackage& entry = out.entry;
+    entry.from = source.text();
+    fs::path from;
+    step("Getting " + entry.from);
+    if (source.kind == PackageSource::Kind::Git) {
+        if (!fetchGit(source, exactly ? exactly->commit : std::string(), work->path / "fetched", entry.commit, error)) return std::nullopt;
+        const fs::path all = work->path / "fetched" / "files";
+        from = source.folder.empty() ? packageIn(all) : all / pathOf(source.folder);
+    } else {
+        fs::path where = pathOf(source.where);
+        if (where.is_relative()) where = options.project / where;
+        if (source.kind == PackageSource::Kind::Zip) {
+            if (!readZip(where, work->path / "fetched", error)) return std::nullopt;
+            where = work->path / "fetched";
+        } else if (!fs::is_directory(where, ec)) {
+            return fail("there's no folder " + where.string());
+        }
+        from = packageIn(where);
+    }
+    if (from.empty()) return fail(std::format("{}: there's no {} in it, or in one folder of it", entry.from, assets::kPackageFile));
+    std::optional<assets::Package> package = assets::readPackage(from, error);
+    if (!package) return fail(std::format("{}: {}", entry.from, error));
+    const std::string id = package->id;
+    if (!wantedId.empty() && id != wantedId) return fail(std::format("{} is the package {} now, not {}", entry.from, id, wantedId));
+    if (!package->engine.empty() && assets::compareVersions(versionString(), package->engine) < 0)
+        return fail(std::format("{} {} needs Ayana {} or later; this is {}", package->name, package->version, package->engine, versionString()));
+    entry.version = package->version;
+
+    // What's there now.
+    const fs::path place = options.project / "Packages" / id;
+    const bool there = fs::exists(fs::symlink_status(place, ec));
+    if (there) {
+        const auto known = lock->find(id);
+        if (known == lock->end()) out.loses = std::format("Packages/{} is the project's own: nothing says it was installed", id);
+        else if (packageChanged(options.project, id, known->second)) out.loses = std::format("Packages/{} was changed since it was installed, and that would be lost", id);
+        std::string none;
+        if (const auto old = assets::readPackage(place, none)) out.before = old->version;
+    }
+
+    step(std::format("Copying {} {}", package->name, package->version));
+    const auto files = filesIn(from);
+    if (!files) return fail(entry.from + ": its files can't be read, or are too many");
+    const fs::path made = work->path / "new";
+    for (const fs::path& file : *files) {
+        fs::create_directories((made / file).parent_path(), ec);
+        if (!fs::copy_file(from / file, made / file, fs::copy_options::none, ec)) return fail(std::format("can't copy {}: {}", utf8(file), ec.message()));
+        fs::permissions(made / file, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::add, ec);
+    }
+    entry.contents = packageContents(made);
+    if (entry.contents.empty()) return fail("can't read what was copied");
+    if (exactly && entry.contents != exactly->contents) return fail(std::format("{}: its files aren't the ones that {} {} was installed with", entry.from, id, exactly->version));
+    // A .meta says which file a scene means: those that the editor made stay, unless the package brings its own.
+    if (there)
+        for (const fs::path& file : filesIn(place).value_or(std::vector<fs::path>{})) {
+            if (file.extension() != ".meta" || fs::exists(made / file, ec)) continue;
+            fs::path subject = made / file;
+            if (fs::exists(subject.replace_extension(), ec)) fs::copy_file(place / file, made / file, ec);
+        }
+    out.package = std::move(*package);
+    out.package.root = place;
+    out.files = made;
+    out.place = work;
+    error.clear();
+    return out;
 }
 
 namespace {
-// The lock file is as untrusted as the project it came with.
-std::optional<PackageSource> sourceOf(const fs::path& project, const LockedPackage& e, std::string& error) {
-    auto source = parsePackageSource(e.from, project, error);
-    if (source && source->kind != PackageSource::Kind::Git) source->where = e.from;
-    return source;
+PackageResult put(const PackageOptions& options, const PackageSource& source, const std::string& id, const LockedPackage* exactly) {
+    PackageResult result;
+    const auto fail = [&](std::string why) {
+        result.error = std::move(why);
+        return result;
+    };
+    std::string error;
+    const auto fetched = fetchPackage(options, source, id, exactly, error);
+    if (!fetched) return fail(error);
+    if (!fetched->loses.empty() && !options.force) return fail(fetched->loses);
+    auto lock = readPackageLock(options.project, error);
+    if (!lock) return fail(error);
+    const fs::path &place = fetched->package.root, old = fetched->files.parent_path() / "old";
+    const std::string& name = fetched->package.id;
+    std::error_code ec;
+    const bool there = fs::exists(fs::symlink_status(place, ec));
+    fs::create_directories(place.parent_path(), ec);
+    if (there) fs::rename(place, old, ec);
+    if (ec) return fail(std::format("can't move Packages/{} away: {}", name, ec.message()));
+    fs::rename(fetched->files, place, ec);
+    if (!ec) (*lock)[name] = fetched->entry;
+    if (ec || !writePackageLock(options.project, *lock, error)) {
+        const std::string why = ec ? ec.message() : error;
+        std::error_code back;
+        if (!ec) fs::rename(place, fetched->files, back);
+        if (there) fs::rename(old, place, back);
+        return fail(std::format("can't put Packages/{} in place: {}", name, why));
+    }
+    result.package = fetched->package;
+    result.before = fetched->before;
+    result.problems = assets::unmetNeeds(assets::installedPackages(options.project / "Packages"), versionString());
+    result.ok = true;
+    return result;
 }
 } // namespace
 
+std::vector<std::string> packageVersions(const PackageSource& source, std::string& error) {
+    std::vector<std::string> out;
+    if (source.kind != PackageSource::Kind::Git) return out;
+    std::string said;
+    const int code = platform::runProgram({"git", "-c", "protocol.ext.allow=never", "ls-remote", "--quiet", "--tags", "--refs", "--", source.where}, &said);
+    if (code != 0) {
+        error = code < 0 ? "Git isn't installed, or can't be found" : std::format("{}: {}", source.where, lastLines(said));
+        return out;
+    }
+    const auto number = [](std::string_view tag) { return tag.starts_with('v') ? tag.substr(1) : tag; };
+    std::istringstream in(said);
+    constexpr std::string_view kTags = "\trefs/tags/";
+    for (std::string line; std::getline(in, line);)
+        if (const usize at = line.find(kTags); at != line.npos)
+            if (std::string tag = trimmed(line.substr(at + kTags.size())); assets::validVersion(number(tag))) out.push_back(std::move(tag));
+    std::ranges::sort(out, [&](const std::string& a, const std::string& b) { return assets::compareVersions(number(a), number(b)) > 0; });
+    return out;
+}
+
+PackageHolds packageHolds(const fs::path& folder) {
+    struct Kind {
+        const char* name;
+        std::vector<std::string_view> endings;
+        bool unlimited = false;
+    };
+    static const std::vector<Kind> kKinds = {
+        {"Programs", {".dll", ".dylib", ".so", ".exe", ".sh", ".bat", ".cmd", ".ps1", ".py", ".csproj", ".targets", ".props"}, true},
+        {"C++ files", {".cpp", ".cc", ".h", ".hpp", ".c", ".mm", ".cmake"}, true},
+        {"C# scripts", {".cs"}, true},
+        {"Lua scripts", {".lua", ".luau"}},
+        {"Scenes", {".scene"}},
+        {"Prefabs", {".prefab"}},
+        {"Screens", {".ui"}},
+        {"Models", {".glb", ".gltf"}},
+        {"Pictures", {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".hdr", ".aseprite", ".ase"}},
+        {"Sounds", {".wav", ".ogg", ".mp3", ".flac"}},
+        {"Materials and shaders", {".material", ".shader", ".slang", ".shadergraph"}},
+        {"Fonts", {".ttf", ".otf"}},
+    };
+    std::vector<usize> counts(kKinds.size());
+    PackageHolds out;
+    usize others = 0;
+    for (const fs::path& file : filesIn(folder).value_or(std::vector<fs::path>{})) {
+        std::string ending = utf8(file.extension());
+        std::ranges::transform(ending, ending.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
+        if (ending == ".meta" || file == fs::path(assets::kPackageFile)) continue;
+        std::error_code ec;
+        if (const auto size = fs::file_size(folder / file, ec); !ec) out.bytes += size;
+        ++out.files;
+        const auto it = std::ranges::find_if(kKinds, [&](const Kind& k) { return std::ranges::find(k.endings, ending) != k.endings.end(); });
+        if (it == kKinds.end() && utf8(file.filename()) != "CMakeLists.txt") {
+            ++others;
+            continue;
+        }
+        const usize i = it == kKinds.end() ? 1 : static_cast<usize>(it - kKinds.begin()); // CMakeLists.txt: C++
+        ++counts[i];
+        out.unlimitedCode |= kKinds[i].unlimited;
+    }
+    for (usize i = 0; i < counts.size(); ++i)
+        if (counts[i]) out.kinds.emplace_back(kKinds[i].name, counts[i]);
+    if (others) out.kinds.emplace_back("Other files", others);
+    return out;
+}
+
+PackageResult installPackage(const PackageOptions& options, const PackageSource& source) { return put(options, source, {}, nullptr); }
+
+std::optional<PackageSource> lockedSource(const PackageOptions& options, const PackageLock& lock, const std::string& id, const std::string& revision, std::string& error) {
+    const auto it = lock.find(id);
+    if (it == lock.end()) {
+        error = std::format("{} wasn't installed from anywhere", id);
+        return std::nullopt;
+    }
+    auto source = parsePackageSource(it->second.from, options.project, error); // as untrusted as the project it came with
+    if (!source) return std::nullopt;
+    if (source->kind != PackageSource::Kind::Git) source->where = it->second.from;
+    if (revision.empty()) return source;
+    if (source->kind != PackageSource::Kind::Git) error = std::format("{} isn't from Git, so there's no '{}' of it", id, revision);
+    else if (!plainPath(revision)) error = std::format("'{}' can't be a tag, a branch or a commit", revision);
+    else {
+        source->revision = revision;
+        return source;
+    }
+    return std::nullopt;
+}
+
 PackageResult updatePackage(const PackageOptions& options, const std::string& id, const std::string& revision) {
     PackageResult result;
-    const auto lock = readPackageLock(options.project, result.error);
-    if (!lock) return result;
-    const auto it = lock->find(id);
-    if (it == lock->end()) {
-        result.error = std::format("{} wasn't installed from anywhere", id);
-        return result;
-    }
-    auto source = sourceOf(options.project, it->second, result.error);
-    if (!source) return result;
-    if (!revision.empty()) {
-        if (source->kind != PackageSource::Kind::Git || !plainPath(revision)) {
-            result.error = source->kind != PackageSource::Kind::Git ? std::format("{} isn't from Git, so there's no '{}' of it", id, revision) : std::format("'{}' can't be a tag, a branch or a commit", revision);
-            return result;
-        }
-        source->revision = revision;
-    }
-    return put(options, *source, id, nullptr);
+    if (const auto lock = readPackageLock(options.project, result.error))
+        if (const auto source = lockedSource(options, *lock, id, revision, result.error)) return put(options, *source, id, nullptr);
+    return result;
 }
 
 std::vector<PackageResult> restorePackages(const PackageOptions& options) {
@@ -466,7 +552,7 @@ std::vector<PackageResult> restorePackages(const PackageOptions& options) {
     }
     for (const std::string& id : missingPackages(options.project, *lock)) {
         const LockedPackage& e = lock->at(id);
-        if (const auto source = sourceOf(options.project, e, error)) out.push_back(put(options, *source, id, &e));
+        if (const auto source = lockedSource(options, *lock, id, {}, error)) out.push_back(put(options, *source, id, &e));
         else out.emplace_back().error = std::format("{}: {}", id, error);
     }
     return out;
