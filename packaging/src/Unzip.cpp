@@ -26,9 +26,27 @@ struct Reader {
     u32 u32le(u64 at) const { return u16le(at) | u16le(at + 2) << 16; }
 };
 
+// Whether it's UTF-8, in its one right form. Windows can't make a name of anything else: it throws.
+bool isUtf8(std::string_view s) {
+    for (usize i = 0; i < s.size();) {
+        const auto byte = [&](usize at) { return at < s.size() ? static_cast<unsigned char>(s[at]) : 0u; };
+        const u32 first = byte(i);
+        const usize more = first < 0x80 ? 0 : first >= 0xC2 && first < 0xE0 ? 1 : first >= 0xE0 && first < 0xF0 ? 2 : first >= 0xF0 && first < 0xF5 ? 3 : 4;
+        if (more == 4) return false;
+        u32 code = more == 0 ? first : first & (0x3Fu >> more);
+        for (usize k = 1; k <= more; ++k) {
+            if ((byte(i + k) & 0xC0) != 0x80) return false;
+            code = code << 6 | (byte(i + k) & 0x3F);
+        }
+        if ((more == 2 && code < 0x800) || (more == 3 && code < 0x10000) || code > 0x10FFFF || (code >= 0xD800 && code < 0xE000)) return false;
+        i += more + 1;
+    }
+    return true;
+}
+
 // A name that means the same file, inside the folder, on every system.
 bool safeName(std::string_view name) {
-    if (name.empty() || name.size() > 400) return false;
+    if (name.empty() || name.size() > 400 || !isUtf8(name)) return false;
     while (true) {
         const usize slash = name.find('/');
         const std::string_view part = name.substr(0, slash);
@@ -89,7 +107,7 @@ bool readZip(const fs::path& zip, const fs::path& to, std::string& error) {
         at += 46 + u64{nameSize} + rest;
         const bool folder = e.name.ends_with('/');
         if (folder) e.name.pop_back();
-        if (!safeName(e.name)) return fail(std::format("'{}' can't be a file's name everywhere", e.name));
+        if (!safeName(e.name)) return fail(isUtf8(e.name) ? std::format("'{}' can't be a file's name everywhere", e.name) : "a file's name in it isn't UTF-8");
         if (folder) continue; // made when a file is in it
         if (unixMade && (mode & 0170000) == 0120000) continue; // a link
         if (flags & 1) return fail("it has a password");
