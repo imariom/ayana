@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-423 From an error to its line, and finding in all scripts (2026-12-30, TODO 8.3; follows D-050, D-051)
+
+* **What a build or the running game says is marked in the script too,** not only in the Console: the panel reads the Console's messages that have a file and a line. It goes when that line is
+  changed, or when the next build or reload begins. A C++ mistake is so seen in the panel without clangd as well.
+* **The same mistake isn't shown twice:** what's found while writing (D-420) is about the text as it is, so it goes first. An error of the running game that has only a line stays beside it.
+* **All scripts are searched on a thread of its own,** in Assets, Source and Packages: Lua, C#, C++ and shaders. Text that isn't saved yet is searched as it is in the panel. It stops at 2000 places,
+  and says so.
+* **What's found is a list below the text that stays,** not the box of D-421: one goes from place to place in it.
+* **It doesn't replace in all scripts.** That changes files one doesn't see; it belongs with a preview, as Assist's changes have it.
+* **Its shortcut is Ctrl (Cmd) + Alt + Shift + F,** as Focus Mode has the one without Alt, and is in the menus already.
+
 ## D-422 The Code panel's map, and the size of its letters (2026-12-30, TODO 8.9)
 
 * **The map is drawn from the text's own colors,** a line in 4 pixels: small letters, or a block for each word. Only the lines in it are drawn, so a long file costs no more than a short one.

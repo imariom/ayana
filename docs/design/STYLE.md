@@ -368,6 +368,9 @@ Help (D-420): the list at the cursor is a menu's card, 520px, of at most 9 rows 
 its description under a line. What a call takes is a card above the line, the part being written on `codeSelection`. A mistake has a wave under it and its line number colored,
 `status.error` or `status.warning`; its message is a tooltip.
 
+The list of what's in all scripts (D-423) is below the foot, under a line one can drag (`border.panel`; `accent` while it's held), 38% of the panel high at first. A file is its picture, its name in
+`text.secondary` and how many places it has; under it, each line has its number in `text.muted` and its text in the mono font, with `codeFound` behind what was found and `codeSelection` behind the chosen one.
+
 **Material Graph** (D-374). A switch between Graph and Code, a Node button, and the file's name. The canvas is the Animator's: `bg.input` with a dot grid.
 A node is a 172px box on `bg.panel` with a 26px title row in `button`, a line on top in its first output's color, and 20px rows of pins: inputs left with their
 value in mono `text.muted`, outputs right. Pins and wires are colored by how many numbers go along them: `wireNumber`, `wirePair`, `wireColor`, `wireFour`; an input

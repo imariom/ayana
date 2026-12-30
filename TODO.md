@@ -969,9 +969,9 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - [x] h. A map of the whole file (minimap), to see where one is and to go somewhere else. In Preferences, and with a right click on it: shown or not, at the right or the left, how wide, letters or plain blocks, and whether the part in view is marked always or only under the mouse
   - [x] i. The size of the letters: Ctrl (Cmd on a Mac) with +, - or the mouse wheel, and 0 for the normal size, between a smallest and a largest; kept for the next time
 
-- [ ] **8.3 The code connected to the editor** `[2D]` `[3D]` `[M]`
+- [x] **8.3 The code connected to the editor** `[2D]` `[3D]` `[M]`
   - Why: an error leads to its line, and a saved script runs at once
-  - Current state: the Console opens an outside editor; saved scripts reload already
+  - Current state: done on 2026-12-30 (D-423)
   - Done when: an error in the Console opens its line, saving reloads the running game, and a word is found in all of a project's scripts
   - Depends on: 8.1
   - Approach: the Console's places (D-050), the reload status (D-051)

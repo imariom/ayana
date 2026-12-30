@@ -107,14 +107,14 @@ void CodePanel::takeAnswers(EditorContext& ctx) {
     if (f && f->asked != f->text.state() && ImGui::GetTime() - m_typed > 0.3) { // once one stops typing
         f->asked = f->text.state();
         if (CodeHelp::knows(languageForHelp(*f))) ask(*f, Ask::Check, {});
-        else f->problems.clear();
+        else f->checked.clear(), m_mix = true;
     }
     for (CodeAnswer& a : m_help.take()) {
         const auto it = std::ranges::find_if(m_files, [&](const auto& o) { return o->path == a.file; });
         if (it == m_files.end()) continue;
         File& of = **it;
         if (a.ask == Ask::Check) {
-            if (a.state == of.text.state()) of.problems = std::move(a.problems);
+            if (a.state == of.text.state()) of.checked = std::move(a.problems), m_mix = true;
             continue;
         }
         if (&of != f) continue; // another file is shown by now
@@ -145,10 +145,8 @@ void CodePanel::goToPlace(EditorContext& ctx, const CodeAnswer& a) {
         m_helpNoteUntil = ImGui::GetTime() + 4.0;
         return;
     }
-    if (!openFile(a.place, static_cast<u32>(a.placeAt.line) + 1, static_cast<u32>(a.placeAt.column) + 1)) return;
-    // What isn't the project's isn't for changing: the engine's headers.
-    const fs::path inside = shown()->path.lexically_relative(ctx.project ? ctx.project->root : fs::path());
-    shown()->readOnly = inside.empty() || *inside.begin() == "..";
+    (void)ctx;
+    openFile(a.place, static_cast<u32>(a.placeAt.line) + 1, static_cast<u32>(a.placeAt.column) + 1);
 }
 
 void CodePanel::nextProblem(File& f) {

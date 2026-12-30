@@ -318,7 +318,7 @@ Size `XL`, task 4.5.
 Size `L`.
 
 * **Why:** small script changes without leaving the editor
-* **Current state:** the Code panel writes Lua, C# and C++ with colors, completion, help and underlined mistakes, a list of what's wrong, find and replace, and a map of the file (D-418, D-420 to D-422). It also colors CMake, Python, shell, YAML, XML and Markdown. Still to come: errors in the Console that lead to a line there, and Assist. Tasks 8.3 and 8.4 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
+* **Current state:** the Code panel writes Lua, C# and C++ with colors, completion, help and underlined mistakes, a list of what's wrong, find and replace, a map of the file, and a search in all of a project's scripts. An error in the Console leads to its line, where it's marked (D-418, D-420 to D-423). It also colors CMake, Python, shell, YAML, XML and Markdown. Still to come: Assist. Task 8.4 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
 * **Done when:** a Lua, a C# and a C++ script each open with highlighting and a squiggle under an unknown name, and saving it reloads the running game
 * **Depends on:** none
 * **Approach:** Lua, C# and C++ with completion from the generated stubs; AI changes only as proposals (D-044)

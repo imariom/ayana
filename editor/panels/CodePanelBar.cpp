@@ -37,7 +37,9 @@ bool contains(std::string_view text, std::string_view part) { // whatever its ca
 
 std::string counted(usize n, const char* one) { return std::format("{} {}{}", n, one, n == 1 ? "" : "s"); }
 
-bool input(const char* id, std::string& value, const char* hint, float wide, ImFont* font) {
+} // namespace
+
+bool CodePanel::codeInput(const char* id, std::string& value, const char* hint, float wide, ImFont* font) {
     const ThemeMetrics& m = metrics();
     char buffer[512];
     const usize n = std::min(value.size(), sizeof buffer - 1);
@@ -55,8 +57,6 @@ bool input(const char* id, std::string& value, const char* hint, float wide, ImF
     if (edited) value = buffer;
     return edited;
 }
-
-} // namespace
 
 // --- The foot ---
 
@@ -215,7 +215,8 @@ void CodePanel::setLanguage(File& f, CodeLanguage language, bool chosen) {
     if (f.text.language() == language) return;
     f.text.setLanguage(language);
     f.colors.reset(language);
-    f.problems.clear();
+    f.checked.clear();
+    m_mix = true;
     f.asked = 0;
     closeHelp();
 }
@@ -247,7 +248,7 @@ void CodePanel::drawPick(File& f, ImVec2 min, ImVec2 max) {
 
     if (appears) ImGui::SetKeyboardFocusHere();
     const char* hint = m_pick == Pick::Line ? "Line, or line:column" : m_pick == Pick::Indent ? "Indentation" : m_pick == Pick::Ends ? "How lines end" : m_pick == Pick::Language ? "Language" : "Errors and warnings";
-    if (input("##what", m_pickText, hint, ImGui::GetContentRegionAvail().x, fonts().regular)) m_pickChosen = -1;
+    if (codeInput("##what", m_pickText, hint, ImGui::GetContentRegionAvail().x, fonts().regular)) m_pickChosen = -1;
     ui::debugRect("code.pick");
     ImGui::Dummy({0.0f, 4.0f});
     const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
@@ -418,7 +419,7 @@ void CodePanel::drawFind(File& f, ImVec2 min, ImVec2 max) {
     ImGui::SetCursorScreenPos({x, p.y});
     if (m_focusFind) ImGui::SetKeyboardFocusHere();
     m_focusFind = false;
-    if (input("##find", m_find.text, "Find", typed, fonts().mono)) again();
+    if (codeInput("##find", m_find.text, "Find", typed, fonts().mono)) again();
     ui::debugRect("code.find");
     const bool typing = ImGui::IsItemFocused();
     if (typing && pressed(ImGuiKey_Enter)) find(f, false);
@@ -451,7 +452,7 @@ void CodePanel::drawFind(File& f, ImVec2 min, ImVec2 max) {
     bool typingWith = false;
     if (m_replacing && tall > b) {
         ImGui::SetCursorScreenPos({x, p.y + b + 4.0f});
-        input("##with", m_with, "Replace with", typed, fonts().mono);
+        codeInput("##with", m_with, "Replace with", typed, fonts().mono);
         ui::debugRect("code.with");
         typingWith = ImGui::IsItemFocused();
         ImGui::BeginDisabled(m_found.empty() || !can);
