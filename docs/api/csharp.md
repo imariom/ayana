@@ -106,6 +106,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
 | `CellDistance(int x0, int y0, int x1, int y1)` | `int` | With a Tilemap: how many steps from side to side it is from cell (x0, y0) to cell (x1, y1), on its kind of grid and with nothing in the way. |
 | `CellNeighbor(int x, int y, int side)` | `Vector2` | With a Tilemap: the cell on the other side of side `side` of cell (x, y). A cell has 4 sides, or 6 on a hexagonal grid, numbered from 1, counter-clockwise from the right. |
+| `Children()` | `Entity[]` | Its direct children, in the Hierarchy's order. |
 | `ClearMaterialValue(string name)` | `void` | Takes back this object's own value for a setting of its material's shader, so the material's counts again. |
 | `ClearPath()` | `void` | Takes every point out of the object's path, to draw another with add_path_point. |
 | `ClearTiles(string? layer = null)` | `void` | Erases every tile of a layer. |
@@ -245,7 +246,7 @@ Plus two hand-written in `managed/Ayana.Engine/Ai.cs` (D-411), for any `Value`: 
 | `Exists(string path)` | `bool` | True if the project has a file with this path in Assets. |
 | `Preload(string path)` | `void` | Starts loading what an asset needs while the game goes on: for a scene or prefab the textures and models it uses, or a single texture or model. Without it, they load when they're first drawn, which can stall a frame. An error if there's no such asset. Show a loading screen until `assets.progress` is 1, then call `scene.load`. |
 | `Progress(string path)` | `float` | How much of what `assets.preload` of this path asked for is ready, from 0 to 1. 0 if it was never asked for. |
-| `ReadText(string path)` | `string` | The text of a data file of the project: `.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml` or `.yaml`, by its path in Assets. They go into the packaged game too. An error if there's no such file. Read it once, in `on_start`: it's read from the disk each time. |
+| `ReadText(string path)` | `string` | The text of a data file of the project: `.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml`, `.yaml` or `.strings`, by its path in Assets. They go into the packaged game too. An error if there's no such file. Read it once, in `on_start`: it's read from the disk each time. |
 
 ## Audio
 

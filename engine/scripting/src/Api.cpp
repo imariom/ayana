@@ -1182,6 +1182,12 @@ std::optional<EntityId> entity_find_child(Context& ctx, EntityId e, std::string_
     return std::nullopt;
 }
 
+std::vector<EntityId> entity_children(Context& ctx, EntityId e) {
+    if (!alive(ctx, e)) return {};
+    const auto all = ctx.scene->children(e);
+    return {all.begin(), all.end()};
+}
+
 void entity_play_sound(Context& ctx, EntityId e) {
     if (!alive(ctx, e)) return;
     if (!ctx.scene->has<scene::AudioSource>(e))
@@ -1469,8 +1475,8 @@ float assets_progress(Context& ctx, std::string_view path) { return ctx.host ? c
 std::string assets_read_text(Context& ctx, std::string_view path) {
     const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
     if (!a) return ctx.fail(std::format("assets.read_text: there's no '{}' in the project", path)), std::string();
-    if (a->type != assets::AssetType::Data) // others may not be in the packaged game, or not as they are
-        return ctx.fail(std::format("assets.read_text: '{}' isn't a data file (.json, .csv, .tsv, .txt, .xml, .toml or .yaml)", path)), std::string();
+    if (a->type != assets::AssetType::Data && a->type != assets::AssetType::Strings) // others may not be in the packaged game, or not as they are
+        return ctx.fail(std::format("assets.read_text: '{}' isn't a data file (.json, .csv, .tsv, .txt, .xml, .toml, .yaml or .strings)", path)), std::string();
     std::optional<std::string> text = readTextFile(ctx.assets->absolutePath(path));
     if (!text) return ctx.fail(std::format("assets.read_text: '{}' can't be read", path)), std::string();
     if (text->starts_with("\xEF\xBB\xBF")) text->erase(0, 3); // the mark some editors put first, which JSON readers don't take

@@ -20,6 +20,7 @@ public class Manager : Behaviour
         string waves = Assets.ReadText("Data/waves.json");
         Engine.Print($"parity: {waves.Length} letters, first {waves[0]}");
         Engine.Print($"parity: {Assets.ReadText("Data/shop.csv").Substring(0, 10)}");
+        Engine.Print($"parity: {Assets.ReadText("Localization/en.strings").Substring(0, 18)}");
         Engine.Print($"parity: exists {Word(Assets.Exists("Data/shop.csv"))} {Word(Assets.Exists("Data/none.csv"))}");
         Fails("a missing file", () => Assets.ReadText("Data/none.csv"));
         Fails("a scene", () => Assets.ReadText("Scenes/Main.scene"));

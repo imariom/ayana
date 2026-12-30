@@ -14,7 +14,7 @@ local first, pooled
 
 function on_start(self)
     local b = scene.instantiate("Prefabs/Bullet.prefab", vec(1, 2, 0), 90)
-    print(`parity: instantiated {b.name} at {where(b)} turned {r(b.rotation)} trail {b:find_child("Trail") ~= nil} parent {parentName(b)}`)
+    print(`parity: instantiated {b.name} at {where(b)} turned {r(b.rotation)} trail {b:find_child("Trail") ~= nil} parent {parentName(b)} children {#b:children()} first {b:children()[1].name} its own {#b:children()[1]:children()}`)
     print(`parity: missing prefab fails {not pcall(scene.instantiate, "Prefabs/Missing.prefab")}`)
     print(`parity: a scene isn't a prefab {not pcall(scene.instantiate, "Scenes/Main.scene")}`)
     local holder = scene.find("Holder")

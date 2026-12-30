@@ -25,6 +25,7 @@ struct Manager : Behaviour {
         const std::string waves(assets::read_text("Data/waves.json"));
         engine::print("parity: " + std::to_string(waves.size()) + " letters, first " + waves.substr(0, 1));
         engine::print("parity: " + std::string(assets::read_text("Data/shop.csv")).substr(0, 10));
+        engine::print("parity: " + std::string(assets::read_text("Localization/en.strings")).substr(0, 18));
         engine::print("parity: exists " + word(assets::exists("Data/shop.csv")) + " " + word(assets::exists("Data/none.csv")));
         fails("a missing file", [] { (void)assets::read_text("Data/none.csv"); });
         fails("a scene", [] { (void)assets::read_text("Scenes/Main.scene"); });

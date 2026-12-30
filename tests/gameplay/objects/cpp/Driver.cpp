@@ -34,7 +34,8 @@ struct Driver : Behaviour {
     void onStart() override {
         const Entity b = *scene::instantiate("Prefabs/Bullet.prefab", Vec3{1, 2, 0}, 90.0f);
         engine::print("parity: instantiated " + b.name() + " at " + where(b) + " turned " + r(b.rotation()) + " trail " +
-                      str(b.find_child("Trail").has_value()) + " parent " + parentName(b));
+                      str(b.find_child("Trail").has_value()) + " parent " + parentName(b) + " children " + std::to_string(b.children().size()) +
+                      " first " + b.children()[0].name() + " its own " + std::to_string(b.children()[0].children().size()));
         engine::print("parity: missing prefab fails " + str(fails([] { scene::instantiate("Prefabs/Missing.prefab"); })));
         engine::print("parity: a scene isn't a prefab " + str(fails([] { scene::instantiate("Scenes/Main.scene"); })));
         const Entity holder = *scene::find("Holder");
