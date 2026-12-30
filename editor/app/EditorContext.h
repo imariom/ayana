@@ -377,6 +377,12 @@ struct EditorContext {
     std::vector<std::filesystem::path> draggedFiles; // the ones dragged now, or last
     // What Delete, Rename and Select All do while a panel of files has the focus, instead of the scene's objects. The panel
     // sets them each frame.
+    // Scripts that Proposals change (TODO 8.4, D-424), from the project's folder: as they are in the Code panel, saved or not.
+    struct Scripts {
+        std::function<std::optional<std::string>(const std::string& file)> read;
+        std::function<std::string(const std::string& file, const std::string& text)> write; // an error, or ""; undone with the step it's in
+    } scriptTexts;
+
     struct PanelCommands {
         std::function<void()> remove, rename, selectAll;
         std::function<void()> save; // File > Save, while the Code panel is written in

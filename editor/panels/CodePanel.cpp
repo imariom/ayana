@@ -520,6 +520,7 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
     const auto yOf = [&](int line) { return origin.y + pad + static_cast<float>(rowOf(line)) * row; };
 
     // The whole text's room, so that it scrolls; and past its end, so that the last line can be read without looking down.
+    ImGui::SetNextItemAllowOverlap(); // for the buttons behind a line with a mistake
     ImGui::InvisibleButton("##room", {std::max(gutter + static_cast<float>(f.longest + 4) * letter, view.x - ImGui::GetStyle().ScrollbarSize), std::max(pad + static_cast<float>(rowCount()) * row + view.y * 0.5f, view.y - ImGui::GetStyle().ScrollbarSize)});
     const bool hovered = ImGui::IsItemHovered(), activated = ImGui::IsItemActivated();
     const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -742,6 +743,9 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
     ui::debugRect("code.line-1", {textX, origin.y + pad}, {textX + letter * 10.0f, origin.y + pad + row});
 
     const CodePos under = posAt(mouse);
+    drawTextMenu(ctx, f, under);
+    if (const int here = t.main().head.line; problemOn(f, here) && (f.rows.empty() || std::ranges::binary_search(f.rows, here)) && yOf(here) >= top && yOf(here) + row <= bottom)
+        drawAskButtons(ctx, f, {std::max(xOf({here, static_cast<int>(t.lines()[at(here)].size())}) + letter * 3.0f, left + gutter), yOf(here)}, row);
     drawHover(f, under, hovered && !overGutter && m_drag == Drag::None && mouse.x < xOf({under.line, static_cast<int>(t.lines()[at(under.line)].size())}) && mouse.y < origin.y + pad + static_cast<float>(rowCount()) * row);
     const CodePos head = t.main().head;
     const float headY = yOf(head.line);
@@ -900,6 +904,7 @@ void CodePanel::draw(EditorContext& ctx) {
         }
         if (m_mix) mixProblems(*f);
         if (f->conflict) drawConflict(ctx, *f);
+        drawSuggestion(*f);
         const float foot = metrics().fontCaption + 11.0f;
         const ImVec2 room = ImGui::GetContentRegionAvail(), min = ImGui::GetCursorScreenPos();
         const float map = mapWidth(ctx, room.x), left = map > 0.0f && ctx.codeLook.mapLeft ? map + 2.0f : 0.0f;

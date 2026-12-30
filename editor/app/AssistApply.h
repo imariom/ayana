@@ -25,6 +25,7 @@ public:
     bool reparent(scene::EntityId id, scene::EntityId parent) override {
         return m_commands.reparent(id, parent, scene::kNoEntity);
     }
+    std::string editScript(const assist::Operation& op) override;
 
 private:
     EditorContext& m_ctx;

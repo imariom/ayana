@@ -3,6 +3,8 @@
 #include "../code/CodeBuffer.h"
 #include "../code/CodeHelp.h"
 #include "../code/CodeSearch.h"
+#include "assist/Proposal.h"
+#include "assist/ScriptHelp.h"
 #include "Panel.h"
 
 #include <algorithm>
@@ -11,6 +13,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <optional>
 #include <set>
 #include <utility>
 #include <string>
@@ -41,6 +44,21 @@ public:
     // A build begins: what the last one said is out of date. `files`: of these alone; none: of the whole language ("C#").
     void building(std::string_view language, const std::vector<std::string>& files = {});
     std::function<std::filesystem::path(const std::string& asset)> pathOf; // where an asset is on disk
+
+    // --- Assist (TODO 8.4, D-424) ---
+    std::function<std::string(const assist::ScriptQuestion&)> askAssist; // why it isn't asked, or ""
+    std::function<void(u64 card, bool accept)> onSuggestion;
+    struct Suggestion { // a waiting Proposal that changes scripts
+        u64 id = 0;
+        std::string title;
+        std::vector<assist::ScriptChange> changes;
+        usize operations = 0; // with those that aren't about a script
+    };
+    void suggest(Suggestion s, const std::filesystem::path& project); // id 0: there's none
+    void canAccept(bool can) { m_canAccept = can; }
+    const Suggestion& suggestion() const { return m_suggestion; }
+    std::optional<std::string> unsavedText(const std::filesystem::path& file) const; // when there are changes here
+    void written(const std::filesystem::path& file, const std::string& text);        // by an accepted Proposal: it's what's here now, saved
 
     // For scripted checks.
     const CodeBuffer* buffer() const { return m_shown < m_files.size() ? &m_files[m_shown]->text : nullptr; }
@@ -209,6 +227,17 @@ private:
     void drawSearch(EditorContext& ctx, float high);
     static void drawLogo(ImDrawList* dl, const std::string& name, ImVec2 center); // the kind of file, as a picture
     static bool codeInput(const char* id, std::string& value, const char* hint, float wide, ImFont* font);
+
+    // --- Assist (CodePanelAssist.cpp) ---
+    void askAbout(EditorContext& ctx, File& f, assist::ScriptQuestion::Ask what, int line, bool selection);
+    const CodeProblem* problemOn(const File& f, int line) const; // the worst one
+    void drawAskButtons(EditorContext& ctx, File& f, ImVec2 at, float row); // behind a line with a mistake
+    void drawTextMenu(EditorContext& ctx, File& f, CodePos under);
+    void drawSuggestion(File& f); // above the text
+    Suggestion m_suggestion;
+    std::filesystem::path m_suggestionRoot;
+    bool m_canAccept = true;
+    CodePos m_menuAt;
 
     Pick m_pick = Pick::Line;
     bool m_pickOpens = false;

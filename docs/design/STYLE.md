@@ -371,6 +371,10 @@ its description under a line. What a call takes is a card above the line, the pa
 The list of what's in all scripts (D-423) is below the foot, under a line one can drag (`border.panel`; `accent` while it's held), 38% of the panel high at first. A file is its picture, its name in
 `text.secondary` and how many places it has; under it, each line has its number in `text.muted` and its text in the mono font, with `codeFound` behind what was found and `codeSelection` behind the chosen one.
 
+Assist in the code (D-424): behind the line with the cursor, when it has a mistake, two small buttons in `bg.raised` with a `border.control` edge: **Fix with AI** after a `brand` sparkle, and **Explain**.
+A suggested change is above the text, as a card with an `accent` edge: its title, **Accept** (primary) and **Reject** (secondary) in one line, and under it the difference, up to 10 lines high: what goes on
+`status.error` at 14% after a `-`, what comes on `status.ok` at 14% after a `+`, and two lines around them in `text.muted`. The card in Assist shows the same lines without numbers.
+
 **Material Graph** (D-374). A switch between Graph and Code, a Node button, and the file's name. The canvas is the Animator's: `bg.input` with a dot grid.
 A node is a 172px box on `bg.panel` with a 26px title row in `button`, a line on top in its first output's color, and 20px rows of pins: inputs left with their
 value in mono `text.muted`, outputs right. Pins and wires are colored by how many numbers go along them: `wireNumber`, `wirePair`, `wireColor`, `wireFour`; an input

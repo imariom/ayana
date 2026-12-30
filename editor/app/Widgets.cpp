@@ -352,6 +352,35 @@ void rowChevron(ImDrawList* dl, ImVec2 center, bool open) {
     drawIcon(dl, open ? icons::kChevronDown : icons::kChevronRight, center, 12.0f, colors().textSecondary.u32());
 }
 
+void diffLine(char sign, int number, std::string_view text) {
+    const ThemeColors& c = colors();
+    const ThemeMetrics& m = metrics();
+    ImFont* font = fonts().mono;
+    const float row = std::round(m.fontMono * 1.5f), wide = ImGui::GetContentRegionAvail().x, letter = textSize(font, m.fontMono, "0").x;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 0.0f});
+    ImGui::Dummy({wide, row});
+    ImGui::PopStyleVar();
+    if (!ImGui::IsItemVisible()) return;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const Color tint = sign == '-' ? c.statusError : c.statusOk;
+    if (sign != ' ') dl->AddRectFilled(p, {p.x + wide, p.y + row}, tint.withAlpha(0.14f).u32());
+    const float y = std::round(p.y + (row - m.fontMono) * 0.5f - 1.0f);
+    float x = p.x + 4.0f;
+    if (number > 0) {
+        const std::string n = std::to_string(number);
+        drawText(dl, font, m.fontMono, {x + (4.0f - static_cast<float>(std::min<usize>(n.size(), 4))) * letter, y}, c.textFaint.u32(), n);
+        x += 5.0f * letter;
+    }
+    if (sign != ' ') drawText(dl, font, m.fontMono, {x, y}, tint.u32(), std::string_view(&sign, 1));
+    x += 2.0f * letter;
+    std::string shown(text); // a tab as wide as in most scripts
+    for (usize at = shown.find('\t'); at != std::string::npos; at = shown.find('\t', at)) shown.replace(at, 1, "    ");
+    dl->PushClipRect({x, p.y}, {p.x + wide, p.y + row}, true);
+    drawText(dl, font, m.fontMono, {x, y}, (sign == ' ' ? c.textMuted : c.textPrimary).u32(), shown);
+    dl->PopClipRect();
+}
+
 int emptyState(const char* glyph, std::string_view title, std::string_view hint, std::initializer_list<EmptyAction> actions) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();

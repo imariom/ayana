@@ -52,6 +52,13 @@ void CommandsExecutor::destroy(scene::EntityId id) {
     m_commands.deleteSelected();
 }
 
+std::string CommandsExecutor::editScript(const assist::Operation& op) {
+    std::optional<std::string> text = m_ctx.scriptTexts.read ? m_ctx.scriptTexts.read(op.file) : std::nullopt;
+    if (!text || !m_ctx.scriptTexts.write) return "can't read it";
+    if (std::string error = assist::editText(*text, op.from, op.to); !error.empty()) return error;
+    return m_ctx.scriptTexts.write(op.file, *text);
+}
+
 assist::ApplyResult applyProposal(EditorContext& ctx, EditorCommands& commands, const assist::Proposal& proposal,
                                   const std::string& stepName) {
     CommandsExecutor executor(ctx, commands);

@@ -85,7 +85,7 @@ TEST_CASE("tools: a fixed list, each with a description and an object schema") {
     // propose's schema lists the create kinds and the ops.
     const Json& op = assist::findTool("propose")->inputSchema["properties"]["operations"]["items"];
     CHECK(op["properties"]["kind"]["enum"].size() == assist::createKinds().size());
-    CHECK(op["properties"]["op"]["enum"].size() == 7);
+    CHECK(op["properties"]["op"]["enum"].size() == 8);
 }
 
 TEST_CASE("tools: get_project, get_scene, get_entity and get_selection read the open project") {
