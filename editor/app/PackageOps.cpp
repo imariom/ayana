@@ -1,6 +1,8 @@
 // Packages in the editor (D-406): putting one in the project and taking it out, each as one undo step.
 #include "EditorApp.h"
 
+#include "../panels/ExtensionPanel.h"
+
 #include <ayana/core/Files.h>
 
 #include <format>
@@ -83,6 +85,35 @@ void EditorApp::updatePackages() {
         m_packagesSeen = version;
         m_packages->refresh();
     }
+}
+
+// What packages and the project add to the editor (D-407): read again when their files change, and their panels and menus with them.
+void EditorApp::updateExtensions() {
+    m_extensions.update(m_timer.totalSeconds(), m_project ? m_project->root : fs::path(), m_assets.isOpen() ? m_assets.packages() : std::vector<assets::Package>{});
+    if (m_extensionsSeen == m_extensions.version()) return;
+    m_extensionsSeen = m_extensions.version();
+    const auto info = [this](std::string_view id) -> const Extensions::PanelInfo* {
+        for (const auto& x : m_extensions.all())
+            for (const Extensions::PanelInfo& p : x->panels)
+                if (p.id == id) return &p;
+        return nullptr;
+    };
+    std::erase_if(m_panels, [&](const std::unique_ptr<Panel>& p) {
+        if (!std::string_view(p->id()).starts_with("Ext.")) return false;
+        if (p->open) m_prefs.extensionPanels.insert(p->id());
+        else m_prefs.extensionPanels.erase(p->id());
+        const Extensions::PanelInfo* now = info(p->id());
+        return !now || now->title != p->title() || now->icon != p->icon();
+    });
+    for (const auto& x : m_extensions.all())
+        for (const Extensions::PanelInfo& p : x->panels)
+            if (std::ranges::none_of(m_panels, [&](const std::unique_ptr<Panel>& o) { return p.id == o->id(); })) {
+                m_panels.push_back(std::make_unique<ExtensionPanel>(m_extensions, p.id, p.title, p.icon));
+                // Open when it was, in the saved arrangement; else closed until Window has it opened.
+                m_panels.back()->open = m_prefs.extensionPanels.contains(p.id);
+            }
+    if (std::ranges::none_of(m_extensions.tools(), [this](const Extensions::Tool* t) { return t->id == m_ctx.extensionTool; })) m_ctx.extensionTool.clear();
+    rebuildMenus();
 }
 
 } // namespace ayana::editor

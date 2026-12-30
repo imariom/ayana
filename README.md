@@ -212,6 +212,7 @@ a game others download also needs your Apple certificate and notarization, which
 `ayana-build path/to/project --version 1.2 --zip --check 10` also zips the game and plays it for ten seconds without a window, and fails if there were
 errors. `ayana-build path/to/project --setup-ci github` writes a GitHub Actions workflow that does this for macOS, Windows and Linux (D-384).
 `ayana-build path/to/project --add-package https://host/talk.git#v1.2.0` adds a package, also from a folder or a `.zip` (D-405).
+A package, or the project, can also [add to the editor](docs/EXTENSIONS.md) in Lua: panels, menu items, tools (D-407).
 
 ### Headless playtests
 

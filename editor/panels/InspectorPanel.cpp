@@ -9,6 +9,7 @@
 #include <ayana/scene/Procedural.h>
 #include <ayana/scene/SceneFile.h>
 
+#include "../app/Extensions.h"
 #include "../app/EditorCommands.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
@@ -751,6 +752,12 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
     if (paste) pasteAsNew(ctx, id); // after it too: adding can move what's drawn
 
     drawScripts(ctx, id, prefab);
+    if (ctx.extensions) ctx.extensions->drawSections(id); // what packages show for these (D-407)
+    if (!scn.exists(id)) { // one of them removed it
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        return;
+    }
 
     ImGui::Dummy({0, 10.0f});
     addComponentMenu(ctx, id);

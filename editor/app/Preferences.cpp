@@ -109,6 +109,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "anthropic_model") anthropicModel = v;
         else if (k == "anthropic_effort") anthropicEffort = v == "high" ? v : "medium";
         else if (k == "layout") layout = v;
+        else if (k.starts_with("panel.Ext.")) extensionPanels.insert(k.substr(6)); // panel.Ext.studio.tools.Placer=open
         else if (k.starts_with("key.")) shortcuts[k.substr(4)] = v; // key.File/Save=Mod+S
         else return false;
     }
@@ -166,6 +167,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "anthropic_effort=" << anthropicEffort << '\n'
       << "layout=" << layout << '\n';
     for (const auto& [command, keys] : shortcuts) f << "key." << command << '=' << keys << '\n';
+    for (const std::string& id : extensionPanels) f << "panel." << id << "=open\n";
     return static_cast<bool>(f);
 }
 

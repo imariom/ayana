@@ -59,6 +59,7 @@ enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileEr
 enum class SceneViewSide : int { Perspective, Top, Bottom, Front, Back, Right, Left };
 inline constexpr const char* kSceneViewSides[] = {"Perspective", "Top", "Bottom", "Front", "Back", "Right", "Left"};
 
+class Extensions;
 class Packages;
 class SourceControl;
 
@@ -410,6 +411,8 @@ struct EditorContext {
     } assetOps;
 
     Packages* packages = nullptr; // the project's packages (D-406)
+    Extensions* extensions = nullptr; // what packages and the project add to the editor (D-407)
+    std::string extensionTool;        // the Scene view tool of theirs that's in the hand; "": none
     // Each is one undo step; an error, or "".
     struct PackageOps {
         std::function<void(bool zip)> choose; // the system's dialog for a folder or a .zip, then fetches it

@@ -14,7 +14,9 @@
 
 #include <imgui_internal.h>
 
+#include <algorithm>
 #include <cmath>
+#include <set>
 
 namespace ayana::editor {
 
@@ -209,6 +211,7 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                          [this] { return m_project.has_value(); }),
                                     item("Wait for Debugger", {}, [this] { m_ctx.waitForDebugger = !m_ctx.waitForDebugger; },
                                          {}, [this] { return m_ctx.waitForDebugger; })}));
+    extensionMenus(menus);
     // Window: layouts + one toggle per panel
     {
         std::vector<MenuItem> window;
@@ -244,8 +247,47 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
         }
         menus.push_back(submenu("Help", std::move(help)));
     }
+    dropTakenKeys(menus);
     applyShortcuts(menus);
     return menus;
+}
+
+// The menu items that packages and the project add (D-407), under the names in their paths: in a menu that's there, or one of their own.
+void EditorApp::extensionMenus(std::vector<MenuItem>& menus) {
+    std::set<std::string, std::less<>> begun; // the editor's own menus that have a line above what's added
+    for (const auto& x : m_extensions.all()) {
+        Extensions::Extension* extension = x.get();
+        for (usize i = 0; i < x->menus.size(); ++i) {
+            const std::string& path = x->menus[i].path;
+            std::vector<MenuItem>* in = &menus;
+            usize from = 0;
+            for (usize to = path.find('/'); to != std::string::npos; from = to + 1, to = path.find('/', from)) {
+                const std::string name = path.substr(from, to - from);
+                auto it = std::ranges::find_if(*in, [&](const MenuItem& m) { return m.label == name && !m.action; });
+                if (it == in->end()) it = in->insert(in->end(), submenu(name, {}));
+                else if (in == &menus && !begun.contains(name)) it->children.push_back(sep());
+                if (in == &menus) begun.insert(name);
+                in = &it->children;
+            }
+            in->push_back(item(path.substr(from), x->menus[i].keys, [this, extension, i] { m_extensions.runMenu(*extension, i); },
+                               [this, extension, i] { return m_extensions.menuEnabled(*extension, i); }));
+        }
+    }
+}
+
+// Keys that a menu item before it has already: it's left without.
+void EditorApp::dropTakenKeys(std::vector<MenuItem>& menus) {
+    std::set<ImGuiKeyChord> taken;
+    const std::function<void(MenuItem&)> walk = [&](MenuItem& m) {
+        for (MenuItem& child : m.children) walk(child);
+        if (m.shortcut.empty()) return;
+        const ImGuiKeyChord keys = parseShortcut(m.shortcut);
+        if (keys == ImGuiKey_None || !taken.insert(keys).second) {
+            log::warn("{}: the keys {} aren't free, so it has none", m.label, m.shortcut);
+            m.shortcut.clear();
+        }
+    };
+    for (MenuItem& m : menus) walk(m);
 }
 
 // Gives each command the keys chosen in Preferences, and notes what they were (D-334).

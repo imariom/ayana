@@ -1,4 +1,5 @@
 #include "SceneViewPanel.h"
+#include "../app/Extensions.h"
 #include "../app/FirstSteps.h"
 
 #include <ayana/scene/Procedural.h>
@@ -65,9 +66,10 @@ struct TaskTool {
     EditorContext::GroundTool::Kind ground = EditorContext::GroundTool::Kind::None;
     bool usable = true;
     bool on = false;
+    std::string extension; // a package's tool (D-407)
 };
 
-std::vector<TaskTool> taskTools(const EditorContext& ctx) {
+std::vector<TaskTool> toolsForSelected(const EditorContext& ctx) {
     std::vector<TaskTool> tools;
     const scene::Scene& s = *ctx.scene;
     const scene::EntityId e = ctx.selected;
@@ -104,7 +106,18 @@ std::vector<TaskTool> taskTools(const EditorContext& ctx) {
     return tools;
 }
 
+std::vector<TaskTool> taskTools(const EditorContext& ctx) {
+    std::vector<TaskTool> tools = toolsForSelected(ctx);
+    if (ctx.extensions && !ctx.playing)
+        for (const Extensions::Tool* t : ctx.extensions->tools()) {
+            tools.push_back({.name = t->id.c_str(), .icon = t->icon, .tip = t->help.empty() ? t->name.c_str() : t->help.c_str(), .extension = t->id});
+            tools.back().on = ctx.extensionTool == t->id;
+        }
+    return tools;
+}
+
 void pickTask(EditorContext& ctx, const TaskTool& t) {
+    ctx.extensionTool = t.extension;
     ctx.tileTool = t.tile;
     ctx.skinTool = t.skin;
     ctx.scatterPaint = t.scatter;
@@ -159,7 +172,10 @@ void SceneViewPanel::draw(EditorContext& ctx) {
     const bool locked = isLocked(*ctx.scene, ctx.selected); // selected in the Hierarchy: shown, but not changed here (D-390)
     const bool lightHot = !locked && !ctx.is2D() && m_gizmoPart < 0 && drawLightGizmo(ctx, min, max);
     const bool shaping = !ctx.is2D() && ctx.ground.kind != EditorContext::GroundTool::Kind::None; // the brush needs the place where the handles are
-    bool gizmoHot = lightHot || (!shaping && drawTransformGizmo(ctx, min, max));
+    const bool extension = !ctx.extensionTool.empty() && ctx.extensions && !ctx.playing;
+    bool gizmoHot = extension || lightHot || (!shaping && drawTransformGizmo(ctx, min, max));
+    if (extension) handleExtensionTool(ctx, min, max);
+    else m_extensionHeld = false;
     ctx.deleteInTool = nullptr; // the Edit Shape tool sets it again while a polygon point is selected
     if (ctx.is2D() && ctx.tileTool == kEditCollider) gizmoHot = handleColliderTool(ctx, min, max) || gizmoHot;
     if (!locked && !ctx.is2D() && ctx.scatterPaint) gizmoHot = handleScatterBrush(ctx, min, max) || gizmoHot;

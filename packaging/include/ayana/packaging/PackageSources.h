@@ -71,6 +71,7 @@ struct PackageHolds {
     u64 bytes = 0;
     // C#, C++ and programs aren't kept from anything on this computer; Lua is, by its sandbox.
     bool unlimitedCode = false;
+    bool extendsEditor = false; // it adds to the editor (D-407), in Lua too
 };
 PackageHolds packageHolds(const std::filesystem::path& folder);
 

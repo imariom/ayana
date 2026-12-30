@@ -3,6 +3,7 @@
 
 #include "SceneViewPanel.h"
 
+#include "../app/Extensions.h"
 #include "../app/EditorCommands.h"
 #include "../app/BuiltinAssets.h"
 #include "../app/Fonts.h"
@@ -162,10 +163,42 @@ void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
         const ImGuiKeyChord chord = parseShortcut(ctx.toolKeys[i]);
         if (chord == ImGuiKey_None || !ImGui::IsKeyChordPressed(chord)) continue;
         ctx.activeTool = kTools[i];
+        ctx.extensionTool.clear();
         if (ctx.is2D()) ctx.tileTool = kTileSelect; // the gizmo shows with the 2D Select tool
     }
     if (io.KeyCtrl || io.KeySuper) return;
-    if (ctx.viewportHovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ctx.selectOnly(scene::kNoEntity);
+    if (ctx.viewportHovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        if (ctx.extensionTool.empty()) ctx.selectOnly(scene::kNoEntity);
+        ctx.extensionTool.clear();
+    }
+}
+
+// Where the mouse is goes to the tool's Lua, which does the rest. While the button is held, what it changes is one undo step.
+void SceneViewPanel::handleExtensionTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const ViewInfo v = makeView(ctx, min, max);
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const bool over = ctx.viewportHovered && GImGui->HoveredId == m_viewportId && !ctx.flying;
+    std::optional<Extensions::Hit> hit;
+    if (over || m_extensionHeld) {
+        if (v.flat) {
+            const vec2 p = mouseWorld2D(ctx, v, mouse);
+            hit = Extensions::Hit{{p.x, p.y, 0.0f}, {0.0f, 0.0f, 1.0f}, pick(ctx, min, max, mouse)};
+        } else {
+            const Ray ray = mouseRay(ctx, v, mouse);
+            if (const std::optional<SurfaceHit> s = hitSurface(ctx, ray, true)) hit = Extensions::Hit{s->point, s->normal, s->entity};
+            else if (const std::optional<float> t = rayPlane(ray, {}, {0.0f, 1.0f, 0.0f}); t && *t > 0.0f) hit = Extensions::Hit{ray.origin + ray.dir * *t}; // nothing there: height 0
+        }
+    }
+    using Mouse = Extensions::Mouse;
+    Mouse what = Mouse::Over;
+    if (over && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        what = Mouse::Press;
+        m_extensionHeld = true;
+    } else if (m_extensionHeld) {
+        m_extensionHeld = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+        what = m_extensionHeld ? Mouse::Drag : Mouse::Release;
+    }
+    ctx.extensions->useTool(ctx.extensionTool, v, hit, what);
 }
 
 // --- Picking ----------------------------------------------------------------------

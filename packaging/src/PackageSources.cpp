@@ -499,6 +499,7 @@ PackageHolds packageHolds(const fs::path& folder) {
         std::error_code ec;
         if (const auto size = fs::file_size(folder / file, ec); !ec) out.bytes += size;
         ++out.files;
+        out.extendsEditor |= (ending == ".lua" || ending == ".luau") && file.parent_path() == fs::path("Editor");
         const auto it = std::ranges::find_if(kKinds, [&](const Kind& k) { return std::ranges::find(k.endings, ending) != k.endings.end(); });
         if (it == kKinds.end() && utf8(file.filename()) != "CMakeLists.txt") {
             ++others;

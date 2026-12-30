@@ -1,5 +1,6 @@
 #include "PackagesPanel.h"
 
+#include "../app/Extensions.h"
 #include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Widgets.h"
@@ -247,6 +248,11 @@ void PackagesPanel::drawDetails(EditorContext& ctx, const Packages::Item& i) {
     ImGui::Dummy({0.0f, 4.0f});
     fact("Version", i.package.version);
     fact("Holds", i.missing ? "" : holdsText(i.holds));
+    if (ctx.extensions) {
+        fact("Adds here", ctx.extensions->adds(i.package.id));
+        if (const std::string problem = ctx.extensions->problem(i.package.id); !problem.empty())
+            card("##extension", icons::kTriangleAlert, c.statusError, c.bgInput, "What it adds to the editor doesn't work: " + problem);
+    }
     fact("From", i.locked ? i.locked->from : "This project", i.locked ? fonts().path : nullptr);
     fact("Commit", i.locked ? i.locked->commit.substr(0, 10) : "", fonts().mono);
     fact("Author", i.package.author);
@@ -307,6 +313,7 @@ void PackagesPanel::drawDialogs(EditorContext& ctx) {
             if (!f.package.description.empty()) wrapped(f.package.description, c.textSecondary.u32());
             ImGui::Dummy({0.0f, 4.0f});
             fact("Holds", holdsText(m_ask->holds));
+            if (m_ask->holds.extendsEditor) fact("Adds", "To the editor: panels, menus or tools");
             fact("From", f.entry.from, fonts().path);
             fact("Commit", f.entry.commit.substr(0, 10), fonts().mono);
             fact("Author", f.package.author);

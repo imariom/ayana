@@ -136,6 +136,9 @@ public:
         m_editedThisFrame = true;
         if (!name.empty() && m_pendingName.empty()) m_pendingName = name;
     }
+    // The same, when the scene differs from what it was at the last step: after something that may have changed it (an extension's
+    // function), without calling the scene edited when it didn't. It compares them, so not for every frame.
+    void markIfChanged(std::string_view name = {});
     bool canUndo() const { return !m_undo.empty() && !playing(); }
     bool canRedo() const { return !m_redo.empty() && !playing(); }
     void undo();

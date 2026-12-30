@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-407 What packages add to the editor (2026-12-30, TODO 7.2 d)
+
+* **In Lua, in `Packages/<id>/Editor`:** panels, menu items, Inspector sections, importers and Scene view tools. A project has its own in `Editor`. They're outside
+  Assets, so no game has them. The library is in [EXTENSIONS.md](EXTENSIONS.md).
+* **Lua and not C++:** it keeps working when the editor changes, loads in a moment, works the same on every system, and its sandbox keeps a stranger's package from the
+  rest of the computer. A C++ editor plugin would have none of these. Engine modules in C++ stay possible, as before.
+* **A Lua of its own for each package,** with a memory limit and a second for each call. One that fails is stopped by itself, and says why.
+* **Undo without being asked for:** after a call that pressed something or set something, the scene is compared with the last step. What a draw
+  function makes without either (`scene.spawn` in every frame) joins the next step. An extension that forgets undo still has it.
+* **Reading a file changes nothing in the project,** so installing a package can't either. The dialog says that a package adds to the editor.
+* **Controls are asked for in each frame** (`ui.button(...)` returns whether it's pressed), with the editor's own look: an extension can't choose colors or fonts.
+* **Opening another scene starts them again,** since they may hold objects of the old one.
+* The engine only knows of a host's library (`ScriptSystem::setHostLibrary`); all of this is in the editor.
+
 ## D-406 The Packages panel (2026-12-30, TODO 7.2 c)
 
 * **Window > Packages** lists what the project has, with its version, source, author, license and what it holds, and says what's changed, missing or unmet.

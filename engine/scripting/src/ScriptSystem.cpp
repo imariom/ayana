@@ -141,6 +141,7 @@ struct LuaHeap {
 struct ScriptSystem::Impl final : api::Host, OnlineGame {
     LuaHeap heap;
     bool lastCallOutOfMemory = false;
+    u64 sceneWrites = 0;
     bool collectMemory = false; // a call ran out: free what can be freed at the end of the phase
     lua_State* L = nullptr;
     api::Context ctx; // what the script API acts on (Api.h)
@@ -2077,6 +2078,7 @@ int componentNewIndex(lua_State* L) {
     if (!f) luaL_error(L, "%s has no field '%s'", type ? std::string(type->name).c_str() : "?", key);
     if (f->attributes.flag("ReadOnly")) luaL_error(L, "%s.%s is read-only", std::string(type->name).c_str(), key);
     setValue(L, 3, *f->type, f->get(obj), key);
+    ++Impl::from(L)->sceneWrites;
     return 0;
 }
 
@@ -2485,6 +2487,7 @@ int entityNewIndex(lua_State* L) {
     const EntityId e = Impl::checkEntity(L, 1);
     const char* key = luaL_checkstring(L, 2);
     if (!lua::entityNewIndex(L, e, key)) luaL_error(L, "Entity member '%s' can't be set", key);
+    ++Impl::from(L)->sceneWrites;
     return 0;
 }
 
@@ -2734,6 +2737,10 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
         lua_getglobal(L, *lib);
         lua_setreadonly(L, -1, true);
         lua_pop(L, 1);
+    }
+    if (m_openHostLibrary) {
+        m_openHostLibrary(L);
+        lua_setglobal(L, m_hostLibrary.c_str());
     }
     luaL_sandbox(L); // engine globals become read-only; scripts get their own via sandboxed threads
 
@@ -3219,6 +3226,31 @@ ScriptSystem::Result ScriptSystem::execute(std::string_view source) {
     lua_settop(T, top);
     m->flushDestroyed();
     return {true, text};
+}
+
+void ScriptSystem::setHostLibrary(std::string name, std::function<void(lua_State*)> open) {
+    m_hostLibrary = std::move(name);
+    m_openHostLibrary = std::move(open);
+}
+
+lua_State* ScriptSystem::hostState() { return m ? m->console : nullptr; }
+
+u64 ScriptSystem::sceneWrites() const { return m ? m->sceneWrites : 0; }
+
+std::optional<std::string> ScriptSystem::runFile(const std::string& path, std::string_view source) {
+    if (!initialized()) return "scripting is not initialized";
+    std::string error;
+    if (!Impl::loadChunk(m->console, "=" + path, source, error)) return error;
+    return call(m->console, 0, 0);
+}
+
+std::optional<std::string> ScriptSystem::call(lua_State* L, int arguments, int results) {
+    if (!initialized()) return "scripting is not initialized";
+    std::string error;
+    const bool ok = m->protectedCall(L, arguments, results, &error);
+    m->flushDestroyed();
+    if (ok) return std::nullopt;
+    return error;
 }
 
 void ScriptSystem::setLuaMemoryLimit(usize bytes) {

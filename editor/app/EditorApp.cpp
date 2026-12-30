@@ -446,6 +446,7 @@ bool EditorApp::init() {
     m_git = std::make_unique<SourceControl>(*m_platform);
     m_ctx.git = m_git.get();
     installPackageOps();
+    m_ctx.extensions = &m_extensions;
     m_ctx.beforeFilesChange = [this](std::function<void()> run) {
         confirmDiscard([this, run = std::move(run)] {
             std::error_code ec;
@@ -977,6 +978,11 @@ void EditorApp::saveSettings() const {
     p.localAxes = m_ctx.localAxes;
     p.showStats = m_ctx.showStats;
     p.firstSteps = m_ctx.firstSteps;
+    for (const auto& panel : m_panels) // another project's stay as they were
+        if (const std::string id = panel->id(); id.starts_with("Ext.")) {
+            if (panel->open) p.extensionPanels.insert(id);
+            else p.extensionPanels.erase(id);
+        }
     p.shading3D = static_cast<int>(m_ctx.shading3D);
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
@@ -1063,6 +1069,7 @@ void EditorApp::frame(f32 dt) {
         AYANA_PROFILE_SCOPE("Watch files");
         followGit();
         updatePackages();
+        updateExtensions();
         pollAssets(dt);
     }
     updateRecovery(dt);
@@ -2781,7 +2788,7 @@ void EditorApp::drawDockSpace() {
             // The UI workspace's panels (polish 3.13), the Animator, the Profiler and the Sprite Slicer only where a layout gives them a
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
-            if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
+            if ((id.starts_with("Ext.") || id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
                  id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
@@ -2859,6 +2866,11 @@ void EditorApp::drawDockSpace() {
     if (!ImGui::FindWindowByName("###UiDesigner") && !ImGui::FindWindowSettingsByID(ImHashStr("###UiDesigner")))
         if (const ImGuiWindowSettings* game = ImGui::FindWindowSettingsByID(ImHashStr("###Game")); game && game->DockId)
             ImGui::DockBuilderDockWindow("###UiDesigner", game->DockId);
+    for (auto& p : m_panels) // an extension's panel starts beside the Inspector (D-407)
+        if (p->open && std::string_view(p->id()).starts_with("Ext.") && !ImGui::FindWindowByName(p->windowId().c_str()) &&
+            !ImGui::FindWindowSettingsByID(ImHashStr(p->windowId().c_str())))
+            if (const ImGuiWindow* inspector = ImGui::FindWindowByName("###Inspector"); inspector && inspector->DockId)
+                ImGui::DockBuilderDockWindow(p->windowId().c_str(), inspector->DockId);
     for (auto& p : m_panels) {
         if (!p->open) continue;
         if (const auto u = std::ranges::find(m_undock, p->id(), &Undock::panel); u != m_undock.end()) {

@@ -113,6 +113,7 @@ add_executable(ayana-editor
     app/SceneFiles.cpp
     app/TopBar.cpp
     app/PackageOps.cpp
+    app/Extensions.cpp
     app/Packages.cpp
     app/SourceControl.cpp
     app/SystemInfo.cpp
@@ -136,6 +137,7 @@ add_executable(ayana-editor
     panels/SourceControlPanel.cpp
     panels/ProfilerPanel.cpp
     panels/NetworkPanel.cpp
+    panels/ExtensionPanel.cpp
     panels/PackagesPanel.cpp
     app/OtherPlayers.cpp
     panels/TimelinePanel.cpp
@@ -165,7 +167,7 @@ add_executable(ayana-editor
     panels/TilePalettePanel.cpp
     panels/AnimatorGraph.cpp panels/AnimatorPanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang ${PROJECT_SOURCE_DIR}/shaders/ui_blur.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
-target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_imgui SDL3::SDL3-static)
+target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_imgui Luau.VM SDL3::SDL3-static)
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-editor PRIVATE ayana::dotnet) # C# scripts (D-057)
 endif()

@@ -18,6 +18,8 @@
 #include <string_view>
 #include <vector>
 
+struct lua_State;
+
 namespace ayana::platform {
 class InputState;
 }
@@ -278,6 +280,16 @@ public:
     Result evaluateJson(std::string_view expression);
     Result scriptVariableJson(scene::EntityId entity, std::string_view variable);
 
+    // For a host with a library of its own for the scripts it runs: the editor's extensions (D-407, LuaHost.h).
+    // `open` leaves the library, a table, on the stack; init() puts it in as `name`. Kept across init().
+    void setHostLibrary(std::string name, std::function<void(lua_State*)> open);
+    // Runs a whole file in the Console environment: what's wrong with it, if anything ("path:line: ...").
+    std::optional<std::string> runFile(const std::string& path, std::string_view source);
+    lua_State* hostState(); // the Console environment's; null before init()
+    // Calls the function below its `arguments` on that stack, within the time and memory a script has. Its error, if it raised one.
+    std::optional<std::string> call(lua_State* L, int arguments, int results);
+    u64 sceneWrites() const; // how many times Lua has set something of an object or a component
+
     // Deterministic runs (headless playtests): time() returns `seconds` instead of the clock, and
     // math.random starts from `seed`.
     void setSimulatedTime(std::optional<double> seconds);
@@ -298,6 +310,8 @@ private:
     std::unique_ptr<Online> m_online; // outlives a run: game.restart isn't leaving
     OnlineStart m_onlineStart;
     usize m_luaMemoryLimit = kLuaMemoryLimit;
+    std::string m_hostLibrary; // setHostLibrary
+    std::function<void(lua_State*)> m_openHostLibrary;
     std::optional<bool> m_debugDrawing; // setDebugDrawing; unset: the build's default
     static constexpr int kMaxQuickRestarts = 10;
     int m_quickRestarts = 0; // restarts in a row that came as a run started

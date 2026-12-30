@@ -1,3 +1,4 @@
+#include "Extensions.h"
 #include "FileOps.h"
 
 #include "EditorApp.h"
@@ -138,6 +139,10 @@ void EditorApp::installFileOps() {
         std::vector<fs::path> made;
         m_commands.beginStep("Import " + listed(from));
         for (const fs::path& src : from) {
+            if (m_ctx.extensions->imports(src)) { // a package reads these (D-407)
+                m_ctx.extensions->import(src, folder, made);
+                continue;
+            }
             const fs::path to = freeName(folder, src.stem().string(), src.extension().string());
             std::error_code ec;
             if (within(folder, src)) ec = std::make_error_code(std::errc::invalid_argument); // a folder into itself

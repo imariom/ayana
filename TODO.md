@@ -901,7 +901,7 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - [x] a. Packages in a project: assets, scripts and the packaged game (D-404)
   - [x] b. Where they come from: a folder, a zip or a Git address, with a lock file (D-405)
   - [x] c. The Package Manager: the Packages panel (D-406)
-  - [ ] d. What a package adds to the editor: panels, menu items, Inspector sections, importers, Scene view tools
+  - [x] d. What a package adds to the editor: panels, menu items, Inspector sections, importers, Scene view tools (D-407)
   - [ ] e. Mods for finished games that allow them
   - [ ] f. The sample Workbench, the manual and a tutorial
 
