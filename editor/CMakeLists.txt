@@ -80,6 +80,9 @@ target_include_directories(ayana_code PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/code)
 find_package(Threads REQUIRED)
 target_link_libraries(ayana_code PUBLIC ayana::core PRIVATE Luau.Analysis Luau.Ast Luau.Config Luau.Common nlohmann::json Threads::Threads)
 ayana_set_warnings(ayana_code)
+if(MSVC)
+    set_source_files_properties(code/LuaHelp.cpp PROPERTIES COMPILE_OPTIONS /wd4702) # unreachable code, in Luau's DenseHash.h
+endif()
 
 # --- Editor executable ------------------------------------------------------------
 add_executable(ayana-editor
