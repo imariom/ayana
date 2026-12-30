@@ -225,7 +225,7 @@ void InspectorPanel::drawAssetInfo(EditorContext& ctx, const assets::AssetInfo& 
     const bool opens = a.type != AssetType::Audio && a.type != AssetType::NavMesh;
     const float half = opens && f.usedBy ? (width - 8.0f) * 0.5f : width;
     if (opens) {
-        if (ui::secondaryButton("##open", icons::kExternalLink, a.type == AssetType::Animation || a.type == AssetType::Animator || a.type == AssetType::Timeline ? "Edit" : "Open", {half, m.inputHeight}) && ctx.openAsset)
+        if (ui::secondaryButton("##open", icons::kExternalLink, a.type == AssetType::Animation || a.type == AssetType::Animator || a.type == AssetType::Timeline || a.type == AssetType::Behavior ? "Edit" : "Open", {half, m.inputHeight}) && ctx.openAsset)
             ctx.openAsset(a.path);
         ui::debugRect("asset.open");
         if (f.usedBy) ImGui::SameLine(0.0f, 8.0f);

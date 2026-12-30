@@ -237,6 +237,9 @@ if(TARGET ayana-player)
     add_test(NAME sample_workbench
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_workbench.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_workbench PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_nightwatch
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_nightwatch.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_nightwatch PROPERTIES LABELS sample TIMEOUT 240)
     if(AYANA_NETWORK)
         add_test(NAME sample_dustrelay
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_dustrelay.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
@@ -314,7 +317,7 @@ foreach(_check palette topbar tabs inspector context sliders preferences menus f
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
-foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph maps tile-grids spine shapes)
+foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior maps tile-grids spine shapes)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The package of the Workbench sample: its panel and its Inspector section (D-409).

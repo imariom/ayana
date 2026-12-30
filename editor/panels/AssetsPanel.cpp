@@ -737,6 +737,9 @@ void AssetsPanel::createItems(EditorContext& ctx) {
     make("Timeline", static_cast<bool>(ops.newTimeline), [&ops, folder] {
         if (ops.newTimeline(folder).empty()) log::error("Couldn't create the timeline");
     });
+    make("Behavior", static_cast<bool>(ops.newBehavior), [&ops, folder] {
+        if (ops.newBehavior(folder).empty()) log::error("Couldn't create the behavior");
+    });
     ui::menuSeparator();
     make("C# Script", static_cast<bool>(ctx.createCSharpScript), [&ctx, folder] {
         if (ctx.createCSharpScript("NewScript", folder).empty()) report("couldn't create the script");

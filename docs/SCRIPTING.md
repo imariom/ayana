@@ -185,7 +185,8 @@ functions and properties, wrong argument types, read-only properties like `id`).
 | `e:apply_impulse(v)` | | needs a Rigidbody 2D |
 | `e:break_at(point, push?)` | bool | breaks its Breakable there (D-293); its loose pieces go off at `push` units a second |
 | `e:play(first, count, fps)` | | sprite animation: frames `first .. first+count-1`; restarts only when it changes |
-| `e:find_child(name)` | entity or nil | |
+| `e:find_child(name)` | entity or nil | a direct child |
+| `e:children()` | list of entities | its direct children, in order |
 | `e:play_sound()` / `e:stop_sound()` | | plays / stops the object's Audio Source (restarts if playing) |
 | `e:destroy()` | | removed (with children) at the end of the current update |
 | `e:emit(count)` | | emits particles now from its Particle Emitter 2D, or next frame from its Particle Emitter 3D (default 1) |
@@ -682,7 +683,7 @@ draw nothing, so progress is 1 at once.
 
 ### Data files and textures from scripts (TODO 6.2, D-375)
 
-**`assets.read_text(path)`** gives the text of a data file in Assets (`.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml`, `.yaml`): prices, waves, dialogue. Packaged games have these files. A
+**`assets.read_text(path)`** gives the text of a data file in Assets (`.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml`, `.yaml`, `.strings`): prices, waves, dialogue. Packaged games have these files. A
 missing one is an error; `assets.exists(path)` asks first. C# `Assets.ReadText`, C++ `assets::read_text`.
 
 **`texture.create(name, width, height, smooth?)`** makes a texture to draw into and gives its name (`made:` and yours), which goes wherever a texture's path does. **`texture.fill`** colors a
@@ -1484,6 +1485,7 @@ else that holds steps does them in order; when one fails, the rest isn't done. A
 
 A place is `target` (who its Senses noticed), `clue` (the newest thing they know of), `home` (where it began), `self`, one of the values,
 `(1 0 2)`, or an object's name. `walk_to` and `patrol` walk on the scene's Navigation Mesh, or its Tilemap.
+`patrol`'s points can be one of the values too, so that characters with the same file have rounds of their own: `ai.set(self, "round", scene.find("East Round"))`.
 
 ```lua
 function on_start(self) ai.set(self, "pace", 2) end

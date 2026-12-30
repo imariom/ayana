@@ -360,6 +360,11 @@ A node is a 172px box on `bg.panel` with a 26px title row in `button`, a line on
 value in mono `text.muted`, outputs right. Pins and wires are colored by how many numbers go along them: `wireNumber`, `wirePair`, `wireColor`, `wireFour`; an input
 with nothing on it is a ring. Selected: `brand` edge and full-strength wires; wrong: `status.error` edge. At the right: the preview, 200px, and the selected node's settings.
 
+**Behavior** (D-412). The Material Graph's canvas and box, with one pin at each side of the title row and no rows: 48px tall, its settings as the second
+line, or its own line when a note is the title. What a step holds is one column (216px) to its right, from the top down in the order it's done; it lays
+itself out. The line on top is the kind of step: `wireFour` order, `wirePair` how it ends, `wireColor` checks, `wireNumber` actions. Where a dragged step would go is
+a 3px `brand` line. In Play what runs has a `status.ok` edge and wire. At the right: the selected step's settings, or the values.
+
 **Timeline** (D-224). In the Animator panel, beside the clip's preview, with the settings below: an 18px ruler, 40px blocks
 with their picture at the left, and a 20px row of events as `statusWarning` diamonds with their names, on `bg.input`. The
 playhead is `textPrimary`; a picked block or event is `uiSelection`. The onion skin's button is in the preview's corner; the

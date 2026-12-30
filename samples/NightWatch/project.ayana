@@ -1,0 +1,10 @@
+# Ayana project settings (key = value)
+name = NightWatch
+start_scene = Scenes/Main.scene
+engine_version = 0.1.0
+targets = macOS, Windows, Linux
+layer.0 = Default
+action.use = button: e, pad_x
+action.run = button: shift, pad_left_shoulder
+action.crouch = button: c, pad_b
+action.throw = button: q, pad_right_shoulder

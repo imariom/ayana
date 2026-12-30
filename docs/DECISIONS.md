@@ -4150,6 +4150,30 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-413 The Night Watch sample, and points held by a value (2026-12-30, TODO 7.3 d)
+
+A small game of sneaking past three guards, for the senses, the behavior trees and their panel. The guards share one `.behavior` file.
+
+* **`patrol` takes one of the tree's values** as well as an object's name: the object that holds the points, or its name. Without it, guards who
+  share a file would share a round, and a file for each guard would be three files to change. `guard.lua` sets it.
+* **The explorer is as visible as the light where they stand.** That's the game's own rule, in a script: `lighting.at` sets `Noticeable`. The
+  engine's senses don't look at lamps, as in many games the dark is only a look.
+* **Being caught costs the way back, not the maps,** and the guards return to their rounds, so that trying something is cheap.
+* The gate is screened from the yard: nobody is seen where they start.
+
+## D-412 The Behavior panel: a tree that lays itself out (2026-12-30, TODO 7.3 c)
+
+**Choice:** the panel shows a `.behavior` file on the node canvas that material graphs have, from left to right. What a step holds is to its right and in order
+from the top down, as in the file. **Nothing's placed by hand:** a dragged step goes to the nearest place in the tree, with what's under it, and a line shows
+where. So the file says no more than what's done, and two people's changes merge.
+
+* **Every step is under another.** A graph with loose ends would need a place in the file for what's never done.
+* **A step's note is its title** in the tree ("Chase"), with what it is below it.
+* **A file with a line that can't be read isn't edited here,** as that line would be lost. One with something left to fill in is.
+* **In Play** it shows the selected object, or the first that does this: what runs is green, and the values are as they are now.
+
+**Would change if:** trees get too large to read as a whole; then folding a step.
+
 ## D-411 Behavior trees: a file read like an outline (2026-12-30, TODO 7.3 b)
 
 **Choice:** a **`.behavior`** file, one step a line, what's under a step further in; a **Behavior Tree** component runs it, after the senses and

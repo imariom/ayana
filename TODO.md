@@ -906,7 +906,7 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - [x] f. The sample Workbench, the manual and a tutorial (D-409)
   - Docs: manual editor/packages, editor/extend-the-editor and ship/mods, tutorial a-belt-to-share, docs/samples/workbench
 
-- [ ] **7.3 Behavior trees and AI perception** `[2D]` `[3D]` `[L]`
+- [x] **7.3 Behavior trees and AI perception** `[2D]` `[3D]` `[L]`
   - Why: reusable enemy logic
   - Current state: none; navigation (3.9, 6.11) and a node canvas (`editor/app/NodeCanvas.h`) are there
   - Done when: a tree can be edited, watched while playing, and used from scripts
@@ -914,8 +914,9 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - Approach: a readable file, steps in scripts, senses as components
   - [x] a. Senses: sight, hearing and harm, in 2D and 3D (D-410)
   - [x] b. Behavior trees: the file, and running it with scripts (D-411)
-  - [ ] c. Their editor, and watching one while the game plays
-  - [ ] d. The sample Night Watch, the manual and a tutorial
+  - [x] c. Their editor, and watching one while the game plays (D-412)
+  - [x] d. The sample Night Watch, the manual and a tutorial (D-413)
+  - Docs: scripting guides senses and behavior-trees (with the panel), tutorial guard-on-its-rounds, docs/samples/night-watch
 
 - [ ] **7.4 Gameplay frameworks** `[2D]` `[3D]` `[XL]`
   - Why: abilities, inventory, quests and dialogue recur in many games

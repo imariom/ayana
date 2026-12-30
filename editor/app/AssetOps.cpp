@@ -153,6 +153,10 @@ void EditorApp::installAssetOps() {
         t.length = 5.0f;
         return newText(folder, "New Timeline", ".timeline", scene::writeTimeline(t), "Timeline");
     };
+    ops.newBehavior = [newText](const std::string& folder) {
+        return newText(folder, "New Behavior", ".behavior",
+                       "choose\n    clue  # Look into it\n        walk_to clue\n        look_around 60\n        forget\n    wait 1\n", "Behavior");
+    };
     ops.newTerrain = [newText](const std::string& folder) { // flat, where the object is
         const scene::Terrain3D t;
         return newText(folder, "New Terrain", ".terrain", assets::writeTerrain(assets::TerrainData::flat(4, t.depth / (t.height + t.depth))), "Terrain");
@@ -303,6 +307,10 @@ void EditorApp::openAsset(const std::string& path) {
     case AssetType::Timeline:
         m_ctx.selectedAsset = path;
         showPanel("Timeline");
+        return;
+    case AssetType::Behavior:
+        m_ctx.selectedAsset = path;
+        showPanel("Behavior");
         return;
     case AssetType::Material: // its settings are in the Inspector
     case AssetType::Terrain:  // it's shaped in the scene

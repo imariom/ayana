@@ -394,6 +394,7 @@ struct EditorContext {
         std::function<std::string(const std::string& folder)> newClip;
         std::function<std::string(const std::string& folder)> newAnimator;
         std::function<std::string(const std::string& folder)> newTimeline;
+        std::function<std::string(const std::string& folder)> newBehavior; // what a character does (D-411)
         std::function<std::string(const std::string& folder)> newTerrain; // a flat ground (D-367)
         std::function<std::string(const std::string& folder)> newLook; // a color lookup strip that changes nothing yet (D-353)
         // A material with these settings (D-239); the new asset's path, or "" on failure.

@@ -1,0 +1,5 @@
+base_color = 1 1 1
+roughness = 0.9
+base_color_texture = @4d3ac004a6864eaf16ea976c07958a9a "Textures/paving.png"
+normal_texture = @eeaa44954e5b85b1b7a407c592341906 "Textures/paving_normal.png"
+tiling = 14 14

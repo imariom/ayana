@@ -19,10 +19,14 @@ ImVec2 operator-(ImVec2 a, ImVec2 b) { return {a.x - b.x, a.y - b.y}; }
 ImVec2 operator*(ImVec2 a, float s) { return {a.x * s, a.y * s}; }
 
 float top(const NodeCanvas::Box& box) { return kTitle + (box.line.empty() ? 0.0f : kLine) + 4.0f; } // of the first pin's row
-ImVec2 pinAt(const NodeCanvas::Box& box, int pin, bool output) { return box.at + ImVec2(output ? kWidth : 0.0f, top(box) + (static_cast<float>(pin) + 0.5f) * kRow); }
+ImVec2 pinAt(const NodeCanvas::Box& box, int pin, bool output) {
+    if (box.low) return box.at + ImVec2(output ? kWidth : 0.0f, kTitle * 0.5f);
+    return box.at + ImVec2(output ? kWidth : 0.0f, top(box) + (static_cast<float>(pin) + 0.5f) * kRow);
+}
 } // namespace
 
 ImVec2 NodeCanvas::sizeOf(const Box& box) {
+    if (box.low) return {kWidth, top(box)};
     const usize rows = std::max(box.inputs.size(), box.outputs.size());
     return {kWidth, top(box) + static_cast<float>(rows) * kRow + (rows ? 4.0f : 0.0f)};
 }
@@ -116,7 +120,8 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
         const Box *from = find(w.from), *to = find(w.to);
         if (!from || !to || static_cast<usize>(w.output) >= from->outputs.size() || (m_pull && m_pull->was == std::pair(w.to, w.input))) continue;
         const bool lit = selected.contains(w.from) || selected.contains(w.to);
-        wire(screen(pinAt(*from, w.output, true)), screen(pinAt(*to, w.input, false)), from->outputs[static_cast<usize>(w.output)].color.withAlpha(lit ? 1.0f : 0.6f).u32(), (lit ? 2.5f : 1.75f) * std::max(m_zoom, 0.6f));
+        const Color& color = w.live ? c.statusOk : from->outputs[static_cast<usize>(w.output)].color;
+        wire(screen(pinAt(*from, w.output, true)), screen(pinAt(*to, w.input, false)), color.withAlpha(lit || w.live ? 1.0f : 0.6f).u32(), (lit || w.live ? 2.5f : 1.75f) * std::max(m_zoom, 0.6f));
     }
 
     // --- Boxes ---
@@ -151,7 +156,7 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
         dl->AddRectFilled(a, z, c.bgPanel.u32(), round);
         dl->AddRectFilled(a, screen(b.at + ImVec2(kWidth, kTitle)), (hovered || chosen ? c.buttonHover : c.button).u32(), round, ImDrawFlags_RoundTopLeft | ImDrawFlags_RoundTopRight);
         dl->AddRectFilled(a + ImVec2(round, 0.0f), {z.x - round, a.y + std::max(2.0f * m_zoom, 1.0f)}, b.accent.u32());
-        dl->AddRect(a, z, (b.wrong ? c.statusError : chosen ? c.brand : c.buttonBorder).u32(), round, chosen || b.wrong ? 2.0f : 1.0f);
+        dl->AddRect(a, z, (b.wrong ? c.statusError : b.live ? c.statusOk : chosen ? c.brand : c.buttonBorder).u32(), round, chosen || b.wrong || b.live ? 2.0f : 1.0f);
         dl->PushClipRect(a, z, true);
         ui::drawText(dl, fonts().semibold, m.fontUi * m_zoom, at(10.0f, 5.0f), c.textPrimary.u32(), b.title);
         if (!b.line.empty() && m_zoom > 0.45f) ui::drawText(dl, fonts().regular, m.fontCaption * m_zoom, at(10.0f, kTitle + 3.0f), c.textSecondary.u32(), b.line);
@@ -203,6 +208,7 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
         ImGui::PopID();
     }
 
+    if (mark && m_moving) dl->AddLine(screen(mark->first), screen(mark->second), c.brand.u32(), 3.0f);
     if (m_moving) {
         if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) m_by = m_by + io.MouseDelta * (1.0f / m_zoom);
         else {

@@ -292,6 +292,14 @@ TEST_CASE("Behavior: walking, following, patrolling and looking") {
             if (g.done.size() > told) order += static_cast<char>('0' + static_cast<int>(g.at().x / 3.0f + 0.5f)), told = g.done.size();
         }
         CHECK(order.starts_with("012012"));
+        for (const bool byName : {false, true}) { // from a value: the object, or its name
+            Game v("value round = none\npatrol round speed=10\nemit at");
+            const EntityId points = v.scene.create("Its Posts");
+            v.scene.transform(v.scene.create("Post", points)).position = {4, 0, 0};
+            v.set("round", byName ? BehaviorValue(std::string("Its Posts")) : BehaviorValue(points));
+            v.run(0.8f);
+            CHECK(v.done.starts_with("!at"));
+        }
     }
     SUBCASE("look_at turns it, no faster than it may") {
         Game g("look_at Cart turn=90\nemit seen\nwait 9");

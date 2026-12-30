@@ -781,6 +781,10 @@ void entity_play(Context& ctx, EntityId e, i32 first, i32 count = 1, std::option
 AYANA_FUNCTION(Group = Entity, Method = find_child)
 std::optional<EntityId> entity_find_child(Context& ctx, EntityId e, std::string_view name);
 
+/// Its direct children, in the Hierarchy's order.
+AYANA_FUNCTION(Group = Entity, Method = children)
+std::vector<EntityId> entity_children(Context& ctx, EntityId e);
+
 /// Plays the object's Audio Source (from the start if it's playing).
 AYANA_FUNCTION(Group = Entity, Method = play_sound)
 void entity_play_sound(Context& ctx, EntityId e);
@@ -916,7 +920,7 @@ void assets_preload(Context& ctx, std::string_view path);
 AYANA_FUNCTION(Group = assets, Name = progress)
 float assets_progress(Context& ctx, std::string_view path);
 
-/// The text of a data file of the project: `.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml` or `.yaml`, by its path in Assets. They go into the
+/// The text of a data file of the project: `.json`, `.csv`, `.tsv`, `.txt`, `.xml`, `.toml`, `.yaml` or `.strings`, by its path in Assets. They go into the
 /// packaged game too. An error if there's no such file. Read it once, in `on_start`: it's read from the disk each time.
 AYANA_FUNCTION(Group = assets, Name = read_text)
 std::string assets_read_text(Context& ctx, std::string_view path);

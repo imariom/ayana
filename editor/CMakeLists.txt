@@ -160,6 +160,7 @@ add_executable(ayana-editor
     panels/SceneViewRulers.cpp
     panels/ColliderOverlay.cpp
     panels/ColliderEdit.cpp
+    panels/BehaviorPanel.cpp
     panels/MaterialGraphPanel.cpp
     panels/ShaderSettings.cpp
     panels/SpriteSkinEdit.cpp

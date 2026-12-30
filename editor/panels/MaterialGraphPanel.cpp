@@ -1,5 +1,6 @@
 #include "MaterialGraphPanel.h"
 #include "AnimatorFields.h"
+#include "GraphParts.h"
 #include "InspectorFields.h"
 
 #include "../app/Fonts.h"
@@ -27,11 +28,6 @@ using Node = ShaderGraph::Node;
 namespace {
 constexpr float kSide = 290.0f, kWide = 720.0f;
 
-u64 revisionOf(EditorContext& ctx, const std::string& path) {
-    const assets::AssetInfo* a = ctx.assets ? ctx.assets->find(path) : nullptr;
-    return a ? a->revision : 0;
-}
-
 const Color& colorOf(int width) {
     const ThemeColors& c = colors();
     return width == 1 ? c.wireNumber : width == 2 ? c.wirePair : width == 3 ? c.wireColor : c.wireFour;
@@ -45,40 +41,6 @@ std::string valueText(const math::vec4& v, int width) {
 std::string hexText(const math::vec4& v) {
     const auto byte = [](float f) { return static_cast<int>(std::lround(std::clamp(f, 0.0f, 1.0f) * 255.0f)); };
     return std::format("#{:02X}{:02X}{:02X}", byte(v.x), byte(v.y), byte(v.z));
-}
-
-std::string lower(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return out;
-}
-
-void heading(const char* text) {
-    ImGui::Dummy({0.0f, 6.0f});
-    ui::text(text, fonts().semibold, metrics().fontUi, colors().textPrimary.u32());
-    ImGui::Dummy({0.0f, 2.0f});
-}
-void wrapped(const std::string& text, const Color& color) {
-    ImGui::PushStyleColor(ImGuiCol_Text, color.vec4());
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextUnformatted(text.c_str());
-    ImGui::PopTextWrapPos();
-    ImGui::PopStyleColor();
-}
-// A text row; true when it's done.
-bool textRow(const char* label, std::string& value, const char* hint, std::string_view tooltip = {}) {
-    ImGui::PushID(label);
-    inspector::propertyLabel(label, tooltip);
-    const bool done = textField("##text", value, ImGui::GetContentRegionAvail().x, hint);
-    ImGui::PopID();
-    return done;
-}
-bool switchRow(const char* label, bool& value, std::string_view tooltip = {}) {
-    ImGui::PushID(label);
-    inspector::propertyLabel(label, tooltip);
-    const bool changed = ui::checkboxField("##on", value);
-    ImGui::PopID();
-    return changed;
 }
 } // namespace
 
