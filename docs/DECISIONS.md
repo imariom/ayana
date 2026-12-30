@@ -4150,6 +4150,116 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-407 What packages add to the editor (2026-12-30, TODO 7.2 d)
+
+* **In Lua, in `Packages/<id>/Editor`:** panels, menu items, Inspector sections, importers and Scene view tools. A project has its own in `Editor`. They're outside
+  Assets, so no game has them. The library is in [EXTENSIONS.md](EXTENSIONS.md).
+* **Lua and not C++:** it keeps working when the editor changes, loads in a moment, works the same on every system, and its sandbox keeps a stranger's package from the
+  rest of the computer. A C++ editor plugin would have none of these. Engine modules in C++ stay possible, as before.
+* **A Lua of its own for each package,** with a memory limit and a second for each call. One that fails is stopped by itself, and says why.
+* **Undo without being asked for:** after a call that pressed something or set something, the scene is compared with the last step. What a draw
+  function makes without either (`scene.spawn` in every frame) joins the next step. An extension that forgets undo still has it.
+* **Reading a file changes nothing in the project,** so installing a package can't either. The dialog says that a package adds to the editor.
+* **Controls are asked for in each frame** (`ui.button(...)` returns whether it's pressed), with the editor's own look: an extension can't choose colors or fonts.
+* **Opening another scene starts them again,** since they may hold objects of the old one.
+* The engine only knows of a host's library (`ScriptSystem::setHostLibrary`); all of this is in the editor.
+
+## D-406 The Packages panel (2026-12-30, TODO 7.2 c)
+
+* **Window > Packages** lists what the project has, with its version, source, author, license and what it holds, and says what's changed, missing or unmet.
+* **Nothing is installed unseen.** A package is fetched, then a dialog shows what's in it; the project changes when Install is pressed. C#, C++ and programs
+  get a warning, because nothing keeps them from the rest of the computer. Lua has its sandbox and gets none.
+* **Installing, updating and removing are one undo step each,** the lock file included. What was replaced waits in `Library/Deleted` like any deleted file.
+* **Getting missing packages asks nothing:** it's what the lock file says, to the byte, or an error.
+* **Update gets it from the same place again;** Version lists a repository's tags that are versions. There's no notice of new versions by itself: that would contact
+  other computers each time a project opens.
+* Fetching runs beside the editor, on a thread that never changes the project.
+
+## D-405 Where packages come from (2026-12-30, TODO 7.2 b)
+
+* **A folder, a `.zip` or a Git address,** with a tag, branch or commit, and a folder inside the repository when it holds several:
+  `https://host/talk.git#v1.2.0:packages/talk`. There's no shop and no server of ours.
+* **A copy goes into the project,** and is committed with it. A project opens, and builds, without a network. A link to a shared folder would be lighter, and
+  would break on the next computer.
+* **`Packages/packages.lock` says exactly which:** version, source, Git commit, and what the files add up to. One file, not a wish list and a lock: a
+  project's packages are few, and their versions are chosen by a person. Restoring gives the very same files or an error.
+* **Work isn't lost.** A package that was changed in the project, or that was never installed, is only replaced or removed with `--force`. The sum leaves out
+  `.meta` files, which the editor writes, and how lines end, which Git changes.
+* **All or nothing:** a package is fetched and checked in `Library/Packages`, then renamed into place.
+* **The user's own Git runs,** so its keys work, and never through a shell. Only `https://`, `ssh://`, `git@` and `file://`; no names or passwords in the
+  address, as the lock file is shared.
+* **What's in a `.zip` is not trusted:** names that lead out of the folder or that a system reserves, links, wrong sizes and sums are refused. The
+  decompression is stb_image's, which the engine has already.
+* **A missing need is said, not fetched:** a need names a package and a version, not a place to get it from.
+* `ayana-build PROJECT --add-package`, `--update-package`, `--remove-package`, `--restore-packages` and `--packages` do this for build machines; the editor's
+  Package Manager comes next.
+* Not here: downloading a `.zip` from an address, and checking who made a package.
+
+## D-404 Packages: a folder in the project (2026-12-30, TODO 7.2 a)
+
+* **`Packages/<id>`** holds a `package.ayana` (what it is, its version, what it needs) and an `Assets` folder. The project can be copied, committed and built
+  with nothing else to fetch.
+* **Its files are assets like the others,** at `Packages/<id>/...`: the asset database is where the paths are told apart, so scenes, prefabs, scripts,
+  sounds, materials and the packaged game know nothing of it. References are by Guid, as everywhere.
+* **C# of all packages is compiled into the game's own assembly.** One build and one hot reload; the price is that two packages can't have
+  a class of the same name in the same namespace.
+* **What can't be used is left out with a reason,** and the rest of the project opens. An id is a safe folder's name on every system, checked before it's part of a path.
+* If a project has files of its own in `Assets/Packages/<id>`, the package wins.
+* **Not here yet:** where packages come from (a folder, a zip, a Git address) and the lock file, C++ in packages, and what they add to the editor.
+
+## D-403 Dust Relay, and what it asked of the engine (2026-12-30, TODO 7.1 f)
+
+* **One game, not a test scene:** cells to fetch, air that runs out, a friend who helps. Each needs another part of multiplayer: objects that come and go,
+  values, messages, a camera of one's own, joining late, leaving with a cell on the back.
+* **The desert explorer, lighter.** The owner's character is 57 MB in fifteen files, 50 of them pictures. `make_explorer.py` puts the pieces on their one
+  skeleton, keeps each clip once and makes the pictures smaller: 7.4 MB. The pieces stay parts with their names, so gear can still be taken off. The other
+  samples of the milestone use the same file.
+* **`net.address()`** is new: a host has to tell the others what to type. It's the computer's address on its own network, a home's or an office's kind first,
+  and never a tunnel's (a VPN's), where nobody in the room gets in. It asks the system, not a service on the internet.
+* **`net.player_name` still knows who left,** or "Ben left" couldn't be said.
+* **Standing still, two computers away.** A joined character that stood on the ground kept hopping by a few millimeters: the host's answer about a
+  fall that was over pushed it up, which made the next difference. Now a fall that the host has ended is none to put right, and two
+  characters on the ground less than 3 cm apart in height are at the same one. Before, a jump could be missed because the character was "in the air".
+* **A script's second is its own.** The limit against endless loops counted the engine's time to read a model that a script asked for, which on a busy
+  or slow computer stopped the explorer's script for good. Reading and importing files is left out of it now.
+* Not in the sample: more than four players, and voice.
+
+## D-402 Play with several players (2026-12-30, TODO 7.1 e)
+
+* **The others are `ayana-player` windows,** not more games inside the editor: each has its own keyboard focus, scripts and memory, as on another
+  computer. The editor is the host, so what the Hierarchy and the Inspector show is the true game.
+* **The game is this computer's only:** it listens on 127.0.0.1, on a free port, with a password made for each Play. Nobody else can join, and the
+  system's firewall has nothing to ask.
+* **The scene as it's on screen.** With unsaved changes a copy goes to `Library/Players/unsaved.scene` for the others. The scene's file isn't touched.
+* **Lag and loss are made in the editor, both ways,** so the sliders work while playing and the other windows need not know.
+* The number of players isn't remembered when the editor closes: opening windows shouldn't come as a surprise the next day.
+* The others make no sound, save in `Library/Players/<number>`, and close when the game ends, also if the editor crashes.
+
+## D-401 Multiplayer for scripts (2026-12-30, TODO 7.1 d)
+
+* **The same script everywhere.** A script on a player's object reads that player's input through the usual `input.*`, at the host as well. So a
+  character made for one player moves right with several. Objects without a Network Object read this computer's.
+* **`net` answers in a game for one too,** as its host: a game doesn't need two versions of its rules.
+* **Input goes as what's held in each fixed step:** the project's actions, up to 12 keys, mouse buttons, the gamepad, and in 2D where the
+  mouse is in the world. Pressed and released follow from it, so a press is one press on both computers. A script adds what else it
+  moves by (`net.set_input`), the camera's direction above all: the host doesn't have that camera.
+* **Values on the object, messages for moments.** A value (`net.set`) reaches also who joins later; a message doesn't. Values and messages
+  are what events carry, no tables, the same in Lua, C# and C++.
+* **A message arrives as the event `"net:" + name`.** So a player can't set off the game's own events at the host by naming them.
+* **What only the host may do is an error elsewhere** when going on would leave the computers different (making a shared object, loading a scene), and
+  nothing where the same script runs on both (`net.set`, `destroy`).
+* **"net_ready" comes in each scene,** once it's shared: a scene's scripts are new, and make what each player has.
+* **Loaded scenes keep their Guids,** so an object of the scene file is the same one everywhere. They used to get new ones when a script
+  loaded them.
+* **The session outlives a run of the scripts:** `game.restart()` starts again for everyone, and only Stop, Quit and `net.leave` leave.
+* **`ayana-player --server`** is the headless player in real time, without an end. It says goodbye when it's stopped.
+* **What it weighs:** every packaged game holds the network library, 1.8 MB of it OpenSSL. The player is now linked without code that nothing
+  calls, which takes away more than half of what came: Meadow Dash is a 9.3 MB download and 23.0 MB on disk, The Lost Gate 14.4 and 34.8. Meadow Dash's
+  download limit went from 9 to 10 MB. Two players, one without a network, would save 0.9 MB and be two things to test.
+* ThreadSanitizer leaves out one function of GameNetworkingSockets (`AllocateNewRecvMessage`): it reads a count without its lock to turn a full queue
+  away early, and checks again with it.
+* **Not here yet:** the host judging a shot by what the player saw (D-400), and joining over the internet by a code.
+
 ## D-400 Movement: ahead of the host, and smooth (2026-12-30, TODO 7.1 c)
 
 * **One's own character runs ahead.** Each fixed step has a number and an input. It moves this player's objects at once, and goes to the

@@ -64,6 +64,7 @@ struct TypeInfo;
 namespace ayana::scripting {
 class SaveData; // SaveData.h
 class Analytics; // Analytics.h
+class Online;    // Online.h
 }
 
 namespace ayana::scripting::api {
@@ -171,6 +172,9 @@ struct Context {
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
     Analytics* analytics = nullptr; // analytics.* (D-383), ScriptSystem's
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
+    Online* online = nullptr;                  // net.* (D-401), ScriptSystem's; null outside Play mode
+    std::optional<math::vec3> pointerWorld;    // another player's mouse (D-401), while their object's script runs
+    CallbackValue taken;                       // what net_take found
     math::vec2 viewSize{16.0f, 9.0f}; // the game camera's visible size in world units
     double startTime = 0.0;           // steady-clock seconds when scripting started
     std::optional<double> simulatedTime; // set: time() returns it (headless playtests: deterministic, D-055)
@@ -1068,6 +1072,106 @@ std::optional<std::string> save_read(Context& ctx, std::string_view name);
 /// Deletes a save file. False if there was none.
 AYANA_FUNCTION(Group = save, Name = remove_file)
 bool save_remove_file(Context& ctx, std::string_view name);
+
+// --- net (TODO 7.1, D-401) ----------------------------------------------------------------------------------------
+// net.set, get, send, send_to, send_all, set_input and input take or give any value, so each language writes them on the Internal net_put
+// and net_take: Lua in LuaNet.cpp, C# in Ayana.Engine/Net.cs, C++ in Module.h.
+
+/// Starts a multiplayer game that others can join, with the scene as it is. This computer decides what happens, and is player 1. `players`: at
+/// most this many, with this one. `port`: what they type after the address. `name`: this player's. False if it can't: net.problem says why.
+AYANA_FUNCTION(Group = net, Name = host)
+bool net_host(Context& ctx, i32 players = 8, i32 port = 7777, std::string_view password = "", std::string_view name = "");
+
+/// Joins a game at an address ("192.168.1.20", "play.example.com:7777"). It takes a moment: the event "net_ready" comes when the host's scene is
+/// here, or "net_ended" with the reason. False if the address can't be one.
+AYANA_FUNCTION(Group = net, Name = join)
+bool net_join(Context& ctx, std::string_view address, std::string_view password = "", std::string_view name = "");
+
+/// Leaves the multiplayer game. When the host does, it ends for everyone.
+AYANA_FUNCTION(Group = net, Name = leave)
+void net_leave(Context& ctx);
+
+/// True in a multiplayer game: hosting it, or joined with the host's scene here.
+AYANA_FUNCTION(Group = net, Name = online)
+bool net_online(Context& ctx);
+
+/// True where the game is decided: at the host, and in a game for one. What only the host does goes behind it: `if net.is_host() then`.
+AYANA_FUNCTION(Group = net, Name = is_host)
+bool net_is_host(Context& ctx);
+
+/// The port a hosted game is on: what others type after this computer's address. With `port` 0, net.host picks a free one. 0 when not hosting.
+AYANA_FUNCTION(Group = net, Name = port)
+i32 net_port(Context& ctx);
+
+/// This computer's address on its network ("192.168.1.20"): what the others in the room type to join. "" without a network. Over the internet
+/// it's another one, the router's.
+AYANA_FUNCTION(Group = net, Name = address)
+std::string net_address(Context& ctx);
+
+/// Why the last net.host or net.join didn't work, or the game ended. "" when nothing went wrong.
+AYANA_FUNCTION(Group = net, Name = problem)
+std::string net_problem(Context& ctx);
+
+/// This computer's player: 1 at the host and in a game for one, 0 on a server.
+AYANA_FUNCTION(Group = net, Name = player)
+i32 net_player(Context& ctx);
+
+/// How many players there are.
+AYANA_FUNCTION(Group = net, Name = player_count)
+i32 net_player_count(Context& ctx);
+
+/// The number of one of the players: `index` is 1 to net.player_count. The numbers of those who left aren't given again. 0 if there's no such one.
+AYANA_FUNCTION(Group = net, Name = player_at)
+i32 net_player_at(Context& ctx, i32 index);
+
+/// A player's name, also after they left. "" when there was no such player.
+AYANA_FUNCTION(Group = net, Name = player_name)
+std::string net_player_name(Context& ctx, i32 player);
+
+/// Milliseconds to a player and back; -1 when it isn't known. Someone who joined can ask about the host, player 1.
+AYANA_FUNCTION(Group = net, Name = ping)
+i32 net_ping(Context& ctx, i32 player = 1);
+
+/// Who sent the message, inside a handler of net.send: the player's number.
+AYANA_FUNCTION(Group = net, Name = sender)
+i32 net_sender(Context& ctx);
+
+/// Shows a player the door. They read `why`. Only the host can.
+AYANA_FUNCTION(Group = net, Name = kick)
+void net_kick(Context& ctx, i32 player, std::string_view why = "");
+
+/// The player whose object it is, by its Network Object or the one above it. 1 is the host.
+AYANA_FUNCTION(Group = net, Name = owner)
+i32 net_owner(Context& ctx, EntityId e);
+
+/// Gives an object to a player: their input moves it. Only the host can; elsewhere nothing happens.
+AYANA_FUNCTION(Group = net, Name = set_owner)
+void net_set_owner(Context& ctx, EntityId e, i32 player);
+
+/// True if the object is this computer's player's. Always, in a game for one.
+AYANA_FUNCTION(Group = net, Name = mine)
+bool net_mine(Context& ctx, EntityId e);
+
+/// Tries a bad connection: what this computer sends takes `lag` milliseconds longer, and `loss` percent of it gets lost. 0 and 0 is as it is.
+AYANA_FUNCTION(Group = net, Name = simulate)
+void net_simulate(Context& ctx, i32 lag, float loss = 0.0f);
+
+/// Puts a value somewhere, for every language's net.set (what = 0), send (1), send_to (2), send_all (3) and set_input (4).
+AYANA_FUNCTION(Group = net, Name = put, Internal)
+void net_put(Context& ctx, i32 what, i64 entity, i32 player, std::string_view name, i32 kind, double number, math::vec3 vector, i64 value_entity, std::string_view text);
+
+/// Finds a value for net.get (what = 0) and net.input (4): its kind, 0 for none. Then net_taken_number, _vector and _text have it.
+AYANA_FUNCTION(Group = net, Name = take, Internal)
+i32 net_take(Context& ctx, i32 what, i64 entity, std::string_view name);
+/// The number, or 1 for true that net_take found.
+AYANA_FUNCTION(Group = net, Name = taken_number, Internal)
+double net_taken_number(Context& ctx);
+/// The vector that net_take found.
+AYANA_FUNCTION(Group = net, Name = taken_vector, Internal)
+math::vec3 net_taken_vector(Context& ctx);
+/// The text that net_take found.
+AYANA_FUNCTION(Group = net, Name = taken_text, Internal)
+std::string net_taken_text(Context& ctx);
 
 // --- input -------------------------------------------------------------------------------------------------
 

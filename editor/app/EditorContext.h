@@ -33,6 +33,14 @@
 
 struct ImFont;
 
+namespace ayana::scripting {
+class ScriptSystem;
+}
+
+namespace ayana::packaging {
+struct FetchedPackage;
+}
+
 namespace ayana::editor {
 
 class EditorCommands;
@@ -51,6 +59,8 @@ enum TileTool : int { kTileSelect = 0, kTileBrush, kTileRect, kTileFill, kTileEr
 enum class SceneViewSide : int { Perspective, Top, Bottom, Front, Back, Right, Left };
 inline constexpr const char* kSceneViewSides[] = {"Perspective", "Top", "Bottom", "Front", "Back", "Right", "Left"};
 
+class Extensions;
+class Packages;
 class SourceControl;
 
 // Project Settings' pages, in their order (D-344).
@@ -185,6 +195,10 @@ struct EditorContext {
     bool paused = false;
     bool timeTraveling = false; // a paused game shows its past (D-284): edits are off
     bool simulating = false; // Play without scripts (Run > Simulate Physics)
+    // Play with several players (D-402), and on a connection as bad as this: milliseconds there and back, and percent lost.
+    int playWith = 1;
+    float playLag = 0.0f, playLost = 0.0f;
+    const scripting::ScriptSystem* scripts = nullptr; // the game's
     bool waitForDebugger = false;    // Run > Wait for Debugger: Play holds OnStart until one attaches (D-064)
     bool waitingForDebugger = false; // Play started and is holding OnStart
     bool showGrid = true;
@@ -395,6 +409,16 @@ struct EditorContext {
         std::function<bool()> hasCSharpProject;
         std::function<void()> openCSharpProject;
     } assetOps;
+
+    Packages* packages = nullptr; // the project's packages (D-406)
+    Extensions* extensions = nullptr; // what packages and the project add to the editor (D-407)
+    std::string extensionTool;        // the Scene view tool of theirs that's in the hand; "": none
+    // Each is one undo step; an error, or "".
+    struct PackageOps {
+        std::function<void(bool zip)> choose; // the system's dialog for a folder or a .zip, then fetches it
+        std::function<std::string(const packaging::FetchedPackage&)> place;
+        std::function<std::string(const std::string& id)> remove;
+    } packageOps;
 
     SourceControl* git = nullptr; // the project's repository (D-337)
     // Before Git changes files, or keeps them: asks about unsaved changes first, then goes on.

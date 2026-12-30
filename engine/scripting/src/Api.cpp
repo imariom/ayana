@@ -1709,7 +1709,7 @@ math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point) {
     return {p.x * density, p.y * density};
 }
 
-math::vec3 input_mouse_world(Context& ctx) { return camera_screen_to_world(ctx, ctx.pointer); }
+math::vec3 input_mouse_world(Context& ctx) { return ctx.pointerWorld ? *ctx.pointerWorld : camera_screen_to_world(ctx, ctx.pointer); }
 
 std::optional<EntityId> camera_main(Context& ctx) { return ctx.scene ? some(ctx.scene->mainCamera()) : std::nullopt; }
 

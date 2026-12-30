@@ -3,6 +3,7 @@
 #include "ayana/core/Types.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -71,6 +72,8 @@ public:
 
     // Relative paths ("Audio/coin.wav") resolve against this folder.
     void setAssetRoot(std::filesystem::path root);
+    // Or this says where one is (a project with packages has several folders).
+    void setAssetFinder(std::function<std::filesystem::path(std::string_view)> finder);
 
     // Starts a sound (WAV, FLAC, MP3). Short files are decoded up front, long ones streamed.
     Voice play(std::string_view path, const PlayParams& params = {});

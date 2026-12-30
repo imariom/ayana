@@ -1,0 +1,7 @@
+{
+  "about": "Multiplayer (TODO 7.1, D-401): a server and a player who joins it, each a process of its own: events, a shared object with its owner and values of every kind, a player's own input at the host, messages both ways with values and objects, what only the host may do, and leaving.",
+  "seconds": 20,
+  "server": true,
+  "expect": {"exit": "quit"},
+  "script": "Driver"
+}

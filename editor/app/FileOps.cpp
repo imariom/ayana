@@ -1,3 +1,4 @@
+#include "Extensions.h"
 #include "FileOps.h"
 
 #include "EditorApp.h"
@@ -51,7 +52,9 @@ void EditorApp::installFileOps() {
     ops.fixed = [this](const fs::path& p) {
         if (!m_project) return true;
         const fs::path root = m_project->root;
-        return p == root || p == root / "project.ayana" || p == m_assets.root() || within(p, root / "Library") || !within(p, root);
+        for (const assets::Package& pack : m_assets.packages()) // a package goes as a whole
+            if (p == pack.root || p == pack.root / "Assets") return true;
+        return p == root || p == m_project->packagesDir() || p == root / "project.ayana" || p == m_assets.root() || within(p, root / "Library") || !within(p, root);
     };
     const auto move = [this](const fs::path& from, const fs::path& to) -> std::string {
         std::error_code ec;
@@ -136,6 +139,10 @@ void EditorApp::installFileOps() {
         std::vector<fs::path> made;
         m_commands.beginStep("Import " + listed(from));
         for (const fs::path& src : from) {
+            if (m_ctx.extensions->imports(src)) { // a package reads these (D-407)
+                m_ctx.extensions->import(src, folder, made);
+                continue;
+            }
             const fs::path to = freeName(folder, src.stem().string(), src.extension().string());
             std::error_code ec;
             if (within(folder, src)) ec = std::make_error_code(std::errc::invalid_argument); // a folder into itself
@@ -225,14 +232,12 @@ void dragFiles(EditorContext& ctx, const std::vector<fs::path>& files) {
     if (files.empty() || !ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) return;
     ctx.draggedFiles = files;
     // The first one is what a scene or a field takes, when it's an asset.
-    std::error_code ec;
-    const fs::path rel = ctx.assets && ctx.assets->isOpen() ? files[0].lexically_relative(ctx.assets->root()) : fs::path();
-    const std::string asset = rel.generic_string();
-    if (!asset.empty() && *rel.begin() != ".." && ctx.assets->find(asset)) ImGui::SetDragDropPayload(kPayloadAsset, asset.data(), asset.size());
+    const std::string asset = ctx.assets ? ctx.assets->assetPath(files[0]) : std::string();
+    if (!asset.empty() && ctx.assets->find(asset)) ImGui::SetDragDropPayload(kPayloadAsset, asset.data(), asset.size());
     else ImGui::SetDragDropPayload(kPayloadFile, "", 1);
     { // the font goes before the tooltip does
         ui::PathFont pathFont;
-        if (files.size() == 1) ImGui::TextUnformatted((asset.empty() || *rel.begin() == ".." ? files[0].filename().string() : asset).c_str());
+        if (files.size() == 1) ImGui::TextUnformatted((asset.empty() ? files[0].filename().string() : asset).c_str());
         else ImGui::Text("%d files", static_cast<int>(files.size()));
     }
     ImGui::EndDragDropSource();

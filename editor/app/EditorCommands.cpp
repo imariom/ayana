@@ -1160,6 +1160,10 @@ void EditorCommands::endStep() {
     commit();
 }
 
+void EditorCommands::markIfChanged(std::string_view name) {
+    if (!m_baseline || !scene::diffScenes(*m_baseline, *m_ctx.scene).empty()) markEdit(name);
+}
+
 void EditorCommands::commit() {
     if (!m_baseline) {
         resetBaseline();

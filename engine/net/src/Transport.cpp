@@ -10,8 +10,13 @@
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #else
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <sys/socket.h>
 #endif
 
@@ -23,6 +28,7 @@
 #include <set>
 #include <thread>
 #include <utility>
+#include <vector>
 
 // GameNetworkingSockets (D-398): connections over UDP, encrypted, with messages that arrive and ones that may not. It has a thread of its own,
 // from the first Transport to the last; what's here runs in poll().
@@ -47,6 +53,9 @@ void applyConditions() {
     setGlobal<float>(k_ESteamNetworkingConfig_FakePacketJitter_Send_Avg, k_ESteamNetworkingConfig_Float, jitter);
     setGlobal<float>(k_ESteamNetworkingConfig_FakePacketJitter_Send_Max, k_ESteamNetworkingConfig_Float, jitter * 4.0f);
     setGlobal<float>(k_ESteamNetworkingConfig_FakePacketJitter_Send_Pct, k_ESteamNetworkingConfig_Float, jitter > 0.0f ? 100.0f : 0.0f);
+    const bool in = g_conditions.received;
+    setGlobal<int32>(k_ESteamNetworkingConfig_FakePacketLag_Recv, k_ESteamNetworkingConfig_Int32, in ? std::clamp(g_conditions.lagMs, 0, 2000) : 0);
+    setGlobal<float>(k_ESteamNetworkingConfig_FakePacketLoss_Recv, k_ESteamNetworkingConfig_Float, in ? std::clamp(g_conditions.lossPercent, 0.0f, 100.0f) : 0.0f);
 }
 
 int g_users = 0;
@@ -140,16 +149,17 @@ public:
         stopLibrary();
     }
 
-    bool listen(u16 port, u16& actual, std::string& error) override {
+    bool listen(u16 port, bool local, u16& actual, std::string& error) override {
         SteamNetworkingIPAddr any;
         any.Clear();
-        any.m_port = port;
+        if (local) any.SetIPv4(0x7f000001, port);
+        else any.m_port = port;
         auto options = common();
         // Port 0 is "any free one", which the library doesn't have: it's looked for among the ones no program is known by.
         std::random_device random;
         for (int tries = port ? 1 : 32; tries > 0 && m_listener == k_HSteamListenSocket_Invalid; --tries) {
             if (port == 0) any.m_port = static_cast<uint16>(49152 + random() % 16384);
-            if (taken(any.m_port)) continue;
+            if (!local && taken(any.m_port)) continue;
             m_listener = sockets()->CreateListenSocketIP(any, static_cast<int>(options.size()), options.data());
         }
         m_group = sockets()->CreatePollGroup();
@@ -360,6 +370,46 @@ void simulate(const Conditions& conditions) {
 std::unique_ptr<Transport> makeTransport(std::string& error) {
     if (!startLibrary(error)) return nullptr;
     return std::make_unique<GnsTransport>();
+}
+
+std::string addressHere() {
+    // A home's or an office's addresses first; tunnels are left out: others in the room can't get in through one.
+    std::string best;
+    int bestRank = 0;
+    const auto offer = [&](const sockaddr* at) {
+        if (!at || at->sa_family != AF_INET) return;
+        const in_addr& ip = reinterpret_cast<const sockaddr_in*>(at)->sin_addr;
+        const u32 n = ntohl(ip.s_addr);
+        const int rank = (n >> 16) == 0xC0A8 ? 5 : (n >> 24) == 10 ? 4 : (n >> 20) == 0xAC1 ? 3 : (n >> 16) == 0xA9FE ? 1 : 2; // 192.168, 10, 172.16 to 31, and 169.254 last
+        char text[INET_ADDRSTRLEN] = {};
+        if (rank <= bestRank || !inet_ntop(AF_INET, &ip, text, sizeof(text))) return;
+        best = text;
+        bestRank = rank;
+    };
+#if defined(_WIN32)
+    ULONG size = 32 * 1024;
+    std::vector<u64> room(size / sizeof(u64));
+    const auto adapters = [&] { return reinterpret_cast<IP_ADAPTER_ADDRESSES*>(room.data()); };
+    const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    ULONG got = GetAdaptersAddresses(AF_INET, flags, nullptr, adapters(), &size);
+    if (got == ERROR_BUFFER_OVERFLOW) {
+        room.resize(size / sizeof(u64) + 1);
+        got = GetAdaptersAddresses(AF_INET, flags, nullptr, adapters(), &size);
+    }
+    if (got != NO_ERROR) return {};
+    for (const IP_ADAPTER_ADDRESSES* a = adapters(); a; a = a->Next) {
+        if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK || a->IfType == IF_TYPE_TUNNEL || a->IfType == IF_TYPE_PPP) continue;
+        for (const IP_ADAPTER_UNICAST_ADDRESS* u = a->FirstUnicastAddress; u; u = u->Next) offer(u->Address.lpSockaddr);
+    }
+#else
+    ifaddrs* all = nullptr;
+    if (getifaddrs(&all) != 0) return {};
+    for (const ifaddrs* a = all; a; a = a->ifa_next) {
+        if ((a->ifa_flags & IFF_UP) && (a->ifa_flags & IFF_RUNNING) && !(a->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT))) offer(a->ifa_addr);
+    }
+    freeifaddrs(all);
+#endif
+    return best;
 }
 
 } // namespace ayana::net

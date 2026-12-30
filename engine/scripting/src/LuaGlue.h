@@ -4,6 +4,7 @@
 // what they give back. Internal to the scripting module.
 
 #include "ayana/scripting/Api.h"
+#include "ayana/scripting/LuaHost.h"
 
 #include <lua.h>
 #include <lualib.h>
@@ -14,11 +15,8 @@ namespace ayana::scripting::lua {
 
 // --- Implemented in ScriptSystem.cpp ---
 api::Context& context(lua_State* L);
-scene::EntityId checkEntity(lua_State* L, int idx); // a live entity (an error otherwise)
-math::vec3 checkVec(lua_State* L, int idx);
+// checkEntity, pushEntity, checkVec and pushVec: LuaHost.h
 math::vec2 checkVec2(lua_State* L, int idx);
-void pushEntity(lua_State* L, scene::EntityId e); // nil for no entity
-void pushVec(lua_State* L, const math::vec3& v);
 void pushVec2(lua_State* L, const math::vec2& v); // a vector with z = 0
 // Raises the API's error, if the last call failed, as a Lua error.
 void raise(lua_State* L);
@@ -32,6 +30,15 @@ int jsonEncode(lua_State* L);
 int jsonDecode(lua_State* L);
 int saveSet(lua_State* L);
 int saveGet(lua_State* L);
+
+// --- Implemented in LuaNet.cpp (D-401) ---
+int netSet(lua_State* L);
+int netGet(lua_State* L);
+int netSend(lua_State* L);
+int netSendTo(lua_State* L);
+int netSendAll(lua_State* L);
+int netSetInput(lua_State* L);
+int netInput(lua_State* L);
 
 // --- Generated (LuaApi.g.cpp) ---
 // e.<key>: pushes an API property's value or method and returns true; false if `key` isn't one.

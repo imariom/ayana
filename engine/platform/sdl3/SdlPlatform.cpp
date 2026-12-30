@@ -16,6 +16,30 @@
 #include <unordered_map>
 
 namespace ayana::platform {
+
+int runProgram(const std::vector<std::string>& args, std::string* output, bool errors) {
+    if (args.empty()) return -1;
+    std::vector<const char*> argv;
+    for (const std::string& a : args) argv.push_back(a.c_str());
+    argv.push_back(nullptr);
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+    if (errors) SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
+    else SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_Process* process = SDL_CreateProcessWithProperties(props);
+    SDL_DestroyProperties(props);
+    if (!process) return -1;
+    size_t size = 0;
+    int code = -1;
+    void* data = SDL_ReadProcess(process, &size, &code); // reads to the end, then waits for it
+    if (data && output) output->assign(static_cast<const char*>(data), size);
+    SDL_free(data);
+    SDL_DestroyProcess(process);
+    return code;
+}
+
 namespace {
 
 Key translateScancode(SDL_Scancode sc) {
@@ -148,6 +172,16 @@ public:
         const SDL_DisplayID d = SDL_GetDisplayForWindow(m_window);
         SDL_SetWindowPosition(m_window, static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(d)),
                               static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(d)));
+        SDL_SyncWindow(m_window);
+    }
+    void placeInRow(i32 index) override {
+        SDL_Rect usable{};
+        if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(m_window), &usable) || usable.w <= 0 || usable.h <= 0) return;
+        int top = 0, left = 0, bottom = 0, right = 0;
+        SDL_GetWindowBordersSize(m_window, &top, &left, &bottom, &right);
+        const int each = usable.w / 3, w = each - left - right - 8, h = w * 9 / 16;
+        SDL_SetWindowSize(m_window, w, h);
+        SDL_SetWindowPosition(m_window, usable.x + usable.w - each * (index % 3 + 1) + left + 4, usable.y + usable.h - h - bottom - 4);
         SDL_SyncWindow(m_window);
     }
     void fillScreen() override {
@@ -311,6 +345,27 @@ private:
 #if defined(SDL_PLATFORM_APPLE)
     SDL_MetalView m_metalView = nullptr;
 #endif
+};
+
+class SdlProgram final : public Program {
+public:
+    explicit SdlProgram(SDL_Process* process) : m_process(process) {}
+    ~SdlProgram() override { SDL_DestroyProcess(m_process); }
+    SdlProgram(const SdlProgram&) = delete;
+    SdlProgram& operator=(const SdlProgram&) = delete;
+    bool running() override { return !SDL_WaitProcess(m_process, false, nullptr); }
+    void stop() override { SDL_KillProcess(m_process, false); }
+    void kill() override { SDL_KillProcess(m_process, true); }
+    std::string output() override {
+        std::string text;
+        SDL_IOStream* out = SDL_GetProcessOutput(m_process);
+        char part[4096];
+        for (size_t n = 0; out && text.size() < 256 * 1024 && (n = SDL_ReadIO(out, part, sizeof(part))) > 0;) text.append(part, n);
+        return text;
+    }
+
+private:
+    SDL_Process* m_process;
 };
 
 class SdlPlatform final : public Platform {
@@ -508,8 +563,8 @@ public:
         SDL_DestroyProcess(process); // only our handle: the program goes on
         return true;
     }
-    int runProcess(const std::vector<std::string>& args, std::string* output, bool errors) override {
-        if (args.empty()) return -1;
+    std::unique_ptr<Program> startProgram(const std::vector<std::string>& args) override {
+        if (args.empty()) return nullptr;
         std::vector<const char*> argv;
         for (const std::string& a : args) argv.push_back(a.c_str());
         argv.push_back(nullptr);
@@ -517,19 +572,12 @@ public:
         SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
         SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
         SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
-        if (errors) SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
-        else SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+        SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
         SDL_Process* process = SDL_CreateProcessWithProperties(props);
         SDL_DestroyProperties(props);
-        if (!process) return -1;
-        size_t size = 0;
-        int code = -1;
-        void* data = SDL_ReadProcess(process, &size, &code); // reads to the end, then waits for it
-        if (data && output) output->assign(static_cast<const char*>(data), size);
-        SDL_free(data);
-        SDL_DestroyProcess(process);
-        return code;
+        return process ? std::make_unique<SdlProgram>(process) : nullptr;
     }
+    int runProcess(const std::vector<std::string>& args, std::string* output, bool errors) override { return runProgram(args, output, errors); }
     bool revealInFileManager(std::string_view path) override {
 #if defined(AYANA_COCOA)
         return cocoa::revealInFinder(std::string(path));

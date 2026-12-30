@@ -1,0 +1,9 @@
+# Ayana project settings (key = value)
+name = DustRelay
+start_scene = Scenes/Main.scene
+engine_version = 0.1.0
+targets = macOS, Windows, Linux
+layer.0 = Default
+action.use = button: e, pad_x
+action.sprint = button: shift, pad_left_shoulder
+action.jump = button: space, pad_a

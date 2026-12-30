@@ -173,7 +173,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     if (!project) return false;
     closeProject();
     m_project = std::move(project);
-    if (!m_assets.open(m_project->assetsDir())) {
+    if (!m_assets.open(m_project->assetsDir(), m_project->packagesDir())) {
         m_project.reset();
         return false;
     }
@@ -200,7 +200,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
         if (m_options.mute || m_options.maxFrames > 0) m_audio.setMasterVolume(0.0f);
         m_ctx.audio = &m_audio;
     }
-    m_audio.setAssetRoot(m_project->assetsDir());
+    m_audio.setAssetFinder([this](std::string_view path) { return m_assets.absolutePath(path); });
     m_ctx.project = &*m_project;
     m_recovery.open(m_project->root);
     // Before any game code builds or loads: what an earlier session didn't get to save.

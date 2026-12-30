@@ -121,7 +121,8 @@ struct Party {
     }
     void frame() { // in real time
         for (Computer* c : {&host, &ann, &ben}) c->frame();
-        next += std::chrono::microseconds(16667);
+        // Never several at once to catch up, after a stall of a busy computer: that would make the 150 ms longer than they are.
+        next = std::max(next + std::chrono::microseconds(16667), std::chrono::steady_clock::now());
         std::this_thread::sleep_until(next);
     }
     void run(float seconds) {
@@ -142,6 +143,15 @@ TEST_CASE("movement: ahead of the host, and where it says, at 150 ms with loss" 
     CHECK_FALSE(p.ann.scene.get<CharacterController3D>(hers)->led);
     CHECK(p.ben.scene.get<CharacterController3D>(seen)->led);
     p.run(1.0f);
+
+    // Standing still is standing still: it isn't lifted off the ground and dropped again by what the host says.
+    int lifted = 0;
+    for (int i = 0; i < 60; ++i) {
+        p.frame();
+        const auto* c = p.ann.scene.get<CharacterController3D>(hers);
+        if (!c->onGround || c->velocity.y != 0.0f) ++lifted;
+    }
+    CHECK(lifted == 0);
 
     // It answers in the next step, long before the host can have heard of it.
     const vec3 before = p.ann.at(hers);

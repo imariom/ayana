@@ -25,7 +25,7 @@ using scene::Transform;
 
 namespace {
 
-// From the host, but the last two.
+// From the host, but the last three.
 enum Kind : u8 {
     kScene = 1, // this scene now
     kMade,      // objects, and all that's shared of them
@@ -36,6 +36,7 @@ enum Kind : u8 {
     kOwn,       // to one player: where the host has their objects, and after which of their inputs. May get lost
     kReady,     // to the host: the scene is loaded
     kInputs,    // to the host: the last few steps' input. May get lost
+    kSaid,      // both ways: the game's own
 };
 
 constexpr usize kPacket = 1100;          // what surely fits one packet: a part of the moves lost isn't all of them
@@ -45,6 +46,7 @@ constexpr usize kInputsAgain = 8;         // steps' input in each message: this 
 constexpr usize kMostWaiting = 12;        // steps' input the host keeps for a player: more only makes them late
 constexpr usize kPlacesKept = 64;
 constexpr float kPull = 0.15f;            // of what a player's object is off goes with each answer: 60 a second, so half in 4 steps
+constexpr float kRestsAlike = 0.03f;     // two characters on the ground: the same height, as far as anyone can tell
 constexpr float kFarOff = 3.0f;           // world units: further than this it's put right at once
 constexpr usize kMostParts = 60, kLongestName = 256, kLongestPath = 1024;
 
@@ -224,6 +226,7 @@ struct SharedScene::Impl {
             math::vec3 position;
             math::quat rotation;
             math::vec3 velocity;
+            bool grounded = false;
         };
         std::vector<One> objects;
     };
@@ -231,6 +234,8 @@ struct SharedScene::Impl {
     float error = 0.0f;
     double hostNow = 0.0, late = 0.0, shown = 0.0; // in the host's steps: now, by how much what's heard is late at worst, and what's shown
     std::deque<Event> events;
+    std::vector<std::pair<PlayerId, Bytes>> toSay; // at the end of the frame
+    std::deque<std::pair<PlayerId, Bytes>> heardSaid;
     Traffic traffic;
 
     Impl(Session& s, scene::Scene& sc, Hooks h) : session(s), scene(sc), hooks(std::move(h)) {}
@@ -238,7 +243,7 @@ struct SharedScene::Impl {
     void say(PlayerId to, const Writer& w, Delivery how = Delivery::Sure) {
         session.send(to, w.data(), how);
         ++traffic.messages;
-        traffic.bytes += w.size();
+        traffic.bytesOut += w.size();
     }
     void tell(const Writer& w, Delivery how = Delivery::Sure) {
         for (const auto& [player, v] : viewers)
@@ -756,6 +761,7 @@ struct SharedScene::Impl {
         case kGone: return readGone(r);
         case kMoves: return readMoves(r);
         case kOwn: return readOwn(r);
+        case kSaid: heardSaid.emplace_back(kHost, Bytes(bytes.begin() + 5, bytes.end())); return true;
         default: return false;
         }
     }
@@ -798,6 +804,7 @@ struct SharedScene::Impl {
                     all.count(id);
                     for (const float f : {t.position.x, t.position.y, t.position.z, t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w, velocity.x, velocity.y, velocity.z})
                         all.real(f);
+                    all.number<u8>(groundedOf(o.entity) ? 1 : 0);
                     if (++n; all.size() > kPacket - 64) break; // nobody steers that many
                 }
                 w.count(n);
@@ -888,7 +895,12 @@ struct SharedScene::Impl {
             Object* o = object(told.id);
             const auto was = std::ranges::find(ahead.front().objects, told.id, &Ahead::One::id);
             if (!o || !own(*o) || was == ahead.front().objects.end()) continue;
-            const math::vec3 off = told.position - was->position, faster = told.velocity - was->velocity;
+            math::vec3 off = told.position - was->position, faster = told.velocity - was->velocity;
+            // Two computers never land in the very same step. A fall that the host has ended is none to put right: it ends here as well, or
+            // has, and a push up now would only lift the character off the ground again. Nor do they rest at the very same height.
+            const bool standing = groundedOf(o->entity);
+            if ((told.grounded && was->velocity.y <= 0.0f) || (standing && told.velocity.y <= 0.0f)) faster.y = 0.0f;
+            if (told.grounded && standing && std::abs(off.y) < kRestsAlike) off.y = 0.0f;
             const float far = math::length(off);
             error = std::max(error, far);
             Transform now = scene.transform(o->entity);
@@ -920,6 +932,7 @@ struct SharedScene::Impl {
             const math::vec3 turn = readVec3(r);
             one.rotation = {turn.x, turn.y, turn.z, r.real()};
             one.velocity = readVec3(r);
+            one.grounded = r.number<u8>() != 0;
             if (!r.ok() || id > ~u32{0} || !finite(one.position) || !finite(turn) || !std::isfinite(one.rotation.w) || !finite(one.velocity)) return false;
             one.id = static_cast<u32>(id);
             a.objects.push_back(one);
@@ -949,6 +962,10 @@ struct SharedScene::Impl {
         const u32 of = r.number<u32>();
         Viewer& v = viewers[from];
         if (r.ok() && kind == kInputs) return of != epoch || !v.ready || readInputs(r, v);
+        if (r.ok() && kind == kSaid) {
+            if (of == epoch && v.ready) heardSaid.emplace_back(from, Bytes(bytes.begin() + 5, bytes.end()));
+            return true;
+        }
         if (kind != kReady || !r.done()) return false;
         if (of != epoch || v.ready) return true; // of the scene before: another one is on its way
         v = {};
@@ -993,7 +1010,7 @@ void SharedScene::receive(float dt) {
     Message message;
     while (m->session.nextMessage(message)) {
         ++m->traffic.messages;
-        m->traffic.bytes += message.bytes.size();
+        m->traffic.bytesIn += message.bytes.size();
         if (m->session.hosting()) {
             if (m->session.player(message.from) && !m->hearPlayer(message.from, message.bytes)) {
                 log::warn("Player {} sent something wrong", message.from);
@@ -1017,6 +1034,33 @@ void SharedScene::beginStep() {
 void SharedScene::send() {
     if (m->session.hosting() && m->epoch > 0) m->sendChanges();
     else if (m->session.state() == State::Joined) m->sendInputs();
+    for (const auto& [to, bytes] : std::exchange(m->toSay, {})) {
+        Writer w;
+        w.number<u8>(kSaid);
+        w.number(m->epoch);
+        w.bytes(bytes);
+        if (!m->session.hosting()) {
+            if (m->whole) m->say(kHost, w);
+        } else if (to == kNobody) {
+            m->tell(w);
+        } else if (const auto at = m->viewers.find(to); at != m->viewers.end() && at->second.ready) {
+            m->say(to, w);
+        }
+    }
+}
+
+bool SharedScene::shares(EntityId e) const { return m->ids.contains(e); }
+
+void SharedScene::say(std::span<const u8> bytes, PlayerId to) {
+    if (m->session.online()) m->toSay.emplace_back(to, Bytes(bytes.begin(), bytes.end()));
+}
+
+bool SharedScene::nextSaid(PlayerId& from, std::vector<u8>& bytes) {
+    if (m->heardSaid.empty()) return false;
+    from = m->heardSaid.front().first;
+    bytes = std::move(m->heardSaid.front().second);
+    m->heardSaid.pop_front();
+    return true;
 }
 
 std::span<const u8> SharedScene::inputOf(PlayerId player) const {

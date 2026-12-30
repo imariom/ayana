@@ -71,6 +71,12 @@ CS_HANDWRITTEN = {
              "`Get(string key, Value fallback = default)` returns it, or `fallback`. A shipped game saves per user "
              "(`%APPDATA%`, `~/Library/Application Support`, `~/.local/share`); the editor's Play mode and headless "
              "playtests save in `<project>/Library/SaveData` (Run > Clear Save Data empties it)."),
+    "net": ("Net", {},
+            "Plus seven hand-written in `managed/Ayana.Engine/Net.cs` (D-401), for any `Value`: `Set(Entity entity, string name, Value value)` and "
+            "`Get(Entity entity, string name, Value fallback = default)`, a shared value of an object with a Network Object; `Send(string name, "
+            "Value value = default)` to the host, `SendTo(int player, string name, Value value = default)` and `SendAll(string name, Value value = "
+            "default)`, heard with `Events.On(\"net:\" + name, ...)`; and `SetInput(string name, Value value)` and `Input(Entity entity, string "
+            "name, Value fallback = default)`, more of a player's input than keys and actions. docs/SCRIPTING.md, Multiplayer."),
     "tween": ("Tween", {},
               "Plus `To`, hand-written in `managed/Ayana.Engine/Tween.cs` (M3-G step 12): "
               "`To(Entity target, string field, float value, double seconds, string ease = \"linear\", double delay = 0, "

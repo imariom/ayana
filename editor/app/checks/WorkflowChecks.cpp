@@ -10,6 +10,7 @@
 #include "../Widgets.h"
 
 #include <ayana/render/TerrainCache.h>
+#include <ayana/scene/ScriptList.h>
 #include <ayana/scene/Terrain3D.h>
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
@@ -74,7 +75,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -807,6 +808,60 @@ void EditorApp::debugWorkflow() {
         });
     }
 
+    if (name == "network") { // Play with two players: a real second window joins this game (D-402)
+        static const auto status = [this] { return m_scripts.onlineStatus(); };
+        w.then(3, [this] { showPanel("Network"); });
+        w.then(6, [] {});
+        hover("network.players", 0.375f); // the 2
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(3, [this, expect] {
+            expect(m_ctx.playWith == 2, "the panel's 2 is Play with two players");
+            scene::addScript(m_scene, m_scene.create("Together"), scene::ScriptLanguage::Lua, "Scripts/together.lua");
+            m_scene.create("OnlyOnScreen"); // not in the file
+            m_commands.markEdit("A game for two");
+        });
+        w.then(3, [this, expect] {
+            expect(m_commands.dirty(), "the scene has changes that aren't saved");
+            play();
+            expect(status().hosting && status().players.size() == 1 && m_others.running() == 1, "Play hosts, and starts one more player");
+            m_scripts.execute("events.on('net:unsaved', function() game.state.told = net.sender() end)");
+        });
+        w.until([] { return status().players.size() == 2; });
+        w.then(1, [this, expect] {
+            expect(status().players.size() == 2, "who joins");
+            showPanel("Network");
+        });
+        w.until([this] { return m_scripts.execute("game.state.told").text == "2"; });
+        w.then(1, [this, expect] {
+            expect(m_scripts.execute("game.state.told").text == "2", "and plays the scene that's on screen, not the file's");
+            expect(status().objects == 2, "each has a shared hero");
+        });
+        hover("network.lag", 0.4f);
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(2, [this, expect] { expect(m_ctx.playLag >= 150.0f && m_ctx.playLag <= 250.0f, std::format("the Lag slider ({} ms)", m_ctx.playLag)); });
+        w.until([this] { return status().players.size() == 2 && static_cast<float>(status().players[1].pingMs) >= m_ctx.playLag * 0.8f; });
+        w.then(1, [this, expect] {
+            const auto s = status();
+            const int ping = s.players.size() == 2 ? s.players[1].pingMs : -1;
+            expect(static_cast<float>(ping) >= m_ctx.playLag * 0.8f, std::format("makes the ping what it says ({} ms)", ping));
+            m_scripts.execute("game.restart()");
+        });
+        w.then(60, [] {});
+        w.until([] { return status().objects == 2; });
+        w.then(1, [this, expect] {
+            expect(m_ctx.playing && status().players.size() == 2 && status().objects == 2 && m_others.running() == 1, "game.restart() keeps everyone, with a hero each");
+            if (m_options.screenshotPath.empty()) stop();
+        });
+        w.then(1, [this, expect] {
+            if (!m_options.screenshotPath.empty()) return;
+            expect(!m_ctx.playing && m_others.running() == 0 && !status().online, "Stop ends it for everyone");
+            m_ctx.playWith = 1;
+            m_ctx.playLag = 0.0f;
+        });
+    }
+
     if (name == "shapes") { // a path's points and curves with the mouse, and the other kinds of shape (D-379)
         static scene::EntityId ground;
         static const auto shape = [this]() -> scene::Shape2D& { // never null: an undo too many removes it
@@ -1077,6 +1132,263 @@ void EditorApp::debugWorkflow() {
         w.then(1, [this] { m_ctx.ground.kind = EditorContext::GroundTool::Kind::Raise; });
         aim(0.5f, 0.6f);
         w.then(6, [] {});
+    }
+
+    if (name == "packages") { // the Packages panel (D-406)
+        static std::filesystem::path away;
+        away = m_project->root.parent_path() / "talk";
+        const auto write = [](const char* version, const char* script) {
+            std::filesystem::create_directories(away / "Assets" / "Scripts");
+            std::ofstream(away / "package.ayana") << "id = studio.talk\nname = Talk\nversion = " << version
+                                                  << "\ndescription = People who say things\nauthor = A Studio\nlicense = MIT\nneeds.studio.quests = 1.0\n";
+            std::ofstream(away / "Assets" / "Scripts" / "talk.lua") << script;
+            std::ofstream(away / "Assets" / "Scripts" / "Talker.cs") << "// nothing yet\n";
+        };
+        // Its thread works beside the editor: at most ten seconds.
+        const auto until = [expect](std::string what, std::function<bool()> yes) {
+            for (int i = 0; i < 100; ++i)
+                w.then(1, [yes] { if (!yes()) std::this_thread::sleep_for(std::chrono::milliseconds(100)); });
+            w.then(1, [expect, what, yes] { expect(yes(), what); });
+        };
+        const auto version = [this]() -> std::string {
+            const auto info = m_packages->info();
+            return info->items.size() == 1 ? info->items[0].package.version : std::string();
+        };
+        const auto script = [this] { return m_assets.find("Packages/studio.talk/Scripts/talk.lua"); };
+        const auto shown = [](const char* rect) { return [rect] { return w.find(rect) != nullptr; }; };
+        w.then(1, [this, write] {
+            write("1.0", "-- one\n");
+            showPanel("Packages");
+        });
+        until("a project without packages says so", [this] { return m_packages->info()->looked && m_packages->info()->items.empty(); });
+        w.then(1, [this] { m_packages->fetch(away.string()); });
+        until("what a package holds is shown first", shown("dialog.ok"));
+        w.then(4, [this, expect] { expect(!std::filesystem::exists(m_project->packagesDir()), "and nothing is in the project yet"); });
+        click("dialog.ok");
+        until("Install puts it in the project", [version, script] { return version() == "1.0" && script(); });
+        w.then(1, [this, expect] {
+            expect(m_packages->info()->problems.size() == 1, "what it needs and isn't there is said");
+            m_commands.undo();
+        });
+        until("undo takes it out", [this, script] { return m_packages->info()->items.empty() && !script(); });
+        w.then(1, [this, expect] {
+            expect(!std::filesystem::exists(m_project->packagesDir() / "packages.lock"), "with its lock file");
+            m_commands.redo();
+        });
+        until("redo puts it back", [version, script] { return version() == "1.0" && script(); });
+        w.then(1, [write] { write("1.1", "-- two\n"); });
+        w.then(4, [] {});
+        click("packages.update");
+        until("an update is shown first too", shown("dialog.ok"));
+        w.then(4, [] {});
+        click("dialog.ok");
+        until("Update replaces it", [version] { return version() == "1.1"; });
+        w.then(1, [this] { m_commands.undo(); });
+        until("one undo goes back to the version before", [version] { return version() == "1.0"; });
+        w.then(1, [this] { std::filesystem::remove_all(m_project->packagesDir() / "studio.talk"); });
+        w.then(1, [write] { write("1.0", "-- one\n"); });
+        until("one that's missing is noticed", [this] { return m_packages->info()->items.size() == 1 && m_packages->info()->items[0].missing; });
+        w.then(4, [] {});
+        click("packages.restore");
+        until("Get It brings it back, and asks nothing", [this, version] { return version() == "1.0" && !m_packages->info()->items[0].missing; });
+        w.then(4, [this, expect] {
+            expect(!w.find("dialog.ok"), "no dialog is left");
+            expect(m_packages->error().empty(), "and no error");
+        });
+        click("packages.remove");
+        w.then(6, [] {});
+        click("dialog.ok");
+        until("Remove takes it out", [this, script] { return m_packages->info()->items.empty() && !script(); });
+        w.then(1, [this] { m_commands.undo(); });
+        until("and undo brings it back", [version] { return version() == "1.0"; });
+        w.then(4, [] {});
+    }
+
+    if (name == "extensions") { // what a package adds to the editor (D-407)
+        static std::filesystem::path package;
+        package = m_project->packagesDir() / "studio.fence";
+        static const char* const kLua = R"lua(
+local gap, placed, seen = 2, 0, "none"
+editor.panel { title = "Fence", icon = "box", draw = function(ui)
+    ui.heading("Posts")
+    ui.note("Puts posts in a row.")
+    gap = ui.number("Gap", gap, { min = 0.5, max = 10, step = 0.5, tip = "Between two posts" })
+    seen = ui.choice("Kind", seen, { "none", "wood", "iron" })
+    ui.toggle("Snap", true)
+    ui.field("Name", "Post")
+    ui.progress("Done", placed / 4)
+    ui.row(2)
+    if ui.button("Place", { icon = "box" }) then
+        editor.step("Place Posts", function()
+            for i = 1, 3 do
+                local post = editor.create("Cube", vec(i * gap, 0, 0))
+                post.name = "Post " .. i
+            end
+        end)
+        placed += 3
+    end
+    if ui.button("Break") then error("broken on purpose") end
+    ui.separator()
+    ui.list({ "One", "Two", "Three" }, 2)
+end }
+editor.menu { path = "Tools/Fence/Lift", run = function()
+    for _, e in editor.selection() do e.position += vec(0, 1, 0) end
+end, enabled = function() return #editor.selection() > 0 end }
+editor.menu { path = "Edit/Nothing", run = function() end }
+editor.menu { path = "Taken", keys = "Mod+S", run = function() end }
+editor.inspector { title = "Gate", script = "Packages/studio.fence/Scripts/gate.lua", draw = function(ui, gate)
+    local script = "Packages/studio.fence/Scripts/gate.lua"
+    local width = editor.property(gate, script, "width")
+    ui.text("It is " .. width .. " wide")
+    if ui.button("Widen") then editor.set_property(gate, script, "width", width + 1) end
+end }
+editor.importer { files = { "fence" }, run = function(file)
+    local posts = {}
+    for name in string.gmatch(file.text, "%a+") do table.insert(posts, name) end
+    return { [file.stem .. ".json"] = json.encode(posts) }
+end }
+editor.tool { name = "Fence Tool", icon = "box", help = "Click to set a post", press = function(hit)
+    local post = editor.create("Cube", hit.point)
+    post.name = "Set by the tool"
+end, draw = function(view, hit)
+    if hit then view.circle(hit.point, 1) view.line(hit.point, hit.point + vec(0, 1, 0), "good") view.text(hit.point, "post") end
+end }
+)lua";
+        const auto write = [](const std::string& lua) {
+            std::filesystem::create_directories(package / "Editor");
+            std::filesystem::create_directories(package / "Assets" / "Scripts");
+            std::ofstream(package / "package.ayana") << "id = studio.fence\nname = Fence\nversion = 1.0\n";
+            std::ofstream(package / "Assets" / "Scripts" / "gate.lua") << "properties = { width = 3 }\n";
+            std::ofstream(package / "Editor" / "fence.lua") << lua;
+        };
+        const auto count = [this](std::string_view start) {
+            usize n = 0;
+            for (const scene::EntityId e : m_scene.all()) n += m_scene.name(e).starts_with(start);
+            return n;
+        };
+        const auto panel = [this]() -> Panel* {
+            for (auto& p : m_panels)
+                if (std::string_view(p->id()) == "Ext.studio.fence.Fence") return p.get();
+            return nullptr;
+        };
+        const auto entry = [this](std::string_view path) -> const platform::MenuItem* {
+            const std::vector<platform::MenuItem>* in = &m_menus;
+            const platform::MenuItem* found = nullptr;
+            for (usize from = 0; from <= path.size();) {
+                const usize to = std::min(path.find('/', from), path.size());
+                const auto it = std::ranges::find(*in, path.substr(from, to - from), &platform::MenuItem::label);
+                if (it == in->end()) return nullptr;
+                found = &*it;
+                in = &it->children;
+                from = to + 1;
+            }
+            return found;
+        };
+        static usize steps = 0;
+        static scene::EntityId gate = scene::kNoEntity;
+        w.then(1, [this, write] {
+            expectErrors(9); // one on purpose, a typing mistake, six that aren't allowed, one while it's read
+            write(kLua);
+        });
+        w.until([panel] { return panel() != nullptr; });
+        w.then(1, [this, expect, panel, entry] {
+            expect(m_extensions.problem("studio.fence").empty(), "a package's Lua is read: " + m_extensions.problem("studio.fence"));
+            expect(panel() && !panel()->open, "its panel is in the Window menu, closed");
+            expect(entry("Tools/Fence/Lift") && !entry("Tools/Fence/Lift")->isEnabled(), "its menu item is there, and knows when it can't be chosen");
+            expect(entry("Edit/Nothing") && entry("Tools/Taken") && entry("Tools/Taken")->shortcut.empty(), "it can't take the keys of Save");
+            showPanel("Ext.studio.fence.Fence");
+        });
+        w.then(8, [this] { steps = m_commands.undoCount(); });
+        click("ext.studio.fence.Place");
+        w.then(4, [this, expect, count] {
+            expect(count("Post ") == 3 && m_commands.undoCount() == steps + 1 && m_commands.undoName(steps) == "Place Posts", "a button makes three objects, as one step");
+            m_commands.undo();
+        });
+        w.then(3, [this, expect, count] {
+            expect(count("Post ") == 0 && m_commands.undoCount() == steps, "which one undo takes back");
+            m_commands.redo();
+        });
+        w.then(3, [this, expect, entry] {
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.name(e) == "Post 1") gate = e;
+            m_ctx.selectOnly(gate);
+            expect(entry("Tools/Fence/Lift")->isEnabled(), "with something selected the menu item can be chosen");
+            entry("Tools/Fence/Lift")->action();
+        });
+        w.then(3, [this, expect] {
+            expect(std::abs(m_scene.get<scene::Transform>(gate)->position.y - 1.0f) < 1e-4f && m_commands.undoName(m_commands.undoCount() - 1) == "Lift", "it changes the object, as a step with its name");
+            scene::addScript(m_scene, gate, scene::makeScript(scene::ScriptLanguage::Lua, "Packages/studio.fence/Scripts/gate.lua"));
+            m_commands.markEdit("Add Gate");
+            showPanel("Inspector");
+        });
+        w.then(6, [] {});
+        click("ext.studio.fence.Widen");
+        w.then(4, [this, expect] {
+            const scene::ScriptProperty* p = m_scene.get<scene::Scripts>(gate)->entries.front().findProperty("width");
+            expect(p && p->number == 4.0, "an Inspector section sets a script's property");
+            m_commands.undo();
+        });
+        w.then(3, [this, expect] {
+            expect(m_scene.get<scene::Scripts>(gate)->entries.front().properties.empty(), "and that's undoable");
+            const auto from = m_project->root.parent_path() / "garden.fence";
+            std::ofstream(from) << "oak ash elm";
+            steps = m_commands.undoCount();
+            m_ctx.files.import({from}, m_assets.root());
+        });
+        w.then(3, [this, expect] {
+            expect(readTextFile(m_assets.root() / "garden.json").value_or("").find("\"ash\"") != std::string::npos && !std::filesystem::exists(m_assets.root() / "garden.fence"), "an importer makes a file of its own kind");
+            expect(m_commands.undoCount() == steps + 1, "as one step");
+            m_commands.undo();
+        });
+        w.then(3, [this, expect] {
+            expect(!std::filesystem::exists(m_assets.root() / "garden.json"), "which undo takes back");
+            showPanel("Scene");
+            steps = m_commands.undoCount();
+        });
+        w.then(6, [] {});
+        click("scene.task.Ext.studio.fence.FenceTool");
+        w.then(3, [this, expect] { expect(m_ctx.extensionTool == "Ext.studio.fence.FenceTool", "its tool is in the Scene view's strip"); });
+        const auto inView = [this] { ImGui::GetIO().AddMousePosEvent(m_ctx.viewportPos.x + m_ctx.viewportSize.x * 0.5f, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.7f); };
+        w.then(3, inView);
+        w.then(3, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(4, [this, expect, count] {
+            expect(count("Set by the tool") == 1 && m_commands.undoCount() == steps + 1, "a click with it makes an object, as one step");
+            showPanel("Ext.studio.fence.Fence");
+        });
+        w.then(6, [] {});
+        click("ext.studio.fence.Break");
+        w.then(4, [this, expect, panel] {
+            expect(panel() && m_extensions.problem("studio.fence").find("broken on purpose") != std::string::npos, "a panel that raises an error stops, and says why");
+        });
+        w.then(1, [write] { write(std::string(kLua) + "\n-- mended\n"); });
+        w.until([this] { return m_extensions.problem("studio.fence").empty(); });
+        w.then(8, [expect, panel] { expect(panel() && panel()->open && w.find("ext.studio.fence.Place"), "and works again once its file has changed, still open"); });
+        w.then(1, [write] { write("editor.panel { titel = 'x' }"); });
+        w.until([this] { return !m_extensions.problem("studio.fence").empty(); });
+        w.then(1, [this, expect, panel] {
+            expect(m_extensions.problem("studio.fence").find("doesn't take titel") != std::string::npos, "a typing mistake is an error that says which");
+            expect(!panel(), "and its panel is gone");
+        });
+        for (const char* bad : {"editor.write('../out.txt', 'x')", "editor.write('Packages/a.txt', 'x')", "editor.write('C:/a.txt', 'x')", "editor.write('a/.hidden', 'x')", "io.open('x')", "while true do end"}) {
+            w.then(1, [this, write, bad] {
+                write(std::format("editor.menu {{ path = 'Bad', run = function() {} end }}", bad));
+                m_extensions.sceneChanged(); // read at once
+            });
+            w.then(3, [this, expect, bad, entry] {
+                expect(m_extensions.problem("studio.fence").empty() && entry("Tools/Bad"), "it's read");
+                if (entry("Tools/Bad")) entry("Tools/Bad")->action();
+                expect(!m_extensions.problem("studio.fence").empty(), std::format("not allowed: {}", bad));
+            });
+        }
+        w.then(1, [this, write] {
+            write("editor.create('Cube')");
+            m_extensions.sceneChanged();
+        });
+        w.then(3, [this, expect] { expect(m_extensions.problem("studio.fence").find("called later") != std::string::npos, "reading a file changes nothing in the project"); });
+        w.then(1, [] { std::filesystem::remove_all(package); });
+        w.until([this] { return m_extensions.all().empty(); });
+        w.then(2, [this, expect, entry] { expect(m_extensions.all().empty() && !entry("Tools"), "without the package it's all gone"); });
     }
 
     if (name == "git") {

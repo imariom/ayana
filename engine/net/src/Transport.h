@@ -11,7 +11,7 @@ namespace ayana::net {
 class Transport {
 public:
     virtual ~Transport() = default; // closes everything
-    virtual bool listen(u16 port, u16& actual, std::string& error) = 0;
+    virtual bool listen(u16 port, bool local, u16& actual, std::string& error) = 0;
     // Tries it: `opened` or `closed` follows. The name is looked up on a thread of its own.
     virtual bool connect(const Address& address, std::string& error) = 0;
     virtual void close(u32 link, const std::string& why) = 0; // without `closed`

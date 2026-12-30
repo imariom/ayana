@@ -878,18 +878,19 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
 
 The order is the owner's (2026-12-30). How each is built, and what's left out: [docs/milestones/extend-plan.md](docs/milestones/extend-plan.md).
 
-- [ ] **7.1 Multiplayer** `[2D]` `[3D]` `[XL]`
+- [x] **7.1 Multiplayer** `[2D]` `[3D]` `[XL]`
   - Why: a common request that is hard to add late
-  - Current state: none; the scene is reflected (`engine/reflect`), and `ayana-player --headless` runs a game without a window
+  - Current state: done on 2026-12-30 (D-398 to D-403). Not tried yet between two real computers, or on Windows
   - Done when: two players share a scene, their own characters answer at once and the others move smoothly, at 150 ms of lag with lost packets; from the editor, and from scripts in all three languages
   - Depends on: none
   - Approach: GameNetworkingSockets; the host decides, shared values are marked in the reflection, one's own character is predicted
   - [x] a. The connection (`engine/net`, D-398)
   - [x] b. Shared objects (`engine/multiplayer`, D-399)
   - [x] c. Movement: smoothing and prediction (D-400)
-  - [ ] d. Scripts
-  - [ ] e. The editor: several players, a Network panel
-  - [ ] f. The sample Dust Relay, the manual and a tutorial
+  - [x] d. Scripts, in all three languages, and a server without a window (D-401)
+  - [x] e. The editor: Play with 2 to 4 players, a Network panel (D-402)
+  - [x] f. The sample Dust Relay, the manual and a tutorial (D-403)
+  - Docs: manual scripting/multiplayer, tutorial play-together, docs/samples/dust-relay
 
 - [ ] **7.2 Plugin API, packages and mods** `[REACH]` `[XL]`
   - Why: lets others extend the editor and games
@@ -897,6 +898,12 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - Done when: a package adds a component and an editor panel, and is installed by version; a player adds a mod to a finished game that allows it
   - Depends on: none
   - Approach: packages as extra asset folders with a lock file; editor extensions through the undo system; mods in Lua's sandbox only
+  - [x] a. Packages in a project: assets, scripts and the packaged game (D-404)
+  - [x] b. Where they come from: a folder, a zip or a Git address, with a lock file (D-405)
+  - [x] c. The Package Manager: the Packages panel (D-406)
+  - [x] d. What a package adds to the editor: panels, menu items, Inspector sections, importers, Scene view tools (D-407)
+  - [ ] e. Mods for finished games that allow them
+  - [ ] f. The sample Workbench, the manual and a tutorial
 
 - [ ] **7.3 Behavior trees and AI perception** `[2D]` `[3D]` `[L]`
   - Why: reusable enemy logic

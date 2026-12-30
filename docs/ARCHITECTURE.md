@@ -36,13 +36,13 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | http | `engine/http` | HTTPS requests with streamed replies (`HttpStream`: NSURLSession, WinHTTP or the system's libcurl, loaded when it's first needed; D-197, D-383). Used by `analytics.*` in games and by Assist in the editor | the OS's HTTP client |
 | net | `engine/net` (`ayana_network`) | Multiplayer's connection: `Session` (host, join, players, messages that surely arrive or may not, the line's quality, a made-up bad line) and `Bytes.h` (reading what others sent, checked) on GameNetworkingSockets, whose types stay in `Transport.cpp`; without it with `AYANA_NETWORK=OFF`, when nothing connects (D-398) | core, GameNetworkingSockets |
 | multiplayer | `engine/multiplayer` | `SharedScene`: a scene everyone in a session has a copy of; the host tells of its Network Objects (made, changed, moved, gone), the others follow. `Values.h`: reflected values as bytes, read without trusting them (D-399) | scene, net |
-| scripting | `engine/scripting` | The script API (`Api.h`: `AYANA_FUNCTION`s on an `api::Context`, described in the manifest; D-053) and its bindings generated from the manifest (D-054): the C ABI (`CApi.h`, `ayana_api.h`) for C# and C++ modules, and the Lua bindings; `ScriptSystem`: Luau VM, one sandboxed thread per script (docs/SCRIPTING.md); starts Audio Sources on Play | scene, platform, audio, Luau |
+| scripting | `engine/scripting` | The script API (`Api.h`: `AYANA_FUNCTION`s on an `api::Context`, described in the manifest; D-053) and its bindings generated from the manifest (D-054): the C ABI (`CApi.h`, `ayana_api.h`) for C# and C++ modules, and the Lua bindings; `ScriptSystem`: Luau VM, one sandboxed thread per script (docs/SCRIPTING.md); starts Audio Sources on Play; `Online`: the multiplayer session behind `net.*`, and whose input a script reads (D-401) | scene, multiplayer, platform, audio, Luau |
 | scripting/dotnet | `engine/scripting/dotnet` + `managed/` | `dotnet::Host`: hosts .NET through nethost / hostfxr (only with `AYANA_ENABLE_DOTNET`); `dotnet::CSharpScripts`: C# Behaviours riding on the ScriptSystem, building the game code (D-057); `Ayana.Engine` (generated C# API + `Behaviour`) and `Ayana.Runtime` (entry points, the game code loader) (D-056) | scripting, core, nethost |
 | scripting (behaviours, modules) | `engine/scripting` + `sdk/module/` | `BehaviourRuntime`: the C protocol shared by C# and C++ behaviours; `NativeModule`: building (CMake) and loading C++ gameplay modules; the module SDK (D-060) | scripting |
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | assist | `editor/assist` (`ayana_assist`, `ayana_net`) | Ayana MCP and Assist without UI (D-163 to D-168, D-195 to D-202): Proposals and their checks, the tools and their JSON Schemas, MCP's JSON-RPC (`McpSession`), the loopback listener (`McpServer`), consent and waiting cards (`AgentHost`), Assist's conversation (`AssistSession`) and providers (`IAIProvider`: `MockProvider`, `OpenAIProvider`, `AnthropicProvider`), API keys in the OS's secure store (`Keys`), server-sent events (`SseParser`) | scene, http, nlohmann/json, OS sockets |
 | ayana-mcp | `editor/mcp` | The stdio relay agents start: finds `Library/mcp.json`, relays MCP to the editor, answers alone while it isn't running | `ayana_net`, nlohmann/json |
-| packaging | `packaging/` | `packageGame()` and `ayana-build`: a project as a standalone game (D-207), zipped, checked and reported, and the workflow that builds it on GitHub (D-384). Used by the editor, never part of a game | assets, scripting, scripting/dotnet |
+| packaging | `packaging/` | `packageGame()` and `ayana-build`: a project as a standalone game (D-207), zipped, checked and reported, and the workflow that builds it on GitHub (D-384); a project's packages, from folders, `.zip` files and Git (D-405). Used by the editor, never part of a game | assets, platform (sdl3), scripting, scripting/dotnet |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 
 Rules:
@@ -233,7 +233,8 @@ and renders through the scene's 2D game camera (else its perspective camera) str
 * **Builds and hot reload** run in the editor's background threads: `dotnet build` for C# (D-057, D-058),
   CMake for C++ (D-061). The main thread only swaps the code and moves the instances' fields across.
 * **The player** loads the same code: the C# game through hostfxr, or a NativeAOT library with no .NET installed
-  (D-059); the C++ module from `Library/Modules`. `--headless` runs a deterministic playtest (D-055).
+  (D-059); the C++ module from `Library/Modules`. `--headless` runs a deterministic playtest (D-055), `--server` the game
+  for others to join (D-401).
 * **Tools** read the project manifest the editor writes at every load and reload
   (`<project>/Library/ayana-manifest.json`: the engine manifest plus the game code's classes).
 

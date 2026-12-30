@@ -17,11 +17,7 @@ namespace ayana::editor {
 namespace fs = std::filesystem;
 
 std::string EditorApp::sceneAssetPath() const {
-    if (m_scenePath.empty() || !m_assets.isOpen()) return {};
-    std::error_code ec;
-    const fs::path rel = fs::relative(m_scenePath, m_assets.root(), ec);
-    if (ec || rel.empty() || *rel.begin() == "..") return {};
-    return rel.generic_string();
+    return m_assets.assetPath(m_scenePath);
 }
 
 void EditorApp::updateWindowTitle() {
@@ -41,6 +37,7 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
     m_commands.clearHistory(); // also clean
     m_sceneJustOpened = true;
     if (m_consoleLua.initialized()) m_consoleLua.shutdown();
+    m_extensions.sceneChanged();
     // The first camera sets the editor's 3D view; a 2D game camera opens the Scene view in 2D.
     m_scene.applyMainCamera(m_camera);
     m_camera.level(); // the Scene view is for building: upright, and in perspective

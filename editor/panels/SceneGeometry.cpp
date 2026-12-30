@@ -157,8 +157,8 @@ std::vector<scene::EntityId> selectedWithChildren(const EditorContext& ctx) {
     return out;
 }
 
-std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray) {
-    const std::vector<scene::EntityId> own = selectedWithChildren(ctx);
+std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray, bool selected) {
+    const std::vector<scene::EntityId> own = selected ? std::vector<scene::EntityId>{} : selectedWithChildren(ctx);
     std::optional<SurfaceHit> best;
     float nearest = FLT_MAX;
     for (const scene::EntityId e : ctx.scene->all()) {

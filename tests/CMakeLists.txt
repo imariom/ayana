@@ -40,7 +40,7 @@ add_test(NAME manifest
 
 # Renderer CPU-side tests (only where the renderer is built).
 if(TARGET ayana_render)
-    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_tile_grid.cpp test_map_import.cpp test_spine.cpp test_shape2d.cpp test_level_plan.cpp test_dxil.cpp test_accessibility.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_timeline.cpp test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp test_light_gameplay.cpp test_net.cpp test_shared_scene.cpp test_net_movement.cpp)
+    target_sources(ayana_tests PRIVATE test_render2d.cpp test_pass_list.cpp test_light_grid.cpp test_animation3d.cpp test_local_shadows.cpp test_sky.cpp test_view_camera.cpp test_materials.cpp test_simulation.cpp test_tilemap.cpp test_tile_grid.cpp test_map_import.cpp test_spine.cpp test_shape2d.cpp test_level_plan.cpp test_dxil.cpp test_accessibility.cpp test_scene.cpp test_scripting.cpp test_capi.cpp test_particles.cpp test_script_safety.cpp test_lifecycle.cpp test_script_list.cpp test_script_finding.cpp test_text.cpp test_ui.cpp $<$<AND:$<BOOL:${AYANA_PHYSICS_3D}>,$<BOOL:${AYANA_NAVIGATION}>>:test_navigation.cpp> test_physics_scene.cpp $<$<BOOL:${AYANA_PHYSICS_3D}>:test_timeline.cpp test_physics3d.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_cloth.cpp> $<$<BOOL:${AYANA_PHYSICS_3D}>:test_destruction.cpp> test_shadows2d.cpp test_sprites.cpp test_camera_follow.cpp test_parallax.cpp test_terrain.cpp test_damaged_files.cpp test_aseprite.cpp test_paint_areas.cpp test_recorder.cpp test_virtual_mesh.cpp test_motion_matching.cpp test_water.cpp test_procedural.cpp test_pixel_world.cpp test_sprite_skin.cpp test_light_gameplay.cpp test_net.cpp test_shared_scene.cpp test_net_scripts.cpp test_net_movement.cpp)
     target_include_directories(ayana_tests PRIVATE ${AYANA_BINDINGS_DIR}/cpp/include)
     target_link_libraries(ayana_tests PRIVATE ayana::multiplayer ayana::render ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana_dxil)
     add_test(NAME render2d COMMAND ayana_tests --source-file=*test_render2d.cpp)
@@ -77,6 +77,7 @@ if(TARGET ayana_render)
     endif()
     add_test(NAME net COMMAND ayana_tests --source-file=*test_net.cpp) # TODO 7.1, D-398
     add_test(NAME shared_scene COMMAND ayana_tests --source-file=*test_shared_scene.cpp) # TODO 7.1, D-399
+    add_test(NAME net_scripts COMMAND ayana_tests --source-file=*test_net_scripts.cpp) # TODO 7.1, D-401
     if(AYANA_PHYSICS_3D)
         add_test(NAME net_movement COMMAND ayana_tests --source-file=*test_net_movement.cpp) # TODO 7.1, D-400
     endif()
@@ -231,6 +232,11 @@ if(TARGET ayana-player)
     add_test(NAME sample_waterside
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_waterside.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_waterside PROPERTIES LABELS sample TIMEOUT 240)
+    if(AYANA_NETWORK)
+        add_test(NAME sample_dustrelay
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_dustrelay.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+        set_tests_properties(sample_dustrelay PROPERTIES LABELS sample TIMEOUT 240)
+    endif()
 endif()
 if(TARGET ayana-editor)
     add_test(NAME smoke_editor
@@ -303,9 +309,13 @@ foreach(_check palette topbar tabs inspector context sliders preferences menus f
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
-foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git graph assist-type project-settings scroll-tabs cutscene ground material-graph maps tile-grids spine shapes)
+foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph maps tile-grids spine shapes)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
+# Play with two players, the second a window of ayana-player (D-402).
+ayana_editor_check(network ${PROJECT_SOURCE_DIR}/samples/Sandbox
+    ARGS --add ${CMAKE_CURRENT_SOURCE_DIR}/editor/net/together.lua Assets/Scripts/together.lua
+         --add ${CMAKE_CURRENT_SOURCE_DIR}/editor/net/TogetherHero.prefab Assets/Prefabs/TogetherHero.prefab --size 1440x900)
 # Play mode, the Lua platformer, the Console's links, Lua hot reload, script cards, Assist with the mock provider (the Crate request, Accept, one undo), an agent's
 # Proposal cards (Ayana MCP), the font picker, and the dock's size limits.
 foreach(_check play platformer console reload script-cards assist mcp fonts drag-splitter dock-sizes long-session)
@@ -536,6 +546,16 @@ if(TARGET ayana-build)
     add_test(NAME build_automation
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_build_automation.py $<TARGET_FILE:ayana-build>)
     set_tests_properties(build_automation PROPERTIES TIMEOUT 600)
+    # A game with a package in it, and packaged (TODO 7.2).
+    add_test(NAME package_in_game
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_packages.py $<TARGET_FILE:ayana-build> $<TARGET_FILE:ayana-player> $<$<TARGET_EXISTS:ayana_dotnet>:csharp>)
+    set_tests_properties(package_in_game PROPERTIES LABELS package TIMEOUT 400)
+    # Where packages come from: folders, .zip files (broken ones too) and Git, and the lock file (D-405).
+    add_executable(ayana_packaging_tests main.cpp test_package_sources.cpp)
+    target_compile_definitions(ayana_packaging_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+    target_link_libraries(ayana_packaging_tests PRIVATE ayana::packaging ayana_platform_sdl3 doctest::doctest)
+    ayana_set_warnings(ayana_packaging_tests)
+    add_test(NAME package_sources COMMAND ayana_packaging_tests)
 endif()
 
 # C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.

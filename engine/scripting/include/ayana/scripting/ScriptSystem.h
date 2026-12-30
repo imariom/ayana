@@ -18,6 +18,8 @@
 #include <string_view>
 #include <vector>
 
+struct lua_State;
+
 namespace ayana::platform {
 class InputState;
 }
@@ -48,6 +50,8 @@ struct StreamingStats {
     u32 in = 0;
     double longestMs = 0.0; // the most a frame spent on it: deciding, and putting a cell in or taking one out
 };
+
+class Online; // Online.h
 
 class ScriptSystem {
 public:
@@ -122,8 +126,40 @@ public:
     // (the editor's Console VM runs on the edit scene without physics or input).
     void init(scene::Scene& scene, scene::SimulationSystem* simulation, const platform::InputState* input,
               SourceLoader loader, audio::AudioEngine* audio = nullptr);
-    void shutdown();
+    // `restarting`: another init() follows, of the same game (game.restart): a multiplayer session goes on through it (D-401).
+    void shutdown(bool restarting = false);
     bool initialized() const;
+
+    // Multiplayer from the start, without the game's own menu (D-401): the player's --host, --join and --server, the editor's Play with several
+    // players. Before startScripts(); once, not again after a restart.
+    struct OnlineStart {
+        enum class Kind : u8 { Alone, Host, Server, Join } kind = Kind::Alone;
+        std::string address; // Join
+        u16 port = 7777;     // Host, Server
+        u32 players = 8;
+        std::string name, password;
+        bool local = false; // only programs on this computer can join
+    };
+    void setOnlineStart(OnlineStart start);
+    // What a panel shows of the session.
+    struct OnlineStatus {
+        bool online = false, hosting = false, joining = false;
+        u16 port = 0;  // the host's
+        u32 self = 0;  // this computer's player
+        struct Player {
+            u32 id = 0;
+            std::string name;
+            int pingMs = -1;
+            float lost = 0.0f;
+        };
+        std::vector<Player> players;
+        usize objects = 0;
+        u64 bytesIn = 0, bytesOut = 0; // so far, of the shared scene
+        float error = 0.0f; // how far this player's own objects were off at the host's last answer
+        std::string problem;
+    };
+    OnlineStatus onlineStatus() const;
+    bool online() const; // in a session, or on the way into one
 
     // Starts Audio Sources marked "play on start", creates every enabled script in the scene, enables them all
     // and then starts them all.
@@ -244,6 +280,16 @@ public:
     Result evaluateJson(std::string_view expression);
     Result scriptVariableJson(scene::EntityId entity, std::string_view variable);
 
+    // For a host with a library of its own for the scripts it runs: the editor's extensions (D-407, LuaHost.h).
+    // `open` leaves the library, a table, on the stack; init() puts it in as `name`. Kept across init().
+    void setHostLibrary(std::string name, std::function<void(lua_State*)> open);
+    // Runs a whole file in the Console environment: what's wrong with it, if anything ("path:line: ...").
+    std::optional<std::string> runFile(const std::string& path, std::string_view source);
+    lua_State* hostState(); // the Console environment's; null before init()
+    // Calls the function below its `arguments` on that stack, within the time and memory a script has. Its error, if it raised one.
+    std::optional<std::string> call(lua_State* L, int arguments, int results);
+    u64 sceneWrites() const; // how many times Lua has set something of an object or a component
+
     // Deterministic runs (headless playtests): time() returns `seconds` instead of the clock, and
     // math.random starts from `seed`.
     void setSimulatedTime(std::optional<double> seconds);
@@ -261,7 +307,11 @@ public:
 
 private:
     std::unique_ptr<Impl> m;
+    std::unique_ptr<Online> m_online; // outlives a run: game.restart isn't leaving
+    OnlineStart m_onlineStart;
     usize m_luaMemoryLimit = kLuaMemoryLimit;
+    std::string m_hostLibrary; // setHostLibrary
+    std::function<void(lua_State*)> m_openHostLibrary;
     std::optional<bool> m_debugDrawing; // setDebugDrawing; unset: the build's default
     static constexpr int kMaxQuickRestarts = 10;
     int m_quickRestarts = 0; // restarts in a row that came as a run started

@@ -9,6 +9,8 @@
 #include "../panels/HistoryPanel.h"
 #include "../panels/SourceControlPanel.h"
 #include "../panels/SceneGeometry.h"
+#include "../panels/NetworkPanel.h"
+#include "../panels/PackagesPanel.h"
 #include "../panels/ProfilerPanel.h"
 #include "../panels/SlicerPanel.h"
 #include "../panels/GamePanel.h"
@@ -21,6 +23,7 @@
 #include "../panels/MaterialGraphPanel.h"
 #include "../panels/TimelinePanel.h"
 #include "ayana/assets/MapFile.h"
+#include <ayana/net/Session.h>
 #include <ayana/scene/Localization.h>
 #include <ayana/scripting/Api.h>
 #include "../panels/TilePalettePanel.h"
@@ -224,6 +227,7 @@ EditorApp::EditorApp(EditorOptions options) : m_options(std::move(options)), m_s
 }
 
 EditorApp::~EditorApp() {
+    m_packages.reset();
     m_git.reset(); // its thread runs programs through the platform, which goes last
     m_assist.reset();
     stopAgents("The editor closed");
@@ -441,6 +445,8 @@ bool EditorApp::init() {
     m_ctx.revealFile = [this](const std::string& path) { m_platform->revealInFileManager(path); };
     m_git = std::make_unique<SourceControl>(*m_platform);
     m_ctx.git = m_git.get();
+    installPackageOps();
+    m_ctx.extensions = &m_extensions;
     m_ctx.beforeFilesChange = [this](std::function<void()> run) {
         confirmDiscard([this, run = std::move(run)] {
             std::error_code ec;
@@ -511,9 +517,14 @@ bool EditorApp::init() {
     m_consolePanel = static_cast<ConsolePanel*>(m_panels.back().get());
     m_panels.push_back(std::make_unique<ProfilerPanel>());
     m_panels.back()->open = false; // closed until Window > Profiler (D-208)
+    m_panels.push_back(std::make_unique<NetworkPanel>());
+    m_panels.back()->open = false; // closed until Window > Network (D-402)
+    m_ctx.scripts = &m_scripts;
     m_panels.push_back(std::make_unique<HistoryPanel>());
     m_panels.push_back(std::make_unique<SourceControlPanel>());
     m_panels.back()->open = false; // closed until the status bar's Git or Window > Git (D-337)
+    m_panels.push_back(std::make_unique<PackagesPanel>());
+    m_panels.back()->open = false; // closed until Window > Packages (D-406)
     m_panels.push_back(std::make_unique<AssistPanel>());
     m_assistPanel = static_cast<AssistPanel*>(m_panels.back().get());
 
@@ -967,6 +978,11 @@ void EditorApp::saveSettings() const {
     p.localAxes = m_ctx.localAxes;
     p.showStats = m_ctx.showStats;
     p.firstSteps = m_ctx.firstSteps;
+    for (const auto& panel : m_panels) // another project's stay as they were
+        if (const std::string id = panel->id(); id.starts_with("Ext.")) {
+            if (panel->open) p.extensionPanels.insert(id);
+            else p.extensionPanels.erase(id);
+        }
     p.shading3D = static_cast<int>(m_ctx.shading3D);
     p.sceneLighting2D = m_ctx.sceneLighting2D;
     p.showCellCoords = m_ctx.showCellCoords;
@@ -1052,6 +1068,8 @@ void EditorApp::frame(f32 dt) {
     {
         AYANA_PROFILE_SCOPE("Watch files");
         followGit();
+        updatePackages();
+        updateExtensions();
         pollAssets(dt);
     }
     updateRecovery(dt);
@@ -1127,6 +1145,7 @@ void EditorApp::frame(f32 dt) {
     if (m_options.projectSettings && m_timer.frameIndex() == 8) m_projectUi.open = true; // after the startup tab focus
     // "Wait for debugger": nothing runs until one attaches (or the option is turned off).
     if (m_ctx.waitingForDebugger && (!m_ctx.waitForDebugger || debuggerAttached())) startHeldScripts();
+    updateNetwork();
     // Play mode: scripts, then physics, then trigger/collision callbacks (Step while paused).
     const bool advance = m_ctx.playing && !m_ctx.waitingForDebugger && (!m_ctx.paused || m_stepRequested);
     if (!m_ctx.playing) m_playSeconds = 0.0;
@@ -1195,8 +1214,10 @@ void EditorApp::frame(f32 dt) {
     if (m_restartRequested) { // game.restart(): back to the scene as it was when Play started
         m_restartRequested = false;
         const bool simulate = m_ctx.simulating;
+        m_restarting = true; // a multiplayer session goes on (D-401)
         stop();
         play(!simulate);
+        m_restarting = false;
     }
     updateGameView();
     m_stepRequested = false;
@@ -1725,7 +1746,7 @@ void EditorApp::play(bool runScripts) {
             log::info("Waiting for a debugger: attach to process {} (Run > Attach Debugger). Stop cancels.",
                       currentProcessId());
         } else {
-            m_scripts.startScripts();
+            startGame();
         }
     }
     m_ctx.playing = true;
@@ -1792,7 +1813,8 @@ void EditorApp::stop() {
     if (m_csharp) m_csharp->detach();
 #endif
     if (m_cppModule.loaded()) m_cppModule.runtime().detach();
-    m_scripts.shutdown();
+    m_scripts.shutdown(m_restarting);
+    if (!m_restarting) m_others.stop();
     if (m_gamePanel && m_gamePanel->open && !m_restartRequested) {
         m_focusPanels = {"Scene"};
         m_focusFrames = 2;
@@ -1854,7 +1876,65 @@ void EditorApp::startHeldScripts() {
     if (debuggerAttached()) log::info("Debugger attached: starting the scripts");
     else log::info("Starting the scripts without a debugger");
     updateGameView();
+    startGame();
+}
+
+// The scripts start, and with several players the others' windows open and join (D-402). The game is only for this computer.
+void EditorApp::startGame() {
+    const std::string scene = sceneAssetPath();
+    bool together = m_ctx.playWith > 1 && !m_restarting;
+    if (together && (!m_project || scene.empty())) {
+        log::error("Play with {} players: save the scene first, so that the others can open it", m_ctx.playWith);
+        together = false;
+    }
+    std::string password;
+    if (together) {
+        const Guid g = Guid::generate();
+        password = std::format("{:016x}{:016x}", g.hi, g.lo);
+        scripting::ScriptSystem::OnlineStart start;
+        start.kind = scripting::ScriptSystem::OnlineStart::Kind::Host;
+        start.port = 0;
+        start.players = static_cast<u32>(m_ctx.playWith);
+        start.name = "Player 1";
+        start.password = password;
+        start.local = true;
+        m_scripts.setOnlineStart(std::move(start));
+    }
     m_scripts.startScripts();
+    const u16 port = together ? m_scripts.onlineStatus().port : u16{0};
+    if (port == 0) return;
+    OtherPlayers::Start start;
+    start.count = m_ctx.playWith - 1;
+    start.project = m_project->root;
+    start.scene = scene;
+    start.port = port;
+    start.password = password;
+    start.inBackground = m_options.maxFrames > 0 || !m_options.checkName.empty();
+    if (m_commands.dirty()) { // they play what's on screen; the file stays as it's saved
+        const std::filesystem::path dir = m_project->root / "Library" / "Players";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        std::string error;
+        start.sceneFrom = dir / "unsaved.scene";
+        if (!scene::saveSceneFile(m_sceneBeforePlay, start.sceneFrom, &error, m_assets.isOpen() ? &m_assets : nullptr, &m_prefabs)) {
+            log::error("Play with several players: {}", error);
+            return;
+        }
+    }
+    m_others.start(*m_platform, start);
+}
+
+void EditorApp::updateNetwork() {
+    m_others.update();
+    const std::pair now{m_ctx.playLag, m_ctx.playLost};
+    if (now == m_connection) return;
+    m_connection = now;
+    // Half the way out and half the way in, all of it here: the others' windows know nothing of it.
+    net::Conditions c;
+    c.lagMs = static_cast<int>(m_ctx.playLag * 0.5f);
+    c.lossPercent = m_ctx.playLost;
+    c.received = true;
+    net::simulate(c);
 }
 
 void EditorApp::togglePause() {
@@ -2708,8 +2788,8 @@ void EditorApp::drawDockSpace() {
             // The UI workspace's panels (polish 3.13), the Animator, the Profiler and the Sprite Slicer only where a layout gives them a
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
-            if ((id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "SpriteSlicer" || id == "SourceControl" || id == "MaterialGraph") &&
+            if ((id.starts_with("Ext.") || id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
+                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }
@@ -2786,6 +2866,11 @@ void EditorApp::drawDockSpace() {
     if (!ImGui::FindWindowByName("###UiDesigner") && !ImGui::FindWindowSettingsByID(ImHashStr("###UiDesigner")))
         if (const ImGuiWindowSettings* game = ImGui::FindWindowSettingsByID(ImHashStr("###Game")); game && game->DockId)
             ImGui::DockBuilderDockWindow("###UiDesigner", game->DockId);
+    for (auto& p : m_panels) // an extension's panel starts beside the Inspector (D-407)
+        if (p->open && std::string_view(p->id()).starts_with("Ext.") && !ImGui::FindWindowByName(p->windowId().c_str()) &&
+            !ImGui::FindWindowSettingsByID(ImHashStr(p->windowId().c_str())))
+            if (const ImGuiWindow* inspector = ImGui::FindWindowByName("###Inspector"); inspector && inspector->DockId)
+                ImGui::DockBuilderDockWindow(p->windowId().c_str(), inspector->DockId);
     for (auto& p : m_panels) {
         if (!p->open) continue;
         if (const auto u = std::ranges::find(m_undock, p->id(), &Undock::panel); u != m_undock.end()) {

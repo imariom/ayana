@@ -1,0 +1,20 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Hero"
+
+entity 00000000000000000000000000000d11 {
+  EntityInfo {
+    name "Hero"
+    tag "hero"
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  NetworkObject {
+    owner 1
+  }
+}

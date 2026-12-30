@@ -73,8 +73,8 @@ struct SurfaceHit {
     math::vec3 point{}, normal{0, 1, 0};
     scene::EntityId entity = scene::kNoEntity;
 };
-// What a ray meets first, apart from the selection and what's under it.
-std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray);
+// What a ray meets first, apart from the selection and what's under it, unless `selected`.
+std::optional<SurfaceHit> hitSurface(const EditorContext& ctx, const Ray& ray, bool selected = false);
 // The ground for Scatters and Roads (D-296): every mesh, apart from what they placed.
 scene::Ground editorGround(const EditorContext& ctx);
 // The corners of an object's mesh, in its own space.

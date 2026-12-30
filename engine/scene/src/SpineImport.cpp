@@ -616,8 +616,7 @@ std::optional<Scene> importSpine(const std::filesystem::path& file, std::string*
     for (const std::string& name : names)
         if (!packed && (packed = readTextFile(folder / name))) from = name;
     if (assets && !assets->isOpen()) assets = nullptr;
-    std::error_code ec; // (a folder can be reached by two paths, through a link)
-    const std::string relative = assets ? std::filesystem::relative(file, assets->root(), ec).generic_string() : std::string();
+    const std::string relative = assets ? assets->assetPath(file) : std::string();
     const std::string prefix = relative.find('/') == std::string::npos ? std::string() : relative.substr(0, relative.find_last_of('/') + 1);
     if (!packed && assets) {
         const assets::AssetInfo* only = nullptr;

@@ -11,6 +11,7 @@
 #include <ayana/core/Types.h>
 
 #include <filesystem>
+#include <set>
 #include <string>
 
 namespace ayana::editor {
@@ -68,6 +69,7 @@ struct Preferences {
     int firstSteps = -1; // EditorContext's: how far the First Steps card is, or closed (D-397)
     // Layout (View > Layout)
     std::string layout = "Default";
+    std::set<std::string, std::less<>> extensionPanels; // those that were open (D-407)
     // AI (Preferences > AI, M3-B1): what Assist talks to. Keys are never here: they're in the OS's store (D-197).
     std::string aiProvider = "mock"; // "mock" (examples, no AI service), "openai" or "anthropic"
     std::string openaiModel;         // "" = the default (assist::openAIModels' first)

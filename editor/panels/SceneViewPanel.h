@@ -87,6 +87,8 @@ private:
     bool handleColliderTool(EditorContext& ctx, ImVec2 min, ImVec2 max);
     bool handlePathTool(EditorContext& ctx, ImVec2 min, ImVec2 max, scene::EntityId e); // a Shape 2D's path (SceneViewPaths.cpp)
     void toolHint(ImVec2 min, ImVec2 max, const char* text, bool raised) const;
+    void handleExtensionTool(EditorContext& ctx, ImVec2 min, ImVec2 max); // a tool of a package's (D-407)
+    bool m_extensionHeld = false; // it was pressed in the view
     bool handleScatterBrush(EditorContext& ctx, ImVec2 min, ImVec2 max); // D-296: true while it paints
 
     // A selected light's radius, and a selected emitter's spawn area and direction (2D view).

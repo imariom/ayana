@@ -305,6 +305,7 @@ math::vec2 InputActions::stick(const Control& c, const InputState& in) {
 
 math::vec2 InputActions::read(const Action& a, const InputState* in) {
     if (!in) return {};
+    if (a.given) return *a.given;
     math::vec2 best{};
     float bestSize = 0.0f;
     for (const Binding& b : a.parsed) {
@@ -354,6 +355,14 @@ math::vec2 InputActions::vector(std::string_view name, const InputState* in) con
     return a ? read(*a, in) : math::vec2{};
 }
 
+std::vector<math::vec2> InputActions::values(const InputState* in) const {
+    std::vector<math::vec2> out;
+    for (const Action& a : m_actions) out.push_back(read(a, in));
+    return out;
+}
+void InputActions::give(const std::vector<math::vec2>& values) {
+    for (usize i = 0; i < m_actions.size(); ++i) m_actions[i].given = i < values.size() ? values[i] : math::vec2{};
+}
 void InputActions::endFrame(const InputState* in) {
     for (Action& a : m_actions) a.wasDown = size2(read(a, in)) > kDownAt;
 }
