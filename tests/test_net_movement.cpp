@@ -121,7 +121,8 @@ struct Party {
     }
     void frame() { // in real time
         for (Computer* c : {&host, &ann, &ben}) c->frame();
-        next += std::chrono::microseconds(16667);
+        // Never several at once to catch up, after a stall of a busy computer: that would make the 150 ms longer than they are.
+        next = std::max(next + std::chrono::microseconds(16667), std::chrono::steady_clock::now());
         std::this_thread::sleep_until(next);
     }
     void run(float seconds) {
