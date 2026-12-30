@@ -232,7 +232,8 @@ TEST_CASE("a package from a .zip, and .zip files that aren't what they say") {
         for (usize at = 0; (at = s.find(from, at)) != s.npos; at += to.size()) s.replace(at, to.size(), to);
         return s;
     };
-    for (const std::string name : {"../k-1.0/Assets/talk.lua", "/alk-1.0/Assets/talk.lua", "C:lk-1.0/Assets/talk.lua", "talk-1.0/Assets\\talk.lua", "talk-1.0/../../../tt.lua", "talk-1.0/Assets/talk.lu."}) {
+    for (const std::string name : {"../k-1.0/Assets/talk.lua", "/alk-1.0/Assets/talk.lua", "C:lk-1.0/Assets/talk.lua", "talk-1.0/Assets\\talk.lua", "talk-1.0/../../../tt.lua", "talk-1.0/Assets/talk.lu.",
+                                   "talk-1.0/Assets/tal\xFF.lua", "talk-1.0/Assets/ta\xC0\xAF.lua", "talk-1.0/Assets/t\xED\xA0\x80.lua", "talk-1.0/Assets/talk.lu\xC3"}) {
         CAPTURE(name);
         CHECK_FALSE(tried(renamed("talk-1.0/Assets/talk.lua", name)));
     }
