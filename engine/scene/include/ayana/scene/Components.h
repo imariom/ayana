@@ -2288,6 +2288,29 @@ struct NativeScript {
     std::vector<ScriptProperty> properties;
 };
 
+// What becomes of a player's objects when they leave the game.
+AYANA_ENUM()
+enum class OwnerLeft : u8 {
+    Remove,
+    Keep, // they're the host's then
+};
+
+// An object that everyone in a multiplayer game sees (D-399): the host's copy is the true one, and the others follow it.
+AYANA_COMPONENT(DisplayName = "Network Object", Category = "Multiplayer", Icon = "users",
+                Tooltip = "Shares the object in a multiplayer game: the host decides, and every player sees where it is and what it's like.")
+struct NetworkObject {
+    AYANA_FIELD(DisplayName = "Share Movement", Tooltip = "Its position, rotation and scale. Off for what never moves")
+    bool movement = true;
+    AYANA_FIELD(DisplayName = "Also Share", Tooltip = "Components, or fields of them, as in SpriteRenderer or SpriteRenderer.color. What scripts set with net.set is always shared")
+    std::vector<std::string> shared;
+    AYANA_FIELD(DisplayName = "When Its Player Leaves")
+    OwnerLeft ownerLeft = OwnerLeft::Remove;
+    AYANA_FIELD(ReadOnly, Transient, Tooltip = "The player whose it is while the game runs: 1 is the host")
+    i32 owner = 1;
+    AYANA_FIELD(Hidden, Transient)
+    std::vector<ScriptProperty> values; // net.set
+};
+
 // Spins the entity around `axis` (placeholder for scripting).
 AYANA_COMPONENT(Category = "Scripting",
                 Tooltip = "Turns the object around an axis, without a script.")

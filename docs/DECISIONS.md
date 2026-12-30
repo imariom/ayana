@@ -4150,6 +4150,42 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-399 Shared objects (2026-12-30, TODO 7.1 b)
+
+* **Marked, not all of them.** An object is shared when it has a Network Object. Its place, whether it's on, its parent, its owner and
+  the values scripts set on it always are (movement can be off); components and fields of them when they're listed by name
+  (`SpriteRenderer.color`). The rest of the scene is each player's own, so scenery and effects cost nothing.
+* **The host's copy is the true one.** After each step it compares what's shared with what it said last, and says the difference. The
+  others apply it. Their copies are Kinematic: physics is the host's.
+* **Two ways to send.** What must be right (made, changed, gone, and where something came to rest) surely arrives, in order. Where
+  something is on its way may get lost: the next one is newer anyway. So nothing is ever left in the wrong place, and a lost packet
+  doesn't hold up the rest.
+* **The same Guid everywhere.** Objects of the scene file have it already; ones made while playing come from a prefab, with the
+  host's Guid, and their parts' follow from it. So an object made in the game has to be a prefab to be shared.
+* **Late joiners** load the host's scene, say so, and are told all of it. A change of scene is the same again.
+* **Nothing received is trusted:** each value is checked as its type, asset paths can't leave the project, lengths can't be longer than
+  the message, and the host can only set what this copy of the object shares too. Who sends anything else is left. A test plays real
+  messages with bytes changed.
+* **Not shared:** adding and removing components, names, tags and layers.
+
+## D-398 Multiplayer's connection (2026-12-30, TODO 7.1 a)
+
+* **GameNetworkingSockets v1.6.1** (BSD-3-Clause, chosen by the project owner): encrypted connections over UDP, with messages that
+  surely arrive and ones that may be lost. Its types stay in `engine/net/src/Transport.cpp`; everything else sees `net::Session`.
+* **One host, and players joined to it.** Players don't connect to each other. The host is a player too, or a server where nobody
+  plays. The default is port 7777 and at most 8 players. An address or name is typed in; finding a way through home routers needs a
+  service to meet at, so that part of the library is left out.
+* **It costs nothing until it's used.** The library, its thread and its port start with the first session and stop with the last.
+* **Everything received is untrusted.** A greeting comes first (the game, its version, a password), within 5 seconds, from at most 16
+  strangers at a time. Every read is checked against what's left. Who sends what a game of Ayana wouldn't is disconnected.
+* **Encrypted, but nobody proves who they are.** Listening in doesn't work; standing in between does, as with any typed address
+  without certificates. A password keeps strangers out, not such an attacker, and the manual has to say so.
+* **What's sure is never dropped in silence.** Who is 2 MB behind is disconnected, with that as the reason. A goodbye is a message
+  that's confirmed, for which leaving waits up to a quarter of a second.
+* **Built here, from archives:** protobuf's small runtime (a two-line patch lets the library use it), the parts of Abseil it needs, and
+  on macOS and Linux OpenSSL's libcrypto without what isn't used, which needs perl and make. Windows uses its own encryption (BCrypt).
+  protoc is fetched ready-made and never ships. `AYANA_NETWORK=OFF` leaves all of it out.
+
 ## D-397 First Steps (2026-12-29)
 
 * **A card in the Scene view's corner, not a tour.** Five things to do: look around, select, move, play, save. Each is ticked off by

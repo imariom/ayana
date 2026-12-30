@@ -1,0 +1,16 @@
+diff --git a/src/steamnetworkingsockets/steamnetworkingsockets_certs.cpp b/src/steamnetworkingsockets/steamnetworkingsockets_certs.cpp
+index 5c25511..a43a0cf 100644
+--- a/src/steamnetworkingsockets/steamnetworkingsockets_certs.cpp
++++ b/src/steamnetworkingsockets/steamnetworkingsockets_certs.cpp
+@@ -99,9 +99,9 @@ bool BSteamNetworkingIdentityFromLegacyBinaryProtobuf( SteamNetworkingIdentity &
+ 		return false;
+ 	}
+ 
+-	if ( msgIdentity.unknown_fields().field_count() > 0 )
++	if ( !msgIdentity.unknown_fields().empty() )
+ 	{
+-		V_sprintf_safe( errMsg, "Unrecognized identity format.  (%d unknown field(s), first ID=%d)", msgIdentity.unknown_fields().field_count(), msgIdentity.unknown_fields().field(0).number() );
++		V_strcpy_safe( errMsg, "Unrecognized identity format." );
+ 	}
+ 	else if ( ProtoMsgByteSize( msgIdentity ) == 0 )
+ 	{

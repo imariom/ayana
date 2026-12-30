@@ -255,6 +255,59 @@ if(AYANA_NAVIGATION AND AYANA_BUILD_RENDERER)
     ayana_disable_warnings(recastnavigation)
 endif()
 
+# --- Multiplayer's connection (D-398), only with AYANA_NETWORK: cmake/Network.cmake builds the few parts of these that are used ---
+if(AYANA_NETWORK AND AYANA_BUILD_RENDERER)
+    # Archives, not repositories: GameNetworkingSockets' would bring all of WebRTC along.
+    # GameNetworkingSockets (BSD-3-Clause). The patch lets it use protobuf's small runtime.
+    CPMAddPackage(
+        NAME gamenetworkingsockets
+        URL https://github.com/ValveSoftware/GameNetworkingSockets/archive/refs/tags/v1.6.1.tar.gz
+        URL_HASH SHA256=4091ddcb5285134d5d0e97385ae4792b828e5b103c8ae2c79652dc7d177366d9
+        PATCHES ${CMAKE_CURRENT_LIST_DIR}/patches/gns-protobuf-lite.patch
+        DOWNLOAD_ONLY YES)
+    # Protocol Buffers (BSD-3-Clause) and Abseil (Apache-2.0), which it needs.
+    CPMAddPackage(
+        NAME abseil
+        URL https://github.com/abseil/abseil-cpp/archive/refs/tags/20260817.0.tar.gz
+        URL_HASH SHA256=f7e05179df39c45434cad433f5783840bb3788ef322976f9138bc6b72b3a107d
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        OPTIONS "ABSL_PROPAGATE_CXX_STD ON" "ABSL_ENABLE_INSTALL OFF" "ABSL_BUILD_TESTING OFF")
+    CPMAddPackage(
+        NAME protobuf
+        URL https://github.com/protocolbuffers/protobuf/archive/refs/tags/v37.1.tar.gz
+        URL_HASH SHA256=8925a1372fbf57fdacf5968eb957f8f0812b25bbe4a683021cee06ce1073fad7
+        DOWNLOAD_ONLY YES)
+    # Its compiler, prebuilt and of the same version: it writes the code of GameNetworkingSockets' messages. Not shipped.
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+        set(_protoc_pkg osx-universal_binary)
+        set(_protoc_sha 0dbf9dd5ff09718aff74085866efacea8b9ae96f529f6be077c5b34d339529f1)
+    elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+        set(_protoc_pkg win64)
+        set(_protoc_sha 45c8ba4bd45cee831504da9a1bd410e5c50e3a48bf658553de5586071e7640c0)
+    elseif(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+        set(_protoc_pkg linux-aarch_64)
+        set(_protoc_sha 9a7af4dd2e1fbfd72d84cf8c98733198d0aae28966871e57dca5e90236cc7462)
+    else()
+        set(_protoc_pkg linux-x86_64)
+        set(_protoc_sha 46f17ec11a31c78aee697c1e588924b8a3c85d72ffbd10690f6b617a331e4bd8)
+    endif()
+    CPMAddPackage(
+        NAME protoc_bin
+        URL https://github.com/protocolbuffers/protobuf/releases/download/v37.1/protoc-37.1-${_protoc_pkg}.zip
+        URL_HASH SHA256=${_protoc_sha}
+        DOWNLOAD_ONLY YES)
+    # OpenSSL (Apache-2.0), its libcrypto alone, for the encryption. Windows' own does it there.
+    if(NOT WIN32)
+        CPMAddPackage(
+            NAME openssl
+            URL https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz
+            URL_HASH SHA256=cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62
+            DOWNLOAD_ONLY YES)
+    endif()
+    include(${CMAKE_CURRENT_LIST_DIR}/Network.cmake)
+endif()
+
 # --- Luau 0.748 (MIT): scripting (VM + compiler; Analysis for ayana-luau-check, D-054) --
 if(AYANA_BUILD_RENDERER)
     CPMAddPackage(

@@ -884,8 +884,8 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - Done when: two players share a scene, their own characters answer at once and the others move smoothly, at 150 ms of lag with lost packets; from the editor, and from scripts in all three languages
   - Depends on: none
   - Approach: GameNetworkingSockets; the host decides, shared values are marked in the reflection, one's own character is predicted
-  - [ ] a. The connection
-  - [ ] b. Shared objects
+  - [x] a. The connection (`engine/net`, D-398)
+  - [x] b. Shared objects (`engine/multiplayer`, D-399)
   - [ ] c. Movement: smoothing and prediction
   - [ ] d. Scripts
   - [ ] e. The editor: several players, a Network panel
