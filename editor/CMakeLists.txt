@@ -180,6 +180,7 @@ add_executable(ayana-editor
     panels/ColliderEdit.cpp
     panels/BehaviorPanel.cpp
     panels/CodePanel.cpp
+    panels/CodePanelBar.cpp
     panels/CodePanelHelp.cpp
     panels/MaterialGraphPanel.cpp
     panels/ShaderSettings.cpp

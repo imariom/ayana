@@ -98,7 +98,7 @@ void CodePanel::setUpHelp(EditorContext& ctx) {
 }
 
 void CodePanel::ask(File& f, Ask what, CodePos p) {
-    if (!CodeHelp::knows(f.text.language()) || m_help.current().project.empty()) return;
+    if (!CodeHelp::knows(languageForHelp(f)) || m_help.current().project.empty()) return;
     m_help.ask({.ask = what, .language = f.text.language(), .file = f.path, .text = f.text.text({{0, 0}, f.text.end()}), .at = p, .state = f.text.state()});
 }
 
@@ -106,7 +106,7 @@ void CodePanel::takeAnswers(EditorContext& ctx) {
     File* f = shown();
     if (f && f->asked != f->text.state() && ImGui::GetTime() - m_typed > 0.3) { // once one stops typing
         f->asked = f->text.state();
-        if (CodeHelp::knows(f->text.language())) ask(*f, Ask::Check, {});
+        if (CodeHelp::knows(languageForHelp(*f))) ask(*f, Ask::Check, {});
         else f->problems.clear();
     }
     for (CodeAnswer& a : m_help.take()) {

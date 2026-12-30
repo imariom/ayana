@@ -4,7 +4,9 @@
 #include "../code/CodeHelp.h"
 #include "Panel.h"
 
+#include <algorithm>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <set>
 #include <utility>
@@ -36,8 +38,12 @@ public:
     const CodeBuffer* buffer() const { return m_shown < m_files.size() ? &m_files[m_shown]->text : nullptr; }
     usize files() const { return m_files.size(); }
     bool gone() const { return m_shown < m_files.size() && m_files[m_shown]->gone; }
+    bool isWrong(std::string_view what) const { // something is said about it
+        return m_shown < m_files.size() && std::ranges::any_of(m_files[m_shown]->problems, [&](const CodeProblem& p) { return p.message.find(what) != std::string::npos; });
+    }
     usize problems() const { return m_shown < m_files.size() ? m_files[m_shown]->problems.size() : 0; }
     std::vector<std::string> offered() const; // the names in the list, the best first
+    const std::vector<std::string>& pickedNames() const { return m_pickNames; } // what the box at the top lists
     const std::string& tip() const { return m_call.title; } // what the call takes that's being written
     const std::string& about() const { return m_hover.title; }
     bool helping() const { return m_help.busy(); }
@@ -61,6 +67,8 @@ private:
         bool scrollBack = false; // to `scroll`, it's shown again
         bool reveal = false;     // the cursor has to come into view
         bool center = false;     // in the middle
+        float pad = 0.0f;        // above the first line
+        bool languageChosen = false; // in the list, and not from the name
         bool readOnly = false;   // the engine's own, shown because a name in a script leads there
         std::vector<CodeProblem> problems;
         u64 asked = 0; // the state of the text that was looked through, or is
@@ -119,9 +127,33 @@ private:
     void followDisk();
     void drawTabs(EditorContext& ctx);
     void drawConflict(EditorContext& ctx, File& f);
-    void drawFind(File& f);
     void drawText(EditorContext& ctx, File& f, ImVec2 size);
+
+    // --- The foot, what its buttons open, and finding (TODO 8.9, D-421; CodePanelBar.cpp) ---
+    enum class Pick : u8 { Line, Indent, Ends, Language, Problems };
+    struct PickRow {
+        std::string name, detail;
+        bool on = false, can = true, line = false; // in use now; can be chosen; a line above it
+        std::function<void()> run;
+        int problem = 0; // 1: a warning, 2: an error
+    };
     void drawFoot(File& f);
+    void openPick(File& f, Pick what);
+    std::vector<PickRow> pickRows(File& f);
+    void drawPick(File& f, ImVec2 min, ImVec2 max); // the text's corners
+    void drawFind(File& f, ImVec2 min, ImVec2 max);
+    float findHeight() const;
+    bool placeFrom(const File& f, std::string_view typed, CodePos& to) const;
+    void goTo(File& f, CodePos to);
+    void setLanguage(File& f, CodeLanguage language, bool chosen);
+    CodeLanguage languageForHelp(const File& f) const;
+    static int widthOf(std::string_view line, int tab); // in letters
+    Pick m_pick = Pick::Line;
+    bool m_pickOpens = false;
+    std::string m_pickText;
+    int m_pickChosen = -1;
+    std::vector<std::string> m_pickNames;
+
     void drawCloseDialog(EditorContext& ctx);
     void drawNew(EditorContext& ctx); // the menu of the "+"
     void create(EditorContext& ctx, CodeLanguage language);
@@ -148,7 +180,6 @@ private:
     CodeRange m_dragFrom;
     usize m_closing = SIZE_MAX;
     bool m_askClose = false;
-    char m_goTo[16] = {};
     char m_newName[64] = {};
 };
 

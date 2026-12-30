@@ -621,6 +621,12 @@ void EditorApp::debugWorkflow() {
         w.then(4, [] {});
         type("written");
         w.then(4, [this, expect] { expect(m_codePanel->buffer()->text(m_codePanel->buffer()->main().range()) == "Written", "finding goes to the first place, whatever its capitals"); });
+        w.then(2, [expect] {
+            const ui::DebugRect *box = w.find("code.findBox"), *text = w.find("code.text"), *line = w.find("code.line-1");
+            expect(box && text && line && box->max.x <= text->max.x && box->min.y >= text->min.y && line->min.y >= box->max.y - 4.0f, "the box floats at the text's top right, and covers no line");
+            expect(!w.find("code.with"), "and only finds at first");
+        });
+        click("code.find.replace");
         click("code.with");
         type("Coin");
         click("code.replace-all");
@@ -640,6 +646,45 @@ void EditorApp::debugWorkflow() {
         w.then(3, [button] { button(ImGuiMouseButton_Left, true); });
         w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
         w.then(4, [this, expect] { expect(m_codePanel->folded() == 1, "a block is folded at its number"); });
+        // The foot (TODO 8.9, D-421): each of its buttons opens a list at the top of the text.
+        click("code.foot.place");
+        w.then(4, [] {});
+        type("2:4");
+        chord(ImGuiKey_None, ImGuiKey_Enter);
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->main().head == CodePos{1, 3} && !w.find("code.pick"), "Ln, Col goes to a line and a column"); });
+        click("code.foot.indent");
+        w.then(4, [] {});
+        click("code.pick.Change the File to Tabs");
+        w.then(4, [this, expect] {
+            expect(m_codePanel->buffer()->file().starts_with("function on_update(self, dt)\n\tif dt > 0 then\n\t\tself.x") && m_codePanel->buffer()->tabs() && m_codePanel->buffer()->dirty(), "Spaces changes the whole file to tabs");
+        });
+        chord(ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, ImGuiKey_Z);
+        w.then(4, [this, expect, all] { expect(m_codePanel->buffer()->file() == all[0].text && !m_codePanel->buffer()->dirty(), "in one step, that undo takes back: " + m_codePanel->buffer()->file()); });
+        click("code.foot.indent");
+        w.then(4, [] {});
+        type("detect");
+        chord(ImGuiKey_None, ImGuiKey_Enter);
+        w.then(4, [this, expect] { expect(!m_codePanel->buffer()->tabs() && m_codePanel->buffer()->tabWidth() == 4, "what's typed makes the list shorter, and Return takes the first"); });
+        click("code.foot.ends");
+        w.then(4, [] {});
+        click("code.pick.CRLF");
+        save();
+        w.then(4, [this, expect, read, all] { expect(m_codePanel->buffer()->crlf() && read(all[0].file).find("dt)\r\n") != std::string::npos, "lines can end as Windows has it"); });
+        click("code.foot.ends");
+        w.then(4, [] {});
+        click("code.pick.LF");
+        save();
+        w.then(4, [expect, read, all] { expect(read(all[0].file) == all[0].text, "and back"); });
+        click("code.foot.language");
+        w.then(4, [] {});
+        click("code.pick.Python");
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->language() == CodeLanguage::Python, "the language can be chosen"); });
+        click("code.foot.language");
+        w.then(4, [] {});
+        chord(ImGuiKey_None, ImGuiKey_UpArrow); // from the one in use up to the first is far: over the top, and down again
+        type("name");
+        chord(ImGuiKey_None, ImGuiKey_Enter);
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->language() == CodeLanguage::Lua, "or detected from the name"); });
         // Closing one with changes asks.
         click("code.line-1");
         type("x");
@@ -728,8 +773,13 @@ void EditorApp::debugWorkflow() {
             chord(ImGuiKey_None, ImGuiKey_Enter);
             type(one.wrong);
             if (cpp && !clangd) continue; // then a build says it
-            until([this] { return m_codePanel->problems() > 0; });
-            w.then(2, [this, one, expect] { expect(m_codePanel->problems() > 0, one.file + ": a name that's nowhere is underlined"); });
+            until([this] { return m_codePanel->isWrong("owhere"); });
+            w.then(2, [this, one, expect] { expect(m_codePanel->isWrong("owhere"), one.file + ": a name that's nowhere is underlined"); });
+            click("code.foot.problems");
+            w.then(4, [this, one, expect] { expect(w.find("code.pick") && !m_codePanel->pickedNames().empty(), one.file + ": the foot's button lists what's wrong"); });
+            type("nowhere"); // the call above, which was given nothing, is wrong too
+            chord(ImGuiKey_None, ImGuiKey_Enter);
+            w.then(4, [one, expect, lineNow] { expect(!w.find("code.pick") && lineNow().find(one.wrong.substr(0, 7)) != std::string::npos, one.file + ": and each leads to its line: " + lineNow()); });
         }
         // To where a name was made: here in another file, with F12.
         w.then(2, [this, write] {

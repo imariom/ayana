@@ -4150,6 +4150,16 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-421 The Code panel's foot, and the box it opens (2026-12-30, TODO 8.9)
+
+* **One box for everything:** each button at the foot (errors and warnings, line and column, indent, line ends, language) opens the same box at the top of the text. What's typed makes its list
+  shorter, the arrows choose, Return takes. It's what one knows from other code editors, and there's one thing to learn.
+* **What changes the text is one undo step** in the file: the whole file to spaces or tabs, spaces at line ends, LF or CRLF. How wide a tab is shown and what the Tab key writes aren't in the
+  file, so they aren't in the undo either; a file says them itself, by its lines, the next time it's opened.
+* **A language that's chosen only colors.** Help still goes by the file's name, as that's how the engine and the compilers read it: a `.lua` file shown as Python isn't sent to either.
+* **Mistakes are listed in the box,** the errors first, and not in a panel of their own: a build's and a running script's are in the Console already.
+* **The box that finds floats,** and the text starts below it while it's open, so that it never covers the first lines.
+
 ## D-420 Help while writing Lua, C# and C++ (2026-12-30, TODO 8.2; follows D-047)
 
 * **The questions and answers are the same in every language** (`editor/code/CodeHelp`): what could come next, what a call takes, what a name is, where it was made, and what's wrong. The
