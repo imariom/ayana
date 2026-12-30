@@ -339,8 +339,8 @@ void CodePanel::accept(File& f, usize which) {
         if (c == '\n') text += in;
     }
     const char next = at(range.to.column) < line.size() ? line[at(range.to.column)] : ' ';
-    const usize open = o.detail.find('('); // "(name: string) -> ()": the first is what it takes
-    const bool takes = open == std::string::npos || open + 1 >= o.detail.size() || o.detail[open + 1] != ')';
+    const usize takesAt = o.detail.find('('); // "(name: string) -> ()": the first is what it takes
+    const bool takes = takesAt == std::string::npos || takesAt + 1 >= o.detail.size() || o.detail[takesAt + 1] != ')';
     const bool call = o.call && next != '(' && !m_offers.names;
     if (call) text += takes ? "($0)" : "()";
     const usize cursor = text.find("$0");
