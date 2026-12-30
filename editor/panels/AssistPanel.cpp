@@ -170,8 +170,9 @@ void AssistPanel::drawConversation(float height) {
     else drawEntries();
     if (m_scrollToEnd) {
         ImGui::SetScrollHereY(1.0f);
-        // Blocks size themselves over two frames: keep following until the height settles.
-        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f) m_scrollToEnd = false;
+        // Blocks size themselves over a few frames, a tall card once it's in view: keep following until the height has settled.
+        m_atEnd = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f ? m_atEnd + 1 : 0;
+        if (m_atEnd > 4) m_scrollToEnd = false, m_atEnd = 0;
     }
     ImGui::EndChild();
 }
@@ -321,7 +322,7 @@ bool AssistPanel::drawCard(const char* id, const CardView& card, bool& accept) {
                     ui::diffLine(line.size() > 1 ? line[1] : ' ', 0, line.size() > 3 ? std::string_view(line).substr(3) : std::string_view());
                     continue;
                 }
-                const bool add = line.starts_with("Create") || line.starts_with("Instantiate");
+                const bool add = line.starts_with("Create") || line.starts_with("Instantiate") || line.starts_with("Make") || line.starts_with("Add");
                 const bool remove = line.starts_with("Delete") || line.starts_with("Remove");
                 const char* icon = add ? icons::kPlus : remove ? icons::kMinus : icons::kSettings;
                 const Color& tint = add ? c.statusOk : remove ? c.statusError : c.statusInfo;

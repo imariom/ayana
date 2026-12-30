@@ -439,6 +439,8 @@ struct EditorContext {
         std::function<FlowWritten(const std::string& path, const flow::Graph& graph)> look; // as `save` would do, without writing; no problems in it
         std::function<std::string(const FlowWritten&)> trouble; // why it isn't written, or ""; its problems aside
         std::function<std::optional<std::pair<scene::ScriptLanguage, std::string>>(const std::string& path)> script; // what an object runs; none yet
+        std::function<std::string(const std::string& file, const std::string& text)> put; // a whole graph, new or not, from the project's folder (D-431): an error, or ""
+        std::function<std::string(const std::string& path, const std::string& text, const std::string& wanted)> ask; // Assist, to change it: why it can't, or ""
         // Takes these nodes out into a file beside it, a node of one's own (D-430), and saves the graph with that in their place. "": done.
         std::function<std::string(const std::string& path, flow::Graph& graph, const std::set<int>& nodes, const std::string& name)> makeNode;
         std::function<std::string(std::string_view kind)> nodeFile; // the graph that a node of one's own is, or ""

@@ -4,6 +4,7 @@
 #include "../../panels/BehaviorPanel.h"
 #include "../../panels/CodePanel.h"
 #include "../../panels/ConsolePanel.h"
+#include "../../panels/AssistPanel.h"
 #include "../../panels/FlowPanel.h"
 #include "../../panels/MaterialGraphPanel.h"
 #include "../../panels/TimelinePanel.h"
@@ -81,7 +82,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -99,6 +100,7 @@ void EditorApp::debugWorkflow() {
     }
     w.started = true;
     ui::collectDebugRects(&w.rects);
+    ImGui::GetIO().KeyRepeatDelay = 3600.0f; // a key is held for two frames, which on a slow machine is long enough to repeat
     const std::string name = m_options.workflow;
     const auto expect = [this, name](bool ok, std::string_view what) { check(ok, std::format("{}: {}", name, what)); };
     const auto button = [](ImGuiMouseButton b, bool down) { ImGui::GetIO().AddMouseButtonEvent(b, down); };
@@ -1505,6 +1507,97 @@ node 4 vector 240 160
                 expect(!std::filesystem::exists(m_project->root / ("Assets/Scripts/" + all[i].name + ".flow"), ec) && has("Assets/" + all[i].graph, "node 4 vector"), is + ": and the nodes their places");
                 expect(has(all[i].script, "hello there"), is + ": with the script they had");
             });
+        }
+    }
+
+    if (name == "flow-assist") { // Assist makes a graph and changes one, as Proposals (D-431), with the mock provider: the same in Lua, C# and C++
+        static usize steps = 0;
+        static scene::EntityId coin;
+        struct One {
+            const char* words;
+            std::string script;
+        };
+        static const std::vector<One> all{{"Make a coin pickup with Flow, in Lua", "Assets/Scripts/CoinPickup.lua"},
+#if AYANA_HAS_DOTNET
+                                          {"Make a coin pickup with Flow, in C#", "Assets/Scripts/CoinPickup.cs"},
+#endif
+                                          {"Make a coin pickup with Flow, in C++", "Source/CoinPickup.cpp"}};
+        static const std::string kFile = "Assets/Scripts/CoinPickup.flow";
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto runs = [this] {
+            const auto* s = m_scene.exists(coin) ? m_scene.get<scene::Scripts>(coin) : nullptr;
+            return s ? s->entries.size() : 0;
+        };
+        const auto shows = [this](std::string_view what) {
+            for (const assist::AssistCard& card : m_assist->cards())
+                for (const std::string& l : card.summary)
+                    if (l.find(what) != std::string::npos) return true;
+            return false;
+        };
+        const auto card = [this] { w.until([this] { return m_assist && m_assist->waitingForCards(); }); };
+        const auto idle = [this] { w.until([this] { return m_assist && !m_assist->busy(); }); };
+        for (usize i = 0; i < all.size(); ++i) {
+            const std::string is = all[i].script.substr(all[i].script.rfind('.') + 1);
+            w.then(4, [this] {
+                coin = m_scene.create("Coin To Pick");
+                m_commands.markEdit("Coin");
+                m_ctx.selectOnly(coin);
+                showPanel("Assist");
+            });
+            w.then(6, [this, i] { // while the panel's tab comes to the front
+                steps = m_commands.undoCount();
+                m_assistPanel->submit(all[i].words);
+            });
+            card();
+            w.then(4, [this, expect, read, runs, shows, i, is] {
+                expect(shows("Make " + kFile + ", 6 nodes: it writes " + all[i].script) && shows("Add " + kFile + " to 'Coin To Pick'"), is + ": a graph is proposed, for the selected object");
+                expect(shows(i == 0 ? "self:destroy()" : is == "cs" ? "Entity.Destroy();" : "entity.destroy();"), is + ": with the script it writes");
+                expect(read(kFile).empty() && read(all[i].script).empty() && runs() == 0 && m_commands.undoCount() == steps, is + ": nothing is made before it's accepted");
+            });
+            w.then(6, [] {}); // the list comes to its end
+            click("assist.accept");
+            idle();
+            w.then(6, [this, expect, read, runs, i, is] {
+                expect(read(kFile).find("trigger_enter") != std::string::npos && read(all[i].script).find("Written by Flow") != std::string::npos, is + ": Accept makes the graph and its script");
+                expect(runs() == 1, is + ": the object runs it");
+                expect(m_commands.undoCount() == steps + 1, is + ": in one undo step");
+                openFlow("Scripts/CoinPickup.flow", 0);
+                openFloatingPanel("Flow", {1000.0f, 60.0f}, {960.0f, 700.0f});
+                steps = m_commands.undoCount();
+            });
+            w.then(10, [] {});
+            click("flow.ask");
+            w.then(6, [] { ImGui::GetIO().AddInputCharactersUTF8("say it's for the player"); });
+            click("flow.ask-send");
+            card();
+            w.then(4, [expect, shows, read, is] {
+                expect(shows("Change " + kFile), is + ": the panel's button asks for a change of its graph");
+                expect(shows("+ ") && shows("say it's for the player") && read(kFile).find("say it's") == std::string::npos, is + ": which is seen in the script first");
+            });
+            w.then(6, [] {});
+            click("assist.accept");
+            idle();
+            w.then(6, [this, expect, read, i, is] {
+                expect(read(kFile).find("say it's for the player") != std::string::npos && read(all[i].script).find("say it's for the player") != std::string::npos, is + ": Accept changes the graph and its script");
+                const auto& nodes = m_flowPanel->graph().nodes;
+                expect(std::ranges::any_of(nodes, [](const flow::Node& n) { return n.note == "say it's for the player"; }), is + ": and the panel shows it");
+                expect(m_commands.undoCount() == steps + 1, is + ": in one undo step");
+                m_commands.undo();
+            });
+            w.then(8, [this, expect, read, is] {
+                expect(read(kFile).find("trigger_enter") != std::string::npos && read(kFile).find("say it's") == std::string::npos, is + ": undo takes the change back");
+                m_commands.undo();
+            });
+            w.then(8, [this, expect, read, runs, i, is] {
+                expect(read(kFile).empty() && read(all[i].script).empty() && runs() == 0, is + ": and then the graph, its script, and what the object runs");
+                m_scene.destroy(coin);
+                m_commands.markEdit("Coin");
+                m_assistPanel->submit(all[i].words);
+            });
+            card();
+            w.then(2, [this] { m_assist->reject(m_assist->cards().front().id); });
+            idle();
+            w.then(2, [expect, read, is] { expect(read(kFile).empty(), is + ": Reject makes nothing"); });
         }
     }
 

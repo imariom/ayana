@@ -26,6 +26,8 @@ public:
         return m_commands.reparent(id, parent, scene::kNoEntity);
     }
     std::string editScript(const assist::Operation& op) override;
+    std::string makeGraph(const assist::Operation& op) override;
+    std::string addScript(scene::EntityId id, const std::string& file) override;
 
 private:
     EditorContext& m_ctx;

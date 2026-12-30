@@ -12,11 +12,12 @@
 
 namespace ayana::editor::assist {
 
-inline constexpr std::array<const char*, 4> kMockExamplePrompts = {
+inline constexpr std::array<const char*, 5> kMockExamplePrompts = {
     "Create a cube called Crate at (2, 0, 0)",
     "Add a flickering torch light",
     "Why isn't my player jumping?",
     "Write a script that collects coins",
+    "Make a coin pickup with Flow, in C#",
 };
 
 class MockProvider final : public IAIProvider {

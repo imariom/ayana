@@ -48,6 +48,7 @@ assist::ToolContext EditorApp::toolContext() {
     t.selection = m_ctx.selectedEntities();
     if (m_project) t.manifest = m_project->root / "Library" / "ayana-manifest.json";
     t.playing = m_ctx.playing;
+    t.nodes = &flowCatalog();
     if (m_hasReloadStatus) {
         const ScriptReloadEvent& r = m_reloadStatus;
         Json j = {{"language", r.language},
@@ -73,8 +74,8 @@ void EditorApp::startAgents() {
     if (!m_agentSettings.enabled || m_mcp) return;
     m_agentHost = std::make_unique<assist::AgentHost>(assist::AgentHost::Env{
         [this] { return toolContext(); },
-        [this](const assist::Proposal& p) { return assist::check(p, m_scene, &m_prefabs, m_ctx.scriptTexts.read); },
-        [this](const assist::Proposal& p) { return assist::describe(p, m_scene); },
+        [this](const assist::Proposal& p) { return assist::check(p, m_scene, &m_prefabs, m_ctx.scriptTexts.read, [this](const std::string& f, const std::string& t) { return lookAtGraph(f, t); }); },
+        [this](const assist::Proposal& p) { return assist::describe(p, m_scene, [this](const std::string& f, const std::string& t) { return lookAtGraph(f, t); }); },
         [this](const assist::Tool& tool, const Json& args, std::function<void(assist::ToolResult)> reply) {
             runAgentTool(tool, args, std::move(reply));
         },

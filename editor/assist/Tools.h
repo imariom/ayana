@@ -14,6 +14,10 @@
 #include <string>
 #include <vector>
 
+namespace ayana::flow {
+class Catalog;
+}
+
 namespace ayana::editor::assist {
 
 // What the read tools look at. Pointers may be null when there is no project.
@@ -26,6 +30,7 @@ struct ToolContext {
     std::vector<scene::EntityId> selection; // the primary last
     std::filesystem::path manifest;         // <project>/Library/ayana-manifest.json
     bool playing = false;                   // Play mode is on
+    const flow::Catalog* nodes = nullptr;   // Flow's (get_api)
     Json hotReload;                         // the last script reload (get_hot_reload); null: none yet
 };
 

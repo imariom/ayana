@@ -1006,7 +1006,7 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
 
 - [ ] **8.8 Nodes of one's own, and Assist** `[2D]` `[3D]` `[L]`
   - Why: a graph stays small, and can be asked for
-  - Current state: nodes of one's own are done (2026-12-31, D-430). Assist and the sample are next
+  - Current state: nodes of one's own (D-430) and Assist (D-431) are done (2026-12-31). The sample is next
   - Done when: a group of nodes becomes one node, CoinPickup is built through Assist's panel, and a sample is made only with Flow
   - Depends on: 8.6
   - Approach: Proposals, as for scripts
