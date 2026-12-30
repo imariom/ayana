@@ -15,13 +15,15 @@ local function mine()
 end
 
 function on_late_update(self, dt)
-    if not who or not who.exists then who = mine() end
+    if not who or not who.exists then
+        who = mine()
+        turn, tilt = if who then 180 else turn, -7 -- behind it, wherever the menu's view had got to
+    end
     if not who then -- the menu: around the relay, slowly
         turn += dt * 3
         local a = math.rad(turn)
         self.position = vec(math.sin(a) * 20, 12.5, math.cos(a) * 20)
         self:look_at(vec(0, 10, 0))
-        if net.online() then turn = 180 end
         return
     end
     if input.cursor_locked() then
