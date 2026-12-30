@@ -1,0 +1,6 @@
+id = ayana.dialogue
+name = Dialogue
+version = 1.0
+description = Conversations with choices, written as text, that know the items, quests and stats, in any number of languages
+author = Ayana
+license = MIT

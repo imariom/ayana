@@ -76,7 +76,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -1334,6 +1334,68 @@ void EditorApp::debugWorkflow() {
         w.then(6, [] {});
         click("ext.workshop.belts.Reverse");
         w.then(4, [expect, backwards] { expect(backwards() == 1, "a belt's Inspector section reverses that one"); });
+    }
+
+    if (name == "gameplay") { // the panels of the gameplay packages, in the Caravan sample (D-414 to D-416)
+        static scene::EntityId object = scene::kNoEntity;
+        static usize steps = 0;
+        const auto file = [this](const char* path) { return readTextFile(m_assets.root() / path).value_or(""); };
+        const auto with = [this](const char* script) { // an object with that script alone, chosen
+            w.then(2, [this, script] {
+                object = m_scene.create("Someone");
+                scene::addScript(m_scene, object, scene::makeScript(scene::ScriptLanguage::Lua, script));
+                m_commands.markEdit("Add Someone");
+                m_ctx.selectOnly(object);
+                showPanel("Inspector");
+            });
+            w.then(8, [this] { steps = m_commands.undoCount(); });
+        };
+        w.until([this] { return std::ranges::any_of(m_panels, [](const auto& p) { return std::string_view(p->id()) == "Ext.ayana.dialogue.Dialogue"; }); });
+        w.then(1, [this, expect] {
+            for (const char* p : {"ayana.stats", "ayana.items", "ayana.quests", "ayana.dialogue"})
+                expect(m_extensions.problem(p).empty(), std::string(p) + " is read: " + m_extensions.problem(p));
+        });
+
+        with("Packages/ayana.stats/Scripts/stats.lua");
+        click("ext.ayana.stats.New one");
+        w.then(2, [] { ImGui::GetIO().AddInputCharactersUTF8("luck"); });
+        w.then(3, [] {});
+        click("ext.ayana.stats.Add a number");
+        w.then(6, [this, expect, file] {
+            expect(file("Data/stats.json").find("\"luck\": 1") != std::string::npos && m_commands.undoCount() == steps + 1, "a new number is in the stats' file, as one step");
+            m_commands.undo();
+        });
+        w.then(4, [expect, file] { expect(file("Data/stats.json").find("luck") == std::string::npos, "and undo takes it out"); });
+
+        with("Packages/ayana.items/Scripts/inventory.lua");
+        click("ext.ayana.items.hat");
+        w.then(3, [] {});
+        click("ext.ayana.items.Add to what it begins with");
+        w.then(4, [this, expect] {
+            const scene::ScriptProperty* p = m_scene.get<scene::Scripts>(object)->entries.front().findProperty("starts_with");
+            expect(p && p->text == "hat 1" && m_commands.undoCount() == steps + 1, "an item chosen from the file is what the inventory begins with");
+        });
+
+        with("Packages/ayana.quests/Scripts/quests.lua");
+        click("ext.ayana.quests.skins");
+        w.then(3, [expect] { expect(w.find("ext.ayana.quests.welcome") != nullptr, "the quests of the file are listed"); });
+
+        w.then(2, [this] { showPanel("Ext.ayana.dialogue.Dialogue"); });
+        w.then(6, [this] { steps = m_commands.undoCount(); });
+        click("ext.ayana.dialogue.New conversation");
+        w.then(6, [this, expect, file] { expect(file("Talks/talk1.txt").starts_with("== start") && m_commands.undoCount() == steps + 1, "a new conversation is a file"); });
+        w.until([] { return w.find("ext.ayana.dialogue.Talks/talk1.txt") != nullptr; });
+        click("ext.ayana.dialogue.Talks/talk1.txt");
+        w.then(4, [] {});
+        click("ext.ayana.dialogue.Give keys");
+        w.then(6, [this, expect, file] {
+            expect(file("Talks/talk1.txt").find("* Hello. Who are you? @talk1.start.2 -> who") != std::string::npos, "its lines get their keys");
+            expect(file("Localization/en.strings").find("talk1.who.1 = Mira. I keep the well.") != std::string::npos && m_commands.undoCount() == steps + 2, "and the words go to the translators' file, as one step");
+            m_commands.undo();
+        });
+        w.then(4, [expect, file] {
+            expect(file("Talks/talk1.txt").find('@') == std::string::npos && file("Localization/en.strings").find("talk1") == std::string::npos, "which one undo takes back");
+        });
     }
 
     if (name == "extensions") { // what a package adds to the editor (D-407)

@@ -1,0 +1,11 @@
+# Ayana project settings (key = value)
+name = Caravan
+start_scene = Scenes/Main.scene
+engine_version = 0.1.0
+targets = macOS, Windows, Linux
+layer.0 = Default
+language = en
+action.use = button: e, pad_x
+action.dash = button: shift, pad_a
+action.cloak = button: q, pad_y
+action.bag = button: tab, pad_back

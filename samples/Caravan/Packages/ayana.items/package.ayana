@@ -1,0 +1,6 @@
+id = ayana.items
+name = Inventory and Items
+version = 1.0
+description = Bags with places, stacks, things to use and to wear, trading, and a bag to show on the screen
+author = Ayana
+license = MIT

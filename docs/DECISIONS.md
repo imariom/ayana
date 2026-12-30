@@ -4150,6 +4150,16 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-417 The Caravan sample, and what it asked of the engine (2026-12-30, TODO 7.4 d)
+
+An outpost in the desert whose well is running dry. Its three people ask for things, sell and teach, and all of it is in the four packages' files: one script has what only this
+game knows (the sun, who's near, the screen, saving).
+
+* **The sun is the opponent.** Water goes down outside of shade. So a hat, a cloak, a flask and the way one takes matter, and stats, items and abilities meet in one number.
+* **Its packages are copies,** as in any project. The test compares them with those in `packages/`, and the generator copies them again.
+* **`e:children()`** is new, in all three languages: a script couldn't find what's deeper than one level under its object without knowing each name on the way.
+* **`assets.read_text` reads `.strings`** too, or the Dialogue panel couldn't add a line's words to them.
+
 ## D-416 Quests and dialogue: packages that listen (2026-12-30, TODO 7.4 c)
 
 * **A quest's step waits for an event, by name.** The packages, and any script of the game, send those anyway (`talked:Mira`, `ability:dash`, `item_used:bread`). So there's no list

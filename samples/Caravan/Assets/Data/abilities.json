@@ -1,0 +1,26 @@
+{
+  "cloak": {
+    "cooldown": 14,
+    "cost": {
+      "stamina": 40
+    },
+    "self": {
+      "shade": {
+        "plus": 5,
+        "seconds": 9
+      }
+    }
+  },
+  "dash": {
+    "cooldown": 0.6,
+    "cost": {
+      "stamina": 20
+    },
+    "self": {
+      "speed": {
+        "seconds": 0.28,
+        "times": 3.2
+      }
+    }
+  }
+}

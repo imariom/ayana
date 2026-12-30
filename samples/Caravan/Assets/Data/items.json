@@ -1,0 +1,60 @@
+{
+  "coin": {
+    "about": "item.coin.about",
+    "color": [
+      1,
+      0.78,
+      0.3
+    ],
+    "name": "item.coin",
+    "stack": 999
+  },
+  "flask": {
+    "about": "item.flask.about",
+    "color": [
+      0.35,
+      0.85,
+      1
+    ],
+    "name": "item.flask",
+    "price": 3,
+    "stack": 5,
+    "use": {
+      "water": 45
+    }
+  },
+  "hat": {
+    "about": "item.hat.about",
+    "color": [
+      0.9,
+      0.85,
+      0.6
+    ],
+    "gives": {
+      "shade": 1.5
+    },
+    "name": "item.hat",
+    "price": 6,
+    "wear": "head"
+  },
+  "oil": {
+    "about": "item.oil.about",
+    "color": [
+      0.75,
+      0.45,
+      0.2
+    ],
+    "name": "item.oil",
+    "price": 5
+  },
+  "skin": {
+    "about": "item.skin.about",
+    "color": [
+      0.45,
+      0.62,
+      0.95
+    ],
+    "name": "item.skin",
+    "stack": 5
+  }
+}

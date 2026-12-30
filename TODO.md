@@ -918,12 +918,17 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - [x] d. The sample Night Watch, the manual and a tutorial (D-413)
   - Docs: scripting guides senses and behavior-trees (with the panel), tutorial guard-on-its-rounds, docs/samples/night-watch
 
-- [ ] **7.4 Gameplay frameworks** `[2D]` `[3D]` `[XL]`
+- [x] **7.4 Gameplay frameworks** `[2D]` `[3D]` `[XL]`
   - Why: abilities, inventory, quests and dialogue recur in many games
   - Current state: sample scripts only
   - Done when: each is an optional package with a sample
   - Depends on: 7.2
   - Approach: script packages, not engine code
+  - [x] a. Stats and abilities (D-414)
+  - [x] b. Inventory and items, with a bag on the screen (D-415)
+  - [x] c. Quests, and dialogue with translations (D-416)
+  - [x] d. The sample Caravan, the manual and a tutorial (D-417)
+  - Docs: docs/GAMEPLAY.md, manual page gameplay-packages, tutorial a-quest-for-the-well, docs/samples/caravan
 
 ## Backlog: good-to-have features
 

@@ -1,0 +1,22 @@
+# She teaches.
+== start
+? quest.sand is done -> friend
+? quest.sand is active -> waiting
+Zuri: You walk like someone who has all day. The desert hasn't. @zuri.start.1
+* Can you teach me? @zuri.start.2 -> teach
+* I like walking. @zuri.start.3
+
+== teach
+! start sand
+Zuri: Dash. Three times, quick as a lizard. Then come back. @zuri.teach.1
+
+== waiting
+? moved -> done
+Zuri: Three times, I said. Shift, and mind your breath. @zuri.waiting.1
+
+== done
+! do teach
+Zuri: Good. Now the cloak: pull it over your head, and for a while the sun can't find you. @zuri.done.1
+
+== friend
+Zuri: Cloak first, then dash. You'll be at the tower before the sun knows it. @zuri.friend.1
