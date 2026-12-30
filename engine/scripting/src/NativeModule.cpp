@@ -104,9 +104,6 @@ constexpr const char* kCompiler = "cl";
 #else
 constexpr const char* kCompiler = "c++";
 #endif
-
-// The staged C++ module SDK (D-060): in an installed copy, share/ayana/sdk (D-203).
-fs::path moduleSdk() { return installedData().empty() ? fs::path(AYANA_MODULE_SDK) : installedData() / "sdk"; }
 } // namespace
 
 bool hasNativeModule(const fs::path& projectRoot) {
@@ -127,6 +124,9 @@ bool nativeModuleStale(const fs::path& projectRoot) {
     const auto built = writeTime(lib);
     return newestUnder(projectRoot / "Source") > built || writeTime(moduleSdk() / ".staged") > built;
 }
+
+// The staged C++ module SDK (D-060): in an installed copy, share/ayana/sdk (D-203).
+fs::path moduleSdk() { return installedData().empty() ? fs::path(AYANA_MODULE_SDK) : installedData() / "sdk"; }
 
 BuildResult buildNativeModule(const fs::path& projectRoot) {
     BuildResult r;

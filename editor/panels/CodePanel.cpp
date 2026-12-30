@@ -123,6 +123,8 @@ void CodePanel::show(usize i) {
     m_files[i]->scrollBack = true;
     m_revealTab = true;
     m_drag = Drag::None;
+    m_files[i]->asked = 0; // what the other files say may have changed
+    closeHelp();
 }
 
 void CodePanel::close(usize i) {
@@ -416,16 +418,16 @@ void CodePanel::drawFind(File& f) {
     ui::debugRect("code.with");
     const bool typingWith = ImGui::IsItemFocused();
     ImGui::SameLine(0.0f, 4.0f);
-    const bool one = ui::secondaryButton("##one", nullptr, "Replace", {72.0f, m.inputHeight}, m_found.empty()) || (typingWith && pressed(ImGuiKey_Enter));
+    const bool one = ui::secondaryButton("##one", nullptr, "Replace", {72.0f, m.inputHeight}, m_found.empty() || f.readOnly) || (typingWith && pressed(ImGuiKey_Enter));
     ImGui::SameLine(0.0f, 4.0f);
-    if (one && !m_found.empty()) {
+    if (one && !m_found.empty() && !f.readOnly) {
         if (mine != m_found.end()) {
             f.text.replace(here, m_with);
             changed(f);
         }
         find(f, false, true);
     }
-    if (ui::secondaryButton("##every", nullptr, "Replace All", {92.0f, m.inputHeight}, m_found.empty())) {
+    if (ui::secondaryButton("##every", nullptr, "Replace All", {92.0f, m.inputHeight}, m_found.empty() || f.readOnly)) {
         f.text.replaceEvery(m_find, m_with);
         changed(f);
     }
@@ -438,7 +440,7 @@ void CodePanel::drawFind(File& f) {
 
 // --- Keys ---
 
-void CodePanel::keys(EditorContext& ctx, File& f, int page) {
+bool CodePanel::keys(EditorContext& ctx, File& f, int page, std::string& typed) {
     CodeBuffer& t = f.text;
     ImGuiIO& io = ImGui::GetIO();
     const bool mac = io.ConfigMacOSXBehaviors, shift = io.KeyShift;
@@ -497,7 +499,6 @@ void CodePanel::keys(EditorContext& ctx, File& f, int page) {
 
     // Letters. With Ctrl or Cmd they're commands; Alt Gr, which is both Ctrl and Alt, writes.
     const bool command = (io.KeyCtrl && !io.KeyAlt) || io.KeySuper;
-    std::string typed;
     if (!command)
         for (const ImWchar c : io.InputQueueCharacters)
             if (c >= 32 && c != 127 && !(c >= 0xE000 && c <= 0xF8FF)) { // not what macOS sends for the arrows
@@ -516,8 +517,16 @@ void CodePanel::keys(EditorContext& ctx, File& f, int page) {
         }
         did = true;
     }
+    if (pressed(ImGuiMod_Ctrl | ImGuiKey_Space) || (mac && pressed(ImGuiMod_Super | ImGuiKey_Space))) { // what could come next, asked for
+        openOffers(ctx, f, true);
+        ask(f, CodeQuestion::Ask::Call, t.main().head);
+        io.InputQueueCharacters.resize(0);
+    }
+    if (pressed(ImGuiKey_F12)) ask(f, CodeQuestion::Ask::Place, t.main().head);
+    if (pressed(ImGuiKey_F8)) nextProblem(f);
     if (did) changed(f);
     (void)ctx;
+    return did;
 }
 
 // --- Drawing ---
@@ -563,12 +572,19 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
             if (File* s = shown()) save(ctx, *s);
         };
         const u64 before = t.state();
-        keys(ctx, f, page);
+        std::string typed;
+        const bool took = offerKeys(f);
+        const bool did = !took && keys(ctx, f, page, typed);
+        if (f.readOnly)
+            while (t.state() != before && t.undo()) {}
         if (shown() != &f) { // it was closed
             ImGui::EndChild();
             return;
         }
         if (before != t.state()) m_foundOf = nullptr;
+        if (did) typedForHelp(ctx, f, before == t.state() ? std::string() : typed, before == t.state());
+    } else if (!m_offersFocused) {
+        closeHelp();
     }
 
     const ImVec2 origin = ImGui::GetCursorScreenPos(); // of the text, scrolled
@@ -610,6 +626,10 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
             } else if (clicks == 2) {
                 t.selectWord(p);
                 m_drag = Drag::Words;
+            } else if (io.KeyCtrl) { // Cmd on macOS
+                t.setCursor(p);
+                ask(f, CodeQuestion::Ask::Place, p);
+                m_drag = Drag::None;
             } else if (io.KeyAlt) {
                 t.addCursor(p);
                 m_drag = Drag::None;
@@ -621,6 +641,7 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
             if (m_drag == Drag::Letters) m_dragFrom = {t.main().anchor, t.main().anchor};
             changed(f);
             f.reveal = false;
+            closeHelp();
         }
     }
     if (!ImGui::IsItemActive()) m_drag = Drag::None;
@@ -746,6 +767,16 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
             dl->AddText(font, fs, {x + letter * 0.5f, ty - fs * 0.2f}, c.textMuted.u32(), "..");
         }
     }
+    // A wave under what's wrong.
+    for (const CodeProblem& p : f.problems) {
+        const CodePos from = t.clamp(p.range.from), to = t.clamp(p.range.to);
+        if (from.line > lineAt(last) || from.line < lineAt(first) || (!f.rows.empty() && !std::ranges::binary_search(f.rows, from.line))) continue;
+        const float x0 = xOf(from), y = yOf(from.line) + row - 3.0f;
+        const float x1 = std::max(to.line == from.line ? xOf(to) : xOf({from.line, static_cast<int>(t.lines()[at(from.line)].size())}), x0 + letter);
+        std::vector<ImVec2> wave;
+        for (float x = std::max(x0, left - 8.0f); x <= std::min(x1, left + view.x + 8.0f); x += 2.5f) wave.push_back({x, y + (wave.size() % 2 ? 1.5f : -1.0f)});
+        if (wave.size() > 1) dl->AddPolyline(wave.data(), static_cast<int>(wave.size()), (p.error ? c.statusError : c.statusWarning).u32(), 1.0f);
+    }
     const double since = ImGui::GetTime() - m_typed;
     if (focused && (std::fmod(since, 1.06) < 0.53 || !ImGui::GetIO().ConfigInputTextCursorBlink))
         for (const CodeCursor& k : t.cursors()) {
@@ -755,13 +786,19 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
     dl->PopClipRect();
 
     // The numbers, over what's scrolled under them.
+    const auto wrong = [&](int line) {
+        int most = 0;
+        for (const CodeProblem& p : f.problems)
+            if (p.range.from.line == line) most = std::max(most, p.error ? 2 : 1);
+        return most;
+    };
     dl->AddRectFilled({left, top}, {left + gutter - 2.0f, bottom}, c.bgInput.u32());
     for (int r = first; r <= last; ++r) {
         const int i = lineAt(r);
         const float y = origin.y + 4.0f + static_cast<float>(r) * row;
         const std::string number = std::to_string(i + 1);
         const bool here = i == t.main().head.line;
-        dl->AddText(font, fs, {left + kPad + (digits - static_cast<float>(number.size())) * letter, std::round(y + (row - fs) * 0.5f)}, (here ? c.textSecondary : c.textFaint).u32(), number.c_str());
+        dl->AddText(font, fs, {left + kPad + (digits - static_cast<float>(number.size())) * letter, std::round(y + (row - fs) * 0.5f)}, (wrong(i) == 2 ? c.statusError : wrong(i) == 1 ? c.statusWarning : here ? c.textSecondary : c.textFaint).u32(), number.c_str());
         const bool closed = f.folded.contains(i);
         if (closed || (hovered && overGutter && t.foldEnd(i) > i)) ui::drawIcon(dl, closed ? icons::kChevronRight : icons::kChevronDown, {left + gutter - kFoldWidth * 0.5f - 4.0f, y + row * 0.5f}, 11.0f, c.textMuted.u32());
     }
@@ -776,6 +813,15 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
     }
     ui::debugRect("code.text", {left + gutter, top}, {left + view.x, bottom});
     ui::debugRect("code.line-1", {textX, origin.y + 4.0f}, {textX + letter * 10.0f, origin.y + 4.0f + row});
+
+    const CodePos under = posAt(mouse);
+    drawHover(f, under, hovered && !overGutter && m_drag == Drag::None && mouse.x < xOf({under.line, static_cast<int>(t.lines()[at(under.line)].size())}) && mouse.y < origin.y + 4.0f + static_cast<float>(rowCount()) * row);
+    const CodePos head = t.main().head;
+    const float headY = yOf(head.line);
+    if (headY >= top - row && headY < bottom) {
+        drawCall({xOf(t.clamp({head.line, std::min(m_call.at.column, head.column)})), headY}, row);
+        drawOffers(f, {xOf(t.clamp(m_offers.from)), headY}, row);
+    }
 
     if (ImGui::BeginPopup("##goTo")) {
         if (ImGui::IsWindowAppearing()) {
@@ -879,8 +925,13 @@ void CodePanel::drawFoot(File& f) {
     if (f.text.cursors().size() > 1) s += std::format("   {} cursors", f.text.cursors().size());
     else if (f.text.main().selects()) s += std::format("   {} selected", f.text.text(f.text.main().range()).size());
     s += std::string("   ") + codeLanguageName(f.text.language());
+    if (!f.problems.empty()) s += std::format("   {} problem{} (F8)", f.problems.size(), f.problems.size() == 1 ? "" : "s");
+    if (f.readOnly) s += "   Part of Ayana: it can be read here, not changed";
     if (f.gone) s += "   The file isn't there any more: saving writes it again";
+    const std::string note = ImGui::GetTime() < m_helpNoteUntil ? m_helpNote : m_help.notice(f.text.language());
+    if (!note.empty()) s += "   " + note;
     ui::text(s, fonts().regular, m.fontCaption, colors().textMuted.u32());
+    ui::debugRect("code.foot");
 }
 
 void CodePanel::drawCloseDialog(EditorContext& ctx) {
@@ -927,6 +978,8 @@ void CodePanel::draw(EditorContext& ctx) {
         if (made >= 0) create(ctx, made == 0 ? CodeLanguage::Lua : made == 1 ? CodeLanguage::CSharp : CodeLanguage::Cpp);
         return;
     }
+    setUpHelp(ctx);
+    takeAnswers(ctx);
     drawTabs(ctx);
     drawNew(ctx);
     if (File* f = shown()) {

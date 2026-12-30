@@ -17,7 +17,19 @@ add_custom_command(
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     COMMENT "Managed: Ayana.Runtime, Ayana.Engine (dotnet build)"
     VERBATIM)
-add_custom_target(ayana_managed ALL DEPENDS ${_outs})
+# The help for C# in the editor's Code panel (TODO 8.2, D-420): editor-only, a game's build doesn't take it along.
+set(_help ${PROJECT_SOURCE_DIR}/managed/Ayana.CodeHelp)
+add_custom_command(
+    OUTPUT ${AYANA_MANAGED_DIR}/Ayana.CodeHelp.dll
+    COMMAND ${CMAKE_COMMAND} -E env DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+            ${AYANA_DOTNET_EXECUTABLE} build ${_help}/Ayana.CodeHelp.csproj -c Release
+            --nologo -v:q -o ${AYANA_MANAGED_DIR} -p:AyanaObjDir=${CMAKE_BINARY_DIR}/managed-obj
+    COMMAND ${CMAKE_COMMAND} -E touch_nocreate ${AYANA_MANAGED_DIR}/Ayana.CodeHelp.dll
+    DEPENDS ${_help}/Ayana.CodeHelp.csproj ${_help}/Program.cs ${_help}/Scripts.cs ${_src}/Directory.Build.props ${_outs}
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    COMMENT "Managed: Ayana.CodeHelp (dotnet build)"
+    VERBATIM)
+add_custom_target(ayana_managed ALL DEPENDS ${_outs} ${AYANA_MANAGED_DIR}/Ayana.CodeHelp.dll)
 
 # nethost: the static library from the SDK's host pack (MIT).
 if(WIN32)

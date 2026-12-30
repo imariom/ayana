@@ -16,6 +16,7 @@
 #include <ayana/scene/Terrain3D.h>
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
+#include <ayana/core/Paths.h>
 #include <ayana/scene/Animation2D.h>
 
 #include <imgui_internal.h>
@@ -675,6 +676,79 @@ void EditorApp::debugWorkflow() {
             m_commands.undo();
         });
         w.then(60, [this, expect] { expect(!m_codePanel->gone(), "until undo brings it back"); });
+        // Help while writing (TODO 8.2, D-420): what's asked is the same in each language, and so is what's typed as far as it can be.
+        struct Helped {
+            std::string file, start, member; // the file, its text up to where one writes, and what's typed for the list
+            std::string offered, line, call;     // a name in it, the line that taking it writes, and what the call then says it takes
+            std::string text, object;            // a text for the name of an object, and the line with it chosen
+            std::string wrong;                   // a line with a name that's nowhere
+            std::string end;                     // the rest of the file
+        };
+        const std::vector<Helped> helped{
+            {"Assets/Scripts/helped.lua", "function on_update(self, dt)\n    ", "self:play_cl", "play_clip", "self:play_clip()", "clip: string", "scene.find(\"", "scene.find(\"Helped Door\")", "nowhere()", "\nend\n"},
+            {"Assets/Scripts/Helped.cs", "using Ayana;\npublic class Helped : Behaviour\n{\n    public override void OnUpdate(float dt)\n    {\n        ", "Entity.PlayCl", "PlayClip", "Entity.PlayClip()", "string clip", "Scene.Find(\"", "Scene.Find(\"Helped Door\")", "Nowhere();", "\n    }\n}\n"},
+            {"Source/Helped.cpp", "#include <ayana/module/Module.h>\nusing namespace ayana::module;\nstruct Helped : Behaviour {\n    void onUpdate(float dt) override {\n        ", "entity.play_cl", "play_clip", "entity.play_clip()", "clip", "scene::find(\"", "scene::find(\"Helped Door\")", "nowhere();", "\n    }\n};\nAYANA_BEHAVIOUR(Helped);\n"}};
+        const bool clangd = findTool({}, "clangd") != "clangd";
+        w.then(1, [this] { m_scene.info(m_scene.create("Helped Door")).tag = "Door"; });
+        const auto until = [](std::function<bool()> what) { w.until(std::move(what)); };
+        const auto offers = [this](const std::string& name) {
+            const std::vector<std::string> all = m_codePanel->offered();
+            return std::ranges::find(all, name) != all.end();
+        };
+        const auto lineNow = [this] { return m_codePanel->buffer()->lines()[static_cast<usize>(m_codePanel->buffer()->main().head.line)]; };
+        for (const Helped& one : helped) {
+#if !defined(AYANA_HAS_DOTNET)
+            if (one.file.ends_with(".cs")) continue;
+#endif
+            const bool cpp = one.file.ends_with(".cpp");
+            w.then(2, [this, one, write] {
+                write(one.file, one.start + one.end);
+                m_codePanel->openFile(m_project->root / one.file, static_cast<u32>(std::ranges::count(one.start, '\n')) + 1, 99);
+            });
+            w.then(6, [] {});
+            type(one.member);
+            until([offers, one] { return offers(one.offered); });
+            w.then(2, [this, one, expect] { expect(!m_codePanel->offered().empty() && m_codePanel->offered()[0] == one.offered && w.find("code.offers"), one.file + ": the engine's names are offered as they're typed"); });
+            chord(ImGuiKey_None, ImGuiKey_Tab);
+            until([this, one] { return m_codePanel->tip().find(one.call) != std::string::npos; });
+            w.then(2, [this, one, expect, lineNow] {
+                expect(lineNow().ends_with(one.line) && m_codePanel->buffer()->main().head.column + 1 == static_cast<int>(lineNow().size()), one.file + ": Tab writes it, with the cursor in the call: " + lineNow());
+                expect(m_codePanel->tip().find(one.call) != std::string::npos && w.find("code.call"), one.file + ": the call says what it takes: " + m_codePanel->tip());
+            });
+            chord(ImGuiKey_None, ImGuiKey_End);
+            chord(ImGuiKey_None, ImGuiKey_Enter);
+            type(one.text.substr(0, one.text.size() - 1)); // a letter at a time, as from a keyboard: its quote opens the list
+            type("\"");
+            w.then(4, [offers, one, expect] { expect(offers("Helped Door"), one.file + ": the scene's objects are offered in a text for one"); });
+            type("helped");
+            w.then(3, [] {});
+            chord(ImGuiKey_None, ImGuiKey_Enter);
+            w.then(3, [one, expect, lineNow] { expect(lineNow().find(one.object) != std::string::npos, one.file + ": Return writes the object's name: " + lineNow()); });
+            chord(ImGuiKey_None, ImGuiKey_End);
+            chord(ImGuiKey_None, ImGuiKey_Enter);
+            type(one.wrong);
+            if (cpp && !clangd) continue; // then a build says it
+            until([this] { return m_codePanel->problems() > 0; });
+            w.then(2, [this, one, expect] { expect(m_codePanel->problems() > 0, one.file + ": a name that's nowhere is underlined"); });
+        }
+        // To where a name was made: here in another file, with F12.
+        w.then(2, [this, write] {
+            write("Assets/Scripts/Wallet.cs", "public class Wallet\n{\n    public int Coins;\n}\n");
+            write("Assets/Scripts/Payer.cs", "public class Payer\n{\n    int All(Wallet w) => w.Coins;\n}\n");
+#if defined(AYANA_HAS_DOTNET)
+            m_codePanel->openFile(m_project->root / "Assets/Scripts/Payer.cs", 3, 29);
+#endif
+        });
+#if defined(AYANA_HAS_DOTNET)
+        w.then(6, [] {});
+        chord(ImGuiKey_None, ImGuiKey_F12);
+        until([this] { return m_codePanel->shownFile().filename() == "Wallet.cs"; });
+        w.then(2, [this, expect] { expect(m_codePanel->shownFile().filename() == "Wallet.cs" && m_codePanel->buffer()->main().head == CodePos{2, 15}, "F12 goes to where a name was made"); });
+#endif
+        w.then(2, [this] {
+            m_codePanel->closeAll();
+            m_codePanel->openFile(m_project->root / "Assets/Scripts/Written.cs");
+        });
         // Running: it can be saved while the game plays.
         w.then(2, [this] { play(); });
         click("code.tab.Written.cs");

@@ -4150,6 +4150,25 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-420 Help while writing Lua, C# and C++ (2026-12-30, TODO 8.2; follows D-047)
+
+* **The questions and answers are the same in every language** (`editor/code/CodeHelp`): what could come next, what a call takes, what a name is, where it was made, and what's wrong. The
+  panel doesn't know which language it asks. Each has a thread of its own, and works on the text as it's in the panel, saved or not.
+* **Lua: Luau's own analysis,** in the editor (it's in no game), with the generated `ayana.d.luau`, which is installed with the editor. Scripts seldom say what `self` and `dt` are, but
+  the engine does: their types are written in before the analysis, and places are counted back.
+* **In Lua only what's certain is underlined:** what isn't Lua, a name that's nowhere, one that an engine object or module hasn't got, and a value of the wrong kind given to a function.
+  Checking strictly said more than 800 things about the samples, which all run; now it says none, and a test keeps it so.
+* **C#: a program of our own** (`managed/Ayana.CodeHelp`) on the compiler library that's in every .NET SDK. A project with C# needs the SDK anyway, so nothing is added or copied. It's a
+  process of its own: the game's .NET in the editor isn't touched, and it can end without harm.
+* **C++: `clangd`,** when the computer has it (Xcode's tools and LLVM bring it). It isn't shipped. It reads how the module was built, or, before the first build, what
+  `AyanaModuleConfig.cmake` says. Without it the engine's functions, their texts and what they take still come from the module's headers; what's wrong is then said by a build,
+  and the panel's foot says so.
+* C# and C++ are both asked in the Language Server Protocol, by one client; places are in bytes, as in the panel.
+* **The project's own names** (objects, tags, scenes, prefabs, sounds, materials, input actions, components, layers) are offered in a text that's given to a function which looks for one,
+  in all three languages by the same rules.
+* **The functions that the engine calls are written whole:** `on_update`, `OnUpdate`, `onUpdate`.
+* An engine header that a name leads to opens for reading only.
+
 ## D-419 Flow writes Lua, C# or C++ (2026-12-30, the owner's request; revises D-045)
 
 * **A graph is turned into a form that belongs to no language,** and each language is written from it. D-045 had Luau only.

@@ -11,6 +11,7 @@
 |---|---|---|---|
 | 1 | 8.1 The Code panel | L | A text editor of our own |
 | 2 | 8.2 Help while writing, in Lua, C# and C++ | XL | Luau.Analysis in the editor; the C# compiler that's in the .NET SDK; clangd, when it's installed |
+| 2b | 8.9 The Code panel's bar, find box and map (the owner's list of 2026-12-30) | M | 8.2 |
 | 3 | 8.3 Connected to the rest of the editor | M | 8.1 |
 | 4 | 8.4 Assist in the code | M | 8.1 |
 | 5 | 8.5 Flow: graphs that run | XL | Nothing: the manifest and the node canvas are there |
@@ -24,7 +25,7 @@
 * **8.2 is one task on purpose.** Completion, help over a name, a call's parameters, underlined mistakes and going to where something is defined are done when all three languages have them.
   * **Lua:** Luau.Analysis, which `ayana-luau-check` uses already, with the generated `ayana.d.luau`.
   * **C#:** the compiler library in the .NET SDK. A C# project needs that SDK anyway, so nothing is added to Ayana.
-  * **C++:** `clangd`, when it's installed; it comes with Xcode's tools and with LLVM. Without it: the engine's own functions, types and components from the manifest, and the compiler's errors.
+  * **C++:** `clangd`, when it's installed; it comes with Xcode's tools and with LLVM. Without it: the engine's own functions and types from the module's headers, and the compiler's errors after a build.
 * **A file in the editor has its own undo.** Saving is one step in the editor's history, like every other change to a file.
 
 ## Flow (8.5 to 8.8)

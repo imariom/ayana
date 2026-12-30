@@ -425,6 +425,7 @@ if(TARGET ayana-editor)
         editor/test_damaged_settings.cpp
         editor/test_game_mouse.cpp
         editor/test_code_buffer.cpp
+        editor/test_code_help.cpp
         editor/test_shader_graph.cpp
         editor/test_shader_reload.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
@@ -434,13 +435,16 @@ if(TARGET ayana-editor)
         ${PROJECT_SOURCE_DIR}/editor/app/BuiltinAssets.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
         ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp
-        ${PROJECT_SOURCE_DIR}/editor/code/CodeBuffer.cpp
-        ${PROJECT_SOURCE_DIR}/editor/code/CodeSyntax.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderGraph.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
-    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SAMPLES="${PROJECT_SOURCE_DIR}/samples" AYANA_SLANGC="${AYANA_SLANGC}")
-    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_imgui doctest::doctest)
+    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SAMPLES="${PROJECT_SOURCE_DIR}/samples" AYANA_SLANGC="${AYANA_SLANGC}"
+        AYANA_LUA_DEFINITIONS="${AYANA_BINDINGS_DIR}/luau/ayana.d.luau" AYANA_MODULE_SDK_DIR="${CMAKE_BINARY_DIR}/sdk")
+    if(TARGET ayana_dotnet)
+        target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_MANAGED="${AYANA_MANAGED_DIR}" AYANA_TEST_DOTNET="${AYANA_DOTNET_EXECUTABLE}")
+        add_dependencies(ayana_editor_tests ayana_managed)
+    endif()
+    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_code ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)
 
