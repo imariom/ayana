@@ -1,0 +1,11 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Green"
+
+entity 4ceb6856ad9216e5421d7f673205ab57 {
+  EntityInfo { name "Green" tag "Parcel" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (0.52 0.52 0.52) }
+  MeshRenderer { mesh Cylinder materialAsset @6bb6ad06cbb3b4e9e3bafafa7d1df4f6 "Materials/green.material" }
+  RigidBody3D { mass 1 }
+  Collider3D { shape Box size (1 1 1) friction 0.3 }
+}

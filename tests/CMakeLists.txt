@@ -232,6 +232,9 @@ if(TARGET ayana-player)
     add_test(NAME sample_waterside
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_waterside.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_waterside PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_workbench
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_workbench.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_workbench PROPERTIES LABELS sample TIMEOUT 240)
     if(AYANA_NETWORK)
         add_test(NAME sample_dustrelay
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_dustrelay.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
@@ -312,6 +315,8 @@ endforeach()
 foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph maps tile-grids spine shapes)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
+# The package of the Workbench sample: its panel and its Inspector section (D-409).
+ayana_editor_check(workbench ${PROJECT_SOURCE_DIR}/samples/Workbench --size 1440x900)
 # Play with two players, the second a window of ayana-player (D-402).
 ayana_editor_check(network ${PROJECT_SOURCE_DIR}/samples/Sandbox
     ARGS --add ${CMAKE_CURRENT_SOURCE_DIR}/editor/net/together.lua Assets/Scripts/together.lua

@@ -1,0 +1,11 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Red"
+
+entity 3e16827caa02bbd57fd2abbaf211d77d {
+  EntityInfo { name "Red" tag "Parcel" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (0.52 0.52 0.52) }
+  MeshRenderer { mesh Cube materialAsset @665004f8cbd20e42ed17b46479afe215 "Materials/red.material" }
+  RigidBody3D { mass 1 }
+  Collider3D { shape Box size (1 1 1) friction 0.3 }
+}

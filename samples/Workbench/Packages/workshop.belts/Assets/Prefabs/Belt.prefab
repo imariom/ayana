@@ -1,0 +1,66 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Belt"
+
+entity f020086abd9bf67af17cf96d0332fab5 {
+  EntityInfo { name "Belt" tag "Belt" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Box size (2 0.4 1) offset (0 0.2 0) friction 0.05 }
+  Scripts { entries [ { id bf6b9f2771ef8384aea4d2260d8d5556 language Lua path "Packages/workshop.belts/Scripts/belt.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 8085e82a9d31f890e1737b79b3739ea8 {
+  parent f020086abd9bf67af17cf96d0332fab5
+  EntityInfo { name "Bed" }
+  Transform { position (0 0.2 0) rotation (0 0 0 1) scale (2 0.38 0.9) }
+  MeshRenderer { mesh Cube materialAsset @b4f51a311cee3e37fae59166999996fc "Packages/workshop.belts/Materials/rubber.material" }
+}
+
+entity 2cca8d269bdc669ee28287b903093005 {
+  parent f020086abd9bf67af17cf96d0332fab5
+  EntityInfo { name "Rail 1" }
+  Transform { position (0 0.2 -0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 968592f38b38f4df4138d2a98aa699f9 {
+  parent f020086abd9bf67af17cf96d0332fab5
+  EntityInfo { name "Rail 2" }
+  Transform { position (0 0.2 0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity ab29734b127f91bebc8433f366ca0dc4 {
+  parent f020086abd9bf67af17cf96d0332fab5
+  EntityInfo { name "Slat 1" }
+  Transform { position (-1 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 3a869791ee9908558766cc7cfadadc62 {
+  parent f020086abd9bf67af17cf96d0332fab5
+  EntityInfo { name "Slat 2" }
+  Transform { position (-0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 9bed253d304f8328e0ed4d4da6a3e419 {
+  parent f020086abd9bf67af17cf96d0332fab5
+  EntityInfo { name "Slat 3" }
+  Transform { position (-0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity eb872c358a1a6b32a20ebf2f4d4be7a4 {
+  parent f020086abd9bf67af17cf96d0332fab5
+  EntityInfo { name "Slat 4" }
+  Transform { position (0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 82c97f621208b5edb69a085af9ed1dae {
+  parent f020086abd9bf67af17cf96d0332fab5
+  EntityInfo { name "Slat 5" }
+  Transform { position (0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}

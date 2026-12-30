@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-409 The Workbench sample (2026-12-30, TODO 7.2 f)
+
+A small game of sorting parcels. Its belts are the package `workshop.belts`: a component (a script with a prefab), and in the editor a panel, a
+tool, an Inspector section and a menu item. The game allows mods and has two in its `Mods` folder, one for each way a mod works: **Gold Parcels**
+adds something by calling a function that the game has for it, **Night Shift** changes what's there and replaces a file.
+
+* **A game says how it's extended:** `add_kind` in `game.lua` is the only thing a mod needs to know of it. The kinds of parcel of the game
+  itself go through the same function.
+* The mods are beside `Assets`, not in it, so they aren't part of the packaged game. The player is told where they are with `--mods`.
+* The parcels are the same in every game (a small random number generator in the script), so the test can push one at a known time.
+
 ## D-408 Mods for finished games (2026-12-30, TODO 7.2 e)
 
 **Choice:** a game lets players add to it when its project says so (`mods = on`: Project Settings > Game > Allow mods; off by default). A mod

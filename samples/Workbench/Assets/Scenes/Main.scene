@@ -1,0 +1,1076 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_workbench.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity fe408c49cbec4453940d0dc8fef0a6c4 {
+  EntityInfo { name "Main Camera" }
+  Transform { position (0 6.2 9.9) rotation (-0.2419 0 0 0.9703) scale (1 1 1) }
+  CameraComponent { mode Perspective fovYDegrees 46 farPlane 80 bloomStrength 0.25 }
+}
+
+entity eaf2984b6bf97a8158e27a5fdf253041 {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.4933 -0.222 0 0.8411) scale (1 1 1) }
+  Light { color (1 0.93 0.82) intensity 1.5 shadowDistance 30 }
+}
+
+entity e434aa80684c8765bcfc2d486ecdccbc {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.4 0.45 0.55) skyHorizon (0.75 0.72 0.7) skyGround (0.35 0.3 0.28) ambientSky (0.62 0.64 0.7) ambientGround (0.4 0.34 0.3) ambientStrength 0.42 }
+}
+
+entity 58e92651d1d2d652e6aa9045e45c5cdd {
+  EntityInfo { name "Post Processing" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PostProcessing3D { ambientOcclusion 0.8 contrast 1.05 saturation 1.05 vignette 0.2 }
+}
+
+entity 4cb427e310120655aca399114a7cfdd0 {
+  EntityInfo { name "Game" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Scripts { entries [ { id 5ec905f1b4101157accd215d584331f1 language Lua path "Scripts/game.lua" className "" enabled true properties [ { name "parcels" type Number number 24 } { name "first_wait" type Number number 2.6 } { name "last_wait" type Number number 1.5 } ] } ] }
+}
+
+entity 15e8ac421cfdebf96980d9b538b8a721 {
+  EntityInfo { name "Bench" }
+  Transform { position (0 -0.2 -0.6) rotation (0 0 0 1) scale (19 0.4 6.4) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity 0f40216ad991889cde2d9ea9fa979921 {
+  EntityInfo { name "Wall" }
+  Transform { position (0 3 -4.6) rotation (0 0 0 1) scale (30 14 0.4) }
+  MeshRenderer { mesh Cube materialAsset @9a812b6d2fa510d2b85ff8e933ef6de0 "Materials/wall.material" }
+}
+
+entity 5baa728b078e9a4c334dd0612b9ae81a {
+  EntityInfo { name "Bench Front" }
+  Transform { position (0 -3.4 -0.8) rotation (0 0 0 1) scale (18.4 6 6) }
+  MeshRenderer { mesh Cube materialAsset @0e5a50465d13b940341bdf20e72cffa6 "Materials/drawer.material" }
+}
+
+entity 0e265ac59c76994149155e92b0982d02 {
+  EntityInfo { name "Drawer 1" }
+  Transform { position (-6 -1.35 2.25) rotation (0 0 0 1) scale (5.6 1.5 0.12) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity 1fadc8d9167c53f90007ec15780972ee {
+  EntityInfo { name "Handle 1" }
+  Transform { position (-6 -1.15 2.36) rotation (0 0 0 1) scale (1.2 0.12 0.14) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 1f5c22d670af71a663b45fa50ec7ddf9 {
+  EntityInfo { name "Drawer 2" }
+  Transform { position (0 -1.35 2.25) rotation (0 0 0 1) scale (5.6 1.5 0.12) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity 1c6cc464a84afca5ea497506736fba7a {
+  EntityInfo { name "Handle 2" }
+  Transform { position (0 -1.15 2.36) rotation (0 0 0 1) scale (1.2 0.12 0.14) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 474754373c7a4656747b15c801a0ee6a {
+  EntityInfo { name "Drawer 3" }
+  Transform { position (6 -1.35 2.25) rotation (0 0 0 1) scale (5.6 1.5 0.12) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity 6a12633eaa925cf7ecd6278b879918fe {
+  EntityInfo { name "Handle 3" }
+  Transform { position (6 -1.15 2.36) rotation (0 0 0 1) scale (1.2 0.12 0.14) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 5a0080ec0e1f9598f0b40305c2a2c56d {
+  EntityInfo { name "Drawer 4" }
+  Transform { position (-6 -3.05 2.25) rotation (0 0 0 1) scale (5.6 1.5 0.12) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity c1ea70cefcc684324041dcc05684bd7d {
+  EntityInfo { name "Handle 4" }
+  Transform { position (-6 -2.85 2.36) rotation (0 0 0 1) scale (1.2 0.12 0.14) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 834a43faef48c5cac22cc91c72984dac {
+  EntityInfo { name "Drawer 5" }
+  Transform { position (0 -3.05 2.25) rotation (0 0 0 1) scale (5.6 1.5 0.12) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity 1ecc146d5b5b422500c3a26e08766746 {
+  EntityInfo { name "Handle 5" }
+  Transform { position (0 -2.85 2.36) rotation (0 0 0 1) scale (1.2 0.12 0.14) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity d2b985f7d34de4840cb7303cfc578297 {
+  EntityInfo { name "Drawer 6" }
+  Transform { position (6 -3.05 2.25) rotation (0 0 0 1) scale (5.6 1.5 0.12) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity 33bf358910fbf8f859c2bf1891124bd6 {
+  EntityInfo { name "Handle 6" }
+  Transform { position (6 -2.85 2.36) rotation (0 0 0 1) scale (1.2 0.12 0.14) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity e208f502c1ffee39574c886d65c44254 {
+  EntityInfo { name "Shelf Post 1" }
+  Transform { position (-6 1.6 -4.2) rotation (0 0 0 1) scale (0.2 3.2 0.2) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity 2f1b24d9f27b832b54d1e77448053b45 {
+  EntityInfo { name "Shelf Post 2" }
+  Transform { position (-2 1.6 -4.2) rotation (0 0 0 1) scale (0.2 3.2 0.2) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity dd8366f0ac987eda650b7b8c6d6ec059 {
+  EntityInfo { name "Shelf Post 3" }
+  Transform { position (2 1.6 -4.2) rotation (0 0 0 1) scale (0.2 3.2 0.2) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity ecdc06a20517bb6d38e626f9aacdc993 {
+  EntityInfo { name "Shelf Post 4" }
+  Transform { position (6 1.6 -4.2) rotation (0 0 0 1) scale (0.2 3.2 0.2) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity 2ff2db1cd252a3621b39d416ece08094 {
+  EntityInfo { name "Shelf" }
+  Transform { position (0 2.4 -3.9) rotation (0 0 0 1) scale (13 0.14 1) }
+  MeshRenderer { mesh Cube materialAsset @4ccc72f20ecdd71c702c09390718b058 "Materials/bench.material" }
+}
+
+entity efe95295905fe15e92a39e4c64993eee {
+  EntityInfo { name "Box 1" }
+  Transform { position (-5.2 2.82 -3.9) rotation (0 0 0 1) scale (0.9 0.7 0.7) }
+  MeshRenderer { mesh Cube materialAsset @665004f8cbd20e42ed17b46479afe215 "Materials/red.material" }
+}
+
+entity 80e3350a867684d732ee9b507bf6d008 {
+  EntityInfo { name "Box 2" }
+  Transform { position (-4 2.92 -3.9) rotation (0 0 0 1) scale (0.6 0.9 0.7) }
+  MeshRenderer { mesh Cube materialAsset @2f6baeac2c9b8fb9b897d1179a03a9ba "Materials/cardboard.material" }
+}
+
+entity 8b995bd3a02d6ada9bbaba260d5c7a47 {
+  EntityInfo { name "Box 3" }
+  Transform { position (-0.9 2.77 -3.9) rotation (0 0 0 1) scale (1.1 0.6 0.7) }
+  MeshRenderer { mesh Cube materialAsset @2f6baeac2c9b8fb9b897d1179a03a9ba "Materials/cardboard.material" }
+}
+
+entity 3aac7d8ce0d410607a80aaa560cc2e51 {
+  EntityInfo { name "Box 4" }
+  Transform { position (0.5 2.77 -3.9) rotation (0 0 0 1) scale (0.6 0.6 0.7) }
+  MeshRenderer { mesh Cube materialAsset @6bb6ad06cbb3b4e9e3bafafa7d1df4f6 "Materials/green.material" }
+}
+
+entity ed5084e8f4ba7da60752113bed98d6ec {
+  EntityInfo { name "Box 5" }
+  Transform { position (3.2 2.87 -3.9) rotation (0 0 0 1) scale (0.8 0.8 0.7) }
+  MeshRenderer { mesh Cube materialAsset @2f6baeac2c9b8fb9b897d1179a03a9ba "Materials/cardboard.material" }
+}
+
+entity de59ded01c8736f73f3b91ae3f1a6a0f {
+  EntityInfo { name "Box 6" }
+  Transform { position (4.6 2.72 -3.9) rotation (0 0 0 1) scale (0.7 0.5 0.7) }
+  MeshRenderer { mesh Cube materialAsset @71c8ad47be6471cd988bc77a210784c8 "Materials/blue.material" }
+}
+
+entity 0d860051b6b9f456a8f2230709204d00 {
+  EntityInfo { name "Belt 1" tag "Belt" }
+  Transform { position (-6 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Box size (2 0.4 1) offset (0 0.2 0) friction 0.05 }
+  Scripts { entries [ { id bf6b9f2771ef8384aea4d2260d8d5556 language Lua path "Packages/workshop.belts/Scripts/belt.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity f31ecfd866226a02d1149a22ffcc9132 {
+  parent 0d860051b6b9f456a8f2230709204d00
+  EntityInfo { name "Bed" }
+  Transform { position (0 0.2 0) rotation (0 0 0 1) scale (2 0.38 0.9) }
+  MeshRenderer { mesh Cube materialAsset @b4f51a311cee3e37fae59166999996fc "Packages/workshop.belts/Materials/rubber.material" }
+}
+
+entity 3d0bb1b71c289a99b4971b7ab54520f9 {
+  parent 0d860051b6b9f456a8f2230709204d00
+  EntityInfo { name "Rail 1" }
+  Transform { position (0 0.2 -0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 9b2f550367df4ead23c0010577628f5d {
+  parent 0d860051b6b9f456a8f2230709204d00
+  EntityInfo { name "Rail 2" }
+  Transform { position (0 0.2 0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 0816febb1dadd3542495921a47bd0576 {
+  parent 0d860051b6b9f456a8f2230709204d00
+  EntityInfo { name "Slat 1" }
+  Transform { position (-1 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity a325a693c5a83716d372d9a2d4ad433b {
+  parent 0d860051b6b9f456a8f2230709204d00
+  EntityInfo { name "Slat 2" }
+  Transform { position (-0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 62c88b54549e8a4f9722786fc06a1693 {
+  parent 0d860051b6b9f456a8f2230709204d00
+  EntityInfo { name "Slat 3" }
+  Transform { position (-0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 6e4347ed66dd9764e44c1a0779ea53ab {
+  parent 0d860051b6b9f456a8f2230709204d00
+  EntityInfo { name "Slat 4" }
+  Transform { position (0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 18f41cf644368f1c3243597ebda2c040 {
+  parent 0d860051b6b9f456a8f2230709204d00
+  EntityInfo { name "Slat 5" }
+  Transform { position (0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 6a5381ba0328c9d7b3dc1a6afa8b5de5 {
+  EntityInfo { name "Belt 2" tag "Belt" }
+  Transform { position (-4 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Box size (2 0.4 1) offset (0 0.2 0) friction 0.05 }
+  Scripts { entries [ { id bf6b9f2771ef8384aea4d2260d8d5556 language Lua path "Packages/workshop.belts/Scripts/belt.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity b5f18ff69157ce6b31be794fddd928b3 {
+  parent 6a5381ba0328c9d7b3dc1a6afa8b5de5
+  EntityInfo { name "Bed" }
+  Transform { position (0 0.2 0) rotation (0 0 0 1) scale (2 0.38 0.9) }
+  MeshRenderer { mesh Cube materialAsset @b4f51a311cee3e37fae59166999996fc "Packages/workshop.belts/Materials/rubber.material" }
+}
+
+entity aaa32f27b298b8f89d282959abd5817e {
+  parent 6a5381ba0328c9d7b3dc1a6afa8b5de5
+  EntityInfo { name "Rail 1" }
+  Transform { position (0 0.2 -0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 2a37a576cb9b33d711322680e82a88d3 {
+  parent 6a5381ba0328c9d7b3dc1a6afa8b5de5
+  EntityInfo { name "Rail 2" }
+  Transform { position (0 0.2 0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity f181edd378270eef7ec5560b19f9c163 {
+  parent 6a5381ba0328c9d7b3dc1a6afa8b5de5
+  EntityInfo { name "Slat 1" }
+  Transform { position (-1 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 011159bc96b0956cd48b9f526279a056 {
+  parent 6a5381ba0328c9d7b3dc1a6afa8b5de5
+  EntityInfo { name "Slat 2" }
+  Transform { position (-0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 357b782f5b5c91beeb67410d5c213108 {
+  parent 6a5381ba0328c9d7b3dc1a6afa8b5de5
+  EntityInfo { name "Slat 3" }
+  Transform { position (-0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 077d966b6d9beb4e53194e09fec89eef {
+  parent 6a5381ba0328c9d7b3dc1a6afa8b5de5
+  EntityInfo { name "Slat 4" }
+  Transform { position (0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity a7b2e2cda3cd48f2591f257c20c835fd {
+  parent 6a5381ba0328c9d7b3dc1a6afa8b5de5
+  EntityInfo { name "Slat 5" }
+  Transform { position (0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 209039eb8c0cd50813667fddfb9988f1 {
+  EntityInfo { name "Belt 3" tag "Belt" }
+  Transform { position (-2 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Box size (2 0.4 1) offset (0 0.2 0) friction 0.05 }
+  Scripts { entries [ { id bf6b9f2771ef8384aea4d2260d8d5556 language Lua path "Packages/workshop.belts/Scripts/belt.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 100db89dfb101faa2588429e7f13271f {
+  parent 209039eb8c0cd50813667fddfb9988f1
+  EntityInfo { name "Bed" }
+  Transform { position (0 0.2 0) rotation (0 0 0 1) scale (2 0.38 0.9) }
+  MeshRenderer { mesh Cube materialAsset @b4f51a311cee3e37fae59166999996fc "Packages/workshop.belts/Materials/rubber.material" }
+}
+
+entity 5ddefa7827cfa3f2de2adf5476ff5f30 {
+  parent 209039eb8c0cd50813667fddfb9988f1
+  EntityInfo { name "Rail 1" }
+  Transform { position (0 0.2 -0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 1b137b2c70f094077325a0b90b189183 {
+  parent 209039eb8c0cd50813667fddfb9988f1
+  EntityInfo { name "Rail 2" }
+  Transform { position (0 0.2 0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 3956711ac313768be150cbc747a2b9b1 {
+  parent 209039eb8c0cd50813667fddfb9988f1
+  EntityInfo { name "Slat 1" }
+  Transform { position (-1 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity a5679c13aa0f8731cb061c955693f600 {
+  parent 209039eb8c0cd50813667fddfb9988f1
+  EntityInfo { name "Slat 2" }
+  Transform { position (-0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity e2bd96ac228062507907d13171dc7763 {
+  parent 209039eb8c0cd50813667fddfb9988f1
+  EntityInfo { name "Slat 3" }
+  Transform { position (-0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity f32d142863dde4cb37b0df43fba55093 {
+  parent 209039eb8c0cd50813667fddfb9988f1
+  EntityInfo { name "Slat 4" }
+  Transform { position (0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity c6c610aa1aea1f5c8d2d8aa0e554cddb {
+  parent 209039eb8c0cd50813667fddfb9988f1
+  EntityInfo { name "Slat 5" }
+  Transform { position (0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity f1102f54ce0cd986c7b315a084e2bcb1 {
+  EntityInfo { name "Belt 4" tag "Belt" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Box size (2 0.4 1) offset (0 0.2 0) friction 0.05 }
+  Scripts { entries [ { id bf6b9f2771ef8384aea4d2260d8d5556 language Lua path "Packages/workshop.belts/Scripts/belt.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity a12eeda0f7137322c91578756a6e584f {
+  parent f1102f54ce0cd986c7b315a084e2bcb1
+  EntityInfo { name "Bed" }
+  Transform { position (0 0.2 0) rotation (0 0 0 1) scale (2 0.38 0.9) }
+  MeshRenderer { mesh Cube materialAsset @b4f51a311cee3e37fae59166999996fc "Packages/workshop.belts/Materials/rubber.material" }
+}
+
+entity 791647c1f2c192235581220e5c98ee32 {
+  parent f1102f54ce0cd986c7b315a084e2bcb1
+  EntityInfo { name "Rail 1" }
+  Transform { position (0 0.2 -0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 10e95aa7b0c0c80c77ba4c654a2c0439 {
+  parent f1102f54ce0cd986c7b315a084e2bcb1
+  EntityInfo { name "Rail 2" }
+  Transform { position (0 0.2 0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity f2afc252782bbe68455225667fa92a6f {
+  parent f1102f54ce0cd986c7b315a084e2bcb1
+  EntityInfo { name "Slat 1" }
+  Transform { position (-1 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity fc8914e71d009b48da28bba08b312370 {
+  parent f1102f54ce0cd986c7b315a084e2bcb1
+  EntityInfo { name "Slat 2" }
+  Transform { position (-0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 48047470bb5fe8f965755e7e34c28e82 {
+  parent f1102f54ce0cd986c7b315a084e2bcb1
+  EntityInfo { name "Slat 3" }
+  Transform { position (-0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity ea24805027a3c7d65205e75e82bb20e9 {
+  parent f1102f54ce0cd986c7b315a084e2bcb1
+  EntityInfo { name "Slat 4" }
+  Transform { position (0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity c70ae8fbfa82c0e63139f7dea98d3dbe {
+  parent f1102f54ce0cd986c7b315a084e2bcb1
+  EntityInfo { name "Slat 5" }
+  Transform { position (0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 9ceaba4dd52138ceea2c7c73da683e57 {
+  EntityInfo { name "Belt 5" tag "Belt" }
+  Transform { position (2 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Box size (2 0.4 1) offset (0 0.2 0) friction 0.05 }
+  Scripts { entries [ { id bf6b9f2771ef8384aea4d2260d8d5556 language Lua path "Packages/workshop.belts/Scripts/belt.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 3f0a135895a93fcf7670744178922007 {
+  parent 9ceaba4dd52138ceea2c7c73da683e57
+  EntityInfo { name "Bed" }
+  Transform { position (0 0.2 0) rotation (0 0 0 1) scale (2 0.38 0.9) }
+  MeshRenderer { mesh Cube materialAsset @b4f51a311cee3e37fae59166999996fc "Packages/workshop.belts/Materials/rubber.material" }
+}
+
+entity 4de7f6cb1f65fc952b79e435dea29276 {
+  parent 9ceaba4dd52138ceea2c7c73da683e57
+  EntityInfo { name "Rail 1" }
+  Transform { position (0 0.2 -0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 80e28180e4c9c6d727f79ef0f8912e31 {
+  parent 9ceaba4dd52138ceea2c7c73da683e57
+  EntityInfo { name "Rail 2" }
+  Transform { position (0 0.2 0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 0c32f4942b8c1225ea4e984d2ba35695 {
+  parent 9ceaba4dd52138ceea2c7c73da683e57
+  EntityInfo { name "Slat 1" }
+  Transform { position (-1 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity fcfb19c893caa32f40575ddad9c45b38 {
+  parent 9ceaba4dd52138ceea2c7c73da683e57
+  EntityInfo { name "Slat 2" }
+  Transform { position (-0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 2f285ddaafd4c4c4f2e0ac30e104f11d {
+  parent 9ceaba4dd52138ceea2c7c73da683e57
+  EntityInfo { name "Slat 3" }
+  Transform { position (-0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity daa2286169159230b7020d0d989b4ec0 {
+  parent 9ceaba4dd52138ceea2c7c73da683e57
+  EntityInfo { name "Slat 4" }
+  Transform { position (0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 6b623fa23b11370c21640af1b8cd3630 {
+  parent 9ceaba4dd52138ceea2c7c73da683e57
+  EntityInfo { name "Slat 5" }
+  Transform { position (0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 3cbe26a2664e2fb3042ab507de12814a {
+  EntityInfo { name "Belt 6" tag "Belt" }
+  Transform { position (4 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Box size (2 0.4 1) offset (0 0.2 0) friction 0.05 }
+  Scripts { entries [ { id bf6b9f2771ef8384aea4d2260d8d5556 language Lua path "Packages/workshop.belts/Scripts/belt.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 09da736a61cc199828e2fe40cc86c0c1 {
+  parent 3cbe26a2664e2fb3042ab507de12814a
+  EntityInfo { name "Bed" }
+  Transform { position (0 0.2 0) rotation (0 0 0 1) scale (2 0.38 0.9) }
+  MeshRenderer { mesh Cube materialAsset @b4f51a311cee3e37fae59166999996fc "Packages/workshop.belts/Materials/rubber.material" }
+}
+
+entity bc4d079edcb891c534fcde2bd3c4d313 {
+  parent 3cbe26a2664e2fb3042ab507de12814a
+  EntityInfo { name "Rail 1" }
+  Transform { position (0 0.2 -0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 6ccd309d333794e936266992ecaee51f {
+  parent 3cbe26a2664e2fb3042ab507de12814a
+  EntityInfo { name "Rail 2" }
+  Transform { position (0 0.2 0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity f944c72252fe59dabbc08b86302b0e9c {
+  parent 3cbe26a2664e2fb3042ab507de12814a
+  EntityInfo { name "Slat 1" }
+  Transform { position (-1 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 19cea994635bebbc3a33b2031031b909 {
+  parent 3cbe26a2664e2fb3042ab507de12814a
+  EntityInfo { name "Slat 2" }
+  Transform { position (-0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity ac4c5e0cf4b349b9950e9a48ec5a6163 {
+  parent 3cbe26a2664e2fb3042ab507de12814a
+  EntityInfo { name "Slat 3" }
+  Transform { position (-0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity d92f71552403bc426990edf0cb98cd0b {
+  parent 3cbe26a2664e2fb3042ab507de12814a
+  EntityInfo { name "Slat 4" }
+  Transform { position (0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity c3bf960b665cec9f2834c707ea4e23e0 {
+  parent 3cbe26a2664e2fb3042ab507de12814a
+  EntityInfo { name "Slat 5" }
+  Transform { position (0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 9b1583ea67fd2a248b97f216ae290479 {
+  EntityInfo { name "Belt 7" tag "Belt" }
+  Transform { position (6 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Box size (2 0.4 1) offset (0 0.2 0) friction 0.05 }
+  Scripts { entries [ { id bf6b9f2771ef8384aea4d2260d8d5556 language Lua path "Packages/workshop.belts/Scripts/belt.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 59f5114988c766decef9a1351d06eba0 {
+  parent 9b1583ea67fd2a248b97f216ae290479
+  EntityInfo { name "Bed" }
+  Transform { position (0 0.2 0) rotation (0 0 0 1) scale (2 0.38 0.9) }
+  MeshRenderer { mesh Cube materialAsset @b4f51a311cee3e37fae59166999996fc "Packages/workshop.belts/Materials/rubber.material" }
+}
+
+entity d37709a8b2e25f38f2bd057eab187b96 {
+  parent 9b1583ea67fd2a248b97f216ae290479
+  EntityInfo { name "Rail 1" }
+  Transform { position (0 0.2 -0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 35164879e0688cbc5518415fd15aca2d {
+  parent 9b1583ea67fd2a248b97f216ae290479
+  EntityInfo { name "Rail 2" }
+  Transform { position (0 0.2 0.48) rotation (0 0 0 1) scale (2 0.44 0.06) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity b18492e9042810d4d31a9144abbc81d8 {
+  parent 9b1583ea67fd2a248b97f216ae290479
+  EntityInfo { name "Slat 1" }
+  Transform { position (-1 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 7956a4916d7c51fc055297be5182fcb2 {
+  parent 9b1583ea67fd2a248b97f216ae290479
+  EntityInfo { name "Slat 2" }
+  Transform { position (-0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 0f513aacfa4389b45439686f18d87734 {
+  parent 9b1583ea67fd2a248b97f216ae290479
+  EntityInfo { name "Slat 3" }
+  Transform { position (-0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 07f0add0ee0cd665700812f0db39a7bb {
+  parent 9b1583ea67fd2a248b97f216ae290479
+  EntityInfo { name "Slat 4" }
+  Transform { position (0.2 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 5b1e6b19efbc56ea8ca7f714c0f30cc1 {
+  parent 9b1583ea67fd2a248b97f216ae290479
+  EntityInfo { name "Slat 5" }
+  Transform { position (0.6 0.405 0) rotation (0 0 0 1) scale (0.05 0.015 0.86) }
+  MeshRenderer { mesh Cube materialAsset @87844473e69e5b11fbb5aa3b11c22a4a "Packages/workshop.belts/Materials/frame.material" }
+}
+
+entity 42ab805adfeff2ed5581dcff4110f6b8 {
+  EntityInfo { name "Hopper" }
+  Transform { position (-6.4 2.7 -0.75) rotation (0 0 0 1) scale (1.1 1.3 0.12) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 964a3b079f71f44d5c888fbd3048d9ac {
+  EntityInfo { name "Hopper Side 1" }
+  Transform { position (-7 2.7 0) rotation (0 0 0 1) scale (0.12 1.3 1.6) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 8232c8027e0c4d3f7741800afe19a10b {
+  EntityInfo { name "Hopper Side 2" }
+  Transform { position (-5.8 2.7 0) rotation (0 0 0 1) scale (0.12 1.3 1.6) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 8abd25bb0ac03ceeb7a31ae45681d7fb {
+  EntityInfo { name "Pusher 1" }
+  Transform { position (-2 0.72 0.85) rotation (0 0 0 1) scale (1.2 0.5 0.14) }
+  MeshRenderer { mesh Cube materialAsset @665004f8cbd20e42ed17b46479afe215 "Materials/red.material" }
+  Collider3D { shape Box size (1 1 1) sensor true }
+}
+
+entity b923472dbc0e472978ee5eecd76cd9f9 {
+  EntityInfo { name "Pusher Base 1" }
+  Transform { position (-2 0.25 1.35) rotation (0 0 0 1) scale (0.5 0.5 0.7) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 11c9ab2b59425124ce17c839a211490e {
+  EntityInfo { name "Bin Floor 1" }
+  Transform { position (-2 0.05 -2.2) rotation (0 0 0 1) scale (1.8 0.1 1.6) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity e22d32bdeb4ffb7ee03b275375cd5a93 {
+  EntityInfo { name "Bin Back 1" }
+  Transform { position (-2 0.5 -3) rotation (0 0 0 1) scale (1.8 1 0.1) }
+  MeshRenderer { mesh Cube materialAsset @665004f8cbd20e42ed17b46479afe215 "Materials/red.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity a2d8c521e5d463af79d81ea641be53d8 {
+  EntityInfo { name "Bin Front 1" }
+  Transform { position (-2 0.16 -1.4) rotation (0 0 0 1) scale (1.8 0.32 0.1) }
+  MeshRenderer { mesh Cube materialAsset @665004f8cbd20e42ed17b46479afe215 "Materials/red.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity 2f69f93e95ecfb83026b58f2f31004d1 {
+  EntityInfo { name "Bin Left 1" }
+  Transform { position (-2.9 0.4 -2.2) rotation (0 0 0 1) scale (0.1 0.8 1.7) }
+  MeshRenderer { mesh Cube materialAsset @665004f8cbd20e42ed17b46479afe215 "Materials/red.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity f1f45ad84f6fefac39587644c68a108c {
+  EntityInfo { name "Bin Right 1" }
+  Transform { position (-1.1 0.4 -2.2) rotation (0 0 0 1) scale (0.1 0.8 1.7) }
+  MeshRenderer { mesh Cube materialAsset @665004f8cbd20e42ed17b46479afe215 "Materials/red.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity a17129cf4f035ef1fdee793110771c93 {
+  EntityInfo { name "Bin Sign 1" }
+  Transform { position (-2 1.42 -3.1) rotation (0 0 0 1) scale (0.5 0.5 0.5) }
+  MeshRenderer { mesh Cube materialAsset @665004f8cbd20e42ed17b46479afe215 "Materials/red.material" }
+}
+
+entity dd1ef97300ad06f0ca300ea882faf1ca {
+  EntityInfo { name "Bin Lamp 1" }
+  Transform { position (-2 1.5 -2.2) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (0.9 0.22 0.16) intensity 1.5 range 3.5 shadows false }
+}
+
+entity 9e07074b75e594e05f99a8a3e6bee6f1 {
+  EntityInfo { name "Pusher 2" }
+  Transform { position (1 0.72 0.85) rotation (0 0 0 1) scale (1.2 0.5 0.14) }
+  MeshRenderer { mesh Cube materialAsset @6bb6ad06cbb3b4e9e3bafafa7d1df4f6 "Materials/green.material" }
+  Collider3D { shape Box size (1 1 1) sensor true }
+}
+
+entity 8add599334d241d98c0d985b5030be56 {
+  EntityInfo { name "Pusher Base 2" }
+  Transform { position (1 0.25 1.35) rotation (0 0 0 1) scale (0.5 0.5 0.7) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity 40b159d9a08844b1186eeb3318e7ae06 {
+  EntityInfo { name "Bin Floor 2" }
+  Transform { position (1 0.05 -2.2) rotation (0 0 0 1) scale (1.8 0.1 1.6) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity 8b70c7effd814c49cc0bcd3ca5bbc64e {
+  EntityInfo { name "Bin Back 2" }
+  Transform { position (1 0.5 -3) rotation (0 0 0 1) scale (1.8 1 0.1) }
+  MeshRenderer { mesh Cube materialAsset @6bb6ad06cbb3b4e9e3bafafa7d1df4f6 "Materials/green.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity e9a3c8fc1679687b135944c25d3b2d82 {
+  EntityInfo { name "Bin Front 2" }
+  Transform { position (1 0.16 -1.4) rotation (0 0 0 1) scale (1.8 0.32 0.1) }
+  MeshRenderer { mesh Cube materialAsset @6bb6ad06cbb3b4e9e3bafafa7d1df4f6 "Materials/green.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity 89dcd0bd4ee4636bfe07a492d5790d6c {
+  EntityInfo { name "Bin Left 2" }
+  Transform { position (0.1 0.4 -2.2) rotation (0 0 0 1) scale (0.1 0.8 1.7) }
+  MeshRenderer { mesh Cube materialAsset @6bb6ad06cbb3b4e9e3bafafa7d1df4f6 "Materials/green.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity f38c6d43ec37c0960fa9b14759b90c5a {
+  EntityInfo { name "Bin Right 2" }
+  Transform { position (1.9 0.4 -2.2) rotation (0 0 0 1) scale (0.1 0.8 1.7) }
+  MeshRenderer { mesh Cube materialAsset @6bb6ad06cbb3b4e9e3bafafa7d1df4f6 "Materials/green.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity 95165a9027452efb5f3d795d5c32720f {
+  EntityInfo { name "Bin Sign 2" }
+  Transform { position (1 1.42 -3.1) rotation (0 0 0 1) scale (0.5 0.5 0.5) }
+  MeshRenderer { mesh Cylinder materialAsset @6bb6ad06cbb3b4e9e3bafafa7d1df4f6 "Materials/green.material" }
+}
+
+entity 24b504274e77292021ab6ee63f090a5b {
+  EntityInfo { name "Bin Lamp 2" }
+  Transform { position (1 1.5 -2.2) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (0.2 0.72 0.3) intensity 1.5 range 3.5 shadows false }
+}
+
+entity 908e2978799bb8c6113d500d7328c91e {
+  EntityInfo { name "Pusher 3" }
+  Transform { position (4 0.72 0.85) rotation (0 0 0 1) scale (1.2 0.5 0.14) }
+  MeshRenderer { mesh Cube materialAsset @71c8ad47be6471cd988bc77a210784c8 "Materials/blue.material" }
+  Collider3D { shape Box size (1 1 1) sensor true }
+}
+
+entity fb0a75fc1d8d946bb9af9e1c10dfcea7 {
+  EntityInfo { name "Pusher Base 3" }
+  Transform { position (4 0.25 1.35) rotation (0 0 0 1) scale (0.5 0.5 0.7) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+}
+
+entity c31bd7560afb1fa4600441b8bc86d476 {
+  EntityInfo { name "Bin Floor 3" }
+  Transform { position (4 0.05 -2.2) rotation (0 0 0 1) scale (1.8 0.1 1.6) }
+  MeshRenderer { mesh Cube materialAsset @35b1f6ff46e223272b3f30e5e0c95c81 "Materials/metal.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity b5bb829112a904cd2c5475e51c4a5f95 {
+  EntityInfo { name "Bin Back 3" }
+  Transform { position (4 0.5 -3) rotation (0 0 0 1) scale (1.8 1 0.1) }
+  MeshRenderer { mesh Cube materialAsset @71c8ad47be6471cd988bc77a210784c8 "Materials/blue.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity b5f26c3c1f2769daea4471953273d06c {
+  EntityInfo { name "Bin Front 3" }
+  Transform { position (4 0.16 -1.4) rotation (0 0 0 1) scale (1.8 0.32 0.1) }
+  MeshRenderer { mesh Cube materialAsset @71c8ad47be6471cd988bc77a210784c8 "Materials/blue.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity 56c807775aaf03170292168022a390e0 {
+  EntityInfo { name "Bin Left 3" }
+  Transform { position (3.1 0.4 -2.2) rotation (0 0 0 1) scale (0.1 0.8 1.7) }
+  MeshRenderer { mesh Cube materialAsset @71c8ad47be6471cd988bc77a210784c8 "Materials/blue.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity 3bf2a9ad9561838dcac948c6a64880bd {
+  EntityInfo { name "Bin Right 3" }
+  Transform { position (4.9 0.4 -2.2) rotation (0 0 0 1) scale (0.1 0.8 1.7) }
+  MeshRenderer { mesh Cube materialAsset @71c8ad47be6471cd988bc77a210784c8 "Materials/blue.material" }
+  Collider3D { shape Box size (1 1 1) friction 0.8 }
+}
+
+entity a386ab5b411958cdb3f82f3f99699409 {
+  EntityInfo { name "Bin Sign 3" }
+  Transform { position (4 1.42 -3.1) rotation (0 0 0 1) scale (0.5 0.5 0.5) }
+  MeshRenderer { mesh Sphere materialAsset @71c8ad47be6471cd988bc77a210784c8 "Materials/blue.material" }
+}
+
+entity 55295fe89abfb21f3fc70b240b5e1b71 {
+  EntityInfo { name "Bin Lamp 3" }
+  Transform { position (4 1.5 -2.2) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (0.18 0.45 0.95) intensity 1.5 range 3.5 shadows false }
+}
+
+entity 6a41b730b50defa49c331674738cf624 {
+  EntityInfo { name "Interface" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 0 }
+  Scripts { entries [ { id 10353b26126c1a5815805e652dd23bd7 language Lua path "Scripts/menu.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 78dc400da5baebe95beba3500d6f1b39 {
+  parent 6a41b730b50defa49c331674738cf624
+  EntityInfo { name "Score" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 20) size (400 44) }
+  UiText { text "" size 32 color (1 0.76 0.32 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 1c6a21a097d42b6d3668bb3ccb05b741 {
+  parent 6a41b730b50defa49c331674738cf624
+  EntityInfo { name "Left" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 62) size (400 26) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity b88161b692c28503ee280bac57195a45 {
+  parent 6a41b730b50defa49c331674738cf624
+  EntityInfo { name "Say" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 96) size (600 32) }
+  UiText { text "" size 20 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 2a69a90139e1d651715578d8d0bffcac {
+  parent 6a41b730b50defa49c331674738cf624
+  EntityInfo { name "Keys" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -18) size (800 28) }
+  UiText { text "1, 2, 3, or a click on a pusher: into the bin of the same color and shape" size 15 color (1 1 1 0.75) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 8f2a4f7c6880fb48f22b23cd70152f5c {
+  parent 6a41b730b50defa49c331674738cf624
+  EntityInfo { name "Mods Button" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 0) anchorMax (1 0) pivot (1 0) position (-20 20) size (110 40) }
+  UiImage { color (0.27 0.24 0.28 1) }
+  UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 6a41b730b50defa49c331674738cf624 method "open_mods" } }
+}
+
+entity e6e6178273897a4c3d3187429bf22f8e {
+  parent 8f2a4f7c6880fb48f22b23cd70152f5c
+  EntityInfo { name "Mods Button Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
+  UiText { text "Mods" size 18 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity b87e3e2335442982bd6a22cb54e3e5f6 {
+  parent 6a41b730b50defa49c331674738cf624
+  EntityInfo { name "End" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 -40) size (520 190) }
+  UiImage { color (0.09 0.08 0.1 0.9) }
+}
+
+entity dfc835ef67799bd3c8a1ad3b8cfaeb03 {
+  parent b87e3e2335442982bd6a22cb54e3e5f6
+  EntityInfo { name "End Title" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 20) size (480 40) }
+  UiText { text "The last parcel" size 28 color (1 0.76 0.32 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 4a6639a7571ff4ba41c7448ecd54d32c {
+  parent b87e3e2335442982bd6a22cb54e3e5f6
+  EntityInfo { name "End Text" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 66) size (480 30) }
+  UiText { text "" size 17 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 5e7caff83c032b3c751a7511d89768ca {
+  parent b87e3e2335442982bd6a22cb54e3e5f6
+  EntityInfo { name "Again" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -22) size (260 46) }
+  UiImage { color (0.27 0.24 0.28 1) }
+  UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 4cb427e310120655aca399114a7cfdd0 method "again" } }
+}
+
+entity 4022a58ef475fe7c77947481d760bbe2 {
+  parent 5e7caff83c032b3c751a7511d89768ca
+  EntityInfo { name "Again Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
+  UiText { text "Play again" size 18 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 42405743e0fb6f478589809392ee2fb2 {
+  parent 6a41b730b50defa49c331674738cf624
+  EntityInfo { name "Mods" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (620 430) }
+  UiImage { color (0.09 0.08 0.1 0.9) }
+}
+
+entity 17bde13eec11bbf6542a7171e96a30c8 {
+  parent 42405743e0fb6f478589809392ee2fb2
+  EntityInfo { name "Mods Title" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 20) size (580 40) }
+  UiText { text "Mods" size 28 color (1 0.76 0.32 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity be0d15df09958bfd4a3100f4ac2bd286 {
+  parent 42405743e0fb6f478589809392ee2fb2
+  EntityInfo { name "Mods Text" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 62) size (580 28) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 4339e373db8b3316420554acb47c086e {
+  parent 42405743e0fb6f478589809392ee2fb2
+  EntityInfo { name "Mod 1" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 104) size (560 44) }
+  UiImage { color (0.27 0.24 0.28 1) }
+  UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 6a41b730b50defa49c331674738cf624 method "switch" } }
+}
+
+entity 0b97e87e1e9b8d2f1f10fbd1f335964a {
+  parent 4339e373db8b3316420554acb47c086e
+  EntityInfo { name "Mod Name 1" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0.5) anchorMax (0 0.5) pivot (0 0.5) position (16 0) size (300 30) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity bad17307fe34a91627c014d274e6b3b1 {
+  parent 4339e373db8b3316420554acb47c086e
+  EntityInfo { name "Mod State 1" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 0.5) anchorMax (1 0.5) pivot (1 0.5) position (-16 0) size (300 30) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 7305ad3231f7e0ccb30eb612ed9348ff {
+  parent 42405743e0fb6f478589809392ee2fb2
+  EntityInfo { name "Mod 2" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 156) size (560 44) }
+  UiImage { color (0.27 0.24 0.28 1) }
+  UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 6a41b730b50defa49c331674738cf624 method "switch" } }
+}
+
+entity 385f266bd645cbda2964a72ff72b6263 {
+  parent 7305ad3231f7e0ccb30eb612ed9348ff
+  EntityInfo { name "Mod Name 2" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0.5) anchorMax (0 0.5) pivot (0 0.5) position (16 0) size (300 30) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 8324a464800e1828862c1721cebd3149 {
+  parent 7305ad3231f7e0ccb30eb612ed9348ff
+  EntityInfo { name "Mod State 2" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 0.5) anchorMax (1 0.5) pivot (1 0.5) position (-16 0) size (300 30) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity d8ba078fe75324b6fcc33d302d163dd2 {
+  parent 42405743e0fb6f478589809392ee2fb2
+  EntityInfo { name "Mod 3" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 208) size (560 44) }
+  UiImage { color (0.27 0.24 0.28 1) }
+  UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 6a41b730b50defa49c331674738cf624 method "switch" } }
+}
+
+entity 42c46d4d4807cfe138730f09307068fa {
+  parent d8ba078fe75324b6fcc33d302d163dd2
+  EntityInfo { name "Mod Name 3" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0.5) anchorMax (0 0.5) pivot (0 0.5) position (16 0) size (300 30) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 5ba1d2d4050c54309eb04a02512f8fc1 {
+  parent d8ba078fe75324b6fcc33d302d163dd2
+  EntityInfo { name "Mod State 3" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 0.5) anchorMax (1 0.5) pivot (1 0.5) position (-16 0) size (300 30) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity e8840c6600feddcf47bc851c67bf6b46 {
+  parent 42405743e0fb6f478589809392ee2fb2
+  EntityInfo { name "Mod 4" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 260) size (560 44) }
+  UiImage { color (0.27 0.24 0.28 1) }
+  UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 6a41b730b50defa49c331674738cf624 method "switch" } }
+}
+
+entity 8b6ddcdbdf3dbbc6761b545fc5c83480 {
+  parent e8840c6600feddcf47bc851c67bf6b46
+  EntityInfo { name "Mod Name 4" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0.5) anchorMax (0 0.5) pivot (0 0.5) position (16 0) size (300 30) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity f70a122fdcc9538ffd97c9c2f0e9cd16 {
+  parent e8840c6600feddcf47bc851c67bf6b46
+  EntityInfo { name "Mod State 4" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 0.5) anchorMax (1 0.5) pivot (1 0.5) position (-16 0) size (300 30) }
+  UiText { text "" size 16 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity ed4f67fa1aa19e88c516cb436453fe76 {
+  parent 42405743e0fb6f478589809392ee2fb2
+  EntityInfo { name "Mods Folder" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -72) size (580 24) }
+  UiText { text "" size 11 color (1 1 1 0.6) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 3d51bdcc5e1f2c0fa88d90d912ad8201 {
+  parent 42405743e0fb6f478589809392ee2fb2
+  EntityInfo { name "Mods Close" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -20) size (260 44) }
+  UiImage { color (0.27 0.24 0.28 1) }
+  UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 6a41b730b50defa49c331674738cf624 method "close_mods" } }
+}
+
+entity a10aeff1d7d990c0bff97d9b332f3b54 {
+  parent 3d51bdcc5e1f2c0fa88d90d912ad8201
+  EntityInfo { name "Mods Close Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
+  UiText { text "Back" size 18 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
