@@ -3,6 +3,7 @@
 
 #include <doctest/doctest.h>
 
+#include <ostream> // doctest writes string views with it, and MSVC wants it whole
 #include <random>
 #include <string>
 #include <vector>
