@@ -22,7 +22,8 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 3](#milestone-3-remaining-3d-must-haves) | 3D must-haves | Done |
 | [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.5 (Flow) and 4.8 (web export), left out by the owner |
 | [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | Done |
-| [Milestone 6](#milestone-6-tools-and-reach) | Tools and reach: making levels and materials, more platforms and players | Started 2026-12-27 |
+| [Milestone 6](#milestone-6-tools-and-reach) | Tools and reach: making levels and materials, more platforms and players | Done 2026-12-28 |
+| [Milestone 7](#milestone-7-together-and-extended) | Together and extended: multiplayer, packages and mods, enemies that think, gameplay parts | Started 2026-12-30 |
 | [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | In [FEATURES.md](FEATURES.md#part-2-still-to-build) |
 
 **One feature, one task, one place.** When a feature of FEATURES.md is started, its tasks go in a milestone here. Each task says:
@@ -872,6 +873,44 @@ Started 2026-12-27, at the owner's request. The order, the rules and what can't 
   - Depends on: 3.7, 3.9, 3.11
   - Approach: Detour Crowd with GPU skinning
   - Docs: manual 3d/crowds, tutorial busy-square, docs/samples/market-day
+
+## Milestone 7: together and extended
+
+The order is the owner's (2026-12-30). How each is built, and what's left out: [docs/milestones/extend-plan.md](docs/milestones/extend-plan.md).
+
+- [ ] **7.1 Multiplayer** `[2D]` `[3D]` `[XL]`
+  - Why: a common request that is hard to add late
+  - Current state: none; the scene is reflected (`engine/reflect`), and `ayana-player --headless` runs a game without a window
+  - Done when: two players share a scene, their own characters answer at once and the others move smoothly, at 150 ms of lag with lost packets; from the editor, and from scripts in all three languages
+  - Depends on: none
+  - Approach: GameNetworkingSockets; the host decides, shared values are marked in the reflection, one's own character is predicted
+  - [ ] a. The connection
+  - [ ] b. Shared objects
+  - [ ] c. Movement: smoothing and prediction
+  - [ ] d. Scripts
+  - [ ] e. The editor: several players, a Network panel
+  - [ ] f. The sample Dust Relay, the manual and a tutorial
+
+- [ ] **7.2 Plugin API, packages and mods** `[REACH]` `[XL]`
+  - Why: lets others extend the editor and games
+  - Current state: external engine modules (`CMakeLists.txt`) and C++ gameplay modules (`sdk/module`); a project has one Assets folder
+  - Done when: a package adds a component and an editor panel, and is installed by version; a player adds a mod to a finished game that allows it
+  - Depends on: none
+  - Approach: packages as extra asset folders with a lock file; editor extensions through the undo system; mods in Lua's sandbox only
+
+- [ ] **7.3 Behavior trees and AI perception** `[2D]` `[3D]` `[L]`
+  - Why: reusable enemy logic
+  - Current state: none; navigation (3.9, 6.11) and a node canvas (`editor/app/NodeCanvas.h`) are there
+  - Done when: a tree can be edited, watched while playing, and used from scripts
+  - Depends on: none
+  - Approach: a readable file, steps in scripts, senses as components
+
+- [ ] **7.4 Gameplay frameworks** `[2D]` `[3D]` `[XL]`
+  - Why: abilities, inventory, quests and dialogue recur in many games
+  - Current state: sample scripts only
+  - Done when: each is an optional package with a sample
+  - Depends on: 7.2
+  - Approach: script packages, not engine code
 
 ## Backlog: good-to-have features
 
