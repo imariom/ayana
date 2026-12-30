@@ -8,8 +8,13 @@
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #else
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <sys/socket.h>
 #endif
 
@@ -21,6 +26,7 @@
 #include <set>
 #include <thread>
 #include <utility>
+#include <vector>
 
 // GameNetworkingSockets (D-398): connections over UDP, encrypted, with messages that arrive and ones that may not. It has a thread of its own,
 // from the first Transport to the last; what's here runs in poll().
@@ -342,6 +348,46 @@ void simulate(const Conditions& conditions) {
 std::unique_ptr<Transport> makeTransport(std::string& error) {
     if (!startLibrary(error)) return nullptr;
     return std::make_unique<GnsTransport>();
+}
+
+std::string addressHere() {
+    // A home's or an office's addresses first; tunnels are left out: others in the room can't get in through one.
+    std::string best;
+    int bestRank = 0;
+    const auto offer = [&](const sockaddr* at) {
+        if (!at || at->sa_family != AF_INET) return;
+        const in_addr& ip = reinterpret_cast<const sockaddr_in*>(at)->sin_addr;
+        const u32 n = ntohl(ip.s_addr);
+        const int rank = (n >> 16) == 0xC0A8 ? 5 : (n >> 24) == 10 ? 4 : (n >> 20) == 0xAC1 ? 3 : (n >> 16) == 0xA9FE ? 1 : 2; // 192.168, 10, 172.16 to 31, and 169.254 last
+        char text[INET_ADDRSTRLEN] = {};
+        if (rank <= bestRank || !inet_ntop(AF_INET, &ip, text, sizeof(text))) return;
+        best = text;
+        bestRank = rank;
+    };
+#if defined(_WIN32)
+    ULONG size = 32 * 1024;
+    std::vector<u64> room(size / sizeof(u64));
+    const auto adapters = [&] { return reinterpret_cast<IP_ADAPTER_ADDRESSES*>(room.data()); };
+    const ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    ULONG got = GetAdaptersAddresses(AF_INET, flags, nullptr, adapters(), &size);
+    if (got == ERROR_BUFFER_OVERFLOW) {
+        room.resize(size / sizeof(u64) + 1);
+        got = GetAdaptersAddresses(AF_INET, flags, nullptr, adapters(), &size);
+    }
+    if (got != NO_ERROR) return {};
+    for (const IP_ADAPTER_ADDRESSES* a = adapters(); a; a = a->Next) {
+        if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK || a->IfType == IF_TYPE_TUNNEL || a->IfType == IF_TYPE_PPP) continue;
+        for (const IP_ADAPTER_UNICAST_ADDRESS* u = a->FirstUnicastAddress; u; u = u->Next) offer(u->Address.lpSockaddr);
+    }
+#else
+    ifaddrs* all = nullptr;
+    if (getifaddrs(&all) != 0) return {};
+    for (const ifaddrs* a = all; a; a = a->ifa_next) {
+        if ((a->ifa_flags & IFF_UP) && (a->ifa_flags & IFF_RUNNING) && !(a->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT))) offer(a->ifa_addr);
+    }
+    freeifaddrs(all);
+#endif
+    return best;
 }
 
 } // namespace ayana::net

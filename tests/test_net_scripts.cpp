@@ -212,6 +212,10 @@ TEST_CASE("net in Lua: two computers, one game (D-401)") {
     CHECK(host.var("Game", "ready") == "1");
     const std::string port = host.run("net.port()");
     REQUIRE(std::atoi(port.c_str()) > 0);
+    if (const std::string address = host.run("net.address()"); !address.empty()) { // a computer without a network has none
+        CHECK(std::count(address.begin(), address.end(), '.') == 3);
+        CHECK_FALSE(address.starts_with("127."));
+    }
     CHECK(ann.run("net.join('127.0.0.1:" + port + "', 'pw', 'Ann')") == "true");
     REQUIRE(until({&host, &ann}, [&] { return ann.number("#scene.find_with('NetworkObject')") == 2.0; }));
     CHECK(ann.var("Game", "ready") == "2");

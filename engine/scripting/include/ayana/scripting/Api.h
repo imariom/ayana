@@ -1103,6 +1103,11 @@ bool net_is_host(Context& ctx);
 AYANA_FUNCTION(Group = net, Name = port)
 i32 net_port(Context& ctx);
 
+/// This computer's address on its network ("192.168.1.20"): what the others in the room type to join. "" without a network. Over the internet
+/// it's another one, the router's.
+AYANA_FUNCTION(Group = net, Name = address)
+std::string net_address(Context& ctx);
+
 /// Why the last net.host or net.join didn't work, or the game ended. "" when nothing went wrong.
 AYANA_FUNCTION(Group = net, Name = problem)
 std::string net_problem(Context& ctx);

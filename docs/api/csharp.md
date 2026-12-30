@@ -433,6 +433,7 @@ Plus seven hand-written in `managed/Ayana.Engine/Net.cs` (D-401), for any `Value
 
 | Method | Returns | Description |
 |---|---|---|
+| `Address()` | `string` | This computer's address on its network ("192.168.1.20"): what the others in the room type to join. "" without a network. Over the internet it's another one, the router's. |
 | `Host(int players = 8, int port = 7777, string password = "", string name = "")` | `bool` | Starts a multiplayer game that others can join, with the scene as it is. This computer decides what happens, and is player 1. `players`: at most this many, with this one. `port`: what they type after the address. `name`: this player's. False if it can't: net.problem says why. |
 | `IsHost()` | `bool` | True where the game is decided: at the host, and in a game for one. What only the host does goes behind it: `if net.is_host() then`. |
 | `Join(string address, string password = "", string name = "")` | `bool` | Joins a game at an address ("192.168.1.20", "play.example.com:7777"). It takes a moment: the event "net_ready" comes when the host's scene is here, or "net_ended" with the reason. False if the address can't be one. |

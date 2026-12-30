@@ -69,6 +69,7 @@ void net_leave(Context& ctx) {
 bool net_online(Context& ctx) { return ctx.online && ctx.online->shared.ready(); }
 bool net_is_host(Context& ctx) { return !ctx.online || ctx.online->session.state() != net::State::Joined; }
 std::string net_problem(Context& ctx) { return ctx.online ? ctx.online->problem() : std::string(); }
+std::string net_address(Context&) { return net::addressHere(); }
 i32 net_port(Context& ctx) { return ctx.online && ctx.online->session.hosting() ? ctx.online->session.port() : 0; }
 i32 net_player(Context& ctx) { return ctx.online && ctx.online->session.online() ? static_cast<i32>(ctx.online->session.self()) : 1; }
 i32 net_player_count(Context& ctx) { return ctx.online && ctx.online->session.online() ? static_cast<i32>(ctx.online->session.players().size()) : 1; }

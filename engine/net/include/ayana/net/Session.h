@@ -35,6 +35,9 @@ struct Address {
 };
 bool parseAddress(std::string_view text, Address& out);
 
+// This computer's address on the network it's in ("192.168.1.20"), for others there to join. "" without a network. It asks nobody.
+std::string addressHere();
+
 // What everyone in a game has to have the same: joining another game, or another version of it, is refused.
 struct Game {
     std::string name, version;

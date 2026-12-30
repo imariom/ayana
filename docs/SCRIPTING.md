@@ -778,7 +778,7 @@ events.on("net_player_left", function(player) end)
 events.on("net_ended", function(why) end)            -- this computer isn't in the game anymore
 ```
 
-`net.leave()` leaves. If `net.host` or `net.join` returns false, `net.problem()` says why. Without a multiplayer game everything here
+`net.leave()` leaves. `net.address()` is what the others in the room type to join a host. If `net.host` or `net.join` returns false, `net.problem()` says why. Without a multiplayer game everything here
 answers as for a game with one player who hosts, so one script does for both.
 
 **What everyone sees.** An object is shared when it has a **Network Object** component. Where it is always is; what else is, you choose there.
