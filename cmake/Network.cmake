@@ -79,8 +79,8 @@ else()
         ${_gns}/common/crypto_digest_opensslevp.cpp ${_gns}/common/crypto_symmetric_opensslevp.cpp ${_gns}/common/opensslwrapper.cpp)
     target_compile_definitions(ayana_gns PUBLIC $<IF:$<BOOL:${APPLE}>,OSX,LINUX> PRIVATE VALVE_CRYPTO_OPENSSL VALVE_CRYPTO_25519_OPENSSLEVP)
     target_compile_options(ayana_gns PRIVATE -fno-strict-aliasing)
-    if(AYANA_SANITIZE) # it writes numbers at odd addresses, which the processors here can
-        target_compile_options(ayana_gns PRIVATE -fno-sanitize=alignment)
+    if(AYANA_SANITIZE) # it writes numbers at odd addresses, which the processors here can; and calls its callbacks as taking a void*
+        target_compile_options(ayana_gns PRIVATE -fno-sanitize=alignment $<$<CXX_COMPILER_ID:Clang>:-fno-sanitize=function>)
     endif()
     target_link_libraries(ayana_gns PRIVATE ayana_libcrypto)
     if(APPLE)
