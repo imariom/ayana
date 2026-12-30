@@ -1,6 +1,7 @@
 #include "FlowPanel.h"
 
 #include "../app/FlowWatch.h"
+#include "flow/FlowOwn.h"
 
 #include "CodePanel.h"
 #include "GraphParts.h"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <utility>
@@ -176,6 +178,7 @@ bool FlowPanel::reload(EditorContext& ctx) {
 void FlowPanel::rewrite(EditorContext& ctx) {
     const std::string name = std::filesystem::path(m_path).stem().string();
     m_copy = ctx.playing && watching(ctx); // what runs is what's shown
+    m_nodes = ctx.flow.nodes;
     m_script = m_copy ? flow::writeWatched(m_graph, ctx.flow.catalog(), name, m_path) : flow::writeScript(m_graph, ctx.flow.catalog(), name);
     m_lines.clear();
     for (usize at = 0; at < m_script.text.size();) {
@@ -210,7 +213,7 @@ void FlowPanel::draw(EditorContext& ctx) {
             if (std::string p = ctx.flow.create(ctx.currentAssetFolder, static_cast<flow::Language>(pressed)); !p.empty()) ctx.selectedAsset = p;
         return;
     }
-    if (m_copy != (ctx.playing && watching(ctx))) rewrite(ctx);
+    if (m_copy != (ctx.playing && watching(ctx)) || m_nodes != ctx.flow.nodes) rewrite(ctx);
     if (const int node = std::exchange(m_wanted, 0); m_graph.find(node)) {
         m_canvas.selected = {node};
         m_canvas.show(node);
@@ -221,6 +224,7 @@ void FlowPanel::draw(EditorContext& ctx) {
     drawTop(ctx, wide);
     drawNotes(ctx);
     const float side = !wide ? 0.0f : m_side == View::Code ? std::clamp(width * 0.42f, kSide, 640.0f) : kSide;
+    drawMakeNode(ctx);
     if (m_view == View::Graph) drawGraph(ctx, {ImGui::GetContentRegionAvail().x - (wide ? side + 10.0f : 0.0f), ImGui::GetContentRegionAvail().y});
     if (wide) ImGui::SameLine(0.0f, 10.0f);
     const View other = wide ? m_side : m_view;
@@ -307,7 +311,7 @@ void FlowPanel::drawTop(EditorContext& ctx, bool wide) {
         if (ui::iconButton("##fit", icons::kMaximize, m.inputHeight, "Show all of it", false, true)) m_canvas.showAll();
         ImGui::SameLine(0.0f, 10.0f);
     }
-    if (ctx.flow.watch) {
+    if (ctx.flow.watch && !flow::isNode(m_graph)) { // a node runs in the graphs that use it
         const bool on = watching(ctx);
         if (ui::iconButton("##watch", icons::kEye, m.inputHeight, on ? "Stop watching" : "Watch it run: what it does lights up while the game plays, with its values", on, true)) ctx.flow.watch(m_path, !on);
         ui::debugRect("flow.watch");
@@ -427,6 +431,11 @@ void FlowPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
     }
     drawLive(ctx, boxes, wires);
     const NodeCanvas::Happened did = m_canvas.draw("##canvas", size, boxes, wires, "flow");
+    if (const Node* n = did.opened ? m_graph.find(did.opened) : nullptr; n && ctx.flow.nodeFile)
+        if (const std::string file = ctx.flow.nodeFile(n->kind); !file.empty()) { // one of one's own: what's in it
+            ctx.selectedAsset = file;
+            return;
+        }
     if (did.opened && ImGui::GetWindowWidth() < kWide) m_view = View::Settings;
     if (did.opened) m_side = View::Settings;
     if (locked(ctx)) { // it can't be changed now, but the game can be told to stop
@@ -462,6 +471,11 @@ void FlowPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
     }
     if (ui::beginPopup("##nodeMenu")) {
         if (ui::menuItem("Duplicate")) duplicateSelected(ctx);
+        if (ctx.flow.makeNode && ui::menuItem("Make a Node...")) {
+            m_making = m_canvas.selected;
+            m_nodeName.clear(), m_whyNot.clear();
+        }
+        ui::debugRect("flow.make-node");
         if (ui::menuItem("Disconnect")) {
             const Graph before = m_graph;
             for (Node& n : m_graph.nodes) {
@@ -562,6 +576,44 @@ void FlowPanel::add(EditorContext& ctx, const NodeKind& kind, const std::string&
     m_canvas.show(id);
     save(ctx, "Add " + kind.title);
     ImGui::CloseCurrentPopup();
+}
+
+// Its name, and then the selected nodes are one, in a file of its own.
+void FlowPanel::drawMakeNode(EditorContext& ctx) {
+    constexpr const char* kTitle = "Make a Node";
+    if (!m_making.empty() && !ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+    ImGui::SetNextWindowSize({380.0f, 0.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.0f, 14.0f});
+    const bool visible = ui::beginDialog(kTitle, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings, false);
+    ImGui::PopStyleVar();
+    if (!visible) return;
+    wrapped("The selected nodes become one that every graph of this project can use. It's a file beside this one.", colors().textSecondary);
+    ImGui::Dummy({0.0f, 4.0f});
+    char name[128];
+    std::snprintf(name, sizeof name, "%s", m_nodeName.c_str());
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    const bool enter = ImGui::InputTextWithHint("##name", "Its name, such as Bounce", name, sizeof name, ImGuiInputTextFlags_EnterReturnsTrue);
+    m_nodeName = name;
+    ui::debugRect("flow.node-name");
+    if (!m_whyNot.empty()) wrapped(m_whyNot, colors().statusError);
+    ImGui::Dummy({0.0f, 4.0f});
+    const float h = metrics().inputHeight;
+    const bool make = ui::primaryButton("##make", nullptr, "Make", {110.0f, h}) || enter;
+    ui::debugRect("flow.node-make");
+    ImGui::SameLine();
+    const bool cancel = ui::secondaryButton("##cancel", nullptr, "Cancel", {110.0f, h}) || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    if (make) m_whyNot = ctx.flow.makeNode(m_path, m_graph, m_making, m_nodeName);
+    if (cancel || (make && m_whyNot.empty())) {
+        m_making.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+    if (make && m_making.empty()) {
+        m_revision = revisionOf(ctx, m_path);
+        rewrite(ctx);
+        if (!m_graph.nodes.empty()) select(m_graph.nodes.back().id);
+    }
 }
 
 void FlowPanel::drawAddMenu(EditorContext& ctx) {
@@ -754,6 +806,21 @@ void FlowPanel::drawInput(EditorContext& ctx, Node& n, const NodeKind& k, const 
             else put();
         }
     };
+    if (n.kind == "node_input" && i.name != "name") {
+        const Type is = flow::typeOf(m_graph, ctx.flow.catalog(), n, ctx.flow.catalog().find(n.kind)->outputs.front());
+        if (i.name == "type") {
+            Type want = is;
+            if (typeRow(label.c_str(), want, {Type::Number, Type::Text, Type::Bool, Type::Vector, Type::Color, Type::Object, Type::Objects})) {
+                n.values["type"] = Value::of(std::string(flow::typeId(want)));
+                n.values.erase("value");
+                changed();
+            }
+        } else if (is != Type::Object && is != Type::Objects) {
+            if (v.type != is) v = flow::blank(is);
+            if (valueRow(label.c_str(), v, {})) put();
+        }
+        return;
+    }
     if (!i.choices.empty()) return names(i.choices);
     if (i.name == "variable" && i.setting) {
         std::vector<std::string> list;
@@ -895,7 +962,7 @@ void FlowPanel::drawCode(EditorContext& ctx) {
     ImGui::AlignTextToFramePadding();
     if (m_script.problems.empty()) {
         ui::PathFont font;
-        ImGui::TextColored(c.textMuted.vec4(), "%s", m_copy ? "What runs while it's watched" : file.filename().string().c_str());
+        ImGui::TextColored(c.textMuted.vec4(), "%s", m_copy ? "What runs while it's watched" : flow::isNode(m_graph) ? (m_graph.nodes.end() != std::ranges::find(m_graph.nodes, "node_start", &Node::kind) ? "What this node does" : "Only values: they're in the scripts of what uses it") : file.filename().string().c_str());
     } else {
         ImGui::TextColored(c.statusError.vec4(), "%s", "Not written: see Settings");
     }

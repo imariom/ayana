@@ -1400,11 +1400,10 @@ private:
 } // namespace
 
 namespace {
-Script written(const Graph& graph, const Catalog& catalog, std::string_view name, Language language, std::string_view watched) {
-    if (isNode(graph)) { // what it does, to be looked at: it isn't a script of its own
-        Script s = Writer(alone(graph, catalog, name), catalog, name, language).write();
-        return s;
-    }
+Script written(const Graph& given, const Catalog& catalog, std::string_view name, Language language, std::string_view watched) {
+    const bool part = isNode(given); // what it does, to be looked at: it isn't a script of its own
+    const Graph& graph = part ? alone(given, catalog, name) : given;
+    if (part) watched = {};
     const bool any = std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const Node& n) {
         const NodeKind* k = catalog.find(n.kind);
         return k && k->inside;

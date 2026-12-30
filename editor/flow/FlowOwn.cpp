@@ -280,7 +280,8 @@ Graph alone(const Graph& node, const Catalog& catalog, std::string_view file) {
         if (n.kind == kInput) inputs[n.id] = n;
         if (n.kind != kStart) continue;
         n.kind = "function";
-        n.values = {{"name", Value::of(ownId(file).substr(4))}};
+        const std::string_view name = ownId(file) == "own.when_it_runs" ? "it runs" : "when it runs"; // C#'s class has the file's
+        n.values = {{"name", Value::of(std::string(name))}};
     }
     for (Node& n : g.nodes)
         for (auto f = n.from.begin(); f != n.from.end();) {

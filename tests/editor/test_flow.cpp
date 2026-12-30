@@ -188,10 +188,13 @@ TEST_CASE("a node of one's own is what's in it, in every language") {
     CHECK(w.text.find("flow.at(self, \"A.flow\", 3)") != std::string::npos);
     CHECK(w.text.find("flow.value(self, \"A.flow\", 5, \"result\", 4 * 2)") != std::string::npos);
     CHECK(w.text.find("\"A.flow\", 6") == std::string::npos);
-    // The node's own graph can be looked at as a script.
+    // The node's own graph can be looked at as a script, also with another in it.
+    const Script hop = writeScript(readGraph("flow 1\nnode 1 node_start 0 0\n  then -> 2\nnode 2 own.greet_them 240 0\n  words = \"deep\"\n").graph, c, "Hop");
+    CHECK(hop.problems.empty());
+    CHECK(hop.text.find("\"deep\"") != std::string::npos);
     const Script alone = writeScript(readGraph(kGreet).graph, c, "Greet Them");
     CHECK(alone.problems.empty());
-    CHECK(alone.text.find("function greet_them(self)") != std::string::npos);
+    CHECK(alone.text.find("function when_it_runs(self)") != std::string::npos);
 }
 
 TEST_CASE("nodes of one's own can have others in them, but not themselves") {

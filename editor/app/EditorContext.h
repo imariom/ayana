@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <functional>
 #include <span>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -427,7 +428,7 @@ struct EditorContext {
 
     // Flow graphs (TODO 8.6, D-427; FlowFiles.cpp). A graph's script is written with it, in the same undo step.
     struct FlowWritten {
-        enum class State : u8 { Written, Problems, ByHand, Taken, Failed } state = State::Written; // ByHand: changed; Taken: not this graph's
+        enum class State : u8 { Written, Problems, ByHand, Taken, Failed, Node } state = State::Written; // ByHand: changed; Taken: not this graph's; Node: it's part of others
         std::filesystem::path script;
         std::vector<flow::Problem> problems;
     };
@@ -438,6 +439,10 @@ struct EditorContext {
         std::function<FlowWritten(const std::string& path, const flow::Graph& graph)> look; // as `save` would do, without writing; no problems in it
         std::function<std::string(const FlowWritten&)> trouble; // why it isn't written, or ""; its problems aside
         std::function<std::optional<std::pair<scene::ScriptLanguage, std::string>>(const std::string& path)> script; // what an object runs; none yet
+        // Takes these nodes out into a file beside it, a node of one's own (D-430), and saves the graph with that in their place. "": done.
+        std::function<std::string(const std::string& path, flow::Graph& graph, const std::set<int>& nodes, const std::string& name)> makeNode;
+        std::function<std::string(std::string_view kind)> nodeFile; // the graph that a node of one's own is, or ""
+        u64 nodes = 0;                                              // one more each time what those are has changed
         FlowWatch* seen = nullptr;                                    // of the graphs that are watched (D-429)
         std::function<void(const std::string& path, bool on)> watch;  // while it's on, a copy of its script runs that says what it does
     } flow;
