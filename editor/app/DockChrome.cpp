@@ -32,6 +32,7 @@ Panel* findPanel(std::span<Panel* const> panels, const ImGuiWindow* window) {
 constexpr char kAddTab[] = "##addTab";
 
 bool addTabButton(ImGuiDockNode* node) {
+    if (!node->HostWindow || node->HostWindow->SkipItems) return false; // it isn't shown at all, and ImGui would stop here
     if (!ImGui::DockNodeBeginAmendTabBar(node)) return false;
     ImGui::SetNextItemWidth(metrics().headerButton + 6.0f);
     const bool clicked = ImGui::TabItemButton(kAddTab, ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip);

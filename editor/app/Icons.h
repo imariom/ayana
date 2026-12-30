@@ -84,6 +84,7 @@ inline constexpr const char* kCheck = "\xee\x81\xac";
 inline constexpr const char* kGrid = "\xee\x83\xa9";
 inline constexpr const char* kFile = "\xee\x83\x80";
 inline constexpr const char* kCaseSensitive = "\xee\x8f\x99"; // U+E3D9
+inline constexpr const char* kTextSearch = "\xee\x96\xad"; // U+E5AD
 inline constexpr const char* kReplace = "\xee\x8f\x9b";
 inline constexpr const char* kReplaceAll = "\xee\x8f\x9c";
 inline constexpr const char* kCircleX = "\xee\x82\x84";

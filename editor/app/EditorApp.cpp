@@ -479,6 +479,7 @@ bool EditorApp::init() {
         m_reloadStatus = e;
         m_hasReloadStatus = true;
         m_reloadStatusTime = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
+        if (m_codePanel && e.state == ScriptReloadEvent::State::Compiling) m_codePanel->building(e.language, e.language == "Lua" ? e.files : std::vector<std::string>{});
     });
     installAssetOps();
     if (!m_options.selectName.empty())
@@ -520,6 +521,7 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<BehaviorPanel>());      // and this one, until a behavior is (TODO 7.3)
     m_panels.push_back(std::make_unique<CodePanel>());          // and this one, until a script is (TODO 8.1)
     m_codePanel = static_cast<CodePanel*>(m_panels.back().get());
+    m_codePanel->pathOf = [this](const std::string& asset) { return m_assets.isOpen() ? m_assets.absolutePath(asset) : std::filesystem::path(asset); };
     m_panels.push_back(std::make_unique<TimelinePanel>());
     m_panels.back()->open = false;                          // closed until Window > Timeline, or a timeline is opened (D-365)
     m_ctx.clipsOf = [this](scene::EntityId e) { return m_timelinePreview.clips(m_ctx, e); };
@@ -1697,6 +1699,7 @@ void EditorApp::play(bool runScripts) {
         log::error("Fix the C++ module's compile errors before playing (click an error to open it)");
         return;
     }
+    if (m_codePanel) m_codePanel->building("Lua"); // it says again what's wrong
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_scene.resetParticles();    // the edit-mode preview doesn't carry into the game
     m_ctx.liveEdits.clear();

@@ -58,8 +58,12 @@ int columnAt(std::string_view line, float place, int tab) { // the letter whose 
     return static_cast<int>(i);
 }
 
+bool pressed(ImGuiKeyChord chord) { return ImGui::IsKeyChordPressed(chord, ImGuiInputFlags_Repeat); }
+
+} // namespace
+
 // The kind of file, as a picture: a planet with its moon for Lua, a badge with its letters for C# and C++, and the FileSystem panel's for the rest.
-void drawLogo(ImDrawList* dl, const std::string& name, ImVec2 center) {
+void CodePanel::drawLogo(ImDrawList* dl, const std::string& name, ImVec2 center) {
     const FileSystemPanel::FileIcon icon = FileSystemPanel::iconFor(name);
     if (!icon.label) return ui::drawIcon(dl, icon.icon, center, kLogo - 1.0f, icon.color);
     const ImU32 on = colors().bgInput.u32(); // what's cut out of it
@@ -76,10 +80,6 @@ void drawLogo(ImDrawList* dl, const std::string& name, ImVec2 center) {
     const ImVec2 room = ui::textSize(fonts().semibold, size, label);
     ui::drawText(dl, fonts().semibold, size, {center.x - room.x * 0.5f, center.y - room.y * 0.5f}, on, label);
 }
-
-bool pressed(ImGuiKeyChord chord) { return ImGui::IsKeyChordPressed(chord, ImGuiInputFlags_Repeat); }
-
-} // namespace
 
 Color CodePanel::tokenColor(CodeToken t) {
     const ThemeColors& c = colors();
@@ -123,8 +123,10 @@ bool CodePanel::openFile(const fs::path& path, u32 line, u32 column) {
         f->written = fs::last_write_time(file, ec);
         f->text.open(f->onDisk, codeLanguageOf(f->name));
         f->colors.reset(f->text.language());
+        f->text.takeChanged(); // all of it is new, and nothing in it moved
         m_files.push_back(std::move(f));
         it = m_files.end() - 1;
+        for (const std::string& l : (*it)->text.lines()) (*it)->longest = std::max((*it)->longest, widthOf(l, (*it)->text.tabWidth()));
         changed(**it);
         (*it)->reveal = false;
     }
@@ -145,6 +147,7 @@ void CodePanel::show(usize i) {
     m_files[i]->scrollBack = true;
     m_revealTab = true;
     m_drag = Drag::None;
+    m_mix = true;
     m_files[i]->asked = 0; // what the other files say may have changed
     closeHelp();
 }
@@ -154,6 +157,7 @@ void CodePanel::close(usize i) {
     if (m_shown > i || (m_shown == m_files.size() && m_shown > 0)) --m_shown;
     if (File* f = shown()) f->scrollBack = true;
     m_foundOf = nullptr;
+    m_mix = true;
     m_focusText = true;
     m_drag = Drag::None;
 }
@@ -169,6 +173,10 @@ void CodePanel::closeAll() {
     m_shown = 0;
     m_foundOf = nullptr;
     m_finding = false;
+    m_reports.clear();
+    m_search.open = false;
+    m_search.stop = true;
+    m_search.found = {};
 }
 
 std::vector<std::string> CodePanel::unsaved() const {
@@ -325,12 +333,16 @@ void CodePanel::unfold(File& f, int line) {
 void CodePanel::changed(File& f) {
     if (const auto from = f.text.takeChanged()) {
         f.colors.changed(*from);
+        const int lines = static_cast<int>(f.text.lines().size());
+        followReports(f, *from, lines - f.lineCount);
+        searchAgain(0.4);
         f.longest = 0;
         for (const std::string& line : f.text.lines()) f.longest = std::max(f.longest, widthOf(line, f.text.tabWidth()));
         // Lines below may have moved, so what's folded there may not be a block any more.
         std::erase_if(f.folded, [&](int line) { return line >= *from; });
         rebuildRows(f);
     }
+    f.lineCount = static_cast<int>(f.text.lines().size());
     for (const CodeCursor& c : f.text.cursors()) unfold(f, c.head.line);
     f.reveal = true;
     m_typed = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
@@ -743,7 +755,7 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
 void CodePanel::drawTabs(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float high = m.inputHeight, buttons = m.iconButton * 3.0f + 8.0f;
+    const float high = m.inputHeight, buttons = m.iconButton * 4.0f + 10.0f;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
     ImGui::BeginChild("##files", {ImGui::GetContentRegionAvail().x - buttons, high}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav);
     ImGui::PopStyleVar();
@@ -796,6 +808,12 @@ void CodePanel::drawTabs(EditorContext& ctx) {
         else openFind(*f, false);
     }
     ui::debugRect("code.search");
+    ImGui::SameLine(0.0f, 2.0f);
+    if (ui::iconButton("##searchAll", icons::kTextSearch, m.iconButton, "Find in all scripts", m_search.open)) {
+        if (m_search.open) m_search.open = false;
+        else openSearch();
+    }
+    ui::debugRect("code.search-all");
     if (toShow != SIZE_MAX && toShow != m_shown) show(toShow);
     if (toShow != SIZE_MAX) m_focusText = true;
     if (toClose != SIZE_MAX) askClose(toClose);
@@ -850,13 +868,23 @@ void CodePanel::drawCloseDialog(EditorContext& ctx) {
 
 void CodePanel::draw(EditorContext& ctx) {
     followDisk();
+    takeReports();
+    if (!ctx.project) m_search.open = false;
+    const float all = searchHeight(ImGui::GetContentRegionAvail().y);
     if (m_files.empty()) {
         if (!ctx.project) {
             ui::emptyState(icons::kFileCode, "No file is open", "Open a project to write its scripts here.");
             return;
         }
+        const ImVec2 corner = ImGui::GetCursorScreenPos(), whole = ImGui::GetContentRegionAvail();
+        if (all > 0.0f) ImGui::BeginChild("##none", {0.0f, whole.y - all - 4.0f});
         const int made = ui::emptyState(icons::kFileCode, "No file is open", "Double-click a script in Assets or FileSystem to write in it here, or make one.",
                                         {{"##lua", icons::kPlus, "Lua Script"}, {"##csharp", icons::kPlus, "C# Script"}, {"##cpp", icons::kPlus, "C++ Behaviour"}});
+        if (all > 0.0f) {
+            ImGui::EndChild();
+            ImGui::SetCursorScreenPos({corner.x, corner.y + whole.y - all});
+            drawSearch(ctx, all);
+        }
         if (made >= 0) create(ctx, made == 0 ? CodeLanguage::Lua : made == 1 ? CodeLanguage::CSharp : CodeLanguage::Cpp);
         return;
     }
@@ -865,11 +893,17 @@ void CodePanel::draw(EditorContext& ctx) {
     drawTabs(ctx);
     drawNew(ctx);
     if (File* f = shown()) {
+        if (!f->placed) { // what isn't the project's isn't for changing: the engine's headers, where a C++ mistake can lead
+            const fs::path inside = f->path.lexically_relative(ctx.project ? ctx.project->root.lexically_normal() : fs::path());
+            f->readOnly = !f->gone && (inside.empty() || *inside.begin() == "..");
+            f->placed = true;
+        }
+        if (m_mix) mixProblems(*f);
         if (f->conflict) drawConflict(ctx, *f);
         const float foot = metrics().fontCaption + 11.0f;
         const ImVec2 room = ImGui::GetContentRegionAvail(), min = ImGui::GetCursorScreenPos();
         const float map = mapWidth(ctx, room.x), left = map > 0.0f && ctx.codeLook.mapLeft ? map + 2.0f : 0.0f;
-        const ImVec2 size{room.x - (map > 0.0f ? map + 2.0f : 0.0f), std::max(room.y - foot, 40.0f)}, from{min.x + left, min.y}, max{from.x + size.x, min.y + size.y};
+        const ImVec2 size{room.x - (map > 0.0f ? map + 2.0f : 0.0f), std::max(room.y - foot - all, 40.0f)}, from{min.x + left, min.y}, max{from.x + size.x, min.y + size.y};
         ImGui::SetCursorScreenPos(from);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0.0f});
         drawText(ctx, *f, size);
@@ -880,6 +914,10 @@ void CodePanel::draw(EditorContext& ctx) {
             ImGui::SetCursorScreenPos({min.x, max.y});
             drawFoot(*now);
             drawPick(*now, from, max);
+        }
+        if (all > 0.0f) {
+            ImGui::SetCursorScreenPos({min.x, max.y + foot});
+            drawSearch(ctx, all);
         }
         ImGui::PopStyleVar();
     }

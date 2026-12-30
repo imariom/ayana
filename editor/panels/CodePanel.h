@@ -2,11 +2,14 @@
 
 #include "../code/CodeBuffer.h"
 #include "../code/CodeHelp.h"
+#include "../code/CodeSearch.h"
 #include "Panel.h"
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <memory>
 #include <set>
 #include <utility>
@@ -34,6 +37,11 @@ public:
     std::vector<std::pair<std::filesystem::path, std::string>> changes() const;     // every file with changes, and its text here
     void restore(const std::filesystem::path& file, const std::string& text);       // opens it with this text, not saved
 
+    void openSearch(); // in all of the project's scripts, for what's selected
+    // A build begins: what the last one said is out of date. `files`: of these alone; none: of the whole language ("C#").
+    void building(std::string_view language, const std::vector<std::string>& files = {});
+    std::function<std::filesystem::path(const std::string& asset)> pathOf; // where an asset is on disk
+
     // For scripted checks.
     const CodeBuffer* buffer() const { return m_shown < m_files.size() ? &m_files[m_shown]->text : nullptr; }
     usize files() const { return m_files.size(); }
@@ -46,6 +54,8 @@ public:
     const std::vector<std::string>& pickedNames() const { return m_pickNames; } // what the box at the top lists
     const std::string& tip() const { return m_call.title; } // what the call takes that's being written
     const std::string& about() const { return m_hover.title; }
+    bool searching() const { return m_search.wanted || m_search.running.valid(); }
+    const CodeFound& foundInAll() const { return m_search.found; }
     bool helping() const { return m_help.busy(); }
     std::filesystem::path shownFile() const { return m_shown < m_files.size() ? m_files[m_shown]->path : std::filesystem::path(); }
     float scroll() const { return m_shown < m_files.size() ? m_files[m_shown]->scroll.y : 0.0f; }
@@ -63,6 +73,7 @@ private:
         bool gone = false;
         std::set<int> folded;  // lines whose block isn't shown
         std::vector<int> rows; // the lines that are shown, when some are folded; else empty
+        int lineCount = 0;     // as it was at the last change
         int longest = 0;       // the longest line, in letters
         ImVec2 scroll{};
         bool scrollBack = false; // to `scroll`, it's shown again
@@ -72,7 +83,9 @@ private:
         float pad = 0.0f;        // above the first line
         bool languageChosen = false; // in the list, and not from the name
         bool readOnly = false;   // the engine's own, shown because a name in a script leads there
-        std::vector<CodeProblem> problems;
+        bool placed = false;     // whether it's the project's own is known
+        std::vector<CodeProblem> checked;  // what's wrong in the text as it is
+        std::vector<CodeProblem> problems; // and with it what builds and the running game said
         u64 asked = 0; // the state of the text that was looked through, or is
     };
 
@@ -158,6 +171,44 @@ private:
     static Color tokenColor(CodeToken t);
     float m_mapHeldAt = 0.0f, m_mapHeldFrom = 0.0f; // where the mouse went down on it, and what was in view then
     float m_turned = 0.0f;                          // the wheel, less than a step
+
+    // --- Finding in all scripts, and what builds and the running game say (TODO 8.3, D-423; CodePanelSearch.cpp) ---
+    struct Report {
+        std::filesystem::path file;
+        int line = 0, column = -1; // -1: only the line is known
+        std::string message;
+        bool error = true;
+        bool operator==(const Report&) const = default;
+    };
+    void takeReports();                                       // from the Console's messages
+    void followReports(const File& f, int line, int lines);   // from `line` on the text changed, and has so many lines more
+    void mixProblems(File& f);
+    std::vector<Report> m_reports;
+    u64 m_reportsUntil = 0;
+    bool m_mix = true; // the shown file's problems are to be put together again
+
+    struct Search {
+        ~Search();
+        bool open = false;
+        int focus = 0; // for so many frames: the panel coming to the front takes the keyboard too
+        CodeBuffer::Find what;
+        float share = 0.38f; // of the panel's height
+        bool wanted = false; // once `when` has come
+        double when = 0.0;
+        u64 assets = 0;      // the assets' version it was searched at
+        int chosen = 0;
+        CodeFound found;
+        std::string asked, foundText;
+        std::atomic<bool> stop = false;
+        std::future<CodeFound> running;
+    } m_search;
+    void searchAgain(double wait);
+    void runSearch(EditorContext& ctx);
+    void goToHit(EditorContext& ctx, const CodeHits& hits, const CodeHit& hit);
+    float searchHeight(float room) const;
+    void drawSearch(EditorContext& ctx, float high);
+    static void drawLogo(ImDrawList* dl, const std::string& name, ImVec2 center); // the kind of file, as a picture
+    static bool codeInput(const char* id, std::string& value, const char* hint, float wide, ImFont* font);
 
     Pick m_pick = Pick::Line;
     bool m_pickOpens = false;

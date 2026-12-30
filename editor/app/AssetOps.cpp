@@ -290,6 +290,12 @@ void EditorApp::openDiagnostic(const Diagnostic& d) {
         log::warn("Can't open {}: the file doesn't exist", file.string());
         return;
     }
+    if (m_project) { // a compiler writes the real path, and the project may be open through a link: it's the same script
+        std::error_code fileError, rootError;
+        const fs::path real = fs::canonical(file, fileError), root = fs::canonical(m_project->root, rootError);
+        const fs::path inside = fileError || rootError ? fs::path() : real.lexically_relative(root);
+        if (!inside.empty() && *inside.begin() != "..") file = m_project->root / inside;
+    }
     if (!m_prefs.scriptEditor.empty()) {
         if (!runExternalTool(m_prefs.scriptEditor, file.string(), d.line, d.column))
             log::error("Couldn't run: {}", m_prefs.scriptEditor);
@@ -374,7 +380,8 @@ void EditorApp::openFile(const std::string& absolutePath) {
                                                  ".hh", ".hxx", ".inl", ".mm", ".json", ".txt", ".md", ".cmake",
                                                  ".csproj", ".props", ".targets", ".sln", ".ayana", ".slang", ".hlsl",
                                                  ".glsl", ".metal", ".xml", ".yaml", ".yml", ".toml", ".log", ".csv",
-                                                 ".gitignore", ".editorconfig", ".strings", ".shader"};
+                                                 ".gitignore", ".editorconfig", ".strings", ".shader", ".py", ".sh", ".bash", ".zsh",
+                                                 ".html", ".plist", ".slnx", ".markdown"};
     const bool text = std::find(std::begin(kText), std::end(kText), ext) != std::end(kText) ||
                       file.filename() == "CMakeLists.txt" || file.filename().string().front() == '.';
     const bool image = ext == ".png" || ext == ".jpg" || ext == ".jpeg";
