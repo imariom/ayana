@@ -1,0 +1,459 @@
+# A Flow graph. The Flow panel changes it.
+flow 1
+language lua
+
+variable count number 0
+
+variable state text "idle"
+
+variable last_points number 0
+
+node 1 start 0 0
+  then -> 18
+
+node 2 scene.find 240 0
+  name = "Template"
+
+node 3 scene.spawn 480 0
+  at = (5 0 0)
+  templ <- 2 result
+  then -> 19
+
+node 4 physics.raycast 720 0
+  from = (0 0 0)
+  to = (0 -10 0)
+  then -> 23
+
+node 5 game.random_int 960 0
+  highest = 6
+  lowest = 1
+  then -> 25
+
+node 6 wait 1200 0
+  seconds = 0.25
+  then -> 30
+
+node 7 wait_frames 0 180
+  frames = 3
+  then -> 33
+
+node 8 game.frame 240 180
+
+node 9 greater 480 180
+  b = 30
+  a <- 8 result
+
+node 10 wait_until 720 180
+  condition <- 9 result
+  then -> 36
+
+node 11 animate 960 180
+  ease = "linear"
+  field = "position.x"
+  seconds = 0.2
+  to = 4
+  done -> 15
+  then -> 16
+
+node 12 object.position 1200 180
+
+node 13 split 0 360
+  vector <- 12 result
+
+node 14 join 240 360
+  a = "parity: "
+  b = "moved to "
+  c <- 13 x
+
+node 15 print 480 360
+  message <- 14 result
+
+node 16 animate_vector 720 360
+  field = "scale"
+  seconds = 0.1
+  to = (2 2 2)
+  then -> 6
+
+node 17 join 960 360
+  a = "parity: "
+  b = "starts"
+
+node 18 print 1200 360
+  message <- 17 result
+  then -> 3
+
+node 19 object.tag.set 0 540
+  tag = "copy"
+  object <- 3 result
+  then -> 21
+
+node 20 join 240 540
+  a = "parity: "
+  b = "copied "
+  c <- 3 result
+
+node 21 print 480 540
+  message <- 20 result
+  then -> 4
+
+node 22 join 720 540
+  a = "parity: "
+  b = "hit "
+  c <- 4 found
+
+node 23 print 960 540
+  message <- 22 result
+  then -> 5
+
+node 24 join 1200 540
+  a = "parity: "
+  b = "die "
+  c <- 5 result
+
+node 25 print 0 720
+  message <- 24 result
+  then -> 26
+
+node 26 run 240 720
+  name = "count up"
+  then -> 11
+
+node 27 game.frame 480 720
+
+node 28 join 720 720
+  a = "parity: "
+  b = "waited, copy "
+  d = " frame "
+  c <- 3 result
+
+node 29 join 960 720
+  a <- 28 result
+  b <- 27 result
+
+node 30 print 1200 720
+  message <- 29 result
+  then -> 7
+
+node 31 game.frame 0 900
+
+node 32 join 240 900
+  a = "parity: "
+  b = "3 frames, frame "
+  c <- 31 result
+
+node 33 print 480 900
+  message <- 32 result
+  then -> 10
+
+node 34 game.frame 720 900
+
+node 35 join 960 900
+  a = "parity: "
+  b = "until, frame "
+  c <- 34 result
+
+node 36 print 1200 900
+  message <- 35 result
+  then -> 37
+
+node 37 send 0 1080
+  name = "points"
+  value = 10
+  then -> 38
+
+node 38 send 240 1080
+  name = "word"
+  value = "hello"
+  then -> 39
+
+node 39 send 480 1080
+  name = "nothing"
+  then -> 40
+
+node 40 send 720 1080
+  name = "place"
+  value = (1 2 3)
+  then -> 42
+
+node 41 greater 960 1080
+  a = 2
+  b = 1
+
+node 42 send 1200 1080
+  name = "yes"
+  value <- 41 result
+  then -> 44
+
+node 43 self 0 1260
+
+node 44 send 240 1260
+  name = "who"
+  value <- 43 result
+  then -> 45
+
+node 45 send 480 1260
+  name = "points"
+  value = "not a number"
+  then -> 47
+
+node 46 scene.find 720 1260
+  name = "Helper"
+
+node 47 object.call 960 1260
+  name = "wave"
+  object <- 46 result
+  then -> 48
+
+node 48 object.call 1200 1260
+  name = "count_up"
+  then -> 50
+
+node 49 get 0 1440
+  variable = "last_points"
+
+node 50 save 240 1440
+  key = "best"
+  value <- 49 result
+  then -> 55
+
+node 51 saved 480 1440
+  fallback = 0
+  key = "best"
+
+node 52 saved 720 1440
+  fallback = "fallback"
+  key = "none"
+
+node 53 join 960 1440
+  a = "parity: "
+  b = "saved "
+  d = " "
+  c <- 51 result
+
+node 54 join 1200 1440
+  a <- 53 result
+  b <- 52 result
+
+node 55 print 0 1620
+  message <- 54 result
+
+node 56 function 240 1620
+  note "Counts, and says so"
+  name = "count up"
+  then -> 57
+
+node 57 change 480 1620
+  by = 1
+  variable = "count"
+  then -> 61
+
+node 58 get 720 1620
+  variable = "count"
+
+node 59 join 960 1620
+  a = "parity: "
+  b = "count "
+  d = " for "
+  c <- 58 result
+
+node 60 join 1200 1620
+  a <- 59 result
+  b <- 56 sender
+
+node 61 print 0 1800
+  message <- 60 result
+
+node 62 message 240 1800
+  name = "points"
+  type = "number"
+  then -> 67
+
+node 63 join 480 1800
+  a = "parity: "
+  b = "points "
+  c <- 62 value
+
+node 64 print 720 1800
+  message <- 63 result
+
+node 65 get 960 1800
+  variable = "last_points"
+
+node 66 add 1200 1800
+  a <- 65 result
+  b <- 62 value
+
+node 67 set 0 1980
+  variable = "last_points"
+  value <- 66 result
+  then -> 64
+
+node 68 message 240 1980
+  name = "word"
+  type = "text"
+  then -> 70
+
+node 69 join 480 1980
+  a = "parity: "
+  b = "word "
+  c <- 68 value
+
+node 70 print 720 1980
+  message <- 69 result
+
+node 71 message 960 1980
+  name = "place"
+  type = "vector"
+  then -> 73
+
+node 72 join 1200 1980
+  a = "parity: "
+  b = "place "
+  c <- 71 value
+
+node 73 print 0 2160
+  message <- 72 result
+
+node 74 message 240 2160
+  name = "yes"
+  type = "bool"
+  then -> 76
+
+node 75 join 480 2160
+  a = "parity: "
+  b = "yes "
+  c <- 74 value
+
+node 76 print 720 2160
+  message <- 75 result
+
+node 77 message 960 2160
+  name = "who"
+  type = "object"
+  then -> 79
+
+node 78 join 1200 2160
+  a = "parity: "
+  b = "who "
+  c <- 77 value
+
+node 79 print 0 2340
+  message <- 78 result
+
+node 80 message 240 2340
+  name = "nothing"
+  then -> 82
+
+node 81 join 480 2340
+  a = "parity: "
+  b = "nothing came"
+
+node 82 print 720 2340
+  message <- 81 result
+
+node 83 update 960 2340
+  then -> 86
+
+node 84 game.frame 1200 2340
+
+node 85 equals 0 2520
+  b = 5
+  a <- 84 result
+
+node 86 if 240 2520
+  condition <- 85 result
+  after -> 89
+  then -> 93
+
+node 87 game.frame 480 2520
+
+node 88 equals 720 2520
+  b = 7
+  a <- 87 result
+
+node 89 if 960 2520
+  condition <- 88 result
+  then -> 93
+
+node 90 game.frame 1200 2520
+
+node 91 join 0 2700
+  a = "parity: "
+  b = "shared at frame "
+  d = " copy "
+  c <- 90 result
+
+node 92 join 240 2700
+  a <- 91 result
+  b <- 3 result
+
+node 93 print 480 2700
+  message <- 92 result
+  then -> 96
+
+node 94 game.frame 720 2700
+
+node 95 less 960 2700
+  b = 12
+  a <- 94 result
+
+node 96 if 1200 2700
+  condition <- 95 result
+  then -> 97
+
+node 97 wait_frames 0 2880
+  frames = 4
+  then -> 93
+
+node 98 every 240 2880
+  seconds = 0.2
+  then -> 101
+
+node 99 game.frame 480 2880
+
+node 100 less 720 2880
+  b = 40
+  a <- 99 result
+
+node 101 if 960 2880
+  condition <- 100 result
+  then -> 104
+
+node 102 game.frame 1200 2880
+
+node 103 join 0 3060
+  a = "parity: "
+  b = "tick at frame "
+  c <- 102 result
+
+node 104 print 240 3060
+  message <- 103 result
+
+node 105 key_pressed 480 3060
+  key = "space"
+  then -> 108
+
+node 106 game.frame 720 3060
+
+node 107 join 960 3060
+  a = "parity: "
+  b = "space at frame "
+  c <- 106 result
+
+node 108 print 1200 3060
+  message <- 107 result
+
+node 109 late_update 0 3240
+  then -> 112
+
+node 110 game.frame 240 3240
+
+node 111 at_least 480 3240
+  b = 60
+  a <- 110 result
+
+node 112 if 720 3240
+  condition <- 111 result
+  then -> 113
+
+node 113 game.quit 960 3240

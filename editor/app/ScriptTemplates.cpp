@@ -109,17 +109,22 @@ std::string EditorApp::createCSharpScript(const std::string& base, const std::st
     return name;
 }
 
+void EditorApp::makeCppModule(bool undoable) {
+    const fs::path source = m_project->root / "Source";
+    std::error_code ec;
+    fs::create_directories(source, ec);
+    if (fs::exists(source / "CMakeLists.txt", ec)) return;
+    std::ofstream(source / "CMakeLists.txt", std::ios::binary) << kModuleCMake;
+    if (undoable) m_commands.recordCreated(source / "CMakeLists.txt");
+    log::info("Created Source/CMakeLists.txt: the project's C++ gameplay module");
+}
+
 std::string EditorApp::createCppBehaviour(const std::string& base) {
     if (!m_project) return {};
     const fs::path source = m_project->root / "Source";
     std::error_code ec;
-    fs::create_directories(source, ec);
     m_commands.markEdit();
-    if (!fs::exists(source / "CMakeLists.txt", ec)) { // the project's first C++: its module
-        std::ofstream(source / "CMakeLists.txt", std::ios::binary) << kModuleCMake;
-        m_commands.recordCreated(source / "CMakeLists.txt");
-        log::info("Created Source/CMakeLists.txt: the project's C++ gameplay module");
-    }
+    makeCppModule(true);
     const std::string stem = className(base, "Behaviour");
     std::string name = stem;
     for (int i = 2; fs::exists(source / (name + ".cpp"), ec); ++i) name = stem + std::to_string(i);

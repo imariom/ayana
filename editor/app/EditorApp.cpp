@@ -482,6 +482,7 @@ bool EditorApp::init() {
         if (m_codePanel && e.state == ScriptReloadEvent::State::Compiling) m_codePanel->building(e.language, e.language == "Lua" ? e.files : std::vector<std::string>{});
     });
     installAssetOps();
+    installFlowOps();
     if (!m_options.selectName.empty())
         for (const scene::EntityId e : m_scene.all())
             if (m_scene.name(e) == m_options.selectName) {
@@ -869,6 +870,7 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
                 if (it->second.texture) m_device->destroy(it->second.texture);
                 m_ctx.modelThumbnails.erase(it);
             }
+    flowsChanged(changes);
     std::vector<std::string> scripts;
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed &&

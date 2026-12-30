@@ -4150,6 +4150,37 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-427 Flow graphs in a project: the script comes with the graph (2026-12-30, TODO 8.6; follows D-374, D-426)
+
+* **The script is written when the graph is,** in the same undo step. Lua and C# are beside the graph, C++ is in `Source/`, with the module's `CMakeLists.txt` when the project has none. It's an ordinary script
+  from there on: it builds, reloads and goes on an object as others do, and the player knows nothing of graphs. A `.flow` file isn't in a built game, or in a mod.
+* **A graph that changed on disk** (Git, another editor) writes its script too. What's wrong with it is said in the Console, with the line. For one that's changed in the editor, that's for the panel to say.
+* **With a problem in it, the last script that worked stays,** so that a graph that's half made doesn't stop the game.
+* **Never over someone's work:** a script changed by hand is only written again when that's asked for, and a file of that name that isn't the graph's, never.
+* **Renaming and moving a graph takes its script along.** A C# or C++ class gets the new name, and so do the objects of the open scene. Scenes and prefabs that aren't open are named in the Console, not changed.
+  Deleting a graph leaves the script, which objects may still run.
+* **Create > Flow Graph asks which language,** as none is the usual one (D-311). Dropping a graph on an object adds the script it writes.
+
+## D-426 Flow graphs: a text file, and a script in Lua, C# or C++ that does the same (2026-12-30, TODO 8.5; follows D-045, D-419)
+
+* **A graph is a `.flow` file,** a node a block, with its wires under it by name (`condition <- 7 result`, `then -> 9`). Two people's changes to different nodes merge, and a line that can't be read is said
+  with its number.
+* **Two kinds of wires:** what happens next, and values. A step does something, in its turn. A value is asked for wherever it's used, as if it were written there. What a step gave is kept in a variable, one
+  of the whole script when something outside its block asks for it.
+* **What's done is worked out once, without a language** (`editor/flow/FlowScript.cpp`): which steps follow each event, what's inside an If or after a Wait, what has to be kept. Then one of three ways of
+  writing puts it down. When several steps lead to one, that one gets a function of its own.
+* **Everything in the script API is a node,** and so is every field of a component: from the manifest, with nothing written for each. About 70 are Flow's own: events, If, Repeat, Wait, math, messages.
+* **The same in all three is tested by playing.** `tests/gameplay/flow_values` and `flow_time` play one graph in each language and compare. `flow_every_node` compiles a graph with every node there is, so
+  a new API function that one language can't write fails there. The played ones found C's own `remainder()`, which gives another answer than Lua's `%`.
+* **Differences that were taken out:** `%` of a negative number, dividing whole numbers, rounding halves, vectors of no length, an object that isn't there. Waiting is a function that's called later in each
+  of them, though Lua and C# have `wait`: C++ hasn't, and the order has to be the same. **Not taken out:** two numbers of the engine's multiplied are rounded a little earlier in C# and C++ (the 7th digit).
+* **The script is an ordinary one,** with a first line that says which graph wrote it and a hash of the rest, so that a change by hand is noticed, as for material graphs (D-374). No node numbers in it: which
+  line is from which node is worked out again from the graph. The nodes' notes are its comments.
+* **Going round without a Wait is refused,** as it would never let the game go on.
+* **C++ got `ayana/module/Vectors.h`:** `a + b`, `distance`, `unit`. It's a header of its own, because modules that wrote such operators themselves wouldn't compile any more.
+* **`ayana-flow`** writes a graph's script without the editor, for tests and builds.
+* **Not yet:** the panel (8.6); nodes for lists beyond Count and For Each, `net.send` and `ai.set`.
+
 ## D-425 What Flow needs of the script API (2026-12-30, TODO 8.5; follows D-053, D-419)
 
 * **A function that gives a value and also does something is marked `Step`** in `Api.h` (44 are). Flow runs such a one once, in its turn, and keeps what it gave. One without the mark is only asked, wherever

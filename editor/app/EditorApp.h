@@ -699,6 +699,18 @@ private:
     // ScriptTemplates.cpp (D-062): a new script from a template; returns its class name ("" on failure).
     std::string createCSharpScript(const std::string& name, const std::string& folder);
     std::string createCppBehaviour(const std::string& name);
+    void makeCppModule(bool undoable); // Source/ with its CMakeLists.txt, when there's none
+    // FlowFiles.cpp (D-427)
+    void installFlowOps();
+    const flow::Catalog& flowCatalog();
+    std::filesystem::path flowScript(const std::filesystem::path& graph, flow::Language language) const;
+    EditorContext::FlowWritten writeFlowScript(const std::filesystem::path& file, const flow::Graph& graph, bool overHand);
+    std::string flowTrouble(const EditorContext::FlowWritten& written) const;
+    void flowsChanged(const std::vector<assets::AssetChange>& changes);
+    void flowRenamed(const std::filesystem::path& from, const std::filesystem::path& to, const std::function<std::string(const std::filesystem::path&, const std::filesystem::path&)>& move);
+    void warnOfUsers(const std::string& className);
+    std::unique_ptr<flow::Catalog> m_flowCatalog;
+    std::string m_flowSaved; // the graph that's being saved
     void createScriptForSelection(bool csharp);
     bool m_stepRequested = false;
     std::string m_scenePath;                  // absolute path of the open scene file ("" = never saved)

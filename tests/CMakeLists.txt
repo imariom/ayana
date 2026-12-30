@@ -326,7 +326,7 @@ foreach(_check palette topbar tabs inspector context sliders preferences menus f
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
-foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior code code-search code-assist maps tile-grids spine shapes)
+foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior flow-files code code-search code-assist maps tile-grids spine shapes)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The package of the Workbench sample: its panel and its Inspector section (D-409).
@@ -409,6 +409,7 @@ if(TARGET ayana-editor)
         editor/main.cpp
         editor/test_editor_commands.cpp
         editor/test_proposals.cpp
+        editor/test_flow.cpp
         editor/test_tools.cpp
         editor/test_mcp.cpp
         editor/test_mcp_server.cpp
@@ -440,12 +441,13 @@ if(TARGET ayana-editor)
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
     target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SAMPLES="${PROJECT_SOURCE_DIR}/samples" AYANA_SLANGC="${AYANA_SLANGC}"
-        AYANA_LUA_DEFINITIONS="${AYANA_BINDINGS_DIR}/luau/ayana.d.luau" AYANA_MODULE_SDK_DIR="${CMAKE_BINARY_DIR}/sdk")
+        AYANA_LUA_DEFINITIONS="${AYANA_BINDINGS_DIR}/luau/ayana.d.luau" AYANA_MODULE_SDK_DIR="${CMAKE_BINARY_DIR}/sdk"
+        AYANA_TEST_FLOW="${CMAKE_CURRENT_SOURCE_DIR}/flow" AYANA_TEST_MANIFEST="${AYANA_MANIFEST}")
     if(TARGET ayana_dotnet)
         target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_MANAGED="${AYANA_MANAGED_DIR}" AYANA_TEST_DOTNET="${AYANA_DOTNET_EXECUTABLE}")
         add_dependencies(ayana_editor_tests ayana_managed)
     endif()
-    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_code ayana_imgui doctest::doctest)
+    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_code ayana_flow ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)
 
@@ -630,6 +632,10 @@ if(TARGET ayana-player)
     list(JOIN _parity_languages "," _parity_languages)
     file(GLOB _parity_cases CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/gameplay ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/*/case.json)
     foreach(_case ${_parity_cases})
+        set(_flow) # a case that's a graph is written in each language first (D-426). The tool comes later in the top CMakeLists.txt.
+        if(_case MATCHES "^flow_")
+            set(_flow --flow ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ayana-flow${CMAKE_EXECUTABLE_SUFFIX} ${AYANA_MANIFEST})
+        endif()
         get_filename_component(_case ${_case} DIRECTORY)
         if(_case STREQUAL "path3d" AND NOT (AYANA_NAVIGATION AND AYANA_PHYSICS_3D))
             continue()
@@ -637,7 +643,7 @@ if(TARGET ayana-player)
         add_test(NAME gameplay_${_case}
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/run_parity.py
                     $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
-                    --languages ${_parity_languages})
+                    --languages ${_parity_languages} ${_flow})
         set_tests_properties(gameplay_${_case} PROPERTIES LABELS gameplay TIMEOUT 900)
     endforeach()
     # Sample games written in every language (D-192) are played through the same way; case.json's "languages"

@@ -1835,6 +1835,9 @@ AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner,
 
   A module links no engine library: it talks to the engine only through the C ABI table it gets when it
   loads.
+* **Vectors:** `#include <ayana/module/Vectors.h>` for `a + b`, `v * 2`, `distance(a, b)`, `length(v)`, `dot(a, b)`,
+  `unit(v)` (the same way, one unit long) and `toward(a, b, step)`. Leave it out if your module has such operators
+  of its own.
 * **Errors:** an engine error inside a callback (a missing component, a destroyed object), or any C++
   exception, is reported in the Console and pauses that script. A crash (a bad pointer) still takes the
   process down.

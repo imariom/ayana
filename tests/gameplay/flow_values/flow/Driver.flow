@@ -1,0 +1,681 @@
+# A Flow graph. The Flow panel changes it.
+flow 1
+language lua
+
+variable score number 0
+
+variable speed number 2.5
+  hint "How fast"
+  shown
+  range 0 10 0.5
+
+variable ready bool false
+
+variable greeting text "Hi"
+  shown
+
+variable home vector (1 2 0.5)
+
+variable friend object none
+
+variable ticks number 0
+
+node 1 start 0 0
+  then -> 7
+
+node 2 get 240 0
+  variable = "speed"
+
+node 3 multiply 480 0
+  b = 4
+  a <- 2 result
+
+node 4 divide 720 0
+  a = 1
+  b = 4
+
+node 5 add 960 0
+  a <- 3 result
+  b <- 4 result
+
+node 6 join 1200 0
+  a = "parity: "
+  b = "sum "
+  c <- 5 result
+
+node 7 print 0 180
+  note "Numbers"
+  message <- 6 result
+  then -> 11
+
+node 8 remainder 240 180
+  a = -7
+  b = 3
+
+node 9 remainder 480 180
+  a = 7.5
+  b = 2
+
+node 10 join 720 180
+  a = "parity: "
+  b = "left "
+  c <- 8 result
+  d <- 9 result
+
+node 11 print 960 180
+  message <- 10 result
+  then -> 15
+
+node 12 round 1200 180
+  a = 2.5
+
+node 13 round 0 360
+  a = -2.5
+
+node 14 join 240 360
+  a = "parity: "
+  b = "round "
+  c <- 12 result
+  d <- 13 result
+
+node 15 print 480 360
+  message <- 14 result
+  then -> 19
+
+node 16 floor 720 360
+  a = -1.2
+
+node 17 ceil 960 360
+  a = 1.2
+
+node 18 join 1200 360
+  a = "parity: "
+  b = "down "
+  c <- 16 result
+  d <- 17 result
+
+node 19 print 0 540
+  message <- 18 result
+  then -> 25
+
+node 20 get 240 540
+  variable = "speed"
+
+node 21 min 480 540
+  b = 3
+  a <- 20 result
+
+node 22 get 720 540
+  variable = "speed"
+
+node 23 max 960 540
+  b = 3
+  a <- 22 result
+
+node 24 join 1200 540
+  a = "parity: "
+  b = "least "
+  c <- 21 result
+  d <- 23 result
+
+node 25 print 0 720
+  message <- 24 result
+  then -> 30
+
+node 26 get 240 720
+  variable = "speed"
+
+node 27 clamp 480 720
+  low = 0
+  value = 12
+  high <- 26 result
+
+node 28 mix 720 720
+  a = 2
+  amount = 0.25
+  b = 10
+
+node 29 join 960 720
+  a = "parity: "
+  b = "keep "
+  c <- 27 result
+  d <- 28 result
+
+node 30 print 1200 720
+  message <- 29 result
+  then -> 34
+
+node 31 sine 0 900
+  a = 30
+
+node 32 cosine 240 900
+  a = 60
+
+node 33 join 480 900
+  a = "parity: "
+  b = "sine "
+  c <- 31 result
+  d <- 32 result
+
+node 34 print 720 900
+  message <- 33 result
+  then -> 38
+
+node 35 toward 960 900
+  a = 1
+  b = 10
+  step = 2
+
+node 36 toward 1200 900
+  a = 1
+  b = 2
+  step = 5
+
+node 37 join 0 1080
+  a = "parity: "
+  b = "toward "
+  c <- 35 result
+  d <- 36 result
+
+node 38 print 240 1080
+  message <- 37 result
+  then -> 42
+
+node 39 power 480 1080
+  a = 2
+  b = 10
+
+node 40 root 720 1080
+  a = 2
+
+node 41 join 960 1080
+  a = "parity: "
+  b = "power "
+  c <- 39 result
+  d <- 40 result
+
+node 42 print 1200 1080
+  message <- 41 result
+  then -> 49
+
+node 43 get 0 1260
+  variable = "speed"
+
+node 44 negative 240 1260
+  a <- 43 result
+
+node 45 get 480 1260
+  variable = "speed"
+
+node 46 subtract 720 1260
+  a = 1
+  b <- 45 result
+
+node 47 absolute 960 1260
+  a <- 46 result
+
+node 48 join 1200 1260
+  a = "parity: "
+  b = "minus "
+  c <- 44 result
+  d <- 47 result
+
+node 49 print 0 1440
+  message <- 48 result
+  then -> 52
+
+node 50 divide 240 1440
+  a = 1
+  b = 3
+
+node 51 join 480 1440
+  a = "parity: "
+  b = "thirds "
+  c <- 50 result
+
+node 52 print 720 1440
+  message <- 51 result
+  then -> 58
+
+node 53 subtract 960 1440
+  a = 3
+  b = 1
+
+node 54 subtract 1200 1440
+  a = 5
+  b <- 53 result
+
+node 55 add 0 1620
+  a = 1
+  b = 1
+
+node 56 multiply 240 1620
+  a <- 54 result
+  b <- 55 result
+
+node 57 join 480 1620
+  a = "parity: "
+  b = "mixed "
+  c <- 56 result
+
+node 58 print 720 1620
+  message <- 57 result
+  then -> 64
+
+node 59 get 960 1620
+  variable = "home"
+
+node 60 get 1200 1620
+  variable = "speed"
+
+node 61 vector 0 1800
+  x = 1
+  z = 0
+  y <- 60 result
+
+node 62 add 240 1800
+  a <- 59 result
+  b <- 61 result
+
+node 63 join 480 1800
+  a = "parity: "
+  b = "vector "
+  c <- 62 result
+
+node 64 print 720 1800
+  note "Vectors"
+  message <- 63 result
+  then -> 68
+
+node 65 distance 960 1800
+  b = (4 6 0.5)
+  a <- 59 result
+
+node 66 length 1200 1800
+  vector = (3 4 0)
+
+node 67 join 0 1980
+  a = "parity: "
+  b = "far "
+  c <- 65 result
+  d <- 66 result
+
+node 68 print 240 1980
+  message <- 67 result
+  then -> 72
+
+node 69 direction 480 1980
+  vector = (0 5 0)
+
+node 70 direction 720 1980
+  vector = (0 0 0)
+
+node 71 join 960 1980
+  a = "parity: "
+  b = "way "
+  c <- 69 result
+  d <- 70 result
+
+node 72 print 1200 1980
+  message <- 71 result
+  then -> 76
+
+node 73 toward_vector 0 2160
+  a = (0 0 0)
+  b = (10 0 0)
+  step = 2.5
+
+node 74 dot 240 2160
+  a = (1 2 3)
+  b = (4 5 6)
+
+node 75 join 480 2160
+  a = "parity: "
+  b = "step "
+  c <- 73 result
+  d <- 74 result
+
+node 76 print 720 2160
+  message <- 75 result
+  then -> 80
+
+node 77 scale 960 2160
+  by = 2
+  vector <- 59 result
+
+node 78 subtract 1200 2160
+  a = (1 1 1)
+  b <- 59 result
+
+node 79 join 0 2340
+  a = "parity: "
+  b = "scaled "
+  c <- 77 result
+  d <- 78 result
+
+node 80 print 240 2340
+  message <- 79 result
+  then -> 84
+
+node 81 split 480 2340
+  vector <- 59 result
+
+node 82 equals 720 2340
+  b = (1 2 0.5)
+  a <- 59 result
+
+node 83 join 960 2340
+  a = "parity: "
+  b = "part "
+  c <- 81 y
+  d <- 82 result
+
+node 84 print 1200 2340
+  message <- 83 result
+  then -> 86
+
+node 85 vector 0 2520
+  x = 3
+  y = 4
+  z = 0
+
+node 86 object.position.set 240 2520
+  position <- 85 result
+  then -> 90
+
+node 87 object.position 480 2520
+
+node 88 object.name 720 2520
+
+node 89 join 960 2520
+  a = "parity: "
+  b = "here "
+  c <- 87 result
+  d <- 88 result
+
+node 90 print 1200 2520
+  message <- 89 result
+  then -> 98
+
+node 91 get 0 2700
+  variable = "ready"
+
+node 92 not 240 2700
+  a <- 91 result
+
+node 93 or 480 2700
+  a = false
+  b <- 92 result
+
+node 94 and 720 2700
+  a = true
+  b <- 93 result
+
+node 95 and 960 2700
+  a = false
+  b = true
+
+node 96 or 1200 2700
+  b = false
+  a <- 95 result
+
+node 97 join 0 2880
+  a = "parity: "
+  b = "logic "
+  c <- 94 result
+  d <- 96 result
+
+node 98 print 240 2880
+  note "Logic"
+  message <- 97 result
+  then -> 103
+
+node 99 get 480 2880
+  variable = "greeting"
+
+node 100 equals 720 2880
+  b = "Hi"
+  a <- 99 result
+
+node 101 differs 960 2880
+  a = "a"
+  b = "b"
+
+node 102 join 1200 2880
+  a = "parity: "
+  b = "words "
+  c <- 100 result
+  d <- 101 result
+
+node 103 print 0 3060
+  message <- 102 result
+  then -> 110
+
+node 104 get 240 3060
+  variable = "speed"
+
+node 105 greater 480 3060
+  b = 2
+  a <- 104 result
+
+node 106 choose 720 3060
+  a = "fast"
+  b = "slow"
+  condition <- 105 result
+
+node 107 get 960 3060
+  variable = "ready"
+
+node 108 choose 1200 3060
+  a = 1
+  b = 0.5
+  condition <- 107 result
+
+node 109 join 0 3240
+  a = "parity: "
+  b = "chosen "
+  c <- 106 result
+  d <- 108 result
+
+node 110 print 240 3240
+  message <- 109 result
+  then -> 116
+
+node 111 get 480 3240
+  variable = "friend"
+
+node 112 is_there 720 3240
+  object <- 111 result
+
+node 113 scene.find 960 3240
+  name = "Nobody"
+
+node 114 is_there 1200 3240
+  object <- 113 result
+
+node 115 join 0 3420
+  a = "parity: "
+  b = "nobody "
+  c <- 112 result
+  d <- 114 result
+
+node 116 print 240 3420
+  message <- 115 result
+  then -> 118
+
+node 117 scene.find 480 3420
+  name = "Helper"
+
+node 118 set 720 3420
+  variable = "friend"
+  value <- 117 result
+  then -> 123
+
+node 119 get 960 3420
+  variable = "friend"
+
+node 120 get 1200 3420
+  variable = "friend"
+
+node 121 is_there 0 3600
+  object <- 120 result
+
+node 122 join 240 3600
+  a = "parity: "
+  b = "friend "
+  c <- 119 result
+  d <- 121 result
+
+node 123 print 480 3600
+  message <- 122 result
+  then -> 130
+
+node 124 join 720 3600
+  a = "parity: "
+  b = "yes"
+
+node 125 print 960 3600
+  message <- 124 result
+
+node 126 join 1200 3600
+  a = "parity: "
+  b = "no"
+
+node 127 print 0 3780
+  message <- 126 result
+
+node 128 get 240 3780
+  variable = "speed"
+
+node 129 at_least 480 3780
+  b = 2.5
+  a <- 128 result
+
+node 130 if 720 3780
+  condition <- 129 result
+  after -> 133
+  else -> 127
+  then -> 125
+
+node 131 get 960 3780
+  variable = "speed"
+
+node 132 less 1200 3780
+  b = 2.5
+  a <- 131 result
+
+node 133 if 0 3960
+  condition <- 132 result
+  after -> 136
+  else -> 135
+
+node 134 join 240 3960
+  a = "parity: "
+  b = "only no"
+
+node 135 print 480 3960
+  message <- 134 result
+
+node 136 repeat 720 3960
+  times = 3
+  after -> 144
+  each -> 137
+
+node 137 change 960 3960
+  variable = "score"
+  by <- 136 index
+  then -> 141
+
+node 138 get 1200 3960
+  variable = "score"
+
+node 139 join 0 4140
+  a = "parity: "
+  b = "turn "
+  d = " "
+  c <- 136 index
+
+node 140 join 240 4140
+  a <- 139 result
+  b <- 138 result
+
+node 141 print 480 4140
+  message <- 140 result
+
+node 142 get 720 4140
+  variable = "speed"
+
+node 143 add 960 4140
+  b = 0.2
+  a <- 142 result
+
+node 144 repeat 1200 4140
+  times <- 143 result
+  after -> 157
+  each -> 145
+
+node 145 change 0 4320
+  by = 1
+  variable = "ticks"
+
+node 146 scene.find_all 240 4320
+  tag = "crate"
+
+node 147 for_each 480 4320
+  list <- 146 result
+  after -> 161
+  each -> 150
+
+node 148 object.position 720 4320
+  object <- 147 item
+
+node 149 add 960 4320
+  b = (0 1 0)
+  a <- 148 result
+
+node 150 object.position.set 1200 4320
+  object <- 147 item
+  position <- 149 result
+  then -> 154
+
+node 151 object.position 0 4500
+  object <- 147 item
+
+node 152 join 240 4500
+  a = "parity: "
+  b = "crate "
+  d = " at "
+  c <- 147 item
+
+node 153 join 480 4500
+  a <- 152 result
+  b <- 151 result
+
+node 154 print 720 4500
+  message <- 153 result
+
+node 155 get 960 4500
+  variable = "ticks"
+
+node 156 join 1200 4500
+  a = "parity: "
+  b = "ticks "
+  c <- 155 result
+
+node 157 print 0 4680
+  message <- 156 result
+  then -> 147
+
+node 158 scene.find_all 240 4680
+  tag = "crate"
+
+node 159 count 480 4680
+  list <- 158 result
+
+node 160 join 720 4680
+  a = "parity: "
+  b = "crates "
+  c <- 159 result
+
+node 161 print 960 4680
+  message <- 160 result
