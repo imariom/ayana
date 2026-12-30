@@ -1,6 +1,7 @@
 // Checks of what people do in the panels (D-326): each is a list of steps, a few frames apart, that click and drag what's on
 // screen by the name it gave ui::debugRect. `--debug-<name>` runs one on a copy of the Sandbox.
 #include "../../panels/Panel.h"
+#include "../../panels/BehaviorPanel.h"
 #include "../../panels/MaterialGraphPanel.h"
 #include "../../panels/TimelinePanel.h"
 #include "../EditorApp.h"
@@ -75,7 +76,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -547,6 +548,98 @@ void EditorApp::debugWorkflow() {
         w.then(4, [] {});
         compiled();
         w.then(2, [this, expect] { expect(m_materials.shaders.errors(path).empty(), "which compiles: " + m_materials.shaders.errors(path)); });
+    }
+
+    if (name == "behavior") { // the Behavior panel (D-412)
+        static std::string path;
+        static usize steps = 0;
+        static scene::EntityId guard;
+        const auto read = [this] { return readTextFile(m_assets.absolutePath(path)).value_or(std::string()); };
+        const auto to = [](std::string what, float x = 0.5f, float y = 0.5f) { w.then(2, [what, x, y] { w.move(what, x, y); }); };
+        const auto mouse = [](bool down) { w.then(2, [down] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down); }); };
+        const auto type = [](const char* text) { w.then(3, [text] { ImGui::GetIO().AddInputCharactersUTF8(text); }); };
+        const auto key = [](ImGuiKey k) {
+            w.then(2, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            w.then(2, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+        };
+        w.then(1, [this] {
+            path = m_ctx.assetOps.newBehavior("");
+            m_ctx.assetOps.writeText(path, "choose\n    clue  # Look into it\n        walk_to clue\n        forget\n    wait 1\n", "Write");
+            m_ctx.selectedAsset = path;
+            openFloatingPanel("Behavior", {1420.0f, 120.0f}, {1180.0f, 660.0f});
+        });
+        w.then(8, [this, expect] {
+            expect(w.find("behavior.box.1") && w.find("behavior.box.5") && !w.find("behavior.box.6"), "each step is a box");
+            const auto *a = w.find("behavior.box.2"), *b = w.find("behavior.box.3"), *c = w.find("behavior.box.5");
+            expect(a && b && c && b->min.x > a->max.x && c->min.y > a->max.y && c->min.x == a->min.x, "what's under a step is to its right, and the next is below");
+            steps = m_commands.undoCount();
+        });
+        // The last step dragged over the first of the choose.
+        to("behavior.box.5");
+        mouse(true);
+        to("behavior.box.2", 0.55f, 0.1f);
+        to("behavior.box.2", 0.5f, -0.3f);
+        w.then(3, [] {});
+        mouse(false);
+        w.then(4, [this, expect, read] {
+            expect(read() == "choose\n    wait 1\n    clue  # Look into it\n        walk_to clue\n        forget\n" && m_commands.undoCount() == steps + 1, "a step dragged above another goes before it, as one undo step: " + read());
+        });
+        // What's under a step goes along: the clue under the start.
+        to("behavior.box.3");
+        mouse(true);
+        to("behavior.box.1", 0.5f, 0.7f);
+        to("behavior.box.1", 0.5f, -0.4f);
+        w.then(3, [] {});
+        mouse(false);
+        w.then(4, [expect, read] { expect(read() == "clue  # Look into it\n    walk_to clue\n    forget\nchoose\n    wait 1\n", "and what's under it goes along: " + read()); });
+        w.then(1, [this] { m_commands.undo(); });
+        // One added by its name, after the selected one.
+        click("behavior.box.4");
+        click("behavior.add");
+        type("look ar");
+        w.then(3, [expect] { expect(w.find("behavior.add.look_around") && !w.find("behavior.add.wait"), "typing finds steps by name"); });
+        key(ImGuiKey_Enter);
+        w.then(5, [this, expect, read] {
+            expect(read() == "choose\n    wait 1\n    clue  # Look into it\n        walk_to clue\n        look_around 60\n        forget\n", "Return adds the first after the selected step: " + read());
+            const auto panel = std::ranges::find_if(m_panels, [](const auto& p) { return p->id() == std::string_view("Behavior"); });
+            expect(static_cast<const BehaviorPanel*>(panel->get())->canvas().selected == std::set{5}, "and selects it");
+        });
+        click("behavior.param.degrees");
+        key(ImGuiKey_End);
+        w.then(1, [] { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true); });
+        key(ImGuiKey_Home);
+        w.then(1, [] { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false); });
+        type("45");
+        key(ImGuiKey_Enter);
+        w.then(6, [expect, read] { expect(read().find("look_around 45\n") != std::string::npos, "a setting is typed at the right: " + read()); });
+        w.then(1, [this] { deleteCommand(); });
+        w.then(4, [this, expect, read] {
+            expect(read().find("look_around") == std::string::npos, "Delete removes the step");
+            m_commands.undo();
+        });
+        w.then(4, [expect, read] { expect(read().find("look_around 45") != std::string::npos, "and undo brings it back"); });
+        // The values, with nothing selected.
+        to("behavior", 0.5f, 0.95f);
+        mouse(true);
+        mouse(false);
+        click("behavior.add-value");
+        w.then(5, [expect, read] { expect(read().starts_with("value value = false\n"), "a value is added: " + read()); });
+        // While the game plays, the step that runs is lit.
+        w.then(1, [this] {
+            guard = m_commands.create(EditorCommands::Create::Empty, scene::kNoEntity, math::vec3{});
+            m_scene.set(guard, scene::BehaviorTree{.enabled = true, .behavior = path, .again = true});
+            m_ctx.assetOps.writeText(path, "choose\n    clue\n        forget\n    wait 60  # Stands\n", "Write");
+            m_ctx.selected = guard;
+        });
+        w.then(4, [this] { play(); });
+        w.then(30, [this, expect] {
+            const auto* trees = m_scripts.behaviors();
+            const auto shown = trees ? trees->shown(guard) : std::vector<scene::BehaviorSystem::Shown>{};
+            expect(shown.size() == 4 && shown[0].result == scene::BehaviorSystem::Result::Running && shown[1].result == scene::BehaviorSystem::Result::Failed && shown[3].result == scene::BehaviorSystem::Result::Running, "in Play the panel has what each step did");
+            expect(trees && trees->step(guard) == "Stands", "and the tree is on the one with that note");
+        });
+        w.then(2, [this] { stop(); });
+        w.then(4, [] {});
     }
 
     if (name == "maps") { // a map made in Tiled, saved again while its scene is open (D-376)

@@ -33,9 +33,12 @@ public:
         Color accent; // a band at the top
         bool wrong = false;
         std::string tip;
+        bool low = false;  // its one input and its one output are on the title row, without names (D-412)
+        bool live = false; // it's what the game does now
     };
     struct Wire {
         int from = 0, output = 0, to = 0, input = 0;
+        bool live = false;
         bool operator==(const Wire&) const = default;
     };
     struct Loose { // a wire let go over nothing
@@ -57,6 +60,8 @@ public:
 
     std::set<int> selected;
     void showAll() { m_fit = true; }
+    std::optional<ImVec2> dragging() const { return m_moving ? std::optional(m_by) : std::nullopt; } // how far the selected ones are now
+    std::optional<std::pair<ImVec2, ImVec2>> mark; // a line drawn over them: where they'd go
     ImVec2 middle() const { return m_pan; }
     static ImVec2 sizeOf(const Box& box);
 
