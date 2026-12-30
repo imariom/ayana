@@ -368,7 +368,7 @@ struct Options {
     double delay = 0.0;
     int plays = 1;               // 0: forever
     bool yoyo = false;           // every other play backwards
-    std::function<void()> on_done;
+    std::function<void()> on_done{};
 };
 // A tween from to().
 struct Handle {
