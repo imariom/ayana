@@ -1,4 +1,5 @@
 // Behavior trees (TODO 7.3 b, D-411): the file, each kind of step, what takes over from what, and the script API.
+#include <algorithm>
 #include <ayana/scene/Behavior.h>
 #include <ayana/scripting/ScriptSystem.h>
 #include <doctest/doctest.h>
