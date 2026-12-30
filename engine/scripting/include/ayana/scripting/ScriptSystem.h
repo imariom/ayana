@@ -23,6 +23,7 @@ struct lua_State;
 
 namespace ayana::scene {
 class SenseSystem;
+class BehaviorSystem;
 }
 namespace ayana::platform {
 class InputState;
@@ -228,6 +229,7 @@ public:
     // mods.* (D-408): the player's, where the game allows them, and then other players need the same ones. Before setInputActions.
     void setMods(assets::Mods* mods);
     const scene::SenseSystem* senses() const; // who notices whom (D-410), for the editor to draw
+    const scene::BehaviorSystem* behaviors() const; // and what they're doing (D-411)
     // The main scene's asset path (scene.current()).
     std::string currentScene() const;
     // The game's screen (M3-G step 9, D-181): its size in pixels, pixels per point, and the mouse in pixels from the

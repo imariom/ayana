@@ -1,0 +1,18 @@
+value alarm = false
+value count = 2
+value word = "quiet"
+value spot = (1 2 3)
+value who = none
+
+choose
+    knows  # Someone
+        set who target
+        do shout wait=true
+        set alarm true
+        wait 9
+    clue heard
+        look_at clue
+        add count 5
+        emit looked
+        forget
+    wait 0.1

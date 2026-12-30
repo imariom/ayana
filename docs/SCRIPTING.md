@@ -1453,6 +1453,51 @@ self:get("Noticeable").visibility = 0.4      -- crouching
 
 Select the object to see how far and how wide it sees; while playing, a line goes to what it's aware of.
 
+### Behavior trees (TODO 7.3 b, D-411)
+
+A **Behavior Tree** (Add Component > AI) does what a `.behavior` file says: one step a line, and what belongs to a step further in.
+
+```
+value alarm = false          # scripts read and set these
+value pace = 1.5
+
+choose
+    knows                    # Chase: for as long as its Senses know of someone
+        walk_to target speed=4 near=1.2
+        do catch_them wait=true
+    clue                     # Look into a noise
+        walk_to clue speed=2
+        look_around 60 seconds=3
+        forget
+    patrol Posts speed=pace  # from one child of the object Posts to the next
+```
+
+`choose` does the first of its steps that can be done and looks from the top again each frame, so the chase takes over from the patrol. Everything
+else that holds steps does them in order; when one fails, the rest isn't done. At the end it starts from the top again.
+
+| Steps | |
+|---|---|
+| `choose`, `sequence`, `together ends=first`, `random` | which of the steps under it |
+| `repeat 3`, `not`, `always`, `limit 5`, `cooldown 5` | how they end: again, the other way, done anyway, too late, not again so soon |
+| `if ammo > 0`, `sees`, `knows`, `clue heard`, `near Door 2`, `chance 30` | checks: alone they're asked, and what's under them is done for as long as they're true |
+| `wait 1 to=3`, `walk_to`, `patrol`, `look_at`, `look_around`, `play Wave`, `do shout`, `set alarm true`, `add ammo -1`, `emit alarm_rang`, `forget`, `log "here"` | actions |
+
+A place is `target` (who its Senses noticed), `clue` (the newest thing they know of), `home` (where it began), `self`, one of the values,
+`(1 0 2)`, or an object's name. `walk_to` and `patrol` walk on the scene's Navigation Mesh, or its Tilemap.
+
+```lua
+function on_start(self) ai.set(self, "pace", 2) end
+
+function catch_them(self)                 -- "do catch_them wait=true"
+    self:play_clip("Grab")
+    timer.after(0.8, function() ai.finish(self) end)   -- ai.finish(self, false): it couldn't
+end
+```
+
+`ai.get(self, name)`, `ai.set(self, name, value)`; `ai.step(self)` is the note of the step it's on, or what it is; `ai.stop(self)` and
+`ai.restart(self)`. In C# they're `Ai.Get(...).AsNumber` and so on; the method a step calls is a public one, and in C++ it's registered with `AYANA_METHOD`.
+A mistake in the file is an error in the Console with its line, and then the tree doesn't run.
+
 ### Mods (TODO 7.2 e, D-408)
 
 What players add to the finished game, when **Project Settings > Game > Allow mods** is on. [MODS.md](MODS.md) says what a mod is and what it may hold.

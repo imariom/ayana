@@ -913,7 +913,7 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - Depends on: none
   - Approach: a readable file, steps in scripts, senses as components
   - [x] a. Senses: sight, hearing and harm, in 2D and 3D (D-410)
-  - [ ] b. Behavior trees: the file, and running it from scripts
+  - [x] b. Behavior trees: the file, and running it with scripts (D-411)
   - [ ] c. Their editor, and watching one while the game plays
   - [ ] d. The sample Night Watch, the manual and a tutorial
 

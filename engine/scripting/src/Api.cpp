@@ -68,9 +68,11 @@ const physics::BodyId* bodyOf(Context& ctx, EntityId e) {
     return &rb->body;
 }
 
+} // namespace
 void syncBody(Context& ctx, EntityId e) {
     if (ctx.simulation) ctx.simulation->syncTransform(*ctx.scene, e);
 }
+namespace {
 
 // After adding or removing a component during Play: rebuild the entity's physics bodies.
 void refreshPhysics(Context& ctx, EntityId e) {

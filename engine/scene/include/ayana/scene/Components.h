@@ -1515,6 +1515,17 @@ struct SensesComponent {
     bool flat = false;
 };
 
+// What an object does by itself (TODO 7.3 b, D-411): a .behavior file, run while the game plays. Scripts reach it with ai.*.
+AYANA_COMPONENT(DisplayName = "Behavior Tree", Category = "AI", Icon = "network",
+                Tooltip = "Decides what the object does: walk to its posts, look into a noise, chase the player. Its steps can call the object's scripts.")
+struct BehaviorTree {
+    bool enabled = true;
+    AYANA_FIELD(Asset = Behavior, Tooltip = "What it does")
+    std::string behavior;
+    AYANA_FIELD(Tooltip = "Whether it starts from the top again once it has ended")
+    bool again = true;
+};
+
 // How others' Senses notice this object (D-410). Without it, they see it as it is.
 AYANA_COMPONENT(DisplayName = "Noticeable", Category = "AI", Icon = "eye-off",
                 Tooltip = "How easily others see this object. Scripts lower it while it crouches or stands in the dark.")

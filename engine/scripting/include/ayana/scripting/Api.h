@@ -56,6 +56,7 @@ namespace ayana::scene {
 class PhysicsSystem2D;
 class Physics3D;
 class SenseSystem;
+class BehaviorSystem;
 class NavigationSystem;
 class SimulationSystem;
 }
@@ -128,6 +129,7 @@ public:
     virtual i64 subscribe(u64 script, std::string_view name, i64 token) = 0;
     virtual bool unsubscribe(i64 handler) = 0;
     virtual i32 emit(std::string_view name, const CallbackValue& value) = 0;
+    virtual bool callMethod(EntityId e, std::string_view method) = 0; // on the object's scripts (D-411); false if none has it
     // Scenes (M3-G step 6, D-178). The scene file is read now (false: ctx.fail says why); the switch happens
     // after the current update.
     virtual bool loadScene(std::string_view path, bool additive) = 0;
@@ -163,6 +165,7 @@ struct Context {
     scene::SimulationSystem* simulation = nullptr; // every physics there is; null outside Play mode
     scene::Physics3D* physics3D = nullptr;         // the 3D one; null when there is none
     scene::SenseSystem* senses = nullptr;          // who notices whom (D-410); null outside Play mode
+    scene::BehaviorSystem* behaviors = nullptr;    // behavior trees (D-411); the same
     scene::NavigationSystem* navigation = nullptr; // who walks on 3D Navigation Meshes; null outside Play mode
     scene::PhysicsSystem2D* physics = nullptr;     // the 2D one, for the 2D functions; null when there is none
     const platform::InputState* input = nullptr; // null: no input (the Console VM)
@@ -308,6 +311,8 @@ void recordRewinds(Context& ctx);
 
 // Timelines (D-365): tells scripts of the events they reached (events.on), and plays the sounds.
 void deliverTimelineEvents(Context& ctx, const std::vector<scene::TimelineSystem::Event>& events);
+void runBehaviors(Context& ctx, float dt); // a frame of the behavior trees (D-411, ApiAi.cpp)
+void syncBody(Context& ctx, EntityId e);   // its physics body, after it was put somewhere
 
 // The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
 math::vec2 cameraShakeOffset(const Context& ctx);
@@ -1855,6 +1860,37 @@ void senses_hurt(Context& ctx, EntityId e, std::optional<EntityId> by = std::nul
 /// Makes an object with Senses forget everyone.
 AYANA_FUNCTION(Group = senses, Name = forget)
 void senses_forget(Context& ctx, EntityId e);
+
+// --- ai -----------------------------------------------------------------------------------------------------
+// Behavior trees (TODO 7.3 b, D-411). ai.get and ai.set take or give any value, so each language writes them on the Internal ai_put and
+// ai_take, as net's: Lua in LuaAi.cpp, C# in Ayana.Engine/Ai.cs, C++ in Module.h.
+
+/// The step the object's Behavior Tree is on: its note, or the method it calls, or what it is ("walk_to"). Empty when it does nothing.
+AYANA_FUNCTION(Group = ai, Name = step)
+std::string ai_step(Context& ctx, EntityId e);
+
+/// Ends the "do ... wait=true" step that the object's Behavior Tree is on. `done`: false when it couldn't be done. False if no step waits.
+AYANA_FUNCTION(Group = ai, Name = finish)
+bool ai_finish(Context& ctx, EntityId e, bool done = true);
+
+/// Starts the object's Behavior Tree from the top, with the values its file has. Also one that was stopped.
+AYANA_FUNCTION(Group = ai, Name = restart)
+void ai_restart(Context& ctx, EntityId e);
+
+/// Stops the object's Behavior Tree, and the walk it's on, until ai.restart. A script then says what the object does.
+AYANA_FUNCTION(Group = ai, Name = stop)
+void ai_stop(Context& ctx, EntityId e);
+
+/// Changes one of a Behavior Tree's values, for every language's ai.set.
+AYANA_FUNCTION(Group = ai, Name = put, Internal)
+void ai_put(Context& ctx, i64 entity, std::string_view name, i32 kind, double number, math::vec3 vector, i64 value_entity, std::string_view text);
+
+/// Finds one of a Behavior Tree's values for ai.get: its kind, 0 for none. Then net_taken_number, _vector, _text and ai_taken_entity have it.
+AYANA_FUNCTION(Group = ai, Name = take, Internal)
+i32 ai_take(Context& ctx, i64 entity, std::string_view name);
+/// The object that ai_take found.
+AYANA_FUNCTION(Group = ai, Name = taken_entity, Internal)
+i64 ai_taken_entity(Context& ctx);
 
 /// How many mods the player has: folders in mods.folder(), used or not. 0 when the game doesn't allow mods (Project Settings > Game).
 AYANA_FUNCTION(Group = mods, Name = count)

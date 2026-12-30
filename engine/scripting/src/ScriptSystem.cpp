@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/Behavior.h"
 #include "ayana/scene/Senses.h"
 #include "ayana/scene/Procedural.h"
 #include "ayana/scene/SceneFile.h"
@@ -261,6 +262,7 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
     scene::DebugDraw debug;          // draw.* (M3-G step 14)
     scene::AnimatorSystem2D animators; // Animator 2D (M3-G step 18)
     scene::SenseSystem senses;           // who notices whom (D-410)
+    scene::BehaviorSystem behaviors;     // what characters do by themselves (D-411)
     scene::NavigationSystem navigation;  // walks on Navigation Meshes (TODO 3.9)
     scene::AnimatorSystem3D animators3D; // Animator 3D (TODO 3.6)
     scene::TimelineSystem timelines;     // Timeline (TODO 5.14)
@@ -932,6 +934,8 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
         }
         return found;
     }
+
+    bool callMethod(EntityId e, std::string_view method) override { return callMethod(e, std::string(method), e) > 0; } // a behavior tree's step
 
     void deliverUiEvents() {
         std::vector<scene::UiEvent> events;
@@ -2624,6 +2628,9 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->ctx.navigation = &m->navigation;
     m->ctx.senses = &m->senses;
     m->senses.setPhysics(m->ctx.physics, m->ctx.physics3D);
+    m->behaviors.setLoader(m->loader);
+    m->behaviors.setSenses(&m->senses);
+    m->ctx.behaviors = &m->behaviors;
     m->navigation.setPhysics(m->ctx.physics3D);
     m->ctx.terrains = &m->terrains;
     m->ctx.grounds = &m->grounds;
@@ -2721,6 +2728,12 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
         lua_pushcfunction(L, r.func, r.name);
         lua_setfield(L, -2, r.name);
     }
+    lua_pop(L, 1);
+    lua_getglobal(L, "ai"); // and the same (D-411)
+    lua_pushcfunction(L, lua::aiSet, "set");
+    lua_setfield(L, -2, "set");
+    lua_pushcfunction(L, lua::aiGet, "get");
+    lua_setfield(L, -2, "get");
     lua_pop(L, 1);
     lua_getglobal(L, "save"); // the generated library, plus set / get on the Internal save_* functions
     for (const luaL_Reg& r : {luaL_Reg{"set", lua::saveSet}, luaL_Reg{"get", lua::saveGet}}) {
@@ -2943,6 +2956,7 @@ void ScriptSystem::update(float dt) {
             who.entity = ev.entity;
             m->ctx.host->emit(ev.noticed ? "noticed" : "lost", who);
         }
+        api::runBehaviors(m->ctx, dt);
     }
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
@@ -3125,6 +3139,7 @@ void ScriptSystem::invalidateAnimation(std::string_view path) {
     m->animators.invalidate(path);
     m->animators3D.invalidate(path);
     m->timelines.invalidate(path);
+    m->behaviors.invalidate(path);
 }
 
 math::vec4 ScriptSystem::screenFade() const {
@@ -3247,6 +3262,7 @@ void ScriptSystem::setHostLibrary(std::string name, std::function<void(lua_State
 }
 
 const scene::SenseSystem* ScriptSystem::senses() const { return m ? &m->senses : nullptr; }
+const scene::BehaviorSystem* ScriptSystem::behaviors() const { return m ? &m->behaviors : nullptr; }
 
 void ScriptSystem::setMods(assets::Mods* mods) {
     if (m) m->ctx.mods = mods;
@@ -3492,6 +3508,7 @@ void ScriptSystem::setSimulatedTime(std::optional<double> seconds) {
 
 void ScriptSystem::seedRandom(i32 seed) {
     if (!initialized()) return;
+    m->behaviors.seed(static_cast<u32>(seed) * 2654435761u + 1u);
     lua_State* L = m->L;
     lua_getglobal(L, "math");
     lua_getfield(L, -1, "randomseed");

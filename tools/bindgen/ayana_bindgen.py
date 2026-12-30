@@ -747,6 +747,12 @@ def gen_luau(model: Model) -> str:
             L.append("    set_input: (name: string, value: number | vector | boolean | nil) -> (),")
             L.append("    --- What the player whose object it is gave with set_input, the same at the host as for the player, or `default`.")
             L.append("    input: (object: Entity, name: string, default: any?) -> any,")
+        elif g == "ai":  # Lua's own, on the Internal ai_put and ai_take (LuaAi.cpp)
+            v = "Entity | boolean | number | string | vector | nil"
+            L.append("    --- Changes one of the values of the object's Behavior Tree.")
+            L.append(f"    set: (object: Entity, name: string, value: {v}) -> (),")
+            L.append("    --- One of the values of the object's Behavior Tree. nil: none, or an object that's gone.")
+            L.append("    get: (object: Entity, name: string) -> any,")
         elif g == "tween":  # Lua's own, on the Internal tween_start (ScriptSystem.cpp)
             L.append("    --- Moves `field` of `target` (\"position\", \"rotation\", \"scale.y\", \"SpriteRenderer.color.a\", ...) to")
             L.append("    --- `value` over `seconds` of game time. Options: ease (linear, in, out, in_out, back, bounce, elastic),")

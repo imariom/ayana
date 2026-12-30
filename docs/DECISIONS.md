@@ -4150,6 +4150,26 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-411 Behavior trees: a file read like an outline (2026-12-30, TODO 7.3 b)
+
+**Choice:** a **`.behavior`** file, one step a line, what's under a step further in; a **Behavior Tree** component runs it, after the senses and
+before `on_update`. Its editor (7.3 c) shows the same file as a graph, laid out by itself: no positions are saved.
+
+* **Text first.** It's reviewed and merged like code, and Assist can propose one. Notes (`#`) are kept, and shown on the steps.
+* **`choose` looks from the top each frame,** so a chase takes over from a patrol without being told to. What was running below is stopped,
+  its walk too. A `sequence` goes on where it was.
+* **A check holds steps:** `knows` with a chase under it does the chase for as long as it's true. That's what others need a decorator, an
+  "observer abort" and a sequence for. A check with nothing under it is just asked.
+* **Whatever holds steps does them in order,** so `sequence` is seldom needed. The file's own steps too.
+* **Scripts do what's the game's:** `do shout` calls a method of the object's scripts, as a button does, in any of the three languages. With
+  `wait=true` it goes on until `ai.finish(self)`. There are no node classes to write and register.
+* **Values are declared in the file.** `ai.set` of one that isn't there is an error: a mistyped name would go unseen otherwise.
+* **A file with a mistake doesn't run at all,** and says why. Half a tree would do something else.
+* **`ai`, not `behavior`,** in scripts: C# has `Behaviour` already.
+* In multiplayer the computer that has the object runs its tree (`net.mine`), as D-401 has it for scripts.
+
+**Would change if:** trees grow to need others inside them (one file run as a step of another).
+
 ## D-410 Senses: who notices whom (2026-12-30, TODO 7.3 a)
 
 **Choice:** a **Senses** component that sees, hears and feels harm, and remembers it; `senses.*` asks it, in all three languages.

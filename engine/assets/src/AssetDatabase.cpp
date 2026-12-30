@@ -80,6 +80,7 @@ const char* toString(AssetType type) {
     case AssetType::NavMesh: return "NAVMESH";
     case AssetType::Terrain: return "TERRAIN";
     case AssetType::Timeline: return "TIMELINE";
+    case AssetType::Behavior: return "BEHAVIOR";
     case AssetType::Data: return "DATA";
     case AssetType::Unknown: return "FILE";
     }
@@ -108,6 +109,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "anim") return AssetType::Animation;                            // a sprite animation clip (D-190)
     if (ext == "animator") return AssetType::Animator;                         // a sprite animator (D-190)
     if (ext == "timeline") return AssetType::Timeline;                         // a cutscene (D-365)
+    if (ext == "behavior") return AssetType::Behavior;                         // what a character does (D-411)
     if (ext == "material") return AssetType::Material;                         // how a mesh looks (D-238)
     if (ext == "terrain") return AssetType::Terrain;                           // a landscape (D-367)
     if (ext == "navmesh") return AssetType::NavMesh;                           // where one can walk (D-264)

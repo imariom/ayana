@@ -98,10 +98,10 @@ class BuiltManifestTests(unittest.TestCase):
         self.assertEqual(self.types["RaycastHit"]["kind"], "struct")
         groups = {f["attributes"].get("Group") for f in self.m["functions"]}
         self.assertEqual(groups, {"Entity", "scene", "input", "lighting", "physics", "game", "audio", "ui", "global", "timer",
-                                  "events", "save", "camera", "screen", "tween", "music", "draw", "path", "display", "text", "assets", "texture", "levels", "accessibility", "captions", "analytics", "net", "mods", "senses"})
+                                  "events", "save", "camera", "screen", "tween", "music", "draw", "path", "display", "text", "assets", "texture", "levels", "accessibility", "captions", "analytics", "net", "mods", "senses", "ai"})
         # Internal (M3-G steps 4 and 8): C ABI only, for each language's own timer / events / save layer.
         internal = sorted(f["name"] for f in self.m["functions"] if f["attributes"].get("Internal"))
-        self.assertEqual(internal, ["events_emit", "events_off", "events_on", "net_put", "net_take", "net_taken_number",
+        self.assertEqual(internal, ["ai_put", "ai_take", "ai_taken_entity", "events_emit", "events_off", "events_on", "net_put", "net_take", "net_taken_number",
                                     "net_taken_text", "net_taken_vector", "path_find", "path_point", "save_kind",
                                     "save_number", "save_set", "save_text", "save_vector", "timer_cancel",
                                     "timer_frames", "timer_start", "tween_start"])

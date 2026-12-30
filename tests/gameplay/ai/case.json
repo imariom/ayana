@@ -1,0 +1,7 @@
+{
+  "about": "AI (TODO 7.3, D-410 and D-411): a behavior tree that hears a noise and looks into it, then notices someone; its values of every kind, a step that a script does and finishes, stop and restart, and the errors.",
+  "seconds": 6,
+  "watch": ["=ai.step(scene.find('Driver'))", "=senses.how(scene.find('Driver'))"],
+  "expect": {"exit": "quit"},
+  "script": "Driver"
+}

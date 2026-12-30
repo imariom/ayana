@@ -591,7 +591,7 @@ const char* iconByName(std::string_view name) {
         {"volume", icons::kVolume},   {"file-code", icons::kFileCode}, {"grid-2x2", icons::kGrid2x2}, {"map", icons::kMap},
         {"move", icons::kMove},       {"rotate-cw", icons::kRotateCw}, {"camera", icons::kCamera},
         {"circle", icons::kCircle},   {"hexagon", icons::kHexagon},   {"layers", icons::kLayers},
-        {"sparkles", icons::kSparkles}, {"gamepad", icons::kGamepad}, {"user", icons::kUser}, {"eye", icons::kEye}, {"eye-off", icons::kEyeOff},
+        {"sparkles", icons::kSparkles}, {"gamepad", icons::kGamepad}, {"user", icons::kUser}, {"eye", icons::kEye}, {"eye-off", icons::kEyeOff}, {"network", icons::kNetwork},
         {"type", icons::kType},       {"image", icons::kImage},       {"frame", icons::kFrame},
         {"app-window", icons::kAppWindow}, {"pointer-click", icons::kMousePointerClick},
         {"rectangle", icons::kRectangleHorizontal}, {"toggle", icons::kToggleLeft},
@@ -620,6 +620,7 @@ assets::AssetType assetTypeByName(std::string_view name) {
     if (name == "Sky") return assets::AssetType::Sky;
     if (name == "NavMesh") return assets::AssetType::NavMesh;
     if (name == "Timeline") return assets::AssetType::Timeline;
+    if (name == "Behavior") return assets::AssetType::Behavior;
     if (name == "Terrain") return assets::AssetType::Terrain;
     return assets::AssetType::Unknown;
 }

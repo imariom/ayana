@@ -32,6 +32,15 @@ int saveSet(lua_State* L);
 int saveGet(lua_State* L);
 
 // --- Implemented in LuaNet.cpp (D-401) ---
+struct LuaValue { // what a script gives where any value may be
+    api::CallbackValue::Kind kind = api::CallbackValue::Kind::Nil;
+    double number = 0.0;
+    math::vec3 vector{};
+    scene::EntityId entity = scene::kNoEntity;
+    std::string_view text; // the stack's
+};
+LuaValue checkValue(lua_State* L, const char* called, int at);                  // raises an error for a table or a function
+bool pushTaken(lua_State* L, api::Context& ctx, api::CallbackValue::Kind kind); // ctx.taken; false if it's nothing
 int netSet(lua_State* L);
 int netGet(lua_State* L);
 int netSend(lua_State* L);
@@ -39,6 +48,10 @@ int netSendTo(lua_State* L);
 int netSendAll(lua_State* L);
 int netSetInput(lua_State* L);
 int netInput(lua_State* L);
+
+// --- Implemented in LuaAi.cpp (D-411) ---
+int aiSet(lua_State* L);
+int aiGet(lua_State* L);
 
 // --- Generated (LuaApi.g.cpp) ---
 // e.<key>: pushes an API property's value or method and returns true; false if `key` isn't one.
