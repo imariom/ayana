@@ -2759,6 +2759,12 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     lua_pushcfunction(L, lua::aiGet, "get");
     lua_setfield(L, -2, "get");
     lua_pop(L, 1);
+    lua_newtable(L); // for the scripts of graphs that are watched (D-429)
+    lua_pushcfunction(L, lua::flowAt, "at");
+    lua_setfield(L, -2, "at");
+    lua_pushcfunction(L, lua::flowValue, "value");
+    lua_setfield(L, -2, "value");
+    lua_setglobal(L, "flow");
     lua_getglobal(L, "save"); // the generated library, plus set / get on the Internal save_* functions
     for (const luaL_Reg& r : {luaL_Reg{"set", lua::saveSet}, luaL_Reg{"get", lua::saveGet}}) {
         lua_pushcfunction(L, r.func, r.name);

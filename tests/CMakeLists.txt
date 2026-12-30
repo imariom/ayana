@@ -326,7 +326,7 @@ foreach(_check palette topbar tabs inspector context sliders preferences menus f
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
-foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior flow-files flow code code-search code-assist maps tile-grids spine shapes)
+foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior flow-files flow flow-watch code code-search code-assist maps tile-grids spine shapes)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The package of the Workbench sample: its panel and its Inspector section (D-409).
@@ -645,6 +645,13 @@ if(TARGET ayana-player)
                     $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
                     --languages ${_parity_languages} ${_flow})
         set_tests_properties(gameplay_${_case} PROPERTIES LABELS gameplay TIMEOUT 900)
+        if(_flow) # and the copies that run while the graph is watched do the same (D-429)
+            add_test(NAME gameplay_${_case}_watched
+                COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/run_parity.py
+                        $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
+                        --languages ${_parity_languages} ${_flow} --watched)
+            set_tests_properties(gameplay_${_case}_watched PROPERTIES LABELS gameplay TIMEOUT 900)
+        endif()
     endforeach()
     # Sample games written in every language (D-192) are played through the same way; case.json's "languages"
     # says which ones a sample has so far.

@@ -4,6 +4,7 @@
 #include "app/FirstSteps.h"
 #include "app/NavigationMeshes.h"
 #include "EditorContext.h"
+#include "FlowWatch.h"
 #include "FontPicker.h"
 #include "EditorEvents.h"
 #include "GameMouse.h"
@@ -715,6 +716,18 @@ private:
     std::unique_ptr<flow::Catalog> m_flowCatalog;
     FlowPanel* m_flowPanel = nullptr;
     std::string m_flowSaved; // the graph that's being saved
+    // Graphs that are watched (TODO 8.7, D-429, FlowWatching.cpp): copies of their scripts run, which say what they do.
+    struct WatchedScript {
+        std::filesystem::path file; // the script itself
+        std::string text;           // what runs in its place
+    };
+    std::optional<WatchedScript> watchedScript(const std::string& graph, flow::Language language);
+    std::filesystem::path codeRoot(flow::Language language); // the folder whose C# or C++ is built: the project's, or a copy of it with the watched ones
+    void watchFlow(const std::string& path, bool on);
+    void stopAtNode();
+    bool flowPlace(std::filesystem::path& file, Diagnostic& d); // a place in a graph's script: the node's, in the graph
+    FlowWatch m_flowWatch;
+    std::filesystem::path m_csharpRoot, m_cppRoot; // the ones last built
     void createScriptForSelection(bool csharp);
     bool m_stepRequested = false;
     std::string m_scenePath;                  // absolute path of the open scene file ("" = never saved)

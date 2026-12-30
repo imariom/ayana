@@ -774,7 +774,8 @@ void EditorApp::pollAssets(f32 dt) {
         log::info("C++: the project has no module any more; unloaded");
     }
     if (m_project && !m_cppBuild.valid() && !m_gameBuild.valid() && projectHasCpp() &&
-        scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt && scripting::nativeModuleStale(m_project->root))
+        scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt &&
+        ((!m_cppRoot.empty() && m_cppRoot != m_project->root) || scripting::nativeModuleStale(m_project->root)))
         startCppBuild();
 }
 
@@ -918,6 +919,8 @@ void EditorApp::reloadLuaScripts(const std::vector<std::string>& paths) {
 scripting::ScriptSystem::SourceLoader EditorApp::scriptLoader() {
     return [this](const std::string& path) -> std::optional<std::string> {
         if (!m_assets.isOpen()) return std::nullopt;
+        for (const std::string& graph : m_flowWatch.watched)
+            if (auto w = watchedScript(graph, flow::Language::Lua); w && m_assets.assetPath(w->file) == path) return std::move(w->text);
         std::ifstream f(m_assets.absolutePath(path), std::ios::binary);
         if (!f) return std::nullopt;
         return std::string(std::istreambuf_iterator<char>(f), {});
@@ -1210,7 +1213,9 @@ void EditorApp::frame(f32 dt) {
             m_scripts.playUiSounds(uiFrame.sounds);
         }
         if (m_scripts.initialized()) {
+            m_flowWatch.clock += step;
             m_scripts.runFrame(step, m_simulation);
+            stopAtNode();
             if (m_scripts.displayVersion() != m_displaySeen) { // display.set_* (D-191): the player applies them
                 if (m_displaySeen == 0)
                     log::info("display settings (fullscreen, resolution, vsync, frame-rate cap) apply in the player; "
@@ -1721,6 +1726,8 @@ void EditorApp::play(bool runScripts) {
     if (runScripts) {
         m_scripts.setDebugDrawing(true); // the editor is development: draw.* always shows
         m_scripts.init(m_scene, &m_simulation, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
+        m_flowWatch.start();
+        m_scripts.context().flow = &m_flowWatch;
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });
         // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.

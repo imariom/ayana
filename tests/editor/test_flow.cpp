@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -99,6 +100,35 @@ TEST_CASE("a Flow graph's script is as someone would write it, in each language"
         CHECK(s.nodeAt(static_cast<int>(std::count(s.text.begin(), s.text.begin() + static_cast<std::ptrdiff_t>(at), '\n')) + 1) == 11);
     }
     CHECK_FALSE(writtenByFlow("-- coin.lua\n"));
+}
+
+TEST_CASE("the copy of a script that's watched says what it comes to and what it works out") {
+    ReadGraph g = readGraph(file(std::filesystem::path(AYANA_TEST_FLOW) / "CoinPickup.flow"));
+    REQUIRE(g.problems.empty());
+    for (const auto& [language, at, value] : {std::tuple{Language::Lua, "flow.at(self, \"A/Coin.flow\", {})", "flow.value(self, \"A/Coin.flow\", 8, \"result\", "},
+                                              {Language::CSharp, "Ayana.Flow.At(Entity, \"A/Coin.flow\", {});", "Ayana.Flow.Value(Entity, \"A/Coin.flow\", 8, \"result\", "},
+                                              {Language::Cpp, "::ayana::module::flow::at(entity, \"A/Coin.flow\", {});", "::ayana::module::flow::value(entity, \"A/Coin.flow\", 8, \"result\", "}}) {
+        g.graph.language = language;
+        const Script s = writeWatched(g.graph, catalog(), "CoinPickup", "A/Coin.flow");
+        CAPTURE(s.text);
+        CHECK(s.problems.empty());
+        CHECK_FALSE(writtenByFlow(s.text)); // never taken for the script itself
+        CHECK(static_cast<std::ptrdiff_t>(s.nodes.size()) == std::count(s.text.begin(), s.text.end(), '\n'));
+        CHECK(s.text.find(value) != std::string::npos);
+        for (const Node& n : g.graph.nodes) { // every event and step, once
+            if (catalog().find(n.kind)->role == NodeKind::Role::Value) continue;
+            CAPTURE(n.id);
+            const std::string call = std::vformat(at, std::make_format_args(n.id));
+            const usize first = s.text.find(call);
+            CHECK(first != std::string::npos);
+            CHECK(s.text.find(call, first + 1) == std::string::npos);
+        }
+    }
+    for (const Language l : {Language::Lua, Language::CSharp, Language::Cpp}) {
+        Graph every = everyNode(catalog());
+        every.language = l;
+        CHECK(writeWatched(every, catalog(), "Every", "Every.flow").problems.empty());
+    }
 }
 
 TEST_CASE("what's wrong with a Flow graph is said at its node") {

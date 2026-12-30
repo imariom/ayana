@@ -119,6 +119,8 @@ void EditorApp::installFlowOps() {
         else if (there && flow::changedByHand(*there)) out.state = EditorContext::FlowWritten::State::ByHand;
         return out;
     };
+    ops.seen = &m_flowWatch;
+    ops.watch = [this](const std::string& path, bool on) { watchFlow(path, on); };
     ops.trouble = [this](const EditorContext::FlowWritten& w) { return flowTrouble(w); };
     ops.script = [this](const std::string& path) -> std::optional<std::pair<scene::ScriptLanguage, std::string>> {
         const fs::path file = m_assets.absolutePath(path);

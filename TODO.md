@@ -997,12 +997,12 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - Depends on: 8.1, 8.5
   - Approach: the node canvas, and the Code panel's text
 
-- [ ] **8.7 Watching a graph run** `[2D]` `[3D]` `[L]`
+- [x] **8.7 Watching a graph run** `[2D]` `[3D]` `[L]`
   - Why: one sees why a graph does what it does
-  - Current state: the Behavior panel lights up what runs
+  - Current state: done on 2026-12-30 (D-429)
   - Done when: wires light up while the game plays, values show, an error leads to its node, and the game stops at a node when asked
   - Depends on: 8.6
-  - Approach: the source map (D-045)
+  - Approach: a copy of the script that says what it does, in each language
 
 - [ ] **8.8 Nodes of one's own, and Assist** `[2D]` `[3D]` `[L]`
   - Why: a graph stays small, and can be asked for

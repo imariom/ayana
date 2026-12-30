@@ -3,6 +3,7 @@
 //
 //   ayana-flow --manifest ayana-manifest.json Coin.flow [--language lua|csharp|cpp] [--out Coin.lua]
 //
+// --watched: the copy that runs while the graph is watched in the editor.
 // --every-node instead of a graph: one with every node there is, for the test that compiles them.
 // Without --out it's printed. Exit code 1: the graph has a problem, said on stderr as "Coin.flow: node 3: ...".
 #include "FlowNodes.h"
@@ -32,7 +33,7 @@ int fail(const std::string& what) {
 
 int main(int argc, char** argv) {
     std::string file, manifest, out, language;
-    bool everyNode = false;
+    bool everyNode = false, watched = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view a = argv[i];
         std::string* to = a == "--manifest" ? &manifest : a == "--out" ? &out : a == "--language" ? &language : nullptr;
@@ -41,13 +42,15 @@ int main(int argc, char** argv) {
             *to = argv[i];
         } else if (a == "--every-node") {
             everyNode = true, file = "EveryNode.flow";
+        } else if (a == "--watched") {
+            watched = true;
         } else if (a.starts_with("--") || !file.empty()) {
             return fail("what is " + std::string(a) + "?");
         } else {
             file = a;
         }
     }
-    if (file.empty() || manifest.empty()) return fail("usage: ayana-flow --manifest ayana-manifest.json GRAPH.flow [--language lua|csharp|cpp] [--out SCRIPT]");
+    if (file.empty() || manifest.empty()) return fail("usage: ayana-flow --manifest ayana-manifest.json GRAPH.flow [--language lua|csharp|cpp] [--watched] [--out SCRIPT]");
     const auto text = everyNode ? std::optional(std::string("flow 1")) : read(file), api = read(manifest);
     if (!text) return fail("can't read " + file);
     flow::Catalog catalog;
@@ -61,7 +64,7 @@ int main(int argc, char** argv) {
     }
     const std::filesystem::path path(file);
     const std::string name = everyNode && !out.empty() ? std::filesystem::path(out).stem().string() : path.stem().string();
-    const flow::Script script = flow::writeScript(graph.graph, catalog, name);
+    const flow::Script script = watched ? flow::writeWatched(graph.graph, catalog, name, path.filename().generic_string()) : flow::writeScript(graph.graph, catalog, name);
     for (const flow::Problem& p : graph.problems) std::fprintf(stderr, "%s:%d: %s\n", file.c_str(), p.line, p.text.c_str());
     for (const flow::Problem& p : script.problems) std::fprintf(stderr, "%s: node %d: %s\n", file.c_str(), p.node, p.text.c_str());
     if (out.empty()) {

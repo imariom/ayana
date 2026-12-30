@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-429 Watching a Flow graph while the game plays (2026-12-30, TODO 8.7; follows D-045, D-284, D-419, D-428)
+
+* **A copy of the script runs that also says what it does:** `flow.at` for each node it comes to, `flow.value` for each value, in Lua, C# and C++ alike. A debugger could do it without a copy in Lua only.
+* **The copy isn't hidden, and changes nothing.** While the game plays, the panel shows it as the graph's code. The script on disk stays as it is. `gameplay_flow_*_watched` plays the copies and compares them
+  as it does the scripts, and one of them has every node there is.
+* **Lua's copy is given to the game as it loads. C# and C++ are built in `Library/Watch`,** a copy of the project's code with the watched scripts in it. A game that's built never looks there. C++ that includes
+  files from outside `Source/` by a relative path can't be built there.
+* **The eye turns it on, for each graph,** also while the game runs. It isn't kept in the graph or the project. A graph with a problem, or a script changed by hand, isn't watched.
+* **One object is shown:** the selected one, or else the last that ran the graph. What's done stays lit for 0.3 seconds of the game's time, so it stays lit while the game is paused.
+* **Stopping at a node pauses the game at the end of that frame,** as Pause does. A script can't be held in the middle of a line in all three languages. The values are those that the node had.
+* **A line of a graph's script, in the Console, leads to its node,** watched or not.
+
 ## D-428 The Flow panel (2026-12-30, TODO 8.6; follows D-374, D-418, D-426)
 
 * **The Material Graph's canvas, with a second kind of pin:** an arrow for what comes next, which only goes to another arrow. Many wires can go into one, and one goes out of each. A wire is taken off by its end.

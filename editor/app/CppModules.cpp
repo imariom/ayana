@@ -23,7 +23,7 @@ bool EditorApp::projectHasCpp() const { return m_project && scripting::hasNative
 
 bool EditorApp::loadCppModule() {
     std::string error;
-    if (!m_cppModule.load(m_project->root, error)) {
+    if (!m_cppModule.load(m_cppRoot, error)) {
         m_ctx.nativeClasses.clear();
         m_ctx.nativeStatus = error;
         log::error("C++: {}", error);
@@ -115,7 +115,7 @@ void EditorApp::startCppBuild() {
     e.language = "C++";
     e.files = {"C++ module"};
     m_bus.publish(e);
-    m_cppBuild = std::async(std::launch::async, [root = m_project->root] {
+    m_cppBuild = std::async(std::launch::async, [root = m_cppRoot = codeRoot(flow::Language::Cpp)] {
         CppBuildJob job;
         job.result = scripting::buildNativeModule(root);
         if (job.result.ok) job.prepared = scripting::NativeModule::prepare(root, job.prepareError); // the slow part of loading
@@ -142,16 +142,18 @@ bool EditorApp::compileCpp(bool force) {
         m_ctx.nativeStatus = "No C++ module: add Source/CMakeLists.txt (see docs/SCRIPTING.md)";
         return true;
     }
-    const bool stale = scripting::nativeModuleStale(m_project->root);
-    if (!force && m_cppFailed && scripting::nativeModuleSourceTime(m_project->root) <= m_cppAttempt) return false;
-    if (!force && !stale && m_cppModule.loaded()) return true;
+    const std::filesystem::path root = codeRoot(flow::Language::Cpp);
+    const bool other = std::exchange(m_cppRoot, root) != root; // a graph is watched now, or no longer
+    const bool stale = scripting::nativeModuleStale(root);
+    if (!force && !other && m_cppFailed && scripting::nativeModuleSourceTime(m_project->root) <= m_cppAttempt) return false;
+    if (!force && !other && !stale && m_cppModule.loaded()) return true;
     if (stale || force) {
         m_cppAttempt = scripting::nativeModuleSourceTime(m_project->root);
         ScriptReloadEvent e;
         e.language = "C++";
         e.files = {"C++ module"};
         m_bus.publish(e);
-        return applyCppBuild(scripting::buildNativeModule(m_project->root));
+        return applyCppBuild(scripting::buildNativeModule(root));
     }
     return loadCppModule();
 }

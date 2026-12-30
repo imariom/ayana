@@ -22,6 +22,9 @@ struct Script {
 // `name`: the graph's file without its folder and ".flow". C# and C++ name the class for it.
 Script writeScript(const Graph& graph, const Catalog& catalog, std::string_view name);
 Script writeScript(const Graph& graph, const Catalog& catalog, std::string_view name, Language language); // another than its own
+// The copy that runs while the graph is watched (TODO 8.7): it does the same, and says which nodes it comes to (flow.at) and what they give
+// (flow.value). `path`: the graph's, for telling graphs apart. The panel shows it; it's never written over the script, or in a built game.
+Script writeWatched(const Graph& graph, const Catalog& catalog, std::string_view name, std::string_view path);
 
 std::string className(std::string_view name);  // coin pickup: CoinPickup
 bool writtenByFlow(std::string_view script);   // its first line says so

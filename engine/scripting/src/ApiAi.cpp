@@ -152,4 +152,19 @@ void ai_stop(Context& ctx, EntityId e) {
     told(ctx, "ai.stop", problem);
 }
 
+void flow_at(Context& ctx, i64 entity, std::string_view graph, i32 node) {
+    if (ctx.flow) ctx.flow->at(EntityId::fromBits(static_cast<u64>(entity)), graph, node);
+}
+void flow_value(Context& ctx, i64 entity, std::string_view graph, i32 node, std::string_view output, i32 kind, double number, math::vec3 vector, i64 value_entity,
+                std::string_view text) {
+    if (!ctx.flow || kind < 0 || kind > static_cast<i32>(Kind::Entity)) return;
+    CallbackValue v;
+    v.kind = static_cast<Kind>(kind);
+    v.number = number;
+    v.vector = vector;
+    v.entity = EntityId::fromBits(static_cast<u64>(value_entity));
+    v.text = std::string(text);
+    ctx.flow->value(EntityId::fromBits(static_cast<u64>(entity)), graph, node, output, std::move(v));
+}
+
 } // namespace ayana::scripting::api

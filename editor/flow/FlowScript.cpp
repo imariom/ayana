@@ -96,7 +96,7 @@ const std::set<std::string, std::less<>>& keywords(Language l) {
         "pcall", "pairs", "ipairs", "next", "select", "tostring", "tonumber", "math", "string", "table", "vector", "bit32", "buffer", "coroutine", "debug", "os", "utf8", "json",
         "run", "wait", "wait_frames", "wait_until", "timer", "events", "pool", "require", "time", "unit", "toward", "toward_vector", "remainder", "game", "script",
         "on_start", "on_update", "on_fixed_update", "on_late_update", "on_enable", "on_disable", "on_destroy", "on_trigger_enter", "on_trigger_exit", "on_collision_enter",
-        "on_collision_exit", "on_scene_loaded", "on_animation_event"};
+        "on_collision_exit", "on_scene_loaded", "on_animation_event", "flow"};
     static const std::set<std::string, std::less<>> cs{"abstract", "as", "async", "await", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const",
         "continue", "decimal", "default", "delegate", "do", "double", "else", "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for", "foreach", "goto",
         "if", "implicit", "in", "int", "interface", "internal", "is", "lock", "long", "namespace", "new", "null", "object", "operator", "out", "override", "params", "private",
@@ -163,7 +163,8 @@ struct Code {
 
 class Writer {
 public:
-    Writer(const Graph& g, const Catalog& c, std::string_view name, Language l) : m_graph(g), m_catalog(c), m_l(l), m_name(name), m_class(flow::className(name)) {}
+    Writer(const Graph& g, const Catalog& c, std::string_view name, Language l, std::string_view watched = {})
+        : m_graph(g), m_catalog(c), m_l(l), m_name(name), m_watched(watched), m_class(flow::className(name)) {}
 
     Script write() {
         reserve();
@@ -178,7 +179,8 @@ public:
             s.text += words + "\n";
             s.nodes.push_back(node);
         }
-        const std::string first = std::format("{}{}{}.flow. Change the graph: what's changed here is lost. {:016x}\n", m_l == Language::Lua ? "--" : "//", kMark, m_name, hashOf(s.text));
+        const std::string first = watched() ? std::format("{} What runs while {}.flow is watched: its script, with each node it comes to and each value it works out reported to the Flow panel.\n", isLua() ? "--" : "//", m_name)
+                                            : std::format("{}{}{}.flow. Change the graph: what's changed here is lost. {:016x}\n", m_l == Language::Lua ? "--" : "//", kMark, m_name, hashOf(s.text));
         s.text = first + s.text;
         s.nodes.insert(s.nodes.begin(), 0);
         for (const Variable& v : m_graph.variables)
@@ -192,6 +194,7 @@ private:
     const Catalog& m_catalog;
     const Language m_l;
     const std::string m_name;
+    const std::string m_watched; // the graph's path, in the copy that's watched
     std::string m_class;
     std::vector<Problem> m_problems;
     std::vector<std::pair<std::string, int>> m_lines;
@@ -211,6 +214,7 @@ private:
     std::set<std::string, std::less<>> m_helpers;
     std::vector<int> m_asking; // values being written: one that's asked for again goes round in a circle
 
+    bool watched() const { return !m_watched.empty(); }
     bool isLua() const { return m_l == Language::Lua; }
     bool isCs() const { return m_l == Language::CSharp; }
     bool isCpp() const { return m_l == Language::Cpp; }
@@ -231,6 +235,21 @@ private:
     void end(int node, std::string_view tail = {}) {
         --m_in;
         line(node, (isLua() ? "end" : "}") + std::string(tail));
+    }
+
+    // In the copy that's watched: "flow.at(self, "Scripts/Coin.flow", 3)", and a value as "flow.value(self, "Scripts/Coin.flow", 3, "result", x)".
+    std::string report(std::string_view what, int node) const {
+        return std::format("{}({}, {}, {}", say("flow.", "Ayana.Flow.", "::ayana::module::flow::") + (isCs() ? apiPascal(what) : std::string(what)), selfCode().text, quote(m_watched), node);
+    }
+    void at(int node) {
+        if (watched()) line(node, report("at", node) + (isLua() ? ")" : ");"));
+    }
+    Code seen(const Node& n, const NodeKind::Output& out, Code c) const {
+        if (!watched()) return c;
+        c.text = report("value", n.id) + ", " + quote(out.name) + ", " + c.text + ")";
+        c.hold = Tight;
+        c.name = false;
+        return c;
     }
 
     // --- Before anything is written ------------------------------------------------------------------------------------------
@@ -626,7 +645,7 @@ private:
     }
 
     Code output(const Node& n, const NodeKind& kind, const NodeKind::Output& out) {
-        if (kind.role != Role::Value) return given(n, kind, out);
+        if (kind.role != Role::Value) return seen(n, out, given(n, kind, out));
         if (std::find(m_asking.begin(), m_asking.end(), n.id) != m_asking.end()) {
             problem(n.id, "its value depends on itself");
             return literal(0.0);
@@ -634,7 +653,7 @@ private:
         m_asking.push_back(n.id);
         Code c = kind.api ? fromApi(asked(n, kind), kind.api->returns) : kind.field ? fieldOf(n, kind) : own(n, out.name);
         m_asking.pop_back();
-        return c;
+        return seen(n, out, std::move(c));
     }
     // What a step or an event gave.
     Code given(const Node& n, const NodeKind& kind, const NodeKind::Output& out) {
@@ -954,8 +973,9 @@ private:
     }
     std::string lambda() const { return say("function()", "() =>", "[=, this]"); }
     // Something that's done later: "timer.after(1, function()".
-    void later(int node, const std::string& before, const Block& b, std::string_view after = ")") {
+    void later(int node, const std::string& before, const Block& b, std::string_view after = ")", bool event = false) {
         begin(node, before + lambda());
+        if (event) at(node);
         block(b);
         end(node, std::string(after) + (isLua() ? "" : ";"));
     }
@@ -970,6 +990,7 @@ private:
             return;
         }
         noted(n);
+        at(n.id);
         if (kind.api) return apiStep(n, kind);
         if (kind.field) return fieldStep(n, kind);
         const std::string& k = n.kind;
@@ -1125,12 +1146,13 @@ private:
             const Value none = type == Type::Bool ? Value::of(false) : type == Type::Text ? Value::of(std::string()) : type == Type::Vector ? Value::of(math::vec3{}) : Value::of(0.0);
             keep(n, "value", typeName(type), !isLua() ? all + "." + partOf(type) : type == Type::Object ? all : std::format("if type({0}) == \"{1}\" then {0} else {2}", all, luaType, written(none).text));
         }
+        at(n.id);
         block(f.block);
         end(n.id, isLua() ? ")" : ");");
     }
     void every(const Function& f) {
         noted(*f.node);
-        later(f.node->id, std::format("{}({}, ", say("timer.every", "Timers.Every", "timer::every"), input(*f.node, "seconds").text), f.block);
+        later(f.node->id, std::format("{}({}, ", say("timer.every", "Timers.Every", "timer::every"), input(*f.node, "seconds").text), f.block, ")", true);
     }
     void pressed(const Function& f) {
         const bool key = f.node->kind == "key_pressed";
@@ -1138,6 +1160,7 @@ private:
         const std::string c = std::format("{}({})", key ? say("input.pressed", "Input.Pressed", "input::pressed") : say("input.action_pressed", "Input.ActionPressed", "input::action_pressed"),
                                           input(*f.node, key ? "key" : "action").text);
         begin(f.node->id, isLua() ? "if " + c + " then" : "if (" + c + ")");
+        at(f.node->id);
         block(f.block);
         end(f.node->id);
     }
@@ -1163,6 +1186,7 @@ private:
             if (used && view) line(node, std::format("const std::string {0}({0}Text);", e.name));
             for (const Function* f : extra) atStart(f->node->kind) ? f->node->kind == "message" ? message(*f) : every(*f) : pressed(*f);
             for (const Function* f : events) {
+                at(f->node->id);
                 keptParameter(*f, e.output, isLua() ? e.lua : e.name);
                 block(f->block);
             }
@@ -1178,6 +1202,7 @@ private:
             const std::string& name = m_functionNames[node];
             if (isLua()) begin(node, std::format("function {}(self{})", name, sender ? ", sender" : ""));
             else begin(node, std::format("{}void {}({})", isCs() && byName ? "public " : "", name, sender ? "Entity sender" : ""));
+            if (byName) at(node);
             if (sender) keptParameter(f, "sender", "sender");
             block(f.block);
             end(node);
@@ -1364,6 +1389,7 @@ std::string className(std::string_view name) { return cased(name, Case::Pascal);
 
 Script writeScript(const Graph& graph, const Catalog& catalog, std::string_view name) { return writeScript(graph, catalog, name, graph.language); }
 Script writeScript(const Graph& graph, const Catalog& catalog, std::string_view name, Language language) { return Writer(graph, catalog, name, language).write(); }
+Script writeWatched(const Graph& graph, const Catalog& catalog, std::string_view name, std::string_view path) { return Writer(graph, catalog, name, graph.language, path).write(); }
 
 bool writtenByFlow(std::string_view script) {
     const std::string_view first = script.substr(0, script.find('\n'));
