@@ -95,6 +95,7 @@ struct AudioEngine::Impl {
     bool paused = false;
     u32 channels = 2;
     std::filesystem::path root;
+    std::function<std::filesystem::path(std::string_view)> finder;
     std::unique_ptr<EchoNode> echo;
     struct Sound {
         ma_sound sound{};
@@ -122,6 +123,7 @@ struct AudioEngine::Impl {
 
     std::filesystem::path resolve(std::string_view path) const {
         const std::filesystem::path p(path);
+        if (finder && !p.is_absolute()) return finder(path);
         return p.is_absolute() || root.empty() ? p : root / p;
     }
 
@@ -187,6 +189,11 @@ bool AudioEngine::initialized() const { return m->initialized; }
 
 void AudioEngine::setAssetRoot(std::filesystem::path root) {
     m->root = std::move(root);
+    m->failed.clear();
+}
+
+void AudioEngine::setAssetFinder(std::function<std::filesystem::path(std::string_view)> finder) {
+    m->finder = std::move(finder);
     m->failed.clear();
 }
 

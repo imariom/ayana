@@ -293,7 +293,7 @@ int runHeadless(const HeadlessOptions& options) {
 
     assets::AssetDatabase assetDb;
     std::optional<assets::Project> project = assets::openProject(options.projectPath);
-    if (!project || !assetDb.open(project->assetsDir())) {
+    if (!project || !assetDb.open(project->assetsDir(), project->packagesDir())) {
         log::error("No project at {}", options.projectPath);
         return 2;
     }

@@ -45,6 +45,7 @@ struct SortingLayer {
 // A game project on disk:
 //   <root>/project.ayana   key = value settings (name, start scene, ...)
 //   <root>/Assets/         everything the asset database manages
+//   <root>/Packages/       packages, each with an Assets folder of its own
 struct Project {
     std::string name;
     std::string startScene;               // asset path, may be empty
@@ -77,6 +78,7 @@ struct Project {
     std::filesystem::path root;
 
     std::filesystem::path assetsDir() const { return root / "Assets"; }
+    std::filesystem::path packagesDir() const { return root / "Packages"; } // what was added to it (assets/Package.h)
     std::filesystem::path cacheDir() const { return root / "Library" / "Cache"; } // import results (D-205)
     std::filesystem::path thumbnail() const { return root / "thumbnail.png"; } // optional, shown by the Hub
 };

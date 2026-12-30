@@ -138,7 +138,7 @@ void describeContent(AssetInfo& info, const fs::path& file) {
 
 } // namespace
 
-bool AssetDatabase::open(const fs::path& root) {
+bool AssetDatabase::open(const fs::path& root, const fs::path& packages) {
     std::error_code ec;
     m_packed = inPack(root);
     if (!m_packed && !fs::is_directory(root, ec)) {
@@ -146,8 +146,11 @@ bool AssetDatabase::open(const fs::path& root) {
         return false;
     }
     m_root = m_packed ? root.lexically_normal() : fs::weakly_canonical(root, ec);
+    m_packagesFolder = packages.empty() ? fs::path() : m_packed ? packages.lexically_normal() : fs::weakly_canonical(packages, ec);
+    m_problems.clear();
     m_assets.clear();
     m_byGuid.clear();
+    findPackages();
     if (m_packed) {
         m_assets = scanPack();
         for (const auto& [path, info] : m_assets)
@@ -164,10 +167,42 @@ bool AssetDatabase::open(const fs::path& root) {
     return true;
 }
 
-std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
-    std::map<std::string, AssetInfo, std::less<>> out;
+void AssetDatabase::findPackages() {
+    if (m_packagesFolder.empty()) return m_packages.clear();
+    std::vector<std::string> problems;
+    m_packages = installedPackages(m_packagesFolder, &problems);
+    for (const std::string& p : problems)
+        if (std::ranges::find(m_problems, p) == m_problems.end()) log::warn("{}", p);
+    m_problems = std::move(problems);
+}
+
+namespace {
+AssetInfo folderAt(std::string path) {
+    AssetInfo f;
+    f.type = AssetType::Folder;
+    f.name = path.substr(path.find_last_of('/') + 1);
+    f.path = std::move(path);
+    return f;
+}
+std::string prefixOf(const Package& p) { return std::string(kPackages) + "/" + p.id + "/"; }
+} // namespace
+
+AssetDatabase::Map AssetDatabase::scan() const {
+    Map out;
+    // Packages first: a folder of the project's own with the very same path would be in their way.
+    for (const Package& p : m_packages) {
+        const std::string prefix = prefixOf(p);
+        out.emplace(std::string(kPackages), folderAt(std::string(kPackages)));
+        out.emplace(prefix.substr(0, prefix.size() - 1), folderAt(prefix.substr(0, prefix.size() - 1)));
+        scanFolder(p.root / "Assets", prefix, out);
+    }
+    scanFolder(m_root, {}, out);
+    return out;
+}
+
+void AssetDatabase::scanFolder(const fs::path& root, const std::string& prefix, Map& out) const {
     std::error_code ec;
-    auto it = fs::recursive_directory_iterator(m_root, fs::directory_options::skip_permission_denied, ec);
+    auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, ec);
     for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::directory_entry& e = *it;
         const std::string filename = e.path().filename().string();
@@ -177,7 +212,8 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
         }
         if (e.path().extension() == kMetaExtension) continue; // sidecars aren't assets
         AssetInfo info;
-        info.path = fs::relative(e.path(), m_root, ec).generic_string();
+        info.path = prefix + fs::relative(e.path(), root, ec).generic_string();
+        if (prefix.empty() && absolutePath(info.path) != e.path()) continue; // a package has this path
         if (e.is_directory(ec)) {
             info.type = AssetType::Folder;
             info.name = filename;
@@ -195,13 +231,13 @@ std::map<std::string, AssetInfo, std::less<>> AssetDatabase::scan() const {
         }
         out.emplace(info.path, std::move(info));
     }
-    return out;
 }
 
 std::vector<AssetChange> AssetDatabase::refresh() {
     std::vector<AssetChange> changes;
     if (!isOpen() || m_packed) return changes;
     const i64 scanStart = fileClockNow();
+    findPackages();
     Map now = scan();
     assignGuids(now);
     // A path that disappeared and a new path with the same Guid: the file moved.
@@ -287,24 +323,24 @@ bool writeMeta(const fs::path& meta, const AssetInfo& asset) {
 
 AssetDatabase::Map AssetDatabase::scanPack() const {
     Map out;
-    for (const PackedFile& f : packedFiles(m_root).value_or(std::vector<PackedFile>{})) {
+    for (const Package& p : m_packages) scanPackFolder(p.root / "Assets", prefixOf(p), out);
+    scanPackFolder(m_root, {}, out);
+    return out;
+}
+
+void AssetDatabase::scanPackFolder(const fs::path& root, const std::string& prefix, Map& out) const {
+    for (const PackedFile& f : packedFiles(root).value_or(std::vector<PackedFile>{})) {
         if (f.path.ends_with(kMetaExtension)) continue;
         AssetInfo info;
-        info.path = f.path;
+        info.path = prefix + f.path;
         info.size = f.size;
         describeFile(info);
-        describeContent(info, absolutePath(f.path));
-        readMeta(fs::path(absolutePath(f.path)) += kMetaExtension, info);
-        for (usize slash = f.path.find('/'); slash != std::string::npos; slash = f.path.find('/', slash + 1)) {
-            AssetInfo folder;
-            folder.path = f.path.substr(0, slash);
-            folder.name = fs::path(folder.path).filename().string();
-            folder.type = AssetType::Folder;
-            out.emplace(folder.path, std::move(folder));
-        }
+        describeContent(info, absolutePath(info.path));
+        readMeta(fs::path(absolutePath(info.path)) += kMetaExtension, info);
+        for (usize slash = info.path.find('/'); slash != std::string::npos; slash = info.path.find('/', slash + 1))
+            out.emplace(info.path.substr(0, slash), folderAt(info.path.substr(0, slash)));
         out.emplace(info.path, std::move(info));
     }
-    return out;
 }
 
 void AssetDatabase::assignGuids(Map& now) {
@@ -337,10 +373,14 @@ void AssetDatabase::assignGuids(Map& now) {
         byGuid.emplace(a->guid, a->path);
     }
     m_byGuid = std::move(byGuid);
+    removeOrphans(m_root);
+    for (const Package& p : m_packages) removeOrphans(p.root / "Assets");
+}
 
-    // .meta files whose asset is gone (deleted outside the editor).
+// .meta files whose asset is gone (deleted outside the editor).
+void AssetDatabase::removeOrphans(const fs::path& root) const {
     std::error_code ec;
-    auto it = fs::recursive_directory_iterator(m_root, fs::directory_options::skip_permission_denied, ec);
+    auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, ec);
     std::vector<fs::path> orphans;
     for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
         const fs::path& p = it->path();
@@ -358,7 +398,7 @@ void AssetDatabase::assignGuids(Map& now) {
     for (const fs::path& p : orphans) {
         std::error_code rec;
         fs::remove(p, rec);
-        log::info("Assets: removed {} (its asset is gone)", fs::relative(p, m_root, rec).generic_string());
+        log::info("Assets: removed {} (its asset is gone)", fs::relative(p, root, rec).generic_string());
     }
 }
 
@@ -385,6 +425,30 @@ std::vector<const AssetInfo*> AssetDatabase::all() const {
     return out;
 }
 
-fs::path AssetDatabase::absolutePath(std::string_view path) const { return m_root / fs::path(path); }
+fs::path AssetDatabase::absolutePath(std::string_view path) const {
+    if (path.starts_with(kPackages) && !m_packages.empty()) {
+        std::string_view rest = path.substr(kPackages.size());
+        if (rest.empty()) return m_packagesFolder;
+        if (rest.front() == '/') {
+            rest.remove_prefix(1);
+            const std::string_view id = rest.substr(0, rest.find('/'));
+            if (const auto p = std::ranges::find(m_packages, id, &Package::id); p != m_packages.end())
+                return id.size() == rest.size() ? p->root / "Assets" : p->root / "Assets" / fs::path(rest.substr(id.size() + 1));
+        }
+    }
+    return m_root / fs::path(path);
+}
+
+std::string AssetDatabase::assetPath(const fs::path& file) const {
+    if (!isOpen() || file.empty()) return {};
+    const auto within = [&](const fs::path& root) -> std::string {
+        std::error_code ec; // (a folder can be reached by two paths, through a link)
+        const fs::path rel = m_packed ? file.lexically_relative(root) : fs::relative(file, root, ec);
+        return ec || rel.empty() || *rel.begin() == ".." || rel == "." ? std::string() : rel.generic_string();
+    };
+    for (const Package& p : m_packages)
+        if (std::string rel = within(p.root / "Assets"); !rel.empty()) return prefixOf(p) + rel;
+    return within(m_root);
+}
 
 } // namespace ayana::assets

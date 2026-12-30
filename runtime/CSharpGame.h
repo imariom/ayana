@@ -73,11 +73,10 @@ public:
         return true;
 #else
         std::error_code ec;
-        for (std::filesystem::recursive_directory_iterator it(projectRoot / "Assets", ec), end; !ec && it != end; it.increment(ec))
-            if (it->path().extension() == ".cs") {
-                log::warn("This build has no .NET support: the project's C# scripts won't run");
-                break;
-            }
+        bool any = false;
+        for (const char* folder : {"Assets", "Packages"})
+            for (std::filesystem::recursive_directory_iterator it(projectRoot / folder, ec), end; !any && !ec && it != end; it.increment(ec)) any = it->path().extension() == ".cs";
+        if (any) log::warn("This build has no .NET support: the project's C# scripts won't run");
         (void)build;
         (void)mode;
         return false;

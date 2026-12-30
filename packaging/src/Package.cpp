@@ -302,9 +302,9 @@ bool buildCode(const fs::path& root, std::vector<fs::path>& libraries, const std
         libraries.push_back(dotnet::nativeGameLibrary(root));
     }
 #else
-    std::error_code ec;
-    for (auto it = fs::recursive_directory_iterator(root / "Assets", ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
-        if (it->path().extension() == ".cs") {
+    assets::AssetDatabase database;
+    if (database.open(root / "Assets", root / "Packages"))
+        for (const assets::AssetInfo* a : database.all()) if (a->extension == "cs") {
             error = "the project has C# scripts and this build of Ayana has no .NET support";
             return false;
         }
@@ -350,7 +350,7 @@ Result packageGame(const Options& options) {
         if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '-' && c != '+') return fail("'" + options.version + "' isn't a version: use letters, digits, '.', '-' and '+'");
     if (!options.version.empty()) project->gameVersion = options.version;
     assets::AssetDatabase database;
-    if (!database.open(project->assetsDir())) return fail("can't read " + project->assetsDir().string());
+    if (!database.open(project->assetsDir(), project->packagesDir())) return fail("can't read " + project->assetsDir().string());
     if (project->startScene.empty()) return fail("the project has no start scene (Project Settings)");
     if (!database.find(project->startScene)) return fail("the start scene " + project->startScene + " doesn't exist");
     const fs::path player = options.player.empty() ? executableDir() / (std::string("ayana-player") + kExe) : options.player;
@@ -395,10 +395,12 @@ Result packageGame(const Options& options) {
     for (const assets::AssetInfo* a : database.all()) {
         if (!shipped(*a)) continue;
         const fs::path file = database.absolutePath(a->path);
-        files.push_back({"Assets/" + a->path, file});
-        files.push_back({"Assets/" + a->path + ".meta", fs::path(file) += ".meta"}); // its id and import settings
+        const std::string inPack = file.lexically_relative(database.root().parent_path()).generic_string(); // "Assets/...", "Packages/<id>/Assets/..."
+        files.push_back({inPack, file});
+        files.push_back({inPack + ".meta", fs::path(file) += ".meta"}); // its id and import settings
         ++result.assets;
     }
+    for (const assets::Package& p : database.packages()) files.push_back({std::format("Packages/{}/{}", p.id, assets::kPackageFile), p.root / assets::kPackageFile});
     for (PackSource& texture : importedAssets(database, project->cacheDir(), step)) files.push_back(std::move(texture));
     if (!compiledShaders(database, project->cacheDir(), files, step, error)) return fail(error);
     // Small textures packed together now, as other engines do, not while the game runs (D-274).

@@ -1,6 +1,8 @@
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Image.h>
+#include <ayana/assets/Package.h>
 #include <ayana/assets/Project.h>
+#include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 #include <doctest/doctest.h>
 
@@ -450,4 +452,83 @@ TEST_CASE("recent projects: most recent first, no duplicates, persisted") {
     CHECK(again.entries()[0].lastOpened == 300);
     again.remove(again.entries()[1].path);
     CHECK(again.entries().size() == 1);
+}
+
+TEST_CASE("package files: ids, versions, needs, and what isn't one (TODO 7.2)") {
+    for (const char* good : {"a", "studio.quests", "my-pack_2"}) CHECK(validPackageId(good));
+    for (const char* bad : {"", "..", "a..b", "../up", "a/b", "A", ".hidden", "end.", "con", "com1.x", "a b"}) CHECK_FALSE(validPackageId(bad));
+    for (const char* good : {"1", "1.2", "10.0.3.4"}) CHECK(validVersion(good));
+    for (const char* bad : {"", ".", "1.", "1..2", "v1", "1.2-b", "1.2.3.4.5", "99999999"}) CHECK_FALSE(validVersion(bad));
+
+    std::string error;
+    const auto p = parsePackage("# hi\nid = studio.talk\nversion = 1.2\nneeds.studio.quests = 1.1\nlater = yes\n", error);
+    REQUIRE(p);
+    CHECK(p->name == "studio.talk");
+    CHECK(p->needs.at("studio.quests") == "1.1");
+    for (const char* bad : {"", "id = X\nversion = 1", "id = a", "id = a\nversion = one", "id = a\nversion = 1\nneeds.../b = 1", "id = a\nversion = 1\nwhat"}) {
+        error.clear();
+        CHECK_FALSE(parsePackage(bad, error));
+        CHECK_FALSE(error.empty());
+    }
+
+    Package quests;
+    quests.id = quests.name = "studio.quests";
+    quests.version = "1.0.9";
+    CHECK(unmetNeeds({*p}, "0.1.0").size() == 1);
+    CHECK(unmetNeeds({*p, quests}, "0.1.0").size() == 1);
+    quests.version = "1.10";
+    CHECK(unmetNeeds({*p, quests}, "0.1.0").empty());
+    quests.engine = "0.2";
+    CHECK(unmetNeeds({*p, quests}, "0.1.0").size() == 1);
+}
+
+TEST_CASE("a package's assets are assets of the project, on disk and in a pack (TODO 7.2)") {
+    TempDir dir;
+    const fs::path a = dir.path / "Assets", packs = dir.path / "Packages";
+    writeFile(a / "Scenes/Main.scene", "s");
+    AssetDatabase db;
+    REQUIRE(db.open(a, packs)); // no such folder yet
+    CHECK(db.packages().empty());
+
+    writeFile(packs / "studio.talk/package.ayana", "id = studio.talk\nversion = 1.0\n");
+    writeFile(packs / "studio.talk/Assets/Scripts/talk.lua", "x");
+    writeFile(packs / "wrong/package.ayana", "id = other\nversion = 1.0\n");
+    writeFile(packs / "wrong/Assets/x.lua", "x");
+    CHECK_FALSE(db.refresh().empty()); // installed while it's open
+    REQUIRE(db.packages().size() == 1);
+    const std::string path = "Packages/studio.talk/Scripts/talk.lua";
+    REQUIRE(db.find(path));
+    const Guid guid = db.guidOf(path);
+    CHECK(guid);
+    CHECK(db.find(guid)->path == path);
+    CHECK(fs::exists(packs / "studio.talk/Assets/Scripts/talk.lua.meta"));
+    CHECK(readTextFile(db.absolutePath(path)) == "x");
+    CHECK(db.assetPath(db.absolutePath(path)) == path);
+    CHECK(db.assetPath(a / "Scenes/Main.scene") == "Scenes/Main.scene");
+    CHECK(db.assetPath(dir.path / "elsewhere.txt").empty());
+    CHECK(db.children("Packages").size() == 1);
+    CHECK(db.children("Packages/studio.talk").size() == 1);
+    CHECK_FALSE(db.find("Packages/wrong/x.lua"));
+    CHECK(db.refresh().empty());
+
+    // The project's own folder of that path doesn't get in the way.
+    writeFile(a / "Packages/studio.talk/Scripts/talk.lua", "mine");
+    db.refresh();
+    CHECK(readTextFile(db.absolutePath(path)) == "x");
+    CHECK(db.guidOf(path) == guid);
+
+    std::string error;
+    const fs::path pack = dir.path / "game.pak";
+    const std::string inside = "Packages/studio.talk/";
+    REQUIRE(writePack(pack, {{"Assets/Scenes/Main.scene", a / "Scenes/Main.scene"}, {inside + "package.ayana", packs / "studio.talk/package.ayana"},
+        {inside + "Assets/Scripts/talk.lua", packs / "studio.talk/Assets/Scripts/talk.lua"}, {inside + "Assets/Scripts/talk.lua.meta", packs / "studio.talk/Assets/Scripts/talk.lua.meta"}}, error));
+    REQUIRE(mountPack(pack, error));
+    AssetDatabase packed;
+    REQUIRE(packed.open(pack / "Assets", pack / "Packages"));
+    CHECK(packed.guidOf(path) == guid);
+    CHECK(readTextFile(packed.absolutePath(path)) == "x");
+
+    fs::remove_all(packs / "studio.talk"); // removed again
+    CHECK_FALSE(db.refresh().empty());
+    CHECK(db.packages().empty());
 }

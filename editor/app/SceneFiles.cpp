@@ -17,11 +17,7 @@ namespace ayana::editor {
 namespace fs = std::filesystem;
 
 std::string EditorApp::sceneAssetPath() const {
-    if (m_scenePath.empty() || !m_assets.isOpen()) return {};
-    std::error_code ec;
-    const fs::path rel = fs::relative(m_scenePath, m_assets.root(), ec);
-    if (ec || rel.empty() || *rel.begin() == "..") return {};
-    return rel.generic_string();
+    return m_assets.assetPath(m_scenePath);
 }
 
 void EditorApp::updateWindowTitle() {

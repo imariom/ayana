@@ -546,6 +546,10 @@ if(TARGET ayana-build)
     add_test(NAME build_automation
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_build_automation.py $<TARGET_FILE:ayana-build>)
     set_tests_properties(build_automation PROPERTIES TIMEOUT 600)
+    # A game with a package in it, and packaged (TODO 7.2).
+    add_test(NAME package_in_game
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_packages.py $<TARGET_FILE:ayana-build> $<TARGET_FILE:ayana-player> $<$<TARGET_EXISTS:ayana_dotnet>:csharp>)
+    set_tests_properties(package_in_game PROPERTIES LABELS package TIMEOUT 400)
 endif()
 
 # C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.

@@ -255,7 +255,7 @@ int main(int argc, char** argv) {
     std::filesystem::path saveFolder = options.playtest.saveDir; // save.* (D-180); empty: in memory
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
     std::optional<assets::Project> gameProject; // its input actions (D-182)
-    if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir())) {
+    if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir(), project->packagesDir())) {
         // A packaged game has its textures compressed already, beside its assets in the pack (D-266).
         assetDb.setCacheFolder(packaged ? options.projectPath / std::filesystem::path("Imported") : project->cacheDir());
         gameProject = project;
@@ -276,7 +276,7 @@ int main(int argc, char** argv) {
         materials.init(*device, assetDb);
         preloader.init(assetDb, jobs, &textures, &models, &materials);
         if (sound.init()) {
-            sound.setAssetRoot(project->assetsDir());
+            sound.setAssetFinder([&assetDb](std::string_view path) { return assetDb.absolutePath(path); });
             if (options.maxFrames > 0 || options.quiet) sound.setMasterVolume(0.0f); // scripted runs stay quiet
         }
     }

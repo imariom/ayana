@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-404 Packages: a folder in the project (2026-12-30, TODO 7.2 a)
+
+* **`Packages/<id>`** holds a `package.ayana` (what it is, its version, what it needs) and an `Assets` folder. The project can be copied, committed and built
+  with nothing else to fetch.
+* **Its files are assets like the others,** at `Packages/<id>/...`: the asset database is where the paths are told apart, so scenes, prefabs, scripts,
+  sounds, materials and the packaged game know nothing of it. References are by Guid, as everywhere.
+* **C# of all packages is compiled into the game's own assembly.** One build and one hot reload; the price is that two packages can't have
+  a class of the same name in the same namespace.
+* **What can't be used is left out with a reason,** and the rest of the project opens. An id is a safe folder's name on every system, checked before it's part of a path.
+* If a project has files of its own in `Assets/Packages/<id>`, the package wins.
+* **Not here yet:** where packages come from (a folder, a zip, a Git address) and the lock file, C++ in packages, and what they add to the editor.
+
 ## D-403 Dust Relay, and what it asked of the engine (2026-12-30, TODO 7.1 f)
 
 * **One game, not a test scene:** cells to fetch, air that runs out, a friend who helps. Each needs another part of multiplayer: objects that come and go,

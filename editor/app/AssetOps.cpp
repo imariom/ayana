@@ -31,11 +31,6 @@ fs::path uniquePath(const fs::path& dir, const std::string& stem, const std::str
     return p;
 }
 
-std::string relativeTo(const fs::path& root, const fs::path& p) {
-    std::error_code ec;
-    return fs::relative(p, root, ec).generic_string();
-}
-
 } // namespace
 
 void EditorApp::installAssetOps() {
@@ -110,7 +105,7 @@ void EditorApp::installAssetOps() {
         if (!scene::saveSceneFile(s, p, &error, &m_assets, &m_prefabs)) return error;
         m_commands.beginCommand("New Scene " + p.filename().string());
         m_commands.recordCreated(p);
-        log::info("Created {}", relativeTo(m_assets.root(), p));
+        log::info("Created {}", m_assets.assetPath(p));
         applyAssetChanges(m_assets.refresh());
         return {};
     };
@@ -124,7 +119,7 @@ void EditorApp::installAssetOps() {
         if (!scene::saveSceneFile(s, p, &error, &m_assets, &m_prefabs)) return error;
         m_commands.beginCommand("New UI Document " + p.filename().string());
         m_commands.recordCreated(p);
-        log::info("Created {}", relativeTo(m_assets.root(), p));
+        log::info("Created {}", m_assets.assetPath(p));
         applyAssetChanges(m_assets.refresh());
         return {};
     };
@@ -140,9 +135,9 @@ void EditorApp::installAssetOps() {
         f.close();
         m_commands.beginCommand(std::string("New ") + what + " " + p.filename().string());
         m_commands.recordCreated(p);
-        log::info("Created {}", relativeTo(m_assets.root(), p));
+        log::info("Created {}", m_assets.assetPath(p));
         applyAssetChanges(m_assets.refresh());
-        return relativeTo(m_assets.root(), p);
+        return m_assets.assetPath(p);
     };
     ops.newClip = [newText](const std::string& folder) {
         return newText(folder, "New Clip", ".anim", scene::writeClip({}), "Animation Clip");
@@ -201,9 +196,9 @@ void EditorApp::installAssetOps() {
         }
         m_commands.beginCommand("Make Prefab " + p.filename().string());
         m_commands.recordCreated(p);
-        log::info("Created {}", relativeTo(m_assets.root(), p));
+        log::info("Created {}", m_assets.assetPath(p));
         applyAssetChanges(m_assets.refresh());
-        return relativeTo(m_assets.root(), p);
+        return m_assets.assetPath(p);
     };
     ops.writeText = [this](const std::string& path, const std::string& text, const std::string& name) -> std::string {
         if (!m_assets.isOpen()) return "no project";
@@ -335,9 +330,7 @@ void EditorApp::openFile(const std::string& absolutePath) {
     std::string ext = file.extension().string();
     for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     if ((ext == ".scene" || ext == ".prefab" || ext == ".ui") && m_assets.isOpen()) {
-        std::error_code ec;
-        const fs::path rel = fs::relative(file, m_assets.root(), ec);
-        if (!ec && !rel.empty() && *rel.begin() != "..") {
+        if (!m_assets.assetPath(file).empty()) {
             openScene(file.string());
             return;
         }

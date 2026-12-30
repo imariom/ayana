@@ -898,6 +898,12 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - Done when: a package adds a component and an editor panel, and is installed by version; a player adds a mod to a finished game that allows it
   - Depends on: none
   - Approach: packages as extra asset folders with a lock file; editor extensions through the undo system; mods in Lua's sandbox only
+  - [x] a. Packages in a project: assets, scripts and the packaged game (D-404)
+  - [ ] b. Where they come from: a folder, a zip or a Git address, with a lock file
+  - [ ] c. The Package Manager
+  - [ ] d. What a package adds to the editor: panels, menu items, Inspector sections, importers, Scene view tools
+  - [ ] e. Mods for finished games that allow them
+  - [ ] f. The sample Workbench, the manual and a tutorial
 
 - [ ] **7.3 Behavior trees and AI perception** `[2D]` `[3D]` `[L]`
   - Why: reusable enemy logic

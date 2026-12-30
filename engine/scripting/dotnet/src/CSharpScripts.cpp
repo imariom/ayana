@@ -59,9 +59,13 @@ namespace {
 template <typename F>
 void forEachScript(const fs::path& projectRoot, F&& f) {
     std::error_code ec;
-    const fs::path assets = projectRoot / "Assets";
-    for (fs::recursive_directory_iterator it(assets, ec), end; !ec && it != end; it.increment(ec))
-        if (it->is_regular_file(ec) && it->path().extension() == ".cs") f(it->path());
+    std::vector<fs::path> folders{projectRoot / "Assets"};
+    for (fs::directory_iterator it(projectRoot / "Packages", ec), end; !ec && it != end; it.increment(ec)) folders.push_back(it->path() / "Assets");
+    for (const fs::path& folder : folders) {
+        ec.clear();
+        for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_regular_file(ec) && it->path().extension() == ".cs") f(it->path());
+    }
 }
 
 fs::file_time_type writeTime(const fs::path& p) {
@@ -139,7 +143,7 @@ fs::path writeGameProject(const fs::path& projectRoot, const fs::path& managedDi
     <DebugType>portable</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Assets/**/*.cs" />
+    <Compile Include="../../Assets/**/*.cs;../../Packages/*/Assets/**/*.cs" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Ayana.Engine">

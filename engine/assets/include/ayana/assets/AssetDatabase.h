@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ayana/assets/Import.h"
+#include "ayana/assets/Package.h"
 #include "ayana/core/Guid.h"
 #include "ayana/core/Types.h"
 
@@ -70,8 +71,9 @@ std::string metaText(const Guid& guid, const ImportSettings& settings);
 class AssetDatabase {
 public:
     // Scans `root`, a folder on disk or in a mounted pack (core/Files.h; its assets never change). Returns false if
-    // there isn't one.
-    bool open(const std::filesystem::path& root);
+    // there isn't one. `packages` (Project::packagesDir(), which needn't exist) adds the assets of each package in it, as
+    // "Packages/<id>/...": to all who ask, they are assets like the others (D-404).
+    bool open(const std::filesystem::path& root, const std::filesystem::path& packages = {});
     bool isOpen() const { return !m_root.empty(); }
     const std::filesystem::path& root() const { return m_root; }
 
@@ -91,6 +93,9 @@ public:
     std::vector<const AssetInfo*> children(std::string_view folder) const;
     std::vector<const AssetInfo*> all() const;
     std::filesystem::path absolutePath(std::string_view path) const;
+    // The other way: "" for a file that's in neither Assets nor a package's.
+    std::string assetPath(const std::filesystem::path& file) const;
+    const std::vector<Package>& packages() const { return m_packages; } // as of the last scan
 
     // Incremented whenever refresh() finds a change; lets views cache their listings.
     u64 version() const { return m_version; }
@@ -99,6 +104,10 @@ private:
     using Map = std::map<std::string, AssetInfo, std::less<>>;
     Map scan() const;
     Map scanPack() const;
+    void scanFolder(const std::filesystem::path& root, const std::string& prefix, Map& out) const;
+    void scanPackFolder(const std::filesystem::path& root, const std::string& prefix, Map& out) const;
+    void findPackages();
+    void removeOrphans(const std::filesystem::path& root) const;
     // A file written within kRacyWindow before the scan began may be written again in the same clock tick without its
     // write time changing, so its content is hashed; the next scan compares hashes when time and size match (as git
     // does for "racily clean" files, D-162). Returns whether a file whose time and size match `old` changed anyway.
@@ -112,6 +121,9 @@ private:
     static i64 fileClockNow();
 
     std::filesystem::path m_root;
+    std::filesystem::path m_packagesFolder;
+    std::vector<Package> m_packages;
+    std::vector<std::string> m_problems; // said once
     std::filesystem::path m_cache;
     bool m_packed = false;
     Map m_assets;

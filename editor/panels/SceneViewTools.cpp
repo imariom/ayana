@@ -934,7 +934,7 @@ void SceneViewPanel::handleDrop(EditorContext& ctx, ImVec2 min, ImVec2 max) {
                 log::info("Drop a material on an object that shows a mesh, or a style on one that it's for");
         } else if (a) { // every file that was dragged, beside each other
             std::vector<std::string> paths;
-            for (const std::filesystem::path& f : ctx.draggedFiles) paths.push_back(f.lexically_relative(ctx.assets->root()).generic_string());
+            for (const std::filesystem::path& f : ctx.draggedFiles) paths.push_back(ctx.assets->assetPath(f));
             if (std::ranges::find(paths, path) == paths.end()) paths = {path};
             if (paths.size() > 1) ctx.commands->beginStep(std::format("Place {} assets", paths.size()));
             for (const std::string& each : paths) {
