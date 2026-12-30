@@ -967,6 +967,7 @@ void EditorApp::loadSettings() {
     m_ctx.snapMove = m_prefs.snapMove;
     m_ctx.snapAngleDegrees = m_prefs.snapAngle;
     m_ctx.snapScale = m_prefs.snapScale;
+    m_ctx.codeLook = m_prefs.codeLook;
 }
 
 void EditorApp::saveSettings() const {
@@ -999,6 +1000,7 @@ void EditorApp::saveSettings() const {
     p.snapMove = m_ctx.snapMove;
     p.snapAngle = m_ctx.snapAngleDegrees;
     p.snapScale = m_ctx.snapScale;
+    p.codeLook = m_ctx.codeLook;
     if (!p.save(m_settingsDir + "editor-settings.txt")) log::warn("Could not save {}editor-settings.txt", m_settingsDir);
 }
 

@@ -72,6 +72,7 @@ ayana_set_warnings(ayana-mcp)
 add_library(ayana_code STATIC
     code/CodeBuffer.cpp
     code/CodeSyntax.cpp
+    code/CodeSyntaxText.cpp
     code/CodeHelp.cpp
     code/LuaHelp.cpp
     code/ChildProcess.cpp
@@ -179,7 +180,9 @@ add_executable(ayana-editor
     panels/ColliderEdit.cpp
     panels/BehaviorPanel.cpp
     panels/CodePanel.cpp
+    panels/CodePanelBar.cpp
     panels/CodePanelHelp.cpp
+    panels/CodePanelMap.cpp
     panels/MaterialGraphPanel.cpp
     panels/ShaderSettings.cpp
     panels/SpriteSkinEdit.cpp
