@@ -165,7 +165,7 @@ const std::vector<std::string>& builtinLayoutNames() {
 Layout builtinLayout(const std::string& name) {
     Layout l;
     l.name = name;
-    auto viewport = [] { return leaf({"Scene", "Game", "UiDesigner", "SpriteSlicer", "MaterialGraph", "Behavior", "Code"}, true); };
+    auto viewport = [] { return leaf({"Scene", "Game", "UiDesigner", "SpriteSlicer", "MaterialGraph", "Behavior", "Flow", "Code"}, true); };
     // The right column of the other presets: the Inspector, with the Assist panel behind it.
     const auto side = [] {
         auto n = leaf({"Inspector", "Assist"});
@@ -186,7 +186,7 @@ Layout builtinLayout(const std::string& name) {
         auto view = viewport();
         view->selected = "UiDesigner";
         auto files = leaf({"Assets", "FileSystem", "Console", "TilePalette", "Animator", "Timeline", "Profiler", "Network"});
-        l.closed = {"TilePalette", "Animator", "Timeline", "Profiler", "Network", "SourceControl", "Packages", "SpriteSlicer", "MaterialGraph", "Behavior", "Code"}; // tiles and animation aren't UI: kept in place, closed
+        l.closed = {"TilePalette", "Animator", "Timeline", "Profiler", "Network", "SourceControl", "Packages", "SpriteSlicer", "MaterialGraph", "Behavior", "Flow", "Code"}; // tiles and animation aren't UI: kept in place, closed
         auto inspector = leaf({"Inspector", "History", "Assist", "SourceControl", "Packages"});
         auto center = split(ImGuiAxis_Y, S::Second, 216.0f, std::move(view), std::move(files));
         root = split(ImGuiAxis_X, S::First, 236.0f, std::move(left),
@@ -196,7 +196,7 @@ Layout builtinLayout(const std::string& name) {
     }
     // The Animator (D-190) and the Profiler (D-208): next to the Console, opened from Window. The Sprite
     // Slicer (D-213) has the viewport's place, where a sheet has room.
-    l.closed = {"UiElements", "AddElement", "Animator", "Timeline", "Profiler", "Network", "SourceControl", "Packages", "SpriteSlicer", "MaterialGraph", "Behavior", "Code"};
+    l.closed = {"UiElements", "AddElement", "Animator", "Timeline", "Profiler", "Network", "SourceControl", "Packages", "SpriteSlicer", "MaterialGraph", "Behavior", "Flow", "Code"};
     if (name == "2D") {
         // Tile painting: the Tile Palette under the Hierarchy, Assets and Console below.
         auto left = split(ImGuiAxis_Y, S::Ratio, 0.48f, hierarchy(), leaf({"TilePalette"}));
@@ -212,7 +212,7 @@ Layout builtinLayout(const std::string& name) {
                      side());
     } else if (name == "2 by 3") {
         // The Scene view over the Game view, then a column each for the Hierarchy, the files and the Inspector.
-        auto views = split(ImGuiAxis_Y, S::Ratio, 0.5f, leaf({"Scene", "UiDesigner", "SpriteSlicer", "MaterialGraph", "Behavior", "Code"}, true), leaf({"Game"}));
+        auto views = split(ImGuiAxis_Y, S::Ratio, 0.5f, leaf({"Scene", "UiDesigner", "SpriteSlicer", "MaterialGraph", "Behavior", "Flow", "Code"}, true), leaf({"Game"}));
         auto files = leaf({"Assets", "FileSystem", "Console", "TilePalette", "Animator", "Timeline", "Profiler", "Network"});
         auto inspector = leaf({"Inspector", "History", "Assist", "SourceControl", "Packages"});
         root = split(ImGuiAxis_X, S::Second, 314.0f,

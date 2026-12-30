@@ -4,6 +4,7 @@
 #include "EditorApp.h"
 
 #include "flow/FlowScript.h"
+#include "../panels/FlowPanel.h"
 
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
@@ -11,9 +12,11 @@
 #include <ayana/scene/ScriptList.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <map>
 
 namespace ayana::editor {
 namespace fs = std::filesystem;
@@ -107,6 +110,15 @@ std::string EditorApp::flowTrouble(const EditorContext::FlowWritten& w) const {
 void EditorApp::installFlowOps() {
     auto& ops = m_ctx.flow;
     ops.catalog = [this]() -> const flow::Catalog& { return flowCatalog(); };
+    ops.look = [this](const std::string& path, const flow::Graph& graph) {
+        EditorContext::FlowWritten out;
+        const fs::path file = m_assets.absolutePath(path);
+        out.script = flowScript(file, graph.language);
+        const auto there = readTextFile(out.script);
+        if (there && !isOf(*there, file.stem().string())) out.state = EditorContext::FlowWritten::State::Taken;
+        else if (there && flow::changedByHand(*there)) out.state = EditorContext::FlowWritten::State::ByHand;
+        return out;
+    };
     ops.trouble = [this](const EditorContext::FlowWritten& w) { return flowTrouble(w); };
     ops.script = [this](const std::string& path) -> std::optional<std::pair<scene::ScriptLanguage, std::string>> {
         const fs::path file = m_assets.absolutePath(path);
@@ -123,6 +135,7 @@ void EditorApp::installFlowOps() {
         const fs::path file = m_assets.absolutePath(path);
         const std::optional<std::string> before = readTextFile(file);
         const std::string text = flow::write(graph);
+        const flow::Graph was = before ? flow::readGraph(*before).graph : graph;
         m_commands.beginStep(step);
         if (before != text) {
             if (!put(file, text)) {
@@ -134,6 +147,7 @@ void EditorApp::installFlowOps() {
             m_commands.recordWrite(file, before, text);
         }
         out = writeFlowScript(file, graph, overHand);
+        if (out.state == EditorContext::FlowWritten::State::Written) flowReplaced(file, was, graph);
         m_commands.endStep();
         m_flowSaved = path; // what's wrong with it is for the caller to say
         applyAssetChanges(m_assets.refresh());
@@ -163,6 +177,42 @@ void EditorApp::installFlowOps() {
         log::info("Created {}, which writes {}", m_assets.assetPath(file), written.script.filename().string());
         return m_assets.assetPath(file);
     };
+}
+
+// Inside the step that saved it: when the graph writes another language now, or its variables have other names, the objects of the open scene keep
+// what they had set. The script in the language before goes, unless something else may still use it.
+void EditorApp::flowReplaced(const fs::path& file, const flow::Graph& was, const flow::Graph& now) {
+    const std::string name = file.stem().string();
+    std::map<std::string, std::string, std::less<>> called; // in the script: before, now
+    if (was.variables.size() == now.variables.size()) {
+        const auto before = flow::writeScript(was, flowCatalog(), name).shown, after = flow::writeScript(now, flowCatalog(), name).shown;
+        for (usize i = 0; i < was.variables.size(); ++i) { // a variable keeps its place
+            const auto a = before.find(was.variables[i].name), b = after.find(now.variables[i].name);
+            if (a != before.end() && b != after.end() && a->second != b->second) called[a->second] = b->second;
+        }
+    }
+    if (was.language == now.language && called.empty()) return;
+    const fs::path old = flowScript(file, was.language), script = flowScript(file, now.language);
+    const auto source = [&](const fs::path& p, flow::Language l) { return l == flow::Language::Lua ? m_assets.assetPath(p) : p.stem().string(); };
+    const std::string from = source(old, was.language), to = source(script, now.language);
+    for (const scene::EntityId e : m_scene.all())
+        if (auto* list = m_scene.get<scene::Scripts>(e))
+            for (scene::ScriptEntry& entry : list->entries) {
+                if (entry.language != scriptLanguage(was.language) || scene::scriptSource(entry) != from) continue;
+                entry.language = scriptLanguage(now.language);
+                entry.path = now.language == flow::Language::Lua ? to : std::string();
+                entry.className = now.language == flow::Language::Lua ? std::string() : to;
+                for (scene::ScriptProperty& p : entry.properties)
+                    if (const auto n = called.find(p.name); n != called.end()) p.name = n->second;
+            }
+    if (was.language == now.language) return;
+    const auto text = readTextFile(old);
+    if (!text || !isOf(*text, name) || flow::changedByHand(*text)) return;
+    std::string wanted = from;
+    if (was.language == flow::Language::Lua)
+        if (const assets::AssetInfo* a = m_assets.find(from)) wanted = a->guid.toString(); // as scenes name it (D-034)
+    if (warnOfUsers(wanted, from)) return;
+    if (const std::string error = m_commands.removeToStaging(old); !error.empty()) log::warn("{}: {}", old.filename().string(), error);
 }
 
 // Graphs that changed on disk: fetched with Git, or written in another editor. One saved here has its script already.
@@ -214,12 +264,12 @@ void EditorApp::flowRenamed(const fs::path& from, const fs::path& to, const std:
             for (scene::ScriptEntry& entry : list->entries)
                 if (entry.language == scriptLanguage(graph.language) && entry.className == was) entry.className = is, ++changed;
     if (changed) log::info("{} is {} now: {} object(s) follow", was, is, changed);
-    warnOfUsers(was);
+    warnOfUsers(was, was);
 }
 
 // Scenes and prefabs that aren't open name a C# or C++ class: it's said which, and they're left as they are.
-void EditorApp::warnOfUsers(const std::string& className) {
-    const std::string wanted = std::format("\"{}\"", className);
+// True when there are any.
+bool EditorApp::warnOfUsers(const std::string& wanted, const std::string& script) {
     std::string files;
     for (const assets::AssetInfo* a : m_assets.all()) {
         if (a->type != assets::AssetType::Scene && a->type != assets::AssetType::Prefab) continue;
@@ -227,7 +277,27 @@ void EditorApp::warnOfUsers(const std::string& className) {
         if (file.string() == m_scenePath) continue;
         if (const auto text = readTextFile(file); text && text->find(wanted) != std::string::npos) files += (files.empty() ? "" : ", ") + a->path;
     }
-    if (!files.empty()) log::warn("{} may still be used in {}: open them, and choose the script again", className, files);
+    if (!files.empty()) log::warn("{} may still be used in {}: open them, and choose the script again", script, files);
+    return !files.empty();
+}
+
+// In the Flow panel; `line` of the file: the node that's there is selected.
+void EditorApp::openFlow(const std::string& path, u32 line) {
+    m_ctx.selectedAsset = path;
+    showPanel("Flow");
+    if (!line || !m_flowPanel) return;
+    const auto text = readTextFile(m_assets.absolutePath(path));
+    if (!text) return;
+    int node = 0;
+    usize at = 0;
+    for (u32 i = 1; i <= line && at < text->size(); ++i) {
+        const usize end = std::min(text->find('\n', at), text->size());
+        const std::string_view words = std::string_view(*text).substr(at, end - at);
+        if (words.starts_with("node ")) node = std::atoi(std::string(words.substr(5)).c_str());
+        else if (!words.empty() && words[0] != ' ') node = 0;
+        at = end + 1;
+    }
+    if (node) m_flowPanel->select(node);
 }
 
 } // namespace ayana::editor

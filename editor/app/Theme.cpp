@@ -51,6 +51,9 @@ ThemeColors makeShared() {
     c.wirePair = H(0x6FD3A8);
     c.wireColor = H(0xFFC24B);
     c.wireFour = H(0xDB93EE);
+    c.wireText = H(0x7CB8FF);
+    c.wireBool = H(0xFF8A7A);
+    c.wireStep = H(0xF0F0F4);
     c.codeKeyword = H(0xDB93EE);
     c.codeConstant = H(0xF29A63);
     c.codeType = H(0x45CFDE);
@@ -150,6 +153,9 @@ ThemeColors makeLightGray() {
     c.wirePair = H(0x2A9D6F);
     c.wireColor = H(0xC47A00);
     c.wireFour = H(0x9636B4);
+    c.wireText = H(0x2F6FC4);
+    c.wireBool = H(0xC2452F);
+    c.wireStep = H(0x2A2A32);
     c.codeKeyword = H(0x8A2BA8); // darker, to be read on light gray
     c.codeConstant = H(0xA8480F);
     c.codeType = H(0x0A6B7B);

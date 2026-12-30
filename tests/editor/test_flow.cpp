@@ -2,6 +2,7 @@
 // language is tested by playing it: tests/gameplay/flow_*.
 #include <doctest/doctest.h>
 
+#include "FlowEdit.h"
 #include "FlowGraph.h"
 #include "FlowNodes.h"
 #include "FlowScript.h"
@@ -151,4 +152,65 @@ TEST_CASE("everything a script can do is a Flow node") {
     Catalog none;
     CHECK_FALSE(none.addManifest("{"));
     CHECK_FALSE(none.addManifest("{\"functions\": 3, \"types\": []}"));
+}
+
+TEST_CASE("a wire goes where it fits") {
+    Graph g;
+    const int tag = g.add("object.tag", {}), equals = g.add("equals", {}), sum = g.add("add", {}), other = g.add("add", {}), condition = g.add("if", {}), start = g.add("start", {}),
+              place = g.add("object.position", {});
+    CHECK(connect(g, catalog(), tag, "result", equals, "a").empty());
+    CHECK(connect(g, catalog(), equals, "result", condition, "condition").empty());
+    CHECK(connect(g, catalog(), tag, "result", condition, "condition") == "It takes yes or no, not a text");
+    CHECK(g.find(condition)->from["condition"].node == equals); // the one that was there stays
+    CHECK(connect(g, catalog(), sum, "result", other, "a").empty());
+    CHECK(connect(g, catalog(), other, "result", sum, "a") == "That would go round in a circle");
+    CHECK(connect(g, catalog(), sum, "result", sum, "a") == "That would go round in a circle");
+    CHECK_FALSE(connect(g, catalog(), sum, "nothing", other, "a").empty());
+    // What was typed gives way to what's connected.
+    g.find(sum)->values["b"] = Value::of(2.0);
+    CHECK(connect(g, catalog(), place, "result", sum, "a").empty());
+    CHECK_FALSE(g.find(sum)->values.contains("b"));
+    CHECK(typeOf(g, catalog(), *g.find(sum), *catalog().find("add")->output("result")) == Type::Vector);
+    // What comes next.
+    CHECK(follow(g, catalog(), start, "then", condition).empty());
+    CHECK(follow(g, catalog(), start, "then", tag) == "Only a step can come next");
+    CHECK_FALSE(follow(g, catalog(), tag, "then", condition).empty());
+    CHECK(g.find(start)->then["then"] == condition);
+    CHECK(inputFor(*catalog().find("if"), Type::Bool)->name == "condition");
+    CHECK(inputFor(*catalog().find("if"), Type::Vector) == nullptr);
+    CHECK(outputFor(*catalog().find("split"), Type::Number)->name == "x");
+}
+
+TEST_CASE("copied nodes keep their wires") {
+    Graph g;
+    const int start = g.add("start", {}), wait = g.add("wait", {}), say = g.add("print", {}), name = g.add("object.name", {});
+    g.find(start)->then["then"] = wait, g.find(wait)->then["then"] = say;
+    g.find(say)->from["message"] = {name, "result"};
+    const auto made = duplicate(g, {wait, say});
+    REQUIRE(made.size() == 2);
+    CHECK(g.nodes.size() == 6);
+    CHECK(g.find(made.at(wait))->then["then"] == made.at(say));
+    CHECK(g.find(made.at(say))->from["message"].node == name); // from outside: the same
+    CHECK(g.find(start)->then["then"] == wait);
+    CHECK(duplicate(g, {99}).empty());
+}
+
+TEST_CASE("a variable is renamed wherever it's used") {
+    ReadGraph r = readGraph("flow 1\nvariable speed number 2\n  shown\n  range 0 5 1\nvariable score number 0\nnode 1 update 0 0\n  then -> 2\nnode 2 change 0 0\n  variable = \"score\"\n"
+                            "  by <- 3 result\nnode 3 get 0 0\n  variable = \"speed\"\n");
+    REQUIRE(r.problems.empty());
+    CHECK(renameVariable(r.graph, "speed", "score") == "score_2");
+    CHECK(renameVariable(r.graph, "score_2", "jump speed!") == "jump_speed");
+    CHECK(renameVariable(r.graph, "nobody", "x").empty());
+    CHECK(freeVariableName(r.graph, "2 fast") == "value_2_fast");
+    CHECK(freeVariableName(r.graph, "") == "value");
+    for (const Language l : {Language::Lua, Language::CSharp, Language::Cpp}) {
+        const Script s = writeScript(r.graph, catalog(), "Test", l);
+        CHECK(s.problems.empty());
+        CHECK(s.shown.at("jump_speed") == (l == Language::Lua ? "jump_speed" : l == Language::CSharp ? "JumpSpeed" : "jumpSpeed")); // what an object's own value is kept by
+        CHECK_FALSE(s.shown.contains("score"));
+    }
+    setVariableType(r.graph, *r.graph.variable("jump_speed"), Type::Object);
+    CHECK_FALSE(r.graph.variable("jump_speed")->shown);
+    CHECK(r.graph.variable("jump_speed")->max == 0.0);
 }

@@ -60,6 +60,8 @@ public:
     std::optional<std::string> unsavedText(const std::filesystem::path& file) const; // when there are changes here
     void written(const std::filesystem::path& file, const std::string& text);        // by an accepted Proposal: it's what's here now, saved
 
+    static Color tokenColor(CodeToken t);
+
     // For scripted checks.
     const CodeBuffer* buffer() const { return m_shown < m_files.size() ? &m_files[m_shown]->text : nullptr; }
     usize files() const { return m_files.size(); }
@@ -186,7 +188,6 @@ private:
     float mapWidth(const EditorContext& ctx, float room) const;
     void drawMap(EditorContext& ctx, File& f, ImVec2 min, ImVec2 max);
     void setTextSize(EditorContext& ctx, float size);
-    static Color tokenColor(CodeToken t);
     float m_mapHeldAt = 0.0f, m_mapHeldFrom = 0.0f; // where the mouse went down on it, and what was in view then
     float m_turned = 0.0f;                          // the wheel, less than a step
 

@@ -21,6 +21,7 @@
 #include "../panels/SceneViewPanel.h"
 #include "../panels/AnimatorPanel.h"
 #include "../panels/BehaviorPanel.h"
+#include "../panels/FlowPanel.h"
 #include "../panels/CodePanel.h"
 #include "../panels/MaterialGraphPanel.h"
 #include "../panels/TimelinePanel.h"
@@ -519,6 +520,9 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<AnimatorPanel>()); // M3-G step 18
     m_panels.back()->open = false;                          // closed until Window > Animator (D-190)
     m_panels.push_back(std::make_unique<MaterialGraphPanel>()); // closed by itself until a graph is opened (TODO 6.1)
+    auto flowPanel = std::make_unique<FlowPanel>(); // and until a graph is (TODO 8.6)
+    m_flowPanel = flowPanel.get();
+    m_panels.push_back(std::move(flowPanel));
     m_panels.push_back(std::make_unique<BehaviorPanel>());      // and this one, until a behavior is (TODO 7.3)
     m_panels.push_back(std::make_unique<CodePanel>());          // and this one, until a script is (TODO 8.1)
     m_codePanel = static_cast<CodePanel*>(m_panels.back().get());
@@ -2807,7 +2811,7 @@ void EditorApp::drawDockSpace() {
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
             if ((id.starts_with("Ext.") || id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph" || id == "Behavior" || id == "Code") &&
+                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph" || id == "Behavior" || id == "Flow" || id == "Code") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }
@@ -2844,8 +2848,11 @@ void EditorApp::drawDockSpace() {
         saveSettings();
     }
     if (!m_options.openFiles.empty() && m_project) {
-        for (const std::string& file : m_options.openFiles)
-            if (!openCode(m_project->root / file)) log::error("Can't open {}", file);
+        for (const std::string& file : m_options.openFiles) {
+            const std::string graph = file.ends_with(".flow") ? m_assets.assetPath(m_project->root / file) : std::string();
+            if (!graph.empty()) openFlow(graph, 0);
+            else if (!openCode(m_project->root / file)) log::error("Can't open {}", file);
+        }
         m_options.openFiles.clear();
     }
     m_layoutBuilt = true;

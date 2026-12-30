@@ -296,6 +296,8 @@ void EditorApp::openDiagnostic(const Diagnostic& d) {
         const fs::path inside = fileError || rootError ? fs::path() : real.lexically_relative(root);
         if (!inside.empty() && *inside.begin() != "..") file = m_project->root / inside;
     }
+    if (file.extension() == ".flow" && m_assets.isOpen())
+        if (const std::string path = m_assets.assetPath(file); !path.empty()) return openFlow(path, d.line);
     if (!m_prefs.scriptEditor.empty()) {
         if (!runExternalTool(m_prefs.scriptEditor, file.string(), d.line, d.column))
             log::error("Couldn't run: {}", m_prefs.scriptEditor);
@@ -345,6 +347,7 @@ void EditorApp::openAsset(const std::string& path) {
         m_ctx.selectedAsset = path;
         showPanel("Behavior");
         return;
+    case AssetType::Flow: openFlow(path, 0); return;
     case AssetType::Material: // its settings are in the Inspector
     case AssetType::Terrain:  // it's shaped in the scene
     case AssetType::NavMesh:  // and nothing else can read this one

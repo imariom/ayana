@@ -3,6 +3,7 @@
 #include "FlowGraph.h"
 #include "FlowNodes.h"
 
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,6 +15,7 @@ namespace ayana::flow {
 struct Script {
     std::string text;
     std::vector<int> nodes; // for each line of the text, the node it came from; 0: none
+    std::map<std::string, std::string> shown; // the variables that are in the Inspector: what each is called there
     std::vector<Problem> problems; // with one, it isn't to be run
     int nodeAt(int line) const { return line >= 1 && line <= static_cast<int>(nodes.size()) ? nodes[static_cast<usize>(line - 1)] : 0; } // from 1
 };
