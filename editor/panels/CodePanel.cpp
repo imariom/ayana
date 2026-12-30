@@ -507,9 +507,11 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
     const bool hovered = ImGui::IsItemHovered(), activated = ImGui::IsItemActivated();
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const bool overGutter = mouse.x < left + gutter;
-    const int mouseRow = std::clamp(static_cast<int>(std::floor((mouse.y - origin.y - 4.0f) / row)), 0, rowCount() - 1);
+    // Kept in range before it's a whole number: without a mouse, its place is -FLT_MAX.
+    const auto rowAt = [&](float y) { return static_cast<int>(std::clamp((y - origin.y - 4.0f) / row, 0.0f, static_cast<float>(rowCount() - 1))); };
+    const int mouseRow = rowAt(mouse.y);
     const auto posAt = [&](ImVec2 p) {
-        const int r = std::clamp(static_cast<int>(std::floor((p.y - origin.y - 4.0f) / row)), 0, rowCount() - 1);
+        const int r = rowAt(p.y);
         return CodePos{lineAt(r), columnAt(t.lines()[at(lineAt(r))], (p.x - textX) / letter, tab)};
     };
     if (hovered && !overGutter) ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
