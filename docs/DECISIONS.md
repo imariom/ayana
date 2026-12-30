@@ -4150,6 +4150,23 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-403 Dust Relay, and what it asked of the engine (2026-12-30, TODO 7.1 f)
+
+* **One game, not a test scene:** cells to fetch, air that runs out, a friend who helps. Each needs another part of multiplayer: objects that come and go,
+  values, messages, a camera of one's own, joining late, leaving with a cell on the back.
+* **The desert explorer, lighter.** The owner's character is 57 MB in fifteen files, 50 of them pictures. `make_explorer.py` puts the pieces on their one
+  skeleton, keeps each clip once and makes the pictures smaller: 7.4 MB. The pieces stay parts with their names, so gear can still be taken off. The other
+  samples of the milestone use the same file.
+* **`net.address()`** is new: a host has to tell the others what to type. It's the computer's address on its own network, a home's or an office's kind first,
+  and never a tunnel's (a VPN's), where nobody in the room gets in. It asks the system, not a service on the internet.
+* **`net.player_name` still knows who left,** or "Ben left" couldn't be said.
+* **Standing still, two computers away.** A joined character that stood on the ground kept hopping by a few millimeters: the host's answer about a
+  fall that was over pushed it up, which made the next difference. Now a fall that the host has ended is none to put right, and two
+  characters on the ground less than 3 cm apart in height are at the same one. Before, a jump could be missed because the character was "in the air".
+* **A script's second is its own.** The limit against endless loops counted the engine's time to read a model that a script asked for, which on a busy
+  or slow computer stopped the explorer's script for good. Reading and importing files is left out of it now.
+* Not in the sample: more than four players, and voice.
+
 ## D-402 Play with several players (2026-12-30, TODO 7.1 e)
 
 * **The others are `ayana-player` windows,** not more games inside the editor: each has its own keyboard focus, scripts and memory, as on another

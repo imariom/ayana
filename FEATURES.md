@@ -41,7 +41,7 @@ Last checked against the code on 2026-12-30.
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
 | **All** | **127** | **66** |
 
-**Still to build:** 12 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 11 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -190,6 +190,7 @@ Last checked against the code on 2026-12-30.
 | Timers, events and waiting | `wait` in Lua, `await` in C# | D-176 | |
 | Scenes and objects | Load, add and unload scenes, prefabs by path, objects that survive | D-178, D-179 | |
 | Save data | By key or by file, never half written | D-180 | |
+| Multiplayer | One hosts, others join by address: shared objects and values, characters that answer at once in spite of lag, messages, a server without a window, and Play with 2 to 4 players in the editor | D-398 to D-403, [Dust Relay](docs/samples/dust-relay.md) | Joining over the internet by a code; judging a shot by what the player saw; tried on one computer only |
 | Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
 | Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | A camera that draws into a texture |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
@@ -247,7 +248,6 @@ The order within a group isn't a promise. The four under Gameplay are in progres
 | [Behavior trees and AI perception](#behavior-trees-and-ai-perception) | Gameplay | `L` | Reusable enemy logic |
 | [Gameplay frameworks](#gameplay-frameworks) | Gameplay | `XL` | Abilities, inventory, quests and dialogue recur in many games |
 | [Plugin API, packages and mods](#plugin-api-packages-and-mods) | Gameplay | `XL` | Lets others extend the editor and games |
-| [Multiplayer](#multiplayer) | Gameplay | `XL` | A common request that is hard to add late |
 
 ## Reaching players
 
@@ -370,16 +370,6 @@ Size `XL`, task [7.2](TODO.md#milestone-7-together-and-extended).
 * **Done when:** a package can add a component and an editor panel, and be installed by version
 * **Depends on:** 0.13
 * **Approach:** start with script packages
-
-### Multiplayer
-
-Size `XL`, task [7.1](TODO.md#milestone-7-together-and-extended).
-
-* **Why:** a common request that is hard to add late
-* **Current state:** works on one network: connection, shared objects, movement, scripts and the editor (D-398 to D-402); the sample and the manual are left
-* **Done when:** two players share a scene with prediction under simulated lag
-* **Depends on:** none
-* **Approach:** GameNetworkingSockets (BSD) and replicated fields in the manifest; the host decides
 
 ## Not in any plan yet
 

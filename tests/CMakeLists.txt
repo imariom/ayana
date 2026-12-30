@@ -232,6 +232,11 @@ if(TARGET ayana-player)
     add_test(NAME sample_waterside
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_waterside.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_waterside PROPERTIES LABELS sample TIMEOUT 240)
+    if(AYANA_NETWORK)
+        add_test(NAME sample_dustrelay
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_dustrelay.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+        set_tests_properties(sample_dustrelay PROPERTIES LABELS sample TIMEOUT 240)
+    endif()
 endif()
 if(TARGET ayana-editor)
     add_test(NAME smoke_editor

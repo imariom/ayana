@@ -1,0 +1,37 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Cell"
+
+entity 6c2e018eb5f50c89633d8f699a8f1f3c {
+  EntityInfo { name "Cell" tag "Cell" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  NetworkObject { movement false }
+}
+
+entity 7256c8b3dfa667766bb6537f9a541880 {
+  parent 6c2e018eb5f50c89633d8f699a8f1f3c
+  EntityInfo { name "Cell Base" }
+  Transform { position (0 0.08 0) rotation (0 0 0 1) scale (0.62 0.16 0.62) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.12 0.11 0.12) roughness 0.5 metallic 0.7 } }
+}
+
+entity 13063fd364883ae6347abb76b0f3a606 {
+  parent 6c2e018eb5f50c89633d8f699a8f1f3c
+  EntityInfo { name "Cell Core" }
+  Transform { position (0 0.45 0) rotation (0 0 0 1) scale (0.34 0.6 0.34) }
+  MeshRenderer { mesh Cylinder materialAsset @2398c4b5d67e5e6b2f8c855f7bfb94e7 "Materials/cell.material" }
+}
+
+entity eebdce9172e21008a6212fc3ba5f947c {
+  parent 6c2e018eb5f50c89633d8f699a8f1f3c
+  EntityInfo { name "Cell Top" }
+  Transform { position (0 0.79 0) rotation (0 0 0 1) scale (0.46 0.1 0.46) }
+  MeshRenderer { mesh Cylinder material { baseColor (0.12 0.11 0.12) roughness 0.5 metallic 0.7 } }
+}
+
+entity f8dfd22b707d990e42c54c65ff733446 {
+  parent 6c2e018eb5f50c89633d8f699a8f1f3c
+  EntityInfo { name "Cell Light" }
+  Transform { position (0 1.2 0) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (0.65 0.4 1) intensity 9 range 9 shadows false }
+}
