@@ -55,10 +55,10 @@ def main(player: str, repo: str) -> int:
                                          *(a for h in holds for a in ("--hold", h)), *(a for w in watch for a in ("--watch", w))], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
             try:
                 wait("The storm is coming|on port")
-                # Ben runs 17 ahead to the cell and carries it back; Cleo stays at the relay. He's still there when she stops, also when she was slow to start.
-                ben = join("Ben", 28, "w@4-7.9", "e@8.2-8.4", "s@8.8-15.6", "e@16-16.2")
+                # Ben runs 17 ahead, to the cell itself so that half a second more or less is no matter on a busy computer, and carries it back; Cleo stays at the relay. He's still there when she stops, also when she was slow to start.
+                ben = join("Ben", 28, "w@4-8.3", "e@8.6-8.8", "s@9.1-16.4", "e@16.8-17")
                 wait("Ben is here")
-                cleo = join("Cleo", 18.5)
+                cleo = join("Cleo", 19.5)
                 seen = {}
                 for name, one in (("Ben", ben), ("Cleo", cleo)):
                     out, err = one.communicate(timeout=90)
