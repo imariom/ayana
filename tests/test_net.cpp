@@ -252,10 +252,10 @@ TEST_CASE("a bad connection: what's sure arrives, in order" * doctest::skip(!ava
             if (v >= 100000) ++loose;
             else order = order && v == next++;
         }
-        return next == kMany;
+        return next == kMany && loose > kMany / 2; // those may still be on their way when the last sure one is here
     }));
     CHECK(order);
-    CHECK((loose > kMany / 2 && loose <= kMany));
+    CHECK_MESSAGE((loose > kMany / 2 && loose <= kMany), loose);
     party.until([&] { return ann.quality(kHost).pingMs > 0; });
     CHECK(ann.quality(kHost).pingMs >= 95);
     simulate({});
