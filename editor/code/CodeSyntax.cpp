@@ -200,6 +200,16 @@ std::vector<CodeSpan> colorLine(CodeLanguage language, std::string_view s, CodeS
         state = {};
         return end;
     };
+    // Whether the word at `from` is a value's name and not a type: "float Speed", "Speed = 2", "row = Down;".
+    const auto named = [&](usize from, char follows) {
+        usize before = from;
+        while (before > 0 && space(s[before - 1])) --before;
+        const CodeSpan* last = spans.empty() ? nullptr : &spans.back();
+        const bool beside = last && static_cast<usize>(last->to) == before && before < from;
+        if (beside && last->token == CodeToken::Type) return true;
+        const bool import = s.substr(s.find_first_not_of(" \t")).starts_with("using");
+        return !import && (follows == '=' || follows == ';' || follows == ')');
+    };
     if (state.kind != CodeState::Kind::None) i = goOn(0, 0);
 
     while (i < s.size()) {
@@ -329,7 +339,7 @@ std::vector<CodeSpan> colorLine(CodeLanguage language, std::string_view s, CodeS
             else if (!member && has(rules.constants, word)) add(i, end, CodeToken::Constant);
             else if (!member && has(rules.types, word) && !(lua && (follows == '.' || follows == '('))) add(i, end, CodeToken::Type);
             else if (!json && follows == '(') add(i, end, CodeToken::Function);
-            else if ((sharp || cpp) && !member && std::isupper(static_cast<unsigned char>(c)) && std::ranges::any_of(word, [](char x) { return x >= 'a' && x <= 'z'; })) add(i, end, CodeToken::Type);
+            else if ((sharp || cpp) && !member && !named(i, follows) && std::isupper(static_cast<unsigned char>(c)) && std::ranges::any_of(word, [](char x) { return x >= 'a' && x <= 'z'; })) add(i, end, CodeToken::Type);
             i = end;
             continue;
         }

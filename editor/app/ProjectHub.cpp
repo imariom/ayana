@@ -2,6 +2,8 @@
 
 #include "EditorApp.h"
 
+#include "../panels/CodePanel.h"
+
 #include <ayana/scene/Localization.h>
 #include "EditorCommands.h"
 #include "Fonts.h"
@@ -146,6 +148,7 @@ void EditorApp::closeProject() {
     m_recovery.close(true); // the project is left properly: nothing to recover
     m_foundCopies.clear();
     m_recoveryText.clear();
+    if (m_codePanel) m_codePanel->closeAll();
     m_cppModule.unload(); // the project's game code goes with it
     m_ctx.nativeClasses.clear();
     m_ctx.csharpClasses.clear();

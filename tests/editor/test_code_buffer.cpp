@@ -286,7 +286,10 @@ TEST_CASE("code colors: Lua, C# and C++") {
     CHECK(colorsOf(L::Lua, "b ]] end", &state) == "b ]]:O end:K");
     CHECK(colorsOf(L::Lua, "s = [==[ ]] ]==] .. 1") == "[==[ ]] ]==]:S 1:N");
 
-    CHECK(colorsOf(L::CSharp, "public float Speed = 0x1F;") == "public:K float:T Speed:T 0x1F:N");
+    CHECK(colorsOf(L::CSharp, "public float Speed = 0x1F;") == "public:K float:T 0x1F:N");
+    CHECK(colorsOf(L::CSharp, "using Ayana;") == "using:K Ayana:T");
+    CHECK(colorsOf(L::CSharp, "class Coin : Behaviour") == "class:K Coin:T Behaviour:T");
+    CHECK(colorsOf(L::CSharp, "Entity Slash = Entity.None; Row = Down;") == "Entity:T Entity:T");
     CHECK(colorsOf(L::CSharp, "Print($\"a {F(\"b\")} {{\");") == "Print:F $\"a {F(\"b\")} {{\":S");
     CHECK(colorsOf(L::CSharp, "var s = @\"c:\\\"; // x") == "var:K @\"c:\\\":S // x:O");
     state = {};

@@ -3,6 +3,8 @@
 
 #include "../panels/SceneGeometry.h"
 #include "EditorApp.h"
+
+#include "../panels/CodePanel.h"
 #include "Widgets.h"
 
 #include "ayana/assets/MapFile.h"
@@ -91,7 +93,7 @@ void EditorApp::openScene(const std::string& absolutePath) {
             m_focusPanels = {"UiDesigner"};
             m_focusFrames = 2;
         }
-    });
+    }, false);
 }
 
 void EditorApp::openSceneDialog() {
@@ -157,11 +159,12 @@ void EditorApp::newScene() {
             math::quat::fromEuler({math::radians(-50.0f), math::radians(30.0f), 0.0f});
         setScene(std::move(s), {});
         log::info("New scene");
-    });
+    }, false);
 }
 
-void EditorApp::confirmDiscard(std::function<void()> action) {
-    if (!m_commands.dirty() || m_options.maxFrames > 0 || m_checks.active()) { // scripted runs never block on a dialog
+void EditorApp::confirmDiscard(std::function<void()> action, bool files) {
+    m_discardFiles = files && m_codePanel && !m_codePanel->unsaved().empty();
+    if ((!m_commands.dirty() && !m_discardFiles) || m_options.maxFrames > 0 || m_checks.active()) { // scripted runs never block on a dialog
         action();
         return;
     }
@@ -182,7 +185,12 @@ void EditorApp::drawSceneDialogs() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {16.0f, 14.0f});
     ImGui::SetNextWindowSize({400.0f, 0.0f});
     if (ui::beginDialog("Unsaved Changes", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings, false)) {
-        ImGui::TextWrapped("Save changes to %s before continuing?", m_ctx.sceneFile.c_str());
+        std::vector<std::string> names = m_discardFiles ? m_codePanel->unsaved() : std::vector<std::string>{};
+        if (m_commands.dirty()) names.insert(names.begin(), m_ctx.sceneFile);
+        std::string what;
+        for (usize i = 0; i < names.size() && i < 5; ++i) what += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
+        if (names.size() > 5) what += std::format(" and {} more", names.size() - 5);
+        ImGui::TextWrapped("Save changes to %s before continuing?", what.c_str());
         ImGui::Dummy({0, 8.0f});
         auto finish = [this](bool run) {
             std::function<void()> action = std::move(m_afterDiscard);
@@ -199,7 +207,9 @@ void EditorApp::drawSceneDialogs() {
         ImGui::SameLine();
         if (ui::primaryButton("##save", nullptr, "Save", {80.0f, m.inputHeight})) {
             // Unsaved files ask for a location first; continue only once saved.
-            if (!m_scenePath.empty()) finish(saveScene());
+            if (m_discardFiles && !m_codePanel->saveAll(m_ctx)) finish(false);
+            else if (!m_commands.dirty()) finish(true);
+            else if (!m_scenePath.empty()) finish(saveScene());
             else {
                 finish(false);
                 saveSceneAs();
