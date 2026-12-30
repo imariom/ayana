@@ -72,6 +72,7 @@ void TextureCache::init(rhi::Device& device, const assets::AssetDatabase& databa
 
 const BuiltAtlas::Entry* TextureCache::builtEntry(std::string_view path) const {
     const auto it = m_built.entries.find(std::string(path));
+    if (m_database && m_database->replaced(path)) return nullptr; // the page has the game's own (D-408)
     return it == m_built.entries.end() ? nullptr : &it->second;
 }
 

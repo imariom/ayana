@@ -1,3 +1,4 @@
+#include <ayana/assets/Mods.h>
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/assets/Image.h>
 #include <ayana/assets/Package.h>
@@ -480,6 +481,65 @@ TEST_CASE("package files: ids, versions, needs, and what isn't one (TODO 7.2)") 
     CHECK(unmetNeeds({*p, quests}, "0.1.0").empty());
     quests.engine = "0.2";
     CHECK(unmetNeeds({*p, quests}, "0.1.0").size() == 1);
+}
+
+TEST_CASE("a player's mods: their files, the game's they replace, and what isn't used (D-408)") {
+    TempDir dir;
+    const fs::path a = dir.path / "Assets", at = dir.path / "Mods";
+    writeFile(a / "Data/words.txt", "the game's");
+    writeFile(a / "Scripts/main.lua", "game");
+    writeFile(dir.path / "secret.txt", "secret");
+    writeFile(at / "ann.hats/package.ayana", "id = ann.hats\nname = Hats\nversion = 1.0\n");
+    writeFile(at / "ann.hats/Assets/Scripts/main.lua", "x");
+    writeFile(at / "ann.hats/Assets/Scripts/Evil.cs", "x");
+    writeFile(at / "ann.hats/Assets/Look.slang", "x");
+    writeFile(at / "ann.hats/Assets/run.exe", "x");
+    writeFile(at / "ann.hats/Replace/Data/words.txt", "Ann's");
+    writeFile(at / "ann.hats/Replace/Data/none.txt", "x");
+    writeFile(at / "ben.words/package.ayana", "id = ben.words\nversion = 2.0\n");
+    writeFile(at / "ben.words/Replace/Data/words.txt", "Ben's");
+    writeFile(at / "cleo.more/package.ayana", "id = cleo.more\nversion = 1.0\nneeds.nobody.has = 1.0\n");
+    writeFile(at / "dan.more/package.ayana", "id = dan.more\nversion = 1.0\nneeds.cleo.more = 1.0\n");
+    std::error_code ec;
+    fs::create_symlink(dir.path / "secret.txt", at / "ann.hats/Assets/link.txt", ec); // (Windows may not allow it)
+
+    Mods mods;
+    mods.open(at, "0.1.0");
+    REQUIRE(mods.all().size() == 4);
+    CHECK(mods.used().size() == 2);
+    CHECK_FALSE(mods.all()[2].problem.empty());
+    CHECK_FALSE(mods.all()[3].problem.empty()); // what it needs isn't used
+    const std::string both = mods.fingerprint();
+    CHECK_FALSE(both.empty());
+
+    AssetDatabase db;
+    REQUIRE(db.open(a));
+    db.addMods(mods.used());
+    CHECK(db.refresh().empty());
+    REQUIRE(db.find("Mods/ann.hats/Scripts/main.lua"));
+    CHECK(db.guidOf("Mods/ann.hats/Scripts/main.lua"));
+    CHECK(readTextFile(db.absolutePath("Mods/ann.hats/Scripts/main.lua")) == "x");
+    CHECK_FALSE(fs::exists(at / "ann.hats/Assets/Scripts/main.lua.meta"));
+    for (const char* no : {"Scripts/Evil.cs", "Look.slang", "run.exe", "link.txt"}) CHECK_FALSE(db.find(std::string("Mods/ann.hats/") + no));
+    CHECK(readTextFile(db.absolutePath("Data/words.txt")) == "Ben's"); // the later id
+    CHECK(db.replaced("Data/words.txt"));
+    CHECK_FALSE(db.replaced("Scripts/main.lua"));
+    CHECK_FALSE(db.find("Data/none.txt"));
+    CHECK(readTextFile(db.absolutePath("Scripts/main.lua")) == "game");
+    CHECK(db.absolutePath("Mods/ann.hats/../../../secret.txt").empty());
+    CHECK(db.absolutePath("../secret.txt").empty());
+    CHECK(db.absolutePath((dir.path / "secret.txt").generic_string()).empty());
+
+    // Switched off: from the next start.
+    CHECK_FALSE(mods.setEnabled("nobody", false));
+    CHECK(mods.setEnabled("ben.words", false));
+    CHECK(mods.used().size() == 2);
+    mods.open(at, "0.1.0");
+    CHECK(mods.used().size() == 1);
+    CHECK(mods.fingerprint() != both);
+    REQUIRE(db.open(a));
+    db.addMods(mods.used());
+    CHECK(readTextFile(db.absolutePath("Data/words.txt")) == "Ann's");
 }
 
 TEST_CASE("a package's assets are assets of the project, on disk and in a pack (TODO 7.2)") {

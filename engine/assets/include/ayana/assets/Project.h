@@ -75,6 +75,7 @@ struct Project {
     u32 windowWidth = 1280, windowHeight = 720; // in points
     bool startFullscreen = false;
     std::string analyticsUrl; // where analytics.event goes, with the player's consent (D-383); empty: nowhere
+    bool mods = false; // players can add to the finished game (assets/Mods.h, D-408)
     std::filesystem::path root;
 
     std::filesystem::path assetsDir() const { return root / "Assets"; }

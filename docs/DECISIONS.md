@@ -4150,6 +4150,31 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-408 Mods for finished games (2026-12-30, TODO 7.2 e)
+
+**Choice:** a game lets players add to it when its project says so (`mods = on`: Project Settings > Game > Allow mods; off by default). A mod
+is a folder like a package's in `Mods`, beside the player's save data: `Assets/` holds its own files (`Mods/<id>/…` to scripts,
+with `Scripts/main.lua` run at the start of the game) and `Replace/` files used instead of the game's of the same path.
+[MODS.md](MODS.md) has it all. Scripts list and switch mods with `mods.*`.
+
+**Why:**
+* The package format is there already, with ids, versions and needs; a mod maker learns one thing.
+* `Replace/` is a folder of its own, so a mod can't take the place of a file by accident.
+* **Lua only.** It runs in the sandbox the game's own scripts run in. C#, C++ and shaders aren't in one, so those files are left
+  out, with a warning, as are links to other files and kinds the engine doesn't know. No path from a script leads out of the
+  game's files and the mods'.
+* Nothing is written into a mod: without `.meta` files, ids come from the path, the same on every computer.
+* A mod is switched on or off for the next start. Taking files away from a running game would need every cache to let go of them.
+* Players must have the same mods to play together: their ids and versions are part of the version the host compares.
+* A project that isn't packaged only uses mods named with `--mods`, so tests don't depend on what's on the computer.
+
+**What it doesn't protect from:** a mod can do what the game's scripts can: change its save data, or use its network connection.
+Its pictures, sounds and models go through the same readers as the game's. The manual tells players to add mods from people they
+trust.
+
+**Would change if:** games want mods from a store (Steam Workshop needs its SDK, a build flag as in D-388), or to be limited to
+some of the script API.
+
 ## D-407 What packages add to the editor (2026-12-30, TODO 7.2 d)
 
 * **In Lua, in `Packages/<id>/Editor`:** panels, menu items, Inspector sections, importers and Scene view tools. A project has its own in `Editor`. They're outside

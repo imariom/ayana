@@ -211,6 +211,9 @@ bool EditorApp::drawGameSettings() {
     }
     propertyLabel("Full screen", "Whether the game starts in full screen");
     changed |= ui::checkboxField("##fullscreen", p.startFullscreen);
+    propertyLabel("Allow mods", "Whether players can add to the finished game: folders with Lua, scenes, pictures, sounds and models, in the Mods folder beside their save data");
+    changed |= ui::checkboxField("##mods", p.mods);
+    ui::debugRect("build.mods");
     textRow("Analytics address", p.analyticsUrl, "Where analytics.event sends what happens in the finished game, once a player agrees: your own server's https:// address. Empty: nothing is sent", "None");
     if (!p.analyticsUrl.empty() && !scripting::Analytics::allowedAddress(p.analyticsUrl)) {
         propertyLabel("");

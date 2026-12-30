@@ -15,7 +15,7 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Accessibility](#accessibility), [Analytics](#analytics), [Assets](#assets), [Audio](#audio), [Camera](#camera), [Captions](#captions), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Music](#music), [Net](#net), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* Static classes: [Accessibility](#accessibility), [Analytics](#analytics), [Assets](#assets), [Audio](#audio), [Camera](#camera), [Captions](#captions), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Mods](#mods), [Music](#music), [Net](#net), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
 * [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [NetworkObject](#networkobject), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [Shape2D](#shape2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
@@ -411,6 +411,24 @@ Each component is a property of the same name, `null` when the object has none:
 | `Print(string message)` | `void` | Writes a line to the Console. |
 | `Warn(string message)` | `void` | Writes a warning to the Console. |
 | `Time()` | `double` | Seconds since scripting started. |
+
+## Mods
+
+`public static class Mods`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Author(string id)` | `string` | Who made a mod. |
+| `Count()` | `int` | How many mods the player has: folders in mods.folder(), used or not. 0 when the game doesn't allow mods (Project Settings > Game). |
+| `Description(string id)` | `string` | What a mod says of itself. |
+| `Enabled(string id)` | `bool` | Whether a mod is switched on. Those that are new are. |
+| `Folder()` | `string` | The folder on this computer where players put mods, to show them. "" when the game doesn't allow them. |
+| `Id(int index)` | `string` | The id of one of the mods: `index` is 1 to mods.count(). "" if there's no such one. |
+| `Name(string id)` | `string` | A mod's name. |
+| `Problem(string id)` | `string` | Why a mod that's switched on isn't used, or "". |
+| `SetEnabled(string id, bool on)` | `void` | Switches a mod on or off, from the next time the game starts. |
+| `Used(string id)` | `bool` | Whether a mod is used in this run of the game. |
+| `Version(string id)` | `string` | A mod's version, such as "1.0". |
 
 ## Music
 

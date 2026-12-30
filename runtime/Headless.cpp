@@ -6,6 +6,7 @@
 #include "DebuggerWait.h"
 #include "CSharpGame.h"
 #include "CppGame.h"
+#include "Mods.h"
 
 #include <ayana/core/CrashReport.h>
 #include <ayana/scene/Ui.h>
@@ -303,6 +304,10 @@ int runHeadless(const HeadlessOptions& options) {
                                                  : std::filesystem::path(options.crashDir),
                         project->name);
     if (!options.debugCrash.empty() && !crashOnPurpose(options.debugCrash)) return 2;
+    GameMods gameMods; // D-408
+    gameMods.open(*project, !options.modsDir.empty() ? std::filesystem::path(options.modsDir)
+                            : !options.saveDir.empty() ? std::filesystem::path(options.saveDir) / "Mods"
+                            : packaged ? scripting::SaveData::userFolder(project->name) / "Mods" : std::filesystem::path(), assetDb, !options.modsDir.empty());
     scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
     const std::string sceneAsset = options.scene.empty() ? project->startScene : options.scene;
     std::string error;
@@ -359,6 +364,7 @@ int runHeadless(const HeadlessOptions& options) {
                                                                 : scripting::SaveData::projectFolder(project->root))
                                                       : std::filesystem::path(options.saveDir));
         scripts.setAnalytics(*project, false);
+        scripts.setMods(gameMods.list());
         scripts.setInputActions(&*project); // after the save folder: the rebinds (D-182)
         // Display settings (D-191): the playtest's screen; requests are recorded, nothing to apply them to.
         scripting::api::DisplaySettings display;
@@ -386,7 +392,9 @@ int runHeadless(const HeadlessOptions& options) {
         if (options.waitForDebugger && restarts == 0)
             waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.debuggerTimeout);
         if (restarts == 0) scripts.setOnlineStart(options.online);
+        gameMods.addTo(scene);
         scripts.startScripts();
+        gameMods.keep(scripts);
     };
     if (options.endless) log::info("Server: {}, until it's stopped", sceneAsset);
     else log::info("Playtest: {} for {} s (seed {})", sceneAsset, options.maxSeconds, options.seed);

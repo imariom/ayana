@@ -1,6 +1,7 @@
 // The script API (Api.h; D-053). Behaviour moved here unchanged from the hand-written Lua bindings, which now
 // call these functions.
 
+#include "ayana/assets/Mods.h"
 #include "ayana/scripting/Api.h"
 #include "ayana/scripting/Analytics.h"
 #include "ayana/scripting/SaveData.h"
@@ -2774,6 +2775,55 @@ std::string captions_current(Context&) {
         out += c.text;
     }
     return out;
+}
+
+// --- mods (TODO 7.2 e, D-408) --------------------------------------------------------------------------------
+
+namespace {
+const assets::Mod* modOf(const Context& ctx, std::string_view id) {
+    if (!ctx.mods) return nullptr;
+    const auto it = std::ranges::find_if(ctx.mods->all(), [&](const assets::Mod& m) { return m.package.id == id; });
+    return it == ctx.mods->all().end() ? nullptr : &*it;
+}
+} // namespace
+
+i32 mods_count(Context& ctx) { return ctx.mods ? static_cast<i32>(ctx.mods->all().size()) : 0; }
+std::string mods_id(Context& ctx, i32 index) { return index >= 1 && index <= mods_count(ctx) ? ctx.mods->all()[static_cast<usize>(index - 1)].package.id : std::string(); }
+std::string mods_name(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->package.name : std::string();
+}
+std::string mods_version(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->package.version : std::string();
+}
+std::string mods_description(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->package.description : std::string();
+}
+std::string mods_author(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->package.author : std::string();
+}
+bool mods_used(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m && m->used;
+}
+std::string mods_problem(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->problem : std::string();
+}
+bool mods_enabled(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m && m->enabled;
+}
+void mods_set_enabled(Context& ctx, std::string_view id, bool on) {
+    if (!ctx.mods || !ctx.mods->setEnabled(id, on)) ctx.fail(std::format("mods.set_enabled: there's no mod '{}'", id));
+}
+std::string mods_folder(Context& ctx) {
+    if (!ctx.mods) return {};
+    const std::u8string s = ctx.mods->folder().u8string();
+    return {s.begin(), s.end()};
 }
 
 // --- analytics (TODO 6.9, D-383) -----------------------------------------------------------------------------

@@ -902,7 +902,7 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - [x] b. Where they come from: a folder, a zip or a Git address, with a lock file (D-405)
   - [x] c. The Package Manager: the Packages panel (D-406)
   - [x] d. What a package adds to the editor: panels, menu items, Inspector sections, importers, Scene view tools (D-407)
-  - [ ] e. Mods for finished games that allow them
+  - [x] e. Mods for finished games that allow them (D-408)
   - [ ] f. The sample Workbench, the manual and a tutorial
 
 - [ ] **7.3 Behavior trees and AI perception** `[2D]` `[3D]` `[L]`

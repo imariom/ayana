@@ -15,6 +15,7 @@ add_library(ayana_assets STATIC
     src/Planting.cpp
     src/Terrain.cpp
     src/Model.cpp
+    src/Mods.cpp
     src/Package.cpp
     src/Project.cpp
     src/VirtualMesh.cpp

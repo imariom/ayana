@@ -11,6 +11,7 @@
 // without vsync (polish 6.5).
 // Save data (D-180): --save-dir DIR instead of the per-user folder (the player) or <project>/Library/SaveData
 // (--headless).
+// Mods (D-408), when the project allows them: --mods DIR, a folder that holds them, instead of Mods beside the save data.
 // Analytics (D-383): --send-analytics sends them from a project that isn't packaged too, to try a server out.
 // Multiplayer (D-401), without the game's own menu: --host [PORT], --join ADDRESS[:PORT], and --server [PORT], which runs the game for others
 // with no window or player of its own until it's stopped; --name, --password, --players N. With --headless they run in real time.
@@ -21,6 +22,7 @@
 #include "CppGame.h"
 #include "DebuggerWait.h"
 #include "Headless.h"
+#include "Mods.h"
 #include "Packaged.h"
 
 #include <ayana/scene/Ui.h>
@@ -155,6 +157,7 @@ Options parseOptions(int argc, char** argv) {
         else if (a == "--wheel" && i + 1 < argc) o.playtest.wheel.emplace_back(argv[++i]);
         else if (a == "--send-analytics") o.sendAnalytics = true;
         else if (a == "--save-dir" && i + 1 < argc) o.playtest.saveDir = argv[++i];
+        else if (a == "--mods" && i + 1 < argc) o.playtest.modsDir = argv[++i];
         else if (a == "--crash-dir" && i + 1 < argc) o.playtest.crashDir = argv[++i];
         else if (a == "--debug-crash" && i + 1 < argc) o.playtest.debugCrash = argv[++i];
         else if (a == "--report-file" && i + 1 < argc) o.playtest.reportFile = argv[++i];
@@ -254,6 +257,7 @@ int main(int argc, char** argv) {
     std::string startScene = options.scene;
     std::filesystem::path saveFolder = options.playtest.saveDir; // save.* (D-180); empty: in memory
     scene::PhysicsSettings2D physicsSettings; // the project's gravity and collision layers (D-041, D-132)
+    runtime::GameMods gameMods; // D-408
     std::optional<assets::Project> gameProject; // its input actions (D-182)
     if (auto project = assets::openProject(options.projectPath); project && assetDb.open(project->assetsDir(), project->packagesDir())) {
         // A packaged game has its textures compressed already, beside its assets in the pack (D-266).
@@ -268,6 +272,9 @@ int main(int argc, char** argv) {
                                                   : std::filesystem::path(options.playtest.crashDir);
         installCrashReports(crashes, project->name);
         if (!options.playtest.debugCrash.empty()) crashOnPurpose(options.playtest.debugCrash);
+        // Beside the save data, wherever --save-dir puts that; a scripted run without it has none, so that it doesn't depend on the player's.
+        gameMods.open(*project, !options.playtest.modsDir.empty() ? std::filesystem::path(options.playtest.modsDir) : options.playtest.saveDir.empty() && !packaged ? std::filesystem::path() : saveFolder / "Mods", assetDb,
+                      !options.playtest.modsDir.empty());
         scene::loadStrings(assetDb, project->language); // text.get and UI Text keys (D-191)
         textures.init(*device, assetDb);
         fonts.init(device.get(), &assetDb);
@@ -353,6 +360,7 @@ int main(int argc, char** argv) {
         scripts.setQuitHandler([&running] { running = false; }); // game.quit(): this frame is the last
         scripts.setSaveFolder(saveFolder);
         if (gameProject) scripts.setAnalytics(*gameProject, (packaged && !scripted) || options.sendAnalytics); // D-383
+        scripts.setMods(gameMods.list());
         scripts.setInputActions(gameProject ? &*gameProject : nullptr); // after the save folder: the rebinds
         scripts.setRumbleHandler([&platform](u32 id, float low, float high, float seconds) { // input.rumble
             return platform->rumbleGamepad(id, low, high, static_cast<u32>(seconds * 1000.0f));
@@ -377,7 +385,9 @@ int main(int argc, char** argv) {
             runtime::waitForDebugger([&csharp] { return csharp.debuggerAttached(); }, options.playtest.debuggerTimeout);
         }
         scripts.setOnlineStart(std::exchange(options.playtest.online, {})); // not again after game.restart()
+        gameMods.addTo(scene);
         scripts.startScripts();
+        gameMods.keep(scripts);
         displayApplied = scripts.displayVersion();
         scripts.setDisplay(actualDisplay());
     };

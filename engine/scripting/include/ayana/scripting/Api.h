@@ -46,6 +46,7 @@ class InputActions;
 class InputState;
 }
 namespace ayana::assets {
+class Mods;
 class AssetDatabase;
 }
 namespace ayana::audio {
@@ -170,6 +171,7 @@ struct Context {
     render::MadePictures pictures;                 // texture.* (D-375): the host hands them to its TextureCache
     std::map<std::string, scene::LevelPlan, std::less<>> plans; // levels.* (D-380), by name
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
+    assets::Mods* mods = nullptr;   // mods.* (D-408), the player's; null when the game doesn't allow them
     Analytics* analytics = nullptr; // analytics.* (D-383), ScriptSystem's
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     Online* online = nullptr;                  // net.* (D-401), ScriptSystem's; null outside Play mode
@@ -1815,6 +1817,50 @@ std::string analytics_consent(Context& ctx);
 /// consent. Never put in it what tells who someone is. The editor writes it to the Console instead.
 AYANA_FUNCTION(Group = analytics, Name = event)
 void analytics_event(Context& ctx, std::string_view name, std::string_view label = "", float value = 0.0f);
+
+/// How many mods the player has: folders in mods.folder(), used or not. 0 when the game doesn't allow mods (Project Settings > Game).
+AYANA_FUNCTION(Group = mods, Name = count)
+i32 mods_count(Context& ctx);
+
+/// The id of one of the mods: `index` is 1 to mods.count(). "" if there's no such one.
+AYANA_FUNCTION(Group = mods, Name = id)
+std::string mods_id(Context& ctx, i32 index);
+
+/// A mod's name.
+AYANA_FUNCTION(Group = mods, Name = name)
+std::string mods_name(Context& ctx, std::string_view id);
+
+/// A mod's version, such as "1.0".
+AYANA_FUNCTION(Group = mods, Name = version)
+std::string mods_version(Context& ctx, std::string_view id);
+
+/// What a mod says of itself.
+AYANA_FUNCTION(Group = mods, Name = description)
+std::string mods_description(Context& ctx, std::string_view id);
+
+/// Who made a mod.
+AYANA_FUNCTION(Group = mods, Name = author)
+std::string mods_author(Context& ctx, std::string_view id);
+
+/// Whether a mod is used in this run of the game.
+AYANA_FUNCTION(Group = mods, Name = used)
+bool mods_used(Context& ctx, std::string_view id);
+
+/// Why a mod that's switched on isn't used, or "".
+AYANA_FUNCTION(Group = mods, Name = problem)
+std::string mods_problem(Context& ctx, std::string_view id);
+
+/// Whether a mod is switched on. Those that are new are.
+AYANA_FUNCTION(Group = mods, Name = enabled)
+bool mods_enabled(Context& ctx, std::string_view id);
+
+/// Switches a mod on or off, from the next time the game starts.
+AYANA_FUNCTION(Group = mods, Name = set_enabled)
+void mods_set_enabled(Context& ctx, std::string_view id, bool on);
+
+/// The folder on this computer where players put mods, to show them. "" when the game doesn't allow them.
+AYANA_FUNCTION(Group = mods, Name = folder)
+std::string mods_folder(Context& ctx);
 
 /// The string for `key` in the current language (Localization/<language>.strings), else in the default language,
 /// else the key itself.

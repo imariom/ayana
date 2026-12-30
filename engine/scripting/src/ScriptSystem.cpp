@@ -3147,7 +3147,10 @@ void ScriptSystem::setInputActions(const assets::Project* project) {
             }
             definitions.push_back({a.name, *kind, a.bindings});
         }
-    if (m_online && project) m_online->setGame({project->name, versionString()});
+    if (m_online && project) {
+        const std::string mods = m->ctx.mods ? m->ctx.mods->fingerprint() : std::string();
+        m_online->setGame({project->name, versionString() + (mods.empty() ? "" : " mods " + mods)});
+    }
     for (const std::string& problem : m->actions.define(definitions)) log::warn("{}", problem);
     // The player's rebinds (input.rebind), kept in save data as "@input.<action>" = "binding, binding".
     for (const std::string& name : m->actions.names()) {
@@ -3231,6 +3234,10 @@ ScriptSystem::Result ScriptSystem::execute(std::string_view source) {
 void ScriptSystem::setHostLibrary(std::string name, std::function<void(lua_State*)> open) {
     m_hostLibrary = std::move(name);
     m_openHostLibrary = std::move(open);
+}
+
+void ScriptSystem::setMods(assets::Mods* mods) {
+    if (m) m->ctx.mods = mods;
 }
 
 lua_State* ScriptSystem::hostState() { return m ? m->console : nullptr; }

@@ -1426,6 +1426,16 @@ A POST of JSON arrives each 30 seconds or 50 events. Answer with any 2xx status;
 `player` is a random number made when they agreed. `time` is in seconds since 1970, `at` since the game started. `label` and `value` are left out when they're empty and 0.
 A batch can come twice when its answer got lost: `session` and `number` together name an event.
 
+### Mods (TODO 7.2 e, D-408)
+
+What players add to the finished game, when **Project Settings > Game > Allow mods** is on. [MODS.md](MODS.md) says what a mod is and what it may hold.
+
+* `mods.count()`, `mods.id(index)` from 1: every mod in the player's folder, used or not.
+* `mods.name(id)`, `version(id)`, `description(id)`, `author(id)`: what it says of itself.
+* `mods.enabled(id)`, `mods.set_enabled(id, on)`: switched on or off, from the next start of the game.
+* `mods.used(id)`: in this run of the game. `mods.problem(id)`: why one that's on isn't, or `""`.
+* `mods.folder()`: where players put them.
+
 ### Debug drawing (M3-G, D-186)
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,
