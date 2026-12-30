@@ -133,6 +133,9 @@ struct EmptyAction {
 };
 int emptyState(const char* icon, std::string_view title, std::string_view hint, std::initializer_list<EmptyAction> actions = {});
 
+// A line of a difference, as wide as there's room: '-' goes, '+' comes, ' ' stays. number 0: none is shown.
+void diffLine(char sign, int number, std::string_view text);
+
 // --- Toggles ---
 // Segmented control (3D | 2D). Returns true when the selection changed.
 bool segmented(const char* id, std::span<const char* const> labels, int& selected, float height, float segmentWidth,

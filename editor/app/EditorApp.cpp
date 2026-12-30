@@ -522,6 +522,7 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<CodePanel>());          // and this one, until a script is (TODO 8.1)
     m_codePanel = static_cast<CodePanel*>(m_panels.back().get());
     m_codePanel->pathOf = [this](const std::string& asset) { return m_assets.isOpen() ? m_assets.absolutePath(asset) : std::filesystem::path(asset); };
+    installScriptHelp();
     m_panels.push_back(std::make_unique<TimelinePanel>());
     m_panels.back()->open = false;                          // closed until Window > Timeline, or a timeline is opened (D-365)
     m_ctx.clipsOf = [this](scene::EntityId e) { return m_timelinePreview.clips(m_ctx, e); };

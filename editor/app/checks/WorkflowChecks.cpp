@@ -79,7 +79,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "code", "code-search", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -1038,6 +1038,104 @@ void EditorApp::debugWorkflow() {
         w.then(2, [this, expect] {
             expect(m_ctx.playing, "all of it while the game went on");
             stop();
+            allowErrors(false);
+        });
+    }
+
+    if (name == "code-assist") { // "Fix with AI" and "Explain" with the mock provider (D-424): the same in Lua, C# and C++
+        static usize steps = 0;
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto write = [this](const std::string& file, const std::string& text) {
+            std::filesystem::create_directories((m_project->root / file).parent_path());
+            std::ofstream(m_project->root / file, std::ios::binary) << text;
+        };
+        const auto said = [this](const std::string& what) { // by Assist, last
+            const auto& entries = m_assist->entries();
+            return !entries.empty() && entries.back().text.find(what) != std::string::npos;
+        };
+        const auto idle = [this] { w.until([this] { return m_assist && !m_assist->busy(); }); };
+        w.then(1, [this] { openFloatingPanel("Code", {1100.0f, 60.0f}, {860.0f, 480.0f}); });
+        struct Wrong {
+            std::string file, text, mended;
+            u32 line;
+        };
+        const std::vector<Wrong> all{{"Assets/Scripts/mend.lua", "local a = 1\nnowhere()\nprint(a)\n", "local a = 1\n-- nowhere()\nprint(a)\n", 2},
+                                     {"Assets/Scripts/Mend.cs", "public class Mend\n{\n    int a = nowhere;\n}\n", "public class Mend\n{\n    // int a = nowhere;\n}\n", 3},
+                                     {"Source/mend.cpp", "int a = 1;\nint b = nowhere;\n", "int a = 1;\n// int b = nowhere;\n", 2}};
+        w.then(1, [this] { allowErrors(true); }); // those that are made on purpose
+        for (const Wrong& one : all) {
+#if !defined(AYANA_HAS_DOTNET)
+            if (one.file.ends_with(".cs")) continue;
+#endif
+            w.then(2, [this, one, write] {
+                write(one.file, one.text);
+                m_codePanel->openFile(m_project->root / one.file, one.line);
+                if (one.file.ends_with(".cpp")) // clangd may not be there: then a build says it
+                    log::diagnostic(one.file + ": nowhere is unknown", Diagnostic{(m_project->root / one.file).string(), one.line, 0, DiagnosticSeverity::Error, {}, "nowhere is unknown"});
+            });
+            w.until([this] { return m_codePanel->isWrong("nowhere"); });
+            w.then(40, [] {}); // a C# build began when the file came: it says the same once more
+            w.until([this] { return m_codePanel->isWrong("nowhere"); });
+            w.then(4, [this, expect, one] {
+                steps = m_commands.undoCount();
+                expect(w.find("code.ask.fix") && w.find("code.ask.explain"), one.file + ": the line with a mistake has its two buttons");
+            });
+            click("code.ask.explain");
+            idle();
+            w.then(4, [this, expect, one, said, read] { expect(said("What's wrong with it: ") && said("nowhere") && read(one.file) == one.text && m_assist->cards().empty(), one.file + ": Explain says what's wrong, and changes nothing"); });
+            // Rejected first, then accepted.
+            click("code.ask.fix");
+            w.until([] { return w.find("code.suggestion") != nullptr; });
+            w.then(4, [this, expect, one, read] {
+                const assist::ScriptChange* c = m_codePanel->suggestion().changes.empty() ? nullptr : &m_codePanel->suggestion().changes.front();
+                expect(c && c->file == one.file && std::ranges::count(c->lines, '-', &assist::DiffLine::sign) == 1 && std::ranges::count(c->lines, '+', &assist::DiffLine::sign) == 1, one.file + ": a fix is seen as a difference, in the script");
+                expect(read(one.file) == one.text && m_codePanel->buffer()->file() == one.text, one.file + ": before it's accepted, nothing changed");
+            });
+            click("code.suggestion.reject");
+            idle();
+            w.then(4, [this, expect, one, read] { expect(!w.find("code.suggestion") && read(one.file) == one.text && m_commands.undoCount() == steps, one.file + ": Reject leaves it as it was"); });
+            click("code.ask.fix");
+            w.until([] { return w.find("code.suggestion") != nullptr; });
+            click("code.suggestion.accept");
+            idle();
+            w.then(4, [this, expect, one, read] {
+                expect(read(one.file) == one.mended && m_codePanel->buffer()->file() == one.mended && !m_codePanel->buffer()->dirty(), one.file + ": Accept makes the change, in the file and in the panel: " + read(one.file));
+                expect(m_commands.undoCount() == steps + 1 && m_commands.undoName(m_commands.undoCount() - 1).starts_with("Assist: "), one.file + ": as one named undo step");
+                m_commands.undo();
+            });
+            w.then(60, [this, expect, one, read] { expect(read(one.file) == one.text && m_codePanel->buffer()->file() == one.text, one.file + ": and one undo takes it back"); });
+        }
+        // What isn't saved yet is what it's asked about, and is kept when the fix is accepted.
+        w.then(2, [this, all] {
+            std::error_code ec;
+            std::filesystem::remove(m_project->root / all[1].file, ec); // or its mistake would keep the game from starting
+            m_codePanel->restore(m_project->root / all[0].file, "local fresh = 2\n" + all[0].text);
+        });
+        w.then(60, [this, all] { m_codePanel->openFile(m_project->root / all[0].file, 3); });
+        w.until([this] { return m_codePanel->isWrong("nowhere"); });
+        click("code.ask.fix");
+        w.until([] { return w.find("code.suggestion") != nullptr; });
+        w.then(2, [this] { play(); });
+        click("code.suggestion.accept");
+        w.then(4, [this, expect, all, read] {
+            expect(m_ctx.playing && read(all[0].file) == all[0].text && w.find("code.suggestion"), "while the game runs, Accept waits: then it couldn't be undone");
+            stop();
+        });
+        w.then(4, [] {});
+        click("code.suggestion.accept");
+        idle();
+        w.then(4, [expect, all, read] { expect(read(all[0].file) == "local fresh = 2\n" + all[0].mended, "a fix goes into what was written since: " + read(all[0].file)); });
+        // The menu of the text.
+        w.then(3, [] {
+            if (const ui::DebugRect* r = w.find("code.line-1")) ImGui::GetIO().AddMousePosEvent(r->min.x + 20.0f, (r->min.y + r->max.y) * 0.5f);
+        });
+        w.then(3, [button] { button(ImGuiMouseButton_Right, true); });
+        w.then(3, [button] { button(ImGuiMouseButton_Right, false); });
+        w.then(6, [] {});
+        click("code.menu.explain");
+        idle();
+        w.then(4, [this, expect, said] {
+            expect(said("local fresh = 2"), "a right click explains any line");
             allowErrors(false);
         });
     }

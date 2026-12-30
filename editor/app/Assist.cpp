@@ -12,14 +12,17 @@
 #include "Icons.h"
 #include "Widgets.h"
 
+#include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 
 #include "../panels/AssistPanel.h"
+#include "../panels/CodePanel.h"
 #include "assist/Anthropic.h"
 #include "assist/Keys.h"
 #include "assist/MockProvider.h"
 #include "assist/OpenAI.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <format>
@@ -94,7 +97,7 @@ void EditorApp::rebuildAssist() {
     m_assist = std::make_unique<assist::AssistSession>(
         assist::AssistSession::Env{
             [this] { return toolContext(); },
-            [this](const assist::Proposal& p) { return assist::check(p, m_scene, &m_prefabs); },
+            [this](const assist::Proposal& p) { return assist::check(p, m_scene, &m_prefabs, m_ctx.scriptTexts.read); },
             [this](const assist::Proposal& p) { return assist::describe(p, m_scene); },
             [this](const assist::Proposal& p) {
                 if (m_ctx.playing) return assist::ApplyResult{"The game is running: changes wait until Stop.", {}};
@@ -116,6 +119,52 @@ void EditorApp::updateAssist() {
     }
     if (m_assist) m_assist->update();
     if (m_assistPanel) m_assistPanel->setSession(m_assist.get(), !m_ctx.playing);
+    showSuggestion();
+}
+
+// --- The Code panel (TODO 8.4, D-424) ---
+
+void EditorApp::installScriptHelp() {
+    m_ctx.scriptTexts.read = [this](const std::string& file) -> std::optional<std::string> {
+        if (!m_project) return std::nullopt;
+        const std::filesystem::path path = (m_project->root / file).lexically_normal();
+        if (std::optional<std::string> text = m_codePanel ? m_codePanel->unsavedText(path) : std::nullopt) return text;
+        return readTextFile(path);
+    };
+    m_ctx.scriptTexts.write = [this](const std::string& file, const std::string& text) -> std::string {
+        if (!m_project) return "no project";
+        const std::filesystem::path path = (m_project->root / file).lexically_normal();
+        std::string error = m_ctx.files.write(path, text, "Change " + path.filename().string());
+        if (error.empty() && m_codePanel) m_codePanel->written(path, text);
+        return error;
+    };
+    m_codePanel->askAssist = [this](const assist::ScriptQuestion& q) {
+        showPanel("Assist"); // which says what's missing when it isn't set up
+        if (!m_assist) return std::string();
+        if (!m_assist->submit(assist::requestText(q), assist::attachedText(q))) return std::string("Assist is busy with another request");
+        return std::string();
+    };
+    m_codePanel->onSuggestion = [this](u64 card, bool accept) {
+        if (!m_assist) return;
+        if (accept) m_assist->accept(card);
+        else m_assist->reject(card);
+    };
+}
+
+// The first waiting card that changes a script is shown in the Code panel too, where it would be.
+void EditorApp::showSuggestion() {
+    if (!m_codePanel) return;
+    if (m_assist)
+        for (const assist::AssistCard& card : m_assist->cards()) {
+            if (std::ranges::none_of(card.proposal.operations, [](const assist::Operation& o) { return o.kind == assist::Operation::Kind::EditScript; })) continue;
+            if (const double now = ImGui::GetTime(); m_codePanel->suggestion().id != card.id || now - m_suggestionAt > 0.5) { // the script may be written in meanwhile
+                m_suggestionAt = now;
+                m_codePanel->suggest({card.id, card.proposal.title, assist::scriptChanges(card.proposal, m_ctx.scriptTexts.read), card.proposal.operations.size()}, m_project->root);
+            }
+            m_codePanel->canAccept(!m_ctx.playing);
+            return;
+        }
+    m_codePanel->suggest({}, {});
 }
 
 // --- Preferences > AI: the key ---------------------------------------------------------------------------------------
@@ -207,7 +256,8 @@ void EditorApp::drawAssistConsent() {
                        cloud->name.data());
     ImGui::PushStyleColor(ImGuiCol_Text, c.textMuted.u32());
     const std::string said = std::format(
-        "Assist sends your requests and what it reads (the scene, objects, assets' names, the script API, the Console) "
+        "Assist sends your requests and what it reads (the scene, objects, assets' names, the script API, the Console, and "
+        "a script when you ask about it in the Code panel) "
         "to {}, using your key. Its changes are still cards you accept. This setting is kept on this computer only.",
         cloud->name);
     ImGui::TextWrapped("%s", said.c_str());

@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-424 Assist in the code: explaining a line, and a fix that's seen first (2026-12-30, TODO 8.4; follows D-044, D-165, D-195)
+
+* **A Proposal can change a script** (`edit_script`): a text that's in the script exactly once goes, and another comes in its place. It names what it changes, so it can't land somewhere else when the
+  script was written in meanwhile; then it's refused. Only scripts of the project's own, in Assets and Source: never a package's, the engine's, or another kind of file. Agents (D-164) have it too.
+* **It's seen as a difference** in the script, above its text, and on the card in Assist. Either one's Accept or Reject decides.
+* **Accepting is one undo step of the editor,** with whatever else is in that Proposal. While the game runs it waits, as every Proposal does: the editor's undo doesn't work then.
+* **What isn't saved counts:** the text in the panel is what's asked about and what the fix goes into. Accepting saves it with the fix, which the button says.
+* **"Fix with AI" and "Explain" are behind the line the cursor is on,** when something is wrong there, and in the menu of a right click, where any line or selection can be explained.
+* **A script is sent only when one asks about it,** and only to the provider that was chosen and agreed to (D-046, D-198); the setting says so now. Assist has no tool that reads other scripts. Of
+  one larger than 60 KB, 300 lines on each side of the place go.
+* **The mock provider's fix turns the line into a note,** and says that it doesn't understand code. It's the same in every language, so the whole way can be tried and tested without a key.
+
 ## D-423 From an error to its line, and finding in all scripts (2026-12-30, TODO 8.3; follows D-050, D-051)
 
 * **What a build or the running game says is marked in the script too,** not only in the Console: the panel reads the Console's messages that have a file and a line. It goes when that line is

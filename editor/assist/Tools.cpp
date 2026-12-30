@@ -271,7 +271,7 @@ ToolResult getApi(const Json& args, const ToolContext& ctx) {
 std::vector<Tool> makeTools() {
     const Json guid = {{"type", "string"}, {"description", "an object's Guid (32 hex digits), from get_scene"}};
     const Json ref = {{"type", "string"}, {"description", "an object's Guid, or \"$name\" for one an earlier operation created with \"as\""}};
-    std::vector<std::string> ops = {"create", "instantiate", "delete", "rename", "reparent", "set", "remove_component"};
+    std::vector<std::string> ops = {"create", "instantiate", "delete", "rename", "reparent", "set", "remove_component", "edit_script"};
     Json operation = {
         {"type", "object"},
         {"required", {"op"}},
@@ -286,7 +286,10 @@ std::vector<Tool> makeTools() {
           {"position", {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 3}, {"maxItems", 3},
                         {"description", "create / instantiate: world position [x, y, z]; default: in front of the editor camera"}}},
           {"component", {{"type", "string"}, {"description", "set / remove_component: a component name from get_api"}}},
-          {"fields", {{"type", "object"}, {"description", "set: field values by name (get_api lists them); a missing component is added"}}}}},
+          {"fields", {{"type", "object"}, {"description", "set: field values by name (get_api lists them); a missing component is added"}}},
+          {"file", {{"type", "string"}, {"description", "edit_script: a script of the project, from its folder (\"Assets/Scripts/door.lua\")"}}},
+          {"old", {{"type", "string"}, {"description", "edit_script: text that's in the script exactly once, with its spaces; it goes"}}},
+          {"new", {{"type", "string"}, {"description", "edit_script: what comes in its place"}}}}},
         {"additionalProperties", false}};
 
     std::vector<Tool> list;
@@ -321,7 +324,7 @@ std::vector<Tool> makeTools() {
                             {"query", {{"type", "string"}, {"description", "only entries containing this text"}}}}),
                     Tool::Kind::Read});
     list.push_back({"propose", "Propose a change",
-                    "Proposes changes to the open scene as one batch. The user sees a card in Ayana's Assist panel and "
+                    "Proposes changes to the open scene and to scripts as one batch. The user sees a card in Ayana's Assist panel and "
                     "accepts or rejects it; nothing changes before that. Accepted changes are one undo step. The whole batch "
                     "is checked first: a wrong object, component, field or value is returned as an error to fix. Waits for "
                     "the user's answer: accepted (with the Guids of objects created with \"as\"), rejected, or still pending.",

@@ -71,7 +71,8 @@ public:
     const IAIProvider& provider() const { return *m_provider; }
 
     // Sends a request. False (and nothing happens) while busy() or for an empty request.
-    bool submit(std::string request);
+    // `attached`: more for the provider, that the panel doesn't show: the script a request is about.
+    bool submit(std::string request, std::string attached = {});
     // Takes the provider's new events and moves the conversation on. Call once a frame.
     void update();
     // Cancels the request. Cards already shown stay; if one is decided later, the next request tells the model.

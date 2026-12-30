@@ -1,5 +1,7 @@
 #include "Proposal.h"
 
+#include "../code/CodeSearch.h"
+
 #include <ayana/reflect/Registry.h>
 
 #include <algorithm>
@@ -59,6 +61,7 @@ const char* opName(Operation::Kind k) {
     case Operation::Kind::Reparent: return "reparent";
     case Operation::Kind::Set: return "set";
     case Operation::Kind::RemoveComponent: return "remove_component";
+    case Operation::Kind::EditScript: return "edit_script";
     }
     return "?";
 }
@@ -79,6 +82,7 @@ const std::set<std::string>& keysOf(Operation::Kind k) {
         {Operation::Kind::Reparent, {"target", "parent"}},
         {Operation::Kind::Set, {"target", "component", "fields"}},
         {Operation::Kind::RemoveComponent, {"target", "component"}},
+        {Operation::Kind::EditScript, {"file", "old", "new"}},
     };
     return keys.at(k);
 }
@@ -91,11 +95,11 @@ std::string parseOperation(const Json& j, Operation& op, std::set<std::string>& 
         {"create", Operation::Kind::Create},   {"instantiate", Operation::Kind::Instantiate},
         {"delete", Operation::Kind::Delete},   {"rename", Operation::Kind::Rename},
         {"reparent", Operation::Kind::Reparent}, {"set", Operation::Kind::Set},
-        {"remove_component", Operation::Kind::RemoveComponent},
+        {"remove_component", Operation::Kind::RemoveComponent}, {"edit_script", Operation::Kind::EditScript},
     };
     const auto it = ops.find(kind);
     if (it == ops.end())
-        return "unknown op '" + kind + "' (ops: create, instantiate, delete, rename, reparent, set, remove_component)";
+        return "unknown op '" + kind + "' (ops: create, instantiate, delete, rename, reparent, set, remove_component, edit_script)";
     op.kind = it->second;
     const std::set<std::string>& allowed = keysOf(op.kind);
     for (const auto& [key, _] : j.items())
@@ -133,6 +137,13 @@ std::string parseOperation(const Json& j, Operation& op, std::set<std::string>& 
             op.fields = j.contains("fields") ? j["fields"] : Json::object();
             if (!op.fields.is_object()) return "\"fields\" must be an object";
         }
+        break;
+    case Operation::Kind::EditScript:
+        for (const auto& [key, out] : {std::pair{"file", &op.file}, std::pair{"old", &op.from}, std::pair{"new", &op.to}})
+            if (!(error = string(key, *out, true)).empty()) return error;
+        if (!mayEditScript(op.file)) return "'" + op.file + "' isn't a script of this project: name one in Assets/ or Source/ (.lua, .cs, .cpp, .h, .slang)";
+        if (op.from.empty()) return "\"old\" can't be empty: it says where the change goes";
+        if (op.from == op.to) return "\"old\" and \"new\" are the same";
         break;
     default: break;
     }
@@ -254,6 +265,94 @@ EntityId SceneExecutor::instantiate(const std::string& prefab, EntityId parent, 
     return e;
 }
 
+// --- Scripts ---
+
+namespace {
+
+std::vector<std::string_view> linesOf(std::string_view text) {
+    std::vector<std::string_view> lines;
+    for (usize from = 0; from <= text.size();) {
+        const usize end = std::min(text.find('\n', from), text.size());
+        std::string_view line = text.substr(from, end - from);
+        if (line.ends_with('\r')) line.remove_suffix(1);
+        lines.push_back(line);
+        from = end + 1;
+    }
+    return lines;
+}
+
+std::string withoutReturns(std::string s) {
+    std::erase(s, '\r');
+    return s;
+}
+
+} // namespace
+
+bool mayEditScript(const std::string& file) {
+    if ((!file.starts_with("Assets/") && !file.starts_with("Source/")) || file.find('\\') != std::string::npos || file.find('\0') != std::string::npos) return false;
+    if (("/" + file + "/").find("/../") != std::string::npos) return false;
+    return isScript(file);
+}
+
+std::string editText(std::string& text, std::string from, std::string to) {
+    from = withoutReturns(std::move(from));
+    to = withoutReturns(std::move(to));
+    if (text.find("\r\n") != std::string::npos)
+        for (std::string* s : {&from, &to})
+            for (usize at = s->find('\n'); at != std::string::npos; at = s->find('\n', at + 2)) s->insert(at, 1, '\r');
+    const usize at = text.find(from);
+    if (from.empty() || at == std::string::npos) return "\"old\" isn't in the script as it is now";
+    if (text.find(from, at + 1) != std::string::npos) return "\"old\" is in the script more than once: give more of the text around it";
+    text.replace(at, from.size(), to);
+    return {};
+}
+
+std::string Executor::editScript(const Operation&) { return "scripts can't be changed here"; }
+
+std::string SceneExecutor::editScript(const Operation& op) {
+    auto it = m_texts.find(op.file);
+    if (it == m_texts.end()) {
+        const std::optional<std::string> text = m_read ? m_read(op.file) : std::nullopt;
+        if (!text) return "can't read '" + op.file + "'";
+        it = m_texts.emplace(op.file, *text).first;
+    }
+    return editText(it->second, op.from, op.to);
+}
+
+std::vector<ScriptChange> scriptChanges(const Proposal& proposal, const ReadScript& read, int around) {
+    std::vector<ScriptChange> all;
+    std::map<std::string, std::string> texts;
+    for (const Operation& op : proposal.operations) {
+        if (op.kind != Operation::Kind::EditScript) continue;
+        auto it = texts.find(op.file);
+        if (it == texts.end()) {
+            const std::optional<std::string> text = read ? read(op.file) : std::nullopt;
+            it = texts.emplace(op.file, text.value_or(std::string())).first;
+        }
+        const std::string before = it->second;
+        ScriptChange change{op.file, {}};
+        if (!editText(it->second, op.from, op.to).empty()) { // it was changed since: what was asked for, without its place
+            for (const std::string_view l : linesOf(op.from)) change.lines.push_back({'-', 0, std::string(l)});
+            for (const std::string_view l : linesOf(op.to)) change.lines.push_back({'+', 0, std::string(l)});
+            all.push_back(std::move(change));
+            continue;
+        }
+        // Only one place is different, so what's the same from the start and from the end is what stays.
+        const std::vector<std::string_view> a = linesOf(before), b = linesOf(it->second);
+        usize head = 0, tail = 0;
+        while (head < a.size() && head < b.size() && a[head] == b[head]) ++head;
+        while (tail < a.size() - head && tail < b.size() - head && a[a.size() - 1 - tail] == b[b.size() - 1 - tail]) ++tail;
+        const usize some = static_cast<usize>(std::max(around, 0));
+        const auto put = [&](char sign, const std::vector<std::string_view>& of, usize i) { change.lines.push_back({sign, static_cast<int>(i) + 1, std::string(of[i])}); };
+        for (usize i = head - std::min(head, some); i < head; ++i) put(' ', a, i);
+        for (usize i = head; i < a.size() - tail; ++i) put('-', a, i);
+        for (usize i = head; i < b.size() - tail; ++i) put('+', b, i);
+        for (usize i = a.size() - tail; i < std::min(a.size(), a.size() - tail + some); ++i) put(' ', a, i);
+        all.push_back(std::move(change));
+    }
+    return all;
+}
+
 ApplyResult apply(const Proposal& proposal, scene::Scene& scene, Executor& executor) {
     ApplyResult result;
     std::map<std::string, EntityId> made;
@@ -329,14 +428,17 @@ ApplyResult apply(const Proposal& proposal, scene::Scene& scene, Executor& execu
                 return fail("'" + scene.name(target) + "' has no " + op.component);
             break;
         }
+        case Operation::Kind::EditScript:
+            if (!(error = executor.editScript(op)).empty()) return fail(op.file + ": " + error);
+            break;
         }
     }
     return result;
 }
 
-std::string check(const Proposal& proposal, const scene::Scene& scene, scene::PrefabLibrary* prefabs) {
+std::string check(const Proposal& proposal, const scene::Scene& scene, scene::PrefabLibrary* prefabs, const ReadScript& read) {
     scene::Scene copy = scene;
-    SceneExecutor executor(copy, prefabs);
+    SceneExecutor executor(copy, prefabs, read);
     return apply(proposal, copy, executor).error;
 }
 
@@ -388,6 +490,12 @@ std::vector<std::string> describe(const Proposal& proposal, const scene::Scene& 
         }
         case Operation::Kind::RemoveComponent:
             lines.push_back(std::format("Remove {} from {}", op.component, nameOf(op.target)));
+            break;
+        case Operation::Kind::EditScript:
+            lines.push_back("Change " + op.file);
+            for (const auto& [sign, text] : {std::pair{'-', &op.from}, std::pair{'+', &op.to}})
+                if (!text->empty())
+                    for (const std::string_view l : linesOf(*text)) lines.push_back(std::format("\t{} {}", sign, l));
             break;
         }
     }

@@ -976,9 +976,9 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - Depends on: 8.1
   - Approach: the Console's places (D-050), the reload status (D-051)
 
-- [ ] **8.4 Assist in the code** `[2D]` `[3D]` `[M]`
+- [x] **8.4 Assist in the code** `[2D]` `[3D]` `[M]`
   - Why: an error is explained, and a fix shown before it's made
-  - Current state: Assist proposes changes to files (D-165), not from the code
+  - Current state: done on 2026-12-30 (D-424)
   - Done when: "Fix with AI" and "Explain" work with the mock provider in each language, and a fix is seen as a difference, then accepted or rejected
   - Depends on: 8.1
   - Approach: Assist's own Proposals (D-044)

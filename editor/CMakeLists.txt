@@ -31,6 +31,7 @@ add_library(ayana_assist STATIC
     assist/AgentHost.cpp
     assist/AssistSession.cpp
     assist/MockProvider.cpp
+    assist/ScriptHelp.cpp
     assist/Keys.cpp
     assist/OpenAI.cpp
     assist/Anthropic.cpp)
@@ -58,7 +59,7 @@ else()
         target_compile_definitions(ayana_assist PRIVATE AYANA_HAS_DBUS_HEADERS=0)
     endif()
 endif()
-target_link_libraries(ayana_assist PUBLIC ayana::scene ayana_net ayana_http nlohmann::json)
+target_link_libraries(ayana_assist PUBLIC ayana_code ayana::scene ayana_net ayana_http nlohmann::json)
 ayana_set_warnings(ayana_assist)
 
 # --- ayana-mcp (M3-B0, D-164): the stdio relay AI agents start; it talks to the running editor --------------
@@ -184,6 +185,7 @@ add_executable(ayana-editor
     panels/CodePanelBar.cpp
     panels/CodePanelHelp.cpp
     panels/CodePanelMap.cpp
+    panels/CodePanelAssist.cpp
     panels/CodePanelSearch.cpp
     panels/MaterialGraphPanel.cpp
     panels/ShaderSettings.cpp

@@ -8,11 +8,14 @@
 #include "assist/ValueJson.h"
 
 #include <ayana/assets/Project.h>
+#include <ayana/core/Files.h>
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/Components.h>
 #include <doctest/doctest.h>
 
 #include <filesystem>
+#include <fstream>
+#include <optional>
 #include <string>
 
 using namespace ayana;
@@ -216,4 +219,66 @@ TEST_CASE("proposals: values convert to JSON and back; components have schemas")
     CHECK(schema["type"] == "object");
     CHECK(schema["properties"].contains("density"));
     CHECK(schema["properties"]["density"]["type"] == "number");
+}
+
+// --- Scripts (TODO 8.4, D-424) ---
+
+TEST_CASE("proposals: a script is changed where its text stands once, and only the project's own") {
+    const auto edit = [](const std::string& file, const std::string& from, const std::string& to) {
+        return Json{{"title", "Edit"}, {"operations", Json::array({{{"op", "edit_script"}, {"file", file}, {"old", from}, {"new", to}}})}}.dump();
+    };
+    for (const char* file : {"Assets/Scripts/a.lua", "Assets/B.cs", "Source/c.cpp", "Source/deep/d.h", "Assets/e.slang"}) CHECK_MESSAGE(parseError(edit(file, "a", "b")).empty(), file);
+    for (const char* file : {"a.lua", "/etc/a.lua", "Assets/../../a.lua", "Assets/..", "Packages/x/Assets/a.lua", "Assets/Main.scene", "Assets\\..\\a.lua", "Library/a.cs", ""}) CHECK_MESSAGE(!parseError(edit(file, "a", "b")).empty(), file);
+    CHECK_FALSE(parseError(edit("Assets/a.lua", "", "b")).empty());
+    CHECK_FALSE(parseError(edit("Assets/a.lua", "a", "a")).empty());
+
+    const scene::Scene s{"Test"};
+    const assist::ReadScript read = [](const std::string& file) -> std::optional<std::string> {
+        if (file == "Assets/a.lua") return "one\r\ntwo\r\nthree\r\ntwo\r\nfive\r\n";
+        return std::nullopt;
+    };
+    const auto check = [&](const std::string& from, const std::string& to) { return assist::check(parsed(edit("Assets/a.lua", from, to)), s, nullptr, read); };
+    CHECK(check("one\ntwo", "2").empty()); // its lines may end as Windows has it
+    CHECK(check("two", "2").find("more than once") != std::string::npos);
+    CHECK(check("four", "4").find("isn't in the script") != std::string::npos);
+    CHECK_FALSE(assist::check(parsed(edit("Assets/gone.lua", "a", "b")), s, nullptr, read).empty());
+    CHECK_FALSE(assist::check(parsed(edit("Assets/a.lua", "one", "1")), s, nullptr).empty()); // nothing here reads scripts
+
+    std::string text = *read("Assets/a.lua");
+    CHECK(assist::editText(text, "two\nthree", "2\n3").empty());
+    CHECK(text == "one\r\n2\r\n3\r\ntwo\r\nfive\r\n");
+
+    // Seen before it's made: what goes, what comes, and a little around it.
+    const std::vector<assist::ScriptChange> changes = assist::scriptChanges(parsed(edit("Assets/a.lua", "three", "3\n3b")), read, 1);
+    REQUIRE(changes.size() == 1);
+    std::string seen;
+    for (const assist::DiffLine& l : changes[0].lines) seen += std::string(1, l.sign) + std::to_string(l.line) + l.text + "|";
+    CHECK(seen == " 2two|-3three|+33|+43b| 4two|");
+    CHECK(assist::describe(parsed(edit("Assets/a.lua", "three", "3")), s) == std::vector<std::string>{"Change Assets/a.lua", "\t- three", "\t+ 3"});
+}
+
+TEST_CASE("proposals: a script and the scene change in one undo step") {
+    Editor ed;
+    const std::filesystem::path file = ed.root / "Assets/door.lua";
+    const auto onDisk = [&] { return readTextFile(file).value_or(std::string()); };
+    std::ofstream(file, std::ios::binary) << "speed = 1\nopen = false\n";
+    ed.ctx.scriptTexts.read = [&](const std::string& f) { return readTextFile(ed.root / f); };
+    ed.ctx.scriptTexts.write = [&](const std::string& f, const std::string& text) {
+        std::optional<std::string> before = readTextFile(ed.root / f);
+        std::ofstream(ed.root / f, std::ios::binary) << text;
+        ed.commands.recordWrite(ed.root / f, std::move(before), text);
+        return std::string();
+    };
+    const assist::Proposal p = parsed(R"({"title": "Door", "operations": [
+        {"op": "create", "kind": "Cube", "name": "Door"},
+        {"op": "edit_script", "file": "Assets/door.lua", "old": "speed = 1", "new": "speed = 2"},
+        {"op": "edit_script", "file": "Assets/door.lua", "old": "speed = 2", "new": "speed = 3"}]})");
+    const usize steps = ed.commands.undoCount();
+    CHECK(applyProposal(ed.ctx, ed.commands, p, "Assist: Door").error.empty());
+    CHECK(onDisk() == "speed = 3\nopen = false\n");
+    CHECK(named(ed.scene, "Door") != scene::kNoEntity);
+    CHECK(ed.commands.undoCount() == steps + 1);
+    ed.commands.undo();
+    CHECK(onDisk() == "speed = 1\nopen = false\n");
+    CHECK(named(ed.scene, "Door") == scene::kNoEntity);
 }

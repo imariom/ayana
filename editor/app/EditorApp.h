@@ -544,6 +544,9 @@ private:
     // `command` with {file} (quoted path), {line} and {col} replaced; the path is appended when there's no {file}.
     bool runExternalTool(const std::string& command, const std::string& file, u32 line = 0, u32 column = 0);
     void openDiagnostic(const Diagnostic& d);
+    void installScriptHelp(); // what the Code panel asks Assist, and how Proposals change scripts (Assist.cpp)
+    void showSuggestion();
+    double m_suggestionAt = 0.0;
     bool openCode(const std::filesystem::path& file, u32 line = 0, u32 column = 0);
     // Any project file (the FileSystem panel): scenes / prefabs in the editor, code and text in the script editor.
     void openFile(const std::string& absolutePath);
