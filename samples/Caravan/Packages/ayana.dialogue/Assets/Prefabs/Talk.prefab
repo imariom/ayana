@@ -1,0 +1,154 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_packages.py: change it there.
+ayana-scene 2
+name "Talk"
+
+entity 6700a81a5e0d0da26204761bb3c7c245 {
+  EntityInfo { name "Talk" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 10 }
+  Scripts { entries [ { id cf6bdf8caa4630a66535c1717182cd38 language Lua path "Packages/ayana.dialogue/Scripts/talk.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 12f7b5553e4697827f83828368c83f36 {
+  parent 6700a81a5e0d0da26204761bb3c7c245
+  EntityInfo { name "Box" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -36) size (820 150) }
+  UiImage { color (0.05 0.06 0.1 0.92) }
+  UiButton { hoverColor (1 1 1 1) focusedColor (1 1 1 1) onClick { target 6700a81a5e0d0da26204761bb3c7c245 method "go_on" } }
+}
+
+entity 048023de9576614dd959479a12d77484 {
+  parent 12f7b5553e4697827f83828368c83f36
+  EntityInfo { name "Who" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) position (28 14) size (500 28) }
+  UiText { text "" size 20 color (1 0.8 0.42 1) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 750c1f9b0f9804856b0557b335d91638 {
+  parent 12f7b5553e4697827f83828368c83f36
+  EntityInfo { name "Words" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) position (28 46) size (764 86) }
+  UiText { text "" size 20 color (1 1 1 0.9) align Left verticalAlign Top shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 140863a63450eda4465942351fe7ea8d {
+  parent 12f7b5553e4697827f83828368c83f36
+  EntityInfo { name "More" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-22 -14) size (12 12) }
+  UiImage { color (1 0.8 0.42 1) }
+}
+
+entity 26c23b08644d0bfb095e2549fbf20adb {
+  parent 12f7b5553e4697827f83828368c83f36
+  EntityInfo { name "Choices" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 1) position (0 -10) size (820 0) }
+  UiLayout { mode Column spacing 8 align Stretch fitContent true }
+}
+
+entity a3bb164a4f6f2bf7f1f1e7250720792a {
+  parent 26c23b08644d0bfb095e2549fbf20adb
+  EntityInfo { name "Choice 1" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (820 44) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 6700a81a5e0d0da26204761bb3c7c245 method "choose" } }
+}
+
+entity ecc28b4e025c384b041cfeae48d9f2c4 {
+  parent a3bb164a4f6f2bf7f1f1e7250720792a
+  EntityInfo { name "Choice 1 Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-36 0) }
+  UiText { text "" size 18 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity f5a4c0befef2694394a1a042847e7d1c {
+  parent 26c23b08644d0bfb095e2549fbf20adb
+  EntityInfo { name "Choice 2" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (820 44) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 6700a81a5e0d0da26204761bb3c7c245 method "choose" } }
+}
+
+entity 12ddafbd7658114dd98777a8caf09944 {
+  parent f5a4c0befef2694394a1a042847e7d1c
+  EntityInfo { name "Choice 2 Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-36 0) }
+  UiText { text "" size 18 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 1e5e298711a896e14bacaf99f96a2d09 {
+  parent 26c23b08644d0bfb095e2549fbf20adb
+  EntityInfo { name "Choice 3" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (820 44) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 6700a81a5e0d0da26204761bb3c7c245 method "choose" } }
+}
+
+entity 0a600d7f1e5cc682e0c6054705ab1270 {
+  parent 1e5e298711a896e14bacaf99f96a2d09
+  EntityInfo { name "Choice 3 Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-36 0) }
+  UiText { text "" size 18 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity a225a430a30c24161f31814aa7348a2b {
+  parent 26c23b08644d0bfb095e2549fbf20adb
+  EntityInfo { name "Choice 4" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (820 44) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 6700a81a5e0d0da26204761bb3c7c245 method "choose" } }
+}
+
+entity 8d71289fca536aad48e5cf11ce200e10 {
+  parent a225a430a30c24161f31814aa7348a2b
+  EntityInfo { name "Choice 4 Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-36 0) }
+  UiText { text "" size 18 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 840252600ad5234bb3999838cd61161c {
+  parent 26c23b08644d0bfb095e2549fbf20adb
+  EntityInfo { name "Choice 5" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (820 44) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 6700a81a5e0d0da26204761bb3c7c245 method "choose" } }
+}
+
+entity 39b9c2aba8bbd44f3dfbf15b23d16932 {
+  parent 840252600ad5234bb3999838cd61161c
+  EntityInfo { name "Choice 5 Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-36 0) }
+  UiText { text "" size 18 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 982c1845e199cf4d8d8b4012a9ce766a {
+  parent 26c23b08644d0bfb095e2549fbf20adb
+  EntityInfo { name "Choice 6" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (820 44) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 6700a81a5e0d0da26204761bb3c7c245 method "choose" } }
+}
+
+entity 19d91b81c4e428f53428e06e44df1793 {
+  parent 982c1845e199cf4d8d8b4012a9ce766a
+  EntityInfo { name "Choice 6 Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-36 0) }
+  UiText { text "" size 18 color (1 1 1 0.9) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}

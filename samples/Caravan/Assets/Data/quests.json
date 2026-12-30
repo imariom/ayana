@@ -1,0 +1,70 @@
+{
+  "beacon": {
+    "gives": {
+      "coin": 20
+    },
+    "name": "quest.beacon",
+    "steps": [
+      {
+        "have": "oil",
+        "text": "quest.beacon.1"
+      },
+      {
+        "on": "beacon",
+        "take": {
+          "oil": 1
+        },
+        "text": "quest.beacon.2"
+      },
+      {
+        "on": "talked:Mira",
+        "text": "quest.beacon.3"
+      }
+    ]
+  },
+  "sand": {
+    "name": "quest.sand",
+    "steps": [
+      {
+        "count": 3,
+        "on": "ability:dash",
+        "text": "quest.sand.1"
+      },
+      {
+        "on": "talked:Zuri",
+        "text": "quest.sand.2"
+      }
+    ]
+  },
+  "skins": {
+    "gives": {
+      "coin": 12
+    },
+    "name": "quest.skins",
+    "next": "beacon",
+    "steps": [
+      {
+        "count": 3,
+        "have": "skin",
+        "text": "quest.skins.1"
+      },
+      {
+        "on": "talked:Mira",
+        "take": {
+          "skin": 3
+        },
+        "text": "quest.skins.2"
+      }
+    ]
+  },
+  "welcome": {
+    "name": "quest.welcome",
+    "next": "skins",
+    "steps": [
+      {
+        "on": "talked:Mira",
+        "text": "quest.welcome.1"
+      }
+    ]
+  }
+}

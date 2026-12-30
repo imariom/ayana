@@ -4150,6 +4150,45 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-417 The Caravan sample, and what it asked of the engine (2026-12-30, TODO 7.4 d)
+
+An outpost in the desert whose well is running dry. Its three people ask for things, sell and teach, and all of it is in the four packages' files: one script has what only this
+game knows (the sun, who's near, the screen, saving).
+
+* **The sun is the opponent.** Water goes down outside of shade. So a hat, a cloak, a flask and the way one takes matter, and stats, items and abilities meet in one number.
+* **Its packages are copies,** as in any project. The test compares them with those in `packages/`, and the generator copies them again.
+* **`e:children()`** is new, in all three languages: a script couldn't find what's deeper than one level under its object without knowing each name on the way.
+* **`assets.read_text` reads `.strings`** too, or the Dialogue panel couldn't add a line's words to them.
+
+## D-416 Quests and dialogue: packages that listen (2026-12-30, TODO 7.4 c)
+
+* **A quest's step waits for an event, by name.** The packages, and any script of the game, send those anyway (`talked:Mira`, `ability:dash`, `item_used:bread`). So there's no list
+  of kinds of steps that a game would outgrow. `have` is apart, because items can be there already, and can go again.
+* **A conversation is a text file,** one line each, that a writer can read and Git can merge. A graph of boxes was the other way: it shows branches better, and
+  words worse. The panel says what's wrong with a file, as an arrow to a part that isn't there.
+* **Keys for translators are at the ends of the lines,** put there by a button as one undo step. The file keeps the words as well, so it can still be read, and is what's said when a
+  translation is missing.
+* **What a file can do is a short list,** and `do` for the rest, which a script hears. No Lua in them: they're data, and mods may bring them.
+
+**Would change if:** conversations need voices, faces or pictures; then a line's key names them.
+
+## D-415 Inventory and items (2026-12-30, TODO 7.4 b)
+
+* **One script for a bag, a chest and a shop.** What there is at all is in one file, and an inventory holds ids and counts: a new price is changed once, and a save file stays small.
+* **Buying is all or nothing,** checked before anything moves, so that nothing's lost when a bag is full.
+* **What an item does is what `stats.apply` takes,** the same words as for abilities. Without the package Stats an item can still be carried, sold and heard about (`item_used:`).
+* **The bag on the screen is a prefab,** to change or to do without. It finds its parts by name.
+
+## D-414 Gameplay packages, and stats first (2026-12-30, TODO 7.4 a)
+
+**Choice:** four packages in `packages/`, each a few Lua scripts, a file of the project that they read, and a section in the Inspector. Nothing of them is in the engine.
+
+* **Scripts, not components.** What a character's numbers mean differs in each game, and a package can be read, changed and left out. They're reached with `e:script("stats")`.
+* **They don't need each other,** and use what's there: an ability costs stats, an item changes them. `needs` would make four packages one.
+* **JSON files that the Inspector can edit.** Characters of a kind share one. Mods can replace them like any other file (D-408).
+* **What changes a number is kept apart from it,** so that two effects that end at different times leave nothing behind. It isn't saved: a save file has what's true without them, and what's worn puts its own back.
+* **Lua only.** C# and C++ scripts hear their events but can't call them.
+
 ## D-413 The Night Watch sample, and points held by a value (2026-12-30, TODO 7.3 d)
 
 A small game of sneaking past three guards, for the senses, the behavior trees and their panel. The guards share one `.behavior` file.

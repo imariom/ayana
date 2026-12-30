@@ -1,0 +1,8 @@
+{
+  "welcome": { "name": "Welcome", "steps": [ { "text": "Talk to Mira", "on": "talked", "from": "Mira" } ] },
+  "water": { "name": "Water", "after": ["welcome"], "steps": [
+      { "text": "Find 3 skins", "have": "skin", "count": 3 },
+      { "text": "Bring them back", "on": "talked", "from": "Mira", "take": { "skin": 3 } }
+    ], "gives": { "coin": 5 }, "next": "rats" },
+  "rats": { "name": "Rats", "steps": [ { "text": "Chase 3 rats", "on": "rat", "count": 3 }, { "text": "Rest" } ] }
+}

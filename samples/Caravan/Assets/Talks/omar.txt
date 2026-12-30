@@ -1,0 +1,27 @@
+# He sells.
+== start
+Omar: Look, look. You have {item.coin} coins, I have everything. @omar.start.1
+* [item.coin >= 5 and quest.beacon is active and item.oil < 1] Oil for the beacon: 5 coins. @omar.start.2 -> oil
+* [item.coin >= 6 and not hat] A sun hat: 6 coins. @omar.start.3 -> hat
+* [item.coin >= 3] A flask of water: 3 coins. @omar.start.4 -> flask
+* Not today. @omar.start.5
+Omar: The sun is patient. So am I. @omar.start.6
+
+== oil
+! take coin 5
+! give oil
+Omar: Careful with fire up there. @omar.oil.1
+-> start
+
+== hat
+! take coin 6
+! give hat
+! set hat
+Omar: Open your bag and put it on. A hat in a bag shades nobody. @omar.hat.1
+-> start
+
+== flask
+! take coin 3
+! give flask
+Omar: Drink it before you need it. @omar.flask.1
+-> start

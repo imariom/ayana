@@ -1,0 +1,560 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_packages.py: change it there.
+ayana-scene 2
+name "Bag"
+
+entity 9156312a9e2d5aca153cbcfd4a2a2af9 {
+  EntityInfo { name "Bag" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 20 }
+  Scripts { entries [ { id 2953fb63bc8634e5501d25458b4859ed language Lua path "Packages/ayana.items/Scripts/bag.lua" className "" enabled true properties [  ] } ] }
+}
+
+entity 691e6284ba9ec1327b37448ae48ab245 {
+  parent 9156312a9e2d5aca153cbcfd4a2a2af9
+  EntityInfo { name "Panel" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (420 500) }
+  UiImage { color (0.05 0.06 0.1 0.92) }
+}
+
+entity b7354cfe44424bae6771cfdbab123bae {
+  parent 691e6284ba9ec1327b37448ae48ab245
+  EntityInfo { name "Slots" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 24) size (372 296) }
+  UiLayout { mode Grid spacing 8 columns 5 cellSize (68 68) }
+}
+
+entity 93ded3d5ff3d67c1e7eef69e1d157a0b {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 1" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity e0a94cd1a71d67b87bde2480e24e2963 {
+  parent 93ded3d5ff3d67c1e7eef69e1d157a0b
+  EntityInfo { name "Slot 1 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity f0c896be55f264a070fd037d534aeb05 {
+  parent 93ded3d5ff3d67c1e7eef69e1d157a0b
+  EntityInfo { name "Slot 1 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 2426a1d2b3cc18df6d7e7b432a332cca {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 2" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 823655a5888035bbe1a151bfb7acb0b7 {
+  parent 2426a1d2b3cc18df6d7e7b432a332cca
+  EntityInfo { name "Slot 2 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity bf4f8852cdbd9277a2791c0933706342 {
+  parent 2426a1d2b3cc18df6d7e7b432a332cca
+  EntityInfo { name "Slot 2 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity bf0b6668e7f7d627534c9cb776fb97d8 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 3" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 5ec03a8553fad8944739d32fc69d58ce {
+  parent bf0b6668e7f7d627534c9cb776fb97d8
+  EntityInfo { name "Slot 3 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 5579835575df5fe8cb45bc38a33fa772 {
+  parent bf0b6668e7f7d627534c9cb776fb97d8
+  EntityInfo { name "Slot 3 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity c3366edc3c235f2071d4126bca104397 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 4" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 5fa8e946c6cf804981c737637fa0c25d {
+  parent c3366edc3c235f2071d4126bca104397
+  EntityInfo { name "Slot 4 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 9a9607d808a1369e9694e8bfbb02e14f {
+  parent c3366edc3c235f2071d4126bca104397
+  EntityInfo { name "Slot 4 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity aa5b677c232289322003beb37b8dc2fb {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 5" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 76e38df1cb38bb44ccc5490ecb389920 {
+  parent aa5b677c232289322003beb37b8dc2fb
+  EntityInfo { name "Slot 5 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity aaada80ec3c41ee41418f0cac46decd8 {
+  parent aa5b677c232289322003beb37b8dc2fb
+  EntityInfo { name "Slot 5 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity bb90b6ff973f034f2f7371f85199cd99 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 6" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 802dd123675d4086d3f5ef4279348056 {
+  parent bb90b6ff973f034f2f7371f85199cd99
+  EntityInfo { name "Slot 6 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 4b47f2b197ebf650d3a67c664a09fc82 {
+  parent bb90b6ff973f034f2f7371f85199cd99
+  EntityInfo { name "Slot 6 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 214e74de364af49c7d444a3d94fe1dde {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 7" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 2b8f85ba8828fc3a70852365abe6a486 {
+  parent 214e74de364af49c7d444a3d94fe1dde
+  EntityInfo { name "Slot 7 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 4f42469e778e614a82080e09d15c7eef {
+  parent 214e74de364af49c7d444a3d94fe1dde
+  EntityInfo { name "Slot 7 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 10ab7c29099042946965ecd1970e43ef {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 8" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 32582b737b71f476410b55e4d57a9e79 {
+  parent 10ab7c29099042946965ecd1970e43ef
+  EntityInfo { name "Slot 8 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 7e585158cfc3ea61e1802bfe19bdd22e {
+  parent 10ab7c29099042946965ecd1970e43ef
+  EntityInfo { name "Slot 8 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 90b85e3fda39ba8f7dd662aa9e84e9ae {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 9" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 75fb76e0fe1627ee9f33a1a4cb7c33c2 {
+  parent 90b85e3fda39ba8f7dd662aa9e84e9ae
+  EntityInfo { name "Slot 9 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 366e57f00a4808b18a7fc5794e23c091 {
+  parent 90b85e3fda39ba8f7dd662aa9e84e9ae
+  EntityInfo { name "Slot 9 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 9b56eb78376034508d7c6dea2ddb952d {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 10" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 0776bdeb1b091a362a5bde9f81883bcf {
+  parent 9b56eb78376034508d7c6dea2ddb952d
+  EntityInfo { name "Slot 10 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity accf9404eec59cc95db6c5dde7a615bb {
+  parent 9b56eb78376034508d7c6dea2ddb952d
+  EntityInfo { name "Slot 10 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 9a03f146f72730a09a5b91c7a98a5ad7 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 11" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 4f20c80c3382f69f79e8be4b360450eb {
+  parent 9a03f146f72730a09a5b91c7a98a5ad7
+  EntityInfo { name "Slot 11 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 31e3898d0a7bb671f6b68aeacf3b56ce {
+  parent 9a03f146f72730a09a5b91c7a98a5ad7
+  EntityInfo { name "Slot 11 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 60e7ef04a7f8d40a00cd0241f55e33cd {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 12" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 031f2bbb9c042d12e65f139aab21438e {
+  parent 60e7ef04a7f8d40a00cd0241f55e33cd
+  EntityInfo { name "Slot 12 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity e6bb27f3e0a2f8c6cbd1124dac526cd4 {
+  parent 60e7ef04a7f8d40a00cd0241f55e33cd
+  EntityInfo { name "Slot 12 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 9754195eb3c648f732c4235a5479d40c {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 13" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 67880324a7938a44b75154980e5cb795 {
+  parent 9754195eb3c648f732c4235a5479d40c
+  EntityInfo { name "Slot 13 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 4e5b19c9f786840aa599345a916699e2 {
+  parent 9754195eb3c648f732c4235a5479d40c
+  EntityInfo { name "Slot 13 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 74b179c189ff53f6ff6ea74433c1a1e0 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 14" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 0e67f15064fc800c418cb88155c8d254 {
+  parent 74b179c189ff53f6ff6ea74433c1a1e0
+  EntityInfo { name "Slot 14 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 884db352c59874bcb38f85b0f644e1b1 {
+  parent 74b179c189ff53f6ff6ea74433c1a1e0
+  EntityInfo { name "Slot 14 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 1f95872be02c274be8620aae853111f6 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 15" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity c385ad52e32d61f214dfd98dfce188ae {
+  parent 1f95872be02c274be8620aae853111f6
+  EntityInfo { name "Slot 15 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 1a9f3f43e8c72fb32668f4ddc831fded {
+  parent 1f95872be02c274be8620aae853111f6
+  EntityInfo { name "Slot 15 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 4dd0863902684c33db23fb4f5beb8c8f {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 16" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 8db9eb11f9a39284c1a21a652c110795 {
+  parent 4dd0863902684c33db23fb4f5beb8c8f
+  EntityInfo { name "Slot 16 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 142afc0e93965b162ff5c300d12c2496 {
+  parent 4dd0863902684c33db23fb4f5beb8c8f
+  EntityInfo { name "Slot 16 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 88c8b903d969e93ffcb8fd3a9aae4d3c {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 17" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 6a259d44bb0f4f204b8edce44966e1c0 {
+  parent 88c8b903d969e93ffcb8fd3a9aae4d3c
+  EntityInfo { name "Slot 17 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity a5567aaec53e6a86c037db26df3f2ef8 {
+  parent 88c8b903d969e93ffcb8fd3a9aae4d3c
+  EntityInfo { name "Slot 17 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 6dc9a8a68106ff0f5a0727252e3e8070 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 18" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 2d6a918f150869aed11e27b1441a4b86 {
+  parent 6dc9a8a68106ff0f5a0727252e3e8070
+  EntityInfo { name "Slot 18 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity df337a7c5f89bf19dbd8fd8441e9c008 {
+  parent 6dc9a8a68106ff0f5a0727252e3e8070
+  EntityInfo { name "Slot 18 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 532167c7d85aee386c8d28d073722940 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 19" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 7d25e3c7772af8a0752c8e92ed2d6298 {
+  parent 532167c7d85aee386c8d28d073722940
+  EntityInfo { name "Slot 19 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity 42c508064d1a9d6677e2ca53d344c346 {
+  parent 532167c7d85aee386c8d28d073722940
+  EntityInfo { name "Slot 19 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 36176c731dc5235c9731b990d306a2d7 {
+  parent b7354cfe44424bae6771cfdbab123bae
+  EntityInfo { name "Slot 20" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (68 68) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "choose" } }
+}
+
+entity 955a457202806f3afad94ddc2d0ddbb4 {
+  parent 36176c731dc5235c9731b990d306a2d7
+  EntityInfo { name "Slot 20 Icon" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (44 44) }
+  UiImage { color (1 1 1 1) }
+}
+
+entity da147c3c92a8fc46a8b1b7f07a47e5fc {
+  parent 36176c731dc5235c9731b990d306a2d7
+  EntityInfo { name "Slot 20 Count" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-6 -3) size (56 22) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity cf6decc36be9c727405a4c289be55419 {
+  parent 691e6284ba9ec1327b37448ae48ab245
+  EntityInfo { name "Name" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 342) size (380 30) }
+  UiText { text "" size 21 color (1 0.8 0.42 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 8305ebc7587b22d5304f279d0717f7d8 {
+  parent 691e6284ba9ec1327b37448ae48ab245
+  EntityInfo { name "About" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 374) size (380 48) }
+  UiText { text "" size 15 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 27c7dcf58d860cf06a346e0d09ae3b73 {
+  parent 691e6284ba9ec1327b37448ae48ab245
+  EntityInfo { name "Use" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -20) size (200 44) }
+  UiImage { color (0.16 0.19 0.28 1) }
+  UiButton { hoverColor (1.35 1.35 1.35 1) focusedColor (1.35 1.35 1.35 1) onClick { target 9156312a9e2d5aca153cbcfd4a2a2af9 method "use_it" } }
+}
+
+entity b1dcfb089ea55c9bb6430ce26a76f51b {
+  parent 27c7dcf58d860cf06a346e0d09ae3b73
+  EntityInfo { name "Use Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
+  UiText { text "Use" size 18 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}

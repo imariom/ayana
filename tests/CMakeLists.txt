@@ -240,6 +240,15 @@ if(TARGET ayana-player)
     add_test(NAME sample_nightwatch
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_nightwatch.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
     set_tests_properties(sample_nightwatch PROPERTIES LABELS sample TIMEOUT 240)
+    add_test(NAME sample_caravan
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_caravan.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
+    set_tests_properties(sample_caravan PROPERTIES LABELS sample TIMEOUT 240)
+    # The gameplay packages of packages/, each by itself (TODO 7.4).
+    foreach(_package stats items quests dialogue)
+        add_test(NAME gameplay_package_${_package}
+            COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/packages/test_package.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR} ${_package})
+        set_tests_properties(gameplay_package_${_package} PROPERTIES LABELS sample TIMEOUT 120)
+    endforeach()
     if(AYANA_NETWORK)
         add_test(NAME sample_dustrelay
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_dustrelay.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR})
@@ -322,6 +331,8 @@ foreach(_check scene-editing first-steps browse engine-assets about asset-info m
 endforeach()
 # The package of the Workbench sample: its panel and its Inspector section (D-409).
 ayana_editor_check(workbench ${PROJECT_SOURCE_DIR}/samples/Workbench --size 1440x900)
+# The panels of the gameplay packages, in the Caravan sample (D-414 to D-416).
+ayana_editor_check(gameplay ${PROJECT_SOURCE_DIR}/samples/Caravan --size 1440x900)
 # Play with two players, the second a window of ayana-player (D-402).
 ayana_editor_check(network ${PROJECT_SOURCE_DIR}/samples/Sandbox
     ARGS --add ${CMAKE_CURRENT_SOURCE_DIR}/editor/net/together.lua Assets/Scripts/together.lua

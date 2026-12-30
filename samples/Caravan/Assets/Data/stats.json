@@ -1,0 +1,12 @@
+{
+  "shade": 0,
+  "speed": 4.4,
+  "stamina": {
+    "max": 60,
+    "regen": 15,
+    "wait": 0.8
+  },
+  "water": {
+    "max": 100
+  }
+}

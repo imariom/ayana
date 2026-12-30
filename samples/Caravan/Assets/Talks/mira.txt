@@ -1,0 +1,35 @@
+# The keeper of the well.
+== start
+? quest.beacon is done -> after
+? quest.beacon is active -> beacon
+? quest.skins is active and item.skin >= 3 -> brought
+? quest.skins is active -> looking
+Mira: A traveller! The well is nearly dry, and the caravan with our water can't find us. @mira.start.1
+* What can I do? @mira.start.2 -> help
+* Is there water for me? @mira.start.3 -> drink
+
+== help
+Mira: Three water skins were lost in the dunes. Look for the blue light over them. @mira.help.1
+Mira: And mind the sun. It drinks from you when you aren't in the shade. @mira.help.2
+
+== looking
+Mira: You have {item.skin} of the three skins. The blue light shows them. @mira.looking.1
+* Is there water for me? @mira.looking.2 -> drink
+* I'll go on looking. @mira.looking.3
+
+== drink
+Mira: Always, for who helps. Stand by the well and drink. @mira.drink.1
+
+== brought
+Mira: All three! Take these coins. @mira.brought.1
+Mira: One more thing. The old tower in the north has a beacon. With oil, it would show the caravan the way. Omar sells oil. @mira.brought.2
+
+== beacon
+? lit -> lit
+Mira: Oil from Omar, then north to the tower. It's a long way without shade. @mira.beacon.1
+
+== lit
+Mira: I see the light from here! Listen... bells. They're coming. @mira.lit.1
+
+== after
+Mira: The caravan is here, and the well is full. Stay as long as you like, {name}. @mira.after.1

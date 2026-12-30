@@ -212,6 +212,7 @@ a game others download also needs your Apple certificate and notarization, which
 `ayana-build path/to/project --version 1.2 --zip --check 10` also zips the game and plays it for ten seconds without a window, and fails if there were
 errors. `ayana-build path/to/project --setup-ci github` writes a GitHub Actions workflow that does this for macOS, Windows and Linux (D-384).
 `ayana-build path/to/project --add-package https://host/talk.git#v1.2.0` adds a package, also from a folder or a `.zip` (D-405).
+Four [gameplay packages](docs/GAMEPLAY.md) are in `packages/`: stats and abilities, items, quests and dialogue.
 A package, or the project, can also [add to the editor](docs/EXTENSIONS.md) in Lua: panels, menu items, tools (D-407). Players can add [mods](docs/MODS.md) to a
 finished game that allows them (D-408).
 
@@ -260,6 +261,7 @@ editor/           editor app (Dear ImGui): top bar, layouts, commands, panels
 runtime/          ayana-player
 packaging/        making standalone games: the library and ayana-build
 shaders/          Slang shaders, compiled at build time
+packages/         gameplay packages: ayana.stats, ayana.items, ayana.quests, ayana.dialogue (docs/GAMEPLAY.md)
 samples/Sandbox   the sample project (scenes, scripts, art, sounds, models)
 samples/LostGate  a small 3D adventure in C# (docs/samples/lost-gate.md)
 samples/Glade     HD-2D: lit pixel-art sprites in 3D, with depth of field (docs/samples/glade.md)
@@ -274,6 +276,7 @@ samples/Lookout   a cabin where a day takes four minutes: rain, storms, snow, ni
 samples/DustRelay one to four explorers carry power cells through a dust storm, each on their own computer (docs/samples/dust-relay.md)
 samples/Workbench parcels to sort on belts that are a package with a panel and a tool of its own; takes mods, two included (docs/samples/workbench.md)
 samples/NightWatch  an explorer sneaks past guards that see, hear and search, for three star maps (docs/samples/night-watch.md)
+samples/Caravan   an outpost in the desert with quests, conversations, a bag, a shop and abilities, from four packages (docs/samples/caravan.md)
 samples/Curios    a force field, lava, a hologram, jelly and a burning crate, each a material made of nodes (docs/samples/curios.md)
 samples/Sketchbook  three pages to draw on: textures made by a script, colors from a data file, drawings kept in saves (docs/samples/sketchbook.md)
 samples/TwoMaps   a meadow made in Tiled and caves made in LDtk, played as one level (docs/samples/two-maps.md)

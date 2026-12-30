@@ -1,0 +1,6 @@
+id = ayana.quests
+name = Quests
+version = 1.0
+description = Things to do in steps: bring, use, meet or wait for something, with what's needed before and what's given after
+author = Ayana
+license = MIT

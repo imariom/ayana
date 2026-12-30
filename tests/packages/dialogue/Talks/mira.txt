@@ -1,0 +1,26 @@
+# The one at the well.
+== start
+? quest.welcome is done and not met -> back
+Mira: Hello, {name}. @mira.hello
+Mira: The well is dry.
+* [item.coin >= 5] Here are 5 coins. -> paid
+* I'll look for water. @mira.look -> yes
+* Goodbye.
+Mira: Go well.
+-> end
+
+== yes
+! start welcome
+! give coin 3
+! add asked 2
+! do ring
+Mira: You have {item.coin} coins.
+
+== back
+Mira: You again: {asked}.
+! set met yes sir
+* [item.coin > 90] So rich. -> end
+Mira: Nothing to say.
+
+== paid
+Mira: Thanks.

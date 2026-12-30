@@ -1,0 +1,6 @@
+base_color = 0.3 0.6 1
+roughness = 0.5
+emissive = 0.3 0.6 1
+emissive_strength = 1.2
+blend = additive
+opacity = 0.35

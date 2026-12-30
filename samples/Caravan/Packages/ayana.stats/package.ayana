@@ -1,0 +1,6 @@
+id = ayana.stats
+name = Stats and Abilities
+version = 1.0
+description = Health, stamina, speed and other numbers of a character, what changes them for a while, and abilities that cost and cool down
+author = Ayana
+license = MIT

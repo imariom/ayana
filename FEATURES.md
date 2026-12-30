@@ -35,13 +35,13 @@ Last checked against the code on 2026-12-30.
 | [3D: picture](#3d-picture) | 16 | 9 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
-| [Scripting](#scripting) | 10 | 4 |
+| [Scripting](#scripting) | 18 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 4 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **130** | **68** |
+| **All** | **138** | **76** |
 
-**Still to build:** 9 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 8 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -197,6 +197,10 @@ Last checked against the code on 2026-12-30.
 | Packages | Scenes, scripts, prefabs and more from a folder, a `.zip` or a Git address, with a lock file, the Packages panel and `ayana-build` | D-404 to D-406, [Workbench](docs/samples/workbench.md) | C++ in packages; a place to browse them; a notice of new versions |
 | Editor extensions | Panels, menu items, tools, Inspector sections and importers in Lua, from a package or the project, all undoable | D-407, [reference](docs/EXTENSIONS.md) | In C# or C++ |
 | Mods | Players add to a finished game that allows it: Lua, scenes, pictures, sounds and models, or files that replace the game's | D-408, [guide](docs/MODS.md) | Steam Workshop |
+| Stats and abilities | A package: health, stamina and other numbers, what changes them for a while, and abilities that cost and cool down | D-414, [reference](docs/GAMEPLAY.md) | Called from C# and C++ |
+| Inventory and items | A package: bags, chests and shops, things to use and wear, and a bag on the screen | D-415, [Caravan](docs/samples/caravan.md) | Called from C# and C++; dragging things in the bag |
+| Quests | A package: things to do in steps that wait for items or any event | D-416, [Caravan](docs/samples/caravan.md) | Called from C# and C++; an editor to write them in, and not only read them |
+| Dialogue | A package: conversations with choices as text files, translated, with a box that shows them | D-416, [Caravan](docs/samples/caravan.md) | Voices and pictures; called from C# and C++ |
 | Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
 | Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | A camera that draws into a texture |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
@@ -238,8 +242,7 @@ None of this is in the games you build (D-043).
 
 # Part 2: still to build
 
-The order within a group isn't a promise. Gameplay frameworks come next, by
-[Milestone 7's plan](docs/milestones/extend-plan.md); nothing else here is started.
+The order within a group isn't a promise, and nothing here is started.
 
 | Feature | Group | Size | Why |
 |---|---|---|---|
@@ -251,7 +254,6 @@ The order within a group isn't a promise. Gameplay frameworks come next, by
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
 | [VR and AR](#vr-and-ar) | 3D | `XL` | A separate audience |
-| [Gameplay frameworks](#gameplay-frameworks) | Gameplay | `XL` | Abilities, inventory, quests and dialogue recur in many games |
 
 ## Reaching players
 
@@ -342,18 +344,6 @@ Size `XL`.
 * **Done when:** the 3D sample runs on one headset
 * **Depends on:** 3.4
 * **Approach:** OpenXR (Apache-2.0)
-
-## Gameplay
-
-### Gameplay frameworks
-
-Size `XL`, task [7.4](TODO.md#milestone-7-together-and-extended).
-
-* **Why:** abilities, inventory, quests and dialogue recur in many games
-* **Current state:** sample scripts only
-* **Done when:** each is an optional package with a sample
-* **Depends on:** nothing (packages are there)
-* **Approach:** script packages, not engine code
 
 ## Not in any plan yet
 
