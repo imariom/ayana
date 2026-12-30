@@ -87,6 +87,12 @@ if(MSVC)
     set_source_files_properties(code/LuaHelp.cpp PROPERTIES COMPILE_OPTIONS /wd4702) # unreachable code, in Luau's DenseHash.h
 endif()
 
+# --- Flow (TODO 8.5, D-426): graphs, and the Lua, C# or C++ they write. Editor-only, without ImGui: also for ayana-flow and the unit tests ----------
+add_library(ayana_flow STATIC flow/FlowGraph.cpp flow/FlowNodes.cpp flow/FlowScript.cpp)
+target_include_directories(ayana_flow PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/flow)
+target_link_libraries(ayana_flow PUBLIC ayana::core ayana::math PRIVATE nlohmann::json)
+ayana_set_warnings(ayana_flow)
+
 # --- Editor executable ------------------------------------------------------------
 add_executable(ayana-editor
     app/main.cpp

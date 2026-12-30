@@ -983,9 +983,9 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - Depends on: 8.1
   - Approach: Assist's own Proposals (D-044)
 
-- [ ] **8.5 Flow: graphs that run** `[2D]` `[3D]` `[XL]`
+- [x] **8.5 Flow: graphs that run** `[2D]` `[3D]` `[XL]`
   - Why: games without writing code
-  - Current state: the node canvas (`editor/app/NodeCanvas.h`) and the manifest of what scripts can do
+  - Current state: done on 2026-12-30 (D-425, D-426). Graphs are written by hand until 8.6: `ayana-flow` makes their scripts
   - Done when: one graph, written as Lua, C# and C++, does the same in all three
   - Depends on: none
   - Approach: a form without a language, and a writer for each (D-419)

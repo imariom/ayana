@@ -16,6 +16,7 @@ A case is a folder:
     lua/Name.lua      the same logic three times
     csharp/Name.cs
     cpp/Name.cpp      (and any .h they share)
+    flow/Name.flow    (none: a graph with every node there is) or one graph (D-426), which ayana-flow writes in each language: --flow AYANA_FLOW MANIFEST
 
 Each language gets a copy of the project with its script, is built (--build-scripts) and played headless with the
 same input. The runs must have no errors, the same "parity: ..." lines in the same order, the same watched values
@@ -97,6 +98,10 @@ def make_project(case: str, language: str, dest: str, script: str) -> None:
                 fh.write("\n".join(out) + "\n")
     _, path, ext = LANGUAGES[language]
     src_dir = os.path.join(case, language)
+    if os.path.isdir(os.path.join(case, "flow")):
+        src_dir = os.path.join(dest, "FlowScripts")
+        os.makedirs(src_dir)
+        write_graphs(os.path.join(case, "flow"), language, src_dir, ext, script)
     for f in os.listdir(src_dir):
         if language == "cpp" and f.endswith(".h"):  # a header the .cpp files share, next to them in Source/
             target = os.path.join(dest, "Source", f)
@@ -111,6 +116,27 @@ def make_project(case: str, language: str, dest: str, script: str) -> None:
             fh.write(CPP_CMAKE)
     if not os.path.exists(os.path.join(src_dir, script + ext)):
         raise SystemExit(f"{case}: {language}/{script}{ext} is missing")
+
+
+def write_graphs(folder: str, language: str, into: str, ext: str, script: str) -> None:
+    if "--flow" not in sys.argv:
+        raise SystemExit("this case is a Flow graph: --flow AYANA_FLOW MANIFEST")
+    tool, manifest = sys.argv[sys.argv.index("--flow") + 1:][:2]
+    graphs = sorted(f for f in os.listdir(folder) if f.endswith(".flow"))
+    for f in graphs or [script]:
+        out = os.path.join(into, os.path.splitext(f)[0] + ext)
+        graph = os.path.join(folder, f) if graphs else "--every-node"
+        run([tool, "--manifest", manifest, graph, "--language", language, "--out", out], f"{f} as {language}")
+        checker = os.path.join(os.path.dirname(tool), "ayana-luau-check" + os.path.splitext(tool)[1])
+        if language == "lua" and os.path.exists(checker):  # what isn't run is looked at too
+            types = os.path.join(os.path.dirname(manifest), "generated/bindings/luau/ayana.d.luau")
+            run([checker, "--definitions", types, out], f"{f} as Lua")
+
+
+def run(command: list, what: str) -> None:
+    r = subprocess.run(command, capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"{what}: {r.stdout}{r.stderr}")
 
 
 class Server:

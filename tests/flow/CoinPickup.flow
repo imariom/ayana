@@ -1,0 +1,63 @@
+# A Flow graph. The Flow panel changes it.
+flow 1
+language lua
+
+variable value number 1
+  hint "How many coins it's worth"
+  shown
+  range 1 10 1
+
+variable base_height number 0
+
+node 1 start 0 0
+  then -> 2
+node 2 set 240 0
+  variable = "base_height"
+  value <- 3 y
+node 3 split 120 120
+  vector <- 4 result
+node 4 object.position 0 120
+node 5 trigger_enter 0 300
+  then -> 6
+node 6 if 240 300
+  note "Only the player picks it up"
+  condition <- 7 result
+  then -> 9
+node 7 equals 120 420
+  a <- 8 result
+  b = "Player"
+node 8 object.tag 0 420
+  object <- 5 other
+node 9 send 480 300
+  name = "coin"
+  value <- 10 result
+  then -> 11
+node 10 get 400 420
+  variable = "value"
+node 11 audio.play 720 300
+  path = "Audio/coin.wav"
+  volume = 0.8
+  then -> 12
+node 12 object.destroy 960 300
+node 13 update 0 600
+  then -> 14
+node 14 object.local_position.set 700 600
+  position <- 15 result
+node 15 vector 560 700
+  x <- 3 x
+  y <- 16 result
+  z <- 3 z
+node 16 add 440 700
+  a <- 17 result
+  b <- 18 result
+node 17 get 300 700
+  variable = "base_height"
+node 18 multiply 300 800
+  a <- 19 result
+  b = 0.08
+node 19 sine 200 800
+  a <- 20 result
+node 20 multiply 100 800
+  a <- 21 result
+  b = 230
+node 21 game.time 0 800
