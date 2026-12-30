@@ -4150,6 +4150,25 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-400 Movement: ahead of the host, and smooth (2026-12-30, TODO 7.1 c)
+
+* **One's own character runs ahead.** Each fixed step has a number and an input. It moves this player's objects at once, and goes to the
+  host with the last 7, so one that's lost comes with the next. The host runs the same scripts on the same input, one a step, and
+  answers with where that ended.
+* **Put right without running steps again.** The usual way goes back to the host's answer and replays every input since. Here that would
+  run scripts several times a frame, with their timers and sounds. Instead the difference at the answered step is taken as still
+  there now: 15% of it goes with each answer (half in 4 steps), a push in full, and from 3 units on it's put right at once.
+  At 150 ms with 5% loss a running, jumping character was off by 0.2 units at most.
+* **It asks one thing of scripts:** move in the fixed update, from the input only. Then both computers do the same.
+* **Others are shown a moment late,** between two places that are known: 4 steps behind what the line allows, more when messages come
+  unevenly. Their velocity and whether they're on the ground are worked out, for their animations. So one sees others about 0.2
+  seconds ago at 150 ms. Who aims at them needs the host to judge fairly; that isn't here yet.
+* **The host keeps two inputs in hand,** so they needn't be in time to the step. A late one is replaced by the one before, for a quarter of
+  a second. More than needed only makes the player late, so spare ones go.
+* **What physics pushes is the host's,** also when a player owns it: nobody else can tell what else pushes it. Predicted are
+  characters, and what scripts move themselves.
+* A character that another computer moves is `led`: physics leaves it where it's put, and others can still walk into it.
+
 ## D-399 Shared objects (2026-12-30, TODO 7.1 b)
 
 * **Marked, not all of them.** An object is shared when it has a Network Object. Its place, whether it's on, its parent, its owner and

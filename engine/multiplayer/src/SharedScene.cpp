@@ -10,8 +10,10 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace ayana::net {
@@ -23,7 +25,7 @@ using scene::Transform;
 
 namespace {
 
-// From the host, but the last.
+// From the host, but the last two.
 enum Kind : u8 {
     kScene = 1, // this scene now
     kMade,      // objects, and all that's shared of them
@@ -31,11 +33,19 @@ enum Kind : u8 {
     kChanged,   // values, and where things came to rest
     kGone,
     kMoves,     // where things are; the only one that may get lost
+    kOwn,       // to one player: where the host has their objects, and after which of their inputs. May get lost
     kReady,     // to the host: the scene is loaded
+    kInputs,    // to the host: the last few steps' input. May get lost
 };
 
 constexpr usize kPacket = 1100;          // what surely fits one packet: a part of the moves lost isn't all of them
 constexpr usize kMessage = 32 * 1024;    // the others are cut into messages of about this
+constexpr u32 kMovesEvery = 2;            // steps: 30 times a second
+constexpr usize kInputsAgain = 8;         // steps' input in each message: this many messages in a row have to be lost
+constexpr usize kMostWaiting = 12;        // steps' input the host keeps for a player: more only makes them late
+constexpr usize kPlacesKept = 64;
+constexpr float kPull = 0.15f;            // of what a player's object is off goes with each answer: 60 a second, so half in 4 steps
+constexpr float kFarOff = 3.0f;           // world units: further than this it's put right at once
 constexpr usize kMostParts = 60, kLongestName = 256, kLongestPath = 1024;
 
 // Of what changed, one bit each. The object's own parts follow.
@@ -77,12 +87,12 @@ bool samePlace(const Transform& a, const Transform& b) {
 
 // On the way, a place is smaller: the turn in 3 numbers of 2 bytes (the largest of the 4 follows from the others), and the scale only
 // when it isn't as it was at the last rest.
-void writeMove(Writer& w, const Transform& t, bool scaled) {
+void writeMove(Writer& w, const Transform& t, bool scaled, bool grounded) {
     const float q[4] = {t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w};
     int largest = 0;
     for (int i = 1; i < 4; ++i)
         if (std::abs(q[i]) > std::abs(q[largest])) largest = i;
-    w.number<u8>(static_cast<u8>(largest | (scaled ? 4 : 0)));
+    w.number<u8>(static_cast<u8>(largest | (scaled ? 4 : 0) | (grounded ? 8 : 0)));
     w.real(t.position.x);
     w.real(t.position.y);
     w.real(t.position.z);
@@ -97,9 +107,10 @@ void writeMove(Writer& w, const Transform& t, bool scaled) {
         w.real(t.scale.z);
     }
 }
-bool readMove(Reader& r, Transform& t) {
+bool readMove(Reader& r, Transform& t, bool& grounded) {
     const u8 head = r.number<u8>();
-    if (head > 7) return false;
+    if (head > 15) return false;
+    grounded = (head & 8) != 0;
     t.position.x = r.real();
     t.position.y = r.real();
     t.position.z = r.real();
@@ -119,6 +130,15 @@ bool readMove(Reader& r, Transform& t) {
     }
     return r.ok() && std::isfinite(t.position.x) && std::isfinite(t.position.y) && std::isfinite(t.position.z) && std::isfinite(t.scale.x) &&
            std::isfinite(t.scale.y) && std::isfinite(t.scale.z);
+}
+
+bool finite(math::vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+math::vec3 readVec3(Reader& r) {
+    math::vec3 v;
+    v.x = r.real();
+    v.y = r.real();
+    v.z = r.real();
+    return v;
 }
 
 const reflect::TypeDesc& valuesType() { return reflect::describe<std::vector<scene::ScriptProperty>>(); }
@@ -144,7 +164,39 @@ struct SharedScene::Impl {
         bool moving = false;
         // Both: goes up when the parent changes. A move from before is about another place.
         u8 seats = 0;
-        u32 heard = 0; // the others': the step of the last place
+        // The others': where it was at the host's steps, the newest last.
+        struct Place {
+            double tick = 0.0;
+            Transform at;
+            bool grounded = false;
+        };
+        std::deque<Place> places;
+        bool body = false; // physics moves it at the host
+    };
+    // Someone else's computer, at the host.
+    struct Viewer {
+        bool ready = false;
+        struct Input {
+            u32 step = 0;
+            Bytes bytes;
+        };
+        std::deque<Input> waiting; // for the steps to come
+        Bytes input;               // this step's
+        u32 newest = 0, done = 0;  // steps of theirs: heard of, and gone through
+        bool started = false;
+        bool fresh = false;        // the last step had an input of its own: where things are is after `done`
+        int missed = 0;            // steps in a row without one
+        int spare = 0, spareFor = 0; // the fewest that waited lately, over how many steps
+        Bytes answer;              // for the next message
+    };
+    // This player's own objects after a step of theirs.
+    struct Ahead {
+        u32 step = 0;
+        struct One {
+            u32 id = 0;
+            math::vec3 position, velocity;
+        };
+        std::vector<One> objects;
     };
 
     Session& session;
@@ -152,14 +204,32 @@ struct SharedScene::Impl {
     Hooks hooks;
     std::string path;
     u32 epoch = 0; // which scene: goes up with each load, and what's about another is ignored
-    u32 tick = 0;
+    u32 tick = 0, lastMoves = 0;
     u32 nextId = 1;
     bool whole = false; // someone who joined: all of it has come
     bool wanted = false; // ... and the host's scene isn't loaded yet
     std::unordered_map<u32, Object> objects;
     std::unordered_map<EntityId, u32> ids;
-    std::unordered_map<PlayerId, bool> viewers; // the host's: who has the scene loaded
-    std::unordered_set<EntityId> warned;
+    std::unordered_map<PlayerId, Viewer> viewers; // the host's: the others
+    bool stepped = false; // since the last send()
+    // Of someone who joined.
+    u32 step = 0;                   // their own steps
+    std::deque<Viewer::Input> said; // inputs, the newest last
+    std::deque<Ahead> ahead;
+    Bytes input;                    // this step's; at the host its own player's
+    struct Answer {
+        u32 step = 0;
+        struct One {
+            u32 id = 0;
+            math::vec3 position;
+            math::quat rotation;
+            math::vec3 velocity;
+        };
+        std::vector<One> objects;
+    };
+    std::optional<Answer> answer; // to be applied at the next step
+    float error = 0.0f;
+    double hostNow = 0.0, late = 0.0, shown = 0.0; // in the host's steps: now, by how much what's heard is late at worst, and what's shown
     std::deque<Event> events;
     Traffic traffic;
 
@@ -171,14 +241,16 @@ struct SharedScene::Impl {
         traffic.bytes += w.size();
     }
     void tell(const Writer& w, Delivery how = Delivery::Sure) {
-        for (const auto& [player, ready] : viewers)
-            if (ready) say(player, w, how);
+        for (const auto& [player, v] : viewers)
+            if (v.ready) say(player, w, how);
     }
     void forget() {
         objects.clear();
         ids.clear();
-        warned.clear();
         whole = false;
+        ahead.clear();
+        answer.reset();
+        hostNow = late = shown = 0.0;
     }
 
     // --- The host ---
@@ -286,7 +358,7 @@ struct SharedScene::Impl {
     }
 
     void tellScene(PlayerId player) {
-        viewers[player] = false;
+        viewers[player].ready = false;
         Writer w;
         w.number<u8>(kScene);
         w.number(epoch);
@@ -295,7 +367,7 @@ struct SharedScene::Impl {
     }
 
     void sendChanges() {
-        ++tick;
+        if (!std::exchange(stepped, false)) ++tick; // a game that stands still, or has no steps
         std::vector<u32> gone;
         for (const auto& [id, o] : objects)
             if (!scene.exists(o.entity) || !scene.has<NetworkObject>(o.entity)) gone.push_back(id);
@@ -342,7 +414,7 @@ struct SharedScene::Impl {
                     o.parts[i].last = std::move(b);
                     bits |= u64{1} << (kFirstPart + i);
                 }
-            if (n->movement) {
+            if (n->movement && (tick - lastMoves >= kMovesEvery || (bits & kPlace))) {
                 const bool moves = !samePlace(now, o.place);
                 if (!moves && o.moving) bits |= kPlace; // it came to rest: this one surely arrives, and exactly
                 o.moving = moves && !(bits & kPlace);
@@ -350,10 +422,10 @@ struct SharedScene::Impl {
                 if (o.moving) {
                     moved.count(id);
                     moved.number(o.seats);
-                    writeMove(moved, now, now.scale != o.scale);
+                    writeMove(moved, now, now.scale != o.scale, groundedOf(o.entity));
                     if (++nMoved; moved.size() >= kPacket) flush(kMoves, moved, nMoved);
                 }
-            } else if (bits & kPlace) {
+            } else if (!n->movement && (bits & kPlace)) {
                 o.place = now;
             }
             if (!bits) continue;
@@ -375,6 +447,15 @@ struct SharedScene::Impl {
         }
         flush(kChanged, changed, nChanged);
         flush(kMoves, moved, nMoved);
+        if (tick - lastMoves >= kMovesEvery) lastMoves = tick;
+        for (auto& [player, v] : viewers) {
+            if (v.answer.empty()) continue;
+            Writer w;
+            w.number<u8>(kOwn);
+            w.number(epoch);
+            w.bytes(std::exchange(v.answer, {}));
+            say(player, w, Delivery::Latest);
+        }
 
         if (gone.empty()) return;
         Writer w;
@@ -418,16 +499,83 @@ struct SharedScene::Impl {
         if (!r.ok() || active > 1 || owner > 0x7fffffffu) return false;
         if (!o) return true;
         scene.info(o->entity).active = active != 0;
-        scene.get<NetworkObject>(o->entity)->owner = static_cast<i32>(owner);
+        i32& owns = scene.get<NetworkObject>(o->entity)->owner;
+        if (std::exchange(owns, static_cast<i32>(owner)) != static_cast<i32>(owner)) o->places.clear();
+        if (o->seats != seats) o->places.clear();
         o->seats = seats;
+        follow(*o);
         const EntityId under = parent == Guid{} ? kNoEntity : scene.find(parent);
         if (scene.parent(o->entity) != under) scene.setParent(o->entity, under, kNoEntity, false);
         return true;
     }
-    void place(Object& o, const Transform& t, u32 at) {
-        o.heard = at;
-        scene.transform(o.entity) = t;
-        if (hooks.moved) hooks.moved(o.entity);
+    // At once.
+    void put(EntityId e, const Transform& t) {
+        scene.transform(e) = t;
+        if (hooks.moved) hooks.moved(e);
+    }
+    // This player's to move, ahead of the host. What physics pushes around isn't: nobody can tell here what else pushes it.
+    bool own(const Object& o) const {
+        const NetworkObject& n = *scene.get<NetworkObject>(o.entity);
+        return n.movement && !o.body && n.owner == static_cast<i32>(session.self());
+    }
+    // Where it was at a step of the host's. Shown when its time comes, but the first and what others don't move.
+    void place(Object& o, const Transform& t, bool grounded, u32 at) {
+        if (own(o) && !o.places.empty()) return; // it's ahead of this; kOwn puts it right
+        const double when = at;
+        if (o.places.empty()) put(o.entity, t);
+        if (!o.places.empty() && when <= o.places.back().tick) return; // it came late: something newer is known
+        // It stood still until just before.
+        if (!o.places.empty() && when - o.places.back().tick > 10.0) {
+            Object::Place stood = o.places.back();
+            stood.tick = when - kMovesEvery;
+            o.places.push_back(stood);
+        }
+        o.places.push_back({when, t, grounded});
+        if (o.places.size() > kPlacesKept) o.places.pop_front();
+    }
+    void heard(u32 at) {
+        const double t = at;
+        if (hostNow == 0.0 || t > hostNow || hostNow - t > 120.0) hostNow = t; // the quickest so far is the best guess of the host's now
+        else late = std::max(late, hostNow - t);
+        tick = std::max(tick, at);
+    }
+    // What others move: between two places that are known, a little behind the host.
+    void show(float dt) {
+        if (session.state() != State::Joined || hostNow == 0.0) return;
+        const double passed = static_cast<double>(dt) * 60.0;
+        hostNow += passed * 0.999; // a hair slow: a later, quicker message puts it right
+        late -= late * std::min(passed * 0.005, 1.0);
+        const double aim = hostNow - std::clamp(2.0 * kMovesEvery + late * 1.2, 0.0, 30.0);
+        if (shown == 0.0 || std::abs(aim - shown) > 30.0) shown = aim;
+        else shown += passed + std::clamp((aim - shown) * 0.05, -passed * 0.5, passed * 0.5);
+        for (auto& [id, o] : objects) {
+            if (o.places.empty() || !object(id) || own(o)) continue;
+            while (o.places.size() > 1 && o.places[1].tick <= shown) o.places.pop_front();
+            const Object::Place& a = o.places.front();
+            Transform t = a.at;
+            math::vec3 velocity{};
+            if (o.places.size() > 1 && shown > a.tick) {
+                const Object::Place& b = o.places[1];
+                const double span = b.tick - a.tick;
+                const float part = static_cast<float>(std::clamp((shown - a.tick) / span, 0.0, 1.0));
+                const math::vec3 way = b.at.position - a.at.position;
+                if (math::length(way) < 2.0f * static_cast<float>(span)) { // faster than 120 units a second it was put there
+                    t.position = a.at.position + way * part;
+                    t.rotation = math::slerp(a.at.rotation, b.at.rotation, part);
+                    t.scale = a.at.scale + (b.at.scale - a.at.scale) * part;
+                    velocity = way * static_cast<float>(60.0 / span);
+                }
+            }
+            if (auto* c = scene.get<scene::CharacterController3D>(o.entity)) {
+                c->velocity = velocity;
+                c->onGround = a.grounded;
+            }
+            if (auto* c = scene.get<scene::CharacterController2D>(o.entity)) {
+                c->velocity = {velocity.x, velocity.y};
+                c->onGround = a.grounded;
+            }
+            if (!samePlace(t, scene.transform(o.entity))) put(o.entity, t);
+        }
     }
     // Something with its length in front: who doesn't have the object, or the part, can pass over it.
     static bool readBlob(Reader& r, std::span<const u8>& out) {
@@ -455,9 +603,20 @@ struct SharedScene::Impl {
     }
 
     // It's the host's to move: here it only goes where it's told.
-    void calm(EntityId e) {
-        if (auto* b = scene.get<scene::RigidBody2D>(e)) b->type = physics::BodyType::Kinematic;
-        if (auto* b = scene.get<scene::RigidBody3D>(e)) b->type = physics::BodyType::Kinematic;
+    void calm(Object& o) {
+        const bool character = scene.has<scene::CharacterController2D>(o.entity) || scene.has<scene::CharacterController3D>(o.entity);
+        const auto still = [&](auto* b) {
+            if (!b) return;
+            o.body = o.body || (b->type == physics::BodyType::Dynamic && !character);
+            b->type = physics::BodyType::Kinematic;
+        };
+        still(scene.get<scene::RigidBody2D>(o.entity));
+        still(scene.get<scene::RigidBody3D>(o.entity));
+    }
+    void follow(const Object& o) {
+        const bool led = !own(o);
+        if (auto* c = scene.get<scene::CharacterController2D>(o.entity)) c->led = led;
+        if (auto* c = scene.get<scene::CharacterController3D>(o.entity)) c->led = led;
     }
 
     bool readMade(Reader& r) {
@@ -482,12 +641,12 @@ struct SharedScene::Impl {
                 made.guid = guid;
                 o = &(objects[made.id] = std::move(made));
                 ids[e] = o->id;
-                calm(e);
+                calm(*o);
             }
             if (!readSeat(r, o)) return false;
             Transform t;
             if (!readPlace(r, t)) return false;
-            if (o) place(*o, t, at);
+            if (o) place(*o, t, false, at);
             if (!readValues(r, o)) return false;
             const u64 parts = r.count();
             if (parts > kMostParts) return false;
@@ -507,6 +666,7 @@ struct SharedScene::Impl {
 
     bool readChanged(Reader& r) {
         const u32 at = r.number<u32>();
+        if (r.ok()) heard(at);
         const u64 n = r.count();
         for (u64 i = 0; r.ok() && i < n; ++i) {
             const u64 id = r.count(), bits = r.count();
@@ -517,7 +677,8 @@ struct SharedScene::Impl {
             if (bits & kPlace) {
                 Transform t;
                 if (!readPlace(r, t)) return false;
-                if (o) place(*o, t, at);
+                if (o && (bits & kSeat) && o->places.empty()) put(o->entity, t); // under another parent
+                if (o) place(*o, t, groundedOf(o->entity), at);
             }
             if ((bits & kValues) && !readValues(r, o)) return false;
             for (u64 k = kFirstPart; k < 64; ++k) {
@@ -531,14 +692,15 @@ struct SharedScene::Impl {
 
     bool readMoves(Reader& r) {
         const u32 at = r.number<u32>();
-        tick = std::max(tick, at);
         const u64 n = r.count();
+        if (r.ok()) heard(at);
         for (u64 i = 0; r.ok() && i < n; ++i) {
             Object* o = object(r.count());
             const u8 seats = r.number<u8>();
-            Transform t = o ? scene.transform(o->entity) : Transform{};
-            if (!readMove(r, t)) return false;
-            if (o && o->seats == seats && at > o->heard) place(*o, t, at); // an older one came later: it isn't there anymore
+            Transform t = !o ? Transform{} : o->places.empty() ? scene.transform(o->entity) : o->places.back().at;
+            bool grounded = false;
+            if (!readMove(r, t, grounded)) return false;
+            if (o && o->seats == seats) place(*o, t, grounded, at);
         }
         return r.done();
     }
@@ -577,12 +739,13 @@ struct SharedScene::Impl {
             if (!r.done() || !safeAssetPath(where)) return false;
             forget();
             epoch = of;
-            tick = 0;
+            tick = step = 0;
+            said.clear();
             wanted = true;
             hooks.load(where);
             return true;
         }
-        if (of != epoch || wanted) return kind == kMoves; // the host waits for us: only a late move can be about the scene before
+        if (of != epoch || wanted) return kind == kMoves || kind == kOwn; // the host waits for us: only what may come late can be about the scene before
         switch (kind) {
         case kMade: return readMade(r);
         case kWhole:
@@ -592,18 +755,204 @@ struct SharedScene::Impl {
         case kChanged: return readChanged(r);
         case kGone: return readGone(r);
         case kMoves: return readMoves(r);
+        case kOwn: return readOwn(r);
         default: return false;
         }
+    }
+
+    // --- Steps: a player's input, and what came of it ---
+
+    math::vec3 velocityOf(EntityId e) const {
+        if (const auto* c = scene.get<scene::CharacterController3D>(e)) return c->velocity;
+        if (const auto* c = scene.get<scene::CharacterController2D>(e)) return {c->velocity.x, c->velocity.y, 0.0f};
+        return {};
+    }
+    void setVelocity(EntityId e, math::vec3 v) {
+        if (auto* c = scene.get<scene::CharacterController3D>(e)) c->velocity = v;
+        if (auto* c = scene.get<scene::CharacterController2D>(e)) c->velocity = {v.x, v.y};
+    }
+    bool groundedOf(EntityId e) const {
+        if (const auto* c = scene.get<scene::CharacterController3D>(e)) return c->onGround;
+        if (const auto* c = scene.get<scene::CharacterController2D>(e)) return c->onGround;
+        return false;
+    }
+
+    // The host, before a step: what the last one came to is each player's answer, and the next input is taken.
+    void hostStep() {
+        ++tick;
+        stepped = true;
+        input = hooks.input ? hooks.input() : Bytes{};
+        for (auto& [player, v] : viewers) {
+            if (!v.ready) continue;
+            if (v.fresh) {
+                Writer w;
+                w.number(v.done);
+                u64 n = 0;
+                Writer all;
+                for (const auto& [id, o] : objects) {
+                    if (!scene.exists(o.entity)) continue;
+                    const NetworkObject* net = scene.get<NetworkObject>(o.entity);
+                    if (!net || !net->movement || net->owner != static_cast<i32>(player)) continue;
+                    const Transform& t = scene.transform(o.entity);
+                    const math::vec3 velocity = velocityOf(o.entity);
+                    all.count(id);
+                    for (const float f : {t.position.x, t.position.y, t.position.z, t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w, velocity.x, velocity.y, velocity.z})
+                        all.real(f);
+                    if (++n; all.size() > kPacket - 64) break; // nobody steers that many
+                }
+                w.count(n);
+                w.bytes(all.data());
+                if (n > 0) v.answer = w.data();
+            }
+            takeInput(v);
+        }
+    }
+
+    void takeInput(Viewer& v) {
+        v.fresh = false;
+        if (!v.started) { // two in hand before the first: the next ones needn't be in time to the step
+            if (v.waiting.size() < 2) return;
+            v.started = true;
+        }
+        // Too many in hand only make the player late: the ones they can spare go, one at a time.
+        v.spare = v.spareFor == 0 ? static_cast<int>(v.waiting.size()) : std::min(v.spare, static_cast<int>(v.waiting.size()));
+        if (++v.spareFor >= 60) {
+            if (v.spare > 3) skipInput(v);
+            v.spareFor = 0;
+        }
+        while (v.waiting.size() > kMostWaiting) skipInput(v);
+        if (v.waiting.empty()) { // late or lost: they likely still hold what they held, but not forever
+            if (++v.missed > 15) v.input.clear();
+            return;
+        }
+        // Steps went by without theirs. A few of these are in hand from now on; the rest have been gone through in a way.
+        while (v.missed > 2 && v.waiting.size() > 1) {
+            skipInput(v);
+            --v.missed;
+        }
+        v.missed = 0;
+        v.input = std::move(v.waiting.front().bytes);
+        v.done = v.waiting.front().step;
+        v.waiting.pop_front();
+        v.fresh = true;
+    }
+    static void skipInput(Viewer& v) {
+        v.done = v.waiting.front().step;
+        v.waiting.pop_front();
+    }
+
+    bool readInputs(Reader& r, Viewer& v) {
+        const u32 last = r.number<u32>();
+        const u64 n = r.count();
+        if (!r.ok() || n == 0 || n > kInputsAgain || last < n) return false;
+        for (u64 i = 0; i < n; ++i) { // the oldest first
+            std::span<const u8> blob;
+            if (!readBlob(r, blob) || blob.size() > kMostInput) return false;
+            const u32 of = last - static_cast<u32>(n - 1 - i);
+            if (of <= v.newest) continue; // said before
+            if (v.newest != 0 && of - v.newest > 600) return false; // ten seconds at once
+            v.newest = of;
+            v.waiting.push_back({of, {blob.begin(), blob.end()}});
+        }
+        while (v.waiting.size() > 4 * kMostWaiting) skipInput(v);
+        return r.done();
+    }
+
+    // Someone who joined, before a step.
+    void joinedStep() {
+        if (!whole) return;
+        if (step > 0) { // what the last one came to
+            Ahead a;
+            a.step = step;
+            for (const auto& [id, o] : objects)
+                if (object(id) && own(o)) a.objects.push_back({id, scene.transform(o.entity).position, velocityOf(o.entity)});
+            ahead.push_back(std::move(a));
+            if (ahead.size() > 240) ahead.pop_front(); // four seconds without an answer
+        }
+        if (answer) obey(*std::exchange(answer, std::nullopt));
+        ++step;
+        stepped = true;
+        input = hooks.input ? hooks.input() : Bytes{};
+        if (input.size() > kMostInput) input.clear();
+        said.push_back({step, input});
+        if (said.size() > kInputsAgain) said.pop_front();
+    }
+
+    // The host's answer is about a step that's long over here. What was off then is still off now, so that's what is put right: a part
+    // with each answer, which nobody sees. No step is run again: scripts would do twice what they do once.
+    void obey(const Answer& a) {
+        while (!ahead.empty() && ahead.front().step < a.step) ahead.pop_front();
+        if (ahead.empty() || ahead.front().step != a.step) return;
+        error = 0.0f;
+        for (const Answer::One& told : a.objects) {
+            Object* o = object(told.id);
+            const auto was = std::ranges::find(ahead.front().objects, told.id, &Ahead::One::id);
+            if (!o || !own(*o) || was == ahead.front().objects.end()) continue;
+            const math::vec3 off = told.position - was->position, faster = told.velocity - was->velocity;
+            const float far = math::length(off);
+            error = std::max(error, far);
+            Transform now = scene.transform(o->entity);
+            const math::vec3 by = far > kFarOff ? off : far > 1e-4f ? off * kPull : math::vec3{};
+            if (far > kFarOff) now.rotation = told.rotation;
+            if (by != math::vec3{}) {
+                now.position = now.position + by;
+                put(o->entity, now);
+            }
+            const bool pushed = math::length(faster) > 1e-2f;
+            if (pushed) setVelocity(o->entity, velocityOf(o->entity) + faster);
+            for (Ahead& later : ahead)
+                for (Ahead::One& one : later.objects)
+                    if (one.id == told.id) {
+                        one.position = one.position + by;
+                        if (pushed) one.velocity = one.velocity + faster;
+                    }
+        }
+    }
+
+    bool readOwn(Reader& r) {
+        Answer a;
+        a.step = r.number<u32>();
+        const u64 n = r.count();
+        for (u64 i = 0; r.ok() && i < n; ++i) {
+            const u64 id = r.count();
+            Answer::One one;
+            one.position = readVec3(r);
+            const math::vec3 turn = readVec3(r);
+            one.rotation = {turn.x, turn.y, turn.z, r.real()};
+            one.velocity = readVec3(r);
+            if (!r.ok() || id > ~u32{0} || !finite(one.position) || !finite(turn) || !std::isfinite(one.rotation.w) || !finite(one.velocity)) return false;
+            one.id = static_cast<u32>(id);
+            a.objects.push_back(one);
+        }
+        if (!r.done()) return false;
+        if (!answer || a.step > answer->step) answer = std::move(a);
+        return true;
+    }
+
+    void sendInputs() {
+        if (!whole || said.empty() || !std::exchange(stepped, false)) return;
+        Writer w;
+        w.number<u8>(kInputs);
+        w.number(epoch);
+        w.number(said.back().step);
+        w.count(said.size());
+        for (const Viewer::Input& i : said) {
+            w.count(i.bytes.size());
+            w.bytes(i.bytes);
+        }
+        say(kHost, w, Delivery::Latest);
     }
 
     bool hearPlayer(PlayerId from, std::span<const u8> bytes) {
         Reader r(bytes);
         const u8 kind = r.number<u8>();
         const u32 of = r.number<u32>();
+        Viewer& v = viewers[from];
+        if (r.ok() && kind == kInputs) return of != epoch || !v.ready || readInputs(r, v);
         if (kind != kReady || !r.done()) return false;
-        bool& ready = viewers[from];
-        if (of != epoch || ready) return true; // of the scene before: another one is on its way
-        ready = true;
+        if (of != epoch || v.ready) return true; // of the scene before: another one is on its way
+        v = {};
+        v.ready = true;
         tellAll(from);
         return true;
     }
@@ -631,7 +980,7 @@ void SharedScene::loaded(const std::string& path) {
         if (p.id != m->session.self()) m->tellScene(p.id);
 }
 
-void SharedScene::receive() {
+void SharedScene::receive(float dt) {
     m->session.poll();
     if (!m->session.hosting()) m->viewers.clear();
     // The events come first: who joined is known before what they say.
@@ -657,11 +1006,26 @@ void SharedScene::receive() {
             return;
         }
     }
+    m->show(dt);
+}
+
+void SharedScene::beginStep() {
+    if (m->session.hosting()) m->hostStep();
+    else if (m->session.state() == State::Joined) m->joinedStep();
 }
 
 void SharedScene::send() {
     if (m->session.hosting() && m->epoch > 0) m->sendChanges();
+    else if (m->session.state() == State::Joined) m->sendInputs();
 }
+
+std::span<const u8> SharedScene::inputOf(PlayerId player) const {
+    if (player == (m->session.hosting() ? kHost : m->session.self())) return m->input;
+    const auto at = m->viewers.find(player);
+    return at != m->viewers.end() ? std::span<const u8>(at->second.input) : std::span<const u8>{};
+}
+
+float SharedScene::lastError() const { return m->error; }
 
 bool SharedScene::ready() const { return m->session.hosting() || (m->session.state() == State::Joined && m->whole); }
 u32 SharedScene::tick() const { return m->tick; }

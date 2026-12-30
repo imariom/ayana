@@ -859,6 +859,10 @@ void PhysicsSystem2D::moveCharacters(Scene& scene) {
             continue;
         }
         CharacterController2D& c = *scene.get<CharacterController2D>(id);
+        if (c.led) { // syncTransform has put it there
+            if (m_world->type(body) == physics::BodyType::Kinematic) m_world->halt(body);
+            continue;
+        }
         const vec2 from = m_world->position(body);
         const mat4 w = scene.worldMatrix(id);
         physics::CharacterDef def;

@@ -916,6 +916,11 @@ private:
             CharacterController3D* c = b.character ? scene.get<CharacterController3D>(id) : nullptr;
             if (!c) continue;
             JPH::CharacterVirtual& body = *b.character;
+            if (c->led) { // syncTransform has put it there
+                b.grounded = c->onGround;
+                bodies().MoveKinematic(b.body, body.GetPosition(), body.GetRotation(), kFixedStep);
+                continue;
+            }
             const CharacterLayers layers(m_settings.layers[static_cast<usize>(std::clamp(b.layer, 0, physics::kLayerCount - 1))]);
             const QueryBodies others(false, id);
             if (std::exchange(b.teleported, false)) body.RefreshContacts({}, layers, others, {}, *m_memory);

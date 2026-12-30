@@ -1278,6 +1278,8 @@ struct CharacterController3D {
     math::vec3 groundNormal{0.0f, 1.0f, 0.0f}; // away from the ground: straight up when it's level
     AYANA_FIELD(ReadOnly)
     ecs::Entity ground{}; // what it stands on
+    AYANA_FIELD(Hidden, Transient)
+    bool led = false; // another computer moves it (D-400): it's where its Transform says, and velocity and onGround are what was heard
 };
 
 // 2D physics body. Entities with a Collider2D but no RigidBody2D are static.
@@ -1404,6 +1406,8 @@ struct CharacterController2D {
     math::vec2 groundNormal{0.0f, 1.0f}; // away from the ground: (0, 1) when it's level
     AYANA_FIELD(ReadOnly)
     ecs::Entity ground{}; // what it stands on
+    AYANA_FIELD(Hidden, Transient)
+    bool led = false; // another computer moves it (D-400): it's where its Transform says, and velocity and onGround are what was heard
 };
 
 // Plays an animator (an .animator asset: a state machine of clips, M3-G step 18, D-190) on the object's Sprite
