@@ -109,6 +109,25 @@ std::shared_ptr<Lookup> lookUp(const Address& where) {
     return lookup;
 }
 
+// Windows: when [::] is taken, the library takes 0.0.0.0, which Windows lets it have beside the other: a second game would host with nobody
+// able to reach it. Elsewhere that fails, as it should.
+#if defined(_WIN32)
+bool taken(u16 port) {
+    const SOCKET s = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+    if (s == INVALID_SOCKET) return false; // no IPv6 here: then there's no other to take
+    const DWORD off = 0;
+    setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&off), sizeof(off));
+    sockaddr_in6 any{};
+    any.sin6_family = AF_INET6;
+    any.sin6_port = htons(port);
+    const bool used = bind(s, reinterpret_cast<const sockaddr*>(&any), sizeof(any)) != 0 && WSAGetLastError() == WSAEADDRINUSE;
+    closesocket(s);
+    return used;
+}
+#else
+bool taken(u16) { return false; }
+#endif
+
 class GnsTransport final : public Transport {
 public:
     GnsTransport() : m_id(++s_lastId) { s_all[m_id] = this; }
@@ -130,6 +149,7 @@ public:
         std::random_device random;
         for (int tries = port ? 1 : 32; tries > 0 && m_listener == k_HSteamListenSocket_Invalid; --tries) {
             if (port == 0) any.m_port = static_cast<uint16>(49152 + random() % 16384);
+            if (!local && taken(any.m_port)) continue;
             m_listener = sockets()->CreateListenSocketIP(any, static_cast<int>(options.size()), options.data());
         }
         m_group = sockets()->CreatePollGroup();
