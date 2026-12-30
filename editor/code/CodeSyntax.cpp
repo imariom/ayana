@@ -1,5 +1,7 @@
 #include "CodeSyntax.h"
 
+#include "CodeSyntaxText.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -59,7 +61,7 @@ Rules rulesOf(CodeLanguage l) {
     case CodeLanguage::Cpp: return {kCppKeywords, kCppConstants, kCppTypes};
     case CodeLanguage::Slang: return {kSlangKeywords, kSlangConstants, kSlangTypes};
     case CodeLanguage::Json: return {{}, kJsonConstants, {}};
-    case CodeLanguage::Plain: break;
+    default: break;
     }
     return {};
 }
@@ -117,6 +119,17 @@ usize closeOf(std::string_view s, usize at, const CodeState& state) {
     return found == std::string_view::npos ? found : found + state.close.size();
 }
 
+// What closes a block, as a word; in order.
+constexpr std::string_view kLuaClosing[] = {"else", "elseif", "end", "until"};
+constexpr std::string_view kCMakeClosing[] = {"else", "elseif", "endblock", "endforeach", "endfunction", "endif", "endmacro", "endwhile"};
+constexpr std::string_view kShellClosing[] = {"done", "elif", "else", "esac", "fi"};
+Words closingOf(CodeLanguage l) {
+    if (l == CodeLanguage::Lua) return kLuaClosing;
+    if (l == CodeLanguage::CMake) return kCMakeClosing;
+    if (l == CodeLanguage::Shell) return kShellClosing;
+    return {};
+}
+
 // The line without what's a note at its end, and without spaces around.
 std::string_view codeOf(CodeLanguage language, std::string_view line, std::string& kept) {
     CodeState state;
@@ -145,6 +158,9 @@ bool isWordByte(char c) {
 }
 
 CodeLanguage codeLanguageOf(std::string_view name) {
+    if (const usize slash = name.find_last_of("/\\"); slash != std::string_view::npos) name.remove_prefix(slash + 1);
+    if (name == "CMakeLists.txt") return CodeLanguage::CMake;
+    if (name == ".clang-format" || name == ".clang-tidy" || name == ".clangd") return CodeLanguage::Yaml;
     const usize dot = name.rfind('.');
     if (dot == std::string_view::npos) return CodeLanguage::Plain;
     std::string ext(name.substr(dot + 1));
@@ -154,6 +170,12 @@ CodeLanguage codeLanguageOf(std::string_view name) {
     if (ext == "cpp" || ext == "h" || ext == "hpp" || ext == "cc" || ext == "c" || ext == "inl") return CodeLanguage::Cpp;
     if (ext == "slang" || ext == "shader") return CodeLanguage::Slang;
     if (ext == "json") return CodeLanguage::Json;
+    if (ext == "cmake") return CodeLanguage::CMake;
+    if (ext == "py") return CodeLanguage::Python;
+    if (ext == "sh" || ext == "bash" || ext == "zsh") return CodeLanguage::Shell;
+    if (ext == "yml" || ext == "yaml") return CodeLanguage::Yaml;
+    if (ext == "xml" || ext == "html" || ext == "svg" || ext == "csproj" || ext == "props" || ext == "targets" || ext == "slnx" || ext == "plist") return CodeLanguage::Xml;
+    if (ext == "md" || ext == "markdown") return CodeLanguage::Markdown;
     return CodeLanguage::Plain;
 }
 
@@ -164,6 +186,12 @@ const char* codeLanguageName(CodeLanguage l) {
     case CodeLanguage::Cpp: return "C++";
     case CodeLanguage::Slang: return "Shader";
     case CodeLanguage::Json: return "JSON";
+    case CodeLanguage::CMake: return "CMake";
+    case CodeLanguage::Python: return "Python";
+    case CodeLanguage::Shell: return "Shell Script";
+    case CodeLanguage::Yaml: return "YAML";
+    case CodeLanguage::Xml: return "XML";
+    case CodeLanguage::Markdown: return "Markdown";
     case CodeLanguage::Plain: break;
     }
     return "Text";
@@ -175,13 +203,17 @@ const char* lineComment(CodeLanguage l) {
     case CodeLanguage::CSharp:
     case CodeLanguage::Cpp:
     case CodeLanguage::Slang: return "//";
-    case CodeLanguage::Json:
-    case CodeLanguage::Plain: break;
+    case CodeLanguage::CMake:
+    case CodeLanguage::Python:
+    case CodeLanguage::Shell:
+    case CodeLanguage::Yaml: return "#";
+    default: break;
     }
     return "";
 }
 
 std::vector<CodeSpan> colorLine(CodeLanguage language, std::string_view s, CodeState& state) {
+    if (isTextLanguage(language)) return colorTextLine(language, s, state);
     std::vector<CodeSpan> spans;
     if (language == CodeLanguage::Plain) return spans;
     const auto add = [&](usize from, usize to, CodeToken token) {
@@ -376,7 +408,15 @@ bool opensBlock(CodeLanguage language, std::string_view line) {
     const std::string_view code = codeOf(language, line, kept);
     if (code.empty() || language == CodeLanguage::Plain) return false;
     if (code.back() == '{' || code.back() == '(' || code.back() == '[') return true;
-    if (language == CodeLanguage::Json) return false;
+    if (language == CodeLanguage::Json || language == CodeLanguage::Markdown) return false;
+    if (language == CodeLanguage::Python || language == CodeLanguage::Yaml) return code.back() == ':';
+    if (language == CodeLanguage::Shell) return endsWithWord(code, "then") || endsWithWord(code, "do") || endsWithWord(code, "else") || (startsWithWord(code, "case") && endsWithWord(code, "in"));
+    if (language == CodeLanguage::Xml) return code.size() > 2 && code[0] == '<' && isWordByte(code[1]) && code.ends_with('>') && !code.ends_with("/>") && code.find("</") == std::string_view::npos;
+    if (language == CodeLanguage::CMake) {
+        for (const std::string_view word : {"if", "else", "elseif", "foreach", "while", "function", "macro", "block"})
+            if (startsWithWord(code, word) && code.back() == ')') return true;
+        return false;
+    }
     if (language == CodeLanguage::Lua) {
         for (const std::string_view word : {"then", "do", "else", "repeat"})
             if (endsWithWord(code, word)) return true;
@@ -403,10 +443,13 @@ bool closesBlock(CodeLanguage language, std::string_view line) {
     const std::string_view code = codeOf(language, line, kept);
     if (code.empty() || language == CodeLanguage::Plain) return false;
     if (code.front() == '}' || code.front() == ')' || code.front() == ']') return true;
-    if (language != CodeLanguage::Lua) return false;
-    for (const std::string_view word : {"end", "else", "elseif", "until"})
-        if (startsWithWord(code, word)) return true;
-    return false;
+    if (language == CodeLanguage::Xml) return code.starts_with("</");
+    return std::ranges::any_of(closingOf(language), [&](std::string_view word) { return startsWithWord(code, word); });
+}
+
+bool closesAlone(CodeLanguage language, std::string_view word) {
+    if (word == "}" || word == ")" || word == "]") return true;
+    return language == CodeLanguage::Xml ? word == "</" : has(closingOf(language), word);
 }
 
 } // namespace ayana::editor

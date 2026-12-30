@@ -72,6 +72,7 @@ ayana_set_warnings(ayana-mcp)
 add_library(ayana_code STATIC
     code/CodeBuffer.cpp
     code/CodeSyntax.cpp
+    code/CodeSyntaxText.cpp
     code/CodeHelp.cpp
     code/LuaHelp.cpp
     code/ChildProcess.cpp

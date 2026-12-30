@@ -88,6 +88,7 @@ std::string CodeBuffer::file() const {
 
 void CodeBuffer::replaceAll(std::string_view file) {
     std::vector<std::string> now;
+    const bool crlf = m_crlf;
     readFile(file, now);
     if (now == m_lines) return;
     // Only the lines between the first and the last that differ: the cursors elsewhere stay on their words.
@@ -113,8 +114,55 @@ void CodeBuffer::replaceAll(std::string_view file) {
     }
     std::vector<CodeCursor> cursors = m_cursors;
     const CodePos ends = apply({{range, std::move(with)}}).front();
+    m_steps.back().crlfBefore = crlf;
     for (CodeCursor& c : cursors) c = {follow(c.anchor, range, ends), follow(c.head, range, ends)};
     finish(std::move(cursors));
+}
+
+void CodeBuffer::setCrlf(bool crlf) {
+    if (crlf == m_crlf) return;
+    apply({});
+    m_steps.back().crlfAfter = m_crlf = crlf;
+    finish(m_cursors);
+}
+
+// The lines' starts, in spaces or in tabs, as wide as they were.
+void CodeBuffer::convertIndent(bool tabs) {
+    m_tabs = tabs;
+    std::vector<Edit> edits;
+    std::vector<CodeCursor> cursors = m_cursors;
+    for (int i = 0; i < static_cast<int>(m_lines.size()); ++i) {
+        const int n = indentBytes(m_lines[at(i)]), wide = indentOf(i);
+        const std::string put = tabs ? std::string(at(wide / m_width), '\t') + std::string(at(wide % m_width), ' ') : std::string(at(wide), ' ');
+        if (std::string_view(m_lines[at(i)]).substr(0, at(n)) == put) continue;
+        for (CodeCursor& k : cursors)
+            for (CodePos* p : {&k.anchor, &k.head})
+                if (p->line == i) p->column = p->column >= n ? p->column - n + static_cast<int>(put.size()) : std::min(p->column, static_cast<int>(put.size()));
+        edits.push_back({{{i, 0}, {i, n}}, put});
+    }
+    if (edits.empty()) return;
+    apply(std::move(edits));
+    finish(std::move(cursors));
+}
+
+int CodeBuffer::trimLineEnds() {
+    std::vector<Edit> edits;
+    std::vector<CodeCursor> cursors = m_cursors;
+    for (int i = 0; i < static_cast<int>(m_lines.size()); ++i) {
+        const std::string& line = m_lines[at(i)];
+        int n = static_cast<int>(line.size());
+        while (n > 0 && blank(line[at(n - 1)])) --n;
+        if (n == static_cast<int>(line.size())) continue;
+        for (CodeCursor& k : cursors)
+            for (CodePos* p : {&k.anchor, &k.head})
+                if (p->line == i) p->column = std::min(p->column, n);
+        edits.push_back({{{i, n}, {i, static_cast<int>(line.size())}}, ""});
+    }
+    if (edits.empty()) return 0;
+    const int lines = static_cast<int>(edits.size());
+    apply(std::move(edits));
+    finish(std::move(cursors));
+    return lines;
 }
 
 void CodeBuffer::detectIndent() {
@@ -195,6 +243,7 @@ std::vector<CodePos> CodeBuffer::apply(std::vector<Edit> edits, bool typing) {
     done.before = m_cursors;
     done.stateBefore = m_state;
     done.typing = typing;
+    done.crlfBefore = done.crlfAfter = m_crlf;
     std::vector<CodePos> ends(edits.size());
     // From the last to the first, so that the places of those still to come are right.
     for (usize i = edits.size(); i-- > 0;) {
@@ -219,7 +268,7 @@ std::vector<CodePos> CodeBuffer::apply(std::vector<Edit> edits, bool typing) {
     m_state = ++m_last;
     done.stateAfter = m_state;
     const auto starts = [&] { // a new word
-        const std::string& now = done.changes.front().added;
+        const std::string& now = done.changes.front().added; // typing has one always
         const std::string& was = last->changes.back().added;
         return !now.empty() && !was.empty() && !blank(now.front()) && blank(was.back());
     };
@@ -251,6 +300,7 @@ bool CodeBuffer::undo() {
         raw({c.at, to}, c.removed);
     }
     m_state = d.stateBefore;
+    m_crlf = d.crlfBefore;
     m_cursors = d.before;
     m_main = m_cursors.size() - 1;
     return true;
@@ -265,6 +315,7 @@ bool CodeBuffer::redo() {
         raw({c.at, to}, c.added);
     }
     m_state = d.stateAfter;
+    m_crlf = d.crlfAfter;
     m_cursors = d.after;
     m_main = m_cursors.size() - 1;
     return true;
@@ -334,7 +385,7 @@ void CodeBuffer::type(std::string_view text) {
     const std::string line = m_lines[at(p.line)];
     if (p.column != static_cast<int>(line.size()) || !closesBlock(m_language, line)) return;
     const std::string_view word = std::string_view(line).substr(at(indentBytes(line)));
-    const bool whole = word.size() == 1 || (m_language == CodeLanguage::Lua && (word == "end" || word == "else" || word == "elseif" || word == "until"));
+    const bool whole = closesAlone(m_language, word);
     // "else" that becomes "elseif" has gone out already.
     if (!whole || (word == "elseif")) return;
     int above = p.line - 1;
