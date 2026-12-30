@@ -19,7 +19,7 @@ from check import Check
 RULES = "=net.get(scene.find('Game'), '{}', 0)"
 
 
-def together(check: Check, player: str, project: str, tmp: str, walk: float) -> str:
+def together(check: Check, player: str, project: str, tmp: str, start: float, walk: float) -> str:
     """A server and two players. Empty when Ben brought his cell; else what happened. Anything else that's wrong fails the test."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as free:
         free.bind(("127.0.0.1", 0))
@@ -45,13 +45,13 @@ def together(check: Check, player: str, project: str, tmp: str, walk: float) -> 
                                      *(a for h in holds for a in ("--hold", h)), *(a for w in watch for a in ("--watch", w))], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
         try:
             wait("The storm is coming|on port")
-            at = 4 + walk
-            ben = join("Ben", at + walk * 1.75 + 4.8, f"w@4-{at:.1f}", f"e@{at + 0.3:.1f}-{at + 0.5:.1f}", f"s@{at + 0.9:.1f}-{at + 0.9 + walk * 1.75:.1f}", f"e@{at + 1.3 + walk * 1.75:.1f}-{at + 1.5 + walk * 1.75:.1f}")
+            at = start + walk
+            ben = join("Ben", at + walk * 1.75 + 4.8, f"w@{start}-{at:.1f}", f"e@{at + 0.3:.1f}-{at + 0.5:.1f}", f"s@{at + 0.9:.1f}-{at + 0.9 + walk * 1.75:.1f}", f"e@{at + 1.3 + walk * 1.75:.1f}-{at + 1.5 + walk * 1.75:.1f}")
             wait("Ben is here")
             cleo = join("Cleo", at + walk * 1.75 + 3.8)
             seen = {}
             for name, one in (("Ben", ben), ("Cleo", cleo)):
-                out, err = one.communicate(timeout=90)
+                out, err = one.communicate(timeout=150)
                 if one.returncode != 0 or " ERROR " in err or " WARN " in err:
                     check.fail(f"{name}: exit {one.returncode}\n{err[-3000:]}\nThe server:\n{log()[-3000:]}")
                 seen[name] = list(json.loads(out)["watch"].values())
@@ -59,7 +59,7 @@ def together(check: Check, player: str, project: str, tmp: str, walk: float) -> 
                 check.fail(log()[-3000:])
             for line in ("Ben took a cell", "Ben brought cell 1 of"):
                 if line not in log():
-                    return f"walking {walk} s, the server didn't say '{line}'\n{log()[-3000:]}\n{seen}"
+                    return f"walking {walk} s from {start} s, the server didn't say '{line}'\n{log()[-3000:]}\n{seen}"
             if [float(v) for v in seen["Cleo"][:4]] != [1, 5, 2, 2] or float(seen["Ben"][0]) != 1:
                 check.fail(f"what the players saw at the end: {seen}")
         finally:
@@ -82,10 +82,10 @@ def main(player: str, repo: str) -> int:
             check.fail(f"alone: {watched}")
         project = os.path.join(tmp, "DustRelay-1")  # the one that check.play made
 
-        # Ben runs 17 ahead to the cell and carries it back; Cleo stays at the relay. The keys are pressed by the clock, and on a slow computer
-        # he gets less far in the same time: then once more from the start, walking longer.
-        for walk in (3.9, 4.6, 5.6):
-            short = together(check, player, project, tmp, walk)
+        # Ben runs 17 ahead to the cell and carries it back; Cleo stays at the relay. The keys are pressed by the clock, so on a slow computer he may
+        # start before he's there, or be moved less far by the server: then once more from the start, later and longer.
+        for start, walk in ((4, 3.9), (10, 3.9), (12, 5.2)):
+            short = together(check, player, project, tmp, start, walk)
             if not short:
                 break
             print(short, flush=True)
