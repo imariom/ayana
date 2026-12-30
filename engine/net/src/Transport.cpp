@@ -153,7 +153,7 @@ public:
         std::random_device random;
         for (int tries = port ? 1 : 32; tries > 0 && m_listener == k_HSteamListenSocket_Invalid; --tries) {
             if (port == 0) any.m_port = static_cast<uint16>(49152 + random() % 16384);
-            if (!local && taken(any.m_port)) continue;
+            if (taken(any.m_port)) continue;
             m_listener = sockets()->CreateListenSocketIP(any, static_cast<int>(options.size()), options.data());
         }
         m_group = sockets()->CreatePollGroup();
