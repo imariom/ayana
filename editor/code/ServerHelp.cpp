@@ -360,6 +360,7 @@ private:
     void tidyProblem(CodeProblem& p) const override {
         p.message = p.message.substr(0, p.message.find("\n\n")); // then come notes about other places
         if (p.message.starts_with("Unused parameter")) p.message.clear(); // onUpdate(float dt), just begun
+        if (p.message.find("STL1000") != std::string::npos) p.message.clear(); // Visual Studio's library wants a newer clangd: not the script's fault
         if (const usize fix = p.message.find(" (fix available)"); fix != std::string::npos) p.message.erase(fix);
     }
 
