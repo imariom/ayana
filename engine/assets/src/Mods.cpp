@@ -25,7 +25,7 @@ bool allowedInMod(const fs::path& file) {
     std::ranges::transform(ending, ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (ending == ".cs" || ending == ".gltf") return false; // a .gltf names other files, anywhere
     const AssetType type = typeFromExtension(ending);
-    return type != AssetType::Shader && type != AssetType::Unknown;
+    return type != AssetType::Shader && type != AssetType::Flow && type != AssetType::Unknown;
 }
 
 void Mods::open(const fs::path& folder, std::string_view engineVersion) {

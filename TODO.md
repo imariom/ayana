@@ -985,14 +985,14 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
 
 - [x] **8.5 Flow: graphs that run** `[2D]` `[3D]` `[XL]`
   - Why: games without writing code
-  - Current state: done on 2026-12-30 (D-425, D-426). Graphs are written by hand until 8.6: `ayana-flow` makes their scripts
+  - Current state: done on 2026-12-30 (D-425, D-426). Graphs are written by hand until 8.6
   - Done when: one graph, written as Lua, C# and C++, does the same in all three
   - Depends on: none
   - Approach: a form without a language, and a writer for each (D-419)
 
 - [ ] **8.6 The Flow panel** `[2D]` `[3D]` `[L]`
   - Why: graphs are made by hand
-  - Current state: none
+  - Current state: graphs are files the editor knows, and writes the scripts of (D-427). They open as text: there's no panel yet
   - Done when: CoinPickup is built by hand, with its code shown beside it
   - Depends on: 8.1, 8.5
   - Approach: the node canvas, and the Code panel's text

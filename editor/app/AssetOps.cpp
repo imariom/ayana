@@ -381,7 +381,7 @@ void EditorApp::openFile(const std::string& absolutePath) {
                                                  ".csproj", ".props", ".targets", ".sln", ".ayana", ".slang", ".hlsl",
                                                  ".glsl", ".metal", ".xml", ".yaml", ".yml", ".toml", ".log", ".csv",
                                                  ".gitignore", ".editorconfig", ".strings", ".shader", ".py", ".sh", ".bash", ".zsh",
-                                                 ".html", ".plist", ".slnx", ".markdown"};
+                                                 ".flow", ".html", ".plist", ".slnx", ".markdown"};
     const bool text = std::find(std::begin(kText), std::end(kText), ext) != std::end(kText) ||
                       file.filename() == "CMakeLists.txt" || file.filename().string().front() == '.';
     const bool image = ext == ".png" || ext == ".jpg" || ext == ".jpeg";

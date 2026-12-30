@@ -8,6 +8,7 @@
 #include "../../panels/TimelinePanel.h"
 #include "../EditorApp.h"
 #include "assist/AssistSession.h"
+#include "flow/FlowScript.h"
 #include "../TabLayout.h"
 #include "../UiKinds.h"
 #include "../Widgets.h"
@@ -79,7 +80,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -1040,6 +1041,102 @@ void EditorApp::debugWorkflow() {
             stop();
             allowErrors(false);
         });
+    }
+
+    if (name == "flow-files") { // a graph's script is written with it, in each language (D-427)
+        struct Kind {
+            flow::Language language;
+            std::string script, renamed;
+        };
+        static const std::vector<Kind> all{{flow::Language::Lua, "Assets/Scripts/NewFlow.lua", "Assets/Scripts/Swinging lamp.lua"},
+                                           {flow::Language::CSharp, "Assets/Scripts/NewFlow.cs", "Assets/Scripts/SwingingLamp.cs"},
+                                           {flow::Language::Cpp, "Source/NewFlow.cpp", "Source/SwingingLamp.cpp"}};
+        static std::string path, script, first;
+        static usize steps = 0;
+        static scene::EntityId lamp;
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto exists = [this](const std::string& file) { return std::filesystem::exists(m_project->root / file); };
+        for (usize i = 0; i < all.size(); ++i) {
+            const std::string what = flow::languageName(all[i].language);
+            w.then(2, [this, expect, read, exists, i, what] {
+                const Kind& k = all[i];
+                steps = m_commands.undoCount();
+                path = m_ctx.flow.create("Scripts", k.language);
+                expect(path == "Scripts/NewFlow.flow" && exists(k.script) && m_commands.undoCount() == steps + 1, what + ": a new graph has its script, in one undo step (" + path + ")");
+                m_commands.undo();
+                expect(!exists("Assets/" + path) && !exists(k.script), what + ": one undo takes both away");
+                m_commands.redo();
+                expect(exists("Assets/" + path) && exists(k.script), what + ": and one redo brings them back");
+                first = read(k.script);
+            });
+            w.then(2, [this, expect, read, i, what] {
+                const Kind& k = all[i];
+                flow::Graph g = flow::readGraph(read("Assets/" + path)).graph;
+                const int say = g.add("print", {200.0f, 0.0f});
+                g.find(say)->values["message"] = flow::Value::of(std::string("lamp on"));
+                g.find(1)->then["then"] = say;
+                const auto done = m_ctx.flow.save(path, g, "Add Print", false);
+                expect(done.state == EditorContext::FlowWritten::State::Written && done.problems.empty() && read(k.script).find("lamp on") != std::string::npos, what + ": a changed graph writes its script again");
+                m_commands.undo();
+                expect(read(k.script) == first && read("Assets/" + path).find("lamp on") == std::string::npos, what + ": one undo changes both back");
+                m_commands.redo();
+                // Fetched with Git, or written in another editor.
+                std::string text = read("Assets/" + path);
+                text.replace(text.find("lamp on"), 7, "lamp off");
+                std::ofstream(m_project->root / "Assets" / path, std::ios::binary) << text;
+                m_ctx.assetOps.refresh();
+                expect(read(k.script).find("lamp off") != std::string::npos, what + ": so does one that changed on disk");
+                // One with a mistake leaves what worked.
+                const std::string good = read(k.script);
+                g.find(say)->kind = "no_such_node";
+                const auto wrong = m_ctx.flow.save(path, g, "Break", false);
+                expect(wrong.problems.size() == 1 && read(k.script) == good, what + ": a graph with a problem keeps the script that worked");
+                m_commands.undo();
+            });
+            w.then(2, [this, expect, what] {
+                lamp = m_scene.create("Lamp");
+                const auto runs = m_ctx.flow.script(path);
+                expect(runs.has_value(), what + ": an object can run it");
+                if (!runs) return;
+                scene::addScript(m_scene, lamp, runs->first, runs->second);
+                m_commands.markEdit("Lamp");
+            });
+            w.then(3, [this, expect, read, exists, i, what] {
+                const Kind& k = all[i];
+                const std::string error = m_ctx.assetOps.rename(path, "Swinging lamp");
+                const auto source = [this] { return scene::scriptSource(m_scene.get<scene::Scripts>(lamp)->entries[0]); };
+                const std::string named = std::filesystem::path(k.renamed).stem().string();
+                expect(error.empty() && exists(k.renamed) && !exists(k.script) && read(k.renamed).find("from Swinging lamp.flow") != std::string::npos && !flow::changedByHand(read(k.renamed)), what + ": the script is renamed with its graph " + error);
+                expect(source().find(named) != std::string::npos, what + ": and the object still runs it: " + source());
+                m_commands.undo();
+                expect(exists(k.script) && !exists(k.renamed) && source().find("NewFlow") != std::string::npos && read(k.script).find("from NewFlow.flow") != std::string::npos, what + ": one undo gives all of them their name back: " + source());
+            });
+            w.then(2, [this, expect, read, exists, i, what] {
+                const Kind& k = all[i];
+                std::filesystem::create_directories(m_assets.absolutePath("Lamps"));
+                m_ctx.assetOps.refresh();
+                m_ctx.files.move({m_assets.absolutePath(path)}, m_assets.absolutePath("Lamps"));
+                const std::string beside = k.language == flow::Language::Cpp ? k.script : "Assets/Lamps/" + std::filesystem::path(k.script).filename().string();
+                expect(exists("Assets/Lamps/NewFlow.flow") && exists(beside), what + ": the script is moved with its graph");
+                m_commands.undo();
+                expect(exists("Assets/" + path) && exists(k.script), what + ": and back");
+                // Changed by hand: it's kept, until one says otherwise.
+                std::ofstream(m_project->root / k.script, std::ios::binary | std::ios::app) << "\n";
+                flow::Graph g = flow::readGraph(read("Assets/" + path)).graph;
+                g.add("fixed_update", {0.0f, 400.0f});
+                const std::string mine = read(k.script);
+                const auto kept = m_ctx.flow.save(path, g, "Add", false);
+                expect(kept.state == EditorContext::FlowWritten::State::ByHand && read(k.script) == mine && !m_ctx.flow.trouble(kept).empty(), what + ": a script changed by hand isn't written over");
+                expect(m_ctx.flow.save(path, g, "Write", true).state == EditorContext::FlowWritten::State::Written && !flow::changedByHand(read(k.script)), what + ": unless it's asked for");
+                // And another's of that name never.
+                std::ofstream(m_project->root / k.script, std::ios::binary) << "-- mine\n";
+                expect(m_ctx.flow.save(path, g, "Write", true).state == EditorContext::FlowWritten::State::Taken && read(k.script) == "-- mine\n", what + ": a script that isn't the graph's never is");
+                m_scene.destroy(lamp);
+                m_commands.markEdit("Clear");
+                m_ctx.files.remove({m_assets.absolutePath(path), m_project->root / k.script});
+                expect(!exists(k.script), what + ": it's gone for the next");
+            });
+        }
     }
 
     if (name == "code-assist") { // "Fix with AI" and "Explain" with the mock provider (D-424): the same in Lua, C# and C++

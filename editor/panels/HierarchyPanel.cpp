@@ -291,6 +291,15 @@ void HierarchyPanel::rowInteractions(EditorContext& ctx, scene::EntityId id, int
                         ctx.selected = id;
                     }
                 };
+            } else if (a && a->type == assets::AssetType::Flow && ctx.flow.script) { // the script it writes
+                m_pending = [&cmd, &ctx, path, id] {
+                    const auto script = ctx.flow.script(path);
+                    if (!script) return log::warn("{} hasn't written a script yet", path);
+                    if (!ctx.scene->exists(id)) return;
+                    cmd.markEdit();
+                    scene::addScript(*ctx.scene, id, script->first, script->second);
+                    ctx.selected = id;
+                };
             } else if (a && a->type == assets::AssetType::Script) { // add the script to the end of its list
                 const bool csharp = a->extension == "cs";
                 const std::string className = a->name; // a .cs file's class has the file's name (D-057)

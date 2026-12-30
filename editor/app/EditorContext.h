@@ -3,6 +3,8 @@
 #include "../panels/CodeLook.h"
 #include "Theme.h"
 
+#include "flow/FlowNodes.h"
+
 #include <ayana/assets/Terrain.h>
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/audio/AudioEngine.h>
@@ -421,6 +423,20 @@ struct EditorContext {
         std::function<bool()> hasCSharpProject;
         std::function<void()> openCSharpProject;
     } assetOps;
+
+    // Flow graphs (TODO 8.6, D-427; FlowFiles.cpp). A graph's script is written with it, in the same undo step.
+    struct FlowWritten {
+        enum class State : u8 { Written, Problems, ByHand, Taken, Failed } state = State::Written; // ByHand: changed; Taken: not this graph's
+        std::filesystem::path script;
+        std::vector<flow::Problem> problems;
+    };
+    struct FlowOps {
+        std::function<const flow::Catalog&()> catalog;
+        std::function<std::string(const std::string& folder, flow::Language language)> create; // the new asset's path, or ""
+        std::function<FlowWritten(const std::string& path, const flow::Graph& graph, const std::string& step, bool overHand)> save;
+        std::function<std::string(const FlowWritten&)> trouble; // why it isn't written, or ""; its problems aside
+        std::function<std::optional<std::pair<scene::ScriptLanguage, std::string>>(const std::string& path)> script; // what an object runs; none yet
+    } flow;
 
     Packages* packages = nullptr; // the project's packages (D-406)
     Extensions* extensions = nullptr; // what packages and the project add to the editor (D-407)

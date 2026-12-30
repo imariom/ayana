@@ -308,7 +308,7 @@ Size `L`.
 Size `XL`, task 4.5.
 
 * **Why:** opens the engine to people who don't write code
-* **Current state:** a graph writes a script in Lua, C# or C++ that does the same in each (8.5, D-426). There's no panel to draw one in yet: 8.6 to 8.8 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
+* **Current state:** a graph writes a script in Lua, C# or C++ that does the same in each, whenever it changes (8.5, D-426, D-427). There's no panel to draw one in yet: 8.6 to 8.8 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
 * **Done when:** those tasks are
 * **Depends on:** none
 * **Approach:** a graph becomes readable Lua, C# or C++ (D-419)

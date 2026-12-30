@@ -65,6 +65,7 @@ const char* kindName(const assets::AssetInfo& a) {
     case AssetType::Animator: return "Animator";
     case AssetType::Timeline: return "Timeline";
     case AssetType::Behavior: return "Behavior";
+    case AssetType::Flow: return "Flow graph";
     case AssetType::Terrain: return "Terrain";
     case AssetType::Sky: return "Sky picture";
     default: return "File";
@@ -225,7 +226,7 @@ void InspectorPanel::drawAssetInfo(EditorContext& ctx, const assets::AssetInfo& 
     const bool opens = a.type != AssetType::Audio && a.type != AssetType::NavMesh;
     const float half = opens && f.usedBy ? (width - 8.0f) * 0.5f : width;
     if (opens) {
-        if (ui::secondaryButton("##open", icons::kExternalLink, a.type == AssetType::Animation || a.type == AssetType::Animator || a.type == AssetType::Timeline || a.type == AssetType::Behavior ? "Edit" : "Open", {half, m.inputHeight}) && ctx.openAsset)
+        if (ui::secondaryButton("##open", icons::kExternalLink, a.type == AssetType::Animation || a.type == AssetType::Animator || a.type == AssetType::Timeline || a.type == AssetType::Behavior || a.type == AssetType::Flow ? "Edit" : "Open", {half, m.inputHeight}) && ctx.openAsset)
             ctx.openAsset(a.path);
         ui::debugRect("asset.open");
         if (f.usedBy) ImGui::SameLine(0.0f, 8.0f);

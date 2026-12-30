@@ -2,11 +2,13 @@
 #include "FileOps.h"
 
 #include "EditorApp.h"
+#include "flow/FlowScript.h"
 #include "Fonts.h"
 #include "Theme.h"
 #include "Widgets.h"
 
 #include <ayana/assets/AssetDatabase.h>
+#include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
 
 #include <algorithm>
@@ -80,6 +82,7 @@ void EditorApp::installFileOps() {
         if (fs::exists(to, ec) && !fs::equivalent(from, to, ec)) return "There's already a file with that name.";
         m_commands.beginStep(std::format("Rename {} to {}", from.filename().string(), to.filename().string()));
         const std::string error = move(from, to);
+        if (error.empty() && to.extension() == ".flow" && from.extension() == ".flow") flowRenamed(from, to, move);
         m_commands.endStep();
         if (error.empty()) log::info("Renamed {} to {}", from.filename().string(), to.filename().string());
         changed();
@@ -95,6 +98,14 @@ void EditorApp::installFileOps() {
             else if (f == folder || within(folder, f)) errors += std::format("{} can't move into itself. ", f.filename().string());
             else if (fs::exists(folder / f.filename())) errors += std::format("{} already has a {}. ", folder.filename().string(), f.filename().string());
             else moving.push_back(f);
+        }
+        for (usize i = 0; i < moving.size(); ++i) { // a graph's script stays beside it
+            if (moving[i].extension() != ".flow") continue;
+            for (const flow::Language l : {flow::Language::Lua, flow::Language::CSharp}) {
+                const fs::path script = flowScript(moving[i], l);
+                if (fs::exists(script) && !fs::exists(folder / script.filename()) && std::ranges::find(moving, script) == moving.end())
+                    if (const auto text = readTextFile(script); text && flow::writtenByFlow(*text)) moving.push_back(script);
+            }
         }
         if (!moving.empty()) {
             m_commands.beginStep(std::format("Move {} to {}", listed(moving), folder.filename().string()));
