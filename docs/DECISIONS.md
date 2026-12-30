@@ -4150,6 +4150,15 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-425 What Flow needs of the script API (2026-12-30, TODO 8.5; follows D-053, D-419)
+
+* **A function that gives a value and also does something is marked `Step`** in `Api.h` (44 are). Flow runs such a one once, in its turn, and keeps what it gave. One without the mark is only asked, wherever
+  its value is used. A test looks for names that sound like doing (`add`, `play`, `remove`) and have no mark.
+* **What each language had in its own way is now the engine's too,** so that a graph does the same in all three: chance (`game.random`, `game.random_int`), and numbers as text (`text.number`,
+  `text.vector`). Lua's `math.random`, C#'s `Random` and C++'s `<random>` give different numbers from the same seed, and each writes 0.1 differently.
+* **`entity:call(name)` runs a function of another object's scripts, in any language.** Its name is found as each language writes it: `open_door`, `OpenDoor`, `openDoor`. UI buttons and behavior
+  trees find it in the same way now.
+
 ## D-424 Assist in the code: explaining a line, and a fix that's seen first (2026-12-30, TODO 8.4; follows D-044, D-165, D-195)
 
 * **A Proposal can change a script** (`edit_script`): a text that's in the script exactly once goes, and another comes in its place. It names what it changes, so it can't land somewhere else when the

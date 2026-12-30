@@ -108,6 +108,14 @@ class BuiltManifestTests(unittest.TestCase):
         undocumented = [f["name"] for f in self.m["functions"]
                         if not f["doc"] and not f["attributes"].get("Setter")]
         self.assertEqual(undocumented, [])  # every getter, method and library function has a doc comment
+        # A value that also does something is marked Step, or Flow would do it wherever the value is used (D-425).
+        does = {"add", "break", "call", "create", "fill", "finish", "hide", "host", "instantiate", "join", "lay", "paint", "play", "put", "random",
+                "remove", "replace", "reverse", "rewind", "rumble", "set", "show", "spawn", "start", "stop", "turn", "unload", "walk"}
+        unmarked = [f["name"] for f in self.m["functions"] if f["returns"]["kind"] != "void"
+                    and not {"Step", "Internal", "Property"} & set(f["attributes"])
+                    and not f["name"].split("_", 1)[-1].startswith(("is_", "has_"))
+                    and does & set((f["attributes"].get("Method") or f["attributes"].get("Name") or "").split("_"))]
+        self.assertEqual(unmarked, [])
 
 
 if __name__ == "__main__":

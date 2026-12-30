@@ -1215,6 +1215,15 @@ void entity_destroy(Context& ctx, EntityId e, std::optional<float> delay) {
     else ctx.host->destroy(e);
 }
 
+bool entity_call(Context& ctx, EntityId e, std::string_view name) {
+    if (!alive(ctx, e) || !ctx.host) return false;
+    if (name.empty()) {
+        ctx.fail("call: which function?");
+        return false;
+    }
+    return ctx.host->callMethod(e, name);
+}
+
 void entity_set_parent(Context& ctx, EntityId e, std::optional<EntityId> parent) {
     if (!alive(ctx, e) || (parent && !alive(ctx, *parent))) return;
     const EntityId p = parent.value_or(scene::kNoEntity);
@@ -2218,6 +2227,12 @@ double game_time(Context& ctx) { return ctx.gameTime; }
 i64 game_frame(Context& ctx) { return ctx.frame; }
 float game_time_scale(Context& ctx) { return ctx.timeScale; }
 
+float game_random(Context& ctx, float lowest, float highest) {
+    if (!finite(ctx, "game.random", {lowest, highest})) return 0.0f;
+    return lowest + (highest - lowest) * ctx.random.part();
+}
+i32 game_random_int(Context& ctx, i32 lowest, i32 highest) { return ctx.random.whole(lowest, highest); }
+
 void game_set_time_scale(Context& ctx, float scale) {
     if (!(scale >= 0.0f) || !std::isfinite(scale)) { // NaN fails too
         ctx.fail(std::format("game.set_time_scale: the scale must be 0 or more (got {})", scale));
@@ -2727,6 +2742,26 @@ void text_set_language(Context& ctx, std::string_view code) {
 }
 
 std::string text_language(Context&) { return scene::strings().language(); }
+std::string text_number(Context& ctx, double value, i32 decimals) {
+    if (decimals < 0 || decimals > 9) {
+        ctx.fail(std::format("text.number: decimals must be 0 to 9 (got {})", decimals));
+        return {};
+    }
+    if (std::isnan(value)) return "not a number";
+    if (std::isinf(value)) return value > 0.0 ? "infinite" : "-infinite";
+    std::string s = std::format("{:.{}f}", value, decimals);
+    if (s.find('.') != std::string::npos) {
+        s.erase(s.find_last_not_of('0') + 1);
+        if (s.back() == '.') s.pop_back();
+    }
+    return s == "-0" ? "0" : s;
+}
+std::string text_vector(Context& ctx, math::vec3 value, i32 decimals) {
+    const auto part = [&](float v) { return text_number(ctx, static_cast<double>(v), decimals); };
+    const std::string x = part(value.x), y = part(value.y), z = part(value.z);
+    return ctx.failed() ? std::string() : std::format("({}, {}, {})", x, y, z);
+}
+
 i32 text_language_count(Context&) { return static_cast<i32>(scene::strings().languages().size()); }
 
 std::string text_language_at(Context& ctx, i32 index) {
