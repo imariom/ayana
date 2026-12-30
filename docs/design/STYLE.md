@@ -380,6 +380,10 @@ A node is a 172px box on `bg.panel` with a 26px title row in `button`, a line on
 value in mono `text.muted`, outputs right. Pins and wires are colored by how many numbers go along them: `wireNumber`, `wirePair`, `wireColor`, `wireFour`; an input
 with nothing on it is a ring. Selected: `brand` edge and full-strength wires; wrong: `status.error` edge. At the right: the preview, 200px, and the selected node's settings.
 
+**Flow** (D-428). The Material Graph's canvas and box. What comes next is an arrow in `wireStep`, the first pin of a step; values are round, by type: `wireBool`, `wireNumber`, `wireText`, `wirePair` for vectors,
+`wireColor`, `wireFour` for objects. The line on top is `brand` for an event, `wireStep` for a step, or the value's color. What's chosen in a node, or what it belongs to, is its second line. At the right a switch
+between Settings (300px) and Code, which has the Code panel's colors on `bg.input`, with `codeSelection` behind the selected nodes' lines. Problems are a list in `status.error` above the settings.
+
 **Behavior** (D-412). The Material Graph's canvas and box, with one pin at each side of the title row and no rows: 48px tall, its settings as the second
 line, or its own line when a note is the title. What a step holds is one column (216px) to its right, from the top down in the order it's done; it lays
 itself out. The line on top is the kind of step: `wireFour` order, `wirePair` how it ends, `wireColor` checks, `wireNumber` actions. Where a dragged step would go is

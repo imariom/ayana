@@ -4,6 +4,7 @@
 #include "../../panels/BehaviorPanel.h"
 #include "../../panels/CodePanel.h"
 #include "../../panels/ConsolePanel.h"
+#include "../../panels/FlowPanel.h"
 #include "../../panels/MaterialGraphPanel.h"
 #include "../../panels/TimelinePanel.h"
 #include "../EditorApp.h"
@@ -80,7 +81,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -1137,6 +1138,162 @@ void EditorApp::debugWorkflow() {
                 expect(!exists(k.script), what + ": it's gone for the next");
             });
         }
+    }
+
+    if (name == "flow") { // the Flow panel (D-428): what a coin does when it's picked up, made with the mouse
+        static std::string path;
+        static usize steps = 0;
+        static scene::EntityId coin;
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto has = [read](const std::string& file, std::string_view what) { return read(file).find(what) != std::string::npos; };
+        const auto type = [](const char* text) { w.then(3, [text] { ImGui::GetIO().AddInputCharactersUTF8(text); }); };
+        const auto key = [](ImGuiKey k) {
+            w.then(2, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            w.then(3, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+        };
+        const auto pull = [hover, button](const std::string& from, const std::string& to, float x = 0.5f, float y = 0.5f) {
+            hover(from);
+            w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+            hover(to, x, y);
+            hover(to, x, y);
+            w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+        };
+        const auto pick = [type, key](const char* what) { // in the list that's open
+            type(what);
+            key(ImGuiKey_Enter);
+        };
+        const auto fill = [click, type, key](const std::string& field, const char* what) {
+            click(field);
+            key(ImGuiKey_End);
+            type(what);
+            key(ImGuiKey_Enter);
+        };
+        const auto kindOf = [this](int id) {
+            const flow::Node* n = m_flowPanel->graph().find(id);
+            return n ? n->kind : std::string("none");
+        };
+        w.then(1, [this] {
+            path = m_ctx.flow.create("Scripts", flow::Language::Lua);
+            openFlow(path, 0);
+            openFloatingPanel("Flow", {40.0f, 60.0f}, {1360.0f, 780.0f});
+        });
+        w.then(8, [this, expect] {
+            expect(w.find("flow.box.1") && w.find("flow.box.2") && w.find("flow.out.1.0"), "a new graph is shown, with its events");
+            for (const int id : {1, 2}) m_flowPanel->canvasForChecks().selected.insert(id);
+        });
+        w.then(2, [this] { if (m_ctx.panelCommands.remove) m_ctx.panelCommands.remove(); });
+        w.then(3, [this, expect] { expect(m_flowPanel->graph().nodes.empty(), "Delete removes the selected nodes"); });
+        click("flow.add");
+        pick("trigger enter");
+        w.then(4, [expect, kindOf] { expect(kindOf(1) == "trigger_enter", "a node is found by its name: " + kindOf(1)); });
+        drag("flow.box.1", "flow", 0.12f, 0.2f);
+        pull("flow.out.1.0", "flow", 0.38f, 0.2f);
+        pick("if");
+        w.then(4, [this, expect, kindOf] {
+            const flow::Node* n = m_flowPanel->graph().find(1);
+            expect(kindOf(2) == "if" && n->then.contains("then") && n->then.at("then") == 2, "a wire let go over nothing asks for the next step: " + kindOf(2));
+        });
+        pull("flow.in.2.1", "flow", 0.36f, 0.62f); // its condition
+        pick("equals");
+        pull("flow.in.3.0", "flow", 0.18f, 0.8f);
+        type("tag");
+        click("flow.add.object.tag");
+        w.then(4, [this, expect, kindOf] {
+            const flow::Graph& g = m_flowPanel->graph();
+            expect(kindOf(3) == "equals" && kindOf(4) == "object.tag" && g.find(2)->from.contains("condition") && g.find(3)->from.contains("a"), "and so does one from a value: " + kindOf(3) + ", " + kindOf(4));
+        });
+        pull("flow.out.1.1", "flow.in.4.0");
+        w.then(3, [this, expect] { expect(m_flowPanel->graph().find(4)->from.contains("object"), "a wire goes from pin to pin"); });
+        // One that doesn't fit is refused, and says why.
+        w.then(1, [this] { steps = m_commands.undoCount(); });
+        pull("flow.out.4.0", "flow.in.2.1");
+        w.then(3, [this, expect] { expect(m_commands.undoCount() == steps && m_flowPanel->graph().find(2)->from.at("condition").node == 3, "a text isn't yes or no"); });
+        click("flow.box.3");
+        fill("flow.input.b", "Player");
+        w.then(4, [this, expect] {
+            const auto& v = m_flowPanel->graph().find(3)->values;
+            expect(v.contains("b") && v.at("b").text == "Player", "a value is typed in Settings");
+        });
+        pull("flow.out.2.0", "flow", 0.66f, 0.2f);
+        pick("send message");
+        click("flow.box.5");
+        click("flow.input.name");
+        w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, true); });
+        key(ImGuiKey_A);
+        w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, false); });
+        type("coin");
+        key(ImGuiKey_Enter);
+        pull("flow.out.5.0", "flow", 0.66f, 0.55f);
+        type("destroy");
+        click("flow.add.object.destroy");
+        w.then(4, [this, expect, has] {
+            expect(m_flowPanel->script().problems.empty() && has("Assets/Scripts/NewFlow.lua", "function on_trigger_enter(self, other)") && has("Assets/Scripts/NewFlow.lua", "if other.tag == \"Player\" then") &&
+                       has("Assets/Scripts/NewFlow.lua", "events.emit(\"coin\")") && has("Assets/Scripts/NewFlow.lua", "self:destroy()"),
+                   "the graph is a script: " + m_flowPanel->script().text);
+        });
+        // A variable, which an object has its own value of.
+        click("flow");
+        click("flow.add-variable");
+        fill("flow.variable.0.name", "_bonus");
+        click("flow.variable.0.shown");
+        w.then(4, [this, expect] {
+            const auto& v = m_flowPanel->graph().variables;
+            expect(v.size() == 1 && v[0].name == "speed_bonus" && v[0].shown, "a variable is made, named and shown in the Inspector" + (v.empty() ? std::string() : ": " + v[0].name));
+            coin = m_scene.create("Coin");
+            const auto runs = m_ctx.flow.script(path);
+            scene::ScriptEntry& entry = scene::addScript(m_scene, coin, runs->first, runs->second);
+            scene::ScriptProperty own;
+            own.name = "speed_bonus", own.number = 7.0;
+            entry.properties.push_back(own);
+            m_commands.markEdit("Coin");
+        });
+        // The code beside it.
+        hover("flow.views", 0.75f);
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(4, [this, expect] {
+            const auto& nodes = m_flowPanel->script().nodes;
+            const auto line = std::ranges::find(nodes, 5);
+            expect(w.find("flow.code") && line != nodes.end(), "the script is shown beside the graph");
+        });
+        w.then(1, [this] {
+            const auto& nodes = m_flowPanel->script().nodes;
+            w.move(std::format("flow.code.{}", std::ranges::find(nodes, 5) - nodes.begin() + 1), 0.5f, 0.5f);
+        });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(3, [this, expect] { expect(m_flowPanel->canvas().selected == std::set{5}, "a line of it leads to its node"); });
+        // The other languages: the script, the object that runs it and what it had set all follow.
+        struct Other {
+            const char* id;
+            std::string file, before, says, property;
+        };
+        static const std::vector<Other> others{{"csharp", "Assets/Scripts/NewFlow.cs", "Assets/Scripts/NewFlow.lua", "if (other.Tag == \"Player\")", "SpeedBonus"},
+                                               {"cpp", "Source/NewFlow.cpp", "Assets/Scripts/NewFlow.cs", "if (other.tag() == \"Player\")", "speedBonus"},
+                                               {"lua", "Assets/Scripts/NewFlow.lua", "Source/NewFlow.cpp", "if other.tag == \"Player\" then", "speed_bonus"}};
+        for (usize i = 0; i < others.size(); ++i) {
+            w.then(1, [this] { steps = m_commands.undoCount(); });
+            click("flow.language");
+            click(std::string("flow.language.") + others[i].id);
+            w.then(4, [this, expect, has, i] {
+                const Other& o = others[i];
+                const scene::ScriptEntry& entry = m_scene.get<scene::Scripts>(coin)->entries[0];
+                expect(has(o.file, o.says), std::string(o.id) + ": the graph writes this now: " + m_flowPanel->script().text);
+                expect(!std::filesystem::exists(m_project->root / o.before), std::string(o.id) + ": and not the one before");
+                expect(scene::scriptSource(entry).find("NewFlow") != std::string::npos && entry.properties.size() == 1 && entry.properties[0].name == o.property && entry.properties[0].number == 7.0,
+                       std::string(o.id) + ": the object runs it, with its own value: " + scene::scriptSource(entry) + " " + entry.properties[0].name);
+                expect(m_commands.undoCount() == steps + 1, std::string(o.id) + ": in one undo step");
+            });
+        }
+        // The Console's line about a graph leads to its node.
+        w.then(1, [this, read] {
+            const std::string text = read("Assets/" + path);
+            Diagnostic d;
+            d.file = path;
+            d.line = static_cast<u32>(std::ranges::count(std::string_view(text).substr(0, text.find("\nnode 3 ")), '\n')) + 3; // under its first line
+            openDiagnostic(d);
+        });
+        w.then(4, [this, expect] { expect(m_flowPanel->canvas().selected == std::set{3}, "a line of the file leads to its node"); });
     }
 
     if (name == "code-assist") { // "Fix with AI" and "Explain" with the mock provider (D-424): the same in Lua, C# and C++

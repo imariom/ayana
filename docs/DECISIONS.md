@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-428 The Flow panel (2026-12-30, TODO 8.6; follows D-374, D-418, D-426)
+
+* **The Material Graph's canvas, with a second kind of pin:** an arrow for what comes next, which only goes to another arrow. Many wires can go into one, and one goes out of each. A wire is taken off by its end.
+* **The graph, and the settings or the code beside it.** With nothing selected, Settings has the variables. The code is only shown, colored as in the Code panel: it's changed through the graph. A click on a line
+  selects its node, and a selected node's lines are marked.
+* **A wire let go over nothing asks for a node,** and lists only those it can go to. A step put into a wire keeps what came after it. The menu has Flow's own nodes at the top; script functions and components
+  have a menu each. Searching goes over all of them.
+* **A wire that doesn't fit is refused, with the reason,** as is a value that would depend on itself. What isn't complete is allowed, and listed above the settings: a click leads to the node.
+* **Another language, or another name for a variable, keeps what objects have set.** Names are written differently in each (`jump_speed`, `JumpSpeed`, `jumpSpeed`), so the open scene's objects are changed in the
+  same undo step. The script in the language before goes, unless a scene or prefab that isn't open may use it: then it stays, and the Console says where.
+* **A build that files changed under says nothing when it fails:** the next one does. Renaming a script, or choosing another language, while C# or C++ was building gave an error about a file that was gone.
+* **The rules are in `editor/flow/FlowEdit`,** without UI, for Assist to use too (8.8).
+* **A graph opens in the panel,** from Assets, from a line in the Console and with `--open`. While the game plays, and when lines of the file can't be read, it's only shown.
+
 ## D-427 Flow graphs in a project: the script comes with the graph (2026-12-30, TODO 8.6; follows D-374, D-426)
 
 * **The script is written when the graph is,** in the same undo step. Lua and C# are beside the graph, C++ is in `Source/`, with the module's `CMakeLists.txt` when the project has none. It's an ordinary script

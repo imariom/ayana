@@ -434,6 +434,7 @@ struct EditorContext {
         std::function<const flow::Catalog&()> catalog;
         std::function<std::string(const std::string& folder, flow::Language language)> create; // the new asset's path, or ""
         std::function<FlowWritten(const std::string& path, const flow::Graph& graph, const std::string& step, bool overHand)> save;
+        std::function<FlowWritten(const std::string& path, const flow::Graph& graph)> look; // as `save` would do, without writing; no problems in it
         std::function<std::string(const FlowWritten&)> trouble; // why it isn't written, or ""; its problems aside
         std::function<std::optional<std::pair<scene::ScriptLanguage, std::string>>(const std::string& path)> script; // what an object runs; none yet
     } flow;

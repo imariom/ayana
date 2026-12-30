@@ -181,6 +181,8 @@ public:
         const std::string first = std::format("{}{}{}.flow. Change the graph: what's changed here is lost. {:016x}\n", m_l == Language::Lua ? "--" : "//", kMark, m_name, hashOf(s.text));
         s.text = first + s.text;
         s.nodes.insert(s.nodes.begin(), 0);
+        for (const Variable& v : m_graph.variables)
+            if (v.shown) s.shown[v.name] = m_variables[v.name];
         s.problems = std::move(m_problems);
         return s;
     }

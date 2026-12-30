@@ -62,8 +62,16 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
         if (boxes.empty()) low = high = {};
         m_zoom = std::clamp(std::min((room.x - 40.0f) / std::max(high.x - low.x, 1.0f), (room.y - 90.0f) / std::max(high.y - low.y, 1.0f)), 0.3f, 1.0f);
         m_pan = (low + high) * 0.5f - ImVec2(0.0f, 14.0f / m_zoom); // the buttons are over the top
-        m_fit = false;
+        m_fit = room.x != m_room.x || room.y != m_room.y; // again while the panel is still getting its size
     }
+    m_room = room;
+    if (const Box* b = m_show ? find(m_show) : nullptr) {
+        // No further than it takes to see all of it.
+        const ImVec2 half = sizeOf(*b) * 0.5f, off = b->at + half - m_pan;
+        const float x = std::max(room.x * 0.5f / m_zoom - half.x - 14.0f, 0.0f), y = std::max(room.y * 0.5f / m_zoom - half.y - 14.0f, 0.0f);
+        m_pan = m_pan + off - ImVec2(std::clamp(off.x, -x, x), std::clamp(off.y, -y, y));
+    }
+    m_show = 0;
     const auto screen = [&](ImVec2 p) { return lo + room * 0.5f + (p - m_pan) * m_zoom; };
     const auto world = [&](ImVec2 p) { return m_pan + (p - lo - room * 0.5f) * (1.0f / m_zoom); };
 
@@ -118,7 +126,7 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
     };
     for (const Wire& w : wires) {
         const Box *from = find(w.from), *to = find(w.to);
-        if (!from || !to || static_cast<usize>(w.output) >= from->outputs.size() || (m_pull && m_pull->was == std::pair(w.to, w.input))) continue;
+        if (!from || !to || static_cast<usize>(w.output) >= from->outputs.size() || (m_pull && m_pull->was == w)) continue;
         const bool lit = selected.contains(w.from) || selected.contains(w.to);
         const Color& color = w.live ? c.statusOk : from->outputs[static_cast<usize>(w.output)].color;
         wire(screen(pinAt(*from, w.output, true)), screen(pinAt(*to, w.input, false)), color.withAlpha(lit || w.live ? 1.0f : 0.6f).u32(), (lit || w.live ? 2.5f : 1.75f) * std::max(m_zoom, 0.6f));
@@ -186,12 +194,12 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
             ui::debugRect(std::format("{}.{}.{}.{}", debugName, output ? "out" : "in", b.id, i));
             bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
             if (ImGui::IsItemActivated()) {
-                m_pull = Pull{b.id, i, output, {}};
+                m_pull = Pull{b.id, i, output, {}, what.step};
                 if (!output) // a wire that's there is taken by its end
-                    if (const auto w = std::ranges::find_if(wires, [&](const Wire& e) { return e.to == b.id && e.input == i; }); w != wires.end()) m_pull = Pull{w->from, w->output, true, std::pair(b.id, i)};
+                    if (const auto w = std::ranges::find_if(wires, [&](const Wire& e) { return e.to == b.id && e.input == i; }); w != wires.end()) m_pull = Pull{w->from, w->output, true, *w, what.step};
             }
             // A pulled wire can be let go anywhere on the pin's row.
-            if (m_pull && m_pull->output != output && m_pull->node != b.id && canvasHovered) {
+            if (m_pull && m_pull->output != output && m_pull->step == what.step && m_pull->node != b.id && canvasHovered) {
                 const ImVec2 from = output ? ImVec2(p.x - kWidth * 0.5f * m_zoom, p.y - kRow * 0.5f * m_zoom) : ImVec2(p.x - r, p.y - kRow * 0.5f * m_zoom);
                 if (ImGui::IsMouseHoveringRect(from, from + ImVec2(kWidth * 0.5f * m_zoom + r, kRow * m_zoom))) {
                     under = Under{b.id, i};
@@ -199,8 +207,15 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
                 }
             }
             const float dot = std::max(kPin * m_zoom, 2.5f) + (hot ? 1.5f : 0.0f);
-            dl->AddCircleFilled(p, dot, output || what.wired ? what.color.u32() : c.bgInput.u32());
-            dl->AddCircle(p, dot, what.color.u32(), 0, 1.5f);
+            const ImU32 inside = (output || what.wired ? what.color : c.bgInput).u32();
+            if (what.step) {
+                const ImVec2 a0{p.x - dot * 0.85f, p.y - dot * 1.1f}, a1{p.x + dot * 1.15f, p.y}, a2{p.x - dot * 0.85f, p.y + dot * 1.1f};
+                dl->AddTriangleFilled(a0, a1, a2, inside);
+                dl->AddTriangle(a0, a1, a2, what.color.u32(), 1.5f);
+            } else {
+                dl->AddCircleFilled(p, dot, inside);
+                dl->AddCircle(p, dot, what.color.u32(), 0, 1.5f);
+            }
             ImGui::PopID();
         };
         for (usize i = 0; i < b.inputs.size(); ++i) pin(static_cast<int>(i), false);
@@ -229,7 +244,7 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
             if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
                 if (under) {
                     const Wire made = m_pull->output ? Wire{m_pull->node, m_pull->pin, under->node, under->pin} : Wire{under->node, under->pin, m_pull->node, m_pull->pin};
-                    if (m_pull->was != std::pair(made.to, made.input)) { // else it's where it was
+                    if (m_pull->was != made) { // else it's where it was
                         happened.unplugged = m_pull->was;
                         happened.wired = made;
                     }

@@ -220,7 +220,7 @@ void MaterialGraphPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
     }
     if (did.unplugged || did.wired) {
         const ShaderGraph before = m_graph;
-        if (did.unplugged) m_graph.disconnect(did.unplugged->first, did.unplugged->second);
+        if (did.unplugged) m_graph.disconnect(did.unplugged->to, did.unplugged->input);
         if (did.wired && !m_graph.connect({did.wired->from, did.wired->output, did.wired->to, did.wired->input})) {
             m_graph = before;
             tell("That would go round in a circle");

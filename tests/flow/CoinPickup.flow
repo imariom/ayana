@@ -11,53 +11,53 @@ variable base_height number 0
 
 node 1 start 0 0
   then -> 2
-node 2 set 240 0
+node 2 set 960 0
   variable = "base_height"
   value <- 3 y
-node 3 split 120 120
+node 3 split 720 90
   vector <- 4 result
-node 4 object.position 0 120
-node 5 trigger_enter 0 300
+node 4 object.position 480 90
+node 5 trigger_enter 0 280
   then -> 6
-node 6 if 240 300
+node 6 if 720 280
   note "Only the player picks it up"
   condition <- 7 result
   then -> 9
-node 7 equals 120 420
+node 7 equals 480 400
   a <- 8 result
   b = "Player"
-node 8 object.tag 0 420
+node 8 object.tag 240 400
   object <- 5 other
-node 9 send 480 300
+node 9 send 960 280
   name = "coin"
   value <- 10 result
   then -> 11
-node 10 get 400 420
+node 10 get 720 470
   variable = "value"
-node 11 audio.play 720 300
+node 11 audio.play 1200 280
   path = "Audio/coin.wav"
   volume = 0.8
   then -> 12
-node 12 object.destroy 960 300
-node 13 update 0 600
+node 12 object.destroy 1440 280
+node 13 update 0 640
   then -> 14
-node 14 object.local_position.set 700 600
+node 14 object.local_position.set 1440 640
   position <- 15 result
-node 15 vector 560 700
+node 15 vector 1200 740
   x <- 3 x
   y <- 16 result
   z <- 3 z
-node 16 add 440 700
+node 16 add 960 740
   a <- 17 result
   b <- 18 result
-node 17 get 300 700
+node 17 get 480 700
   variable = "base_height"
-node 18 multiply 300 800
+node 18 multiply 720 820
   a <- 19 result
   b = 0.08
-node 19 sine 200 800
+node 19 sine 480 820
   a <- 20 result
-node 20 multiply 100 800
+node 20 multiply 240 820
   a <- 21 result
   b = 230
-node 21 game.time 0 800
+node 21 game.time 0 820

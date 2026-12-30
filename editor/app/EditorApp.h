@@ -74,6 +74,7 @@
 namespace ayana::editor {
 
 class Panel;
+class FlowPanel;
 class SceneViewPanel;
 
 struct EditorOptions {
@@ -708,8 +709,11 @@ private:
     std::string flowTrouble(const EditorContext::FlowWritten& written) const;
     void flowsChanged(const std::vector<assets::AssetChange>& changes);
     void flowRenamed(const std::filesystem::path& from, const std::filesystem::path& to, const std::function<std::string(const std::filesystem::path&, const std::filesystem::path&)>& move);
-    void warnOfUsers(const std::string& className);
+    void flowReplaced(const std::filesystem::path& file, const flow::Graph& was, const flow::Graph& now);
+    bool warnOfUsers(const std::string& wanted, const std::string& script);
+    void openFlow(const std::string& path, u32 line);
     std::unique_ptr<flow::Catalog> m_flowCatalog;
+    FlowPanel* m_flowPanel = nullptr;
     std::string m_flowSaved; // the graph that's being saved
     void createScriptForSelection(bool csharp);
     bool m_stepRequested = false;
