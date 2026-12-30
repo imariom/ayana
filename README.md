@@ -212,7 +212,8 @@ a game others download also needs your Apple certificate and notarization, which
 `ayana-build path/to/project --version 1.2 --zip --check 10` also zips the game and plays it for ten seconds without a window, and fails if there were
 errors. `ayana-build path/to/project --setup-ci github` writes a GitHub Actions workflow that does this for macOS, Windows and Linux (D-384).
 `ayana-build path/to/project --add-package https://host/talk.git#v1.2.0` adds a package, also from a folder or a `.zip` (D-405).
-A package, or the project, can also [add to the editor](docs/EXTENSIONS.md) in Lua: panels, menu items, tools (D-407).
+A package, or the project, can also [add to the editor](docs/EXTENSIONS.md) in Lua: panels, menu items, tools (D-407). Players can add [mods](docs/MODS.md) to a
+finished game that allows them (D-408).
 
 ### Headless playtests
 
@@ -271,6 +272,7 @@ samples/Hollow    a music box behind a door and a spring in an echoing cave: sou
 samples/Highland  a mountain valley to walk around: one Terrain with painted grass, rock, snow and gravel, and a meadow that sways (docs/samples/highland.md)
 samples/Lookout   a cabin where a day takes four minutes: rain, storms, snow, night and lamps, on one Weather and Time (docs/samples/lookout.md)
 samples/DustRelay one to four explorers carry power cells through a dust storm, each on their own computer (docs/samples/dust-relay.md)
+samples/Workbench parcels to sort on belts that are a package with a panel and a tool of its own; takes mods, two included (docs/samples/workbench.md)
 samples/Curios    a force field, lava, a hologram, jelly and a burning crate, each a material made of nodes (docs/samples/curios.md)
 samples/Sketchbook  three pages to draw on: textures made by a script, colors from a data file, drawings kept in saves (docs/samples/sketchbook.md)
 samples/TwoMaps   a meadow made in Tiled and caves made in LDtk, played as one level (docs/samples/two-maps.md)

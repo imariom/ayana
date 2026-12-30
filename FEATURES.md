@@ -191,6 +191,9 @@ Last checked against the code on 2026-12-30.
 | Scenes and objects | Load, add and unload scenes, prefabs by path, objects that survive | D-178, D-179 | |
 | Save data | By key or by file, never half written | D-180 | |
 | Multiplayer | One hosts, others join by address: shared objects and values, characters that answer at once in spite of lag, messages, a server without a window, and Play with 2 to 4 players in the editor | D-398 to D-403, [Dust Relay](docs/samples/dust-relay.md) | Joining over the internet by a code; judging a shot by what the player saw; tried on one computer only |
+| Packages | Scenes, scripts, prefabs and more from a folder, a `.zip` or a Git address, with a lock file, the Packages panel and `ayana-build` | D-404 to D-406, [Workbench](docs/samples/workbench.md) | C++ in packages; a place to browse them; a notice of new versions |
+| Editor extensions | Panels, menu items, tools, Inspector sections and importers in Lua, from a package or the project, all undoable | D-407, [reference](docs/EXTENSIONS.md) | In C# or C++ |
+| Mods | Players add to a finished game that allows it: Lua, scenes, pictures, sounds and models, or files that replace the game's | D-408, [guide](docs/MODS.md) | Steam Workshop |
 | Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
 | Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | A camera that draws into a texture |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
@@ -247,7 +250,6 @@ The order within a group isn't a promise. The four under Gameplay are in progres
 | [VR and AR](#vr-and-ar) | 3D | `XL` | A separate audience |
 | [Behavior trees and AI perception](#behavior-trees-and-ai-perception) | Gameplay | `L` | Reusable enemy logic |
 | [Gameplay frameworks](#gameplay-frameworks) | Gameplay | `XL` | Abilities, inventory, quests and dialogue recur in many games |
-| [Plugin API, packages and mods](#plugin-api-packages-and-mods) | Gameplay | `XL` | Lets others extend the editor and games |
 
 ## Reaching players
 
@@ -358,18 +360,8 @@ Size `XL`, task [7.4](TODO.md#milestone-7-together-and-extended).
 * **Why:** abilities, inventory, quests and dialogue recur in many games
 * **Current state:** sample scripts only
 * **Done when:** each is an optional package with a sample
-* **Depends on:** plugin API, packages and mods
+* **Depends on:** nothing (packages are there)
 * **Approach:** script packages, not engine code
-
-### Plugin API, packages and mods
-
-Size `XL`, task [7.2](TODO.md#milestone-7-together-and-extended).
-
-* **Why:** lets others extend the editor and games
-* **Current state:** external engine modules (`CMakeLists.txt`) and C++ gameplay modules
-* **Done when:** a package can add a component and an editor panel, and be installed by version
-* **Depends on:** 0.13
-* **Approach:** start with script packages
 
 ## Not in any plan yet
 

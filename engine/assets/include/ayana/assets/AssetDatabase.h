@@ -14,7 +14,7 @@
 
 namespace ayana::assets {
 
-enum class AssetType : u8 { Folder, Texture, Model, Script, Audio, Scene, Prefab, Shader, Font, Ui, Animation, Animator, Strings, Material, Sky, NavMesh, Timeline, Terrain, Data, Unknown };
+enum class AssetType : u8 { Folder, Texture, Model, Script, Audio, Scene, Prefab, Shader, Font, Ui, Animation, Animator, Strings, Material, Sky, NavMesh, Timeline, Behavior, Terrain, Data, Unknown };
 
 const char* toString(AssetType type);
 // Prefabs and UI documents (D-104): object trees placed in scenes as linked instances.
@@ -74,6 +74,10 @@ public:
     // there isn't one. `packages` (Project::packagesDir(), which needn't exist) adds the assets of each package in it, as
     // "Packages/<id>/...": to all who ask, they are assets like the others (D-404).
     bool open(const std::filesystem::path& root, const std::filesystem::path& packages = {});
+    // A game's mods (assets/Mods.h), once it's open: their files as "Mods/<id>/...", and those they use instead of the game's own.
+    // Nothing is written in their folders, and refresh() finds no changes after this.
+    void addMods(const std::vector<Package>& mods);
+    bool replaced(std::string_view path) const { return m_replaced.contains(path); } // by a mod
     bool isOpen() const { return !m_root.empty(); }
     const std::filesystem::path& root() const { return m_root; }
 
@@ -123,6 +127,8 @@ private:
     std::filesystem::path m_root;
     std::filesystem::path m_packagesFolder;
     std::vector<Package> m_packages;
+    std::vector<Package> m_mods;
+    std::map<std::string, std::filesystem::path, std::less<>> m_replaced; // the mods' files, by the path of the game's
     std::vector<std::string> m_problems; // said once
     std::filesystem::path m_cache;
     bool m_packed = false;

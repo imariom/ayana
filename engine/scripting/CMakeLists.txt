@@ -1,4 +1,4 @@
-add_library(ayana_scripting STATIC src/Analytics.cpp src/Api.cpp src/ApiNet.cpp src/BehaviourRuntime.cpp src/Json.cpp src/LuaNet.cpp src/LuaSave.cpp src/NativeModule.cpp src/Online.cpp src/SaveData.cpp
+add_library(ayana_scripting STATIC src/Analytics.cpp src/Api.cpp src/ApiAi.cpp src/ApiNet.cpp src/BehaviourRuntime.cpp src/Json.cpp src/LuaAi.cpp src/LuaNet.cpp src/LuaSave.cpp src/NativeModule.cpp src/Online.cpp src/SaveData.cpp
             src/ScriptProperties.cpp src/ScriptSystem.cpp src/ShaderCompiler.cpp)
 add_library(ayana::scripting ALIAS ayana_scripting)
 target_include_directories(ayana_scripting PUBLIC include)

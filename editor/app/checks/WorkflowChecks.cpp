@@ -59,7 +59,7 @@ struct Workflow {
     // False once every step has run.
     bool tick() {
         if (ready) {
-            if (!ready() && std::chrono::steady_clock::now() - since < std::chrono::seconds(20)) {
+            if (!ready() && std::chrono::steady_clock::now() - since < std::chrono::seconds(40)) {
                 rects.clear();
                 return true;
             }
@@ -75,7 +75,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -1202,6 +1202,45 @@ void EditorApp::debugWorkflow() {
         w.then(1, [this] { m_commands.undo(); });
         until("and undo brings it back", [version] { return version() == "1.0"; });
         w.then(4, [] {});
+    }
+
+    if (name == "workbench") { // the sample's package in the editor (D-409)
+        static usize steps = 0;
+        const auto belts = [this] {
+            std::vector<scene::EntityId> out;
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.get<scene::EntityInfo>(e)->tag == "Belt") out.push_back(e);
+            return out;
+        };
+        const auto backwards = [this, belts] {
+            return std::ranges::count_if(belts(), [this](scene::EntityId e) {
+                const scene::ScriptProperty* p = m_scene.get<scene::Scripts>(e)->entries.front().findProperty("forwards");
+                return p && !p->flag;
+            });
+        };
+        w.until([this] { return std::ranges::any_of(m_panels, [](const auto& p) { return std::string_view(p->id()) == "Ext.workshop.belts.Belts"; }); });
+        w.then(1, [this, expect, belts] {
+            expect(m_extensions.problem("workshop.belts").empty(), "the package's Lua is read: " + m_extensions.problem("workshop.belts"));
+            expect(belts().size() == 7, "the scene has its seven belts");
+            showPanel("Ext.workshop.belts.Belts");
+        });
+        w.then(8, [this] { steps = m_commands.undoCount(); });
+        click("ext.workshop.belts.Reverse all");
+        w.then(4, [this, expect, backwards] { expect(backwards() == 7 && m_commands.undoCount() == steps + 1, "the panel reverses them all, as one step"); });
+        click("ext.workshop.belts.Add a row");
+        w.then(4, [this, expect, belts] { expect(belts().size() == 10 && m_commands.undoCount() == steps + 2, "and adds three, as one step"); });
+        w.then(1, [this] {
+            m_commands.undo();
+            m_commands.undo();
+        });
+        w.then(3, [this, expect, belts, backwards] {
+            expect(belts().size() == 7 && backwards() == 0, "undo takes both back");
+            m_ctx.selectOnly(belts().front());
+            showPanel("Inspector");
+        });
+        w.then(6, [] {});
+        click("ext.workshop.belts.Reverse");
+        w.then(4, [expect, backwards] { expect(backwards() == 1, "a belt's Inspector section reverses that one"); });
     }
 
     if (name == "extensions") { // what a package adds to the editor (D-407)

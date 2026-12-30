@@ -1,0 +1,11 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Blue"
+
+entity 1df5293626d675f052bc804d2764b524 {
+  EntityInfo { name "Blue" tag "Parcel" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (0.52 0.52 0.52) }
+  MeshRenderer { mesh Sphere materialAsset @71c8ad47be6471cd988bc77a210784c8 "Materials/blue.material" }
+  RigidBody3D { mass 1 }
+  Collider3D { shape Box size (1 1 1) friction 0.3 }
+}

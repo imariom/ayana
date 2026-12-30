@@ -892,7 +892,7 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - [x] f. The sample Dust Relay, the manual and a tutorial (D-403)
   - Docs: manual scripting/multiplayer, tutorial play-together, docs/samples/dust-relay
 
-- [ ] **7.2 Plugin API, packages and mods** `[REACH]` `[XL]`
+- [x] **7.2 Plugin API, packages and mods** `[REACH]` `[XL]`
   - Why: lets others extend the editor and games
   - Current state: external engine modules (`CMakeLists.txt`) and C++ gameplay modules (`sdk/module`); a project has one Assets folder
   - Done when: a package adds a component and an editor panel, and is installed by version; a player adds a mod to a finished game that allows it
@@ -902,8 +902,9 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - [x] b. Where they come from: a folder, a zip or a Git address, with a lock file (D-405)
   - [x] c. The Package Manager: the Packages panel (D-406)
   - [x] d. What a package adds to the editor: panels, menu items, Inspector sections, importers, Scene view tools (D-407)
-  - [ ] e. Mods for finished games that allow them
-  - [ ] f. The sample Workbench, the manual and a tutorial
+  - [x] e. Mods for finished games that allow them (D-408)
+  - [x] f. The sample Workbench, the manual and a tutorial (D-409)
+  - Docs: manual editor/packages, editor/extend-the-editor and ship/mods, tutorial a-belt-to-share, docs/samples/workbench
 
 - [ ] **7.3 Behavior trees and AI perception** `[2D]` `[3D]` `[L]`
   - Why: reusable enemy logic
@@ -911,6 +912,10 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - Done when: a tree can be edited, watched while playing, and used from scripts
   - Depends on: none
   - Approach: a readable file, steps in scripts, senses as components
+  - [x] a. Senses: sight, hearing and harm, in 2D and 3D (D-410)
+  - [x] b. Behavior trees: the file, and running it with scripts (D-411)
+  - [ ] c. Their editor, and watching one while the game plays
+  - [ ] d. The sample Night Watch, the manual and a tutorial
 
 - [ ] **7.4 Gameplay frameworks** `[2D]` `[3D]` `[XL]`
   - Why: abilities, inventory, quests and dialogue recur in many games

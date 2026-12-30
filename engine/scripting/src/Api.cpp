@@ -1,6 +1,7 @@
 // The script API (Api.h; D-053). Behaviour moved here unchanged from the hand-written Lua bindings, which now
 // call these functions.
 
+#include "ayana/assets/Mods.h"
 #include "ayana/scripting/Api.h"
 #include "ayana/scripting/Analytics.h"
 #include "ayana/scripting/SaveData.h"
@@ -11,6 +12,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/Senses.h"
 #include "ayana/scene/Shape2D.h"
 #include "ayana/scene/LightQueries.h"
 #include "ayana/scene/PixelWorld.h"
@@ -66,9 +68,11 @@ const physics::BodyId* bodyOf(Context& ctx, EntityId e) {
     return &rb->body;
 }
 
+} // namespace
 void syncBody(Context& ctx, EntityId e) {
     if (ctx.simulation) ctx.simulation->syncTransform(*ctx.scene, e);
 }
+namespace {
 
 // After adding or removing a component during Play: rebuild the entity's physics bodies.
 void refreshPhysics(Context& ctx, EntityId e) {
@@ -2774,6 +2778,106 @@ std::string captions_current(Context&) {
         out += c.text;
     }
     return out;
+}
+
+// --- senses (TODO 7.3, D-410) -------------------------------------------------------------------------------
+
+namespace {
+bool canSense(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return false;
+    if (!ctx.scene->has<scene::SensesComponent>(e)) return ctx.fail(std::format("{}: '{}' has no Senses", what, ctx.scene->name(e))), false;
+    if (!ctx.senses) return ctx.fail(std::format("{}: no game is running", what)), false;
+    return true;
+}
+} // namespace
+
+std::optional<EntityId> senses_target(Context& ctx, EntityId e) {
+    const auto* k = canSense(ctx, e, "senses.target") ? ctx.senses->first(e, true) : nullptr;
+    return k ? std::optional(k->who) : std::nullopt;
+}
+bool senses_sees(Context& ctx, EntityId e, std::optional<EntityId> who) {
+    if (!canSense(ctx, e, "senses.sees")) return false;
+    const auto* k = who ? ctx.senses->of(e, *who) : ctx.senses->first(e, false);
+    return k && k->seen;
+}
+float senses_sure(Context& ctx, EntityId e, std::optional<EntityId> who) {
+    if (!canSense(ctx, e, "senses.sure")) return 0.0f;
+    const auto* k = who ? ctx.senses->of(e, *who) : ctx.senses->first(e, false);
+    return !k ? 0.0f : k->noticed ? 1.0f : k->sure;
+}
+std::optional<math::vec3> senses_place(Context& ctx, EntityId e) {
+    const auto* k = canSense(ctx, e, "senses.place") ? ctx.senses->clue(e) : nullptr;
+    return k ? std::optional(k->place) : std::nullopt;
+}
+std::string senses_how(Context& ctx, EntityId e) {
+    const auto* k = canSense(ctx, e, "senses.how") ? ctx.senses->clue(e) : nullptr;
+    constexpr const char* names[] = {"", "seen", "heard", "hurt"};
+    return names[k ? static_cast<usize>(k->how) : 0];
+}
+float senses_since(Context& ctx, EntityId e) {
+    const auto* k = canSense(ctx, e, "senses.since") ? ctx.senses->clue(e) : nullptr;
+    return k ? k->since : 0.0f;
+}
+void senses_noise(Context& ctx, math::vec3 at, float radius, std::optional<EntityId> who) {
+    if (!finite(ctx, "senses.noise", at)) return;
+    if (!std::isfinite(radius) || radius < 0.0f) return ctx.fail("senses.noise: the radius is 0 or more");
+    if (ctx.senses) ctx.senses->noise(*ctx.scene, at, radius, who && ctx.scene->exists(*who) ? *who : kNoEntity);
+}
+void senses_hurt(Context& ctx, EntityId e, std::optional<EntityId> by, std::optional<math::vec3> from) {
+    if (from && !finite(ctx, "senses.hurt", *from)) return;
+    if (canSense(ctx, e, "senses.hurt")) ctx.senses->hurt(*ctx.scene, e, by && ctx.scene->exists(*by) ? *by : kNoEntity, from);
+}
+void senses_forget(Context& ctx, EntityId e) {
+    if (canSense(ctx, e, "senses.forget")) ctx.senses->forget(e);
+}
+
+// --- mods (TODO 7.2 e, D-408) --------------------------------------------------------------------------------
+
+namespace {
+const assets::Mod* modOf(const Context& ctx, std::string_view id) {
+    if (!ctx.mods) return nullptr;
+    const auto it = std::ranges::find_if(ctx.mods->all(), [&](const assets::Mod& m) { return m.package.id == id; });
+    return it == ctx.mods->all().end() ? nullptr : &*it;
+}
+} // namespace
+
+i32 mods_count(Context& ctx) { return ctx.mods ? static_cast<i32>(ctx.mods->all().size()) : 0; }
+std::string mods_id(Context& ctx, i32 index) { return index >= 1 && index <= mods_count(ctx) ? ctx.mods->all()[static_cast<usize>(index - 1)].package.id : std::string(); }
+std::string mods_name(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->package.name : std::string();
+}
+std::string mods_version(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->package.version : std::string();
+}
+std::string mods_description(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->package.description : std::string();
+}
+std::string mods_author(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->package.author : std::string();
+}
+bool mods_used(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m && m->used;
+}
+std::string mods_problem(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m ? m->problem : std::string();
+}
+bool mods_enabled(Context& ctx, std::string_view id) {
+    const assets::Mod* m = modOf(ctx, id);
+    return m && m->enabled;
+}
+void mods_set_enabled(Context& ctx, std::string_view id, bool on) {
+    if (!ctx.mods || !ctx.mods->setEnabled(id, on)) ctx.fail(std::format("mods.set_enabled: there's no mod '{}'", id));
+}
+std::string mods_folder(Context& ctx) {
+    if (!ctx.mods) return {};
+    const std::u8string s = ctx.mods->folder().u8string();
+    return {s.begin(), s.end()};
 }
 
 // --- analytics (TODO 6.9, D-383) -----------------------------------------------------------------------------

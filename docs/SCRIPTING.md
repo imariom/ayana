@@ -1426,6 +1426,88 @@ A POST of JSON arrives each 30 seconds or 50 events. Answer with any 2xx status;
 `player` is a random number made when they agreed. `time` is in seconds since 1970, `at` since the game started. `label` and `value` are left out when they're empty and 0.
 A batch can come twice when its answer got lost: `session` and `number` together name an event.
 
+### Senses (TODO 7.3, D-410)
+
+An object with **Senses** (Add Component > AI) notices those with the tag in **Looks For**: it sees who's in front of it and not behind a wall, hears
+noises, and feels who hurts it. **Noticeable**, on the other, makes them harder to see. In 2D turn on **In 2D**, under More.
+
+```lua
+function on_update(self, dt)
+    local who = senses.target(self)          -- noticed, and not forgotten yet; or nil
+    if who then
+        self:walk_to(scene.find("Ground"), senses.place(self), 4)
+    elseif senses.how(self) == "heard" then  -- a noise: look there
+        self:walk_to(scene.find("Ground"), senses.place(self), 2)
+    end
+end
+
+-- on the player
+senses.noise(self.position, 8, self)         -- a step on gravel, heard 8 away
+self:get("Noticeable").visibility = 0.4      -- crouching
+```
+
+* `senses.sees(self, who?)`: right now. `senses.sure(self, who?)`: 0 to 1, for a mark over its head. At 1 it has noticed them.
+* `senses.place(self)`, `senses.how(self)` (`"seen"`, `"heard"`, `"hurt"`), `senses.since(self)`: the newest thing it knows of.
+* `senses.hurt(self, by?, from?)`: call it where damage is done. `senses.forget(self)`.
+* The events `noticed` and `lost` come with the object that has the Senses.
+
+Select the object to see how far and how wide it sees; while playing, a line goes to what it's aware of.
+
+### Behavior trees (TODO 7.3 b, D-411)
+
+A **Behavior Tree** (Add Component > AI) does what a `.behavior` file says: one step a line, and what belongs to a step further in.
+
+```
+value alarm = false          # scripts read and set these
+value pace = 1.5
+
+choose
+    knows                    # Chase: for as long as its Senses know of someone
+        walk_to target speed=4 near=1.2
+        do catch_them wait=true
+    clue                     # Look into a noise
+        walk_to clue speed=2
+        look_around 60 seconds=3
+        forget
+    patrol Posts speed=pace  # from one child of the object Posts to the next
+```
+
+`choose` does the first of its steps that can be done and looks from the top again each frame, so the chase takes over from the patrol. Everything
+else that holds steps does them in order; when one fails, the rest isn't done. At the end it starts from the top again.
+
+| Steps | |
+|---|---|
+| `choose`, `sequence`, `together ends=first`, `random` | which of the steps under it |
+| `repeat 3`, `not`, `always`, `limit 5`, `cooldown 5` | how they end: again, the other way, done anyway, too late, not again so soon |
+| `if ammo > 0`, `sees`, `knows`, `clue heard`, `near Door 2`, `chance 30` | checks: alone they're asked, and what's under them is done for as long as they're true |
+| `wait 1 to=3`, `walk_to`, `patrol`, `look_at`, `look_around`, `play Wave`, `do shout`, `set alarm true`, `add ammo -1`, `emit alarm_rang`, `forget`, `log "here"` | actions |
+
+A place is `target` (who its Senses noticed), `clue` (the newest thing they know of), `home` (where it began), `self`, one of the values,
+`(1 0 2)`, or an object's name. `walk_to` and `patrol` walk on the scene's Navigation Mesh, or its Tilemap.
+
+```lua
+function on_start(self) ai.set(self, "pace", 2) end
+
+function catch_them(self)                 -- "do catch_them wait=true"
+    self:play_clip("Grab")
+    timer.after(0.8, function() ai.finish(self) end)   -- ai.finish(self, false): it couldn't
+end
+```
+
+`ai.get(self, name)`, `ai.set(self, name, value)`; `ai.step(self)` is the note of the step it's on, or what it is; `ai.stop(self)` and
+`ai.restart(self)`. In C# they're `Ai.Get(...).AsNumber` and so on; the method a step calls is a public one, and in C++ it's registered with `AYANA_METHOD`.
+A mistake in the file is an error in the Console with its line, and then the tree doesn't run.
+
+### Mods (TODO 7.2 e, D-408)
+
+What players add to the finished game, when **Project Settings > Game > Allow mods** is on. [MODS.md](MODS.md) says what a mod is and what it may hold.
+
+* `mods.count()`, `mods.id(index)` from 1: every mod in the player's folder, used or not.
+* `mods.name(id)`, `version(id)`, `description(id)`, `author(id)`: what it says of itself.
+* `mods.enabled(id)`, `mods.set_enabled(id, on)`: switched on or off, from the next start of the game.
+* `mods.used(id)`: in this run of the game. `mods.problem(id)`: why one that's on isn't, or `""`.
+* `mods.folder()`: where players put them.
+
 ### Debug drawing (M3-G, D-186)
 
 Shapes for seeing what code thinks: `draw.line(from, to, color?, seconds?)`, `draw.box(center, size, color?,

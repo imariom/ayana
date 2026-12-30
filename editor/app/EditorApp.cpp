@@ -807,7 +807,7 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
     }
     // Sprite animation files (D-190): Play reads the new version.
     for (const assets::AssetChange& c : changes)
-        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Timeline || c.type == assets::AssetType::Model ||
+        if (c.type == assets::AssetType::Animation || c.type == assets::AssetType::Animator || c.type == assets::AssetType::Timeline || c.type == assets::AssetType::Behavior || c.type == assets::AssetType::Model ||
             c.type == assets::AssetType::Texture || c.path.ends_with(".json")) { // an Aseprite file's tags are clips (D-282), Spine's animations too (D-378)
             m_scripts.invalidateAnimation(c.path);
             m_timelinePreview.invalidate(c.path);

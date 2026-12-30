@@ -211,7 +211,7 @@ TEST_CASE("a session refuses who doesn't belong" * doctest::skip(!available())) 
     CHECK(joining(host, {.game = kGameOfTest}) == "The game needs a password");
     CHECK(joining(host, {.game = kGameOfTest, .password = "wrong"}) == "The password is wrong");
     CHECK(joining(host, {.game = {"Other", "1.0"}, .password = "sesame"}) == "The host plays another game");
-    CHECK(joining(host, {.game = {"Test", "1.1"}, .password = "sesame"}) == "The host has another version of the game");
+    CHECK(joining(host, {.game = {"Test", "1.1"}, .password = "sesame"}) == "The host has another version of the game, or other mods");
     CHECK(joining(host, {.game = kGameOfTest, .password = "sesame"}).empty());
 
     Session second; // the port is taken

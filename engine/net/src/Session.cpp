@@ -301,7 +301,7 @@ void Session::hearHello(u32 link, std::span<const u8> bytes) {
     const std::string name = r.text(kLongestText);
     if (!r.done()) return refuse("Not a game of Ayana");
     if (game != m_hosting.game.name.substr(0, kLongestText)) return refuse("The host plays another game");
-    if (version != m_hosting.game.version.substr(0, kLongestText)) return refuse("The host has another version of the game");
+    if (version != m_hosting.game.version.substr(0, kLongestText)) return refuse("The host has another version of the game, or other mods");
     if (password != m_hosting.password.substr(0, kLongestText)) return refuse(password.empty() ? "The game needs a password" : "The password is wrong");
     if (m_players.size() >= m_hosting.players) return refuse("The game is full");
 

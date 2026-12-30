@@ -4150,6 +4150,80 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-411 Behavior trees: a file read like an outline (2026-12-30, TODO 7.3 b)
+
+**Choice:** a **`.behavior`** file, one step a line, what's under a step further in; a **Behavior Tree** component runs it, after the senses and
+before `on_update`. Its editor (7.3 c) shows the same file as a graph, laid out by itself: no positions are saved.
+
+* **Text first.** It's reviewed and merged like code, and Assist can propose one. Notes (`#`) are kept, and shown on the steps.
+* **`choose` looks from the top each frame,** so a chase takes over from a patrol without being told to. What was running below is stopped,
+  its walk too. A `sequence` goes on where it was.
+* **A check holds steps:** `knows` with a chase under it does the chase for as long as it's true. That's what others need a decorator, an
+  "observer abort" and a sequence for. A check with nothing under it is just asked.
+* **Whatever holds steps does them in order,** so `sequence` is seldom needed. The file's own steps too.
+* **Scripts do what's the game's:** `do shout` calls a method of the object's scripts, as a button does, in any of the three languages. With
+  `wait=true` it goes on until `ai.finish(self)`. There are no node classes to write and register.
+* **Values are declared in the file.** `ai.set` of one that isn't there is an error: a mistyped name would go unseen otherwise.
+* **A file with a mistake doesn't run at all,** and says why. Half a tree would do something else.
+* **`ai`, not `behavior`,** in scripts: C# has `Behaviour` already.
+* In multiplayer the computer that has the object runs its tree (`net.mine`), as D-401 has it for scripts.
+
+**Would change if:** trees grow to need others inside them (one file run as a step of another).
+
+## D-410 Senses: who notices whom (2026-12-30, TODO 7.3 a)
+
+**Choice:** a **Senses** component that sees, hears and feels harm, and remembers it; `senses.*` asks it, in all three languages.
+One component for 2D and 3D, with **In 2D** to say which.
+
+* **It looks for a tag,** not for a component on the other: a game has its players tagged already. **Noticeable** is only for who's
+  harder to see, crouching or in the dark.
+* **Noticing takes time,** less when near, so that a player can slip past the edge of someone's sight. It's `sure` from 0 to 1;
+  the events `noticed` and `lost` come at the first one noticed and the last one forgotten.
+* **Sight is a ray to the middle of the other's collider.** Whoever stands behind a low wall with their head out isn't seen. More rays
+  would be fairer and cost more; a game can put Noticeable's point at the head.
+* **Noises are told by scripts,** `senses.noise(at, radius, who)`: which sounds matter is the game's to say, and a playtest without
+  sound hears them too. Over half their reach they don't come through walls. Those with the same tag as the noise's maker don't mind it.
+* **A noise makes it wonder, not notice:** `senses.place` says where to look.
+* The component is `SensesComponent` in scene files and code, as `CameraComponent` is: the script library has the shorter name.
+
+**Would change if:** many more than a hundred look at once. Each looks every frame, at everyone with the tag.
+
+## D-409 The Workbench sample (2026-12-30, TODO 7.2 f)
+
+A small game of sorting parcels. Its belts are the package `workshop.belts`: a component (a script with a prefab), and in the editor a panel, a
+tool, an Inspector section and a menu item. The game allows mods and has two in its `Mods` folder, one for each way a mod works: **Gold Parcels**
+adds something by calling a function that the game has for it, **Night Shift** changes what's there and replaces a file.
+
+* **A game says how it's extended:** `add_kind` in `game.lua` is the only thing a mod needs to know of it. The kinds of parcel of the game
+  itself go through the same function.
+* The mods are beside `Assets`, not in it, so they aren't part of the packaged game. The player is told where they are with `--mods`.
+* The parcels are the same in every game (a small random number generator in the script), so the test can push one at a known time.
+
+## D-408 Mods for finished games (2026-12-30, TODO 7.2 e)
+
+**Choice:** a game lets players add to it when its project says so (`mods = on`: Project Settings > Game > Allow mods; off by default). A mod
+is a folder like a package's in `Mods`, beside the player's save data: `Assets/` holds its own files (`Mods/<id>/…` to scripts,
+with `Scripts/main.lua` run at the start of the game) and `Replace/` files used instead of the game's of the same path.
+[MODS.md](MODS.md) has it all. Scripts list and switch mods with `mods.*`.
+
+**Why:**
+* The package format is there already, with ids, versions and needs; a mod maker learns one thing.
+* `Replace/` is a folder of its own, so a mod can't take the place of a file by accident.
+* **Lua only.** It runs in the sandbox the game's own scripts run in. C#, C++ and shaders aren't in one, so those files are left
+  out, with a warning, as are links to other files and kinds the engine doesn't know. No path from a script leads out of the
+  game's files and the mods'.
+* Nothing is written into a mod: without `.meta` files, ids come from the path, the same on every computer.
+* A mod is switched on or off for the next start. Taking files away from a running game would need every cache to let go of them.
+* Players must have the same mods to play together: their ids and versions are part of the version the host compares.
+* A project that isn't packaged only uses mods named with `--mods`, so tests don't depend on what's on the computer.
+
+**What it doesn't protect from:** a mod can do what the game's scripts can: change its save data, or use its network connection.
+Its pictures, sounds and models go through the same readers as the game's. The manual tells players to add mods from people they
+trust.
+
+**Would change if:** games want mods from a store (Steam Workshop needs its SDK, a build flag as in D-388), or to be limited to
+some of the script API.
+
 ## D-407 What packages add to the editor (2026-12-30, TODO 7.2 d)
 
 * **In Lua, in `Packages/<id>/Editor`:** panels, menu items, Inspector sections, importers and Scene view tools. A project has its own in `Editor`. They're outside

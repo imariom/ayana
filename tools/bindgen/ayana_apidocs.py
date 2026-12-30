@@ -77,6 +77,9 @@ CS_HANDWRITTEN = {
             "Value value = default)` to the host, `SendTo(int player, string name, Value value = default)` and `SendAll(string name, Value value = "
             "default)`, heard with `Events.On(\"net:\" + name, ...)`; and `SetInput(string name, Value value)` and `Input(Entity entity, string "
             "name, Value fallback = default)`, more of a player's input than keys and actions. docs/SCRIPTING.md, Multiplayer."),
+    "ai": ("Ai", {},
+           "Plus two hand-written in `managed/Ayana.Engine/Ai.cs` (D-411), for any `Value`: `Set(Entity entity, string name, Value value)` and "
+           "`Get(Entity entity, string name)`, one of the values of the object's Behavior Tree. docs/SCRIPTING.md, Behavior trees."),
     "tween": ("Tween", {},
               "Plus `To`, hand-written in `managed/Ayana.Engine/Tween.cs` (M3-G step 12): "
               "`To(Entity target, string field, float value, double seconds, string ease = \"linear\", double delay = 0, "

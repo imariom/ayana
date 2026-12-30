@@ -14,3 +14,4 @@ managed/**/obj/
 managed/**/bin/
 # What the player and the editor keep of a sample
 /samples/*/Library/
+/samples/*/Mods/off.txt

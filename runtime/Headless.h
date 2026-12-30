@@ -35,6 +35,7 @@ struct HeadlessOptions {
     std::string debugCrash;          // --debug-crash segv|abort|assert|exception: crash once the project is open (tests)
     scripting::ScriptSystem::OnlineStart online; // --host, --join, --server (D-401); the playtest then runs in real time
     bool endless = false;            // --server without --max-seconds: until it's stopped
+    std::string modsDir;             // --mods DIR: a folder of mods to play with (D-408; default: Mods in the save folder)
     std::string saveDir;             // --save-dir DIR: where save.* writes (default: <project>/Library/SaveData, D-180)
 };
 

@@ -48,7 +48,7 @@ def main() -> int:
     lua = read("lua/LuaApi.g.cpp")
     # Lua's own layers on Internal functions (timer, events, save) and CustomLua ones are written by hand.
     lua_by_hand = ""
-    for f in ("ScriptSystem.cpp", "LuaSave.cpp", "LuaNet.cpp"):
+    for f in ("ScriptSystem.cpp", "LuaSave.cpp", "LuaNet.cpp", "LuaAi.cpp"):
         with open(os.path.join(repo, "engine/scripting/src", f), encoding="utf-8") as fh:
             lua_by_hand += fh.read()
     failed = []
@@ -60,7 +60,7 @@ def main() -> int:
             failed.append(f"{name}: not called from C++ (Api.g.h)")
         if "Internal" in attrs:  # C ABI only: each language's own layer must call it
             if f"api::{name}(" not in lua_by_hand:
-                failed.append(f"{name}: Internal, but Lua's layer (ScriptSystem.cpp, LuaSave.cpp, LuaNet.cpp) doesn't call it")
+                failed.append(f"{name}: Internal, but Lua's layer (ScriptSystem.cpp, LuaSave.cpp, LuaNet.cpp, LuaAi.cpp) doesn't call it")
         elif "NoLua" in attrs:
             if name not in NO_LUA:
                 failed.append(f"{name}: NoLua, so missing from Lua; give it a Lua form or list it here with the reason")

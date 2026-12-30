@@ -556,6 +556,29 @@ inline void set_input(std::string_view name, const Value& value) { detail_net::p
 inline Value input(const Entity& entity, std::string_view name, const Value& fallback = {}) { return detail_net::take(4, entity.bits, name, fallback); }
 } // namespace net
 
+// ai::set and get (D-411): any Value of an object's Behavior Tree, on the Internal ai_put and ai_take; the rest of ai:: (step, finish,
+// restart, stop) is generated. The same as Lua's ai.set and C#'s Ai.Set.
+namespace ai {
+// Changes one of the values of the object's Behavior Tree.
+inline void set(const Entity& entity, std::string_view name, const Value& value) {
+    const std::string& text = value.as_string();
+    detail::api->ai_put(detail::ctx, static_cast<std::int64_t>(entity.bits), AyanaString{name.data(), name.size()}, static_cast<std::int32_t>(value.kind()),
+                        value.number(), value.as_vector(), static_cast<std::int64_t>(value.entityBits()), AyanaString{text.data(), text.size()});
+    detail::check();
+}
+// One of the values of the object's Behavior Tree. nil: none, or an object that's gone.
+inline Value get(const Entity& entity, std::string_view name) {
+    const std::int32_t kind = detail::api->ai_take(detail::ctx, static_cast<std::int64_t>(entity.bits), AyanaString{name.data(), name.size()});
+    detail::check();
+    if (kind == 0) return {};
+    const double number = detail::api->net_taken_number(detail::ctx);
+    const Vec3 vector = detail::api->net_taken_vector(detail::ctx);
+    const std::int64_t object = detail::api->ai_taken_entity(detail::ctx);
+    const AyanaString text = detail::api->net_taken_text(detail::ctx);
+    return Value::fromParts(kind, number, vector, static_cast<std::uint64_t>(object), std::string(text.data, text.size));
+}
+} // namespace ai
+
 } // namespace ayana::module
 
 // Registers a behaviour class and its script properties (AYANA_PROPERTY), once, at namespace scope.

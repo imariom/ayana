@@ -1,0 +1,6 @@
+id = workshop.belts
+name = Belts
+version = 1.0
+description = Belts that carry whatever lies on them, and a panel, a tool and an Inspector section to lay them with
+author = Ayana
+license = MIT

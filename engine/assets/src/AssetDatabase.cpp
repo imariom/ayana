@@ -1,4 +1,5 @@
 #include "ayana/assets/AssetDatabase.h"
+#include "ayana/assets/Mods.h"
 
 #include "ayana/assets/MapFile.h"
 #include "ayana/assets/SpineFile.h"
@@ -79,6 +80,7 @@ const char* toString(AssetType type) {
     case AssetType::NavMesh: return "NAVMESH";
     case AssetType::Terrain: return "TERRAIN";
     case AssetType::Timeline: return "TIMELINE";
+    case AssetType::Behavior: return "BEHAVIOR";
     case AssetType::Data: return "DATA";
     case AssetType::Unknown: return "FILE";
     }
@@ -107,6 +109,7 @@ AssetType typeFromExtension(std::string_view extension) {
     if (ext == "anim") return AssetType::Animation;                            // a sprite animation clip (D-190)
     if (ext == "animator") return AssetType::Animator;                         // a sprite animator (D-190)
     if (ext == "timeline") return AssetType::Timeline;                         // a cutscene (D-365)
+    if (ext == "behavior") return AssetType::Behavior;                         // what a character does (D-411)
     if (ext == "material") return AssetType::Material;                         // how a mesh looks (D-238)
     if (ext == "terrain") return AssetType::Terrain;                           // a landscape (D-367)
     if (ext == "navmesh") return AssetType::NavMesh;                           // where one can walk (D-264)
@@ -148,6 +151,8 @@ bool AssetDatabase::open(const fs::path& root, const fs::path& packages) {
     m_root = m_packed ? root.lexically_normal() : fs::weakly_canonical(root, ec);
     m_packagesFolder = packages.empty() ? fs::path() : m_packed ? packages.lexically_normal() : fs::weakly_canonical(packages, ec);
     m_problems.clear();
+    m_mods.clear();
+    m_replaced.clear();
     m_assets.clear();
     m_byGuid.clear();
     findPackages();
@@ -235,7 +240,7 @@ void AssetDatabase::scanFolder(const fs::path& root, const std::string& prefix, 
 
 std::vector<AssetChange> AssetDatabase::refresh() {
     std::vector<AssetChange> changes;
-    if (!isOpen() || m_packed) return changes;
+    if (!isOpen() || m_packed || !m_mods.empty()) return changes;
     const i64 scanStart = fileClockNow();
     findPackages();
     Map now = scan();
@@ -425,7 +430,86 @@ std::vector<const AssetInfo*> AssetDatabase::all() const {
     return out;
 }
 
+namespace {
+
+// The files of a mod's folder that count, by their path in it. No links: they could lead to any file of the player's.
+std::map<std::string, fs::path> modFiles(const fs::path& root, const std::string& id) {
+    std::map<std::string, fs::path> out;
+    std::error_code ec;
+    if (fs::is_symlink(fs::symlink_status(root, ec))) return out;
+    auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, ec);
+    for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+        std::error_code each;
+        const fs::path name = it->path().filename();
+        const fs::file_status status = it->symlink_status(each);
+        if (name.native().front() == '.') {
+            if (fs::is_directory(status)) it.disable_recursion_pending();
+            continue;
+        }
+        if (fs::is_directory(status) || name.extension() == kMetaExtension) continue;
+        if (!fs::is_regular_file(status) || !allowedInMod(name)) {
+            log::warn("Mods/{}: {} isn't used: mods hold Lua, scenes, pictures, sounds, .glb models and data", id, name.string());
+            continue;
+        }
+        out.emplace(fs::relative(it->path(), root, each).generic_string(), it->path());
+    }
+    return out;
+}
+
+// The same for the same path on every computer: a mod needn't come with .meta files.
+Guid guidFromPath(std::string_view path) {
+    const auto hash = [&](u64 h) {
+        for (const char c : path) h = (h ^ static_cast<unsigned char>(c)) * 0x100000001b3ull;
+        return h;
+    };
+    return {hash(0xcbf29ce484222325ull), hash(0x9e3779b97f4a7c15ull)};
+}
+
+} // namespace
+
+void AssetDatabase::addMods(const std::vector<Package>& mods) {
+    if (!isOpen()) return;
+    m_mods = mods;
+    for (const Package& mod : mods) {
+        const std::string prefix = "Mods/" + mod.id + "/";
+        for (const auto& [name, file] : modFiles(mod.root / "Assets", mod.id)) {
+            AssetInfo info;
+            info.path = prefix + name;
+            describeFile(info);
+            describeContent(info, file);
+            info.size = fileSize(file).value_or(0);
+            readMeta(fs::path(file) += kMetaExtension, info);
+            if (!info.guid || m_byGuid.contains(info.guid)) info.guid = guidFromPath(info.path); // the game's own files keep theirs
+            m_byGuid.emplace(info.guid, info.path);
+            for (usize slash = info.path.find('/'); slash != std::string::npos; slash = info.path.find('/', slash + 1))
+                m_assets.emplace(info.path.substr(0, slash), folderAt(info.path.substr(0, slash)));
+            m_assets.insert_or_assign(info.path, std::move(info));
+        }
+        for (const auto& [name, file] : modFiles(mod.root / "Replace", mod.id)) {
+            const auto own = m_assets.find(name);
+            if (own == m_assets.end() || own->second.type == AssetType::Folder || name.starts_with("Mods/")) {
+                log::warn("Mods/{}: Replace/{} isn't used: the game has no such file", mod.id, name);
+                continue;
+            }
+            own->second.size = fileSize(file).value_or(0);
+            if (!m_replaced.insert_or_assign(name, file).second) log::warn("Mods/{}: its {} is used, not another mod's", mod.id, name);
+        }
+    }
+    ++m_version;
+}
+
 fs::path AssetDatabase::absolutePath(std::string_view path) const {
+    if (!m_mods.empty()) {
+        // A mod's scripts may ask for any path: none leads out of the game's files and the mods'.
+        const fs::path asked(path);
+        if (asked.has_root_path() || std::ranges::find(asked, fs::path("..")) != asked.end()) return {};
+        if (const auto r = m_replaced.find(path); r != m_replaced.end()) return r->second;
+        if (path.starts_with("Mods/")) {
+            const std::string_view rest = path.substr(5), id = rest.substr(0, rest.find('/'));
+            if (const auto p = std::ranges::find(m_mods, id, &Package::id); p != m_mods.end())
+                return id.size() == rest.size() ? p->root / "Assets" : p->root / "Assets" / fs::path(rest.substr(id.size() + 1));
+        }
+    }
     if (path.starts_with(kPackages) && !m_packages.empty()) {
         std::string_view rest = path.substr(kPackages.size());
         if (rest.empty()) return m_packagesFolder;

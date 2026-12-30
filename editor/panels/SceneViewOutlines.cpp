@@ -6,6 +6,8 @@
 #include "../app/Theme.h"
 #include "../app/UiKinds.h"
 
+#include <ayana/scene/Senses.h>
+#include <ayana/scripting/ScriptSystem.h>
 #include <ayana/render/Mesh.h>
 #include <ayana/render/VirtualMesh.h>
 #include <ayana/scene/Physics3D.h>
@@ -60,7 +62,44 @@ struct Lines {
     }
 };
 
+// How far and how wide it sees, how near it notices anyone, and in Play whom it's aware of (D-410).
+void drawSenses(const EditorContext& ctx, Lines& lines, scene::EntityId e, const scene::SensesComponent& senses) {
+    const ThemeColors& c = colors();
+    const scene::Gaze g = scene::gazeOf(*ctx.scene, e, senses);
+    const vec3 side = math::cross(g.up, g.ahead);
+    const float half = std::clamp(senses.angle, 0.0f, 360.0f) * 0.5f * math::kPi / 180.0f, r = std::max(senses.sight, 0.0f);
+    lines.color = c.gizmoLight.u32();
+    lines.thick = 1.5f;
+    const vec3 from = g.ahead * std::cos(half) - side * std::sin(half), across = math::cross(g.up, from);
+    lines.arc(g.eyes, from * r, across * r, half * 2.0f);
+    if (senses.angle < 360.0f) {
+        lines.line(g.eyes, g.eyes + from * r);
+        lines.line(g.eyes, g.eyes + (g.ahead * std::cos(half) + side * std::sin(half)) * r);
+    }
+    if (senses.nearby > 0.0f) {
+        lines.color = c.gizmoLight.withAlpha(0.45f).u32();
+        lines.thick = 1.0f;
+        lines.arc(g.eyes, g.ahead * senses.nearby, side * senses.nearby, math::kTwoPi);
+    }
+    const scene::SenseSystem* playing = ctx.playing && ctx.scripts ? ctx.scripts->senses() : nullptr;
+    if (const auto* k = playing ? playing->clue(e) : nullptr) {
+        lines.color = (k->noticed ? c.statusError : c.statusWarning).u32();
+        lines.thick = 2.0f;
+        lines.line(g.eyes, k->place);
+        lines.arc(k->place, g.ahead * 0.3f, side * 0.3f, math::kTwoPi);
+    }
+}
+
 } // namespace
+
+void SceneViewPanel::drawSenseOutlines(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    const ViewInfo v = makeView(ctx, min, max);
+    Lines lines{ImGui::GetWindowDrawList(), v, 0, 1.0f};
+    lines.dl->PushClipRect(min, max, true);
+    for (const scene::EntityId e : ctx.scene->all())
+        if (const scene::SensesComponent* s = ctx.isSelected(e) && drawnInScene(ctx, e) ? ctx.scene->get<scene::SensesComponent>(e) : nullptr; s && s->enabled) drawSenses(ctx, lines, e, *s);
+    lines.dl->PopClipRect();
+}
 
 void SceneViewPanel::drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const scene::Scene& s = *ctx.scene;

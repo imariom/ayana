@@ -1,0 +1,11 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+ayana-scene 2
+name "Gold"
+
+entity 0374a0ba17b6e2232673c262b5e0697d {
+  EntityInfo { name "Gold" tag "Parcel" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (0.52 0.52 0.52) }
+  MeshRenderer { mesh Cube materialAsset "Mods/workshop.gold/Materials/gold.material" }
+  RigidBody3D { mass 1 }
+  Collider3D { shape Box size (1 1 1) friction 0.3 }
+}

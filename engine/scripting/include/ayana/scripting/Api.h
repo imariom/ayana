@@ -46,6 +46,7 @@ class InputActions;
 class InputState;
 }
 namespace ayana::assets {
+class Mods;
 class AssetDatabase;
 }
 namespace ayana::audio {
@@ -54,6 +55,8 @@ class AudioEngine;
 namespace ayana::scene {
 class PhysicsSystem2D;
 class Physics3D;
+class SenseSystem;
+class BehaviorSystem;
 class NavigationSystem;
 class SimulationSystem;
 }
@@ -126,6 +129,7 @@ public:
     virtual i64 subscribe(u64 script, std::string_view name, i64 token) = 0;
     virtual bool unsubscribe(i64 handler) = 0;
     virtual i32 emit(std::string_view name, const CallbackValue& value) = 0;
+    virtual bool callMethod(EntityId e, std::string_view method) = 0; // on the object's scripts (D-411); false if none has it
     // Scenes (M3-G step 6, D-178). The scene file is read now (false: ctx.fail says why); the switch happens
     // after the current update.
     virtual bool loadScene(std::string_view path, bool additive) = 0;
@@ -160,6 +164,8 @@ struct Context {
     scene::Scene* scene = nullptr;
     scene::SimulationSystem* simulation = nullptr; // every physics there is; null outside Play mode
     scene::Physics3D* physics3D = nullptr;         // the 3D one; null when there is none
+    scene::SenseSystem* senses = nullptr;          // who notices whom (D-410); null outside Play mode
+    scene::BehaviorSystem* behaviors = nullptr;    // behavior trees (D-411); the same
     scene::NavigationSystem* navigation = nullptr; // who walks on 3D Navigation Meshes; null outside Play mode
     scene::PhysicsSystem2D* physics = nullptr;     // the 2D one, for the 2D functions; null when there is none
     const platform::InputState* input = nullptr; // null: no input (the Console VM)
@@ -170,6 +176,7 @@ struct Context {
     render::MadePictures pictures;                 // texture.* (D-375): the host hands them to its TextureCache
     std::map<std::string, scene::LevelPlan, std::less<>> plans; // levels.* (D-380), by name
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
+    assets::Mods* mods = nullptr;   // mods.* (D-408), the player's; null when the game doesn't allow them
     Analytics* analytics = nullptr; // analytics.* (D-383), ScriptSystem's
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     Online* online = nullptr;                  // net.* (D-401), ScriptSystem's; null outside Play mode
@@ -304,6 +311,8 @@ void recordRewinds(Context& ctx);
 
 // Timelines (D-365): tells scripts of the events they reached (events.on), and plays the sounds.
 void deliverTimelineEvents(Context& ctx, const std::vector<scene::TimelineSystem::Event>& events);
+void runBehaviors(Context& ctx, float dt); // a frame of the behavior trees (D-411, ApiAi.cpp)
+void syncBody(Context& ctx, EntityId e);   // its physics body, after it was put somewhere
 
 // The camera shake's offset now (world units) and the screen fade's alpha now (M3-G step 11).
 math::vec2 cameraShakeOffset(const Context& ctx);
@@ -1815,6 +1824,117 @@ std::string analytics_consent(Context& ctx);
 /// consent. Never put in it what tells who someone is. The editor writes it to the Console instead.
 AYANA_FUNCTION(Group = analytics, Name = event)
 void analytics_event(Context& ctx, std::string_view name, std::string_view label = "", float value = 0.0f);
+
+/// The one that an object with Senses has noticed: the one it sees, or else the one it remembers best. Nil if there's none.
+AYANA_FUNCTION(Group = senses, Name = target)
+std::optional<EntityId> senses_target(Context& ctx, EntityId e);
+
+/// Whether an object with Senses sees another right now, sure of it or not yet. `who` left out: anyone it looks for.
+AYANA_FUNCTION(Group = senses, Name = sees)
+bool senses_sees(Context& ctx, EntityId e, std::optional<EntityId> who = std::nullopt);
+
+/// How sure an object with Senses is of another, 0 to 1. At 1 it has noticed them. `who` left out: the one it's surest of.
+AYANA_FUNCTION(Group = senses, Name = sure)
+float senses_sure(Context& ctx, EntityId e, std::optional<EntityId> who = std::nullopt);
+
+/// Where the newest thing was that it saw, heard or felt: a place to look into. Nil if there's nothing it remembers.
+AYANA_FUNCTION(Group = senses, Name = place)
+std::optional<math::vec3> senses_place(Context& ctx, EntityId e);
+
+/// What told it of that: "seen", "heard", "hurt", or "" for nothing.
+AYANA_FUNCTION(Group = senses, Name = how)
+std::string senses_how(Context& ctx, EntityId e);
+
+/// How many seconds ago that was. 0 while it sees someone, and when there's nothing.
+AYANA_FUNCTION(Group = senses, Name = since)
+float senses_since(Context& ctx, EntityId e);
+
+/// A noise: objects with Senses within `radius` hear it, from half as far through a wall. `who` made it; left out: nobody.
+AYANA_FUNCTION(Group = senses, Name = noise)
+void senses_noise(Context& ctx, math::vec3 at, float radius, std::optional<EntityId> who = std::nullopt);
+
+/// Tells an object with Senses that it was hurt: it notices `by` at once, wherever they are. `from`: where it came from, if not from them.
+AYANA_FUNCTION(Group = senses, Name = hurt)
+void senses_hurt(Context& ctx, EntityId e, std::optional<EntityId> by = std::nullopt, std::optional<math::vec3> from = std::nullopt);
+
+/// Makes an object with Senses forget everyone.
+AYANA_FUNCTION(Group = senses, Name = forget)
+void senses_forget(Context& ctx, EntityId e);
+
+// --- ai -----------------------------------------------------------------------------------------------------
+// Behavior trees (TODO 7.3 b, D-411). ai.get and ai.set take or give any value, so each language writes them on the Internal ai_put and
+// ai_take, as net's: Lua in LuaAi.cpp, C# in Ayana.Engine/Ai.cs, C++ in Module.h.
+
+/// The step the object's Behavior Tree is on: its note, or the method it calls, or what it is ("walk_to"). Empty when it does nothing.
+AYANA_FUNCTION(Group = ai, Name = step)
+std::string ai_step(Context& ctx, EntityId e);
+
+/// Ends the "do ... wait=true" step that the object's Behavior Tree is on. `done`: false when it couldn't be done. False if no step waits.
+AYANA_FUNCTION(Group = ai, Name = finish)
+bool ai_finish(Context& ctx, EntityId e, bool done = true);
+
+/// Starts the object's Behavior Tree from the top, with the values its file has. Also one that was stopped.
+AYANA_FUNCTION(Group = ai, Name = restart)
+void ai_restart(Context& ctx, EntityId e);
+
+/// Stops the object's Behavior Tree, and the walk it's on, until ai.restart. A script then says what the object does.
+AYANA_FUNCTION(Group = ai, Name = stop)
+void ai_stop(Context& ctx, EntityId e);
+
+/// Changes one of a Behavior Tree's values, for every language's ai.set.
+AYANA_FUNCTION(Group = ai, Name = put, Internal)
+void ai_put(Context& ctx, i64 entity, std::string_view name, i32 kind, double number, math::vec3 vector, i64 value_entity, std::string_view text);
+
+/// Finds one of a Behavior Tree's values for ai.get: its kind, 0 for none. Then net_taken_number, _vector, _text and ai_taken_entity have it.
+AYANA_FUNCTION(Group = ai, Name = take, Internal)
+i32 ai_take(Context& ctx, i64 entity, std::string_view name);
+/// The object that ai_take found.
+AYANA_FUNCTION(Group = ai, Name = taken_entity, Internal)
+i64 ai_taken_entity(Context& ctx);
+
+/// How many mods the player has: folders in mods.folder(), used or not. 0 when the game doesn't allow mods (Project Settings > Game).
+AYANA_FUNCTION(Group = mods, Name = count)
+i32 mods_count(Context& ctx);
+
+/// The id of one of the mods: `index` is 1 to mods.count(). "" if there's no such one.
+AYANA_FUNCTION(Group = mods, Name = id)
+std::string mods_id(Context& ctx, i32 index);
+
+/// A mod's name.
+AYANA_FUNCTION(Group = mods, Name = name)
+std::string mods_name(Context& ctx, std::string_view id);
+
+/// A mod's version, such as "1.0".
+AYANA_FUNCTION(Group = mods, Name = version)
+std::string mods_version(Context& ctx, std::string_view id);
+
+/// What a mod says of itself.
+AYANA_FUNCTION(Group = mods, Name = description)
+std::string mods_description(Context& ctx, std::string_view id);
+
+/// Who made a mod.
+AYANA_FUNCTION(Group = mods, Name = author)
+std::string mods_author(Context& ctx, std::string_view id);
+
+/// Whether a mod is used in this run of the game.
+AYANA_FUNCTION(Group = mods, Name = used)
+bool mods_used(Context& ctx, std::string_view id);
+
+/// Why a mod that's switched on isn't used, or "".
+AYANA_FUNCTION(Group = mods, Name = problem)
+std::string mods_problem(Context& ctx, std::string_view id);
+
+/// Whether a mod is switched on. Those that are new are.
+AYANA_FUNCTION(Group = mods, Name = enabled)
+bool mods_enabled(Context& ctx, std::string_view id);
+
+/// Switches a mod on or off, from the next time the game starts.
+AYANA_FUNCTION(Group = mods, Name = set_enabled)
+void mods_set_enabled(Context& ctx, std::string_view id, bool on);
+
+/// The folder on this computer where players put mods, to show them. "" when the game doesn't allow them.
+AYANA_FUNCTION(Group = mods, Name = folder)
+std::string mods_folder(Context& ctx);
 
 /// The string for `key` in the current language (Localization/<language>.strings), else in the default language,
 /// else the key itself.

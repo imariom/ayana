@@ -1,0 +1,5 @@
+[
+  { "name": "Red", "prefab": "Prefabs/Red.prefab", "bin": 1, "points": 1 },
+  { "name": "Green", "prefab": "Prefabs/Green.prefab", "bin": 2, "points": 1 },
+  { "name": "Blue", "prefab": "Prefabs/Blue.prefab", "bin": 3, "points": 1 }
+]
