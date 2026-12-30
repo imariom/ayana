@@ -55,6 +55,7 @@ class AudioEngine;
 namespace ayana::scene {
 class PhysicsSystem2D;
 class Physics3D;
+class SenseSystem;
 class NavigationSystem;
 class SimulationSystem;
 }
@@ -161,6 +162,7 @@ struct Context {
     scene::Scene* scene = nullptr;
     scene::SimulationSystem* simulation = nullptr; // every physics there is; null outside Play mode
     scene::Physics3D* physics3D = nullptr;         // the 3D one; null when there is none
+    scene::SenseSystem* senses = nullptr;          // who notices whom (D-410); null outside Play mode
     scene::NavigationSystem* navigation = nullptr; // who walks on 3D Navigation Meshes; null outside Play mode
     scene::PhysicsSystem2D* physics = nullptr;     // the 2D one, for the 2D functions; null when there is none
     const platform::InputState* input = nullptr; // null: no input (the Console VM)
@@ -1817,6 +1819,42 @@ std::string analytics_consent(Context& ctx);
 /// consent. Never put in it what tells who someone is. The editor writes it to the Console instead.
 AYANA_FUNCTION(Group = analytics, Name = event)
 void analytics_event(Context& ctx, std::string_view name, std::string_view label = "", float value = 0.0f);
+
+/// The one that an object with Senses has noticed: the one it sees, or else the one it remembers best. Nil if there's none.
+AYANA_FUNCTION(Group = senses, Name = target)
+std::optional<EntityId> senses_target(Context& ctx, EntityId e);
+
+/// Whether an object with Senses sees another right now, sure of it or not yet. `who` left out: anyone it looks for.
+AYANA_FUNCTION(Group = senses, Name = sees)
+bool senses_sees(Context& ctx, EntityId e, std::optional<EntityId> who = std::nullopt);
+
+/// How sure an object with Senses is of another, 0 to 1. At 1 it has noticed them. `who` left out: the one it's surest of.
+AYANA_FUNCTION(Group = senses, Name = sure)
+float senses_sure(Context& ctx, EntityId e, std::optional<EntityId> who = std::nullopt);
+
+/// Where the newest thing was that it saw, heard or felt: a place to look into. Nil if there's nothing it remembers.
+AYANA_FUNCTION(Group = senses, Name = place)
+std::optional<math::vec3> senses_place(Context& ctx, EntityId e);
+
+/// What told it of that: "seen", "heard", "hurt", or "" for nothing.
+AYANA_FUNCTION(Group = senses, Name = how)
+std::string senses_how(Context& ctx, EntityId e);
+
+/// How many seconds ago that was. 0 while it sees someone, and when there's nothing.
+AYANA_FUNCTION(Group = senses, Name = since)
+float senses_since(Context& ctx, EntityId e);
+
+/// A noise: objects with Senses within `radius` hear it, from half as far through a wall. `who` made it; left out: nobody.
+AYANA_FUNCTION(Group = senses, Name = noise)
+void senses_noise(Context& ctx, math::vec3 at, float radius, std::optional<EntityId> who = std::nullopt);
+
+/// Tells an object with Senses that it was hurt: it notices `by` at once, wherever they are. `from`: where it came from, if not from them.
+AYANA_FUNCTION(Group = senses, Name = hurt)
+void senses_hurt(Context& ctx, EntityId e, std::optional<EntityId> by = std::nullopt, std::optional<math::vec3> from = std::nullopt);
+
+/// Makes an object with Senses forget everyone.
+AYANA_FUNCTION(Group = senses, Name = forget)
+void senses_forget(Context& ctx, EntityId e);
 
 /// How many mods the player has: folders in mods.folder(), used or not. 0 when the game doesn't allow mods (Project Settings > Game).
 AYANA_FUNCTION(Group = mods, Name = count)

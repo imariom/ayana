@@ -15,8 +15,8 @@ An engine error (a missing component, a destroyed object) throws `ScriptExceptio
 
 * [Behaviour](#behaviour) and the [attributes](#attributes)
 * [Entity](#entity): [properties](#entity-properties), [methods](#entity-methods), [components](#entity-components)
-* Static classes: [Accessibility](#accessibility), [Analytics](#analytics), [Assets](#assets), [Audio](#audio), [Camera](#camera), [Captions](#captions), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Mods](#mods), [Music](#music), [Net](#net), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
-* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [NetworkObject](#networkobject), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [ShadowCaster2D](#shadowcaster2d), [Shape2D](#shape2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
+* Static classes: [Accessibility](#accessibility), [Analytics](#analytics), [Assets](#assets), [Audio](#audio), [Camera](#camera), [Captions](#captions), [Display](#display), [Draw](#draw), [Game](#game), [Input](#input), [Levels](#levels), [Lighting](#lighting), [Engine](#engine), [Mods](#mods), [Music](#music), [Net](#net), [Physics](#physics), [Save](#save), [Scene](#scene), [Screen](#screen), [Senses](#senses), [Text](#text), [Texture](#texture), [Tween](#tween), [UI](#ui), [Timers](#timers), [Wait](#wait), [Events](#events), [Pool](#pool), [Pathfinding](#pathfinding)
+* [Components](#components): [Animator2D](#animator2d), [Animator3D](#animator3d), [AudioListener](#audiolistener), [AudioSource](#audiosource), [AudioZone](#audiozone), [Breakable](#breakable), [CameraComponent](#cameracomponent), [CameraFollow2D](#camerafollow2d), [CharacterController2D](#charactercontroller2d), [CharacterController3D](#charactercontroller3d), [Cloth](#cloth), [Collider2D](#collider2d), [Collider3D](#collider3d), [Decal](#decal), [EntityInfo](#entityinfo), [Environment3D](#environment3d), [Fluid](#fluid), [Foliage](#foliage), [FootPlacement](#footplacement), [Generated](#generated), [GlobalIllumination](#globalillumination), [GlobalIllumination2D](#globalillumination2d), [Hair](#hair), [Haze2D](#haze2d), [Joint2D](#joint2d), [Joint3D](#joint3d), [JointFollower](#jointfollower), [Light](#light), [Light2D](#light2d), [MaterialValues](#materialvalues), [MeshRenderer](#meshrenderer), [MotionMatcher](#motionmatcher), [NavigationAgent](#navigationagent), [NavigationMesh](#navigationmesh), [NetworkObject](#networkobject), [Noticeable](#noticeable), [Parallax2D](#parallax2d), [ParticleEmitter2D](#particleemitter2d), [ParticleEmitter3D](#particleemitter3d), [PixelWorld](#pixelworld), [PostProcessing3D](#postprocessing3d), [ReflectionProbe](#reflectionprobe), [RigidBody2D](#rigidbody2d), [RigidBody3D](#rigidbody3d), [Road](#road), [Rotator](#rotator), [Scatter](#scatter), [SensesComponent](#sensescomponent), [ShadowCaster2D](#shadowcaster2d), [Shape2D](#shape2d), [SolidShadow2D](#solidshadow2d), [SpriteRenderer](#spriterenderer), [SpriteSkin](#spriteskin), [Terrain3D](#terrain3d), [Tilemap](#tilemap), [TimelinePlayer](#timelineplayer), [Transform](#transform), [UiButton](#uibutton), [UiCanvas](#uicanvas), [UiEvents](#uievents), [UiImage](#uiimage), [UiKeyboard](#uikeyboard), [UiKeyboardKey](#uikeyboardkey), [UiLayout](#uilayout), [UiNavigation](#uinavigation), [UiProgressBar](#uiprogressbar), [UiRect](#uirect), [UiScrollView](#uiscrollview), [UiScrollbar](#uiscrollbar), [UiSlider](#uislider), [UiText](#uitext), [UiTextInput](#uitextinput), [UiToggle](#uitoggle), [UiTween](#uitween), [Water2D](#water2d), [Water3D](#water3d), [Weather](#weather), [WorldStreamer](#worldstreamer)
 * [Structs and enums](#structs-and-enums)
 
 ## Behaviour
@@ -195,7 +195,7 @@ C# scripts finding each other ([guide](../SCRIPTING.md#scripts-finding-each-othe
 Each component is a property of the same name, `null` when the object has none:
 `if (Entity.SpriteRenderer is SpriteRenderer s) s.Fps = 12;`
 
-`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `AudioZone?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `Decal?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `Foliage?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Haze2D?`, `Joint2D?`, `Joint3D?`, `JointFollower?`, `Light?`, `Light2D?`, `MaterialValues?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `NetworkObject?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `ReflectionProbe?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `ShadowCaster2D?`, `Shape2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Terrain3D?`, `Tilemap?`, `TimelinePlayer?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `Weather?`, `WorldStreamer?`
+`Animator2D?`, `Animator3D?`, `AudioListener?`, `AudioSource?`, `AudioZone?`, `Breakable?`, `CameraComponent?`, `CameraFollow2D?`, `CharacterController2D?`, `CharacterController3D?`, `Cloth?`, `Collider2D?`, `Collider3D?`, `Decal?`, `EntityInfo?`, `Environment3D?`, `Fluid?`, `Foliage?`, `FootPlacement?`, `Generated?`, `GlobalIllumination?`, `GlobalIllumination2D?`, `Hair?`, `Haze2D?`, `Joint2D?`, `Joint3D?`, `JointFollower?`, `Light?`, `Light2D?`, `MaterialValues?`, `MeshRenderer?`, `MotionMatcher?`, `NavigationAgent?`, `NavigationMesh?`, `NetworkObject?`, `Noticeable?`, `Parallax2D?`, `ParticleEmitter2D?`, `ParticleEmitter3D?`, `PixelWorld?`, `PostProcessing3D?`, `ReflectionProbe?`, `RigidBody2D?`, `RigidBody3D?`, `Road?`, `Rotator?`, `Scatter?`, `SensesComponent?`, `ShadowCaster2D?`, `Shape2D?`, `SolidShadow2D?`, `SpriteRenderer?`, `SpriteSkin?`, `Terrain3D?`, `Tilemap?`, `TimelinePlayer?`, `Transform?`, `UiButton?`, `UiCanvas?`, `UiEvents?`, `UiImage?`, `UiKeyboard?`, `UiKeyboardKey?`, `UiLayout?`, `UiNavigation?`, `UiProgressBar?`, `UiRect?`, `UiScrollView?`, `UiScrollbar?`, `UiSlider?`, `UiText?`, `UiTextInput?`, `UiToggle?`, `UiTween?`, `Water2D?`, `Water3D?`, `Weather?`, `WorldStreamer?`
 
 ## Accessibility
 
@@ -535,6 +535,22 @@ Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(stri
 | `FadeAlpha()` | `float` | How covered the screen is now, 0 to 1. |
 | `Fading()` | `bool` | Whether a fade is still under way. |
 | `Size()` | `Vector2` | The game's screen size in pixels (the Game view's, in the editor). |
+
+## Senses
+
+`public static class Senses`
+
+| Method | Returns | Description |
+|---|---|---|
+| `Forget(Entity e)` | `void` | Makes an object with Senses forget everyone. |
+| `How(Entity e)` | `string` | What told it of that: "seen", "heard", "hurt", or "" for nothing. |
+| `Hurt(Entity e, Entity? by = null, Vector3? from = null)` | `void` | Tells an object with Senses that it was hurt: it notices `by` at once, wherever they are. `from`: where it came from, if not from them. |
+| `Noise(Vector3 at, float radius, Entity? who = null)` | `void` | A noise: objects with Senses within `radius` hear it, from half as far through a wall. `who` made it; left out: nobody. |
+| `Place(Entity e)` | `Vector3?` | Where the newest thing was that it saw, heard or felt: a place to look into. Nil if there's nothing it remembers. |
+| `Sees(Entity e, Entity? who = null)` | `bool` | Whether an object with Senses sees another right now, sure of it or not yet. `who` left out: anyone it looks for. |
+| `Since(Entity e)` | `float` | How many seconds ago that was. 0 while it sees someone, and when there's nothing. |
+| `Sure(Entity e, Entity? who = null)` | `float` | How sure an object with Senses is of another, 0 to 1. At 1 it has noticed them. `who` left out: the one it's surest of. |
+| `Target(Entity e)` | `Entity?` | The one that an object with Senses has noticed: the one it sees, or else the one it remembers best. Nil if there's none. |
 
 ## Text
 
@@ -1223,6 +1239,16 @@ An object that everyone in a multiplayer game sees (D-399): the host's copy is t
 | `Movement` | `bool` | get, set |  |
 | `OwnerLeft` | `OwnerLeft` | get, set |  |
 
+### Noticeable
+
+How others' Senses notice this object (D-410). Without it, they see it as it is.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `Visibility` | `float` | get, set |  |
+| `Middle` | `Vector3` | get, set |  |
+
 ### Parallax2D
 
 Draws its object, and the objects under it, as if farther from or nearer to the 2D game camera (TODO 1.8, D-219). Only the picture moves: the Transform, physics and the Scene view stay where they were placed.
@@ -1460,6 +1486,24 @@ Places things over the ground in a box about the object (Size, across its X and 
 | `PaintedOnly` | `bool` | get, set |  |
 | `Cell` | `float` | get, set |  |
 | `Built` | `ulong` | get, set | what its rules were when it last placed things (rulesHash) |
+
+### SensesComponent
+
+What an object notices of others (TODO 7.3, D-410): by sight, by sound and by harm. Scripts ask with senses.*, behavior trees with their conditions.
+
+| Property | Type | Access | Description |
+|---|---|---|---|
+| `Enabled` | `bool` | get, set |  |
+| `LooksFor` | `string` | get, set |  |
+| `Sight` | `float` | get, set |  |
+| `Angle` | `float` | get, set |  |
+| `Nearby` | `float` | get, set |  |
+| `Hearing` | `float` | get, set |  |
+| `NoticeAfter` | `float` | get, set |  |
+| `Memory` | `float` | get, set |  |
+| `Eyes` | `Vector3` | get, set |  |
+| `Facing` | `float` | get, set |  |
+| `Flat` | `bool` | get, set |  |
 
 ### ShadowCaster2D
 

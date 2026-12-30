@@ -12,6 +12,7 @@
 #include "ayana/core/Log.h"
 #include "ayana/platform/InputState.h"
 #include "ayana/reflect/Registry.h"
+#include "ayana/scene/Senses.h"
 #include "ayana/scene/Shape2D.h"
 #include "ayana/scene/LightQueries.h"
 #include "ayana/scene/PixelWorld.h"
@@ -2775,6 +2776,57 @@ std::string captions_current(Context&) {
         out += c.text;
     }
     return out;
+}
+
+// --- senses (TODO 7.3, D-410) -------------------------------------------------------------------------------
+
+namespace {
+bool canSense(Context& ctx, EntityId e, const char* what) {
+    if (!alive(ctx, e)) return false;
+    if (!ctx.scene->has<scene::SensesComponent>(e)) return ctx.fail(std::format("{}: '{}' has no Senses", what, ctx.scene->name(e))), false;
+    if (!ctx.senses) return ctx.fail(std::format("{}: no game is running", what)), false;
+    return true;
+}
+} // namespace
+
+std::optional<EntityId> senses_target(Context& ctx, EntityId e) {
+    const auto* k = canSense(ctx, e, "senses.target") ? ctx.senses->first(e, true) : nullptr;
+    return k ? std::optional(k->who) : std::nullopt;
+}
+bool senses_sees(Context& ctx, EntityId e, std::optional<EntityId> who) {
+    if (!canSense(ctx, e, "senses.sees")) return false;
+    const auto* k = who ? ctx.senses->of(e, *who) : ctx.senses->first(e, false);
+    return k && k->seen;
+}
+float senses_sure(Context& ctx, EntityId e, std::optional<EntityId> who) {
+    if (!canSense(ctx, e, "senses.sure")) return 0.0f;
+    const auto* k = who ? ctx.senses->of(e, *who) : ctx.senses->first(e, false);
+    return !k ? 0.0f : k->noticed ? 1.0f : k->sure;
+}
+std::optional<math::vec3> senses_place(Context& ctx, EntityId e) {
+    const auto* k = canSense(ctx, e, "senses.place") ? ctx.senses->clue(e) : nullptr;
+    return k ? std::optional(k->place) : std::nullopt;
+}
+std::string senses_how(Context& ctx, EntityId e) {
+    const auto* k = canSense(ctx, e, "senses.how") ? ctx.senses->clue(e) : nullptr;
+    constexpr const char* names[] = {"", "seen", "heard", "hurt"};
+    return names[k ? static_cast<usize>(k->how) : 0];
+}
+float senses_since(Context& ctx, EntityId e) {
+    const auto* k = canSense(ctx, e, "senses.since") ? ctx.senses->clue(e) : nullptr;
+    return k ? k->since : 0.0f;
+}
+void senses_noise(Context& ctx, math::vec3 at, float radius, std::optional<EntityId> who) {
+    if (!finite(ctx, "senses.noise", at)) return;
+    if (!std::isfinite(radius) || radius < 0.0f) return ctx.fail("senses.noise: the radius is 0 or more");
+    if (ctx.senses) ctx.senses->noise(*ctx.scene, at, radius, who && ctx.scene->exists(*who) ? *who : kNoEntity);
+}
+void senses_hurt(Context& ctx, EntityId e, std::optional<EntityId> by, std::optional<math::vec3> from) {
+    if (from && !finite(ctx, "senses.hurt", *from)) return;
+    if (canSense(ctx, e, "senses.hurt")) ctx.senses->hurt(*ctx.scene, e, by && ctx.scene->exists(*by) ? *by : kNoEntity, from);
+}
+void senses_forget(Context& ctx, EntityId e) {
+    if (canSense(ctx, e, "senses.forget")) ctx.senses->forget(e);
 }
 
 // --- mods (TODO 7.2 e, D-408) --------------------------------------------------------------------------------

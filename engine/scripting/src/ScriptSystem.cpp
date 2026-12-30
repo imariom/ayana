@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/Senses.h"
 #include "ayana/scene/Procedural.h"
 #include "ayana/scene/SceneFile.h"
 
@@ -259,6 +260,7 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
     platform::InputActions actions; // input.action_* (M3-G step 10)
     scene::DebugDraw debug;          // draw.* (M3-G step 14)
     scene::AnimatorSystem2D animators; // Animator 2D (M3-G step 18)
+    scene::SenseSystem senses;           // who notices whom (D-410)
     scene::NavigationSystem navigation;  // walks on Navigation Meshes (TODO 3.9)
     scene::AnimatorSystem3D animators3D; // Animator 3D (TODO 3.6)
     scene::TimelineSystem timelines;     // Timeline (TODO 5.14)
@@ -2620,6 +2622,8 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->ctx.timelines = &m->timelines;
     m->animators3D.setPhysics(m->ctx.physics3D);
     m->ctx.navigation = &m->navigation;
+    m->ctx.senses = &m->senses;
+    m->senses.setPhysics(m->ctx.physics, m->ctx.physics3D);
     m->navigation.setPhysics(m->ctx.physics3D);
     m->ctx.terrains = &m->terrains;
     m->ctx.grounds = &m->grounds;
@@ -2933,6 +2937,12 @@ void ScriptSystem::update(float dt) {
                                        if (m->simulation) m->simulation->syncTransform(*m->scene, e);
                                    }));
         m->navigation.update(*m->scene, dt);
+        for (const scene::SenseSystem::Event& ev : m->senses.update(*m->scene, dt)) { // D-410: so on_update knows what's in sight
+            api::CallbackValue who;
+            who.kind = api::CallbackValue::Kind::Entity;
+            who.entity = ev.entity;
+            m->ctx.host->emit(ev.noticed ? "noticed" : "lost", who);
+        }
     }
     m->run(m->existing(), Backend::Phase::Update, dt);
     m->flushDestroyed();
@@ -3235,6 +3245,8 @@ void ScriptSystem::setHostLibrary(std::string name, std::function<void(lua_State
     m_hostLibrary = std::move(name);
     m_openHostLibrary = std::move(open);
 }
+
+const scene::SenseSystem* ScriptSystem::senses() const { return m ? &m->senses : nullptr; }
 
 void ScriptSystem::setMods(assets::Mods* mods) {
     if (m) m->ctx.mods = mods;

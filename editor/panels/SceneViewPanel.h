@@ -66,6 +66,7 @@ private:
     // Camera and light icons in the 3D view.
     void drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // Colliders (all with Show > Colliders, else the selection's), and what a selected camera sees, in the 3D view.
+    void drawSenseOutlines(EditorContext& ctx, ImVec2 min, ImVec2 max); // of what's selected, in 2D and 3D (D-410)
     void drawOutlines3D(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // The selected light's reach in the 3D view, with handles for its range and a spot's width. True while one is hovered or
     // dragged.

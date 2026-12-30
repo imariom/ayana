@@ -1488,6 +1488,44 @@ struct NavigationAgent {
     bool turns = true;
 };
 
+// What an object notices of others (TODO 7.3, D-410): by sight, by sound and by harm. Scripts ask with senses.*, behavior trees with their conditions.
+AYANA_COMPONENT(DisplayName = "Senses", Category = "AI", Icon = "eye",
+                Tooltip = "Notices others: it sees those in front of it that no wall hides, hears noises, and feels who hurts it. It remembers them for a while.")
+struct SensesComponent {
+    bool enabled = true;
+    AYANA_FIELD(Tooltip = "The tag of those it looks for")
+    std::string looksFor = "Player";
+    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "How far it sees. 0: it's blind")
+    float sight = 12.0f;
+    AYANA_FIELD(Min = 0, Max = 360, Step = 5, Tooltip = "Degrees: how wide it sees, both sides together")
+    float angle = 110.0f;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "Those as close as this it notices all around")
+    float nearby = 1.5f;
+    AYANA_FIELD(Min = 0, Step = 0.1, Tooltip = "How well it hears: 1 as far as a noise carries, 2 twice that, 0 it's deaf")
+    float hearing = 1.0f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "Seconds it has to see someone at the edge of its sight to be sure. Up close it takes a third of that")
+    float noticeAfter = 0.6f;
+    AYANA_FIELD(Min = 0, Step = 0.5, Tooltip = "Seconds it remembers someone it doesn't see, hear or feel anymore")
+    float memory = 8.0f;
+    AYANA_FIELD(Advanced, Tooltip = "Where its eyes are, from its position")
+    math::vec3 eyes{0.0f, 1.6f, 0.0f};
+    AYANA_FIELD(Advanced, Min = -180, Max = 180, Step = 5, Tooltip = "Degrees between where the object faces and where it looks. 180 for a model that looks backwards")
+    float facing = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "In 2D", Tooltip = "It looks to its right side, or its left when its sprite is flipped, and 2D colliders are the walls")
+    bool flat = false;
+};
+
+// How others' Senses notice this object (D-410). Without it, they see it as it is.
+AYANA_COMPONENT(DisplayName = "Noticeable", Category = "AI", Icon = "eye-off",
+                Tooltip = "How easily others see this object. Scripts lower it while it crouches or stands in the dark.")
+struct Noticeable {
+    bool enabled = true;
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "1: as far as they see. 0.5: from half as far, and it takes them twice as long. 0: not at all")
+    float visibility = 1.0f;
+    AYANA_FIELD(Tooltip = "The point they look at, from its position")
+    math::vec3 middle{0.0f, 0.9f, 0.0f};
+};
+
 // Plays the animations inside the model that this object's Mesh Renderer shows (TODO 3.6, D-261), during Play. Setting Clip, here or from a
 // script, fades to it.
 AYANA_COMPONENT(DisplayName = "Animator 3D", Category = "Rendering", Icon = "play",

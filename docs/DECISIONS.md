@@ -4150,6 +4150,24 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-410 Senses: who notices whom (2026-12-30, TODO 7.3 a)
+
+**Choice:** a **Senses** component that sees, hears and feels harm, and remembers it; `senses.*` asks it, in all three languages.
+One component for 2D and 3D, with **In 2D** to say which.
+
+* **It looks for a tag,** not for a component on the other: a game has its players tagged already. **Noticeable** is only for who's
+  harder to see, crouching or in the dark.
+* **Noticing takes time,** less when near, so that a player can slip past the edge of someone's sight. It's `sure` from 0 to 1;
+  the events `noticed` and `lost` come at the first one noticed and the last one forgotten.
+* **Sight is a ray to the middle of the other's collider.** Whoever stands behind a low wall with their head out isn't seen. More rays
+  would be fairer and cost more; a game can put Noticeable's point at the head.
+* **Noises are told by scripts,** `senses.noise(at, radius, who)`: which sounds matter is the game's to say, and a playtest without
+  sound hears them too. Over half their reach they don't come through walls. Those with the same tag as the noise's maker don't mind it.
+* **A noise makes it wonder, not notice:** `senses.place` says where to look.
+* The component is `SensesComponent` in scene files and code, as `CameraComponent` is: the script library has the shorter name.
+
+**Would change if:** many more than a hundred look at once. Each looks every frame, at everyone with the tag.
+
 ## D-409 The Workbench sample (2026-12-30, TODO 7.2 f)
 
 A small game of sorting parcels. Its belts are the package `workshop.belts`: a component (a script with a prefab), and in the editor a panel, a

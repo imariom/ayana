@@ -1426,6 +1426,33 @@ A POST of JSON arrives each 30 seconds or 50 events. Answer with any 2xx status;
 `player` is a random number made when they agreed. `time` is in seconds since 1970, `at` since the game started. `label` and `value` are left out when they're empty and 0.
 A batch can come twice when its answer got lost: `session` and `number` together name an event.
 
+### Senses (TODO 7.3, D-410)
+
+An object with **Senses** (Add Component > AI) notices those with the tag in **Looks For**: it sees who's in front of it and not behind a wall, hears
+noises, and feels who hurts it. **Noticeable**, on the other, makes them harder to see. In 2D turn on **In 2D**, under More.
+
+```lua
+function on_update(self, dt)
+    local who = senses.target(self)          -- noticed, and not forgotten yet; or nil
+    if who then
+        self:walk_to(scene.find("Ground"), senses.place(self), 4)
+    elseif senses.how(self) == "heard" then  -- a noise: look there
+        self:walk_to(scene.find("Ground"), senses.place(self), 2)
+    end
+end
+
+-- on the player
+senses.noise(self.position, 8, self)         -- a step on gravel, heard 8 away
+self:get("Noticeable").visibility = 0.4      -- crouching
+```
+
+* `senses.sees(self, who?)`: right now. `senses.sure(self, who?)`: 0 to 1, for a mark over its head. At 1 it has noticed them.
+* `senses.place(self)`, `senses.how(self)` (`"seen"`, `"heard"`, `"hurt"`), `senses.since(self)`: the newest thing it knows of.
+* `senses.hurt(self, by?, from?)`: call it where damage is done. `senses.forget(self)`.
+* The events `noticed` and `lost` come with the object that has the Senses.
+
+Select the object to see how far and how wide it sees; while playing, a line goes to what it's aware of.
+
 ### Mods (TODO 7.2 e, D-408)
 
 What players add to the finished game, when **Project Settings > Game > Allow mods** is on. [MODS.md](MODS.md) says what a mod is and what it may hold.
