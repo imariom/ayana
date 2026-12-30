@@ -359,6 +359,9 @@ Playing: green edge.
 in JetBrains Mono, a point larger than logs, with line numbers in `text.faint` (the cursor's line in `text.secondary`) and an arrow to fold a block under the mouse. Words are colored by
 `codeKeyword`, `codeConstant`, `codeType`, `codeFunction`, `codeString`, `codeNumber`, `codeComment` and `codeDirective`; behind them `codeSelection`, `codeFound` and `codeLine`. The foot says
 the line, the column and the language in `text.muted`.
+Help (D-420): the list at the cursor is a menu's card, 520px, of at most 9 rows in the text's font: the name in its color, its type in `text.muted`, the chosen row on `codeSelection`, and
+its description under a line. What a call takes is a card above the line, the part being written on `codeSelection`. A mistake has a wave under it and its line number colored,
+`status.error` or `status.warning`; its message is a tooltip.
 
 **Material Graph** (D-374). A switch between Graph and Code, a Node button, and the file's name. The canvas is the Animator's: `bg.input` with a dot grid.
 A node is a 172px box on `bg.panel` with a 26px title row in `button`, a line on top in its first output's color, and 20px rows of pins: inputs left with their

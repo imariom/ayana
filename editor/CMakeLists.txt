@@ -67,6 +67,20 @@ add_executable(ayana-mcp mcp/main.cpp)
 target_link_libraries(ayana-mcp PRIVATE ayana_net nlohmann::json)
 ayana_set_warnings(ayana-mcp)
 
+# --- The Code panel's text and its help (TODO 8.1 and 8.2, D-418, D-420), without ImGui: also for the unit tests -----
+# Editor-only: Luau.Analysis is in the editor and in ayana-luau-check, never in a game.
+add_library(ayana_code STATIC
+    code/CodeBuffer.cpp
+    code/CodeSyntax.cpp
+    code/CodeHelp.cpp
+    code/LuaHelp.cpp
+    code/ChildProcess.cpp
+    code/ServerHelp.cpp)
+target_include_directories(ayana_code PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/code)
+find_package(Threads REQUIRED)
+target_link_libraries(ayana_code PUBLIC ayana::core PRIVATE Luau.Analysis Luau.Ast Luau.Config Luau.Common nlohmann::json Threads::Threads)
+ayana_set_warnings(ayana_code)
+
 # --- Editor executable ------------------------------------------------------------
 add_executable(ayana-editor
     app/main.cpp
@@ -162,8 +176,7 @@ add_executable(ayana-editor
     panels/ColliderEdit.cpp
     panels/BehaviorPanel.cpp
     panels/CodePanel.cpp
-    code/CodeBuffer.cpp
-    code/CodeSyntax.cpp
+    panels/CodePanelHelp.cpp
     panels/MaterialGraphPanel.cpp
     panels/ShaderSettings.cpp
     panels/SpriteSkinEdit.cpp
@@ -171,13 +184,14 @@ add_executable(ayana-editor
     panels/TilePalettePanel.cpp
     panels/AnimatorGraph.cpp panels/AnimatorPanel.cpp)
 ayana_add_shaders(ayana-editor SOURCES ${PROJECT_SOURCE_DIR}/shaders/imgui.slang ${PROJECT_SOURCE_DIR}/shaders/ui_blur.slang INCLUDE_DIRS ${PROJECT_SOURCE_DIR}/shaders)
-target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_imgui Luau.VM SDL3::SDL3-static)
+target_link_libraries(ayana-editor PRIVATE ayana::scene ayana::physics3d ayana::navigation ayana::scripting ayana::audio ayana::assets ayana::packaging ayana_assist ayana_code ayana_imgui Luau.VM SDL3::SDL3-static)
 if(TARGET ayana_dotnet)
     target_link_libraries(ayana-editor PRIVATE ayana::dotnet) # C# scripts (D-057)
 endif()
 # Where a development build finds samples/, docs/ and templates; an installed copy uses its own (core/Paths.h, D-203).
 target_compile_definitions(ayana-editor PRIVATE AYANA_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
                                                AYANA_ENGINE_MANIFEST="${AYANA_MANIFEST}"
+                                               AYANA_LUA_DEFINITIONS="${AYANA_BINDINGS_DIR}/luau/ayana.d.luau"
                                                AYANA_SLANGC="${AYANA_SLANGC}") # live shader reload (TODO 4.4)
 # The app's icon (D-233): in the .exe on Windows, else set when the window opens.
 if(WIN32)

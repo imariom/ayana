@@ -318,7 +318,7 @@ Size `XL`, task 4.5.
 Size `L`.
 
 * **Why:** small script changes without leaving the editor
-* **Current state:** scripts open in your own editor; the text it edits is built (D-418). Tasks 8.1 to 8.4 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
+* **Current state:** the Code panel writes Lua, C# and C++ with colors, completion, help and underlined mistakes (D-418, D-420). Still to come: its bar and map, errors in the Console that lead to a line there, and Assist. Tasks 8.3, 8.4 and 8.9 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
 * **Done when:** a Lua, a C# and a C++ script each open with highlighting and a squiggle under an unknown name, and saving it reloads the running game
 * **Depends on:** none
 * **Approach:** Lua, C# and C++ with completion from the generated stubs; AI changes only as proposals (D-044)

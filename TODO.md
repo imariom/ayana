@@ -946,12 +946,28 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - [x] b. The panel: tabs, writing, saving, find and replace, folding
   - [x] c. New scripts from the panel, unsaved work kept, and renamed files followed
 
-- [ ] **8.2 Help while writing, in Lua, C# and C++** `[2D]` `[3D]` `[XL]`
+- [x] **8.2 Help while writing, in Lua, C# and C++** `[2D]` `[3D]` `[XL]`
   - Why: the engine's functions are found by typing, and mistakes are seen before the game runs
-  - Current state: `ayana-luau-check` finds mistakes in Lua, as a separate tool; C# and C++ show them after a build
+  - Current state: done on 2026-12-30 (D-420)
   - Done when: in each of the three languages: names are completed, help shows over a name and in a call, an unknown name is underlined, and one goes to where a name is defined
   - Depends on: 8.1
-  - Approach: Luau.Analysis; the compiler library in the .NET SDK; clangd when it's installed, and the manifest without it
+  - Approach: Luau.Analysis; the compiler library in the .NET SDK; clangd when it's installed, and the module's headers without it
+
+- [ ] **8.9 The Code panel's bar, find box and map** `[2D]` `[3D]` `[M]`
+  - Why: what one knows from other code editors is where one looks for it
+  - Current state: the owner's list of 2026-12-30, to be done right after 8.2 and before 8.3; the panel has a line of text at its foot, and find and replace in rows above the text
+  - Done when: everything below works in Lua, C# and C++ files alike, and in other text files where it makes sense
+  - Depends on: 8.2
+  - Approach: buttons at the foot that open one list with an input box, at the top of the text
+  - [ ] a. "Ln 10, Col 7": opens a box to type the line to go to, which says how many there are
+  - [ ] b. "Spaces: 4": indent with spaces or tabs, how wide a tab is shown, detect it from the text, change the whole file to either, and remove spaces at the ends of lines
+  - [ ] c. "LF" or "CRLF": how lines end
+  - [ ] d. The language: chosen from a list, or detected from the name; with colors for CMake and other files one opens here (Markdown, XML, Python, shell, YAML)
+  - [ ] e. How many errors and warnings there are: opens the list of them, and each leads to its line
+  - [ ] f. The kind of file as a picture on each tab
+  - [ ] g. Find and replace in a box that floats over the text, at its top right; replacing opens with an arrow
+  - [ ] h. A map of the whole file at the right, to see where one is and to go somewhere else; it can be turned off
+  - [ ] i. The size of the letters: Ctrl (Cmd on a Mac) with +, - or the mouse wheel, and 0 for the normal size, between a smallest and a largest; kept for the next time
 
 - [ ] **8.3 The code connected to the editor** `[2D]` `[3D]` `[M]`
   - Why: an error leads to its line, and a saved script runs at once

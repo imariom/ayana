@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../code/CodeBuffer.h"
+#include "../code/CodeHelp.h"
 #include "Panel.h"
 
 #include <filesystem>
@@ -35,6 +36,12 @@ public:
     const CodeBuffer* buffer() const { return m_shown < m_files.size() ? &m_files[m_shown]->text : nullptr; }
     usize files() const { return m_files.size(); }
     bool gone() const { return m_shown < m_files.size() && m_files[m_shown]->gone; }
+    usize problems() const { return m_shown < m_files.size() ? m_files[m_shown]->problems.size() : 0; }
+    std::vector<std::string> offered() const; // the names in the list, the best first
+    const std::string& tip() const { return m_call.title; } // what the call takes that's being written
+    const std::string& about() const { return m_hover.title; }
+    bool helping() const { return m_help.busy(); }
+    std::filesystem::path shownFile() const { return m_shown < m_files.size() ? m_files[m_shown]->path : std::filesystem::path(); }
     usize folded() const { return m_shown < m_files.size() ? m_files[m_shown]->folded.size() : 0; }
 
 private:
@@ -54,7 +61,55 @@ private:
         bool scrollBack = false; // to `scroll`, it's shown again
         bool reveal = false;     // the cursor has to come into view
         bool center = false;     // in the middle
+        bool readOnly = false;   // the engine's own, shown because a name in a script leads there
+        std::vector<CodeProblem> problems;
+        u64 asked = 0; // the state of the text that was looked through, or is
     };
+
+    // --- Help while writing (TODO 8.2, D-420; CodePanelHelp.cpp) ---
+    struct Offers { // the list at the cursor
+        bool open = false, names = false; // names: of the project's own things, inside a text
+        CodePos from;                     // where what's typed begins
+        std::vector<CodeOffer> all;
+        std::vector<usize> shown; // those that fit what's typed, the best first
+        std::string typed;
+        int chosen = 0;
+        bool follow = false; // the chosen one comes into view
+    };
+    struct Call { // the one the cursor is in
+        std::string title, doc;
+        std::vector<std::pair<int, int>> params;
+        int param = -1;
+        CodePos at;
+    };
+    struct Hover {
+        std::string title, doc;
+        CodePos at{-1, 0};  // the letter under the mouse
+        double since = 0.0; // it's there
+        bool asked = false;
+    };
+    void setUpHelp(EditorContext& ctx);
+    void ask(File& f, CodeQuestion::Ask what, CodePos at);
+    void takeAnswers(EditorContext& ctx);
+    void typedForHelp(EditorContext& ctx, File& f, const std::string& typed, bool moved); // after each key
+    void openOffers(EditorContext& ctx, File& f, bool wanted);
+    void sortOffers(File& f);
+    bool offerKeys(File& f); // true: the list took the key
+    void accept(File& f, usize which);
+    void closeHelp();
+    void goToPlace(EditorContext& ctx, const CodeAnswer& a);
+    void nextProblem(File& f);
+    void drawOffers(File& f, ImVec2 at, float row);
+    void drawCall(ImVec2 at, float row);
+    void drawHover(File& f, CodePos under, bool over);
+    CodeHelp m_help;
+    CodeNames m_names;
+    Offers m_offers;
+    Call m_call;
+    Hover m_hover;
+    std::string m_helpNote; // what the last question had for an answer, when it wasn't found
+    double m_helpNoteUntil = 0.0;
+    bool m_offersFocused = false;
 
     File* shown() { return m_shown < m_files.size() ? m_files[m_shown].get() : nullptr; }
     bool save(EditorContext& ctx, File& f);
@@ -70,7 +125,7 @@ private:
     void drawCloseDialog(EditorContext& ctx);
     void drawNew(EditorContext& ctx); // the menu of the "+"
     void create(EditorContext& ctx, CodeLanguage language);
-    void keys(EditorContext& ctx, File& f, int pageLines);
+    bool keys(EditorContext& ctx, File& f, int pageLines, std::string& typed); // true: something was done
     void find(File& f, bool back, bool stay = false); // the next place, or the one before; stay: the one here counts
     void openFind(File& f, bool replace);
     void changed(File& f); // after anything that may have changed the text or the cursors

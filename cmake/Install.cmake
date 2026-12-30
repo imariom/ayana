@@ -57,6 +57,7 @@ function(_ayana_install_files component bin managed data)
     endif()
     if(TARGET ayana_manifest)
         install(FILES ${AYANA_MANIFEST} DESTINATION ${data} COMPONENT ${component} ${ARGN})
+        install(FILES ${AYANA_BINDINGS_DIR}/luau/ayana.d.luau DESTINATION ${data} COMPONENT ${component} ${ARGN}) # the Code panel's help for Lua
     endif()
 endfunction()
 
