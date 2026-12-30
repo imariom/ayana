@@ -4169,6 +4169,8 @@ tooltip could open as a separate window with a dark background, which made it un
   another editor for scripts: that one still opens.
 * **Saving is one step in the editor's history,** apart from the scene's own changes; while the game plays it's only written. The panel follows what undo, Git or another program does to a
   file. When it has changes of its own then, it asks, and neither is lost.
+* **Unsaved code is in the recovery copy** (D-093), beside the scene or alone, and also when it was written while the game played. Restoring opens it, not saved.
+* **A renamed or moved file is followed.** A deleted one stays open and says so, so that its text isn't lost.
 * **Leaving asks about unsaved files** as about the scene: closing one, quitting, another project, and what Git is about to change.
 * **A file is written back as it was:** its line ends, and a mark at its start. The width of its indents is taken from the file.
 * **Lua, C# and C++ have the same priority** in this and everything after it, by the owner's decision of 2026-12-30.

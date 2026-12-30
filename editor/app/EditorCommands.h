@@ -120,6 +120,8 @@ public:
     void purgeStaging(const std::function<bool(const std::string&)>& trash);
     // Set by the app: called after undo / redo restored a file (reload project settings, ...).
     std::function<void(const std::filesystem::path&)> onFileRestored;
+    // Set by the app: a file or folder was moved, by hand or by undo / redo.
+    std::function<void(const std::filesystem::path& from, const std::filesystem::path& to)> onFileMoved;
     // True once for a path that undo / redo just wrote, so the asset-change handler doesn't turn it into a
     // new edit (prefab instance updates).
     bool takeRestored(const std::filesystem::path& path);

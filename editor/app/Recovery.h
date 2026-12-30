@@ -23,7 +23,14 @@ public:
         std::string scenePath; // relative to Assets; empty: a scene never saved
         std::string sceneName;
         i64 savedAt = 0;   // Unix seconds
-        std::string scene; // the scene file's text
+        std::string scene; // the scene file's text; empty: it had no changes
+        // Files of the Code panel with changes (D-418).
+        struct Code {
+            std::string path; // relative to the project's folder
+            std::string text;
+            bool operator==(const Code&) const = default;
+        };
+        std::vector<Code> code = {};
     };
     // A copy left behind by a session that didn't close properly.
     struct Found {

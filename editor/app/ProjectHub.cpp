@@ -147,7 +147,7 @@ void EditorApp::closeProject() {
     m_commands.clearHistory();
     m_recovery.close(true); // the project is left properly: nothing to recover
     m_foundCopies.clear();
-    m_recoveryText.clear();
+    m_recoveryCopy = {};
     if (m_codePanel) m_codePanel->closeAll();
     m_cppModule.unload(); // the project's game code goes with it
     m_ctx.nativeClasses.clear();

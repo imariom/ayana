@@ -177,6 +177,81 @@ bool CodePanel::saveAll(EditorContext& ctx) {
     return all;
 }
 
+std::vector<std::pair<fs::path, std::string>> CodePanel::changes() const {
+    std::vector<std::pair<fs::path, std::string>> all;
+    for (const auto& f : m_files)
+        if (f->text.dirty()) all.emplace_back(f->path, f->text.file());
+    return all;
+}
+
+void CodePanel::restore(const fs::path& file, const std::string& text) {
+    if (!openFile(file)) { // it's gone since: its text is here still
+        auto f = std::make_unique<File>();
+        f->path = file;
+        f->name = file.filename().string();
+        f->gone = true;
+        f->text.open({}, codeLanguageOf(f->name));
+        f->colors.reset(f->text.language());
+        m_files.push_back(std::move(f));
+        show(m_files.size() - 1);
+    }
+    File& f = *m_files[m_shown];
+    f.text.replaceAll(text);
+    changed(f);
+}
+
+void CodePanel::moved(const fs::path& from, const fs::path& to) {
+    for (const auto& f : m_files) {
+        const fs::path rest = f->path.lexically_relative(from);
+        if (rest.empty() || *rest.begin() == "..") continue;
+        f->path = rest == "." ? to : (to / rest).lexically_normal();
+        f->name = f->path.filename().string();
+        f->gone = false;
+        if (const CodeLanguage l = codeLanguageOf(f->name); l != f->text.language()) { // "notes.txt" became "notes.lua"
+            f->text.setLanguage(l);
+            f->colors.reset(l);
+        }
+    }
+}
+
+// --- New scripts ---
+
+void CodePanel::create(EditorContext& ctx, CodeLanguage language) {
+    std::string name;
+    for (const char c : std::string_view(m_newName))
+        if (isWordByte(c) || c == '-' || (c == ' ' && !name.empty())) name += c;
+    while (name.ends_with(' ')) name.pop_back();
+    if (name.empty() || !ctx.project) name = language == CodeLanguage::Cpp ? "NewBehaviour" : "NewScript";
+    m_newName[0] = '\0';
+    fs::path file;
+    if (language == CodeLanguage::Lua && ctx.createScriptAsset) {
+        if (const std::string asset = ctx.createScriptAsset(name); !asset.empty()) file = ctx.assets->absolutePath(asset);
+    } else if (language == CodeLanguage::CSharp && ctx.createCSharpScript) {
+        if (const std::string made = ctx.createCSharpScript(name, {}); !made.empty()) file = ctx.assets->absolutePath("Scripts/" + made + ".cs");
+    } else if (ctx.createCppBehaviour && ctx.project) {
+        if (const std::string made = ctx.createCppBehaviour(name); !made.empty()) file = ctx.project->root / "Source" / (made + ".cpp");
+    }
+    if (file.empty() || !openFile(file)) return log::error("Couldn't create the script");
+    if (ctx.showPanel) ctx.showPanel(id()); // a C++ one brings the FileSystem panel to the front
+}
+
+void CodePanel::drawNew(EditorContext& ctx) {
+    if (!ui::beginPopup("##new", 200.0f)) return;
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    ImGui::InputTextWithHint("##name", "Name", m_newName, sizeof m_newName);
+    ui::debugRect("code.new.name");
+    ui::menuSeparator();
+    const bool any = ctx.project != nullptr;
+    if (ui::iconMenuItem(icons::kFileCode, "Lua Script", nullptr, false, any)) create(ctx, CodeLanguage::Lua);
+    ui::debugRect("code.new.lua");
+    if (ui::iconMenuItem(icons::kFileCode, "C# Script", nullptr, false, any)) create(ctx, CodeLanguage::CSharp);
+    ui::debugRect("code.new.csharp");
+    if (ui::iconMenuItem(icons::kFileCode, "C++ Behaviour", nullptr, false, any)) create(ctx, CodeLanguage::Cpp);
+    ui::debugRect("code.new.cpp");
+    ui::endPopup();
+}
+
 // A file changed by something else (undo in the editor, Git, another program, Assist) is read again. Changes made here are never lost:
 // then the panel asks.
 void CodePanel::followDisk() {
@@ -725,7 +800,7 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
 void CodePanel::drawTabs(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
-    const float high = m.inputHeight, buttons = m.iconButton * 2.0f + 6.0f;
+    const float high = m.inputHeight, buttons = m.iconButton * 3.0f + 8.0f;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
     ImGui::BeginChild("##files", {ImGui::GetContentRegionAvail().x - buttons, high}, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav);
     ImGui::PopStyleVar();
@@ -765,6 +840,9 @@ void CodePanel::drawTabs(EditorContext& ctx) {
     m_revealTab = false;
     ImGui::EndChild();
     ImGui::SameLine(0.0f, 4.0f);
+    if (ui::iconButton("##plus", icons::kPlus, m.iconButton, "New script")) ui::openMenu("##new");
+    ui::debugRect("code.new");
+    ImGui::SameLine(0.0f, 2.0f);
     File* f = shown();
     if (ui::iconButton("##save", icons::kSave, m.iconButton, "Save") && f) save(ctx, *f);
     ui::debugRect("code.save");
@@ -840,10 +918,17 @@ void CodePanel::drawCloseDialog(EditorContext& ctx) {
 void CodePanel::draw(EditorContext& ctx) {
     followDisk();
     if (m_files.empty()) {
-        ui::emptyState(icons::kFileCode, "No file is open", "Double-click a script in Assets or FileSystem to write in it here.");
+        if (!ctx.project) {
+            ui::emptyState(icons::kFileCode, "No file is open", "Open a project to write its scripts here.");
+            return;
+        }
+        const int made = ui::emptyState(icons::kFileCode, "No file is open", "Double-click a script in Assets or FileSystem to write in it here, or make one.",
+                                        {{"##lua", icons::kPlus, "Lua Script"}, {"##csharp", icons::kPlus, "C# Script"}, {"##cpp", icons::kPlus, "C++ Behaviour"}});
+        if (made >= 0) create(ctx, made == 0 ? CodeLanguage::Lua : made == 1 ? CodeLanguage::CSharp : CodeLanguage::Cpp);
         return;
     }
     drawTabs(ctx);
+    drawNew(ctx);
     if (File* f = shown()) {
         if (f->conflict) drawConflict(ctx, *f);
         if (m_finding) drawFind(*f);

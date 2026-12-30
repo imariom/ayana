@@ -109,3 +109,27 @@ TEST_CASE("recovery: copies after a while with unsaved edits, clears when there 
     CHECK_FALSE(r.hasCopy());
     CHECK((r.update(0.1f, false, false) == Recovery::Action::Nothing));
 }
+
+TEST_CASE("recovery: code beside the scene, or alone") {
+    const Folder folder("code");
+    for (const std::string scene : {"", "line\n---\ncode 3 x\n"}) {
+        const std::vector<Recovery::Copy::Code> code{{"Assets/Scripts/my coin.lua", "-- a\n---\n"}, {"Source/Player.cpp", ""}, {"Assets/Scripts/Coin.cs", "// é\r\n"}};
+        {
+            Recovery crashed;
+            crashed.open(folder.root);
+            Recovery::Copy copy = copyOf(scene.c_str());
+            copy.code = code;
+            REQUIRE(crashed.write(copy));
+        }
+        Recovery other;
+        other.open(folder.root);
+        const auto found = other.orphans();
+        REQUIRE(found.size() == 1);
+        CHECK(found[0].copy.scene == scene);
+        CHECK(found[0].copy.code == code);
+        // Cut short: set aside, not half restored.
+        fs::resize_file(found[0].file, fs::file_size(found[0].file) - 1);
+        CHECK(other.orphans().empty());
+        CHECK(folder.files(".unreadable") >= 1);
+    }
+}

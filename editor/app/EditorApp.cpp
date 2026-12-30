@@ -461,6 +461,10 @@ bool EditorApp::init() {
     m_ctx.compileCSharp = [this] { compileCSharp(true); };
     // Undo / redo restored a file: the project settings are re-read (D-052); prefabs and other assets
     // follow through the asset refresh.
+    m_commands.onFileMoved = [this](const std::filesystem::path& from, const std::filesystem::path& to) {
+        // Not into Library/Deleted: a file that's deleted stays open as one that's gone.
+        if (m_codePanel && m_project && !to.lexically_relative(m_project->root / "Library").generic_string().starts_with("Deleted")) m_codePanel->moved(from, to);
+    };
     m_commands.onFileRestored = [this](const std::filesystem::path& file) {
         if (!m_project || file != m_project->root / "project.ayana") return;
         if (std::optional<assets::Project> p = assets::openProject(m_project->root)) {
