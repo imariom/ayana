@@ -22,6 +22,7 @@
 #include <random>
 #include <set>
 #include <thread>
+#include <utility>
 
 // GameNetworkingSockets (D-398): connections over UDP, encrypted, with messages that arrive and ones that may not. It has a thread of its own,
 // from the first Transport to the last; what's here runs in poll().
@@ -290,7 +291,8 @@ private:
     static void statusChanged(SteamNetConnectionStatusChangedCallback_t* s) {
         // The callback's own copy of the number can be from before it was set.
         const auto at = s_all.find(sockets()->GetConnectionUserData(s->m_hConn));
-        const auto from = at != s_all.end() ? at : s_all.find(s->m_info.m_nUserData);
+        const int64 user = s->m_info.m_nUserData; // a copy: the library packs these, so it isn't where a reference may point
+        const auto from = at != s_all.end() ? at : s_all.find(user);
         if (from == s_all.end()) return;
         from->second->m_changes.push_back({s->m_hConn, s->m_info.m_eState, s->m_info.m_eEndReason, s->m_info.m_szEndDebug,
                                            s->m_info.m_hListenSocket != k_HSteamListenSocket_Invalid});
