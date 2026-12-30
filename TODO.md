@@ -23,7 +23,8 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.5 (Flow) and 4.8 (web export), left out by the owner |
 | [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | Done |
 | [Milestone 6](#milestone-6-tools-and-reach) | Tools and reach: making levels and materials, more platforms and players | Done 2026-12-28 |
-| [Milestone 7](#milestone-7-together-and-extended) | Together and extended: multiplayer, packages and mods, enemies that think, gameplay parts | Started 2026-12-30 |
+| [Milestone 7](#milestone-7-together-and-extended) | Together and extended: multiplayer, packages and mods, enemies that think, gameplay parts | Done 2026-12-30 |
+| [Milestone 8](#milestone-8-writing-games-in-ayana) | Writing games in Ayana: a code editor for Lua, C# and C++, and visual scripting | Started 2026-12-30 |
 | [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | In [FEATURES.md](FEATURES.md#part-2-still-to-build) |
 
 **One feature, one task, one place.** When a feature of FEATURES.md is started, its tasks go in a milestone here. Each task says:
@@ -483,7 +484,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 0.9
   - Approach: run the Slang compiler from the editor in development builds
 
-- [ ] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`: not built; see [FEATURES.md](FEATURES.md#visual-scripting-flow)
+- [ ] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`: now 8.5 to 8.8 in [Milestone 8](#milestone-8-writing-games-in-ayana)
 
 - [x] **4.6 Rule-based level painting** `[WOW]` `[L]`
   - Why: a natural next step after autotiling
@@ -929,6 +930,70 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
   - [x] c. Quests, and dialogue with translations (D-416)
   - [x] d. The sample Caravan, the manual and a tutorial (D-417)
   - Docs: docs/GAMEPLAY.md, manual page gameplay-packages, tutorial a-quest-for-the-well, docs/samples/caravan
+
+## Milestone 8: writing games in Ayana
+
+Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the same priority**: no task is done with one of them alone. How each is built, and what's left out:
+[docs/milestones/write-plan.md](docs/milestones/write-plan.md).
+
+- [ ] **8.1 The Code panel** `[2D]` `[3D]` `[L]`
+  - Why: small changes to a script without leaving the editor
+  - Current state: scripts open in an outside editor
+  - Done when: a Lua, a C# and a C++ script are each made, written, saved and found again in the panel, and unsaved work comes back after a crash
+  - Depends on: none
+  - Approach: a text model of our own (D-418), and a panel that draws it
+  - [x] a. The text: lines, cursors, undo, blocks, finding, and the colors of each language (D-418)
+  - [ ] b. The panel: tabs, writing, saving, find and replace, folding
+  - [ ] c. New scripts, unsaved work kept, and opening files in it
+
+- [ ] **8.2 Help while writing, in Lua, C# and C++** `[2D]` `[3D]` `[XL]`
+  - Why: the engine's functions are found by typing, and mistakes are seen before the game runs
+  - Current state: `ayana-luau-check` finds mistakes in Lua, as a separate tool; C# and C++ show them after a build
+  - Done when: in each of the three languages: names are completed, help shows over a name and in a call, an unknown name is underlined, and one goes to where a name is defined
+  - Depends on: 8.1
+  - Approach: Luau.Analysis; the compiler library in the .NET SDK; clangd when it's installed, and the manifest without it
+
+- [ ] **8.3 The code connected to the editor** `[2D]` `[3D]` `[M]`
+  - Why: an error leads to its line, and a saved script runs at once
+  - Current state: the Console opens an outside editor; saved scripts reload already
+  - Done when: an error in the Console opens its line, saving reloads the running game, and a word is found in all of a project's scripts
+  - Depends on: 8.1
+  - Approach: the Console's places (D-050), the reload status (D-051)
+
+- [ ] **8.4 Assist in the code** `[2D]` `[3D]` `[M]`
+  - Why: an error is explained, and a fix shown before it's made
+  - Current state: Assist proposes changes to files (D-165), not from the code
+  - Done when: "Fix with AI" and "Explain" work with the mock provider in each language, and a fix is seen as a difference, then accepted or rejected
+  - Depends on: 8.1
+  - Approach: Assist's own Proposals (D-044)
+
+- [ ] **8.5 Flow: graphs that run** `[2D]` `[3D]` `[XL]`
+  - Why: games without writing code
+  - Current state: the node canvas (`editor/app/NodeCanvas.h`) and the manifest of what scripts can do
+  - Done when: one graph, written as Lua, C# and C++, does the same in all three
+  - Depends on: none
+  - Approach: a form without a language, and a writer for each (D-419)
+
+- [ ] **8.6 The Flow panel** `[2D]` `[3D]` `[L]`
+  - Why: graphs are made by hand
+  - Current state: none
+  - Done when: CoinPickup is built by hand, with its code shown beside it
+  - Depends on: 8.1, 8.5
+  - Approach: the node canvas, and the Code panel's text
+
+- [ ] **8.7 Watching a graph run** `[2D]` `[3D]` `[L]`
+  - Why: one sees why a graph does what it does
+  - Current state: the Behavior panel lights up what runs
+  - Done when: wires light up while the game plays, values show, an error leads to its node, and the game stops at a node when asked
+  - Depends on: 8.6
+  - Approach: the source map (D-045)
+
+- [ ] **8.8 Nodes of one's own, and Assist** `[2D]` `[3D]` `[L]`
+  - Why: a graph stays small, and can be asked for
+  - Current state: none
+  - Done when: a group of nodes becomes one node, CoinPickup is built through Assist's panel, and a sample is made only with Flow
+  - Depends on: 8.6
+  - Approach: Proposals, as for scripts
 
 ## Backlog: good-to-have features
 

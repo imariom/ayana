@@ -424,6 +424,7 @@ if(TARGET ayana-editor)
         editor/test_particle_presets.cpp
         editor/test_damaged_settings.cpp
         editor/test_game_mouse.cpp
+        editor/test_code_buffer.cpp
         editor/test_shader_graph.cpp
         editor/test_shader_reload.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
@@ -433,6 +434,8 @@ if(TARGET ayana-editor)
         ${PROJECT_SOURCE_DIR}/editor/app/BuiltinAssets.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
         ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp
+        ${PROJECT_SOURCE_DIR}/editor/code/CodeBuffer.cpp
+        ${PROJECT_SOURCE_DIR}/editor/code/CodeSyntax.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderGraph.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)

@@ -4150,6 +4150,24 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-419 Flow writes Lua, C# or C++ (2026-12-30, the owner's request; revises D-045)
+
+* **A graph is turned into a form that belongs to no language,** and each language is written from it. D-045 had Luau only.
+* **The language is chosen for each graph.** Lua is what a new one starts with: it needs no build, so a change runs at once and on any computer. C# needs the .NET SDK and C++ a compiler,
+  and both a build after each change.
+* What D-045 says otherwise stays: a graph is a text file, what's written can be read and is shown, a source map leads back to the nodes, and no interpreter ships.
+* Graphs can call functions of the project's own scripts, in whichever language those are.
+
+## D-418 A code editor of our own (2026-12-30, TODO 8.1; follows D-047)
+
+* **Its text model is written here** (`editor/code`), not a library's: undo has to work together with the editor's own history, Assist's changes have to go through it as Proposals, and what
+  Dear ImGui's community has does either no more than colors or none of it.
+* **Three parts:** `CodeSyntax` colors a line and knows where blocks begin; `CodeBuffer` holds the lines, cursors and undo; the Code panel draws. The first two don't draw, so tests drive them
+  with thousands of random edits.
+* **Colors are worked out a line at a time,** with what a line leaves open passed to the next, and only as far down as is shown. It's a reader of words, not of programs: 8.2 brings those.
+* **A file is written back as it was:** its line ends, and a mark at its start. The width of its indents is taken from the file.
+* **Lua, C# and C++ have the same priority** in this and everything after it, by the owner's decision of 2026-12-30.
+
 ## D-417 The Caravan sample, and what it asked of the engine (2026-12-30, TODO 7.4 d)
 
 An outpost in the desert whose well is running dry. Its three people ask for things, sell and teach, and all of it is in the four packages' files: one script has what only this

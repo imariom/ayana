@@ -242,7 +242,7 @@ None of this is in the games you build (D-043).
 
 # Part 2: still to build
 
-The order within a group isn't a promise, and nothing here is started.
+The order within a group isn't a promise. The code editor and Flow are being built: [Milestone 8](TODO.md#milestone-8-writing-games-in-ayana).
 
 | Feature | Group | Size | Why |
 |---|---|---|---|
@@ -308,18 +308,18 @@ Size `L`.
 Size `XL`, task 4.5.
 
 * **Why:** opens the engine to people who don't write code
-* **Current state:** planned as M3-B3 in [docs/ROADMAP.md](docs/ROADMAP.md)
-* **Done when:** the roadmap's criteria for M3-B3 are met
+* **Current state:** planned as 8.5 to 8.8 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
+* **Done when:** those tasks are
 * **Depends on:** none
-* **Approach:** generate readable Luau from the existing manifest, as already planned
+* **Approach:** a graph becomes readable Lua, C# or C++ (D-419)
 
 ### A code editor inside Ayana
 
 Size `L`.
 
 * **Why:** small script changes without leaving the editor
-* **Current state:** scripts open in your own editor; the stubs and structured errors it needs exist (D-054). Planned as M3-B2 in [docs/ROADMAP.md](docs/ROADMAP.md)
-* **Done when:** a C# script opens with highlighting and a squiggle under an unknown name, and saving it reloads the running game
+* **Current state:** scripts open in your own editor; the text it edits is built (D-418). Tasks 8.1 to 8.4 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
+* **Done when:** a Lua, a C# and a C++ script each open with highlighting and a squiggle under an unknown name, and saving it reloads the running game
 * **Depends on:** none
 * **Approach:** Lua, C# and C++ with completion from the generated stubs; AI changes only as proposals (D-044)
 

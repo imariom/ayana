@@ -161,6 +161,8 @@ add_executable(ayana-editor
     panels/ColliderOverlay.cpp
     panels/ColliderEdit.cpp
     panels/BehaviorPanel.cpp
+    code/CodeBuffer.cpp
+    code/CodeSyntax.cpp
     panels/MaterialGraphPanel.cpp
     panels/ShaderSettings.cpp
     panels/SpriteSkinEdit.cpp
