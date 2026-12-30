@@ -3,14 +3,14 @@
 Every feature of Ayana in one place: what works today, and what is still to be built. **This file is the one to keep up to date**
 when a feature is added, finished or planned.
 
-Last checked against the code on 2026-12-30.
+Last checked against the code on 2026-12-31.
 
 | Looking for | Go to |
 |---|---|
 | What the engine can do | [Part 1: what works](#part-1-what-works) |
 | What it can't do yet | [Part 2: still to build](#part-2-still-to-build) |
 | Why something works as it does | [docs/DECISIONS.md](docs/DECISIONS.md), by the `D-nnn` numbers here |
-| How finished tasks were planned and checked | [TODO.md](TODO.md), milestones 0 to 7 |
+| How finished tasks were planned and checked | [TODO.md](TODO.md), milestones 0 to 8 |
 
 **How to read it**
 
@@ -35,13 +35,13 @@ Last checked against the code on 2026-12-30.
 | [3D: picture](#3d-picture) | 16 | 9 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
-| [Scripting](#scripting) | 18 | 12 |
+| [Scripting](#scripting) | 20 | 13 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 4 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **138** | **76** |
+| **All** | **140** | **77** |
 
-**Still to build:** 8 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -204,6 +204,8 @@ Last checked against the code on 2026-12-30.
 | Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
 | Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | A camera that draws into a texture |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
+| Code editor | The Code panel writes Lua, C# and C++ with colors, completion, help and underlined mistakes, find and replace, a map of the file, and a search in all of a project's scripts. An error leads to its line, and Assist explains it or suggests a fix | D-418, D-420 to D-424 | clangd isn't included: C++ help needs one on the computer |
+| Visual scripting (Flow) | Graphs that write a readable script in Lua, C# or C++, lit up with their values while the game plays; nodes of your own; Assist makes and changes them | D-425 to D-432, [Fireflies](docs/samples/fireflies.md) | |
 | Debugging | Attach a debugger to C# and C++, and draw debug shapes | D-064, D-186 | Tried on macOS only |
 
 ## Game UI, sound and languages
@@ -242,7 +244,7 @@ None of this is in the games you build (D-043).
 
 # Part 2: still to build
 
-The order within a group isn't a promise. The code editor and Flow are being built: [Milestone 8](TODO.md#milestone-8-writing-games-in-ayana).
+The order within a group isn't a promise.
 
 | Feature | Group | Size | Why |
 |---|---|---|---|
@@ -250,8 +252,6 @@ The order within a group isn't a promise. The code editor and Flow are being bui
 | [Web export with a shareable link](#web-export-with-a-shareable-link) | Reaching players | `XL` | The easiest way to share a game |
 | [iOS and Android](#ios-and-android) | Reaching players | `XL` | The largest group of players |
 | [Live preview on a device](#live-preview-on-a-device) | Reaching players | `L` | See a change on a phone or handheld while editing |
-| [Visual scripting (Flow)](#visual-scripting-flow) | Making games with less code | `XL` | Opens the engine to people who don't write code |
-| [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
 | [VR and AR](#vr-and-ar) | 3D | `XL` | A separate audience |
 
@@ -302,26 +302,6 @@ Size `L`.
 
 
 ## Making games with less code
-
-### Visual scripting (Flow)
-
-Size `XL`, task 4.5.
-
-* **Why:** opens the engine to people who don't write code
-* **Current state:** a graph writes a script in Lua, C# or C++ that does the same in each, whenever it changes, and is drawn in the Flow panel with the code beside it (8.5, 8.6, D-426 to D-428). While the game plays, what a graph does lights up with its values, and the game can stop at a node (8.7, D-429). Selected nodes can become one node that every graph can use (D-430). Assist can make a graph or change one, and shows the script first (D-431). A sample: 8.8 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
-* **Done when:** those tasks are
-* **Depends on:** none
-* **Approach:** a graph becomes readable Lua, C# or C++ (D-419)
-
-### A code editor inside Ayana
-
-Size `L`.
-
-* **Why:** small script changes without leaving the editor
-* **Current state:** the Code panel writes Lua, C# and C++ with colors, completion, help and underlined mistakes, a list of what's wrong, find and replace, a map of the file, and a search in all of a project's scripts. An error in the Console leads to its line, where it's marked, and Assist explains it or suggests a fix that's seen as a difference first (D-418, D-420 to D-424). It also colors CMake, Python, shell, YAML, XML and Markdown. Done with tasks 8.1 to 8.4 and 8.9 in [TODO.md](TODO.md#milestone-8-writing-games-in-ayana)
-* **Done when:** a Lua, a C# and a C++ script each open with highlighting and a squiggle under an unknown name, and saving it reloads the running game
-* **Depends on:** none
-* **Approach:** Lua, C# and C++ with completion from the generated stubs; AI changes only as proposals (D-044)
 
 ### Live collaborative editing
 

@@ -60,8 +60,11 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
             high = {std::max(high.x, end.x), std::max(high.y, end.y)};
         }
         if (boxes.empty()) low = high = {};
-        m_zoom = std::clamp(std::min((room.x - 40.0f) / std::max(high.x - low.x, 1.0f), (room.y - 90.0f) / std::max(high.y - low.y, 1.0f)), 0.3f, 1.0f);
+        const ImVec2 all = high - low;
+        m_zoom = std::clamp(std::min((room.x - 40.0f) / std::max(all.x, 1.0f), (room.y - 90.0f) / std::max(all.y, 1.0f)), m_least, 1.0f);
         m_pan = (low + high) * 0.5f - ImVec2(0.0f, 14.0f / m_zoom); // the buttons are over the top
+        if (all.x * m_zoom > room.x - 39.0f) m_pan.x = low.x + (room.x * 0.5f - 20.0f) / m_zoom;
+        if (all.y * m_zoom > room.y - 89.0f) m_pan.y = low.y + (room.y * 0.5f - 59.0f) / m_zoom;
         m_fit = room.x != m_room.x || room.y != m_room.y; // again while the panel is still getting its size
     }
     m_room = room;

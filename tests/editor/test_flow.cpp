@@ -103,6 +103,18 @@ TEST_CASE("a Flow graph's script is as someone would write it, in each language"
     CHECK_FALSE(writtenByFlow("-- coin.lua\n"));
 }
 
+TEST_CASE("a C++ block captures its script only when it uses it") {
+    const std::string graph = "flow 1\nlanguage cpp\nvariable count number 0\nnode 1 start 0 0\n  then -> 2\nnode 2 wait 0 0\n  seconds = 1\n  then -> 3\nnode 3 print 0 0\n  message = \"count {\"\n  then -> 4\nnode 4 wait 0 0\n  seconds = 2\n  then -> 5\n";
+    const std::string without = script(graph + "node 5 print 0 0\n  message = \"entity\"\n", Language::Cpp).text; // words in a text aren't uses
+    CHECK(without.find("[=] {") != std::string::npos);
+    CHECK(without.find("this]") == std::string::npos);
+    const std::string with = script(graph + "node 5 set 0 0\n  variable = \"count\"\n  value = 3\n", Language::Cpp).text; // the inner block's use is the outer one's too
+    CHECK(with.find("[=] {") == std::string::npos);
+    const usize outer = with.find("[=, this] {");
+    REQUIRE(outer != std::string::npos);
+    CHECK(with.find("[=, this] {", outer + 1) != std::string::npos);
+}
+
 TEST_CASE("the copy of a script that's watched says what it comes to and what it works out") {
     ReadGraph g = readGraph(file(std::filesystem::path(AYANA_TEST_FLOW) / "CoinPickup.flow"));
     REQUIRE(g.problems.empty());

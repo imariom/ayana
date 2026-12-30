@@ -62,7 +62,7 @@ public:
     Happened draw(const char* id, ImVec2 size, std::span<const Box> boxes, std::span<const Wire> wires, const char* debugName);
 
     std::set<int> selected;
-    void showAll() { m_fit = true; }
+    void showAll(float leastZoom = 0.3f) { m_fit = true, m_least = leastZoom; } // from its beginning, when it's too large for that zoom
     void show(int box) { m_show = box; } // it comes into view, when it isn't
     std::optional<ImVec2> dragging() const { return m_moving ? std::optional(m_by) : std::nullopt; } // how far the selected ones are now
     std::optional<std::pair<ImVec2, ImVec2>> mark; // a line drawn over them: where they'd go
@@ -71,7 +71,7 @@ public:
 
 private:
     ImVec2 m_pan{}, m_by{}, m_room{};
-    float m_zoom = 1.0f;
+    float m_zoom = 1.0f, m_least = 0.3f;
     bool m_fit = true, m_moving = false;
     int m_show = 0;
     std::optional<ImVec2> m_area; // where the selection rectangle began

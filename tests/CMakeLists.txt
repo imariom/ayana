@@ -653,6 +653,11 @@ if(TARGET ayana-player)
             set_tests_properties(gameplay_${_case}_watched PROPERTIES LABELS gameplay TIMEOUT 900)
         endif()
     endforeach()
+    # The sample that's made only with Flow (TODO 8.8, D-432), its graphs in each language.
+    add_test(NAME sample_fireflies
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_fireflies.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}
+                ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ayana-flow${CMAKE_EXECUTABLE_SUFFIX} ${AYANA_MANIFEST} ${_parity_languages})
+    set_tests_properties(sample_fireflies PROPERTIES LABELS "gameplay;sample" TIMEOUT 900)
     # Sample games written in every language (D-192) are played through the same way; case.json's "languages"
     # says which ones a sample has so far.
     # Meadow Dash's Lua project, written by the export tool, played in the editor from its menu.

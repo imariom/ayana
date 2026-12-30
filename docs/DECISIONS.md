@@ -4150,6 +4150,14 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-432 Fireflies, a sample made only with Flow (2026-12-31, TODO 8.8; follows D-426 to D-430)
+
+* **Every script is a graph,** nine of them, two being nodes of the sample's own. A test fails if a script without a graph appears in it.
+* **It ships in Lua,** which runs in every build of Ayana. The test writes the graphs in C# and C++ too, plays a whole round in each, and wants the same end from all three.
+* **The graphs are text in the sample's generator,** and `ayana-flow` writes their scripts, so a change in what Flow writes shows up in the test as files to write again.
+* **What making it showed, and is fixed with it:** a C++ block captured its script when it didn't use it, which compilers warn of; a wide graph opened too small to read, with its beginning cut off; and the Inspector
+  said "Not used" of graphs, and of C# and C++ scripts, that objects of the scene do run.
+
 ## D-431 Assist makes and changes Flow graphs (2026-12-31, TODO 8.8; follows D-044, D-165, D-424, D-426)
 
 * **A Proposal can hold a graph** (`graph`), as the whole text of its file. A graph is short, and a text that's replaced in one place, as in a script, would leave wires that lead nowhere.

@@ -9,6 +9,7 @@
 #include "../../panels/MaterialGraphPanel.h"
 #include "../../panels/TimelinePanel.h"
 #include "../EditorApp.h"
+#include "../References.h"
 #include "assist/AssistSession.h"
 #include "flow/FlowScript.h"
 #include "../TabLayout.h"
@@ -1101,7 +1102,9 @@ void EditorApp::debugWorkflow() {
                 const auto runs = m_ctx.flow.script(path);
                 expect(runs.has_value(), what + ": an object can run it");
                 if (!runs) return;
+                expect(objectsUsing(m_ctx, path).empty(), what + ": no object uses it yet");
                 scene::addScript(m_scene, lamp, runs->first, runs->second);
+                expect(objectsUsing(m_ctx, path) == std::vector{lamp}, what + ": one that runs its script uses it");
                 m_commands.markEdit("Lamp");
             });
             w.then(3, [this, expect, read, exists, i, what] {

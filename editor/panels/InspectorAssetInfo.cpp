@@ -218,7 +218,7 @@ void InspectorPanel::drawAssetInfo(EditorContext& ctx, const assets::AssetInfo& 
 
     // --- Who uses it, and opening it ---
     if (ImGui::GetTime() - f.countedAt > 0.5) { // looks through the whole scene
-        f.usedBy = ctx.scene ? objectsUsing(*ctx.scene, a.path).size() : 0;
+        f.usedBy = objectsUsing(ctx, a.path).size();
         f.countedAt = ImGui::GetTime();
     }
     readonlyRow("In this scene", nullptr, f.usedBy ? std::format("Used by {}", counted(f.usedBy, "object")).c_str() : "Not used");
@@ -232,7 +232,7 @@ void InspectorPanel::drawAssetInfo(EditorContext& ctx, const assets::AssetInfo& 
         if (f.usedBy) ImGui::SameLine(0.0f, 8.0f);
     }
     if (f.usedBy && ui::secondaryButton("##users", icons::kPointer, "Select Users", {half, m.inputHeight}))
-        selectReferences(ctx, objectsUsing(*ctx.scene, a.path), a.name);
+        selectReferences(ctx, objectsUsing(ctx, a.path), a.name);
 
     // --- The first lines of a text file ---
     if (!f.text.empty()) {

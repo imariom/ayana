@@ -1456,7 +1456,7 @@ void EditorApp::debugMenus(u64 frame) {
         m_scene.set(follower, follow);
         check(std::ranges::count(objectsPointingTo(m_scene, first), follower) == 1,
               "menus: Find References In Scene finds who points to an object");
-        check(objectsUsing(m_scene, "Textures/none.png").empty(), "menus: and nothing for an asset that isn't used");
+        check(objectsUsing(m_ctx, "Textures/none.png").empty(), "menus: and nothing for an asset that isn't used");
         m_imgui->setWindows(true); // panels can be windows of their own: a menu still isn't one (D-320)
     }
     if (frame == 170) {

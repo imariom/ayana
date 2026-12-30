@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <map>
@@ -1345,9 +1346,50 @@ private:
         line(0, "}");
     }
 
+    // A block that uses nothing of its script doesn't capture it: compilers warn of a "this" that isn't used.
+    void dropCaptures(std::vector<std::pair<std::string, int>>& lines) const {
+        std::set<std::string, std::less<>> own{"entity", "this", "scriptHandle"};
+        for (const auto& [_, name] : m_variables) own.insert(name);
+        for (const auto& [_, name] : m_functionNames) own.insert(name);
+        for (const auto& kept : m_kept)
+            if (const auto n = m_names.find(kept); n != m_names.end()) own.insert(n->second);
+        constexpr std::string_view kCapture = "[=, this]";
+        const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+        const auto uses = [&](usize l, usize from) { // from the capture to the brace that ends its block
+            int depth = 0;
+            for (; l < lines.size(); ++l, from = 0) {
+                const std::string& s = lines[l].first;
+                for (usize i = from; i < s.size();) {
+                    const char c = s[i];
+                    if (c == '"' || c == '\'') {
+                        for (++i; i < s.size() && s[i] != c; ++i)
+                            if (s[i] == '\\') ++i;
+                        ++i;
+                    } else if (c == '/' && i + 1 < s.size() && s[i + 1] == '/') break;
+                    else if (s.compare(i, kCapture.size(), kCapture) == 0) i += kCapture.size();
+                    else if (letter(c)) {
+                        const usize start = i;
+                        while (i < s.size() && letter(s[i])) ++i;
+                        const bool ofAnother = start && (s[start - 1] == '.' || s[start - 1] == ':');
+                        if (!ofAnother && own.contains(std::string_view(s).substr(start, i - start))) return true;
+                    } else {
+                        if (c == '{') ++depth;
+                        if (c == '}' && --depth == 0) return false;
+                        ++i;
+                    }
+                }
+            }
+            return true;
+        };
+        for (usize l = 0; l < lines.size(); ++l)
+            for (usize at = lines[l].first.find(kCapture); at != std::string::npos; at = lines[l].first.find(kCapture, at + 1))
+                if (!uses(l, at + kCapture.size())) lines[l].first.replace(at, kCapture.size(), "[=]");
+    }
+
     void cpp() {
         m_in = 1;
-        const auto body = apart([&] { functions(); });
+        auto body = apart([&] { functions(); });
+        dropCaptures(body);
         m_in = 0;
         line(0, "#include <ayana/module/Module.h>");
         line(0, "#include <ayana/module/Vectors.h>");

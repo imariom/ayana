@@ -1,0 +1,21 @@
+flow 1
+language lua
+
+node 1 node_input 0 0
+  name = "who"
+  type = "object"
+node 2 node_input 0 320
+  name = "far"
+  value = 1
+node 3 object.position 240 0
+  object <- 1 result
+node 4 object.position 240 160
+node 5 distance 480 0
+  a <- 3 result
+  b <- 4 result
+node 6 less 720 0
+  a <- 5 result
+  b <- 2 result
+node 7 node_output 960 0
+  name = "yes"
+  value <- 6 result
