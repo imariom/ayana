@@ -4165,6 +4165,11 @@ tooltip could open as a separate window with a dark background, which made it un
 * **Three parts:** `CodeSyntax` colors a line and knows where blocks begin; `CodeBuffer` holds the lines, cursors and undo; the Code panel draws. The first two don't draw, so tests drive them
   with thousands of random edits.
 * **Colors are worked out a line at a time,** with what a line leaves open passed to the next, and only as far down as is shown. It's a reader of words, not of programs: 8.2 brings those.
+* **The panel** (`editor/panels/CodePanel`) has files side by side in tabs. Double-clicking a script, the Console's places and "Open in Code Editor" lead there, unless Preferences names
+  another editor for scripts: that one still opens.
+* **Saving is one step in the editor's history,** apart from the scene's own changes; while the game plays it's only written. The panel follows what undo, Git or another program does to a
+  file. When it has changes of its own then, it asks, and neither is lost.
+* **Leaving asks about unsaved files** as about the scene: closing one, quitting, another project, and what Git is about to change.
 * **A file is written back as it was:** its line ends, and a mark at its start. The width of its indents is taken from the file.
 * **Lua, C# and C++ have the same priority** in this and everything after it, by the owner's decision of 2026-12-30.
 

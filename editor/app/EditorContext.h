@@ -369,12 +369,15 @@ struct EditorContext {
         // A folder, or an empty file when the name has an extension. Where it is, or empty.
         std::function<std::filesystem::path(const std::filesystem::path& folder, const std::string& name)> create;
         std::function<void(const std::vector<std::filesystem::path>& from, const std::filesystem::path& folder)> import;
+        // A text file's new contents, called `name` in the history. The scene isn't changed by it. While playing it's written, and no step.
+        std::function<std::string(const std::filesystem::path& file, const std::string& text, const std::string& name)> write;
     } files;
     std::vector<std::filesystem::path> draggedFiles; // the ones dragged now, or last
     // What Delete, Rename and Select All do while a panel of files has the focus, instead of the scene's objects. The panel
     // sets them each frame.
     struct PanelCommands {
         std::function<void()> remove, rename, selectAll;
+        std::function<void()> save; // File > Save, while the Code panel is written in
     } panelCommands;
     std::vector<std::filesystem::path> droppedFiles; // dropped on the window from Finder or Explorer; the panel under the mouse takes them
 

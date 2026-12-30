@@ -21,6 +21,7 @@
 #include "../panels/SceneViewPanel.h"
 #include "../panels/AnimatorPanel.h"
 #include "../panels/BehaviorPanel.h"
+#include "../panels/CodePanel.h"
 #include "../panels/MaterialGraphPanel.h"
 #include "../panels/TimelinePanel.h"
 #include "ayana/assets/MapFile.h"
@@ -124,6 +125,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-crash") o.debugCrash = next();
         else if (a == "--debug-hub") o.debugHubDir = next(), o.hub = true;
         else if (a == "--select") o.selectName = next();
+        else if (a == "--open") o.openFiles.push_back(next());
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
         else if (a == "--debug-quit-layout") o.debugQuitLayout = next();
@@ -512,6 +514,8 @@ bool EditorApp::init() {
     m_panels.back()->open = false;                          // closed until Window > Animator (D-190)
     m_panels.push_back(std::make_unique<MaterialGraphPanel>()); // closed by itself until a graph is opened (TODO 6.1)
     m_panels.push_back(std::make_unique<BehaviorPanel>());      // and this one, until a behavior is (TODO 7.3)
+    m_panels.push_back(std::make_unique<CodePanel>());          // and this one, until a script is (TODO 8.1)
+    m_codePanel = static_cast<CodePanel*>(m_panels.back().get());
     m_panels.push_back(std::make_unique<TimelinePanel>());
     m_panels.back()->open = false;                          // closed until Window > Timeline, or a timeline is opened (D-365)
     m_ctx.clipsOf = [this](scene::EntityId e) { return m_timelinePreview.clips(m_ctx, e); };
@@ -2791,7 +2795,7 @@ void EditorApp::drawDockSpace() {
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
             if ((id.starts_with("Ext.") || id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph" || id == "Behavior") &&
+                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph" || id == "Behavior" || id == "Code") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }
@@ -2826,6 +2830,11 @@ void EditorApp::drawDockSpace() {
         m_focusFrames = 2;
         m_pendingLayout.clear();
         saveSettings();
+    }
+    if (!m_options.openFiles.empty() && m_project) {
+        for (const std::string& file : m_options.openFiles)
+            if (!openCode(m_project->root / file)) log::error("Can't open {}", file);
+        m_options.openFiles.clear();
     }
     m_layoutBuilt = true;
 

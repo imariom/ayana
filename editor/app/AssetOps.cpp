@@ -2,6 +2,8 @@
 // EditorContext::assetOps (Assets panel context menus, the Assets menu, Import).
 
 #include "EditorApp.h"
+
+#include "../panels/CodePanel.h"
 #include "ShaderGraph.h"
 
 #include <ayana/scene/Ui.h>
@@ -67,6 +69,7 @@ void EditorApp::installAssetOps() {
             if (!runExternalTool(tool, m_assets.absolutePath(path).string())) log::error("Couldn't run: {}", tool);
             return;
         }
+        if (openCode(m_assets.absolutePath(path))) return;
         const std::string url = "file://" + m_assets.absolutePath(path).string();
         if (!m_platform->openUrl(url)) log::error("Couldn't open {}", path);
     };
@@ -221,6 +224,22 @@ void EditorApp::installAssetOps() {
         return {};
     };
 
+    m_ctx.files.write = [this](const fs::path& file, const std::string& text, const std::string& name) -> std::string {
+        std::optional<std::string> before = readTextFile(file);
+        if (before == text) return {};
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << text;
+            out.flush();
+            if (!out) return "the file couldn't be written";
+        }
+        m_commands.beginStep(name); // a step of its own, so that the scene isn't called edited
+        m_commands.recordWrite(file, std::move(before), text);
+        m_commands.endStep();
+        if (m_assets.isOpen()) applyAssetChanges(m_assets.refresh());
+        return {};
+    };
+
     ops.newScript = [this](const std::string& folder) -> std::string {
         (void)folder; // scripts go to Scripts/ (createScriptAsset)
         return createScriptAsset("NewScript").empty() ? "couldn't create the script" : "";
@@ -276,7 +295,15 @@ void EditorApp::openDiagnostic(const Diagnostic& d) {
             log::error("Couldn't run: {}", m_prefs.scriptEditor);
         return;
     }
+    if (openCode(file, d.line, d.column)) return;
     if (!m_platform->openUrl("file://" + file.string())) log::error("Couldn't open {}", file.string());
+}
+
+// In the Code panel, unless Preferences has another editor for scripts (D-418). False when it isn't a text.
+bool EditorApp::openCode(const fs::path& file, u32 line, u32 column) {
+    if (!m_prefs.scriptEditor.empty() || !m_codePanel || !m_codePanel->openFile(file, line, column)) return false;
+    showPanel("Code");
+    return true;
 }
 
 // The FileSystem panel's double-click. Scenes and prefabs under Assets/ open in the editor; code, text and
@@ -347,7 +374,7 @@ void EditorApp::openFile(const std::string& absolutePath) {
                                                  ".hh", ".hxx", ".inl", ".mm", ".json", ".txt", ".md", ".cmake",
                                                  ".csproj", ".props", ".targets", ".sln", ".ayana", ".slang", ".hlsl",
                                                  ".glsl", ".metal", ".xml", ".yaml", ".yml", ".toml", ".log", ".csv",
-                                                 ".gitignore", ".editorconfig", ".strings"};
+                                                 ".gitignore", ".editorconfig", ".strings", ".shader"};
     const bool text = std::find(std::begin(kText), std::end(kText), ext) != std::end(kText) ||
                       file.filename() == "CMakeLists.txt" || file.filename().string().front() == '.';
     const bool image = ext == ".png" || ext == ".jpg" || ext == ".jpeg";
@@ -356,6 +383,7 @@ void EditorApp::openFile(const std::string& absolutePath) {
         if (!runExternalTool(tool, file.string(), 1, 1)) log::error("Couldn't run: {}", tool);
         return;
     }
+    if (text && openCode(file)) return;
     if (!m_platform->openUrl("file://" + file.string())) log::error("Couldn't open {}", file.string());
 }
 

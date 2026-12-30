@@ -943,7 +943,7 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - Depends on: none
   - Approach: a text model of our own (D-418), and a panel that draws it
   - [x] a. The text: lines, cursors, undo, blocks, finding, and the colors of each language (D-418)
-  - [ ] b. The panel: tabs, writing, saving, find and replace, folding
+  - [x] b. The panel: tabs, writing, saving, find and replace, folding
   - [ ] c. New scripts, unsaved work kept, and opening files in it
 
 - [ ] **8.2 Help while writing, in Lua, C# and C++** `[2D]` `[3D]` `[XL]`

@@ -2,6 +2,7 @@
 // screen by the name it gave ui::debugRect. `--debug-<name>` runs one on a copy of the Sandbox.
 #include "../../panels/Panel.h"
 #include "../../panels/BehaviorPanel.h"
+#include "../../panels/CodePanel.h"
 #include "../../panels/MaterialGraphPanel.h"
 #include "../../panels/TimelinePanel.h"
 #include "../EditorApp.h"
@@ -76,7 +77,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "code", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -548,6 +549,113 @@ void EditorApp::debugWorkflow() {
         w.then(4, [] {});
         compiled();
         w.then(2, [this, expect] { expect(m_materials.shaders.errors(path).empty(), "which compiles: " + m_materials.shaders.errors(path)); });
+    }
+
+    if (name == "code") { // the Code panel (D-418): the same in Lua, C# and C++
+        static usize steps = 0;
+        const auto root = [this] { return m_project->root; };
+        const auto read = [root](const std::string& file) { return readTextFile(root() / file).value_or(std::string()); };
+        const auto write = [root](const std::string& file, const std::string& text) {
+            std::filesystem::create_directories((root() / file).parent_path());
+            std::ofstream(root() / file, std::ios::binary) << text;
+        };
+        const auto chord = [](ImGuiKey mod, ImGuiKey k) {
+            w.then(2, [mod, k] {
+                if (mod != ImGuiKey_None) ImGui::GetIO().AddKeyEvent(mod, true);
+                ImGui::GetIO().AddKeyEvent(k, true);
+            });
+            w.then(2, [mod, k] {
+                ImGui::GetIO().AddKeyEvent(k, false);
+                if (mod != ImGuiKey_None) ImGui::GetIO().AddKeyEvent(mod, false);
+            });
+        };
+        const auto type = [](std::string text) { w.then(3, [text] { ImGui::GetIO().AddInputCharactersUTF8(text.c_str()); }); };
+        const auto save = [this] { // File > Save may be the system's own menu, which a check can't press
+            w.then(3, [this] { if (m_ctx.panelCommands.save) m_ctx.panelCommands.save(); });
+            w.then(3, [] {});
+        };
+        w.then(1, [this] {
+            openFloatingPanel("Code", {1420.0f, 90.0f}, {1000.0f, 700.0f});
+        });
+        // Each language: written from nothing, its blocks in the shape it has, saved, one step in the history.
+        struct Written {
+            std::string file;
+            std::vector<std::string> lines;
+            std::string text;
+        };
+        const std::vector<Written> all{
+            {"Assets/Scripts/written.lua", {"function on_update(self, dt)", "if dt > 0 then", "self.x = 1 -- é", "end", "end"}, "function on_update(self, dt)\n    if dt > 0 then\n        self.x = 1 -- é\n    end\nend"},
+            {"Assets/Scripts/Written.cs", {"using Ayana;", "public class Written : Behaviour", "{", "public override void OnStart()", "{", "Engine.Print(\"a\");"}, "using Ayana;\npublic class Written : Behaviour\n{\n    public override void OnStart()\n    {\n        Engine.Print(\"a\");\n    }\n}"},
+            {"Source/written.h", {"struct Written {", "float speed = 1.0f;", "void go() {", "speed += 1;"}, "struct Written {\n    float speed = 1.0f;\n    void go() {\n        speed += 1;\n    }\n}"}};
+        for (const Written& one : all) {
+            w.then(2, [this, one, write] {
+                write(one.file, "");
+                m_ctx.openFile((m_project->root / one.file).string());
+            });
+            w.then(8, [this, one, expect] {
+                expect(m_codePanel->buffer() && m_codePanel->buffer()->file().empty() && w.find("code.tab." + std::filesystem::path(one.file).filename().string()), one.file + " opens in the panel");
+                steps = m_commands.undoCount();
+            });
+            click("code.text");
+            for (usize i = 0; i < one.lines.size(); ++i) {
+                type(one.lines[i]);
+                if (i + 1 < one.lines.size()) chord(ImGuiKey_None, ImGuiKey_Enter);
+            }
+            w.then(3, [this, one, read, expect] { expect(m_codePanel->buffer()->dirty() && read(one.file).empty() && m_codePanel->unsaved().size() == 1, "nothing is written before it's saved"); });
+            save();
+            w.then(3, [this, one, read, expect] {
+                expect(read(one.file) == one.text, one.file + " is written as typed, its blocks further in: " + read(one.file));
+                expect(!m_codePanel->buffer()->dirty() && m_commands.undoCount() == steps + 1 && !m_commands.dirty(), "saving is one undo step, and the scene isn't called changed");
+            });
+        }
+        w.then(3, [this, expect] { expect(m_codePanel->files() == 3, "three files are open side by side"); });
+        // The editor's undo takes the saved text back, and the panel follows.
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(60, [this, expect] { expect(m_codePanel->buffer()->file().empty() && !m_codePanel->buffer()->dirty(), "undo in the editor empties the file, and the panel shows it"); });
+        w.then(2, [this] { m_commands.redo(); });
+        w.then(60, [this, expect, all] { expect(m_codePanel->buffer()->file() == all[2].text, "and redo brings it back"); });
+        // Finding, and replacing all.
+        click("code.tab.Written.cs");
+        click("code.search");
+        w.then(4, [] {});
+        type("written");
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->text(m_codePanel->buffer()->main().range()) == "Written", "finding goes to the first place, whatever its capitals"); });
+        click("code.with");
+        type("Coin");
+        click("code.replace-all");
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->file().starts_with("using Ayana;\npublic class Coin : Behaviour\n"), "all are replaced"); });
+        // Changed on disk meanwhile: neither is lost.
+        w.then(2, [write] { write("Assets/Scripts/Written.cs", "// theirs\n"); });
+        w.then(60, [this, expect] { expect(w.find("code.keep-mine") && m_codePanel->buffer()->file().starts_with("using Ayana;\npublic class Coin"), "a file changed on disk while it has changes here asks"); });
+        click("code.use-file");
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->file() == "// theirs\n" && !m_codePanel->buffer()->dirty(), "the file's text can be taken"); });
+        // A block folded away with the mouse, at its number.
+        click("code.tab.written.lua");
+        click("code.search");
+        w.then(4, [] {
+            const ui::DebugRect* line = w.find("code.line-1");
+            if (line) ImGui::GetIO().AddMousePosEvent(line->min.x - 11.0f, (line->min.y + line->max.y) * 0.5f);
+        });
+        w.then(3, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(4, [this, expect] { expect(m_codePanel->folded() == 1, "a block is folded at its number"); });
+        // Closing one with changes asks.
+        click("code.line-1");
+        type("x");
+        click("code.close.written.lua");
+        w.then(6, [expect] { expect(w.find("code.dont-save") != nullptr, "closing a file with changes asks first"); });
+        click("code.dont-save");
+        w.then(4, [this, expect, read, all] { expect(m_codePanel->files() == 2 && read(all[0].file) == all[0].text, "and without saving, the file stays as it was"); });
+        // Running: it can be saved while the game plays.
+        w.then(2, [this] { play(); });
+        click("code.tab.Written.cs");
+        click("code.line-1");
+        type("y");
+        save();
+        w.then(3, [this, expect, read] {
+            expect(m_ctx.playing && read("Assets/Scripts/Written.cs").find('y') != std::string::npos, "a file can be saved while the game plays");
+            stop();
+        });
     }
 
     if (name == "behavior") { // the Behavior panel (D-412)
@@ -1751,7 +1859,7 @@ end }
         w.then(10, [this] { showPanel("Scene"); });
         w.then(30, [] {});
         hover("tab.Scene");
-        wheel(-2.0f, 0.0f);
+        wheel(-4.0f, 0.0f); // to the end, however many panels there are
         w.then(1, [expect] {
             const ImGuiWindow* scene = ImGui::FindWindowByName("###Scene");
             const ImGuiTabBar* bar = scene && scene->DockNode ? scene->DockNode->TabBar : nullptr;

@@ -63,7 +63,10 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
             item("Project Hub", {}, [this] { showHub(); }),
             sep(), item("New Scene", "Mod+N", [this] { newScene(); }),
             item("Open Scene...", "Mod+O", [this] { openSceneDialog(); }),
-            item("Save", "Mod+S", [this] { saveScene(); }, [this] { return !m_ctx.playing; }),
+            item("Save", "Mod+S", [this] {
+                if (m_ctx.panelCommands.save) m_ctx.panelCommands.save(); // the file in the Code panel
+                else saveScene();
+            }, [this] { return !m_ctx.playing || m_ctx.panelCommands.save; }),
             item("Save As...", "Mod+Shift+S", [this] { saveSceneAs(); }, [this] { return !m_ctx.playing; }), sep(),
             item("Project Settings...", {}, [this] { m_projectUi.open = true; }, [this] { return m_project.has_value(); }),
             item("Build Game...", {}, [this] { m_buildUi.open = true; }, [this] { return m_project.has_value(); })};

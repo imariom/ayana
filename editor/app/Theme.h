@@ -83,6 +83,9 @@ struct ThemeColors {
     Color viewportCellLine; // around the cells of an isometric or hexagonal tilemap
     Color onionBefore, onionAfter; // tints of the frames before and after the one shown, in the Animator (D-225)
     Color wireNumber, wirePair, wireColor, wireFour; // a graph's pins and wires, by how many numbers go along them: 1, 2, 3 and 4 (D-374)
+    // The Code panel (D-418): what the words of a script are, and what's behind them
+    Color codeKeyword, codeConstant, codeType, codeFunction, codeString, codeNumber, codeComment, codeDirective;
+    Color codeSelection, codeFound, codeLine, codeIndent;
     Color terrainMark; // the parts of a tile that are its terrain, in the Tile Palette (D-223)
     Color fieldX, fieldY, fieldZ;
     // One color per kind of object, for its icon wherever it shows (ObjectKinds.h, D-322). Not the brand violet's hue.

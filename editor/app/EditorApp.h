@@ -110,6 +110,7 @@ struct EditorOptions {
     std::string rhi;                     // --rhi metal|vulkan (default: AYANA_RHI or the first backend)
     std::string scene;                   // --scene <asset path>: open this scene instead of the start scene
     bool writeSampleScenes = false;      // --write-sample-scenes: regenerate the Sandbox scenes and exit
+    std::vector<std::string> openFiles;  // --open <file in the project>: in the Code panel, at startup; as often as wanted
     std::string selectName;              // --select <name>: select that object at startup (screenshots)
     bool hub = false;
     std::string debugRecovery;           // --debug-recovery <stage> (a project copy): see debugRecovery()
@@ -413,7 +414,8 @@ private:
     bool saveScene();      // to the current file, or Save As when there is none
     void saveSceneAs();
     void setScene(scene::Scene scene, std::string absolutePath);
-    void confirmDiscard(std::function<void()> action);
+    // `files`: also about those in the Code panel, when what follows closes the project or changes its files.
+    void confirmDiscard(std::function<void()> action, bool files = true);
     void requestQuit();
     void loadStartScene();
     void drawSceneDialogs();
@@ -541,6 +543,7 @@ private:
     // `command` with {file} (quoted path), {line} and {col} replaced; the path is appended when there's no {file}.
     bool runExternalTool(const std::string& command, const std::string& file, u32 line = 0, u32 column = 0);
     void openDiagnostic(const Diagnostic& d);
+    bool openCode(const std::filesystem::path& file, u32 line = 0, u32 column = 0);
     // Any project file (the FileSystem panel): scenes / prefabs in the editor, code and text in the script editor.
     void openFile(const std::string& absolutePath);
     void setTitleDragRegion(platform::RectF drag, std::vector<platform::RectF> interactive); // ImGui coords
@@ -637,6 +640,7 @@ private:
     audio::AudioEngine m_audio;
     scripting::ScriptSystem m_scripts;     // Play mode scripts
     class ConsolePanel* m_consolePanel = nullptr; // owned by m_panels
+    class CodePanel* m_codePanel = nullptr;       // this too
     scripting::ScriptSystem m_consoleLua;  // Console Lua while editing
     // C# game code (CSharpScripts.cpp, D-057).
 #if AYANA_HAS_DOTNET
@@ -695,7 +699,7 @@ private:
     bool m_stepRequested = false;
     std::string m_scenePath;                  // absolute path of the open scene file ("" = never saved)
     std::function<void()> m_afterDiscard;     // waiting for the "Save changes?" answer
-    bool m_openDiscardDialog = false;
+    bool m_openDiscardDialog = false, m_discardFiles = false;
     render::Camera m_camera;
     render::FlyCameraController m_fly;
     render::OrbitCameraController m_orbit;

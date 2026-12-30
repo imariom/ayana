@@ -355,6 +355,11 @@ grid, parameters at the left and what's selected at the right; when narrow, one 
 its name and clip, Start and Any are pills, a transition is a line with an arrow head in its middle. Selected: `accent` edge.
 Playing: green edge.
 
+**Code** (D-418). The open files as tabs on the first line, the shown one on `bg.input`, with a dot while there's something to save; Save and Find at the right. The text is on `bg.input`
+in JetBrains Mono, a point larger than logs, with line numbers in `text.faint` (the cursor's line in `text.secondary`) and an arrow to fold a block under the mouse. Words are colored by
+`codeKeyword`, `codeConstant`, `codeType`, `codeFunction`, `codeString`, `codeNumber`, `codeComment` and `codeDirective`; behind them `codeSelection`, `codeFound` and `codeLine`. The foot says
+the line, the column and the language in `text.muted`.
+
 **Material Graph** (D-374). A switch between Graph and Code, a Node button, and the file's name. The canvas is the Animator's: `bg.input` with a dot grid.
 A node is a 172px box on `bg.panel` with a 26px title row in `button`, a line on top in its first output's color, and 20px rows of pins: inputs left with their
 value in mono `text.muted`, outputs right. Pins and wires are colored by how many numbers go along them: `wireNumber`, `wirePair`, `wireColor`, `wireFour`; an input
