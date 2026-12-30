@@ -96,7 +96,7 @@ const std::set<std::string, std::less<>>& keywords(Language l) {
         "pcall", "pairs", "ipairs", "next", "select", "tostring", "tonumber", "math", "string", "table", "vector", "bit32", "buffer", "coroutine", "debug", "os", "utf8", "json",
         "run", "wait", "wait_frames", "wait_until", "timer", "events", "pool", "require", "time", "unit", "toward", "toward_vector", "remainder", "game", "script",
         "on_start", "on_update", "on_fixed_update", "on_late_update", "on_enable", "on_disable", "on_destroy", "on_trigger_enter", "on_trigger_exit", "on_collision_enter",
-        "on_collision_exit", "on_scene_loaded", "on_animation_event"};
+        "on_collision_exit", "on_scene_loaded", "on_animation_event", "flow"};
     static const std::set<std::string, std::less<>> cs{"abstract", "as", "async", "await", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const",
         "continue", "decimal", "default", "delegate", "do", "double", "else", "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for", "foreach", "goto",
         "if", "implicit", "in", "int", "interface", "internal", "is", "lock", "long", "namespace", "new", "null", "object", "operator", "out", "override", "params", "private",
@@ -239,7 +239,7 @@ private:
 
     // In the copy that's watched: "flow.at(self, "Scripts/Coin.flow", 3)", and a value as "flow.value(self, "Scripts/Coin.flow", 3, "result", x)".
     std::string report(std::string_view what, int node) const {
-        return std::format("{}({}, {}, {}", say("flow.", "Flow.", "flow::") + (isCs() ? apiPascal(what) : std::string(what)), selfCode().text, quote(m_watched), node);
+        return std::format("{}({}, {}, {}", say("flow.", "Ayana.Flow.", "::ayana::module::flow::") + (isCs() ? apiPascal(what) : std::string(what)), selfCode().text, quote(m_watched), node);
     }
     void at(int node) {
         if (watched()) line(node, report("at", node) + (isLua() ? ")" : ");"));
@@ -257,7 +257,6 @@ private:
     void reserve() {
         m_taken = std::set<std::string, std::less<>>(keywords(m_l).begin(), keywords(m_l).end());
         for (const std::string& g : m_catalog.groups()) m_taken.insert(isCs() ? apiPascal(g) : g);
-        if (watched()) m_taken.insert(isCs() ? "Flow" : "flow");
         for (const NodeKind& k : m_catalog.kinds())
             if (!k.component.empty()) m_taken.insert(k.component);
         if (!isLua()) {

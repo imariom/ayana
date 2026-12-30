@@ -645,6 +645,13 @@ if(TARGET ayana-player)
                     $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
                     --languages ${_parity_languages} ${_flow})
         set_tests_properties(gameplay_${_case} PROPERTIES LABELS gameplay TIMEOUT 900)
+        if(_flow) # and the copies that run while the graph is watched do the same (D-429)
+            add_test(NAME gameplay_${_case}_watched
+                COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/run_parity.py
+                        $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
+                        --languages ${_parity_languages} ${_flow} --watched)
+            set_tests_properties(gameplay_${_case}_watched PROPERTIES LABELS gameplay TIMEOUT 900)
+        endif()
     endforeach()
     # Sample games written in every language (D-192) are played through the same way; case.json's "languages"
     # says which ones a sample has so far.

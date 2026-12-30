@@ -160,6 +160,14 @@ public:
     virtual i32 stopTweens(EntityId target) = 0;
 };
 
+// Who hears what a watched Flow graph does (TODO 8.7, D-429): the editor's Flow panel. Only the copies of scripts it makes for watching call it.
+class FlowWatcher {
+public:
+    virtual ~FlowWatcher() = default;
+    virtual void at(EntityId object, std::string_view graph, i32 node) = 0;
+    virtual void value(EntityId object, std::string_view graph, i32 node, std::string_view output, CallbackValue value) = 0;
+};
+
 // What the API functions act on. ScriptSystem owns one per VM.
 struct Context {
     scene::Scene* scene = nullptr;
@@ -178,6 +186,7 @@ struct Context {
     std::map<std::string, scene::LevelPlan, std::less<>> plans; // levels.* (D-380), by name
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
     assets::Mods* mods = nullptr;   // mods.* (D-408), the player's; null when the game doesn't allow them
+    FlowWatcher* flow = nullptr;    // the editor's, while it plays; null in a game
     Analytics* analytics = nullptr; // analytics.* (D-383), ScriptSystem's
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     Online* online = nullptr;                  // net.* (D-401), ScriptSystem's; null outside Play mode
@@ -1913,6 +1922,19 @@ i32 ai_take(Context& ctx, i64 entity, std::string_view name);
 /// The object that ai_take found.
 AYANA_FUNCTION(Group = ai, Name = taken_entity, Internal)
 i64 ai_taken_entity(Context& ctx);
+
+// --- flow ---------------------------------------------------------------------------------------------------
+// What the copy of a script that runs while its Flow graph is watched calls (TODO 8.7, D-429). Not for scripts: each language's own flow.at and
+// flow.value are on these. Without a watcher they do nothing.
+
+/// The script of a watched graph came to this node.
+AYANA_FUNCTION(Group = flow, Name = at, Internal)
+void flow_at(Context& ctx, i64 entity, std::string_view graph, i32 node);
+
+/// What one of its nodes gave.
+AYANA_FUNCTION(Group = flow, Name = value, Internal)
+void flow_value(Context& ctx, i64 entity, std::string_view graph, i32 node, std::string_view output, i32 kind, double number, math::vec3 vector, i64 value_entity,
+                std::string_view text);
 
 /// How many mods the player has: folders in mods.folder(), used or not. 0 when the game doesn't allow mods (Project Settings > Game).
 AYANA_FUNCTION(Group = mods, Name = count)

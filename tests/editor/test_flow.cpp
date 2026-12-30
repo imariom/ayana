@@ -106,8 +106,8 @@ TEST_CASE("the copy of a script that's watched says what it comes to and what it
     ReadGraph g = readGraph(file(std::filesystem::path(AYANA_TEST_FLOW) / "CoinPickup.flow"));
     REQUIRE(g.problems.empty());
     for (const auto& [language, at, value] : {std::tuple{Language::Lua, "flow.at(self, \"A/Coin.flow\", {})", "flow.value(self, \"A/Coin.flow\", 8, \"result\", "},
-                                              {Language::CSharp, "Flow.At(Entity, \"A/Coin.flow\", {});", "Flow.Value(Entity, \"A/Coin.flow\", 8, \"result\", "},
-                                              {Language::Cpp, "flow::at(entity, \"A/Coin.flow\", {});", "flow::value(entity, \"A/Coin.flow\", 8, \"result\", "}}) {
+                                              {Language::CSharp, "Ayana.Flow.At(Entity, \"A/Coin.flow\", {});", "Ayana.Flow.Value(Entity, \"A/Coin.flow\", 8, \"result\", "},
+                                              {Language::Cpp, "::ayana::module::flow::at(entity, \"A/Coin.flow\", {});", "::ayana::module::flow::value(entity, \"A/Coin.flow\", 8, \"result\", "}}) {
         g.graph.language = language;
         const Script s = writeWatched(g.graph, catalog(), "CoinPickup", "A/Coin.flow");
         CAPTURE(s.text);

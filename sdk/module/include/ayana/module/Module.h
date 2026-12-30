@@ -28,6 +28,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -578,6 +579,28 @@ inline Value get(const Entity& entity, std::string_view name) {
     return Value::fromParts(kind, number, vector, static_cast<std::uint64_t>(object), std::string(text.data, text.size));
 }
 } // namespace ai
+
+// What the copy of a script that runs while its Flow graph is watched calls (TODO 8.7, D-429). Not for scripts of one's own.
+namespace flow {
+// The script came to this node.
+inline void at(const Entity& entity, std::string_view graph, int node) {
+    detail::api->flow_at(detail::ctx, static_cast<std::int64_t>(entity.bits), AyanaString{graph.data(), graph.size()}, node);
+}
+// What a node gave, which it gives back.
+template <typename T>
+T value(const Entity& entity, std::string_view graph, int node, std::string_view output, T given) {
+    Value v;
+    if constexpr (std::is_constructible_v<Value, const T&>) v = Value(given);
+    else if constexpr (std::is_arithmetic_v<T>) v = Value(static_cast<double>(given));
+    else if constexpr (requires { given.w; }) v = Value(std::format("{:.3g}, {:.3g}, {:.3g}, {:.3g}", given.x, given.y, given.z, given.w));
+    else if constexpr (requires { given.x; given.y; }) v = Value(Vec3{given.x, given.y, 0.0f});
+    else if constexpr (requires { given.size(); }) v = Value(std::format("{} objects", given.size()));
+    const std::string& text = v.as_string();
+    detail::api->flow_value(detail::ctx, static_cast<std::int64_t>(entity.bits), AyanaString{graph.data(), graph.size()}, node, AyanaString{output.data(), output.size()},
+                            static_cast<std::int32_t>(v.kind()), v.number(), v.as_vector(), static_cast<std::int64_t>(v.entityBits()), AyanaString{text.data(), text.size()});
+    return given;
+}
+} // namespace flow
 
 } // namespace ayana::module
 

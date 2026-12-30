@@ -52,6 +52,8 @@ int netInput(lua_State* L);
 // --- Implemented in LuaAi.cpp (D-411) ---
 int aiSet(lua_State* L);
 int aiGet(lua_State* L);
+int flowAt(lua_State* L); // D-429
+int flowValue(lua_State* L);
 
 // --- Generated (LuaApi.g.cpp) ---
 // e.<key>: pushes an API property's value or method and returns true; false if `key` isn't one.

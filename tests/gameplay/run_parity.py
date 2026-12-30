@@ -126,9 +126,10 @@ def write_graphs(folder: str, language: str, into: str, ext: str, script: str) -
     for f in graphs or [script]:
         out = os.path.join(into, os.path.splitext(f)[0] + ext)
         graph = os.path.join(folder, f) if graphs else "--every-node"
-        run([tool, "--manifest", manifest, graph, "--language", language, "--out", out], f"{f} as {language}")
+        watched = ["--watched"] if "--watched" in sys.argv else []  # the copies that run while a graph is watched do the same (D-429)
+        run([tool, "--manifest", manifest, graph, "--language", language, "--out", out, *watched], f"{f} as {language}")
         checker = os.path.join(os.path.dirname(tool), "ayana-luau-check" + os.path.splitext(tool)[1])
-        if language == "lua" and os.path.exists(checker):  # what isn't run is looked at too
+        if language == "lua" and not watched and os.path.exists(checker):  # what isn't run is looked at too
             types = os.path.join(os.path.dirname(manifest), "generated/bindings/luau/ayana.d.luau")
             run([checker, "--definitions", types, out], f"{f} as Lua")
 
