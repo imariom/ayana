@@ -66,6 +66,12 @@ entity.remove_script(shield);
 **Don't keep a C++ script pointer.** It is only good until that script is removed or destroyed, or the module is
 rebuilt (a hot reload doesn't run `onStart` again). Call `get_script` where you use it.
 
+**A function of any script, in any language (D-425).** `other:call("open_door")` (C# `other.Call("open_door")`, C++
+`other.call("open_door")`) runs the function by that name in each of the object's scripts that has it, and says whether
+one did. One name does for all three: it finds `open_door` in Lua, a public `OpenDoor` in C#, and `openDoor` in C++
+(registered with `AYANA_METHOD`). The function gets the object, as from a UI button. To send a value, use
+[events](#timers-and-events-m3-g-d-176).
+
 **The rules, in all three:**
 
 * A script is found as soon as it's on the object's list, even before its first update, switched off, or on an
@@ -482,6 +488,10 @@ end
   | `game.set_time_scale(0.3)` / `game.time_scale()` | `Game.SetTimeScale(0.3f)` / `Game.TimeScale()` | `game::set_time_scale(0.3f)` / `game::time_scale()` |
   | `game.delta()` / `game.unscaled_delta()` | `Game.Delta()` / `Game.UnscaledDelta()` | `game::delta()` / `game::unscaled_delta()` |
   | `game.time()` / `game.frame()` | `Game.Time()` / `Game.Frame()` | `game::time()` / `game::frame()` |
+* **Chance (D-425).** `game.random()` is a number from 0 to just under 1, `game.random(a, b)` one from `a` to just under
+  `b`, and `game.random_int(1, 6)` a whole number, both ends included (C# `Game.Random`, `Game.RandomInt`; C++
+  `game::random`, `game::random_int`). All scripts share it, so a playtest with `--seed` goes the same way in each
+  language. Lua's `math.random` still works, with chance of its own.
   | `game.quit()` | `Game.Quit()` | `game::quit()` |
 
 * **Game feel (D-279).** `game.hit_stop(seconds, scale?)` stops game time (or runs it at `scale`) for `seconds` of
@@ -1374,6 +1384,9 @@ A foot that stays on its place, or a hand that holds an object, needs no script:
   else the key itself, so a missing translation shows instead of a blank. `text.has(key)`,
   `text.set_language(code)` (an error if there are no strings for it), `text.language()`,
   `text.language_count()` and `text.language_at(i)` for a settings menu's list.
+* **Numbers as text (D-425):** `text.number(score)` is "3" for 3 and "2.5" for 2.5, rounded to 3 places or as many as
+  you say (`text.number(seconds, 1)`), and `text.vector(v)` is "(1, 2.5, 0)". C# `Text.Number`, `Text.Vector`, C++
+  `text::number`, `text::vector`: the same text in each language.
 * A **UI Text** with a **Key** shows that key's string in the current language (its Text is what shows when it has
   none), and follows `text.set_language` at once. The editor shows the default language.
 * `game.restart()` and the editor's Stop start again in the language the game started with: a game that remembers

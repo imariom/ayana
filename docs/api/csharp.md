@@ -102,6 +102,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `ApplyTorque3d(Vector3 torque)` | `void` | Turns the Rigidbody 3D around the axis `torque` points along, for this step: call it in on_fixed_update. |
 | `Area(int x, int y)` | `string` | The area cell (x, y) was painted, by its name in the tileset, or "" for none. |
 | `BreakAt(Vector3 point, Vector3? push = null)` | `bool` | Breaks its Breakable (D-293) at a point in the world, the pieces that come loose going off at `push` units a second. Broken already: the pieces still standing near the point come loose. False when it has no Breakable, or 3D physics isn't running. |
+| `Call(string name)` | `bool` | Calls a function of the object's scripts by its name, whichever language they're in: "open_door" is also OpenDoor in C# and openDoor in C++ (registered with AYANA_METHOD). It gets the object, as from a button. False if none of them has it. To send a value too, use events. |
 | `CellAt(Vector3 point)` | `Vector2` | The cell of the object's Tilemap a world point is in (x and y; cells are one unit, scaled with the object). |
 | `CellCenter(int x, int y)` | `Vector3` | The world point at the middle of cell (x, y). |
 | `CellDistance(int x0, int y0, int x1, int y1)` | `int` | With a Tilemap: how many steps from side to side it is from cell (x0, y0) to cell (x1, y1), on its kind of grid and with nothing in the way. |
@@ -332,6 +333,8 @@ Plus two hand-written in `managed/Ayana.Engine/Ai.cs` (D-411), for any `Value`: 
 | `Pause()` | `void` | Pauses the game from the next frame: game time stops (physics, particles, animation, `dt` 0). Scripts' `on_update` still runs, so a script can resume on a key; game UI and sounds carry on. |
 | `Paused()` | `bool` | True while the game is paused (game.pause()). |
 | `Quit()` | `void` | Ends the game after the current update: the player exits; in the editor, Play stops. |
+| `Random(float lowest = 0.0f, float highest = 1.0f)` | `float` | A number from `lowest` to just under `highest`, by chance. The same in every language: a headless run with `--seed` gets the same ones each time. |
+| `RandomInt(int lowest, int highest)` | `int` | A whole number from `lowest` to `highest`, both included, by chance: game.random_int(1, 6) is a die. |
 | `Restart()` | `void` | Restarts the scene after the current update. |
 | `Resume()` | `void` | Resumes a paused game, at the time scale it had. |
 | `SetTimeScale(float scale)` | `void` | Sets how fast game time runs, from the next frame: 1 normal, 0.5 slow motion, 2 double speed, 0 stopped. An error if negative. The scale is kept while paused and goes back to 1 when the game restarts. |
@@ -577,7 +580,9 @@ Plus two hand-written in `managed/Ayana.Engine/Save.cs` (M3-G step 8): `Set(stri
 | `Language()` | `string` | The current language's code. |
 | `LanguageAt(int index)` | `string` | Language `index` (1 to language_count), in alphabetical order of their codes: for a settings menu's list. |
 | `LanguageCount()` | `int` | How many languages the game has strings for. |
+| `Number(double value, int decimals = 3)` | `string` | A number as text to show, the same in every language: rounded to at most `decimals` places (0 to 9), without zeros at the end. 3 is "3" and 2.5 is "2.5". |
 | `SetLanguage(string code)` | `void` | Switches the language ("pt"): every text.get and UI Text with a Key follows. An error if there are no strings for it. The editor's Stop puts back the language Play started with. |
+| `Vector(Vector3 value, int decimals = 3)` | `string` | A vector as text to show: "(1, 2.5, 0)". Its numbers are as text.number writes them. |
 
 ## Texture
 

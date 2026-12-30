@@ -55,7 +55,7 @@ FIELD_KEYS = {"DisplayName", "Tooltip", "Min", "Max", "Step", "Hidden", "ReadOnl
               "Multiline", "Category", "Asset", "CollisionLayer", "PhysicsMaterial", "SortingLayer", "SpriteStyles", "ModelClip", "ModelJoint", "SpriteBone",
               "Advanced"}  # Advanced: under More in the Inspector (D-323); PhysicsMaterial: a project physics material (D-187); SortingLayer: a project sorting layer (D-214)
 ENUM_KEYS = {"DisplayName"}
-FUNCTION_KEYS = {"Group", "Name", "Property", "Setter", "Method", "Hidden", "Tooltip", "DisplayName", "Category",
+FUNCTION_KEYS = {"Group", "Name", "Property", "Setter", "Step", "Method", "Hidden", "Tooltip", "DisplayName", "Category",
                  "Varargs", "Alias", "CustomLua", "NoLua", "NoCSharp", "Internal"}
 TYPE_MACROS = {"AYANA_COMPONENT", "AYANA_STRUCT", "AYANA_ENUM"}
 FUNCTION_MACRO = "AYANA_FUNCTION"
