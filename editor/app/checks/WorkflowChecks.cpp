@@ -1350,6 +1350,7 @@ void EditorApp::debugWorkflow() {
             });
             w.then(8, [this] { steps = m_commands.undoCount(); });
         };
+        w.then(1, [this] { newScene(); }); // the desert takes seconds a frame where the processor draws it (CI), and the panels don't need it
         w.until([this] { return std::ranges::any_of(m_panels, [](const auto& p) { return std::string_view(p->id()) == "Ext.ayana.dialogue.Dialogue"; }); });
         w.then(1, [this, expect] {
             for (const char* p : {"ayana.stats", "ayana.items", "ayana.quests", "ayana.dialogue"})
