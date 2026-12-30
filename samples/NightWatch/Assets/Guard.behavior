@@ -1,0 +1,29 @@
+# What each guard of the observatory does. The higher steps come first: whoever sees someone leaves their round.
+value round = none   # the points it goes around: guard.lua sets it
+value help = none    # where another guard called from
+
+choose
+    sees  # Chase
+        always
+            cooldown 6
+                do call
+        walk_to target speed=4.6 near=1.25
+        do catch wait=true
+    knows  # Where did they go?
+        walk_to target speed=4 near=0.8
+        look_around 80 seconds=3
+        forget
+    clue  # What was that?
+        look_at clue turn=220
+        wait 0.7
+        walk_to clue speed=2.4 near=0.8
+        look_around 70 seconds=3.5
+        forget
+    if help  # Coming!
+        walk_to help speed=3.8 near=1.5
+        look_around 80 seconds=3
+        set help none
+    sequence  # On its round
+        patrol round speed=1.7
+        chance 40
+        look_around 50 seconds=2.6

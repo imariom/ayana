@@ -28,11 +28,13 @@ class Check:
                 if not same(os.path.join(made, rel), os.path.join(self.sample, rel)):
                     self.fail(f"{rel} isn't what {script} writes: run it again")
 
-    def play(self, seconds: float, *options: str, watch=()) -> tuple:
-        """What's watched at the end, and the log. Fails when an error or a warning is logged."""
+    def play(self, seconds: float, *options: str, watch=(), change=None) -> tuple:
+        """What's watched at the end, and the log. Fails when an error or a warning is logged. `change` is given the copy's folder first."""
         self.runs += 1
         project = os.path.join(self.tmp, f"{self.name}-{self.runs}")
         shutil.copytree(self.sample, project, ignore=shutil.ignore_patterns("Library"))
+        if change:
+            change(project)
         r = subprocess.run([self.player, "--project", project, "--headless", "--max-seconds", str(seconds), "--report", "json", *options,
                             *(a for w in watch for a in ("--watch", w))], capture_output=True, text=True, timeout=200, errors="replace")
         if r.returncode != 0 or " ERROR " in r.stderr or " WARN " in r.stderr:

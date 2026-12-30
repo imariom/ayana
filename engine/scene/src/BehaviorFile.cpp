@@ -54,7 +54,7 @@ const std::vector<BehaviorKind>& kinds() {
           {"map", P::Object, "", "The object with the Navigation Mesh or Tilemap to walk on. None: the scene's"}},
          "Walks there around what's in the way."},
         {"patrol", "Patrol", G::Action, false, 1,
-         {{"points", P::Object, "", "An object whose children are the points"},
+         {{"points", P::Object, "", "An object whose children are the points, by its name, or one of the values that holds it"},
           {"speed", P::Number, "2", "Units a second"},
           {"order", P::Choice, "around", "around: from the last to the first. back: the way it came", {"around", "back", "random"}},
           {"map", P::Object, "", "The object with the Navigation Mesh or Tilemap to walk on. None: the scene's"}},

@@ -34,14 +34,14 @@ Last checked against the code on 2026-12-30.
 | [2D](#2d) | 26 | 10 |
 | [3D: picture](#3d-picture) | 16 | 9 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
-| [3D: movement and effects](#3d-movement-and-effects) | 14 | 11 |
+| [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
 | [Scripting](#scripting) | 10 | 4 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 4 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **127** | **66** |
+| **All** | **130** | **68** |
 
-**Still to build:** 11 features, in [Part 2](#part-2-still-to-build).
+**Still to build:** 9 features, in [Part 2](#part-2-still-to-build).
 
 # Part 1: what works
 
@@ -172,6 +172,9 @@ Last checked against the code on 2026-12-30.
 | Feet, hands and heads | Feet on uneven ground, hands that reach, heads that look | D-263 | |
 | Motion matching | Natural starts, turns and stops | D-291, [Stroll](docs/samples/stroll.md) | A library from motion capture files |
 | Navigation | A map of where characters can walk, finding the way, and keeping out of each other's | D-264 | Links to jump across, areas that cost more, moving obstacles |
+| Senses | Characters see, hear and feel harm, take a moment to be sure, and remember where someone was, in 2D and 3D | D-410, [Night Watch](docs/samples/night-watch.md) | |
+| Behavior trees | What a character does, as steps in a readable file: chase, search, patrol, and calls to scripts in any language | D-411, D-413 | One tree as a step of another |
+| Behavior panel | A tree as boxes to add, drag and set, and what runs shown while playing | D-412 | Folding part of a large tree |
 | Crowds | Thousands of animated characters that find their ways and keep apart | D-386, [Market Day](docs/samples/market-day.md) | Flat pictures for the furthest; steering on several threads |
 | GPU particles | Hundreds of thousands, bouncing off the scene | D-287 | Light from lamps; shadows |
 | Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
@@ -235,7 +238,7 @@ None of this is in the games you build (D-043).
 
 # Part 2: still to build
 
-The order within a group isn't a promise. The four under Gameplay are in progress or next, in the order of
+The order within a group isn't a promise. Gameplay frameworks come next, by
 [Milestone 7's plan](docs/milestones/extend-plan.md); nothing else here is started.
 
 | Feature | Group | Size | Why |
@@ -248,7 +251,6 @@ The order within a group isn't a promise. The four under Gameplay are in progres
 | [A code editor inside Ayana](#a-code-editor-inside-ayana) | Making games with less code | `L` | Small script changes without leaving the editor |
 | [Live collaborative editing](#live-collaborative-editing) | Making games with less code | `XL` | Two people build one scene together |
 | [VR and AR](#vr-and-ar) | 3D | `XL` | A separate audience |
-| [Behavior trees and AI perception](#behavior-trees-and-ai-perception) | Gameplay | `L` | Reusable enemy logic |
 | [Gameplay frameworks](#gameplay-frameworks) | Gameplay | `XL` | Abilities, inventory, quests and dialogue recur in many games |
 
 ## Reaching players
@@ -342,16 +344,6 @@ Size `XL`.
 * **Approach:** OpenXR (Apache-2.0)
 
 ## Gameplay
-
-### Behavior trees and AI perception
-
-Size `L`, task [7.3](TODO.md#milestone-7-together-and-extended).
-
-* **Why:** reusable enemy logic
-* **Current state:** none
-* **Done when:** a tree can be edited, watched while playing, and used from scripts
-* **Depends on:** none
-* **Approach:** share the node editor with Flow if 4.5 is built
 
 ### Gameplay frameworks
 

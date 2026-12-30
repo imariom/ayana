@@ -1,0 +1,5 @@
+base_color = 1 1 1
+roughness = 0.95
+base_color_texture = @2a5cdd746969378fe61cbde0cbd9881a "Textures/leaves.png"
+normal_texture = @dfe902aaf93c1dd524a9368b774888b4 "Textures/leaves_normal.png"
+tiling = 1.6 1.6

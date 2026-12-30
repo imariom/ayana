@@ -273,6 +273,7 @@ samples/Highland  a mountain valley to walk around: one Terrain with painted gra
 samples/Lookout   a cabin where a day takes four minutes: rain, storms, snow, night and lamps, on one Weather and Time (docs/samples/lookout.md)
 samples/DustRelay one to four explorers carry power cells through a dust storm, each on their own computer (docs/samples/dust-relay.md)
 samples/Workbench parcels to sort on belts that are a package with a panel and a tool of its own; takes mods, two included (docs/samples/workbench.md)
+samples/NightWatch  an explorer sneaks past guards that see, hear and search, for three star maps (docs/samples/night-watch.md)
 samples/Curios    a force field, lava, a hologram, jelly and a burning crate, each a material made of nodes (docs/samples/curios.md)
 samples/Sketchbook  three pages to draw on: textures made by a script, colors from a data file, drawings kept in saves (docs/samples/sketchbook.md)
 samples/TwoMaps   a meadow made in Tiled and caves made in LDtk, played as one level (docs/samples/two-maps.md)

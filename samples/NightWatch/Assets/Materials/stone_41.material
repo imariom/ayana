@@ -1,0 +1,5 @@
+base_color = 1 1 1
+roughness = 0.95
+base_color_texture = @6070463f33a30a8d1a7addddcfff560a "Textures/stone.png"
+normal_texture = @31da753acd8a432099494a1ed128dbb8 "Textures/stone_normal.png"
+tiling = 17.0833 1.4167

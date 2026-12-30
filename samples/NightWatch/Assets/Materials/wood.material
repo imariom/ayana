@@ -1,0 +1,5 @@
+base_color = 1 1 1
+roughness = 0.8
+base_color_texture = @5d9bdb25f7f3a69ab94c02446ca075f6 "Textures/wood.png"
+normal_texture = @6ade427279ba5a44536bb2bf6b2fdf54 "Textures/wood_normal.png"
+tiling = 1 1

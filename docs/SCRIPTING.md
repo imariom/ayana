@@ -1484,6 +1484,7 @@ else that holds steps does them in order; when one fails, the rest isn't done. A
 
 A place is `target` (who its Senses noticed), `clue` (the newest thing they know of), `home` (where it began), `self`, one of the values,
 `(1 0 2)`, or an object's name. `walk_to` and `patrol` walk on the scene's Navigation Mesh, or its Tilemap.
+`patrol`'s points can be one of the values too, so that characters with the same file have rounds of their own: `ai.set(self, "round", scene.find("East Round"))`.
 
 ```lua
 function on_start(self) ai.set(self, "pace", 2) end

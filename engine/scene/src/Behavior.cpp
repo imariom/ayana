@@ -382,7 +382,11 @@ struct BehaviorSystem::Run {
             return walk(i, st, fresh, *to, number(i, 2), number(i, 1), arg(i, 3));
         }
         case Kind::Patrol: {
-            const EntityId owner = object(arg(i, 0));
+            // By name, or one of the values: then several can share a file, each with points of its own.
+            const BehaviorValue* named = s.value(arg(i, 0));
+            const EntityId* set = named ? std::get_if<EntityId>(named) : nullptr;
+            const std::string* text = named ? std::get_if<std::string>(named) : nullptr;
+            const EntityId owner = set ? (scene.exists(*set) ? *set : kNoEntity) : object(text ? *text : arg(i, 0));
             const std::vector<EntityId> points = owner != kNoEntity ? scene.children(owner) : std::vector<EntityId>{};
             const int count = static_cast<int>(points.size());
             if (count == 0) {
