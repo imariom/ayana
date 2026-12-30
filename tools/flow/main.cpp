@@ -5,10 +5,13 @@
 //
 // --watched: the copy that runs while the graph is watched in the editor.
 // --every-node instead of a graph: one with every node there is, for the test that compiles them.
+// Graphs beside it that are nodes of one's own (D-430) can be in it.
 // Without --out it's printed. Exit code 1: the graph has a problem, said on stderr as "Coin.flow: node 3: ...".
 #include "FlowNodes.h"
+#include "FlowOwn.h"
 #include "FlowScript.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -16,6 +19,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 using namespace ayana;
 
@@ -56,6 +61,15 @@ int main(int argc, char** argv) {
     flow::Catalog catalog;
     if (!api || !catalog.addManifest(*api)) return fail("can't read " + manifest);
     flow::ReadGraph graph = flow::readGraph(*text);
+    if (!everyNode) { // the nodes of one's own that are beside it (D-430)
+        std::vector<std::pair<std::string, flow::Graph>> own;
+        const std::filesystem::path folder = std::filesystem::absolute(file).parent_path();
+        for (const auto& e : std::filesystem::directory_iterator(folder))
+            if (e.path().extension() == ".flow")
+                if (const auto other = read(e.path())) own.emplace_back(e.path().stem().string(), flow::readGraph(*other).graph);
+        std::sort(own.begin(), own.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        catalog.setOwn(own);
+    }
     if (everyNode) graph.graph = flow::everyNode(catalog);
     if (!language.empty()) {
         const auto l = flow::languageFrom(language);

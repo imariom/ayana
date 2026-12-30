@@ -5,6 +5,7 @@
 #include "FlowEdit.h"
 #include "FlowGraph.h"
 #include "FlowNodes.h"
+#include "FlowOwn.h"
 #include "FlowScript.h"
 
 #include <algorithm>
@@ -128,6 +129,120 @@ TEST_CASE("the copy of a script that's watched says what it comes to and what it
         Graph every = everyNode(catalog());
         every.language = l;
         CHECK(writeWatched(every, catalog(), "Every", "Every.flow").problems.empty());
+    }
+}
+
+namespace {
+// A catalog with nodes of one's own in it.
+const Catalog& with(const std::vector<std::pair<std::string, std::string>>& nodes) {
+    static Catalog c;
+    static const bool read = c.addManifest(file(AYANA_TEST_MANIFEST));
+    REQUIRE(read);
+    std::vector<std::pair<std::string, Graph>> own;
+    for (const auto& [name, text] : nodes) {
+        ReadGraph g = readGraph(text);
+        REQUIRE(g.problems.empty());
+        own.emplace_back(name, std::move(g.graph));
+    }
+    c.setOwn(own);
+    return c;
+}
+const std::string kTwice = "flow 1\nnode 1 node_input 0 0\n  name = \"amount\"\n  value = 3\nnode 2 multiply 240 0\n  a <- 1 result\n  b = 2\nnode 3 node_output 480 0\n  value <- 2 result\n";
+const std::string kGreet = "flow 1\nvariable times number 0\nnode 1 node_start 0 0\n  then -> 2\nnode 2 change 240 0\n  variable = \"times\"\n  then -> 3\nnode 3 if 480 0\n  condition <- 6 result\n  then -> 4\n"
+                           "node 4 print 720 0\n  message <- 5 result\nnode 5 node_input 480 200\n  name = \"words\"\n  type = \"text\"\n  value = \"hello\"\nnode 6 at_most 240 200\n  a <- 7 result\n  b = 2\n"
+                           "node 7 get 0 200\n  variable = \"times\"\n";
+} // namespace
+
+TEST_CASE("a node of one's own is what's in it, in every language") {
+    const Catalog& c = with({{"Twice", kTwice}, {"Greet Them", kGreet}});
+    const NodeKind* twice = c.find("own.twice");
+    const NodeKind* greet = c.find("own.greet_them");
+    REQUIRE(twice);
+    REQUIRE(greet);
+    CHECK(twice->role == NodeKind::Role::Value);
+    CHECK(twice->outputs.front().type == Type::Number);
+    CHECK(twice->input("amount")->value == Value::of(3.0));
+    CHECK(greet->role == NodeKind::Role::Step);
+    CHECK(greet->title == "Greet Them");
+    const ReadGraph g = readGraph("flow 1\nnode 1 start 0 0\n  then -> 2\nnode 2 own.greet_them 240 0\n  words = \"hi\"\n  then -> 3\nnode 3 own.greet_them 480 0\n  words <- 5 result\n  then -> 4\n"
+                                  "node 4 print 720 0\n  message = \"end\"\nnode 5 own.twice 240 200\n  amount = 4\n");
+    REQUIRE(g.problems.empty());
+    for (const Language l : {Language::Lua, Language::CSharp, Language::Cpp}) {
+        const Script s = writeScript(g.graph, c, "Test", l);
+        CAPTURE(s.text);
+        CHECK(s.problems.empty());
+        const std::string four = l == Language::Lua ? "4 * 2" : "4.0 * 2";
+        CHECK(s.text.find(four) != std::string::npos);
+        CHECK(s.text.find("\"hi\"") != std::string::npos);
+        CHECK(s.text.find("Greet Them") != std::string::npos); // it can be seen where it begins
+        const usize end = s.text.find("\"end\""), last = s.text.find(four);
+        CHECK(last < end);
+        for (const int node : s.nodes) CHECK(node <= 5); // every line leads to a node that's in the graph
+        const auto line = [&](std::string_view what) { return static_cast<int>(std::count(s.text.begin(), s.text.begin() + static_cast<std::ptrdiff_t>(s.text.find(what)), '\n')) + 1; };
+        CHECK(s.nodeAt(line("\"hi\"")) == 2);
+    }
+    // Each place it's used in has variables of its own.
+    CHECK(expand(g.graph, c).graph.variables.size() == 2);
+    // What's watched is the node itself, and what it gives.
+    const Script w = writeWatched(g.graph, c, "Test", "A.flow");
+    CHECK(w.text.find("flow.at(self, \"A.flow\", 3)") != std::string::npos);
+    CHECK(w.text.find("flow.value(self, \"A.flow\", 5, \"result\", 4 * 2)") != std::string::npos);
+    CHECK(w.text.find("\"A.flow\", 6") == std::string::npos);
+    // The node's own graph can be looked at as a script.
+    const Script alone = writeScript(readGraph(kGreet).graph, c, "Greet Them");
+    CHECK(alone.problems.empty());
+    CHECK(alone.text.find("function greet_them(self)") != std::string::npos);
+}
+
+TEST_CASE("nodes of one's own can have others in them, but not themselves") {
+    const Catalog& c = with({{"Four", "flow 1\nnode 1 node_input 0 0\n  name = \"n\"\nnode 2 own.twice 0 0\n  amount <- 1 result\nnode 3 own.twice 0 0\n  amount <- 2 result\nnode 4 node_output 0 0\n  value <- 3 result\n"},
+                             {"Loop", "flow 1\nnode 1 node_start 0 0\n  then -> 2\nnode 2 own.loop 0 0\n"},
+                             {"Twice", kTwice}});
+    CHECK(c.find("own.four")->outputs.front().type == Type::Number); // known although the one inside comes later
+    const Script s = writeScript(readGraph("flow 1\nnode 1 update 0 0\n  then -> 2\nnode 2 print 0 0\n  message <- 3 result\nnode 3 own.four 0 0\n  n = 5\n").graph, c, "Test");
+    CAPTURE(s.text);
+    CHECK(s.problems.empty());
+    CHECK(s.text.find("5 * 2 * 2") != std::string::npos);
+    const Script w = writeWatched(readGraph("flow 1\nnode 1 update 0 0\n  then -> 2\nnode 2 print 0 0\n  message <- 3 result\nnode 3 own.four 0 0\n  n = 5\n").graph, c, "Test", "A.flow");
+    CHECK(w.text.find("3, \"result\", 5 * 2 * 2)") != std::string::npos);
+    CHECK(says(writeScript(readGraph("flow 1\nnode 1 start 0 0\n  then -> 2\nnode 2 own.loop 0 0\n").graph, c, "Test").problems, 2, "itself"));
+    CHECK(says(writeScript(readGraph("flow 1\nnode 1 start 0 0\n  then -> 2\nnode 2 own.gone 0 0\n").graph, c, "Test").problems, 2, "no node"));
+}
+
+TEST_CASE("nodes that are selected become one, which does the same") {
+    const Catalog& plain = with({});
+    const std::string text = file(std::filesystem::path(AYANA_TEST_FLOW) / "CoinPickup.flow");
+    Graph g = readGraph(text).graph, node;
+    CHECK(makeNode(g, plain, {5}, "Bob", node).find("begins something") != std::string::npos);
+    CHECK(makeNode(g, plain, {2}, "Bob", node).find("variable") != std::string::npos);
+    CHECK(makeNode(g, plain, {}, "Bob", node).find("Select") != std::string::npos);
+    CHECK(write(g) == write(readGraph(text).graph)); // and nothing was changed
+    // The movement up and down, with the variable it reads: it stays outside.
+    REQUIRE(makeNode(g, plain, {14, 15, 16, 17, 18, 19, 20, 21}, "Bob", node).empty());
+    // What's done when it's picked up.
+    Graph pick;
+    REQUIRE(makeNode(g, plain, {9, 11, 12}, "Pick Up", pick).empty());
+    CHECK(g.find(17) != nullptr);
+    CHECK(g.find(14) == nullptr);
+    CHECK(uses(g, "own.bob"));
+    CHECK(isNode(node));
+    const Catalog& c = with({{"Bob", write(node)}, {"Pick Up", write(pick)}});
+    for (const Language l : {Language::Lua, Language::CSharp, Language::Cpp}) {
+        const Script was = writeScript(readGraph(text).graph, c, "CoinPickup", l), now = writeScript(g, c, "CoinPickup", l);
+        CAPTURE(now.text);
+        CHECK(now.problems.empty());
+        // The same but for its first line, which has a number of the rest, and the notes that say which node it is.
+        const auto bare = [](const std::string& s) {
+            std::string out;
+            for (usize at = s.find('\n') + 1; at < s.size();) {
+                const usize end = s.find('\n', at);
+                const std::string line = s.substr(at, end - at);
+                if (line.find("-- Bob") == std::string::npos && line.find("// Bob") == std::string::npos && line.find("-- Pick Up") == std::string::npos && line.find("// Pick Up") == std::string::npos) out += line + "\n";
+                at = end + 1;
+            }
+            return out;
+        };
+        CHECK(bare(now.text) == bare(was.text));
     }
 }
 
