@@ -5,6 +5,8 @@
 #include <steam/isteamnetworkingutils.h>
 #include <steam/steamnetworkingsockets.h>
 
+#include <utility>
+
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <ws2tcpip.h>
