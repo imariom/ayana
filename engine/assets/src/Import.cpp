@@ -7,6 +7,7 @@
 #include "ayana/assets/VirtualMesh.h"
 
 #include "ayana/core/Files.h"
+#include "ayana/core/LoadTime.h"
 #include <algorithm>
 #include <charconv>
 #include <array>
@@ -663,6 +664,7 @@ std::optional<ImportedTexture> importAseprite(std::span<const u8> bytes, const f
 
 std::optional<ImportedTexture> importTexture(const fs::path& source, const TextureImport& settings, const fs::path& cache,
                                              std::string* error) {
+    const LoadTime counted;
     std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
         fail(error, "the file can't be read");
@@ -675,6 +677,7 @@ std::optional<ImportedTexture> importTexture(const fs::path& source, const Textu
 }
 
 std::optional<ImportedTexture> importModelImage(const fs::path& source, usize index, const fs::path& cache, std::string* error) {
+    const LoadTime counted;
     const std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
         fail(error, "the file can't be read");
@@ -726,6 +729,7 @@ std::optional<PackedTexture> importPacked(const std::span<const u8> source, cons
 
 std::optional<PackedTexture> importMaterialTexture(const fs::path& source, const TextureImport& settings, TextureUse use, bool blocks, const fs::path& cache,
                                                    std::string* error) {
+    const LoadTime counted;
     const std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
         fail(error, "the file can't be read");
@@ -736,6 +740,7 @@ std::optional<PackedTexture> importMaterialTexture(const fs::path& source, const
 
 std::optional<PackedTexture> importMaterialImage(const fs::path& source, usize index, const ModelImport& settings, TextureUse use, bool blocks, const fs::path& cache,
                                                  std::string* error) {
+    const LoadTime counted;
     const std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
         fail(error, "the file can't be read");
@@ -746,6 +751,7 @@ std::optional<PackedTexture> importMaterialImage(const fs::path& source, usize i
 
 std::optional<ModelData> importModel(const fs::path& source, const ModelImport& settings, const fs::path& cache,
                                      std::string* error, ModelForm form) {
+    const LoadTime counted;
     const std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
         fail(error, "the file can't be read");
@@ -814,6 +820,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
 }
 
 std::optional<ImportedSky> importSky(const fs::path& source, const fs::path& cache, std::string* error) {
+    const LoadTime counted;
     const std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
         fail(error, "the file can't be read");

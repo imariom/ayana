@@ -446,7 +446,7 @@ Plus seven hand-written in `managed/Ayana.Engine/Net.cs` (D-401), for any `Value
 | `Player()` | `int` | This computer's player: 1 at the host and in a game for one, 0 on a server. |
 | `PlayerAt(int index)` | `int` | The number of one of the players: `index` is 1 to net.player_count. The numbers of those who left aren't given again. 0 if there's no such one. |
 | `PlayerCount()` | `int` | How many players there are. |
-| `PlayerName(int player)` | `string` | A player's name, or "" when there's no such player. |
+| `PlayerName(int player)` | `string` | A player's name, also after they left. "" when there was no such player. |
 | `Port()` | `int` | The port a hosted game is on: what others type after this computer's address. With `port` 0, net.host picks a free one. 0 when not hosting. |
 | `Problem()` | `string` | Why the last net.host or net.join didn't work, or the game ended. "" when nothing went wrong. |
 | `Sender()` | `int` | Who sent the message, inside a handler of net.send: the player's number. |

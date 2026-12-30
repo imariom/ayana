@@ -1,4 +1,5 @@
 #include <ayana/audio/AudioEngine.h>
+#include <ayana/core/LoadTime.h>
 #include <ayana/core/Log.h>
 #include <ayana/platform/Event.h>
 #include <ayana/platform/InputActions.h>
@@ -13,12 +14,14 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <vector>
 #include <string>
+#include <thread>
 
 using namespace ayana;
 using namespace ayana::scene;
@@ -177,6 +180,19 @@ TEST_CASE("checkSyntax compiles without running") {
     CHECK(d->file == "Scripts/bad.lua");
     CHECK(d->line == 2);
     CHECK_FALSE(d->message.empty());
+}
+
+TEST_CASE("time spent on loading is counted once, and not as a script's own") {
+    const double before = LoadTime::seconds();
+    {
+        const LoadTime model;
+        const LoadTime itsPicture;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        CHECK(LoadTime::seconds() == before); // still at it
+    }
+    const double took = LoadTime::seconds() - before;
+    CHECK(took >= 0.019);
+    CHECK(took < 1.0);
 }
 
 TEST_CASE("an endless loop is stopped by the time budget") {
@@ -1419,6 +1435,7 @@ function on_update(self, dt) self.position = self.position + vec(1, 0, 0) end
 #include <ayana/assets/AssetDatabase.h>
 #include <ayana/scene/SceneFile.h>
 
+#include <chrono>
 #include <chrono>
 #include <filesystem>
 #include <random>

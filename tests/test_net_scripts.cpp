@@ -35,7 +35,7 @@ function on_start(self)
         if net.is_host() then for i = 1, net.player_count() do make(net.player_at(i)) end end
     end)
     events.on("net_player_joined", function(p) joined = p if net.is_host() then make(p) end end)
-    events.on("net_player_left", function(p) left = p end)
+    events.on("net_player_left", function(p) left, leftName = p, net.player_name(p) end)
     events.on("net_ended", function(why) ended = why end)
     events.on("net:hello", function(v)
         heard, from = v, net.sender()

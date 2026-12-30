@@ -46,6 +46,7 @@ constexpr usize kInputsAgain = 8;         // steps' input in each message: this 
 constexpr usize kMostWaiting = 12;        // steps' input the host keeps for a player: more only makes them late
 constexpr usize kPlacesKept = 64;
 constexpr float kPull = 0.15f;            // of what a player's object is off goes with each answer: 60 a second, so half in 4 steps
+constexpr float kRestsAlike = 0.03f;     // two characters on the ground: the same height, as far as anyone can tell
 constexpr float kFarOff = 3.0f;           // world units: further than this it's put right at once
 constexpr usize kMostParts = 60, kLongestName = 256, kLongestPath = 1024;
 
@@ -225,6 +226,7 @@ struct SharedScene::Impl {
             math::vec3 position;
             math::quat rotation;
             math::vec3 velocity;
+            bool grounded = false;
         };
         std::vector<One> objects;
     };
@@ -802,6 +804,7 @@ struct SharedScene::Impl {
                     all.count(id);
                     for (const float f : {t.position.x, t.position.y, t.position.z, t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w, velocity.x, velocity.y, velocity.z})
                         all.real(f);
+                    all.number<u8>(groundedOf(o.entity) ? 1 : 0);
                     if (++n; all.size() > kPacket - 64) break; // nobody steers that many
                 }
                 w.count(n);
@@ -892,7 +895,12 @@ struct SharedScene::Impl {
             Object* o = object(told.id);
             const auto was = std::ranges::find(ahead.front().objects, told.id, &Ahead::One::id);
             if (!o || !own(*o) || was == ahead.front().objects.end()) continue;
-            const math::vec3 off = told.position - was->position, faster = told.velocity - was->velocity;
+            math::vec3 off = told.position - was->position, faster = told.velocity - was->velocity;
+            // Two computers never land in the very same step. A fall that the host has ended is none to put right: it ends here as well, or
+            // has, and a push up now would only lift the character off the ground again. Nor do they rest at the very same height.
+            const bool standing = groundedOf(o->entity);
+            if ((told.grounded && was->velocity.y <= 0.0f) || (standing && told.velocity.y <= 0.0f)) faster.y = 0.0f;
+            if (told.grounded && standing && std::abs(off.y) < kRestsAlike) off.y = 0.0f;
             const float far = math::length(off);
             error = std::max(error, far);
             Transform now = scene.transform(o->entity);
@@ -924,6 +932,7 @@ struct SharedScene::Impl {
             const math::vec3 turn = readVec3(r);
             one.rotation = {turn.x, turn.y, turn.z, r.real()};
             one.velocity = readVec3(r);
+            one.grounded = r.number<u8>() != 0;
             if (!r.ok() || id > ~u32{0} || !finite(one.position) || !finite(turn) || !std::isfinite(one.rotation.w) || !finite(one.velocity)) return false;
             one.id = static_cast<u32>(id);
             a.objects.push_back(one);

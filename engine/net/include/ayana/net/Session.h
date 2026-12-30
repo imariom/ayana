@@ -125,6 +125,7 @@ public:
     PlayerId self() const { return m_self; } // kNobody on a server, and while offline
     const std::vector<Player>& players() const { return m_players; } // everyone, this computer's too, by id
     const Player* player(PlayerId id) const;
+    std::string nameOf(PlayerId id) const; // of someone who left this game too
     u16 port() const { return m_port; } // the one it hosts on
     Quality quality(PlayerId player) const;
 
@@ -151,6 +152,7 @@ private:
     void hearHello(u32 link, std::span<const u8> bytes);
     void hearHost(std::span<const u8> bytes);
     void lost(u32 link, const std::string& why);
+    bool forget(PlayerId id);
     void transmit(u32 link, u8 kind, std::span<const u8> bytes, Delivery delivery);
     u32 linkOf(PlayerId player) const;
 
@@ -162,6 +164,7 @@ private:
     HostOptions m_hosting;
     JoinOptions m_joining;
     std::vector<Player> m_players;
+    std::map<PlayerId, std::string> m_gone; // the names of who left
     std::map<u32, Link> m_links;
     u32 m_hostLink = 0;
     std::deque<Event> m_events;

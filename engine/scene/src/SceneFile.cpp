@@ -4,6 +4,7 @@
 #include "ayana/scene/SpineImport.h"
 
 #include "ayana/core/Files.h"
+#include "ayana/core/LoadTime.h"
 #include "SceneFileV1.h"
 
 #include "ayana/scene/Prefab.h"
@@ -991,6 +992,7 @@ bool saveSceneFile(const Scene& scene, const std::filesystem::path& path, std::s
 std::optional<Scene> loadSceneFile(const std::filesystem::path& path, std::string* error,
                                    const assets::AssetDatabase* assets, std::vector<std::string>* warnings,
                                    PrefabLibrary* prefabs) {
+    const LoadTime counted;
     if (isMap(path)) { // made in LDtk or Tiled (D-376)
         registerReflection();
         std::vector<std::string> own;

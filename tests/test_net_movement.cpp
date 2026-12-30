@@ -143,6 +143,15 @@ TEST_CASE("movement: ahead of the host, and where it says, at 150 ms with loss" 
     CHECK(p.ben.scene.get<CharacterController3D>(seen)->led);
     p.run(1.0f);
 
+    // Standing still is standing still: it isn't lifted off the ground and dropped again by what the host says.
+    int lifted = 0;
+    for (int i = 0; i < 60; ++i) {
+        p.frame();
+        const auto* c = p.ann.scene.get<CharacterController3D>(hers);
+        if (!c->onGround || c->velocity.y != 0.0f) ++lifted;
+    }
+    CHECK(lifted == 0);
+
     // It answers in the next step, long before the host can have heard of it.
     const vec3 before = p.ann.at(hers);
     p.ann.x = -1;

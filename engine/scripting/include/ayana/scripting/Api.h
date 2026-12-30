@@ -1124,7 +1124,7 @@ i32 net_player_count(Context& ctx);
 AYANA_FUNCTION(Group = net, Name = player_at)
 i32 net_player_at(Context& ctx, i32 index);
 
-/// A player's name, or "" when there's no such player.
+/// A player's name, also after they left. "" when there was no such player.
 AYANA_FUNCTION(Group = net, Name = player_name)
 std::string net_player_name(Context& ctx, i32 player);
 

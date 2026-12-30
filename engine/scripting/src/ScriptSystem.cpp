@@ -17,6 +17,7 @@
 #include "ayana/audio/AudioEngine.h"
 #include "ayana/audio/Placement.h"
 #include "ayana/scene/Sound.h"
+#include "ayana/core/LoadTime.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
 #include "ayana/scene/CameraFollow.h"
@@ -66,6 +67,8 @@ namespace {
 constexpr const char* kEntityMeta = "Entity";
 constexpr const char* kComponentMeta = "Component";
 constexpr double kCallBudgetSeconds = 1.0;
+// Without what the engine reads for a script meanwhile: a model on a slow disk isn't an endless loop.
+double budgetClock() { return lua_clock() - LoadTime::seconds(); }
 
 using Backend = ScriptSystem::Backend;
 
@@ -165,7 +168,7 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
     std::vector<std::string> uiWarned;    // "object.method" with no script to take it, said once
     lua_State* console = nullptr;
     int consoleRef = LUA_NOREF;
-    double deadline = 0.0; // lua_clock() limit for the running call (0 = none)
+    double deadline = 0.0; // budgetClock() limit for the running call (0 = none)
     std::function<void()> restartHandler;
     bool restartRequested = false;
     std::function<void()> quitHandler;
@@ -543,7 +546,7 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
     // message is left in `error` when given.
     bool protectedCall(lua_State* T, int nargs, int nresults, std::string* error = nullptr) {
         const double saved = deadline;
-        deadline = lua_clock() + kCallBudgetSeconds;
+        deadline = budgetClock() + kCallBudgetSeconds;
         const bool enforced = std::exchange(heap.enforce, true);
         const int status = lua_pcall(T, nargs, nresults, 0);
         heap.enforce = enforced;
@@ -1444,7 +1447,7 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
     // script, like one in a callback.
     void resume(lua_State* co, Instance* inst, int nargs) {
         const double saved = deadline;
-        deadline = lua_clock() + kCallBudgetSeconds;
+        deadline = budgetClock() + kCallBudgetSeconds;
         const bool enforced = std::exchange(heap.enforce, true);
         const int status = lua_resume(co, nullptr, nargs);
         heap.enforce = enforced;
@@ -2517,7 +2520,7 @@ int luaVec(lua_State* L) {
 void interrupt(lua_State* L, int gc) {
     if (gc >= 0) return; // GC safepoints
     Impl* m = Impl::from(L);
-    if (m->deadline > 0.0 && lua_clock() > m->deadline) {
+    if (m->deadline > 0.0 && budgetClock() > m->deadline) {
         m->deadline = 0.0;
         luaL_error(L, "script ran for more than %.0f s (endless loop?)", kCallBudgetSeconds);
     }

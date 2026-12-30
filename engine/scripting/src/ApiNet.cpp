@@ -79,8 +79,7 @@ i32 net_player_at(Context& ctx, i32 index) {
     return index >= 1 && index <= static_cast<i32>(all.size()) ? static_cast<i32>(all[static_cast<usize>(index - 1)].id) : 0;
 }
 std::string net_player_name(Context& ctx, i32 player) {
-    const net::Player* p = ctx.online && player > 0 ? ctx.online->session.player(static_cast<net::PlayerId>(player)) : nullptr;
-    return p ? p->name : std::string();
+    return ctx.online && player > 0 ? ctx.online->session.nameOf(static_cast<net::PlayerId>(player)) : std::string();
 }
 i32 net_ping(Context& ctx, i32 player) {
     if (!ctx.online || !ctx.online->session.online() || player <= 0) return -1;

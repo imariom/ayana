@@ -146,6 +146,7 @@ void Session::leave() {
     m_port = 0;
     m_hostLink = 0;
     m_players.clear();
+    m_gone.clear();
     m_links.clear();
     m_events.clear();
     m_messages.clear();
@@ -159,6 +160,7 @@ void Session::end(const std::string& why) {
     m_self = kNobody;
     m_hostLink = 0;
     m_players.clear();
+    m_gone.clear();
     m_messages.clear();
     m_events.push_back({Event::Kind::Ended, self, why.empty() ? "The connection was lost" : why});
 }
@@ -239,6 +241,21 @@ Quality Session::quality(PlayerId player) const {
     return link ? m_transport->quality(link) : Quality{};
 }
 
+// Numbers aren't given twice in a game, so a name can stay.
+bool Session::forget(PlayerId id) {
+    const auto at = std::ranges::find(m_players, id, &Player::id);
+    if (at == m_players.end()) return false;
+    m_gone[id] = std::move(at->name);
+    m_players.erase(at);
+    return true;
+}
+
+std::string Session::nameOf(PlayerId id) const {
+    if (const Player* p = player(id)) return p->name;
+    const auto at = m_gone.find(id);
+    return at == m_gone.end() ? std::string() : at->second;
+}
+
 // The host's side.
 void Session::lost(u32 link, const std::string& why) {
     const auto at = m_links.find(link);
@@ -246,7 +263,7 @@ void Session::lost(u32 link, const std::string& why) {
     const PlayerId id = at->second.player;
     m_links.erase(at);
     if (id == kNobody) return;
-    std::erase_if(m_players, [id](const Player& p) { return p.id == id; });
+    forget(id);
     m_events.push_back({Event::Kind::PlayerLeft, id, why});
     Writer went;
     went.number(id);
@@ -344,7 +361,7 @@ void Session::hearHost(std::span<const u8> bytes) {
     } else if (bytes[0] == kWent) {
         const PlayerId id = r.number<PlayerId>();
         right = r.done() && id != m_self;
-        if (right && std::erase_if(m_players, [id](const Player& p) { return p.id == id; }))
+        if (right && forget(id))
             m_events.push_back({Event::Kind::PlayerLeft, id, {}});
     } else {
         right = false;
