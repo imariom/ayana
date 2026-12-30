@@ -153,13 +153,14 @@ bool until(std::initializer_list<Computer*> all, const std::function<bool()>& do
     while (!done()) {
         if (std::chrono::steady_clock::now() - start > std::chrono::duration<double>(seconds)) return false;
         for (Computer* c : all) c->frame();
-        next += std::chrono::microseconds(16667);
+        next = std::max(next + std::chrono::microseconds(16667), std::chrono::steady_clock::now()); // never several at once to catch up
         std::this_thread::sleep_until(next);
     }
     return true;
 }
+// So many seconds of the game, in frames: on a busy computer they take longer.
 void play(std::initializer_list<Computer*> all, double seconds) {
-    until(all, [end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds)] { return std::chrono::steady_clock::now() >= end; }, seconds + 1.0);
+    until(all, [left = static_cast<int>(seconds * 60.0)]() mutable { return left-- == 0; }, seconds * 10.0 + 10.0);
 }
 
 } // namespace
