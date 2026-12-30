@@ -1,5 +1,7 @@
 #include "FlowPanel.h"
 
+#include "../app/FlowWatch.h"
+
 #include "CodePanel.h"
 #include "GraphParts.h"
 
@@ -50,6 +52,22 @@ const char* nameOf(Type t) { // as people say it
     }
 }
 
+// A value while the game runs, short enough to be beside its pin.
+std::string liveText(const EditorContext& ctx, const scripting::api::CallbackValue& v) {
+    using K = scripting::api::CallbackValue::Kind;
+    switch (v.kind) {
+    case K::Nil: return "nothing";
+    case K::Bool: return v.number != 0.0 ? "yes" : "no";
+    case K::Number: return std::format("{:.4g}", v.number);
+    case K::Vector: return std::format("{:.3g}, {:.3g}, {:.3g}", v.vector.x, v.vector.y, v.vector.z);
+    case K::Entity: return ctx.scene->exists(v.entity) ? ctx.scene->name(v.entity) : "nothing";
+    case K::String: break;
+    }
+    if (v.text.size() <= 24) return v.text;
+    usize end = 22;
+    while (end > 0 && (static_cast<unsigned char>(v.text[end]) & 0xC0) == 0x80) --end; // not inside a letter
+    return v.text.substr(0, end) + "\u2026";
+}
 std::string shortText(const Value& v) { // on a box
     switch (v.type) {
     case Type::Bool: return v.flag ? "yes" : "no";
@@ -156,7 +174,9 @@ bool FlowPanel::reload(EditorContext& ctx) {
 }
 
 void FlowPanel::rewrite(EditorContext& ctx) {
-    m_script = flow::writeScript(m_graph, ctx.flow.catalog(), std::filesystem::path(m_path).stem().string());
+    const std::string name = std::filesystem::path(m_path).stem().string();
+    m_copy = ctx.playing && watching(ctx); // what runs is what's shown
+    m_script = m_copy ? flow::writeWatched(m_graph, ctx.flow.catalog(), name, m_path) : flow::writeScript(m_graph, ctx.flow.catalog(), name);
     m_lines.clear();
     for (usize at = 0; at < m_script.text.size();) {
         const usize end = std::min(m_script.text.find('\n', at), m_script.text.size());
@@ -190,6 +210,7 @@ void FlowPanel::draw(EditorContext& ctx) {
             if (std::string p = ctx.flow.create(ctx.currentAssetFolder, static_cast<flow::Language>(pressed)); !p.empty()) ctx.selectedAsset = p;
         return;
     }
+    if (m_copy != (ctx.playing && watching(ctx))) rewrite(ctx);
     if (const int node = std::exchange(m_wanted, 0); m_graph.find(node)) {
         m_canvas.selected = {node};
         m_canvas.show(node);
@@ -211,6 +232,66 @@ void FlowPanel::draw(EditorContext& ctx) {
     }
 }
 
+bool FlowPanel::watching(const EditorContext& ctx) const { return ctx.flow.seen && ctx.flow.seen->watched.contains(m_path); }
+
+// The game can stop at an event or a step, once it's done with the frame. That takes watching.
+void FlowPanel::toggleStop(EditorContext& ctx) {
+    if (!ctx.flow.seen || !ctx.flow.watch) return;
+    std::set<int> nodes;
+    for (const int id : m_canvas.selected)
+        if (const Node* n = m_graph.find(id))
+            if (const NodeKind* k = ctx.flow.catalog().find(n->kind); k && k->role != NodeKind::Role::Value) nodes.insert(id);
+    std::set<int>& stops = ctx.flow.seen->stops[m_path];
+    const bool all = !nodes.empty() && std::ranges::all_of(nodes, [&](int id) { return stops.contains(id); });
+    if (ui::menuItem(all ? "Don't Stop Here" : "Stop Here", nullptr, false, !nodes.empty())) {
+        for (const int id : nodes) all ? static_cast<void>(stops.erase(id)) : static_cast<void>(stops.insert(id));
+        if (!all && !watching(ctx)) ctx.flow.watch(m_path, true);
+    }
+    ui::debugRect("flow.stop-here");
+}
+
+// What the watched graph just did is lit, and what its values are is beside them.
+void FlowPanel::drawLive(EditorContext& ctx, std::vector<NodeCanvas::Box>& boxes, std::vector<NodeCanvas::Wire>& wires) {
+    if (!ctx.flow.seen) return;
+    const FlowWatch& watch = *ctx.flow.seen;
+    if (const auto stops = watch.stops.find(m_path); stops != watch.stops.end())
+        for (NodeCanvas::Box& b : boxes) b.stop = stops->second.contains(b.id);
+    const FlowWatch::Object* o = ctx.playing && watching(ctx) ? watch.seen(m_path, ctx.selected) : nullptr;
+    if (!o) return;
+    constexpr double kLit = 0.3; // seconds of the game: what's done once can be seen
+    const auto lit = [&](double at) { return watch.clock - at < kLit; };
+    const auto came = [&](int id) -> const FlowWatch::Object::Came* {
+        const auto n = o->nodes.find(id);
+        return n != o->nodes.end() && lit(n->second.at) ? &n->second : nullptr;
+    };
+    const flow::Catalog& catalog = ctx.flow.catalog();
+    std::set<std::pair<int, int>> given; // outputs with a value that's new
+    for (NodeCanvas::Box& b : boxes) {
+        b.live = came(b.id) != nullptr;
+        const Node* n = m_graph.find(b.id);
+        const NodeKind* k = n ? catalog.find(n->kind) : nullptr;
+        if (!k) continue;
+        for (usize i = 0; i < k->outputs.size(); ++i) {
+            const auto v = o->values.find(std::pair(b.id, k->outputs[i].name));
+            const usize pin = k->ways.size() + i;
+            if (v == o->values.end() || pin >= b.outputs.size()) continue;
+            b.outputs[pin].shows = liveText(ctx, v->second.value);
+            if (lit(v->second.at)) given.insert({b.id, static_cast<int>(pin)});
+        }
+    }
+    for (NodeCanvas::Wire& w : wires) {
+        const Node* n = m_graph.find(w.from);
+        const NodeKind* k = n ? catalog.find(n->kind) : nullptr;
+        if (!k) continue;
+        if (static_cast<usize>(w.output) >= k->ways.size()) {
+            w.live = given.contains({w.from, w.output});
+            continue;
+        }
+        const auto *a = came(w.from), *b = came(w.to);
+        w.live = a && b && b->order > a->order;
+    }
+}
+
 void FlowPanel::drawTop(EditorContext& ctx, bool wide) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
@@ -224,6 +305,12 @@ void FlowPanel::drawTop(EditorContext& ctx, bool wide) {
         ui::debugRect("flow.add");
         ImGui::SameLine(0.0f, 4.0f);
         if (ui::iconButton("##fit", icons::kMaximize, m.inputHeight, "Show all of it", false, true)) m_canvas.showAll();
+        ImGui::SameLine(0.0f, 10.0f);
+    }
+    if (ctx.flow.watch) {
+        const bool on = watching(ctx);
+        if (ui::iconButton("##watch", icons::kEye, m.inputHeight, on ? "Stop watching" : "Watch it run: what it does lights up while the game plays, with its values", on, true)) ctx.flow.watch(m_path, !on);
+        ui::debugRect("flow.watch");
         ImGui::SameLine(0.0f, 10.0f);
     }
     ImGui::SetNextItemWidth(72.0f);
@@ -252,7 +339,12 @@ void FlowPanel::drawTop(EditorContext& ctx, bool wide) {
     ImGui::PushClipRect(at, {at.x + std::max(room, 0.0f), at.y + m.inputHeight}, true);
     ImGui::AlignTextToFramePadding();
     if (!m_notice.empty() && ImGui::GetTime() < m_noticeUntil) ImGui::TextColored(c.statusWarning.vec4(), "%s", m_notice.c_str());
-    else {
+    else if (ctx.playing && watching(ctx)) { // whose run it is
+        scene::EntityId who = scene::kNoEntity;
+        const bool any = ctx.flow.seen->seen(m_path, ctx.selected, &who);
+        const std::string name = any && ctx.scene->exists(who) ? ctx.scene->name(who) : std::string();
+        ImGui::TextColored((any ? c.statusOk : c.textMuted).vec4(), "%s", (!any ? "Nothing runs it yet" : name.empty() ? "Watching an object that's gone" : "Watching " + name).c_str());
+    } else {
         ui::PathFont font;
         ImGui::TextColored(c.textMuted.vec4(), "%s", std::filesystem::path(m_path).filename().string().c_str());
     }
@@ -333,10 +425,21 @@ void FlowPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
         }
         boxes.push_back(std::move(b));
     }
+    drawLive(ctx, boxes, wires);
     const NodeCanvas::Happened did = m_canvas.draw("##canvas", size, boxes, wires, "flow");
     if (did.opened && ImGui::GetWindowWidth() < kWide) m_view = View::Settings;
     if (did.opened) m_side = View::Settings;
-    if (locked(ctx)) return;
+    if (locked(ctx)) { // it can't be changed now, but the game can be told to stop
+        if (did.menu && !m_canvas.selected.empty() && ctx.flow.watch) {
+            const ImVec2 mouse = ImGui::GetIO().MousePos;
+            ui::openMenu("##stopMenu", mouse, mouse);
+        }
+        if (ui::beginPopup("##stopMenu")) {
+            toggleStop(ctx);
+            ui::endPopup();
+        }
+        return;
+    }
 
     if (!did.moved.empty()) {
         for (const int id : did.moved)
@@ -368,6 +471,7 @@ void FlowPanel::drawGraph(EditorContext& ctx, ImVec2 size) {
             }
             if (!(m_graph == before)) save(ctx, "Disconnect Nodes");
         }
+        toggleStop(ctx);
         ui::menuSeparator();
         if (ui::menuItem("Delete", "Del")) removeSelected(ctx);
         ui::endPopup();
@@ -791,7 +895,7 @@ void FlowPanel::drawCode(EditorContext& ctx) {
     ImGui::AlignTextToFramePadding();
     if (m_script.problems.empty()) {
         ui::PathFont font;
-        ImGui::TextColored(c.textMuted.vec4(), "%s", file.filename().string().c_str());
+        ImGui::TextColored(c.textMuted.vec4(), "%s", m_copy ? "What runs while it's watched" : file.filename().string().c_str());
     } else {
         ImGui::TextColored(c.statusError.vec4(), "%s", "Not written: see Settings");
     }

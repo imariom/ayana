@@ -220,8 +220,26 @@ NodeCanvas::Happened NodeCanvas::draw(const char* id, ImVec2 size, std::span<con
         };
         for (usize i = 0; i < b.inputs.size(); ++i) pin(static_cast<int>(i), false);
         for (usize i = 0; i < b.outputs.size(); ++i) pin(static_cast<int>(i), true);
+        if (b.stop) {
+            dl->AddCircleFilled(a, std::max(6.0f * m_zoom, 4.0f), c.statusError.u32());
+            dl->AddCircle(a, std::max(6.0f * m_zoom, 4.0f), c.bgInput.u32(), 0, 1.5f);
+            ui::debugRect(std::format("{}.stop.{}", debugName, b.id), a - ImVec2(4.0f, 4.0f), a + ImVec2(4.0f, 4.0f));
+        }
         ImGui::PopID();
     }
+
+    // What values are now: over everything, beside the pin they come from.
+    for (const Box& b : boxes)
+        for (usize i = 0; i < b.outputs.size() && m_zoom > 0.45f; ++i) {
+            const std::string& shows = b.outputs[i].shows;
+            if (shows.empty()) continue;
+            const float fs = m.fontCaption * m_zoom;
+            const ImVec2 p = screen(pinAt(b, static_cast<int>(i), true)) + ImVec2(9.0f, -8.0f) * m_zoom, text = ui::textSize(fonts().mono, fs, shows), z = p + text + ImVec2(8.0f, 3.0f) * m_zoom;
+            dl->AddRectFilled(p, z, c.bgPanel.u32(), m.radiusButton * 0.5f);
+            dl->AddRect(p, z, c.statusOk.u32(), m.radiusButton * 0.5f);
+            ui::drawText(dl, fonts().mono, fs, p + ImVec2(4.0f, 1.5f) * m_zoom, c.textPrimary.u32(), shows);
+            ui::debugRect(std::format("{}.shows.{}.{}", debugName, b.id, i), p, z);
+        }
 
     if (mark && m_moving) dl->AddLine(screen(mark->first), screen(mark->second), c.brand.u32(), 3.0f);
     if (m_moving) {

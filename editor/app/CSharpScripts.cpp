@@ -31,7 +31,7 @@ bool EditorApp::projectHasCSharp() const {
 // Applies a finished build (on the main thread): located errors in the Console, the status bar event, then the
 // new code: a hot reload while playing (D-058), else a load (classes for the Inspector).
 bool EditorApp::applyCSharpBuild(const dotnet::BuildResult& r) {
-    const std::filesystem::path root = m_project->root;
+    const std::filesystem::path root = m_csharpRoot;
     ScriptReloadEvent e;
     e.language = "C#";
     e.files = {"C# scripts"};
@@ -117,7 +117,7 @@ void EditorApp::startCSharpBuild() {
     e.language = "C#";
     e.files = {"C# scripts"};
     m_bus.publish(e);
-    m_csharpBuild = std::async(std::launch::async, [root = m_project->root] {
+    m_csharpBuild = std::async(std::launch::async, [root = m_csharpRoot = codeRoot(flow::Language::CSharp)] {
         return dotnet::buildGame(root, dotnet::managedFolder());
     });
 #endif
@@ -141,17 +141,18 @@ bool EditorApp::compileCSharp(bool force) {
         m_csharpBuild.wait();
         pollCSharpBuild();
     }
-    const std::filesystem::path root = m_project->root;
-    if (!dotnet::hasCSharpScripts(root)) {
+    if (!dotnet::hasCSharpScripts(m_project->root)) {
         m_ctx.csharpClasses.clear();
         m_ctx.csharpStatus = "No C# scripts yet: add a .cs file under Assets";
         m_csharpFailed = false;
         return true;
     }
+    const std::filesystem::path root = codeRoot(flow::Language::CSharp);
+    const bool other = std::exchange(m_csharpRoot, root) != root; // a graph is watched now, or no longer
     const bool stale = dotnet::gameAssemblyStale(root, dotnet::managedFolder());
     // Nothing changed since the last attempt: the loaded code (or the last build's errors) still stands.
-    if (!force && m_csharpFailed) return false;
-    if (!force && !stale && m_csharp && m_csharp->loaded()) return true;
+    if (!force && !other && m_csharpFailed) return false;
+    if (!force && !other && !stale && m_csharp && m_csharp->loaded()) return true;
     if (stale || force) {
         ScriptReloadEvent e;
         e.language = "C#";

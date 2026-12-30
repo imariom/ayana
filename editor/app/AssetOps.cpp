@@ -296,6 +296,7 @@ void EditorApp::openDiagnostic(const Diagnostic& d) {
         const fs::path inside = fileError || rootError ? fs::path() : real.lexically_relative(root);
         if (!inside.empty() && *inside.begin() != "..") file = m_project->root / inside;
     }
+    if (Diagnostic there = d; flowPlace(file, there)) return openFlow(m_assets.assetPath(file), there.line);
     if (file.extension() == ".flow" && m_assets.isOpen())
         if (const std::string path = m_assets.assetPath(file); !path.empty()) return openFlow(path, d.line);
     if (!m_prefs.scriptEditor.empty()) {

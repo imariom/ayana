@@ -25,6 +25,7 @@ public:
         bool wired = false;
         std::string value; // of an input with no wire: shown beside its name
         bool step = false; // what happens next, and not a value: drawn as an arrow, and wired only to another such. Many wires can go into one
+        std::string shows; // of an output: what it is now, over the wire
     };
     struct Box {
         int id = 0; // over 0
@@ -36,6 +37,7 @@ public:
         std::string tip;
         bool low = false;  // its one input and its one output are on the title row, without names (D-412)
         bool live = false; // it's what the game does now
+        bool stop = false; // the game stops here
     };
     struct Wire {
         int from = 0, output = 0, to = 0, input = 0;

@@ -81,7 +81,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -1294,6 +1294,115 @@ void EditorApp::debugWorkflow() {
             openDiagnostic(d);
         });
         w.then(4, [this, expect] { expect(m_flowPanel->canvas().selected == std::set{3}, "a line of the file leads to its node"); });
+    }
+
+    if (name == "flow-watch") { // a graph is watched while the game plays (D-429): the same in Lua, C# and C++
+        static scene::EntityId object;
+        static const std::string kGraph = R"(flow 1
+language LANGUAGE
+
+variable count number 0
+
+variable big bool false
+
+node 1 update 0 0
+  then -> 2
+node 2 change 240 0
+  variable = "count"
+  by = 1
+  then -> 3
+node 3 if 480 0
+  condition <- 5 result
+  then -> 4
+node 4 set 720 0
+  variable = "big"
+  value = true
+node 5 greater 240 160
+  a <- 6 result
+  b = 3
+node 6 get 0 160
+  variable = "count"
+)";
+        struct One {
+            const char* language;
+            std::string graph, script;
+        };
+        static const std::vector<One> all{{"lua", "Scripts/WatchLua.flow", "Assets/Scripts/WatchLua.lua"},
+#if AYANA_HAS_DOTNET
+                                          {"csharp", "Scripts/WatchCs.flow", "Assets/Scripts/WatchCs.cs"},
+#endif
+                                          {"cpp", "Scripts/WatchCpp.flow", "Source/WatchCpp.cpp"}};
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto seen = [this](usize i) { return m_flowWatch.seen(all[i].graph, object); };
+        for (usize i = 0; i < all.size(); ++i) {
+            const std::string is = all[i].language;
+            w.then(8, [this, expect, read, i, is] { // Stop has brought the Scene view back
+                std::string text = kGraph;
+                text.replace(text.find("LANGUAGE"), 8, all[i].language);
+                std::ofstream(m_assets.absolutePath(all[i].graph), std::ios::binary) << text;
+                applyAssetChanges(m_assets.refresh());
+                expect(read(all[i].script).find("Written by Flow") != std::string::npos, is + ": the graph has its script");
+                object = m_scene.create("Counter " + is);
+                const auto runs = m_ctx.flow.script(all[i].graph);
+                if (runs) scene::addScript(m_scene, object, runs->first, runs->second);
+                m_commands.markEdit("Counter");
+                openFlow(all[i].graph, 0);
+                openFloatingPanel("Flow", {1410.0f, 60.0f}, {1360.0f, 780.0f});
+            });
+            w.then(10, [] {});
+            click("flow.watch");
+            w.then(3, [this, expect, i, is] {
+                expect(m_flowWatch.watched.contains(all[i].graph), is + ": the eye watches it");
+                m_ctx.selectOnly(object);
+                play(); // waits for the build
+                expect(m_ctx.playing, is + ": it plays");
+            });
+            w.then(8, [this, i] { openFlow(all[i].graph, 0); }); // Play brought the Game view to the front
+            w.until([seen, i] { const auto* o = seen(i); return o && o->nodes.contains(4); });
+            w.then(10, [this, expect, seen, read, i, is] {
+                const auto* o = seen(i);
+                const auto value = o ? o->values.find(std::pair(6, std::string("result"))) : decltype(o->values.end()){};
+                expect(o && o->nodes.contains(1) && o->nodes.contains(4), is + ": it says which nodes it came to");
+                expect(o && value != o->values.end() && value->second.value.number > 3.0, is + ": and what a value is");
+                expect(w.find("flow.shows.6.0") && w.find("flow.shows.5.0"), is + ": the values are beside their pins");
+                expect(m_flowPanel->script().text.find("is watched") != std::string::npos, is + ": what runs is what's shown");
+                expect(read(all[i].script).find("low.at(") == std::string::npos && read(all[i].script).find("flow::at(") == std::string::npos, is + ": the script itself is as it was");
+            });
+            click("flow.box.4", ImGuiMouseButton_Right);
+            click("flow.stop-here");
+            w.until([this] { return m_ctx.paused; });
+            w.then(6, [this, expect, is] {
+                expect(m_ctx.paused && m_flowPanel->canvas().selected == std::set{4} && m_ctx.selected == object, is + ": the game stops at a node, and shows it");
+                expect(w.find("flow.stop.4") != nullptr, is + ": which has a mark");
+            });
+            click("flow.watch"); // not watched any more: no stop either, and the game goes on with its own script
+            w.then(2, [this, expect, i, is] {
+                expect(!m_flowWatch.watched.contains(all[i].graph) && m_flowWatch.stops.empty(), is + ": the eye again stops watching");
+                m_ctx.paused = false;
+            });
+            w.until([this] {
+#if AYANA_HAS_DOTNET
+                if (m_csharpBuild.valid()) return false;
+#endif
+                return !m_cppBuild.valid();
+            });
+            static u64 before = 0;
+            w.then(5, [seen, i] { before = seen(i) ? seen(i)->order : 0; });
+            w.then(12, [this, expect, seen, i, is] {
+                expect(m_ctx.playing && !m_ctx.paused && seen(i) && seen(i)->order == before, is + ": then nothing is said");
+                stop();
+                // An error in the script leads to its node.
+                const std::string text = readTextFile(m_project->root / all[i].script).value_or(std::string());
+                Diagnostic d;
+                d.file = (m_project->root / all[i].script).string();
+                d.line = static_cast<u32>(std::ranges::count(std::string_view(text).substr(0, text.find("+= 1")), '\n')) + 1;
+                openDiagnostic(d);
+            });
+            w.then(4, [this, expect, i, is] {
+                expect(m_flowPanel->path() == all[i].graph && m_flowPanel->canvas().selected == std::set{2}, is + ": a line of the script leads to its node");
+                m_scene.destroy(object);
+            });
+        }
     }
 
     if (name == "code-assist") { // "Fix with AI" and "Explain" with the mock provider (D-424): the same in Lua, C# and C++

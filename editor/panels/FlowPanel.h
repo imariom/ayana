@@ -52,6 +52,7 @@ private:
     ImVec2 m_addAt{};
     std::optional<NodeCanvas::Loose> m_loose; // what a node that's added is connected to
     int m_wanted = 0;
+    bool m_copy = false; // the script here is the copy that's watched
     int m_shownNode = 0; // the one whose lines the code came to
 
     // Which of a box's pins is what. A step's first input is where it's come to; ways out are before what it gives.
@@ -70,6 +71,9 @@ private:
     void wireUp(EditorContext& ctx, const NodeCanvas::Happened& did);
     void removeSelected(EditorContext& ctx);
     void duplicateSelected(EditorContext& ctx);
+    bool watching(const EditorContext& ctx) const; // the graph is
+    void toggleStop(EditorContext& ctx);
+    void drawLive(EditorContext& ctx, std::vector<NodeCanvas::Box>& boxes, std::vector<NodeCanvas::Wire>& wires);
     void drawTop(EditorContext& ctx, bool wide);
     void drawNotes(EditorContext& ctx);
     void drawGraph(EditorContext& ctx, ImVec2 size);

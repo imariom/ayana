@@ -127,6 +127,7 @@ add_executable(ayana-editor
     app/BuiltinAssets.cpp
     app/FileOps.cpp
     app/FlowFiles.cpp
+    app/FlowWatching.cpp
     app/checks/PanelChecks.cpp
     app/checks/WorkflowChecks.cpp
     app/checks/LongSessionChecks.cpp app/checks/ProceduralChecks.cpp app/checks/SkinChecks.cpp

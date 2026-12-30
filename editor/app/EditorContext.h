@@ -46,6 +46,7 @@ struct FetchedPackage;
 
 namespace ayana::editor {
 
+class FlowWatch;
 class EditorCommands;
 struct ProfilerData;
 
@@ -437,6 +438,8 @@ struct EditorContext {
         std::function<FlowWritten(const std::string& path, const flow::Graph& graph)> look; // as `save` would do, without writing; no problems in it
         std::function<std::string(const FlowWritten&)> trouble; // why it isn't written, or ""; its problems aside
         std::function<std::optional<std::pair<scene::ScriptLanguage, std::string>>(const std::string& path)> script; // what an object runs; none yet
+        FlowWatch* seen = nullptr;                                    // of the graphs that are watched (D-429)
+        std::function<void(const std::string& path, bool on)> watch;  // while it's on, a copy of its script runs that says what it does
     } flow;
 
     Packages* packages = nullptr; // the project's packages (D-406)
