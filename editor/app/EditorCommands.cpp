@@ -1285,6 +1285,7 @@ fs::path EditorCommands::stagingDir() const {
 }
 
 void EditorCommands::recordMove(const fs::path& from, const fs::path& to) {
+    if (onFileMoved) onFileMoved(from, to);
     if (playing()) return;
     FileOp op;
     op.kind = FileOp::Kind::Move;
@@ -1363,6 +1364,7 @@ void EditorCommands::applyFiles(const std::vector<FileOp>& ops, bool undo) {
             const fs::path& a = undo ? op.to : op.from;
             const fs::path& b = undo ? op.from : op.to;
             if (!moveWithMeta(a, b, error)) log::error("{} failed: {}", undo ? "Undo" : "Redo", error);
+            else if (onFileMoved) onFileMoved(a, b);
             return;
         }
         const std::optional<std::string>& text = undo ? op.before : op.after;

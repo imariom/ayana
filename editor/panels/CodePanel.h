@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <memory>
 #include <set>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -26,9 +27,14 @@ public:
     std::vector<std::string> unsaved() const; // the names of the files that have changes
     bool saveAll(EditorContext& ctx);         // false when one couldn't be written
 
+    void moved(const std::filesystem::path& from, const std::filesystem::path& to); // a file, or a folder with files that are open
+    std::vector<std::pair<std::filesystem::path, std::string>> changes() const;     // every file with changes, and its text here
+    void restore(const std::filesystem::path& file, const std::string& text);       // opens it with this text, not saved
+
     // For scripted checks.
     const CodeBuffer* buffer() const { return m_shown < m_files.size() ? &m_files[m_shown]->text : nullptr; }
     usize files() const { return m_files.size(); }
+    bool gone() const { return m_shown < m_files.size() && m_files[m_shown]->gone; }
     usize folded() const { return m_shown < m_files.size() ? m_files[m_shown]->folded.size() : 0; }
 
 private:
@@ -62,6 +68,8 @@ private:
     void drawText(EditorContext& ctx, File& f, ImVec2 size);
     void drawFoot(File& f);
     void drawCloseDialog(EditorContext& ctx);
+    void drawNew(EditorContext& ctx); // the menu of the "+"
+    void create(EditorContext& ctx, CodeLanguage language);
     void keys(EditorContext& ctx, File& f, int pageLines);
     void find(File& f, bool back, bool stay = false); // the next place, or the one before; stay: the one here counts
     void openFind(File& f, bool replace);
@@ -86,6 +94,7 @@ private:
     usize m_closing = SIZE_MAX;
     bool m_askClose = false;
     char m_goTo[16] = {};
+    char m_newName[64] = {};
 };
 
 } // namespace ayana::editor

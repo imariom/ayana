@@ -37,6 +37,7 @@ public:
     void replaceAll(std::string_view file);
 
     CodeLanguage language() const { return m_language; }
+    void setLanguage(CodeLanguage language) { m_language = language; }
     const std::vector<std::string>& lines() const { return m_lines; }
     std::string text(CodeRange range) const; // with "\n"
     CodePos end() const;

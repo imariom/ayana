@@ -936,15 +936,15 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
 Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the same priority**: no task is done with one of them alone. How each is built, and what's left out:
 [docs/milestones/write-plan.md](docs/milestones/write-plan.md).
 
-- [ ] **8.1 The Code panel** `[2D]` `[3D]` `[L]`
+- [x] **8.1 The Code panel** `[2D]` `[3D]` `[L]`
   - Why: small changes to a script without leaving the editor
-  - Current state: scripts open in an outside editor
+  - Current state: done on 2026-12-30 (D-418)
   - Done when: a Lua, a C# and a C++ script are each made, written, saved and found again in the panel, and unsaved work comes back after a crash
   - Depends on: none
   - Approach: a text model of our own (D-418), and a panel that draws it
   - [x] a. The text: lines, cursors, undo, blocks, finding, and the colors of each language (D-418)
   - [x] b. The panel: tabs, writing, saving, find and replace, folding
-  - [ ] c. New scripts, unsaved work kept, and opening files in it
+  - [x] c. New scripts from the panel, unsaved work kept, and renamed files followed
 
 - [ ] **8.2 Help while writing, in Lua, C# and C++** `[2D]` `[3D]` `[XL]`
   - Why: the engine's functions are found by typing, and mistakes are seen before the game runs

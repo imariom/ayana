@@ -422,7 +422,8 @@ private:
 
     // The recovery copy of unsaved work (D-093, RecoveryUi.cpp).
     bool recoveryEnabled() const;
-    void writeRecovery();            // now, if there's unsaved work (not during Play)
+    void writeRecovery();            // now, if there's unsaved work (during Play: only code)
+    std::vector<Recovery::Copy::Code> unsavedCode() const;
     void updateRecovery(float dt);   // every frame: on time, and gone once saved
     bool restoreRecovery();          // the first of m_foundCopies
     void drawRecoveryDialog();
@@ -439,7 +440,7 @@ private:
         if (m_options.screenshotPath.empty()) m_running = false;
     }
     std::vector<Recovery::Found> m_foundCopies; // from sessions that didn't close properly
-    std::string m_recoveryText;                 // what the copy holds
+    Recovery::Copy m_recoveryCopy;              // what the copy holds
     bool m_recoveryFailed = false;
     void updateWindowTitle();
     bool m_sceneJustOpened = false; // until the next frame: what Scatters and Roads place then is part of opening it (D-296)

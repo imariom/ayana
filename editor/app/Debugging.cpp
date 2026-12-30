@@ -8,6 +8,9 @@
 
 #include "ParticlePresets.h"
 #include "EditorApp.h"
+#include "../panels/CodePanel.h"
+
+#include <ayana/core/Files.h>
 #include "UiKinds.h"
 #include "Widgets.h"
 
@@ -372,6 +375,7 @@ namespace ayana::editor {
 // --debug-recovery <stage> (D-093; on a project copy; tests/editor/test_recovery.py runs the stages):
 //   crash-edit   an unsaved object, kept by the timer, then the process dies
 //   crash-play   an unsaved object, kept as Play starts, then the process dies mid-game
+//   crash-code, restore-code   the same with a script in the Code panel, written while the game plays (D-418)
 //   show         what an earlier crash left: the dialog stays up (for --screenshot)
 //   restore      restores it, checks the file on disk is untouched, saves, and the copy goes
 void EditorApp::debugRecovery(u64 frame) {
@@ -385,6 +389,34 @@ void EditorApp::debugRecovery(u64 frame) {
         std::ifstream f(m_scenePath, std::ios::binary);
         return std::string(std::istreambuf_iterator<char>(f), {}).find("Recovered Cube") != std::string::npos;
     };
+    // The same for code: in a clean scene, written while the game plays.
+    if (stage.ends_with("-code")) {
+        const std::filesystem::path script = m_project->root / "Assets/Scripts/coin.lua";
+        const auto saved = [&] { return readTextFile(script).value_or(std::string()).starts_with("-- kept"); };
+        const auto shown = [&] { return m_codePanel->buffer() && m_codePanel->buffer()->dirty() && m_codePanel->buffer()->file().starts_with("-- kept"); };
+        if (stage == "crash-code") {
+            if (frame == 10) play();
+            if (frame == 14) m_codePanel->restore(script, "-- kept\n" + readTextFile(script).value_or(std::string()));
+            if (frame == 16) updateRecovery(Recovery::kIntervalSeconds + 1.0f);
+            if (frame == 20) {
+                log::info("recovery: code kept {}, playing {}, in the file {}; now the process dies", m_recovery.hasCopy(), m_ctx.playing, saved());
+                std::fflush(nullptr);
+#if defined(_MSC_VER)
+                _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
+                std::abort();
+            }
+            return;
+        }
+        if (frame == 12) {
+            const usize found = m_foundCopies.size();
+            const bool ok = restoreRecovery();
+            log::info("recovery: found {}, code restored {}, in the file {}, scene dirty {}", found, ok && shown(), saved(), m_commands.dirty());
+        }
+        if (frame == 22) m_codePanel->saveAll(m_ctx);
+        if (frame == 28) log::info("recovery: code after Save: in the file {}, copy {}", saved(), m_recovery.hasCopy());
+        return;
+    }
     if (stage.starts_with("crash")) {
         if (frame == 10) {
             const scene::EntityId cube = m_commands.create(EditorCommands::Create::Cube);

@@ -646,6 +646,35 @@ void EditorApp::debugWorkflow() {
         w.then(6, [expect] { expect(w.find("code.dont-save") != nullptr, "closing a file with changes asks first"); });
         click("code.dont-save");
         w.then(4, [this, expect, read, all] { expect(m_codePanel->files() == 2 && read(all[0].file) == all[0].text, "and without saving, the file stays as it was"); });
+        // A new script in each language, with a name, from the panel's "+".
+        struct Made {
+            const char *item, *file, *has;
+        };
+        for (const Made& one : {Made{"code.new.lua", "Assets/Scripts/Lamp Post.lua", "function on_start(self)"}, Made{"code.new.csharp", "Assets/Scripts/LampPost.cs", "public class LampPost : Behaviour"}, Made{"code.new.cpp", "Source/LampPost.cpp", "struct LampPost : Behaviour"}}) {
+            click("code.new");
+            w.then(4, [] {});
+            type("Lamp Post");
+            click(one.item);
+            w.then(6, [this, expect, read, one] {
+                expect(read(one.file).find(one.has) != std::string::npos && m_codePanel->buffer()->file() == read(one.file), std::string(one.file) + " is made and open");
+            });
+        }
+        // An open file that's renamed stays open under its new name, and undo takes it back.
+        w.then(2, [this, root] {
+            m_codePanel->openFile(root() / "Assets/Scripts/Lamp Post.lua");
+            m_ctx.files.rename(root() / "Assets/Scripts/Lamp Post.lua", "lamp.lua");
+        });
+        w.then(60, [this, expect] {
+            expect(w.find("code.tab.lamp.lua") && !w.find("code.tab.Lamp Post.lua") && !m_codePanel->gone(), "a renamed file is followed");
+            m_commands.undo();
+        });
+        w.then(60, [this, expect] { expect(w.find("code.tab.Lamp Post.lua") && !m_codePanel->gone(), "and back, with undo"); });
+        w.then(2, [this, root] { m_ctx.files.remove({root() / "Assets/Scripts/Lamp Post.lua"}); });
+        w.then(60, [this, expect] {
+            expect(w.find("code.tab.Lamp Post.lua") && m_codePanel->gone(), "a deleted one stays open, and is said to be gone");
+            m_commands.undo();
+        });
+        w.then(60, [this, expect] { expect(!m_codePanel->gone(), "until undo brings it back"); });
         // Running: it can be saved while the game plays.
         w.then(2, [this] { play(); });
         click("code.tab.Written.cs");
