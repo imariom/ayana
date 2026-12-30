@@ -4,6 +4,7 @@
 // <settings folder>/editor-settings.txt. Scripted runs and screenshots ignore
 // them (defaults) so their output stays the same on every machine.
 
+#include "../panels/CodeLook.h"
 #include "Theme.h"
 
 #include "Shortcuts.h"
@@ -54,6 +55,7 @@ struct Preferences {
     float snapMove = 0.5f;
     float snapAngle = 15.0f;
     float snapScale = 0.1f;
+    CodeLook codeLook; // the Code panel (D-422)
     // External tools ("" = the system's default application)
     std::string scriptEditor;
     std::string imageEditor;

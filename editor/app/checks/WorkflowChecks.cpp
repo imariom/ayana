@@ -685,6 +685,65 @@ void EditorApp::debugWorkflow() {
         type("name");
         chord(ImGuiKey_None, ImGuiKey_Enter);
         w.then(4, [this, expect] { expect(m_codePanel->buffer()->language() == CodeLanguage::Lua, "or detected from the name"); });
+        // The size of the letters, by the keys and the wheel, never past the largest or the smallest (D-422).
+        static CodeLook usual;
+        const ImGuiKey mod = ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+        w.then(1, [this] { usual = m_ctx.codeLook; });
+        click("code.line-1");
+        chord(mod, ImGuiKey_Equal);
+        chord(mod, ImGuiKey_Equal);
+        w.then(3, [this, expect] { expect(m_ctx.codeLook.size == CodeLook::kUsual + 2.0f, "Ctrl or Cmd with + makes the letters larger"); });
+        chord(mod, ImGuiKey_Minus);
+        w.then(3, [this, expect] { expect(m_ctx.codeLook.size == CodeLook::kUsual + 1.0f, "and with - smaller"); });
+        chord(mod, ImGuiKey_0);
+        w.then(3, [this, expect] { expect(m_ctx.codeLook.size == CodeLook::kUsual, "and with 0 as they were"); });
+        for (const float turn : {60.0f, -60.0f}) {
+            w.then(2, [mod, turn] {
+                ImGui::GetIO().AddKeyEvent(mod, true);
+                ImGui::GetIO().AddMouseWheelEvent(0.0f, turn);
+            });
+            w.then(3, [this, expect, mod, turn] {
+                expect(m_ctx.codeLook.size == (turn > 0.0f ? CodeLook::kLargest : CodeLook::kSmallest), "the wheel changes it too, and stops at the end");
+                ImGui::GetIO().AddKeyEvent(mod, false);
+            });
+        }
+        chord(mod, ImGuiKey_0);
+        // The map: a click goes there, and a right click on it changes it.
+        w.then(2, [this, write] {
+            std::string text;
+            for (int i = 0; i < 600; ++i) text += "local value_" + std::to_string(i) + " = " + std::to_string(i) + "\n";
+            write("Assets/Scripts/long.lua", text);
+            m_codePanel->openFile(m_project->root / "Assets/Scripts/long.lua");
+        });
+        w.then(6, [this, expect] { expect(w.find("code.map") && m_codePanel->scroll() == 0.0f, "a long file has a map"); });
+        click("code.map");
+        w.then(4, [this, expect] { expect(m_codePanel->scroll() > 500.0f, "a click in its middle goes there"); });
+        const auto mapMenu = [button, click](const char* item) {
+            w.then(3, [] {
+                if (const ui::DebugRect* map = w.find("code.map")) ImGui::GetIO().AddMousePosEvent((map->min.x + map->max.x) * 0.5f, map->min.y + 40.0f);
+            });
+            w.then(3, [button] { button(ImGuiMouseButton_Right, true); });
+            w.then(3, [button] { button(ImGuiMouseButton_Right, false); });
+            w.then(6, [] {});
+            click(item);
+            w.then(4, [] {});
+        };
+        mapMenu("code.map.left");
+        w.then(2, [this, expect] {
+            const ui::DebugRect *map = w.find("code.map"), *text = w.find("code.text");
+            expect(m_ctx.codeLook.mapLeft && map && text && map->max.x <= text->min.x, "it can be at the left");
+        });
+        mapMenu("code.map.wide");
+        mapMenu("code.map.blocks");
+        mapMenu("code.map.always");
+        w.then(2, [this, expect] { expect(m_ctx.codeLook.mapWidth == CodeLook::kWide && m_ctx.codeLook.mapBlocks && !m_ctx.codeLook.mapViewAlways, "wider, of blocks, and its mark only under the mouse"); });
+        mapMenu("code.map.show");
+        w.then(2, [this, expect] {
+            expect(!m_ctx.codeLook.map && !w.find("code.map"), "or away");
+            m_ctx.codeLook = usual;
+        });
+        click("code.close.long.lua");
+        click("code.tab.written.lua");
         // Closing one with changes asks.
         click("code.line-1");
         type("x");

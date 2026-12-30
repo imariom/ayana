@@ -4150,6 +4150,16 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-422 The Code panel's map, and the size of its letters (2026-12-30, TODO 8.9)
+
+* **The map is drawn from the text's own colors,** a line in 4 pixels: small letters, or a block for each word. Only the lines in it are drawn, so a long file costs no more than a short one.
+  What's wrong, what was found and what's selected are marked on it.
+* **It's the user's to set,** in Preferences > Code and with a right click on it: shown or not, its side, its width, letters or blocks, and whether the part in view is marked always or only
+  under the mouse. In a panel too narrow for both, the text keeps the room.
+* **The letters have a size of their own,** from 8 to 32, apart from the Console's: Ctrl (Cmd on macOS) with +, - and 0, or with the wheel. The line at the top stays there.
+* **The pictures on the tabs are Ayana's own drawings** in the colors the FileSystem panel has for each kind of file, not the languages' logos, which have owners.
+* **Preferences' page "Scripting (Lua)" is "Code" now:** what's there is for every language.
+
 ## D-421 The Code panel's foot, and the box it opens (2026-12-30, TODO 8.9)
 
 * **One box for everything:** each button at the foot (errors and warnings, line and column, indent, line ends, language) opens the same box at the top of the text. What's typed makes its list

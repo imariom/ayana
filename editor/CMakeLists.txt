@@ -182,6 +182,7 @@ add_executable(ayana-editor
     panels/CodePanel.cpp
     panels/CodePanelBar.cpp
     panels/CodePanelHelp.cpp
+    panels/CodePanelMap.cpp
     panels/MaterialGraphPanel.cpp
     panels/ShaderSettings.cpp
     panels/SpriteSkinEdit.cpp

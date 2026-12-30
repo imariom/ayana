@@ -356,11 +356,14 @@ its name and clip, Start and Any are pills, a transition is a line with an arrow
 Playing: green edge.
 
 **Code** (D-418). The open files as tabs on the first line, the shown one on `bg.input`, with a dot while there's something to save; Save and Find at the right. The text is on `bg.input`
-in JetBrains Mono, a point larger than logs, with line numbers in `text.faint` (the cursor's line in `text.secondary`) and an arrow to fold a block under the mouse. Words are colored by
+in JetBrains Mono, 13px (8 to 32, the user's choice), with line numbers in `text.faint` (the cursor's line in `text.secondary`) and an arrow to fold a block under the mouse. Words are colored by
 `codeKeyword`, `codeConstant`, `codeType`, `codeFunction`, `codeString`, `codeNumber`, `codeComment` and `codeDirective`; behind them `codeSelection`, `codeFound` and `codeLine`. The foot (D-421)
 has buttons in `text.muted`, on `bg.hover` under the mouse: the errors and warnings at the left (their icons in `status.error` and `status.warning` when there are any), and at the right the line and column,
 the indent, how lines end and the language. Each opens the same card at the top of the text, a menu's colors, 480px: a field, and under it at most 12 rows, the chosen one on `codeSelection`, a check at what's
 in use. Find is a card of up to 420px that floats at the text's top right, its arrow opens the line that replaces, and the text starts below it.
+The map (D-422) is beside the text on `bg.input`, 110px wide (70 to 160), a line in 4px, in the words' colors. The part in view is `text.muted` at 16% (25% under the mouse, 32% while dragged); a mistake is a
+5px strip at its edge in `status.error` or `status.warning`. A file's tab begins with its kind in 15px: a planet with a moon for Lua, a hexagon with its letters for C# and C++, an icon for the rest, in
+`icon.lua`, `icon.csharp` and `icon.cpp`.
 Help (D-420): the list at the cursor is a menu's card, 520px, of at most 9 rows in the text's font: the name in its color, its type in `text.muted`, the chosen row on `codeSelection`, and
 its description under a line. What a call takes is a card above the line, the part being written on `codeSelection`. A mistake has a wave under it and its line number colored,
 `status.error` or `status.warning`; its message is a tooltip.

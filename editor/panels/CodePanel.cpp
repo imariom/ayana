@@ -1,4 +1,5 @@
 #include "CodePanel.h"
+#include "FileSystemPanel.h"
 
 #include "GraphParts.h"
 
@@ -25,7 +26,7 @@ using Step = CodeBuffer::Step;
 namespace {
 
 constexpr std::uintmax_t kLargest = 4 * 1024 * 1024; // bytes
-constexpr float kPad = 10.0f, kFoldWidth = 14.0f;
+constexpr float kPad = 10.0f, kFoldWidth = 14.0f, kLogo = 15.0f;
 
 usize at(int i) { return static_cast<usize>(i); }
 
@@ -33,22 +34,6 @@ std::optional<std::string> readAll(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
     if (!in) return std::nullopt;
     return std::string(std::istreambuf_iterator<char>(in), {});
-}
-
-ImU32 colorOf(CodeToken t) {
-    const ThemeColors& c = colors();
-    switch (t) {
-    case CodeToken::Keyword: return c.codeKeyword.u32();
-    case CodeToken::Constant: return c.codeConstant.u32();
-    case CodeToken::Type: return c.codeType.u32();
-    case CodeToken::Function: return c.codeFunction.u32();
-    case CodeToken::String: return c.codeString.u32();
-    case CodeToken::Number: return c.codeNumber.u32();
-    case CodeToken::Comment: return c.codeComment.u32();
-    case CodeToken::Directive: return c.codeDirective.u32();
-    case CodeToken::Plain: break;
-    }
-    return c.textPrimary.u32();
 }
 
 // Letters lie on a grid: a tab goes to its next stop, and every other letter takes one place.
@@ -73,9 +58,44 @@ int columnAt(std::string_view line, float place, int tab) { // the letter whose 
     return static_cast<int>(i);
 }
 
+// The kind of file, as a picture: a planet with its moon for Lua, a badge with its letters for C# and C++, and the FileSystem panel's for the rest.
+void drawLogo(ImDrawList* dl, const std::string& name, ImVec2 center) {
+    const FileSystemPanel::FileIcon icon = FileSystemPanel::iconFor(name);
+    if (!icon.label) return ui::drawIcon(dl, icon.icon, center, kLogo - 1.0f, icon.color);
+    const ImU32 on = colors().bgInput.u32(); // what's cut out of it
+    if (codeLanguageOf(name) == CodeLanguage::Lua) {
+        const ImVec2 planet{center.x - 0.8f, center.y + 0.8f};
+        dl->AddCircleFilled(planet, 5.8f, icon.color, 32);
+        dl->AddCircleFilled({planet.x + 2.1f, planet.y - 2.1f}, 1.8f, on, 24);
+        dl->AddCircleFilled({center.x + 5.6f, center.y - 5.6f}, 1.7f, icon.color, 24);
+        return;
+    }
+    dl->AddNgonFilled(center, kLogo * 0.54f, icon.color, 6);
+    const std::string_view label = icon.label;
+    const float size = label.size() > 2 ? 6.5f : 8.0f;
+    const ImVec2 room = ui::textSize(fonts().semibold, size, label);
+    ui::drawText(dl, fonts().semibold, size, {center.x - room.x * 0.5f, center.y - room.y * 0.5f}, on, label);
+}
+
 bool pressed(ImGuiKeyChord chord) { return ImGui::IsKeyChordPressed(chord, ImGuiInputFlags_Repeat); }
 
 } // namespace
+
+Color CodePanel::tokenColor(CodeToken t) {
+    const ThemeColors& c = colors();
+    switch (t) {
+    case CodeToken::Keyword: return c.codeKeyword;
+    case CodeToken::Constant: return c.codeConstant;
+    case CodeToken::Type: return c.codeType;
+    case CodeToken::Function: return c.codeFunction;
+    case CodeToken::String: return c.codeString;
+    case CodeToken::Number: return c.codeNumber;
+    case CodeToken::Comment: return c.codeComment;
+    case CodeToken::Directive: return c.codeDirective;
+    case CodeToken::Plain: break;
+    }
+    return c.textPrimary;
+}
 
 int CodePanel::widthOf(std::string_view line, int tab) { return placeOf(line, static_cast<int>(line.size()), tab); }
 
@@ -374,6 +394,9 @@ bool CodePanel::keys(EditorContext& ctx, File& f, int page, std::string& typed) 
     if (mac ? pressed(mod | ImGuiKey_G) : pressed(ImGuiKey_F3)) find(f, false);
     if (pressed(mac ? ImGuiMod_Super | ImGuiKey_G : mod | ImGuiKey_G)) openPick(f, Pick::Line);
     if (pressed(mod | ImGuiKey_W)) askClose(m_shown);
+    if (pressed(mod | ImGuiKey_Equal) || pressed(mod | ImGuiMod_Shift | ImGuiKey_Equal) || pressed(mod | ImGuiKey_KeypadAdd)) setTextSize(ctx, ctx.codeLook.size + 1.0f); // "+" is on "="
+    if (pressed(mod | ImGuiKey_Minus) || pressed(mod | ImGuiKey_KeypadSubtract)) setTextSize(ctx, ctx.codeLook.size - 1.0f);
+    if (pressed(mod | ImGuiKey_0) || pressed(mod | ImGuiKey_Keypad0)) setTextSize(ctx, CodeLook::kUsual);
 
     // Letters. With Ctrl or Cmd they're commands; Alt Gr, which is both Ctrl and Alt, writes.
     const bool command = (io.KeyCtrl && !io.KeyAlt) || io.KeySuper;
@@ -403,7 +426,6 @@ bool CodePanel::keys(EditorContext& ctx, File& f, int page, std::string& typed) 
     if (pressed(ImGuiKey_F12)) ask(f, CodeQuestion::Ask::Place, t.main().head);
     if (pressed(ImGuiKey_F8)) nextProblem(f);
     if (did) changed(f);
-    (void)ctx;
     return did;
 }
 
@@ -422,7 +444,7 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
     ImGui::PopStyleColor();
 
     ImFont* font = fonts().mono;
-    const float fs = m.fontMono + 1.0f;
+    const float fs = ctx.codeLook.size;
     const float letter = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, "0").x;
     const float row = std::round(fs * 1.55f);
     CodeBuffer& t = f.text;
@@ -433,17 +455,27 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
         if (f.rows.empty()) return line;
         return static_cast<int>(std::ranges::upper_bound(f.rows, line) - f.rows.begin()) - 1;
     };
+    if (ImGui::IsWindowHovered() && ImGui::GetIO().KeyCtrl && ImGui::GetIO().MouseWheel != 0.0f) { // Cmd on macOS. A trackpad's come in parts
+        m_turned += ImGui::GetIO().MouseWheel;
+        if (std::abs(m_turned) >= 1.0f) setTextSize(ctx, ctx.codeLook.size + std::trunc(m_turned));
+        m_turned -= std::trunc(m_turned);
+    }
     const float digits = static_cast<float>(std::max<usize>(std::to_string(t.lines().size()).size(), 3));
     const float gutter = std::round(kPad + digits * letter + kFoldWidth + 4.0f);
 
     const ImVec2 view = ImGui::GetWindowSize();
+    if (f.row > 0.0f && row != f.row) { // letters of another size: the line at the top stays there
+        f.scroll = {f.scroll.x * row / f.row, f.scroll.y * row / f.row};
+        f.scrollBack = true;
+    }
+    f.row = row;
     if (f.scrollBack) {
         ImGui::SetScrollX(f.scroll.x);
         ImGui::SetScrollY(f.scroll.y);
     }
     // Room above the text for the box that finds, so that it covers no line; what's in view stays where it is.
     const float pad = 4.0f + findHeight();
-    if (f.pad > 0.0f && pad != f.pad && ImGui::GetScrollY() > 0.0f) ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() + pad - f.pad));
+    if (f.pad > 0.0f && pad != f.pad && ImGui::GetScrollY() > 0.0f && !f.scrollBack) ImGui::SetScrollY(std::max(0.0f, ImGui::GetScrollY() + pad - f.pad));
     f.pad = pad;
     const bool focused = ImGui::IsWindowFocused();
     const int page = std::max(1, static_cast<int>(view.y / row) - 2);
@@ -568,6 +600,7 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
     }
     f.scroll = f.scrollBack ? f.scroll : ImVec2{ImGui::GetScrollX(), ImGui::GetScrollY()};
     f.scrollBack = false;
+    f.scrollMost = ImGui::GetScrollMaxY();
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float top = ImGui::GetWindowPos().y, bottom = top + view.y;
@@ -639,7 +672,7 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
         int done = 0;
         for (const CodeSpan& span : f.colors.of(t.lines(), i)) {
             run(done, span.from, c.textPrimary.u32());
-            run(span.from, span.to, colorOf(span.token));
+            run(span.from, span.to, tokenColor(span.token).u32());
             done = span.to;
         }
         run(done, static_cast<int>(line.size()), c.textPrimary.u32());
@@ -720,7 +753,7 @@ void CodePanel::drawTabs(EditorContext& ctx) {
     for (usize i = 0; i < m_files.size(); ++i) {
         const File& f = *m_files[i];
         ImGui::PushID(f.path.string().c_str());
-        const float wide = 10.0f + ui::textSize(fonts().medium, m.fontTab, f.name).x + 24.0f;
+        const float wide = kLogo + 14.0f + ui::textSize(fonts().medium, m.fontTab, f.name).x + 24.0f;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const bool on = i == m_shown;
         ImGui::SetNextItemAllowOverlap();
@@ -734,7 +767,8 @@ void CodePanel::drawTabs(EditorContext& ctx) {
         }
         if (on && m_revealTab) ImGui::SetScrollHereX(0.5f);
         dl->AddRectFilled(p, {p.x + wide, p.y + high}, (on ? c.bgInput : over ? c.bgHover : c.bgPanel).u32(), m.radiusSmall);
-        ui::drawText(dl, fonts().medium, m.fontTab, {p.x + 10.0f, std::round(p.y + (high - m.fontTab) * 0.5f - 1.0f)}, (f.gone ? c.statusWarning : on ? c.textPrimary : c.textMuted).u32(), f.name);
+        drawLogo(dl, f.name, {p.x + 8.0f + kLogo * 0.5f, p.y + high * 0.5f});
+        ui::drawText(dl, fonts().medium, m.fontTab, {p.x + kLogo + 14.0f, std::round(p.y + (high - m.fontTab) * 0.5f - 1.0f)}, (f.gone ? c.statusWarning : on ? c.textPrimary : c.textMuted).u32(), f.name);
         // A dot while there's something to save, and what closes it under the mouse.
         const ImVec2 x{p.x + wide - 13.0f, p.y + high * 0.5f};
         ImGui::SetCursorScreenPos({x.x - 8.0f, x.y - 8.0f});
@@ -834,13 +868,18 @@ void CodePanel::draw(EditorContext& ctx) {
         if (f->conflict) drawConflict(ctx, *f);
         const float foot = metrics().fontCaption + 11.0f;
         const ImVec2 room = ImGui::GetContentRegionAvail(), min = ImGui::GetCursorScreenPos();
-        const ImVec2 size{room.x, std::max(room.y - foot, 40.0f)}, max{min.x + size.x, min.y + size.y};
+        const float map = mapWidth(ctx, room.x), left = map > 0.0f && ctx.codeLook.mapLeft ? map + 2.0f : 0.0f;
+        const ImVec2 size{room.x - (map > 0.0f ? map + 2.0f : 0.0f), std::max(room.y - foot, 40.0f)}, from{min.x + left, min.y}, max{from.x + size.x, min.y + size.y};
+        ImGui::SetCursorScreenPos(from);
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {ImGui::GetStyle().ItemSpacing.x, 0.0f});
         drawText(ctx, *f, size);
         if (File* now = shown()) { // it may have been closed
-            drawFind(*now, min, max);
+            drawFind(*now, from, max);
+            const float mapX = ctx.codeLook.mapLeft ? min.x : max.x + 2.0f;
+            if (map > 0.0f) drawMap(ctx, *now, {mapX, min.y}, {mapX + map, max.y});
+            ImGui::SetCursorScreenPos({min.x, max.y});
             drawFoot(*now);
-            drawPick(*now, min, max);
+            drawPick(*now, from, max);
         }
         ImGui::PopStyleVar();
     }

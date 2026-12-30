@@ -110,6 +110,7 @@ FileSystemPanel::FileIcon FileSystemPanel::iconFor(const std::string& name) {
     if (ext == "csproj" || ext == "sln" || ext == "props" || ext == "targets") return {icons::kHammer, nullptr, c.iconCSharp.u32()};
     if (ext == "json" || ext == "yaml" || ext == "yml" || ext == "toml" || ext == "xml")
         return {icons::kBraces, nullptr, c.iconDefault.u32()};
+    if (ext == "py" || ext == "sh" || ext == "bash" || ext == "zsh" || ext == "bat" || ext == "ps1") return {icons::kTerminal, nullptr, c.iconDefault.u32()};
     if (ext == "md" || ext == "txt" || ext == "log" || ext == "csv") return {icons::kFileText, nullptr, c.textSecondary.u32()};
     if (ext == "dll" || ext == "dylib" || ext == "so" || ext == "exe" || ext == "pdb" || ext == "a" || ext == "lib" ||
         ext == "o" || ext == "obj")

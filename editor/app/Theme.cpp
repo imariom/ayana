@@ -140,6 +140,8 @@ ThemeColors makeLightGray() {
     c.kindUi = H(0x9636B4);
     c.iconFolder = H(0x4A4A55);
     c.iconCSharp = H(0x3F3F4A);
+    c.iconLua = H(0x2F6BC4);
+    c.iconCpp = H(0x1E8A5F);
     c.chartGame = H(0x3F7AE0);
     c.chartPhysics = H(0x2A9D6F);
     c.chartRender = H(0xD98A00);

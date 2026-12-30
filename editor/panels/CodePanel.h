@@ -48,6 +48,7 @@ public:
     const std::string& about() const { return m_hover.title; }
     bool helping() const { return m_help.busy(); }
     std::filesystem::path shownFile() const { return m_shown < m_files.size() ? m_files[m_shown]->path : std::filesystem::path(); }
+    float scroll() const { return m_shown < m_files.size() ? m_files[m_shown]->scroll.y : 0.0f; }
     usize folded() const { return m_shown < m_files.size() ? m_files[m_shown]->folded.size() : 0; }
 
 private:
@@ -67,6 +68,7 @@ private:
         bool scrollBack = false; // to `scroll`, it's shown again
         bool reveal = false;     // the cursor has to come into view
         bool center = false;     // in the middle
+        float row = 0.0f, scrollMost = 0.0f; // how high a line is, and how far the text can be scrolled
         float pad = 0.0f;        // above the first line
         bool languageChosen = false; // in the list, and not from the name
         bool readOnly = false;   // the engine's own, shown because a name in a script leads there
@@ -148,6 +150,15 @@ private:
     void setLanguage(File& f, CodeLanguage language, bool chosen);
     CodeLanguage languageForHelp(const File& f) const;
     static int widthOf(std::string_view line, int tab); // in letters
+
+    // --- The map, and the size of the letters (D-422; CodePanelMap.cpp) ---
+    float mapWidth(const EditorContext& ctx, float room) const;
+    void drawMap(EditorContext& ctx, File& f, ImVec2 min, ImVec2 max);
+    void setTextSize(EditorContext& ctx, float size);
+    static Color tokenColor(CodeToken t);
+    float m_mapHeldAt = 0.0f, m_mapHeldFrom = 0.0f; // where the mouse went down on it, and what was in view then
+    float m_turned = 0.0f;                          // the wheel, less than a step
+
     Pick m_pick = Pick::Line;
     bool m_pickOpens = false;
     std::string m_pickText;
