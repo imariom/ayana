@@ -966,7 +966,7 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - [ ] e. How many errors and warnings there are: opens the list of them, and each leads to its line
   - [ ] f. The kind of file as a picture on each tab
   - [ ] g. Find and replace in a box that floats over the text, at its top right; replacing opens with an arrow
-  - [ ] h. A map of the whole file at the right, to see where one is and to go somewhere else; it can be turned off
+  - [ ] h. A map of the whole file (minimap), to see where one is and to go somewhere else. In Preferences, and with a right click on it: shown or not, at the right or the left, how wide, letters or plain blocks, and whether the part in view is marked always or only under the mouse
   - [ ] i. The size of the letters: Ctrl (Cmd on a Mac) with +, - or the mouse wheel, and 0 for the normal size, between a smallest and a largest; kept for the next time
 
 - [ ] **8.3 The code connected to the editor** `[2D]` `[3D]` `[M]`
