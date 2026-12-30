@@ -126,13 +126,14 @@ void EditorApp::startCppBuild() {
 void EditorApp::pollCppBuild() {
     if (!m_cppBuild.valid() || m_cppBuild.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     CppBuildJob job = m_cppBuild.get();
-    if (m_project) applyCppBuild(job.result, std::move(job.prepared), job.prepareError);
-    if (std::exchange(m_cppBuildQueued, false)) startCppBuild();
+    const bool again = std::exchange(m_cppBuildQueued, false) || (m_project && projectHasCpp() && scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt);
+    if (m_project && (job.result.ok || !again)) applyCppBuild(job.result, std::move(job.prepared), job.prepareError); // as for C#: the next one says what's wrong
+    if (again) startCppBuild();
 }
 
 bool EditorApp::compileCpp(bool force) {
     if (!m_project) return true;
-    if (m_cppBuild.valid()) { // a background build first
+    while (m_cppBuild.valid()) { // a background build first, and the one after it
         m_cppBuild.wait();
         pollCppBuild();
     }

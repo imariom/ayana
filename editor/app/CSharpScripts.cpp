@@ -99,6 +99,14 @@ void EditorApp::startCSharpBuild() {
 #if AYANA_HAS_DOTNET
     if (!m_project || !dotnet::hasCSharpScripts(m_project->root)) {
         m_ctx.csharpClasses.clear();
+        if (m_csharpBuild.valid()) m_csharpBuildQueued = true; // it's about files that are gone
+        else if (m_project && m_hasReloadStatus && m_reloadStatus.language == "C#" && m_reloadStatus.state == ScriptReloadEvent::State::Compiling) {
+            m_csharpFailed = false;
+            ScriptReloadEvent done; // that one won't be said to have ended
+            done.language = "C#";
+            done.state = ScriptReloadEvent::State::Reloaded;
+            m_bus.publish(done);
+        }
         return;
     }
     if (m_csharpBuild.valid()) { // one at a time; the latest edits get the next one
@@ -119,15 +127,17 @@ void EditorApp::pollCSharpBuild() {
 #if AYANA_HAS_DOTNET
     if (!m_csharpBuild.valid() || m_csharpBuild.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     const dotnet::BuildResult r = m_csharpBuild.get();
-    if (m_project) applyCSharpBuild(r);
-    if (std::exchange(m_csharpBuildQueued, false)) startCSharpBuild();
+    const bool again = std::exchange(m_csharpBuildQueued, false);
+    // Files changed while it ran (one was renamed, or saved again): what it found wrong may not be there any more, and the next one says.
+    if (m_project && (r.ok || !again)) applyCSharpBuild(r);
+    if (again) startCSharpBuild();
 #endif
 }
 
 bool EditorApp::compileCSharp(bool force) {
     if (!m_project) return true;
 #if AYANA_HAS_DOTNET
-    if (m_csharpBuild.valid()) { // a background build is running: its result first
+    while (m_csharpBuild.valid()) { // a background build is running: its result first, and the one after it
         m_csharpBuild.wait();
         pollCSharpBuild();
     }
