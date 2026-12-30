@@ -550,6 +550,12 @@ if(TARGET ayana-build)
     add_test(NAME package_in_game
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/install/test_packages.py $<TARGET_FILE:ayana-build> $<TARGET_FILE:ayana-player> $<$<TARGET_EXISTS:ayana_dotnet>:csharp>)
     set_tests_properties(package_in_game PROPERTIES LABELS package TIMEOUT 400)
+    # Where packages come from: folders, .zip files (broken ones too) and Git, and the lock file (D-405).
+    add_executable(ayana_packaging_tests main.cpp test_package_sources.cpp)
+    target_compile_definitions(ayana_packaging_tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+    target_link_libraries(ayana_packaging_tests PRIVATE ayana::packaging ayana_platform_sdl3 doctest::doctest)
+    ayana_set_warnings(ayana_packaging_tests)
+    add_test(NAME package_sources COMMAND ayana_packaging_tests)
 endif()
 
 # C++ gameplay modules (D-060): builds a project's Source/ with CMake against the staged SDK; leaves it for playtest_cpp.

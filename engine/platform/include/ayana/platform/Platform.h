@@ -216,5 +216,7 @@ std::unique_ptr<Platform> createPlatform(std::string_view name = {});
 // Before createPlatform: windows open without taking the keyboard or the front from what someone is doing (tests, pictures).
 void stayInBackground();
 std::vector<std::string> registeredPlatforms();
+// Platform::runProcess for a program without a Platform (ayana-build). No shell is involved: arguments arrive as they are.
+int runProgram(const std::vector<std::string>& args, std::string* output = nullptr, bool errors = true);
 
 } // namespace ayana::platform

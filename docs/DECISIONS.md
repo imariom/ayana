@@ -4150,6 +4150,26 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-405 Where packages come from (2026-12-30, TODO 7.2 b)
+
+* **A folder, a `.zip` or a Git address,** with a tag, branch or commit, and a folder inside the repository when it holds several:
+  `https://host/talk.git#v1.2.0:packages/talk`. There's no shop and no server of ours.
+* **A copy goes into the project,** and is committed with it. A project opens, and builds, without a network. A link to a shared folder would be lighter, and
+  would break on the next computer.
+* **`Packages/packages.lock` says exactly which:** version, source, Git commit, and what the files add up to. One file, not a wish list and a lock: a
+  project's packages are few, and their versions are chosen by a person. Restoring gives the very same files or an error.
+* **Work isn't lost.** A package that was changed in the project, or that was never installed, is only replaced or removed with `--force`. The sum leaves out
+  `.meta` files, which the editor writes, and how lines end, which Git changes.
+* **All or nothing:** a package is fetched and checked in `Library/Packages`, then renamed into place.
+* **The user's own Git runs,** so its keys work, and never through a shell. Only `https://`, `ssh://`, `git@` and `file://`; no names or passwords in the
+  address, as the lock file is shared.
+* **What's in a `.zip` is not trusted:** names that lead out of the folder or that a system reserves, links, wrong sizes and sums are refused. The
+  decompression is stb_image's, which the engine has already.
+* **A missing need is said, not fetched:** a need names a package and a version, not a place to get it from.
+* `ayana-build PROJECT --add-package`, `--update-package`, `--remove-package`, `--restore-packages` and `--packages` do this for build machines; the editor's
+  Package Manager comes next.
+* Not here: downloading a `.zip` from an address, and checking who made a package.
+
 ## D-404 Packages: a folder in the project (2026-12-30, TODO 7.2 a)
 
 * **`Packages/<id>`** holds a `package.ayana` (what it is, its version, what it needs) and an `Assets` folder. The project can be copied, committed and built

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A game with a package in it (TODO 7.2, D-404): scripts of the package, its prefab and its data file work in the project, and again in the game
-that ayana-build makes of it.
+that ayana-build makes of it. Then ayana-build adds, restores and removes it.
 
     test_packages.py AYANA_BUILD AYANA_PLAYER [csharp]
 """
@@ -48,6 +48,19 @@ def main(builder: str, player: str, *languages: str) -> int:
         run(builder, project, "--output", out)
         game = {"darwin": "Packed.app/Contents/MacOS/Packed", "win32": "Packed/Packed.exe"}.get(sys.platform, "Packed/Packed")
         said(run(os.path.join(out, game), "--headless", "--frames", "5"), "the packaged game")
+
+        # The same package from elsewhere (D-405): added, missing, back again, removed.
+        away, here = os.path.join(os.path.realpath(tmp), "talk"), os.path.join(project, "Packages", "studio.talk")
+        os.rename(here, away)
+        check("Talk 1.0 is in Packages/studio.talk" in run(builder, project, "--add-package", away), "not added")
+        check("studio.talk 1.0  ../talk" in run(builder, project, "--packages"), "not listed")
+        os.rename(here, away + "-installed")
+        check("--restore-packages" in run(builder, project, "--output", out, code=1), "built without a package it needs")
+        run(builder, project, "--restore-packages")
+        run(builder, project, "--output", out)
+        said(run(os.path.join(out, game), "--headless", "--frames", "5"), "the packaged game, with the package restored")
+        run(builder, project, "--remove-package", "studio.talk")
+        check(not os.path.exists(here) and os.path.exists(os.path.join(away, "package.ayana")), "removed the wrong one")
     print("ok")
     return 0
 

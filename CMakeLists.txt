@@ -119,7 +119,7 @@ endif()
 # Every program on Windows takes file names as UTF-8, whatever language the system is in (D-384).
 if(WIN32)
     foreach(_program ayana-player ayana-build ayana-editor ayana-mcp ayana-luau-check ayana_tests ayana_gpu_tests ayana_editor_tests ayana_http_tests
-                     ayana_dotnet_tests ayana_module_tests)
+                     ayana_dotnet_tests ayana_module_tests ayana_packaging_tests)
         if(TARGET ${_program})
             target_sources(${_program} PRIVATE ${PROJECT_SOURCE_DIR}/cmake/windows/utf8.manifest)
         endif()

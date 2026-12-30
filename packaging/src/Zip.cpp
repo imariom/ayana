@@ -1,11 +1,11 @@
 // A .zip of a packaged game (D-384), the same on every system and with no other program: zip tools differ, and Windows' own forgets which files are
 // programs.
+#include "Crc.h"
 #include "ayana/packaging/Package.h"
 
 #include <ayana/core/Files.h>
 
 #include <algorithm>
-#include <array>
 #include <cstdlib>
 #include <ctime>
 #include <format>
@@ -19,20 +19,6 @@ namespace ayana::packaging {
 namespace fs = std::filesystem;
 
 namespace {
-u32 crcOf(const std::vector<u8>& bytes) {
-    static const std::array<u32, 256> table = [] {
-        std::array<u32, 256> t{};
-        for (u32 i = 0; i < 256; ++i) {
-            u32 c = i;
-            for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            t[i] = c;
-        }
-        return t;
-    }();
-    u32 crc = 0xFFFFFFFFu;
-    for (const u8 b : bytes) crc = table[(crc ^ b) & 0xFF] ^ (crc >> 8);
-    return ~crc;
-}
 struct Writer {
     std::vector<u8> bytes;
     void u16le(u32 v) {

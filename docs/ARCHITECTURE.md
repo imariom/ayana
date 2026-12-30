@@ -42,7 +42,7 @@ the modules to its left, so CMake rejects any dependency that points the wrong w
 | editor | `editor/` | Editor application (Dear ImGui), theme, panels | everything above + Dear ImGui + SDL3 |
 | assist | `editor/assist` (`ayana_assist`, `ayana_net`) | Ayana MCP and Assist without UI (D-163 to D-168, D-195 to D-202): Proposals and their checks, the tools and their JSON Schemas, MCP's JSON-RPC (`McpSession`), the loopback listener (`McpServer`), consent and waiting cards (`AgentHost`), Assist's conversation (`AssistSession`) and providers (`IAIProvider`: `MockProvider`, `OpenAIProvider`, `AnthropicProvider`), API keys in the OS's secure store (`Keys`), server-sent events (`SseParser`) | scene, http, nlohmann/json, OS sockets |
 | ayana-mcp | `editor/mcp` | The stdio relay agents start: finds `Library/mcp.json`, relays MCP to the editor, answers alone while it isn't running | `ayana_net`, nlohmann/json |
-| packaging | `packaging/` | `packageGame()` and `ayana-build`: a project as a standalone game (D-207), zipped, checked and reported, and the workflow that builds it on GitHub (D-384). Used by the editor, never part of a game | assets, scripting, scripting/dotnet |
+| packaging | `packaging/` | `packageGame()` and `ayana-build`: a project as a standalone game (D-207), zipped, checked and reported, and the workflow that builds it on GitHub (D-384); a project's packages, from folders, `.zip` files and Git (D-405). Used by the editor, never part of a game | assets, platform (sdl3), scripting, scripting/dotnet |
 | runtime | `runtime/` | `ayana-player`, the standalone game runtime | everything above, **not** editor |
 
 Rules:

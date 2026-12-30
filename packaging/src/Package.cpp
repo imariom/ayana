@@ -1,4 +1,5 @@
 #include "ayana/packaging/Package.h"
+#include "ayana/packaging/PackageSources.h"
 
 #include "Icon.h"
 
@@ -351,6 +352,11 @@ Result packageGame(const Options& options) {
     if (!options.version.empty()) project->gameVersion = options.version;
     assets::AssetDatabase database;
     if (!database.open(project->assetsDir(), project->packagesDir())) return fail("can't read " + project->assetsDir().string());
+    std::string lockError;
+    const auto lock = readPackageLock(options.project, lockError);
+    if (!lock) return fail(lockError);
+    if (const auto missing = missingPackages(options.project, *lock); !missing.empty())
+        return fail(std::format("the package {} isn't in the project's Packages folder: ayana-build PROJECT --restore-packages gets what's missing", missing.front()));
     if (project->startScene.empty()) return fail("the project has no start scene (Project Settings)");
     if (!database.find(project->startScene)) return fail("the start scene " + project->startScene + " doesn't exist");
     const fs::path player = options.player.empty() ? executableDir() / (std::string("ayana-player") + kExe) : options.player;
