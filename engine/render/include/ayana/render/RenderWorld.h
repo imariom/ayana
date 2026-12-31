@@ -308,6 +308,11 @@ struct WeatherDraw {
     float wet = 0.0f, white = 0.0f, rain = 0.0f, snow = 0.0f, stars = 0.0f;
     math::vec3 rainWay{0, -13, 0}, snowWay{0, -1.4f, 0};  // units a second
     math::vec3 rainCome{}, snowCome{};                    // how far it has fallen, around the box
+    // Tracks in the snow (D-445): the ground around `tracksMiddle` (x, z), 32 points a unit, each at its place in the world around the picture's sides. A pixel's
+    // lower half is how high the lowest thing was that went over it, in 1/1024 units around every 64; its upper half when, 1 to 65535 (0: nothing), 256 to a filling.
+    PixelWorldDraw tracks;
+    math::vec2 tracksMiddle{};
+    float trackDepth = 0.0f, trackTime = 0.0f; // units; what time it is now
     bool any() const { return wet > 0.0f || white > 0.0f || rain > 0.0f || snow > 0.0f; }
 };
 

@@ -13,7 +13,7 @@ entity 81cb108673a817b3186f2f7fdbcd7103 {
 entity 60bea9c034854ca91cf5354241986455 {
   EntityInfo { name "Weather" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  Weather { hour 9 dayLength 4 changeTime 6 soakTime 8 dryTime 25 noonHeight 48 sunTurn -35 }
+  Weather { hour 9 dayLength 4 changeTime 6 soakTime 8 dryTime 25 noonHeight 48 sunTurn -35 trackDepth 0.1 }
   Scripts { entries [ { id e452d0f1c7561837df934af4547ccedf language Lua path @5b25e1a0dc455884f4b9d71f0918fd69 "Scripts/weather.lua" className "" enabled true properties [ ] } ] }
 }
 

@@ -1,5 +1,7 @@
 #include "ayana/scene/Weather.h"
 
+#include "SnowTracks.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -119,6 +121,15 @@ void updateWeather(Weather& w, float dt, bool simulate, bool falls) {
     w.flash = s.flash;
 }
 
+void updateTracks(Weather& w, const Scene& scene, float dt, bool simulate) {
+    if (!simulate || w.trackDepth <= 0.0f || w.whiteness <= 0.02f) { // no snow, no tracks: the next snow starts afresh
+        w.state.tracks.reset();
+        return;
+    }
+    if (!w.state.tracks) w.state.tracks = std::make_shared<SnowTracks>();
+    w.state.tracks->update(scene, std::min(w.trackDepth, 1.0f), std::max(dt, 0.0f) * w.state.now.snow / std::max(w.trackTime, 1.0f));
+}
+
 void applyWeather(const Weather& w, render::RenderWorld& out) {
     const Now& n = w.state.now;
     const vec3 toSun = wayToSun(w);
@@ -175,6 +186,9 @@ void applyWeather(const Weather& w, render::RenderWorld& out) {
     d.snowWay = snowWay(w);
     d.rainCome = w.state.rainCome;
     d.snowCome = w.state.snowCome;
+    d.trackDepth = 0.0f;
+    d.tracks = {};
+    if (w.state.tracks && w.whiteness > 0.0f) w.state.tracks->draw(d);
 
     for (render::FoliageDraw& f : out.foliage) { // the plants have this wind (D-368)
         f.wind = w.wind * n.wind;

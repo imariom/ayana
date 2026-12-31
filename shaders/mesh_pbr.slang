@@ -69,6 +69,7 @@ struct RayObject { // what rays can hit (D-385): render::RayTracing
 [[vk::binding(21, 2)]] StructuredBuffer<RayObject> rayObjects;
 [[vk::binding(22, 2)]] StructuredBuffer<uint> rayTriangles; // ray_triangles.slang
 [[vk::binding(23, 2)]] Texture2DArray rayPictures;
+[[vk::binding(24, 2)]] Texture2D snowTracks; // for each place, how high the lowest thing was that went over it, and when (D-445): scene::SnowTracks
 static const uint3 kLightCells = uint3(16, 9, 24);
 
 [[vk::binding(0, 3)]] StructuredBuffer<float4x4> joints; // of every posed object of the frame
@@ -391,6 +392,21 @@ float2 rings(float2 at) {
     }
     return tilt;
 }
+// One point of the tracks in the snow (D-445): how far a surface at this height is pressed down there, 0 to 1.
+float pressedPoint(int2 at, float height) {
+    const uint4 p = uint4(snowTracks.Load(int3(at & 2047, 0)) * 255.0 + 0.5);
+    const uint then = p.z | (p.w << 8);
+    if (then == 0) return 0.0;
+    const float above = (frac((float(p.x | (p.y << 8)) / 1024.0 - height) / 64.0 + 0.5) - 0.5) * 64.0; // of what went over it, above the surface
+    if (above < -0.5) return 0.0; // that was on another floor, below
+    const float age = float((uint(frame.tracks.w) + 65535 - then) % 65535) / 256.0;
+    return saturate(1.0 - above / frame.tracks.z) * saturate(1.0 - age);
+}
+float pressed(float2 at, float height) {
+    const float2 p = at * 32.0 - 0.5, f = frac(p);
+    const int2 i = int2(floor(p));
+    return lerp(lerp(pressedPoint(i, height), pressedPoint(i + int2(1, 0), height), f.x), lerp(pressedPoint(i + int2(0, 1), height), pressedPoint(i + int2(1, 1), height), f.x), f.y);
+}
 void weathered(float3 worldPos, float3 face, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness) {
     if (frame.weather.w <= 0.0 || frame.weather.x + frame.weather.y <= 0.0) return;
     const float open = openAbove(worldPos, face);
@@ -415,8 +431,20 @@ void weathered(float3 worldPos, float3 face, inout float3 N, inout float3 albedo
     if (frame.weather.y > 0.0) { // it lies on what faces up, first in some places, last on what's steep
         const float rough = weatherNoise(worldPos.xz * 1.3) * 0.6 + weatherNoise(worldPos.xz * 5.1) * 0.4 - 0.5;
         const float need = lerp(1.2, 0.36, frame.weather.y), lies = max(face.y, N.y * 0.5 + face.y * 0.5);
-        const float snow = smoothstep(need - 0.08, need + 0.1, lies + rough * 0.3) * saturate(frame.weather.y * 6.0) * open;
-        albedo = lerp(albedo, float3(0.82, 0.86, 0.92), snow);
+        float snow = smoothstep(need - 0.08, need + 0.1, lies + rough * 0.3) * saturate(frame.weather.y * 6.0) * open;
+        float3 white = float3(0.82, 0.86, 0.92);
+        const float2 off = abs(worldPos.xz - frame.tracks.xy);
+        const float here = 1.0 - smoothstep(24.0, 30.0, max(off.x, off.y)); // the map's edge
+        if (frame.tracks.z > 0.0 && snow > 0.0 && here > 0.0) {
+            const float down = pressed(worldPos.xz, worldPos.y), step = 1.0 / 32.0;
+            const float2 beside = float2(pressed(worldPos.xz + float2(step, 0.0), worldPos.y), pressed(worldPos.xz + float2(0.0, step), worldPos.y));
+            // Its sides lean, its bottom is packed and in its own shade, and where little snow lies the ground shows.
+            const float2 lean = clamp((beside - down) * (frame.tracks.z * 32.0), -1.4, 1.4) * here;
+            face = normalize(face + float3(lean.x, 0.0, lean.y));
+            white *= lerp(float3(1.0), float3(0.66, 0.72, 0.82), down * here * saturate(0.35 + frame.tracks.z * 4.0));
+            snow *= 1.0 - down * here * lerp(0.8, 0.1, saturate(frame.weather.y * 1.3 - 0.2));
+        }
+        albedo = lerp(albedo, white, snow);
         roughness = lerp(roughness, 0.75, snow);
         metallic *= 1.0 - snow;
         N = normalize(lerp(N, face, snow * 0.75));

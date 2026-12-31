@@ -76,7 +76,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_rays(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx), m_weather(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_tracks(ctx), m_rays(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx), m_weather(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::codes(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::codes(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -128,10 +128,11 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
                                            {17, DescriptorType::StorageBuffer, ShaderStage::Fragment},
                                            {18, DescriptorType::SampledTexture, ShaderStage::Fragment},
                                            {19, DescriptorType::SampledTexture, ShaderStage::Fragment},
-                                           {20, DescriptorType::Acceleration, ShaderStage::Fragment}, // the last four: only for RAYS (D-385)
+                                           {20, DescriptorType::Acceleration, ShaderStage::Fragment}, // four only for RAYS (D-385)
                                            {21, DescriptorType::StorageBuffer, ShaderStage::Fragment},
                                            {22, DescriptorType::StorageBuffer, ShaderStage::Fragment},
-                                           {23, DescriptorType::SampledTexture, ShaderStage::Fragment}};
+                                           {23, DescriptorType::SampledTexture, ShaderStage::Fragment},
+                                           {24, DescriptorType::SampledTexture, ShaderStage::Fragment}}; // D-445
     m_viewLayout = ctx.device.createDescriptorSetLayout({view});
     m_virtual.setLayouts(m_mapsLayout, m_viewLayout);
     m_foliage.setLayouts(m_mapsLayout, m_viewLayout);
@@ -464,6 +465,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     if (world.sun.shadows && world.sun.intensity > 0.0f && world.sun.shadowStrength > 0.0f) addShadows(passes, world, camera, width / height, fu);
     m_falls = &world.weather;
     if (m_open) addAbove(passes, camera, fu); // D-369
+    m_tracks.upload(passes, {&world.weather.tracks, m_open && world.weather.tracks.pixels ? 1u : 0u});
     ShadowMap& shadows = fu.shadow.x > 0.0f || m_open ? m_shadowMap : m_noShadow;
     {
         if (m_noShadowReady) passes.keep(m_noShadow.texture, rhi::ResourceState::ShaderRead);
@@ -604,6 +606,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool keepDepth = after || !world.fluids.empty();         // the fluids' surface is hidden by it too (D-294)
     std::vector<rhi::TextureHandle> reads{shadows.texture, lampMaps};
     if (reflects || foams) reads.push_back(m_screen.depth());
+    for (const rhi::TextureHandle t : m_tracks.textures()) reads.push_back(t);
     passes.add({.name = "SceneHDR",
                 .reads = std::move(reads), // the occlusion is ready for it already
                 .color = {.texture = samples ? scene.hdrSamples : scene.hdr,
@@ -827,7 +830,9 @@ Scene3D::ShadowMap Scene3D::makeShadowMap(u32 size, u32 layers) {
 rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, rhi::TextureHandle local, rhi::TextureHandle open, rhi::TextureHandle early, rhi::TextureHandle before) {
     const rhi::TextureHandle probes = m_reflections.ready() ? m_reflections.atlas() : m_ctx.white;
     const rhi::TextureHandle mist = m_mist.on() ? m_mist.picture() : m_ctx.white;
-    if (m.set && m.decals == m_decals.decals().buffer && m.decalCells == m_decals.cells().buffer && m.decalPictures == m_decals.pictures() && m.mist == mist && m.probes == probes && m.early == early && m.before == before && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
+    const std::vector<rhi::TextureHandle> kept = m_tracks.textures();
+    const rhi::TextureHandle tracks = kept.empty() ? m_ctx.white : kept.front();
+    if (m.set && m.tracks == tracks && m.decals == m_decals.decals().buffer && m.decalCells == m_decals.cells().buffer && m.decalPictures == m_decals.pictures() && m.mist == mist && m.probes == probes && m.early == early && m.before == before && m.sky == sky && m.local == local && m.open == open && m.views == m_shadowViews.buffer && m.lights == m_lights.buffer && m.cells == m_lightCells.buffer &&
         m.giLight == m_gi.light() && (!m_traced || (m.traced == m_rays.scene() && m.tracedObjects == m_rays.objects().buffer && m.tracedTriangles == m_rays.triangles() && m.tracedPictures == m_rays.pictures())))
         return m.set;
     m.giLight = m_gi.light();
@@ -839,6 +844,7 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
     m.open = open;
     m.probes = probes;
     m.mist = mist;
+    m.tracks = tracks;
     m.decals = m_decals.decals().buffer;
     m.decalCells = m_decals.cells().buffer;
     m.decalPictures = m_decals.pictures();
@@ -866,7 +872,8 @@ rhi::DescriptorSetHandle Scene3D::viewSet(ShadowMap& m, rhi::TextureHandle sky, 
                                            {.binding = 16, .buffer = m.decals, .range = bytes(m_decals.decals())},
                                            {.binding = 17, .buffer = m.decalCells, .range = bytes(m_decals.cells())},
                                            {.binding = 18, .texture = m_decals.pictures()},
-                                           {.binding = 19, .texture = m_decals.normals()}};
+                                           {.binding = 19, .texture = m_decals.normals()},
+                                           {.binding = 24, .texture = tracks}};
     m_ctx.device.updateDescriptorSet(m.set, writes);
     m.traced = {};
     if (!m_traced) return m.set;
@@ -1057,6 +1064,7 @@ void Scene3D::addAbove(PassList& passes, const Camera& camera, FrameUniforms& fu
     fu.snow = vec4(w.snowWay, w.snow);
     fu.rainCome = vec4(w.rainCome, 0.0f);
     fu.snowCome = vec4(w.snowCome, 0.0f);
+    fu.tracks = vec4(w.tracksMiddle.x, w.tracksMiddle.y, w.tracks.pixels ? w.trackDepth : 0.0f, w.trackTime);
     m_roofs.clear();
     const Frustum sees(view);
     for (const DrawItem& item : m_draws) {

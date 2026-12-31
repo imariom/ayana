@@ -597,6 +597,11 @@ void Scene::update(float dt, bool simulate, bool particles) {
     m_world.view<Weather>().each([&](EntityId id, Weather& w) {
         if (w.enabled && isActiveInHierarchy(id)) updateWeather(w, dt, simulate, particles); // D-369
     });
+    for (const EntityId id : all()) // the first one, whose weather is drawn
+        if (Weather* w = get<Weather>(id); w && w->enabled && isActiveInHierarchy(id)) {
+            updateTracks(*w, *this, dt, simulate);
+            break;
+        }
     // 3D particles (D-287): how many each emitter starts this frame and where; the GPU does the rest.
     m_world.view<ParticleEmitter3D>().each([&](EntityId id, ParticleEmitter3D& e) {
         e.spawn = 0;

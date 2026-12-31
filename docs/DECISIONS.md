@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-445 Tracks in the snow (2027-01-01, TODO 9.3 a; follows D-369)
+
+* **Weather and Time's Track Depth,** 0 by default: how deep the snow gives way. **Track Time** says how many seconds of the heaviest snow fill a track. Tracks stay while none falls, and go when the snow has melted.
+* **Characters leave footprints,** by how far they've walked and as large as they're tall; only while they stand on the ground. What has a Rigidbody 3D and a Box, Sphere or Capsule leaves the furrow of its own underside. What stands still leaves none.
+  Nothing has to be set up on them.
+* **Nobody asks how high the ground is.** A map from above, 64 units wide at 32 points a unit, keeps for each place how high the lowest thing was that went over it, and when. The shader compares that with the height of what it draws. So it works on
+  a Terrain, a model and a cube alike, and a track on a bridge doesn't show on the road below.
+* **Nothing fades by itself:** a point keeps the time it was pressed, counted in how much snow has fallen since. So the map is only written where something moves.
+* **The map goes along with the camera,** a little ahead of it. Tracks more than about 30 units from its middle are forgotten.
+* **Only a look:** the snow's normals and shade change, not the ground's shape. The map takes 16 MB of memory and as much of the GPU's, while there are tracks.
+* **Cost** on an M5 at 1920 x 1080: 0.26 ms of the GPU with tracks on all of the ground in sight. Nothing at 0.
+* It uses the pixel worlds' way of copying only the parts that changed (D-298).
+* Not done: footprints placed by the feet of an animation, tracks in mud and sand, tracks of Convex and Mesh colliders, snow with a thickness.
+
 ## D-444 Fluids that meet colliders, and keep their depth (2027-01-01, TODO 9.2 b; follows D-294)
 
 * **Fluid's Meets Colliders,** off by default. The water then flows around and rests on what has a Collider 3D in its basin: a Box, a Sphere or a Capsule, still or moving, up to 64 of them (the nearest to its middle). Triggers aren't met, nor are Convex,

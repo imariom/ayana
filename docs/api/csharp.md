@@ -1974,6 +1974,8 @@ The time of day and the weather (TODO 5.18, D-369): it turns the sun, and change
 | `Lightning` | `bool` | get, set |  |
 | `WetGround` | `float` | get, set |  |
 | `SnowOnGround` | `float` | get, set |  |
+| `TrackDepth` | `float` | get, set |  |
+| `TrackTime` | `float` | get, set |  |
 | `SoakTime` | `float` | get, set |  |
 | `DryTime` | `float` | get, set |  |
 | `Daylight` | `float` | get |  |

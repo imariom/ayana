@@ -185,3 +185,108 @@ TEST_CASE("weather: a scene has it, its plants have its wind, and scripts change
     scene::applyWeather(*s.get<Weather>(id), out);
     CHECK(math::length(out.foliage[0].wind) > 1.0f);
 }
+
+TEST_CASE("weather: what goes through the snow leaves tracks, which new snow fills again (D-445)") {
+    scene::Scene s;
+    const auto sky = s.create("Weather");
+    s.set(sky, Weather{.kind = WeatherKind::Snow, .snowOnGround = 1.0f, .trackDepth = 0.1f, .trackTime = 10.0f});
+    const auto camera = s.create("Camera");
+    s.transform(camera).position = {0, 5, 12};
+    s.set(camera, scene::CameraComponent{.mode = scene::CameraComponent::Mode::Perspective});
+    const auto walker = s.create("Walker"); // its feet at height 2: nothing here says where the ground is
+    s.transform(walker).position = {0, 2.9f, 0};
+    s.set(walker, scene::Collider3D{.shape = scene::ColliderShape3D::Capsule, .radius = 0.3f, .height = 1.8f});
+    s.set(walker, scene::CharacterController3D{.onGround = true});
+    const auto ball = s.create("Ball");
+    s.transform(ball).position = {0, 2.5f, 3};
+    s.set(ball, scene::Collider3D{.shape = scene::ColliderShape3D::Sphere, .radius = 0.5f});
+    s.set(ball, scene::RigidBody3D{});
+    const auto post = s.create("Post"); // it only stands there
+    s.transform(post).position = {0, 2.5f, -3};
+    s.set(post, scene::Collider3D{});
+    s.set(post, scene::RigidBody3D{});
+
+    render::RenderWorld world;
+    const auto draw = [&] {
+        world.clear();
+        s.buildRenderWorld(world);
+        return world.weather.tracks.pixels != nullptr;
+    };
+    // How much of a strip is pressed at a height, as the shader reads it: from x0 to x1, a little to both sides of z.
+    const auto share = [&](float x0, float x1, float z, float wide, float height) {
+        const render::WeatherDraw& w = world.weather;
+        int n = 0, down = 0;
+        for (float x = x0; x < x1; x += 1.0f / 32.0f)
+            for (float d = -wide; d <= wide; d += 1.0f / 32.0f, ++n) {
+                const auto px = static_cast<u32>(static_cast<i32>(std::floor(x * 32.0f))) & 2047u, pz = static_cast<u32>(static_cast<i32>(std::floor((z + d) * 32.0f))) & 2047u;
+                const u32 p = w.tracks.pixels[pz * w.tracks.width + px];
+                if (p == 0) continue;
+                const float above = static_cast<float>(p & 0xffffu) / 1024.0f - height, age = (w.trackTime - static_cast<float>(p >> 16)) / 256.0f;
+                down += above > -0.5f && above < w.trackDepth * 0.5f && age < 0.5f;
+            }
+        return static_cast<float>(down) / static_cast<float>(n);
+    };
+    const auto walk = [&](float seconds, float speed) {
+        for (float t = 0; t < seconds; t += 1.0f / 60.0f) {
+            s.transform(walker).position.x += speed / 60.0f;
+            s.transform(ball).position.x += speed / 60.0f;
+            s.update(1.0f / 60.0f);
+        }
+    };
+    s.update(0.0f, false); // the editor shows none
+    CHECK_FALSE(draw());
+    walk(3.0f, 2.0f);
+    REQUIRE(draw());
+    CHECK(world.weather.trackDepth == doctest::Approx(0.1f));
+    const float feet = share(1, 5, 0, 0.2f, 2.0f);
+    CHECK(feet > 0.05f); // prints,
+    CHECK(feet < 0.6f);  // with snow between them
+    CHECK(share(1, 5, 3, 0.1f, 2.0f) > 0.95f);  // the ball's furrow has no gaps
+    CHECK(share(1, 5, 3.9f, 0.1f, 2.0f) == 0.0f); // and ends beside it
+    CHECK(share(-1, 1, -3, 0.4f, 2.0f) == 0.0f);
+    CHECK(share(1, 5, 3, 0.1f, 1.0f) == 0.0f); // ground further below isn't touched
+    CHECK(share(1, 5, 3, 0.1f, 4.0f) == 0.0f); // nor a bridge above
+    // In the air it leaves none.
+    s.get<scene::CharacterController3D>(walker)->onGround = false;
+    s.transform(walker).position.z = 6;
+    walk(1.0f, 2.0f);
+    draw();
+    CHECK(share(5, 9, 6, 0.3f, 2.0f) == 0.0f);
+    // It snows on: ten seconds of the heaviest snow fill them; this one is four fifths of it.
+    walk(14.0f, 0.0f);
+    draw();
+    CHECK(share(1, 5, 3, 0.1f, 2.0f) == 0.0f);
+    // Off, and there's no map.
+    s.get<Weather>(sky)->trackDepth = 0.0f;
+    walk(0.1f, 2.0f);
+    CHECK_FALSE(draw());
+}
+
+TEST_CASE("weather: the map of the tracks goes along with the camera, and keeps what's still on it (D-445)") {
+    scene::Scene s;
+    s.set(s.create("Weather"), Weather{.snowOnGround = 1.0f, .trackDepth = 0.1f}); // it lies, none falls
+    const auto camera = s.create("Camera");
+    s.set(camera, scene::CameraComponent{.mode = scene::CameraComponent::Mode::Perspective});
+    const auto ball = s.create("Ball");
+    s.transform(ball).position = {0, 0.5f, -12};
+    s.set(ball, scene::Collider3D{.shape = scene::ColliderShape3D::Sphere, .radius = 0.5f});
+    s.set(ball, scene::RigidBody3D{});
+    s.update(1.0f / 60.0f);
+    s.transform(ball).position.x = 1;
+    s.update(1.0f / 60.0f);
+    render::RenderWorld world;
+    const auto there = [&] {
+        world.clear();
+        s.buildRenderWorld(world);
+        const u32 x = 16, z = static_cast<u32>(-12 * 32) & 2047u; // half a unit along its way
+        return world.weather.tracks.pixels[z * 2048 + x] != 0;
+    };
+    CHECK(there());
+    s.transform(camera).position.x = 20;
+    s.update(1.0f / 60.0f);
+    CHECK(there());
+    CHECK(world.weather.tracksMiddle.x == doctest::Approx(20.0f).epsilon(0.1));
+    s.transform(camera).position.x = 64; // the same points are another place's now
+    s.update(1.0f / 60.0f);
+    CHECK_FALSE(there());
+}

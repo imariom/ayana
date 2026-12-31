@@ -16,6 +16,10 @@ float daylightAt(const Weather& w); // 0 at night, 1 when the sun is well up
 // A frame of it. `simulate`: the game runs, so time goes by; otherwise it's as set, all of it at once. `falls`: rain and snow move.
 void updateWeather(Weather& w, float dt, bool simulate, bool falls);
 
+class Scene;
+// What walks and rolls through the snow leaves tracks (D-445), while the game runs.
+void updateTracks(Weather& w, const Scene& scene, float dt, bool simulate);
+
 // Changes what the scene set, for this picture.
 void applyWeather(const Weather& w, render::RenderWorld& out);
 
