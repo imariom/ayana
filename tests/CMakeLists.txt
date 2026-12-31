@@ -356,6 +356,8 @@ ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST resize_ui2 
 # What's done before the first frame, with the splash for it and without (D-434).
 ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST startup_splash ARGS --splash)
+# One whose first frame makes pipelines of its own, with the splash still there.
+ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/NightWatch TEST startup_splash_3d ARGS --splash)
 # New Project from the Hub's templates, into a scratch folder.
 ayana_editor_check(hub - ARGS {tmp} --size 1440x900)
 # A click posted through the OS event queue (macOS only). It moves the real pointer, so it runs alone.

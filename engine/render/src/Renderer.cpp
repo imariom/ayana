@@ -78,6 +78,7 @@ Renderer::~Renderer() = default;
 bool Renderer::init(rhi::Device& device, rhi::Format outputFormat, std::function<void()> made) {
     AYANA_PROFILE_FUNCTION();
     m_impl = std::make_unique<Impl>(device, outputFormat, std::move(made));
+    m_impl->ctx.started(); // one that's made later is made while a frame is drawn: nobody may draw another then
     const auto [ready, total] = pipelineStatus();
     if (ready == total) return true;
     log::error("Renderer: failed to create {} of {} pipelines", total - ready, total);
