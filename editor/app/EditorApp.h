@@ -711,6 +711,7 @@ private:
         scripting::BuildResult result;
         std::unique_ptr<scripting::NativeModule::Prepared> prepared; // opened on the build thread (D-061)
         std::string prepareError;
+        bool outdated = false; // it failed, but files it began with are gone: that says nothing about the code
     };
     std::future<CppBuildJob> m_cppBuild;
     std::future<packaging::Result> m_gameBuild;
