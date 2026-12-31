@@ -86,6 +86,8 @@ struct UiRect {
     math::vec2 size{100.0f, 100.0f};
     AYANA_FIELD(Step = 0.01)
     math::vec2 pivot{0.5f, 0.5f};
+    AYANA_FIELD(Step = 1, Tooltip = "Degrees around the pivot, counter-clockwise like an object's Rotation Z. What's on the element turns with it")
+    float rotation = 0.0f;
     AYANA_FIELD(Step = 0.01, Tooltip = "Shown when no anchor preset matches")
     math::vec2 anchorMin{0.5f, 0.5f};
     AYANA_FIELD(Step = 0.01)
@@ -95,7 +97,23 @@ struct UiRect {
     math::vec4 rect{}; // where layout put it: x, y, width, height in canvas units
     AYANA_FIELD(Hidden, Transient)
     math::vec4 screenRect{}; // the same in screen pixels
+    AYANA_FIELD(Hidden, Transient)
+    math::vec4 turned{1.0f, 0.0f, 0.0f, 0.0f}; // how it's turned on the screen, with all it's on: a UiTurn
 };
+
+// Layout knows no turns (9.1, D-440): `rect` and `screenRect` are where an element would be without any. This takes a point from there to where
+// it's shown, and back: cosine and sine of the turn (screen pixels, y down), then a move.
+struct UiTurn {
+    math::vec4 v{1.0f, 0.0f, 0.0f, 0.0f};
+    bool none() const { return v == math::vec4{1.0f, 0.0f, 0.0f, 0.0f}; }
+    math::vec2 shown(math::vec2 p) const { return {p.x * v.x - p.y * v.y + v.z, p.x * v.y + p.y * v.x + v.w}; }
+    math::vec2 laidOut(math::vec2 p) const { return {(p.x - v.z) * v.x + (p.y - v.w) * v.y, (p.y - v.w) * v.x - (p.x - v.z) * v.y}; }
+    UiTurn then(const UiTurn& outer) const; // this one, inside something that's turned itself
+    static UiTurn about(math::vec2 point, float degrees); // counter-clockwise as seen
+};
+// The box around where `r` is shown, turned as it is (screen pixels: x, y, width, height).
+math::vec4 uiShownBounds(math::vec4 r, const UiTurn& turn);
+math::vec2 uiShownCenter(const UiRect& r);
 
 // The eye and the lock in the UI Elements panel (D-128) and in the Hierarchy (D-390): how the UI Designer shows an
 // element, and the Scene view an object. Editor only: the game, scripts and the player ignore it. Saved with the scene,
@@ -216,6 +234,7 @@ enum class UiTweenProperty : u8 {
     Scale, // From and To: x and y scale, from its centre
     Fade,  // From Alpha and To Alpha: 0 (invisible) to 1
     Color, // From Color and To Color: a tint on everything it shows
+    Rotate, // From Angle and To Angle: degrees around its pivot, over its own Rotation. Clicks follow
 };
 
 AYANA_ENUM()
@@ -246,6 +265,10 @@ struct UiTweenTrack {
     math::vec4 fromColor{1.0f, 1.0f, 1.0f, 1.0f};
     AYANA_FIELD(Color)
     math::vec4 toColor{1.0f, 1.0f, 1.0f, 1.0f};
+    AYANA_FIELD(Step = 1, Tooltip = "Rotate: degrees, counter-clockwise, over the element's own Rotation")
+    float fromAngle = 0.0f;
+    AYANA_FIELD(Step = 1)
+    float toAngle = 0.0f;
     AYANA_FIELD(Min = 0.01, Step = 0.01, Tooltip = "Seconds")
     float duration = 0.3f;
     AYANA_FIELD(Min = 0, Step = 0.01, Tooltip = "Seconds before it starts")
@@ -261,11 +284,11 @@ struct UiTweenTrack {
     bool reversed = false; // playing To back to From
 };
 
-// Animates an element and everything on it (polish 3.25): moves, scales, fades and tints, drawn over where layout
-// put it (clicks still go to that place). Before it first plays the element looks as designed; after a Once track
+// Animates an element and everything on it (polish 3.25): moves, scales, turns, fades and tints, drawn over where layout
+// put it (clicks still go to that place, turned as it's shown). Before it first plays the element looks as designed; after a Once track
 // finishes it holds its end. Plays in the game and in the UI Designer's Preview.
 AYANA_COMPONENT(DisplayName = "UI Tween", Category = "UI", Icon = "sparkles",
-                Tooltip = "Animates the element: moves, scales, fades or tints it.")
+                Tooltip = "Animates the element: moves, scales, turns, fades or tints it.")
 struct UiTween {
     bool enabled = true;
     UiTweenStart start = UiTweenStart::OnShow;
@@ -281,6 +304,7 @@ struct UiTween {
 struct UiTweenEffect {
     math::vec2 offset{};       // canvas units
     math::vec2 scale{1, 1};
+    float angle = 0.0f; // degrees
     float alpha = 1.0f;
     math::vec4 tint{1, 1, 1, 1};
     bool identity() const;
@@ -753,6 +777,8 @@ float sliderValueAt(const UiSlider& s, math::vec4 screenRect, math::vec2 point);
 float sliderClamp(const UiSlider& s, float value);
 // The screen rectangle `e` is clipped to by the scroll views above it (width < 0: none).
 math::vec4 uiClip(const Scene& scene, EntityId e);
+// Whether the scroll views above `e` show what's at `point` (screen pixels), turned as they are.
+bool uiShownThrough(const Scene& scene, EntityId e, math::vec2 point);
 // Whether `e` is hidden by a toggle that's off (it or something above it is the toggle's checkmark).
 bool hiddenByToggle(const Scene& scene, EntityId e);
 // The state a button shows: 0 normal, 1 hover, 2 pressed, 3 focused, 4 disabled.
@@ -780,6 +806,9 @@ EntityId canvasOf(const Scene& scene, EntityId e);
 math::vec4 parentRect(const Scene& scene, EntityId e);
 // Changes the anchors and pivot without moving the element: position and size are worked out again so the
 // rectangle stays where it is inside `parent`.
+// A turned element whose pivot moved while its rectangle stayed (it was at `pivotWas`, in canvas units) would be shown somewhere else: puts it back.
+math::vec2 uiPivotPoint(const UiRect& r, math::vec4 parent);
+void uiKeepShown(UiRect& r, math::vec4 parent, math::vec2 pivotWas);
 void setAnchors(UiRect& r, math::vec4 parent, math::vec2 anchorMin, math::vec2 anchorMax, math::vec2 pivot);
 
 // The anchor presets the Inspector and the designer offer.

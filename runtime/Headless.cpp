@@ -491,7 +491,7 @@ int runHeadless(const HeadlessOptions& options) {
                     for (const scene::EntityId e : scene.all())
                         if (scene.name(e) == c.target)
                             if (const scene::UiRect* r = scene.get<scene::UiRect>(e)) {
-                                c.at = {r->screenRect.x + r->screenRect.z * 0.5f, r->screenRect.y + r->screenRect.w * 0.5f};
+                                c.at = scene::uiShownCenter(*r);
                                 break;
                             }
                 if (c.at.x < 0.0f) {

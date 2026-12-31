@@ -2222,3 +2222,143 @@ TEST_CASE("ui: world canvases: drawn as sprites at their object's place, lit or 
     // Not a keyboard or gamepad stop.
     CHECK(uiSelectables(s).empty());
 }
+
+TEST_CASE("ui: turned elements: drawn, clicked and clipped as they're shown, with what's on them (D-440)") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId card = s.create("Card", canvas); // its middle at (200, 200)
+    s.set(card, rect({0, 0}, {0, 0}, {.5f, .5f}, {200, 200}, {200, 40}));
+    s.set(card, plain());
+    s.set<UiButton>(card);
+    const EntityId badge = s.create("Badge", card); // at its right end
+    s.set(badge, rect({1, .5f}, {1, .5f}, {.5f, .5f}, {0, 0}, {20, 20}));
+    s.set(badge, plain());
+    const auto draw = [&] {
+        render::RenderWorld w;
+        updateUi(s, {800, 600}, &w);
+        return w.ui;
+    };
+    const auto middle = [](const render::UiQuad& q) { return vec2{q.rect.x + q.rect.z * 0.5f, q.rect.y + q.rect.w * 0.5f}; };
+    const auto close = [](vec2 a, vec2 b) { return std::abs(a.x - b.x) < 0.01f && std::abs(a.y - b.y) < 0.01f; };
+    std::vector<render::UiQuad> q = draw();
+    CHECK(q[0].rotation == 0.0f);
+    CHECK(q[0].edges == 0);
+
+    // A quarter turn, counter-clockwise: its right end goes up, and the badge on it too.
+    s.get<UiRect>(card)->rotation = 90.0f;
+    q = draw();
+    REQUIRE(q.size() == 2);
+    CHECK(close(middle(q[0]), {200, 200}));
+    CHECK(close(middle(q[1]), {200, 100}));
+    CHECK(q[1].rotation == doctest::Approx(-3.14159265f / 2));
+    CHECK(q[0].rect.z == doctest::Approx(200.0f)); // its own size, turned by the shader
+    CHECK(q[0].edges == 15);
+    CHECK(near(s.get<UiRect>(card)->screenRect, {100, 180, 200, 40})); // layout knows nothing of it
+    CHECK(close(uiShownCenter(*s.get<UiRect>(badge)), {200, 100}));
+    CHECK(near(uiShownBounds(s.get<UiRect>(card)->screenRect, {s.get<UiRect>(card)->turned}), {180, 100, 40, 200}));
+    // The badge turns in itself as well, around its own pivot.
+    s.get<UiRect>(badge)->rotation = -90.0f;
+    s.get<UiRect>(badge)->pivot = {0, 0};
+    q = draw();
+    CHECK(q[1].rotation == doctest::Approx(0.0f));
+    s.get<UiRect>(badge)->rotation = 0.0f;
+    s.get<UiRect>(badge)->pivot = {.5f, .5f};
+    draw();
+
+    // Clicks go to where it's seen, and not to where it was.
+    CHECK(updateUiInput(s, at({200, 280}, false, false, false)).pointerOverUi);
+    CHECK_FALSE(updateUiInput(s, at({280, 200}, false, false, false)).pointerOverUi);
+
+    // Moving the pivot or the anchors leaves a turned element where it's seen.
+    s.get<UiRect>(card)->rotation = 30.0f;
+    draw();
+    const vec2 before = uiShownCenter(*s.get<UiRect>(badge));
+    setAnchors(*s.get<UiRect>(card), {0, 0, 800, 600}, {0, 0}, {1, 0}, {0, 1});
+    draw();
+    CHECK(close(uiShownCenter(*s.get<UiRect>(badge)), before));
+
+    // Any turns inside each other, out and back.
+    const UiTurn a = UiTurn::about({30, -7}, 25.0f), b = UiTurn::about({-3, 90}, -140.0f);
+    CHECK(close(a.then(b).shown({5, 6}), b.shown(a.shown({5, 6}))));
+    CHECK(close(a.then(b).laidOut(a.then(b).shown({5, 6})), {5, 6}));
+}
+
+TEST_CASE("ui: sliders, scroll views and their contents work when they're turned") {
+    ScrollScene t;
+    UiRect& view = *t.s.get<UiRect>(t.view);
+    view.pivot = {.5f, .5f};
+    view.position = {200, 150};
+    view.rotation = 90.0f; // 200 x 100 becomes 100 x 200 around (200, 150)
+    render::RenderWorld w;
+    updateUi(t.s, {800, 600}, &w);
+    REQUIRE(w.ui.size() == 4); // the view, and what its 100 units show
+    CHECK(near(w.ui[1].turnedClip, {100, 100, 200, 100}));
+    CHECK(w.ui[1].clip.z < 0.0f);
+    CHECK(w.ui[0].turnedClip.z < 0.0f);
+    CHECK(near(uiClip(t.s, t.items[0]), {150, 50, 100, 200}));
+    // The first item is the left 40 pixels now; past the view's end there's nothing to hit.
+    updateUiInput(t.s, at({160, 240}, true, true, false));
+    CHECK(t.s.get<UiButton>(t.items[0])->pressed);
+    // Dragging along its own way down (to the right, turned) scrolls.
+    updateUiInput(t.s, at({140, 240}, true, false, false));
+    CHECK(t.sv().scroll.y == doctest::Approx(20.0f));
+    updateUiInput(t.s, at({140, 240}, false, false, true));
+    CHECK_FALSE(uiShownThrough(t.s, t.items[5], {260, 150}));
+    CHECK(uiShownThrough(t.s, t.items[5], {240, 150}));
+
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId slider = s.create("Slider", canvas);
+    s.set(slider, rect({0, 0}, {0, 0}, {0, 0}, {100, 300}, {200, 20}));
+    s.get<UiRect>(slider)->rotation = 90.0f; // up from (100, 300)
+    s.set(slider, plain());
+    s.set<UiButton>(slider);
+    s.set<UiSlider>(slider);
+    updateUi(s, {800, 600});
+    updateUiInput(s, at({110, 250}, true, true, false));
+    CHECK(s.get<UiSlider>(slider)->value == doctest::Approx(0.25f));
+}
+
+TEST_CASE("ui: a tween turns its element, on its own Rotation, and less motion leaves it still") {
+    registerReflection();
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId card = s.create("Card", canvas);
+    s.set(card, rect({0, 0}, {0, 0}, {.5f, .5f}, {200, 200}, {200, 40}));
+    s.get<UiRect>(card)->rotation = 30.0f;
+    s.set(card, plain());
+    s.set<UiButton>(card);
+    UiTweenTrack spin;
+    spin.property = UiTweenProperty::Rotate;
+    spin.toAngle = 120.0f;
+    spin.ease = UiEase::Linear;
+    spin.duration = 1.0f;
+    UiTween tw;
+    tw.tracks = {spin};
+    s.set(card, tw);
+    UiInput in;
+    in.dt = 0.0f;
+    updateUi(s, {800, 600});
+    updateUiInput(s, in);
+    in.dt = 0.5f;
+    updateUiInput(s, in);
+    render::RenderWorld w;
+    updateUi(s, {800, 600}, &w);
+    CHECK(w.ui[0].rotation == doctest::Approx(-3.14159265f / 2)); // 30 and half of 120
+    CHECK(updateUiInput(s, at({200, 280}, false, false, false)).pointerOverUi); // clicks follow
+    accessibility().reduceMotion = true;
+    w.clear();
+    updateUi(s, {800, 600}, &w);
+    accessibility().reduceMotion = false;
+    CHECK(w.ui[0].rotation == doctest::Approx(-3.14159265f / 6));
+}

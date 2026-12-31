@@ -25,6 +25,7 @@ end
 function on_start(self)
     map, stalls = scene.find("Navigation"), scene.find_all("Stall")
     game.state.bought = 0
+    ui.show("Stamp", false)
     show_list()
 end
 
@@ -36,6 +37,7 @@ local function buy(self, thing)
     captions.show("[coins clink]")
     if game.state.bought == #LIST then
         ui.set_text("Say", "That's all of it. A good market day!")
+        ui.show("Stamp")
         print("The list is done")
     else
         ui.set_text("Say", thing .. ": in the basket")

@@ -8421,7 +8421,7 @@ entity ae28c3ba7f21c658115eb5cb237cd348 {
   parent 44d21b8f3874f6146a2c16bf5ce26b29
   EntityInfo { name "List Back" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) position (20 20) size (300 250) }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) rotation 2.5 position (30 36) size (300 250) }
   UiImage { color (0.09 0.11 0.17 0.72) }
 }
 
@@ -8439,6 +8439,23 @@ entity b061958dd9985a47a8e635bae3ef864c {
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) position (18 58) size (270 182) }
   UiText { text "" size 18 color (1 1 1 0.95) align Left verticalAlign Top shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 15054736e331ccd1a1ad8f3b9f5a506c {
+  parent ae28c3ba7f21c658115eb5cb237cd348
+  EntityInfo { name "Stamp" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 1) anchorMax (1 1) pivot (0.5 0.5) rotation 14 position (-42 -14) size (150 50) }
+  UiImage { color (0.98 0.78 0.3 1) }
+  UiTween { tracks [ { property Scale from (2.2 2.2) to (1 1) duration 0.35 ease Out } { property Rotate fromAngle 40 toAngle 0 duration 0.35 ease Out } { property Fade fromAlpha 0 toAlpha 1 duration 0.2 } ] }
+}
+
+entity 85ccc604f93cf8cf13aaf77805748de8 {
+  parent 15054736e331ccd1a1ad8f3b9f5a506c
+  EntityInfo { name "Stamp Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
+  UiText { text "ALL DONE" size 20 color (0.09 0.11 0.17 1) align Center verticalAlign Middle shadowColor (0 0 0 0) shadowOffset (1 1) }
 }
 
 entity 83abea04bbfb5670365042e0578accce {

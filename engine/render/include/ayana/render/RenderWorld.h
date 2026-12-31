@@ -393,6 +393,10 @@ struct UiQuad {
     math::vec4 color{1, 1, 1, 1};  // linear, straight alpha
     math::vec4 clip{0, 0, -1, -1}; // a scissor rectangle; width < 0: none
     SpriteFilter filter = SpriteFilter::Linear;
+    float rotation = 0.0f; // radians around its middle, clockwise as seen (9.1, D-440)
+    u8 edges = 0;          // which of its edges end a shape, for smooth ones when it's turned: 1 left, 2 top, 4 right, 8 bottom
+    math::vec4 turnedClip{0, 0, -1, -1};       // a second clip that's turned; width < 0: none
+    math::vec4 clipTurn{1.0f, 0.0f, 0.0f, 0.0f}; // its cosine and sine, then its move: from the clip's own place to the screen
 };
 
 // How a 3D view shows its meshes (D-336): the editor's Scene view can leave the light out, or show only the triangles' edges.

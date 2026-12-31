@@ -79,6 +79,9 @@ void placeUiElementAt(EditorContext& ctx, scene::EntityId e, math::vec2 at) {
     scene::Scene& s = *ctx.scene;
     scene::UiRect* r = s.get<scene::UiRect>(e);
     if (!r || scene::drivenByLayout(s, e)) return;
+    // In something that's turned, the point is where it would be without the turn (D-440).
+    if (const scene::UiRect* p = s.get<scene::UiRect>(s.parent(e)))
+        if (const scene::UiCanvas* c = s.get<scene::UiCanvas>(scene::canvasOf(s, e)); c && c->scale > 0.0f) at = scene::UiTurn{p->turned}.laidOut(at * c->scale) / c->scale;
     // The rectangle it gets inside its parent, then moved so its centre is at the point.
     const math::vec4 pr = scene::parentRect(s, e);
     const math::vec4 now = scene::layoutRect(*r, pr);

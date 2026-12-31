@@ -50,11 +50,12 @@ protected:
     ImVec2 windowPadding() const override { return {0.0f, 0.0f}; }
 
 private:
-    enum class Drag : u8 { None, Move, Resize };
+    enum class Drag : u8 { None, Move, Resize, Turn };
     struct Grab {
         Guid element;
         math::vec2 position, size;
         math::vec4 rect;
+        float rotation = 0.0f;
     };
     void toolbar(EditorContext& ctx, scene::EntityId canvas);
     void zoomTo(float shown);
@@ -65,6 +66,8 @@ private:
     void statusLine(EditorContext& ctx, ImVec2 min, float width);
     void drag(EditorContext& ctx);
     void nudge(EditorContext& ctx, math::vec2 by);
+    ImVec2 shownPoint(math::vec2 pixel) const; // of the canvas's picture, on the screen
+    math::vec2 pixelAt(ImVec2 screen) const;
     void previewInput(EditorContext& ctx, scene::EntityId canvas, bool hovered);
     void dropTarget(EditorContext& ctx, scene::EntityId canvas, scene::EntityId under);
     void drawNavigation(EditorContext& ctx, scene::EntityId canvas);

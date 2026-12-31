@@ -33,6 +33,8 @@ static_assert(sizeof(ShapeInstance) == sizeof(SpriteInstance));
 struct alignas(16) SpriteFrameUniforms {
     math::mat4 viewProj;
     math::vec4 params; // x = alpha cutoff, y = the first sprite (light2d only; sprites use the vertex id), zw = 1 / target size
+    math::vec4 clip{};     // game UI only (params.y: there's one): a clip rectangle that's turned (UiQuad::turnedClip)
+    math::vec4 clipTurn{};
 };
 
 // One pipeline per blend mode, indexed by SpriteBlend; then the same for sprites with meshes (D-299): 2 + SpriteBlend.

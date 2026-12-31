@@ -38,6 +38,8 @@ constexpr Resolution kResolutions[] = {
 
 constexpr float kSnap = 8.0f;    // canvas units
 constexpr float kHandle = 8.0f;  // points
+constexpr float kTurnRing = 26.0f; // points: how far out of a corner still turns the element
+constexpr float kTurnStep = 15.0f; // degrees, with Shift
 
 float snapTo(float v, bool on) { return on ? std::round(v / kSnap) * kSnap : v; }
 
@@ -201,7 +203,8 @@ void UiDesignerPanel::drawNavigation(EditorContext& ctx, EntityId canvas) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 col = colors().uiNavArrow.u32();
     const auto box = [&](EntityId e) {
-        const vec4 r = s.get<scene::UiRect>(e)->screenRect;
+        const scene::UiRect& own = *s.get<scene::UiRect>(e);
+        const vec4 r = scene::uiShownBounds(own.screenRect, {own.turned});
         return std::pair{ImVec2{m_origin.x + r.x * m_shown, m_origin.y + r.y * m_shown},
                          ImVec2{m_origin.x + (r.x + r.z) * m_shown, m_origin.y + (r.y + r.w) * m_shown}};
     };
@@ -253,11 +256,11 @@ void UiDesignerPanel::dropTarget(EditorContext& ctx, EntityId canvas, EntityId u
     if (parent == scene::kNoEntity) parent = canvas;
     if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload(kPayloadUiKind, ImGuiDragDropFlags_AcceptNoDrawDefaultRect |
                                                                                  ImGuiDragDropFlags_AcceptBeforeDelivery)) {
-        const vec4 r = s.get<scene::UiRect>(parent) && parent != canvas ? s.get<scene::UiRect>(parent)->screenRect
-                                                                         : vec4{0, 0, m_preview.x, m_preview.y};
-        ImGui::GetWindowDrawList()->AddRect({m_origin.x + r.x * m_shown, m_origin.y + r.y * m_shown},
-                                            {m_origin.x + (r.x + r.z) * m_shown, m_origin.y + (r.y + r.w) * m_shown},
-                                            colors().accent.u32(), 0.0f, 2.0f);
+        const scene::UiRect* pr = parent != canvas ? s.get<scene::UiRect>(parent) : nullptr;
+        const vec4 r = pr ? pr->screenRect : vec4{0, 0, m_preview.x, m_preview.y};
+        const scene::UiTurn turn = pr ? scene::UiTurn{pr->turned} : scene::UiTurn{};
+        ImGui::GetWindowDrawList()->AddQuad(shownPoint(turn.shown({r.x, r.y})), shownPoint(turn.shown({r.x + r.z, r.y})), shownPoint(turn.shown({r.x + r.z, r.y + r.w})),
+                                            shownPoint(turn.shown({r.x, r.y + r.w})), colors().accent.u32(), 2.0f);
         if (p->IsDelivery()) {
             EditorCommands::Create what;
             std::memcpy(&what, p->Data, sizeof(what));
@@ -291,6 +294,9 @@ void UiDesignerPanel::releaseTarget(EditorContext& ctx) {
     ctx.uiTexture = {};
     ctx.uiWidth = ctx.uiHeight = 0;
 }
+
+ImVec2 UiDesignerPanel::shownPoint(vec2 p) const { return {m_origin.x + p.x * m_shown, m_origin.y + p.y * m_shown}; }
+vec2 UiDesignerPanel::pixelAt(ImVec2 p) const { return {(p.x - m_origin.x) / m_shown, (p.y - m_origin.y) / m_shown}; }
 
 ImVec2 UiDesignerPanel::toScreen(vec2 p) const {
     return {m_origin.x + p.x * m_canvasScale * m_shown, m_origin.y + p.y * m_canvasScale * m_shown};
@@ -594,10 +600,21 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
 
     // Elements, their outlines, the selection's handles.
     const std::vector<EntityId> list = elements(ctx, canvas);
+    // Where an element's rectangle is on the screen before it's turned, and a point of it after (D-440).
     const auto screenRect = [&](EntityId e) {
         const vec4 r = s.get<scene::UiRect>(e)->screenRect; // texture pixels
-        return std::pair{ImVec2{m_origin.x + r.x * m_shown, m_origin.y + r.y * m_shown},
-                         ImVec2{m_origin.x + (r.x + r.z) * m_shown, m_origin.y + (r.y + r.w) * m_shown}};
+        return std::pair{shownPoint({r.x, r.y}), shownPoint({r.x + r.z, r.y + r.w})};
+    };
+    const auto turnOf = [&](EntityId e) { return scene::UiTurn{s.get<scene::UiRect>(e)->turned}; };
+    const auto turnedPoint = [&](const scene::UiTurn& t, ImVec2 p) { return shownPoint(t.shown(pixelAt(p))); };
+    const auto outline = [&](EntityId e, float thickness) {
+        const auto [a, b] = screenRect(e);
+        const scene::UiTurn t = turnOf(e);
+        if (t.none()) {
+            dl->AddRect({a.x - 0.5f, a.y - 0.5f}, {b.x + 0.5f, b.y + 0.5f}, c.uiSelection.u32(), 0.0f, thickness);
+            return;
+        }
+        dl->AddQuad(turnedPoint(t, a), turnedPoint(t, {b.x, a.y}), turnedPoint(t, b), turnedPoint(t, {a.x, b.y}), c.uiSelection.u32(), thickness);
     };
     ImGui::SetCursorScreenPos(min);
     ImGui::SetNextItemAllowOverlap(); // the align buttons are over it
@@ -623,19 +640,17 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
     }
     // What a scroll view shows of an element (D-110): picked and outlined only there.
     const auto visible = [&](EntityId e, ImVec2 p) {
-        const vec4 clip = scene::uiClip(s, e);
-        if (clip.z < 0.0f) return true;
-        const float x = (p.x - m_origin.x) / m_shown, y = (p.y - m_origin.y) / m_shown;
-        return x >= clip.x && x < clip.x + clip.z && y >= clip.y && y < clip.y + clip.w;
+        return scene::uiShownThrough(s, e, pixelAt(p));
     };
     const auto inView = [&](EntityId e) {
-        const vec4 clip = scene::uiClip(s, e), r = s.get<scene::UiRect>(e)->screenRect;
+        const vec4 clip = scene::uiClip(s, e), r = scene::uiShownBounds(s.get<scene::UiRect>(e)->screenRect, turnOf(e));
         return clip.z < 0.0f || (r.x < clip.x + clip.z && r.x + r.z > clip.x && r.y < clip.y + clip.w && r.y + r.w > clip.y);
     };
     EntityId under = scene::kNoEntity;
     for (const EntityId e : list) {
         const auto [a, b] = screenRect(e);
-        if (mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y && visible(e, mouse) && !isLocked(s, e))
+        const ImVec2 at = shownPoint(turnOf(e).laidOut(pixelAt(mouse)));
+        if (at.x >= a.x && at.x < b.x && at.y >= a.y && at.y < b.y && visible(e, mouse) && !isLocked(s, e))
             under = e; // the last drawn wins; a locked one is clicked through (D-128)
     }
     if (previewing) { // the UI is live: no outlines, handles or editing
@@ -645,20 +660,18 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
     }
     dropTarget(ctx, canvas, under);
     // Hover (Figma-like): a blue outline on the element under the pointer, and nothing on the others.
-    if (hovered && under != scene::kNoEntity && !ctx.isSelected(under) && inView(under)) {
-        const auto [a, b] = screenRect(under);
-        dl->AddRect({a.x - 0.5f, a.y - 0.5f}, {b.x + 0.5f, b.y + 0.5f}, c.uiSelection.u32(), 0.0f, 1.0f);
-    }
+    if (hovered && under != scene::kNoEntity && !ctx.isSelected(under) && inView(under)) outline(under, 1.0f);
     drawNavigation(ctx, canvas);
     const EntityId primary = std::find(list.begin(), list.end(), ctx.selected) != list.end() ? ctx.selected : scene::kNoEntity;
     const bool primaryLocked = primary != scene::kNoEntity && isLocked(s, primary); // outlined, no handles (D-128)
     int overHandle = -1;
+    bool overTurn = false; // just out of a corner of the primary one
     // The selection (Figma-like): first its distance guides and anchor, under it; then a blue outline, white
     // handles with blue borders on the primary one, and its size in a blue label below.
     if (primary != scene::kNoEntity) {
         // Distance guides (mockup 09): from the element to its parent's edges on the sides its anchors pin it to
         // (both when it stretches), in canvas units.
-        if (!scene::drivenByLayout(s, primary)) {
+        if (!scene::drivenByLayout(s, primary) && turnOf(primary).none()) { // distances to a turned one's sides would say little
             const scene::UiRect& rr = *s.get<scene::UiRect>(primary);
             const vec4 pr = scene::parentRect(s, primary), er = rr.rect;
             const ImU32 lineCol = c.uiSelection.u32();
@@ -702,38 +715,58 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
         const scene::UiRect& r = *s.get<scene::UiRect>(primary);
         if (r.anchorMin == r.anchorMax) {
             const vec4 pr = scene::parentRect(s, primary);
-            const ImVec2 ap = toScreen({pr.x + pr.z * r.anchorMin.x, pr.y + pr.w * r.anchorMin.y});
+            const EntityId in = s.parent(primary);
+            const scene::UiTurn inside = in != canvas && s.has<scene::UiRect>(in) ? turnOf(in) : scene::UiTurn{};
+            const ImVec2 ap = turnedPoint(inside, toScreen({pr.x + pr.z * r.anchorMin.x, pr.y + pr.w * r.anchorMin.y}));
             dl->AddQuadFilled({ap.x, ap.y - 5}, {ap.x + 5, ap.y}, {ap.x, ap.y + 5}, {ap.x - 5, ap.y}, c.uiSelection.u32());
         }
     }
     for (const EntityId e : ctx.selectedEntities()) {
         if (std::find(list.begin(), list.end(), e) == list.end()) continue;
-        const auto [a, b] = screenRect(e);
-        dl->AddRect({a.x - 0.5f, a.y - 0.5f}, {b.x + 0.5f, b.y + 0.5f}, c.uiSelection.u32(), 0.0f, 1.5f);
+        outline(e, 1.5f);
     }
     if (primary != scene::kNoEntity) {
         const auto [a, b] = screenRect(primary);
         constexpr float kSquare = 7.0f; // the handle drawn; kHandle is the area that grabs it
+        const scene::UiTurn turn = turnOf(primary);
         for (int h = 0; h < 8 && !primaryLocked; ++h) {
-            const ImVec2 p = handleAt(h, a, b);
+            const ImVec2 p = turnedPoint(turn, handleAt(h, a, b));
             const ImVec2 lo{IM_ROUND(p.x - kSquare * 0.5f), IM_ROUND(p.y - kSquare * 0.5f)}, hi{lo.x + kSquare, lo.y + kSquare};
             dl->AddRectFilled(lo, hi, c.uiHandleFill.u32());
             dl->AddRect(lo, hi, c.uiSelection.u32(), 0.0f, 1.0f);
             if (std::abs(mouse.x - p.x) <= kHandle && std::abs(mouse.y - p.y) <= kHandle) overHandle = h;
         }
+        // Out of a corner: turns it. The pivot shows what it turns around.
+        const ImVec2 flat = shownPoint(turn.laidOut(pixelAt(mouse)));
+        if (overHandle < 0 && !primaryLocked && (flat.x < a.x || flat.x > b.x) && (flat.y < a.y || flat.y > b.y))
+            for (const int h : {0, 2, 4, 6}) {
+                const ImVec2 p = handleAt(h, a, b);
+                overTurn = overTurn || (std::abs(flat.x - p.x) <= kTurnRing && std::abs(flat.y - p.y) <= kTurnRing);
+            }
+        if (overTurn || m_drag == Drag::Turn) {
+            const vec2 pivot = s.get<scene::UiRect>(primary)->pivot;
+            const ImVec2 at = turnedPoint(turn, {a.x + (b.x - a.x) * pivot.x, a.y + (b.y - a.y) * pivot.y});
+            dl->AddCircleFilled(at, 4.0f, c.uiHandleFill.u32());
+            dl->AddCircle(at, 4.0f, c.uiSelection.u32(), 0, 1.5f);
+        }
         // The size, in canvas units, in a label under it.
         const scene::UiRect& sr = *s.get<scene::UiRect>(primary);
-        const std::string dims = std::format("{:.0f} \xc3\x97 {:.0f}", sr.rect.z, sr.rect.w);
+        const std::string dims = m_drag == Drag::Turn ? std::format("{:.0f}\xc2\xb0", sr.rotation) : std::format("{:.0f} \xc3\x97 {:.0f}", sr.rect.z, sr.rect.w);
         const ImVec2 ts = ui::textSize(fonts().medium, m.fontCaption, dims);
-        const ImVec2 lo{IM_ROUND((a.x + b.x) * 0.5f - ts.x * 0.5f - 6.0f), b.y + 8.0f}, hi{lo.x + ts.x + 12.0f, lo.y + ts.y + 4.0f};
+        const vec4 box = scene::uiShownBounds(sr.screenRect, turn);
+        const ImVec2 below = shownPoint({box.x + box.z * 0.5f, box.y + box.w});
+        const ImVec2 lo{IM_ROUND(below.x - ts.x * 0.5f - 6.0f), below.y + 8.0f}, hi{lo.x + ts.x + 12.0f, lo.y + ts.y + 4.0f};
         dl->AddRectFilled(lo, hi, c.uiSelection.u32(), metrics().radiusSmall);
         ui::drawText(dl, fonts().medium, m.fontCaption, {lo.x + 6.0f, lo.y + 2.0f}, c.uiSelectionText.u32(), dims);
     }
-    if (hovered && overHandle >= 0)
-        ImGui::SetMouseCursor(overHandle == 1 || overHandle == 5 ? ImGuiMouseCursor_ResizeNS
-                              : overHandle == 3 || overHandle == 7 ? ImGuiMouseCursor_ResizeEW
-                              : overHandle == 0 || overHandle == 4 ? ImGuiMouseCursor_ResizeNWSE
-                                                                   : ImGuiMouseCursor_ResizeNESW);
+    if (hovered && overHandle >= 0) {
+        // The arrow for where the handle is seen: an eighth of a turn is one handle on.
+        const vec4 t = s.get<scene::UiRect>(primary)->turned;
+        const int seen = (overHandle + static_cast<int>(std::lround(std::atan2(t.y, t.x) / 0.78539816f)) + 8) % 4;
+        ImGui::SetMouseCursor(seen == 1 ? ImGuiMouseCursor_ResizeNS : seen == 3 ? ImGuiMouseCursor_ResizeEW : seen == 0 ? ImGuiMouseCursor_ResizeNWSE : ImGuiMouseCursor_ResizeNESW);
+    } else if (hovered && overTurn) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
     dl->PopClipRect();
 
     // Mouse: select, move, resize.
@@ -744,6 +777,8 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
         if (overHandle >= 0 && primary != scene::kNoEntity) {
             m_drag = Drag::Resize;
             m_handle = overHandle;
+        } else if (overTurn && !(ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper)) {
+            m_drag = Drag::Turn;
         } else if (under != scene::kNoEntity) {
             if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeySuper) ctx.toggleSelected(under);
             else if (!ctx.isSelected(under)) ctx.selectOnly(under);
@@ -753,12 +788,12 @@ void UiDesignerPanel::canvasView(EditorContext& ctx, EntityId canvas, ImVec2 min
         }
         if (m_drag != Drag::None) {
             // The primary first: snapping follows it.
-            std::vector<EntityId> grab = m_drag == Drag::Resize ? std::vector<EntityId>{primary} : ctx.selectedEntities();
+            std::vector<EntityId> grab = m_drag != Drag::Move ? std::vector<EntityId>{primary} : ctx.selectedEntities();
             std::stable_partition(grab.begin(), grab.end(), [&](EntityId e) { return e == ctx.selected; });
             for (const EntityId e : grab)
                 if (const scene::UiRect* r = s.get<scene::UiRect>(e);
                     r && std::find(list.begin(), list.end(), e) != list.end() && !isLocked(s, e))
-                    m_grabs.push_back({s.guid(e), r->position, r->size, r->rect});
+                    m_grabs.push_back({s.guid(e), r->position, r->size, r->rect, r->rotation});
         }
     }
     if (active && m_drag != Drag::None && !m_grabs.empty()) drag(ctx);
@@ -780,22 +815,43 @@ void UiDesignerPanel::drag(EditorContext& ctx) {
     scene::Scene& s = *ctx.scene;
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const float unit = std::max(1e-4f, m_shown * m_canvasScale); // points per canvas unit
-    const vec2 d{(mouse.x - m_dragStart.x) / unit, (mouse.y - m_dragStart.y) / unit};
+    // How far the mouse went, along the sides of what's turned by `t`.
+    const auto along = [&](const scene::UiTurn& t) { return (t.laidOut(pixelAt(mouse)) - t.laidOut(pixelAt(m_dragStart))) * (m_shown / unit); };
     if (std::abs(mouse.x - m_dragStart.x) < 1.0f && std::abs(mouse.y - m_dragStart.y) < 1.0f) return;
     const Grab& first = m_grabs.front();
     if (m_drag == Drag::Move) {
         // The primary's top-left snaps; the others move with it.
+        const auto within = [&](EntityId e) { // what it's moved in
+            const scene::UiRect* p = s.get<scene::UiRect>(s.parent(e));
+            return p ? scene::UiTurn{p->turned} : scene::UiTurn{};
+        };
+        const scene::UiTurn primary = within(s.find(first.element));
+        const vec2 d = along(primary);
         const vec2 by{snapTo(first.rect.x + d.x, snap) - first.rect.x, snapTo(first.rect.y + d.y, snap) - first.rect.y};
         for (const Grab& g : m_grabs) {
             const EntityId e = s.find(g.element);
             if (scene::drivenByLayout(s, e)) continue; // its layout places it (D-106)
-            if (scene::UiRect* r = s.get<scene::UiRect>(e)) r->position = g.position + by;
+            const scene::UiTurn t = within(e);
+            const vec2 own = t.v == primary.v ? by : t.laidOut(primary.shown(by)) - t.laidOut(primary.shown({0.0f, 0.0f}));
+            if (scene::UiRect* r = s.get<scene::UiRect>(e)) r->position = g.position + own;
         }
         ctx.commands->markEdit("Move UI Element");
         return;
     }
     scene::UiRect* r = s.get<scene::UiRect>(s.find(first.element));
     if (!r) return;
+    if (m_drag == Drag::Turn) {
+        const scene::UiRect* p = s.get<scene::UiRect>(s.parent(s.find(first.element)));
+        const scene::UiTurn in = p ? scene::UiTurn{p->turned} : scene::UiTurn{};
+        const vec2 pivot = in.shown(vec2{first.rect.x + first.rect.z * r->pivot.x, first.rect.y + first.rect.w * r->pivot.y} * m_canvasScale);
+        const vec2 from = pixelAt(m_dragStart) - pivot, to = pixelAt(mouse) - pivot;
+        float angle = first.rotation - (std::atan2(to.y, to.x) - std::atan2(from.y, from.x)) * 180.0f / 3.14159265f; // y goes down
+        angle = std::round(ImGui::GetIO().KeyShift ? std::round(angle / kTurnStep) * kTurnStep : angle);
+        r->rotation = angle - std::ceil((angle - 180.0f) / 360.0f) * 360.0f; // -180 (not itself) to 180
+        ctx.commands->markEdit("Turn UI Element");
+        return;
+    }
+    const vec2 d = along(scene::UiTurn{r->turned});
     const bool fromCenter = ImGui::GetIO().KeyAlt;
     const int h = m_handle;
     const bool left = h == 0 || h == 6 || h == 7, right = h == 2 || h == 3 || h == 4;
@@ -822,6 +878,8 @@ void UiDesignerPanel::drag(EditorContext& ctx) {
     }
     r->position = pos;
     r->size = size;
+    // It grew where the mouse is, and the other side stays where it was, turned too.
+    scene::uiKeepShown(*r, scene::parentRect(s, s.find(first.element)), {first.rect.x + first.rect.z * r->pivot.x, first.rect.y + first.rect.w * r->pivot.y});
     ctx.commands->markEdit("Resize UI Element");
 }
 
@@ -856,12 +914,13 @@ void UiDesignerPanel::statusLine(EditorContext& ctx, ImVec2 min, float width) {
             if (scene::drivenByLayout(s, ctx.selected))
                 what = std::format("{} \xc2\xb7 {:.0f} \xc3\x97 {:.0f}, placed by the layout on {}", s.name(ctx.selected), r->rect.z,
                                    r->rect.w, s.name(s.parent(ctx.selected)));
+            if (r->rotation != 0.0f) what += std::format(" \xc2\xb7 turned {:.4g}\xc2\xb0", r->rotation);
             if (isLocked(s, ctx.selected)) what += " \xc2\xb7 locked"; // D-128
         }
     const float y = IM_ROUND(min.y + 6.0f);
     ui::drawText(dl, fonts().regular, m.fontUi, {min.x + 14.0f, y}, c.textSecondary.u32(), what);
     const char* hint = m_showingArrows ? "Blue arrows: keyboard and gamepad navigation order"
-                                       : "Alt resizes from the center \xc2\xb7 Arrows nudge 1, Shift 8 \xc2\xb7 Right drag moves the view";
+                                       : "Alt resizes from the center \xc2\xb7 Drag outside a corner turns, Shift by 15\xc2\xb0 \xc2\xb7 Arrows nudge 1, Shift 8 \xc2\xb7 Right drag moves the view";
     const ImVec2 hs = ui::textSize(fonts().regular, m.fontUi, hint);
     if (hs.x + ui::textSize(fonts().regular, m.fontUi, what).x + 60.0f < width)
         ui::drawText(dl, fonts().regular, m.fontUi, {min.x + width - hs.x - 14.0f, y},

@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-440 Turned UI elements (2026-12-31, TODO 9.1; follows D-101, D-102, D-107, D-110, polish 3.25)
+
+* **UI Rect has a Rotation,** in degrees around its pivot, counter-clockwise as an object's Rotation Z. What's on the element turns with it.
+* **Layout knows no turns.** Anchors, rows and scroll views work with the rectangle as it would be level, so nothing that was laid out before changes. Each element keeps how it's turned on the screen with everything it's on
+  (`UiTurn`: a cosine, a sine and a move). Drawing, the pointer, the UI Designer and the player's `--click` all ask it.
+* **Clicks go to where it's seen,** also while a tween turns it. A tween's move and scale still leave the clicks where layout put the element, as before.
+* **UI Tween has a Rotate track,** over the element's own Rotation. Less motion (D-382) leaves it out.
+* **Clipping:** a level scroll view clips with the scissor rectangle, as before. A turned one is clipped in the shader. Of several turned differently inside each other, the innermost is exact and the others clip by the box around them.
+* **Edges are smoothed** when a quad is turned, over one pixel, and only where a picture ends: not where the parts of a sliced or tiled one meet. A level quad draws exactly the pixels it did.
+* **An element scaled unevenly under a turned one doesn't lean:** quads stay rectangles.
+* **In the UI Designer,** dragging just outside a corner turns it, by 15 degrees with Shift. Outlines, handles and snapping follow. A turned element that's resized keeps its opposite corner where it's seen, and one whose pivot or anchors
+  change stays in place.
+* Market Day's shopping list hangs a little crooked, and is stamped when it's done.
+
 ## D-439 The editor's start has limits in CI, and a C++ build whose files went isn't an error (2026-12-31, TODO F.6; follows D-276, D-434)
 
 * **`tools/perf/measure_editor.py`** starts the release editor in the Hub, and straight into Sandbox and The Lost Gate, and reads its own "Started in" line. The first start of each has a limit, and so has the middle of the next five.
