@@ -1034,7 +1034,7 @@ waits 0.3 to 1 s for C# and 1.9 s for C++, with the window frozen. Lua, C# and C
 - [x] **F.3 Scripts compile in the background** `[M]` (D-435): one looks around and edits at once, the status bar says so, and Play waits
 - [x] **F.4 Preparing while the Hub shows** `[M]` (D-437): sound, .NET and the other renderers. A project's code never runs before it's opened
 - [x] **F.5 More kept on disk** `[M]` (D-438): Vulkan's pipelines. Direct3D 12's wait for a real card's numbers; virtual geometry and the templates' pictures didn't need it
-- [ ] **F.6 Limits in CI** `[S]`
+- [x] **F.6 Limits in CI** `[S]` (D-439): the editor's start, first and later, on macOS
 
 ## Backlog: good-to-have features
 

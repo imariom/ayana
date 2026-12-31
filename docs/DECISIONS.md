@@ -4150,6 +4150,15 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-439 The editor's start has limits in CI, and a C++ build whose files went isn't an error (2026-12-31, TODO F.6; follows D-276, D-434)
+
+* **`tools/perf/measure_editor.py`** starts the release editor in the Hub, and straight into Sandbox and The Lost Gate, and reads its own "Started in" line. The first start of each has a limit, and so has the middle of the next five.
+  CI's macOS job runs it and puts the table, with each step's time, in the job's summary.
+* **The limits are wide at first** (`editor_limits.json`: 2 s for a later start, which takes an M5 0.2 to 0.4 s), as CI's shared machines vary a lot. They're to come down to twice what those usually take, as D-370 did for games.
+* **Only macOS,** as with the games: CI's other machines draw in software, which says nothing about a start.
+* **A C++ build that fails after files it began with were deleted says nothing about the code,** so it isn't reported. It happened when a script was undone while it compiled, and failed CI's slow memory check twice. If the module is still
+  there, or comes back, it's built and loaded again; one that came back unchanged used to stay unloaded.
+
 ## D-438 Vulkan's pipelines are kept on disk (2026-12-31, TODO F.5; follows D-371, D-434)
 
 * **`DeviceDesc::cacheFolder`** says where. The editor's is `Cache` in its settings folder; a built game's is `Cache` beside its saves. Checks, tests and scripted runs of the player have none, or a folder of their own.
