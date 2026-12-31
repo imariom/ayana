@@ -37,6 +37,7 @@ public:
     void replaceAll(std::string_view file);
 
     CodeLanguage language() const { return m_language; }
+    void setLanguage(CodeLanguage language) { m_language = language; }
     const std::vector<std::string>& lines() const { return m_lines; }
     std::string text(CodeRange range) const; // with "\n"
     CodePos end() const;
@@ -82,6 +83,16 @@ public:
     bool canUndo() const { return m_done > 0; }
     bool canRedo() const { return m_done < m_steps.size(); }
 
+    // --- How the file is written ---
+    bool crlf() const { return m_crlf; } // its lines end as Windows has it
+    void setCrlf(bool crlf);             // one undo step
+    bool tabs() const { return m_tabs; } // further in with a tab
+    int tabWidth() const { return m_width; }
+    void setIndent(bool tabs, int width) { m_tabs = tabs, m_width = width; } // from here on: the text stays
+    void detectIndent();                                                      // from the text
+    void convertIndent(bool tabs);                                            // the whole text; one undo step
+    int trimLineEnds();                                                       // spaces there; one undo step. How many lines had some
+
     // --- Finding ---
     struct Find {
         std::string text;
@@ -95,7 +106,6 @@ public:
     // The last line of what can be folded away under `line`; `line` itself when nothing can.
     int foldEnd(int line) const;
     int indentOf(int line) const; // in columns; a tab goes to the next multiple of the tab's width
-    int tabWidth() const { return m_width; }
     std::string wordAt(CodePos at) const;
     CodePos clamp(CodePos p) const;
 
@@ -113,6 +123,7 @@ private:
         std::vector<CodeCursor> before, after;
         u64 stateBefore = 0, stateAfter = 0;
         bool typing = false;
+        bool crlfBefore = false, crlfAfter = false;
     };
 
     CodePos raw(CodeRange range, std::string_view with); // changes the lines; where the new text ends
@@ -126,7 +137,6 @@ private:
     CodePos atLetter(int line, int letter) const;
     std::vector<int> cursorLines() const; // each once
     std::string unit() const { return m_tabs ? "\t" : std::string(static_cast<usize>(m_width), ' '); }
-    void detectIndent();
     void readFile(std::string_view file, std::vector<std::string>& lines);
 
     std::vector<std::string> m_lines{std::string()};

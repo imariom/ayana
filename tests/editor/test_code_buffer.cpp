@@ -255,7 +255,12 @@ TEST_CASE("code buffer: anything done can be undone") {
             case 11: b.redo(); break;
             case 12: b.selectNext(); break;
             case 13: b.move(static_cast<Step>(pick(5)), pick(2) == 0, pick(2) == 0); break;
-            case 14: b.paste("x\n  é"); break;
+            case 14:
+                if (pick(3) == 0) b.setCrlf(!b.crlf());
+                else if (pick(3) == 0) b.convertIndent(pick(2) == 0);
+                else if (pick(3) == 0) b.trimLineEnds();
+                else b.paste("x\n  é");
+                break;
             default: b.type(std::string_view("({\"'})e d").substr(static_cast<usize>(pick(10)), 1)); break;
             }
             for (const CodeCursor& c : b.cursors()) REQUIRE((b.clamp(c.head) == c.head && b.clamp(c.anchor) == c.anchor));
@@ -275,6 +280,63 @@ TEST_CASE("code buffer: anything done can be undone") {
     }
 }
 
+TEST_CASE("code buffer: how lines end, and what's before them") {
+    CodeBuffer b = made("a\n    b\n\n        c  \n\td\t \n", CodeLanguage::Cpp);
+    CHECK_FALSE(b.crlf());
+    b.setCrlf(true);
+    CHECK(b.dirty());
+    CHECK(b.file() == "a\r\n    b\r\n\r\n        c  \r\n\td\t \r\n");
+    b.undo();
+    CHECK_FALSE(b.crlf());
+    CHECK_FALSE(b.dirty());
+    b.redo();
+    CHECK(b.crlf());
+    b.setCrlf(false);
+    CHECK_FALSE(b.crlf());
+
+    b.setCursor({3, 9}); // behind the c
+    CHECK(b.trimLineEnds() == 2);
+    CHECK(b.trimLineEnds() == 0);
+    CHECK(b.file() == "a\n    b\n\n        c\n\td\n");
+    b.convertIndent(true);
+    CHECK(b.tabs());
+    CHECK(b.file() == "a\n\tb\n\n\t\tc\n\td\n");
+    CHECK(b.main().head == CodePos{3, 3});
+    b.setIndent(true, 2); // shown narrower, and that's how wide they become
+    b.convertIndent(false);
+    CHECK(b.file() == "a\n  b\n\n    c\n  d\n");
+    CHECK(b.main().head == CodePos{3, 5});
+    b.undo();
+    b.undo();
+    CHECK(b.file() == "a\n    b\n\n        c\n\td\n");
+    b.detectIndent();
+    CHECK_FALSE(b.tabs());
+    CHECK(b.tabWidth() == 4);
+
+    b = made("a\n");
+    b.replaceAll("b\r\nc\r\n"); // by another program
+    CHECK(b.crlf());
+    b.undo();
+    CHECK(b.file() == "a\n");
+}
+
+TEST_CASE("code buffer: blocks in the other files") {
+    CodeBuffer b = made("", CodeLanguage::CMake);
+    typeAll(b, "if(WIN32)\nset(A 1)\nelseif(APPLE)\nset(A 2)\nendif");
+    CHECK(b.file() == "if(WIN32)\n    set(A 1)\nelseif(APPLE)\n    set(A 2)\nendif");
+    b = made("", CodeLanguage::Shell);
+    typeAll(b, "if true; then\necho a\nelse\necho b\nfi");
+    CHECK(b.file() == "if true; then\n    echo a\nelse\n    echo b\nfi");
+    b = made("", CodeLanguage::Python);
+    typeAll(b, "def a():\nreturn 1");
+    CHECK(b.file() == "def a():\n    return 1");
+    b.toggleComment();
+    CHECK(b.file() == "def a():\n    # return 1");
+    b = made("", CodeLanguage::Xml);
+    typeAll(b, "<a>\n<b/>\n</a>");
+    CHECK(b.file() == "<a>\n    <b/>\n</a>");
+}
+
 TEST_CASE("code colors: Lua, C# and C++") {
     using L = CodeLanguage;
     CHECK(colorsOf(L::Lua, "local x = 1.5 -- note") == "local:K 1.5:N -- note:O");
@@ -286,7 +348,10 @@ TEST_CASE("code colors: Lua, C# and C++") {
     CHECK(colorsOf(L::Lua, "b ]] end", &state) == "b ]]:O end:K");
     CHECK(colorsOf(L::Lua, "s = [==[ ]] ]==] .. 1") == "[==[ ]] ]==]:S 1:N");
 
-    CHECK(colorsOf(L::CSharp, "public float Speed = 0x1F;") == "public:K float:T Speed:T 0x1F:N");
+    CHECK(colorsOf(L::CSharp, "public float Speed = 0x1F;") == "public:K float:T 0x1F:N");
+    CHECK(colorsOf(L::CSharp, "using Ayana;") == "using:K Ayana:T");
+    CHECK(colorsOf(L::CSharp, "class Coin : Behaviour") == "class:K Coin:T Behaviour:T");
+    CHECK(colorsOf(L::CSharp, "Entity Slash = Entity.None; Row = Down;") == "Entity:T Entity:T");
     CHECK(colorsOf(L::CSharp, "Print($\"a {F(\"b\")} {{\");") == "Print:F $\"a {F(\"b\")} {{\":S");
     CHECK(colorsOf(L::CSharp, "var s = @\"c:\\\"; // x") == "var:K @\"c:\\\":S // x:O");
     state = {};
@@ -300,4 +365,80 @@ TEST_CASE("code colors: Lua, C# and C++") {
     CHECK(colorsOf(L::Json, "{\"a\": true, \"b\": \"c\"}") == "\"a\":T true:C \"b\":T \"c\":S");
     CHECK(codeLanguageOf("a/Coin.CS") == L::CSharp);
     CHECK(codeLanguageOf("notes.txt") == L::Plain);
+}
+
+TEST_CASE("code colors: CMake, Python, shell, YAML, XML and Markdown") {
+    using L = CodeLanguage;
+    CHECK(codeLanguageOf("Source/CMakeLists.txt") == L::CMake);
+    CHECK(codeLanguageOf("Game.csproj") == L::Xml);
+    CHECK(codeLanguageOf("README.md") == L::Markdown);
+    for (const L l : kCodeLanguages) CHECK(std::string(codeLanguageName(l)) != "");
+
+    CHECK(colorsOf(L::CMake, "if(WIN32 AND ${X}) # a") == "if:K WIN32:T AND:T ${X}:C # a:O");
+    CHECK(colorsOf(L::CMake, "target_link_libraries(game PRIVATE \"a ${b}\" 3.28)") == "target_link_libraries:F PRIVATE:T \"a ${b}\":S 3.28:N");
+    CodeState state;
+    CHECK(colorsOf(L::CMake, "#[[ a", &state) == "#[[ a:O");
+    CHECK(colorsOf(L::CMake, "b ]] set(X ON)", &state) == "b ]]:O ON:C");
+    CHECK(colorsOf(L::CMake, "message(\"a \\\"", &state) == "message:F \"a \\\":S");
+    CHECK(colorsOf(L::CMake, "b\" 1)", &state) == "b\":S 1:N");
+
+    CHECK(colorsOf(L::Python, "@a.b") == "@a.b:#");
+    CHECK(colorsOf(L::Python, "class Coin(Base): # x") == "class:K Coin:T # x:O");
+    CHECK(colorsOf(L::Python, "x = f(rb'a\\'b', 1e-3, None)") == "f:F rb'a\\'b':S 1e-3:N None:C");
+    state = {};
+    CHECK(colorsOf(L::Python, "s = \"\"\"a", &state) == "\"\"\"a:S");
+    CHECK(colorsOf(L::Python, "b\"\"\" if a else b", &state) == "b\"\"\":S if:K else:K");
+    CHECK(colorsOf(L::Python, "match = 1") == "1:N");
+    CHECK(colorsOf(L::Python, "match x:") == "match:K");
+
+    CHECK(colorsOf(L::Shell, "if [ \"$a\" = 'b' ]; then exit 1; fi # c") == "if:K \"$a\":S 'b':S then:K exit:K 1:N fi:K # c:O");
+    CHECK(colorsOf(L::Shell, "echo $HOME ${a#b} $# it\\'s") == "$HOME:C ${a#b}:C $#:C");
+    state = {};
+    CHECK(colorsOf(L::Shell, "cat <<'EOF' > a", &state) == "<<'EOF':S");
+    CHECK(colorsOf(L::Shell, "it's EOF", &state) == "it's EOF:S");
+    CHECK(colorsOf(L::Shell, "EOF", &state) == "EOF:S");
+    CHECK(colorsOf(L::Shell, "echo $((1 << 2))", &state) == "1:N 2:N");
+
+    CHECK(colorsOf(L::Yaml, "name: don't \"a\" # b") == "name:T # b:O");
+    CHECK(colorsOf(L::Yaml, "- on: [true, 12, 'a b', c d]") == "on:T true:C 12:N 'a b':S");
+    CHECK(colorsOf(L::Yaml, "url: http://a.b/c#d") == "url:T");
+    state = {};
+    CHECK(colorsOf(L::Yaml, "    - run: |", &state) == "run:T");
+    CHECK(colorsOf(L::Yaml, "        a: b", &state) == "a: b:S");
+    CHECK(colorsOf(L::Yaml, "", &state) == "");
+    CHECK(colorsOf(L::Yaml, "      env: 1", &state) == "env:T 1:N");
+
+    state = {};
+    CHECK(colorsOf(L::Xml, "<a b=\"c\">d &amp; e</a> <!-- f", &state) == "<a:K b:T \"c\":S >:K &amp;:C </a:K >:K <!-- f:O");
+    CHECK(colorsOf(L::Xml, "g --> <h", &state) == "g -->:O <h:K");
+    CHECK(colorsOf(L::Xml, "i='j'/>k", &state) == "i:T 'j':S />:K");
+
+    CHECK(colorsOf(L::Markdown, "## Title") == "## Title:K");
+    CHECK(colorsOf(L::Markdown, "- [ ] **a** `b` [c](d) e") == "-:# [ ]:C **a**:T `b`:S [c]:F (d):S");
+    state = {};
+    CHECK(colorsOf(L::Markdown, "```sh", &state) == "```sh:S");
+    CHECK(colorsOf(L::Markdown, "# a", &state) == "# a:S");
+    CHECK(colorsOf(L::Markdown, "```", &state) == "```:S");
+    CHECK(colorsOf(L::Markdown, "b", &state) == "");
+}
+
+TEST_CASE("code colors: any text, in every language") { // no letter twice, none outside the line, and it ends
+    std::mt19937 random(11);
+    const std::string_view parts[] = {"\"", "'", "`", "```", "#", "#[[", "]]", "<", "<!--", "-->", "</a", ">", "/>", "$", "${", "}", "<<E", "E", "\\", ":", ": ", "- ", "|", "&", "*", "**", "[", "](", ")", "(", " ", "\t", "a", "if", "1", "\xC3\xA9", "\"\"\"", "@", "~~~", ",", "=", "."};
+    for (const CodeLanguage l : kCodeLanguages) {
+        CodeState state;
+        for (int i = 0; i < 4000; ++i) {
+            std::string line;
+            for (unsigned n = random() % 12; n > 0; --n) line += parts[random() % std::size(parts)];
+            int last = 0;
+            for (const CodeSpan& s : colorLine(l, line, state)) {
+                REQUIRE(s.from >= last);
+                REQUIRE(s.to > s.from);
+                REQUIRE(s.to <= static_cast<int>(line.size()));
+                last = s.to;
+            }
+            (void)opensBlock(l, line);
+            (void)closesBlock(l, line);
+        }
+    }
 }

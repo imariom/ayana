@@ -1,6 +1,9 @@
 #pragma once
 
+#include "../panels/CodeLook.h"
 #include "Theme.h"
+
+#include "flow/FlowNodes.h"
 
 #include <ayana/assets/Terrain.h>
 #include <ayana/assets/AssetDatabase.h>
@@ -26,6 +29,7 @@
 #include <algorithm>
 #include <functional>
 #include <span>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -43,6 +47,7 @@ struct FetchedPackage;
 
 namespace ayana::editor {
 
+class FlowWatch;
 class EditorCommands;
 struct ProfilerData;
 
@@ -224,6 +229,7 @@ struct EditorContext {
     bool localAxes = true;          // 3D: the gizmo turns with the object, or stays along the world's axes (D-254)
     bool showStats = false;         // Scene view overlays (Show menu, D-074)
     bool reduceMotion = false;      // Preferences: no animation that carries no information
+    CodeLook codeLook;              // how the Code panel shows a file (D-422)
     bool showCellCoords = true;     // 2D: the hovered tile cell, while a tile tool is active
     float snapMove = 0.5f;         // world units
     float snapAngleDegrees = 15.0f;
@@ -369,12 +375,21 @@ struct EditorContext {
         // A folder, or an empty file when the name has an extension. Where it is, or empty.
         std::function<std::filesystem::path(const std::filesystem::path& folder, const std::string& name)> create;
         std::function<void(const std::vector<std::filesystem::path>& from, const std::filesystem::path& folder)> import;
+        // A text file's new contents, called `name` in the history. The scene isn't changed by it. While playing it's written, and no step.
+        std::function<std::string(const std::filesystem::path& file, const std::string& text, const std::string& name)> write;
     } files;
     std::vector<std::filesystem::path> draggedFiles; // the ones dragged now, or last
     // What Delete, Rename and Select All do while a panel of files has the focus, instead of the scene's objects. The panel
     // sets them each frame.
+    // Scripts that Proposals change (TODO 8.4, D-424), from the project's folder: as they are in the Code panel, saved or not.
+    struct Scripts {
+        std::function<std::optional<std::string>(const std::string& file)> read;
+        std::function<std::string(const std::string& file, const std::string& text)> write; // an error, or ""; undone with the step it's in
+    } scriptTexts;
+
     struct PanelCommands {
         std::function<void()> remove, rename, selectAll;
+        std::function<void()> save; // File > Save, while the Code panel is written in
     } panelCommands;
     std::vector<std::filesystem::path> droppedFiles; // dropped on the window from Finder or Explorer; the panel under the mouse takes them
 
@@ -410,6 +425,29 @@ struct EditorContext {
         std::function<bool()> hasCSharpProject;
         std::function<void()> openCSharpProject;
     } assetOps;
+
+    // Flow graphs (TODO 8.6, D-427; FlowFiles.cpp). A graph's script is written with it, in the same undo step.
+    struct FlowWritten {
+        enum class State : u8 { Written, Problems, ByHand, Taken, Failed, Node } state = State::Written; // ByHand: changed; Taken: not this graph's; Node: it's part of others
+        std::filesystem::path script;
+        std::vector<flow::Problem> problems;
+    };
+    struct FlowOps {
+        std::function<const flow::Catalog&()> catalog;
+        std::function<std::string(const std::string& folder, flow::Language language)> create; // the new asset's path, or ""
+        std::function<FlowWritten(const std::string& path, const flow::Graph& graph, const std::string& step, bool overHand)> save;
+        std::function<FlowWritten(const std::string& path, const flow::Graph& graph)> look; // as `save` would do, without writing; no problems in it
+        std::function<std::string(const FlowWritten&)> trouble; // why it isn't written, or ""; its problems aside
+        std::function<std::optional<std::pair<scene::ScriptLanguage, std::string>>(const std::string& path)> script; // what an object runs; none yet
+        std::function<std::string(const std::string& file, const std::string& text)> put; // a whole graph, new or not, from the project's folder (D-431): an error, or ""
+        std::function<std::string(const std::string& path, const std::string& text, const std::string& wanted)> ask; // Assist, to change it: why it can't, or ""
+        // Takes these nodes out into a file beside it, a node of one's own (D-430), and saves the graph with that in their place. "": done.
+        std::function<std::string(const std::string& path, flow::Graph& graph, const std::set<int>& nodes, const std::string& name)> makeNode;
+        std::function<std::string(std::string_view kind)> nodeFile; // the graph that a node of one's own is, or ""
+        u64 nodes = 0;                                              // one more each time what those are has changed
+        FlowWatch* seen = nullptr;                                    // of the graphs that are watched (D-429)
+        std::function<void(const std::string& path, bool on)> watch;  // while it's on, a copy of its script runs that says what it does
+    } flow;
 
     Packages* packages = nullptr; // the project's packages (D-406)
     Extensions* extensions = nullptr; // what packages and the project add to the editor (D-407)

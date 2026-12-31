@@ -31,7 +31,7 @@ bool EditorApp::projectHasCSharp() const {
 // Applies a finished build (on the main thread): located errors in the Console, the status bar event, then the
 // new code: a hot reload while playing (D-058), else a load (classes for the Inspector).
 bool EditorApp::applyCSharpBuild(const dotnet::BuildResult& r) {
-    const std::filesystem::path root = m_project->root;
+    const std::filesystem::path root = m_csharpRoot;
     ScriptReloadEvent e;
     e.language = "C#";
     e.files = {"C# scripts"};
@@ -99,6 +99,14 @@ void EditorApp::startCSharpBuild() {
 #if AYANA_HAS_DOTNET
     if (!m_project || !dotnet::hasCSharpScripts(m_project->root)) {
         m_ctx.csharpClasses.clear();
+        if (m_csharpBuild.valid()) m_csharpBuildQueued = true; // it's about files that are gone
+        else if (m_project && m_hasReloadStatus && m_reloadStatus.language == "C#" && m_reloadStatus.state == ScriptReloadEvent::State::Compiling) {
+            m_csharpFailed = false;
+            ScriptReloadEvent done; // that one won't be said to have ended
+            done.language = "C#";
+            done.state = ScriptReloadEvent::State::Reloaded;
+            m_bus.publish(done);
+        }
         return;
     }
     if (m_csharpBuild.valid()) { // one at a time; the latest edits get the next one
@@ -109,7 +117,7 @@ void EditorApp::startCSharpBuild() {
     e.language = "C#";
     e.files = {"C# scripts"};
     m_bus.publish(e);
-    m_csharpBuild = std::async(std::launch::async, [root = m_project->root] {
+    m_csharpBuild = std::async(std::launch::async, [root = m_csharpRoot = codeRoot(flow::Language::CSharp)] {
         return dotnet::buildGame(root, dotnet::managedFolder());
     });
 #endif
@@ -119,29 +127,32 @@ void EditorApp::pollCSharpBuild() {
 #if AYANA_HAS_DOTNET
     if (!m_csharpBuild.valid() || m_csharpBuild.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     const dotnet::BuildResult r = m_csharpBuild.get();
-    if (m_project) applyCSharpBuild(r);
-    if (std::exchange(m_csharpBuildQueued, false)) startCSharpBuild();
+    const bool again = std::exchange(m_csharpBuildQueued, false);
+    // Files changed while it ran (one was renamed, or saved again): what it found wrong may not be there any more, and the next one says.
+    if (m_project && (r.ok || !again)) applyCSharpBuild(r);
+    if (again) startCSharpBuild();
 #endif
 }
 
 bool EditorApp::compileCSharp(bool force) {
     if (!m_project) return true;
 #if AYANA_HAS_DOTNET
-    if (m_csharpBuild.valid()) { // a background build is running: its result first
+    while (m_csharpBuild.valid()) { // a background build is running: its result first, and the one after it
         m_csharpBuild.wait();
         pollCSharpBuild();
     }
-    const std::filesystem::path root = m_project->root;
-    if (!dotnet::hasCSharpScripts(root)) {
+    if (!dotnet::hasCSharpScripts(m_project->root)) {
         m_ctx.csharpClasses.clear();
         m_ctx.csharpStatus = "No C# scripts yet: add a .cs file under Assets";
         m_csharpFailed = false;
         return true;
     }
+    const std::filesystem::path root = codeRoot(flow::Language::CSharp);
+    const bool other = std::exchange(m_csharpRoot, root) != root; // a graph is watched now, or no longer
     const bool stale = dotnet::gameAssemblyStale(root, dotnet::managedFolder());
     // Nothing changed since the last attempt: the loaded code (or the last build's errors) still stands.
-    if (!force && m_csharpFailed) return false;
-    if (!force && !stale && m_csharp && m_csharp->loaded()) return true;
+    if (!force && !other && m_csharpFailed) return false;
+    if (!force && !other && !stale && m_csharp && m_csharp->loaded()) return true;
     if (stale || force) {
         ScriptReloadEvent e;
         e.language = "C#";

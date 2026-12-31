@@ -74,6 +74,7 @@ std::optional<Recovery::Copy> read(const fs::path& path) {
     if (!f || !std::getline(f, line) || line != kHeader) return std::nullopt;
     Recovery::Copy copy;
     usize size = 0;
+    std::vector<usize> sizes; // of the code
     while (std::getline(f, line) && line != "---") {
         const auto space = line.find(' ');
         const std::string key = line.substr(0, space);
@@ -82,10 +83,27 @@ std::optional<Recovery::Copy> read(const fs::path& path) {
         else if (key == "name") copy.sceneName = value;
         else if (key == "time") copy.savedAt = std::strtoll(value.c_str(), nullptr, 10);
         else if (key == "bytes") size = static_cast<usize>(std::strtoull(value.c_str(), nullptr, 10));
+        else if (key == "code") { // "code 120 Assets/Scripts/coin.lua"
+            const auto gap = value.find(' ');
+            if (gap == std::string::npos) return std::nullopt;
+            sizes.push_back(static_cast<usize>(std::strtoull(value.c_str(), nullptr, 10)));
+            copy.code.push_back({value.substr(gap + 1), {}});
+        }
     }
-    copy.scene.assign(std::istreambuf_iterator<char>(f), {});
-    // The size shows a file that was cut short.
-    if (line != "---" || size == 0 || copy.scene.size() != size) return std::nullopt;
+    const std::string all(std::istreambuf_iterator<char>(f), {});
+    // The sizes show a file that was cut short.
+    if (line != "---" || (size == 0 && sizes.empty())) return std::nullopt;
+    usize from = 0;
+    const auto take = [&](usize n, std::string& into) {
+        if (n > all.size() - from) return false;
+        into = all.substr(from, n);
+        from += n;
+        return true;
+    };
+    if (!take(size, copy.scene)) return std::nullopt;
+    for (usize i = 0; i < sizes.size(); ++i)
+        if (!take(sizes[i], copy.code[i].text)) return std::nullopt;
+    if (from != all.size()) return std::nullopt;
     return copy;
 }
 
@@ -140,9 +158,10 @@ bool Recovery::write(const Copy& copy, std::string* error) {
           << "scene " << copy.scenePath << '\n'
           << "name " << copy.sceneName << '\n'
           << "time " << copy.savedAt << '\n'
-          << "bytes " << copy.scene.size() << '\n'
-          << "---\n"
-          << copy.scene;
+          << "bytes " << copy.scene.size() << '\n';
+        for (const Copy::Code& c : copy.code) f << "code " << c.text.size() << ' ' << c.path << '\n';
+        f << "---\n" << copy.scene;
+        for (const Copy::Code& c : copy.code) f << c.text;
         f.flush();
         if (!f) return fail(std::format("can't write {}", temp.string()));
     }

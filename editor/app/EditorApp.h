@@ -4,6 +4,7 @@
 #include "app/FirstSteps.h"
 #include "app/NavigationMeshes.h"
 #include "EditorContext.h"
+#include "FlowWatch.h"
 #include "FontPicker.h"
 #include "EditorEvents.h"
 #include "GameMouse.h"
@@ -67,6 +68,7 @@
 #include <mutex>
 #include <chrono>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -74,6 +76,7 @@
 namespace ayana::editor {
 
 class Panel;
+class FlowPanel;
 class SceneViewPanel;
 
 struct EditorOptions {
@@ -110,6 +113,7 @@ struct EditorOptions {
     std::string rhi;                     // --rhi metal|vulkan (default: AYANA_RHI or the first backend)
     std::string scene;                   // --scene <asset path>: open this scene instead of the start scene
     bool writeSampleScenes = false;      // --write-sample-scenes: regenerate the Sandbox scenes and exit
+    std::vector<std::string> openFiles;  // --open <file in the project>: in the Code panel, at startup; as often as wanted
     std::string selectName;              // --select <name>: select that object at startup (screenshots)
     bool hub = false;
     std::string debugRecovery;           // --debug-recovery <stage> (a project copy): see debugRecovery()
@@ -413,14 +417,16 @@ private:
     bool saveScene();      // to the current file, or Save As when there is none
     void saveSceneAs();
     void setScene(scene::Scene scene, std::string absolutePath);
-    void confirmDiscard(std::function<void()> action);
+    // `files`: also about those in the Code panel, when what follows closes the project or changes its files.
+    void confirmDiscard(std::function<void()> action, bool files = true);
     void requestQuit();
     void loadStartScene();
     void drawSceneDialogs();
 
     // The recovery copy of unsaved work (D-093, RecoveryUi.cpp).
     bool recoveryEnabled() const;
-    void writeRecovery();            // now, if there's unsaved work (not during Play)
+    void writeRecovery();            // now, if there's unsaved work (during Play: only code)
+    std::vector<Recovery::Copy::Code> unsavedCode() const;
     void updateRecovery(float dt);   // every frame: on time, and gone once saved
     bool restoreRecovery();          // the first of m_foundCopies
     void drawRecoveryDialog();
@@ -437,7 +443,7 @@ private:
         if (m_options.screenshotPath.empty()) m_running = false;
     }
     std::vector<Recovery::Found> m_foundCopies; // from sessions that didn't close properly
-    std::string m_recoveryText;                 // what the copy holds
+    Recovery::Copy m_recoveryCopy;              // what the copy holds
     bool m_recoveryFailed = false;
     void updateWindowTitle();
     bool m_sceneJustOpened = false; // until the next frame: what Scatters and Roads place then is part of opening it (D-296)
@@ -541,6 +547,10 @@ private:
     // `command` with {file} (quoted path), {line} and {col} replaced; the path is appended when there's no {file}.
     bool runExternalTool(const std::string& command, const std::string& file, u32 line = 0, u32 column = 0);
     void openDiagnostic(const Diagnostic& d);
+    void installScriptHelp(); // what the Code panel asks Assist, and how Proposals change scripts (Assist.cpp)
+    void showSuggestion();
+    double m_suggestionAt = 0.0;
+    bool openCode(const std::filesystem::path& file, u32 line = 0, u32 column = 0);
     // Any project file (the FileSystem panel): scenes / prefabs in the editor, code and text in the script editor.
     void openFile(const std::string& absolutePath);
     void setTitleDragRegion(platform::RectF drag, std::vector<platform::RectF> interactive); // ImGui coords
@@ -637,6 +647,7 @@ private:
     audio::AudioEngine m_audio;
     scripting::ScriptSystem m_scripts;     // Play mode scripts
     class ConsolePanel* m_consolePanel = nullptr; // owned by m_panels
+    class CodePanel* m_codePanel = nullptr;       // this too
     scripting::ScriptSystem m_consoleLua;  // Console Lua while editing
     // C# game code (CSharpScripts.cpp, D-057).
 #if AYANA_HAS_DOTNET
@@ -691,11 +702,47 @@ private:
     // ScriptTemplates.cpp (D-062): a new script from a template; returns its class name ("" on failure).
     std::string createCSharpScript(const std::string& name, const std::string& folder);
     std::string createCppBehaviour(const std::string& name);
+    void makeCppModule(bool undoable); // Source/ with its CMakeLists.txt, when there's none
+    // FlowFiles.cpp (D-427)
+    void installFlowOps();
+    const flow::Catalog& flowCatalog();
+    std::filesystem::path flowScript(const std::filesystem::path& graph, flow::Language language) const;
+    EditorContext::FlowWritten writeFlowScript(const std::filesystem::path& file, const flow::Graph& graph, bool overHand);
+    std::string flowTrouble(const EditorContext::FlowWritten& written) const;
+    void flowsChanged(const std::vector<assets::AssetChange>& changes);
+    void flowRenamed(const std::filesystem::path& from, const std::filesystem::path& to, const std::function<std::string(const std::filesystem::path&, const std::filesystem::path&)>& move);
+    void flowReplaced(const std::filesystem::path& file, const flow::Graph& was, const flow::Graph& now);
+    bool warnOfUsers(const std::string& wanted, const std::string& script);
+    void openFlow(const std::string& path, u32 line);
+    std::unique_ptr<flow::Catalog> m_flowCatalog;
+    FlowPanel* m_flowPanel = nullptr;
+    std::string m_flowSaved; // the graph that's being saved
+    assist::GraphLook lookAtGraph(const std::string& file, const std::string& text); // that a Proposal would make (D-431)
+    void updateOwnNodes(); // a graph changed: the project's own nodes (D-430), and the scripts of what uses them
+    bool findOwnNodes();   // true: they aren't what they were
+    void dropFlowScript(const std::filesystem::path& file, flow::Language language); // nothing writes it any more
+    std::vector<std::pair<std::string, flow::Graph>> m_ownNodes;                     // file names, and what's in them
+    std::map<std::string, std::string, std::less<>> m_ownFiles;                      // the node's id: its path
+    std::filesystem::path m_ownRoot;                                                 // the project they're of
+    std::set<std::string, std::less<>> m_ownUsers; // graphs that changed and use some: written once those are known
+    bool m_ownDirty = true;
+    // Graphs that are watched (TODO 8.7, D-429, FlowWatching.cpp): copies of their scripts run, which say what they do.
+    struct WatchedScript {
+        std::filesystem::path file; // the script itself
+        std::string text;           // what runs in its place
+    };
+    std::optional<WatchedScript> watchedScript(const std::string& graph, flow::Language language);
+    std::filesystem::path codeRoot(flow::Language language); // the folder whose C# or C++ is built: the project's, or a copy of it with the watched ones
+    void watchFlow(const std::string& path, bool on);
+    void stopAtNode();
+    bool flowPlace(std::filesystem::path& file, Diagnostic& d); // a place in a graph's script: the node's, in the graph
+    FlowWatch m_flowWatch;
+    std::filesystem::path m_csharpRoot, m_cppRoot; // the ones last built
     void createScriptForSelection(bool csharp);
     bool m_stepRequested = false;
     std::string m_scenePath;                  // absolute path of the open scene file ("" = never saved)
     std::function<void()> m_afterDiscard;     // waiting for the "Save changes?" answer
-    bool m_openDiscardDialog = false;
+    bool m_openDiscardDialog = false, m_discardFiles = false;
     render::Camera m_camera;
     render::FlyCameraController m_fly;
     render::OrbitCameraController m_orbit;

@@ -170,8 +170,9 @@ void AssistPanel::drawConversation(float height) {
     else drawEntries();
     if (m_scrollToEnd) {
         ImGui::SetScrollHereY(1.0f);
-        // Blocks size themselves over two frames: keep following until the height settles.
-        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f) m_scrollToEnd = false;
+        // Blocks size themselves over a few frames, a tall card once it's in view: keep following until the height has settled.
+        m_atEnd = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f ? m_atEnd + 1 : 0;
+        if (m_atEnd > 4) m_scrollToEnd = false, m_atEnd = 0;
     }
     ImGui::EndChild();
 }
@@ -307,8 +308,9 @@ bool AssistPanel::drawCard(const char* id, const CardView& card, bool& accept) {
         const float ty = IM_ROUND(a.y + (h - ui::textSize(fonts().semibold, m.fontCaption, "A").y) * 0.5f);
         ui::drawIcon(dl, icons::kSparkles, {p.x + 6.0f, a.y + h * 0.5f}, m.iconSize - 2.0f, c.brand.u32());
         ui::drawText(dl, fonts().semibold, m.fontCaption, {p.x + 18.0f, ty}, c.textSecondary.u32(), card.caption);
-        if (card.lines && !card.lines->empty()) {
-            const std::string count = card.lines->size() == 1 ? "1 change" : std::format("{} changes", card.lines->size());
+        const auto changes = card.lines ? std::ranges::count_if(*card.lines, [](const std::string& l) { return !l.starts_with('\t'); }) : 0;
+        if (changes > 0) {
+            const std::string count = changes == 1 ? "1 change" : std::format("{} changes", changes);
             const ImVec2 ts = ui::textSize(fonts().regular, m.fontCaption, count);
             ui::drawText(dl, fonts().regular, m.fontCaption, {a.x + w - 10.0f - ts.x, ty}, c.textMuted.u32(), count);
         }
@@ -316,7 +318,11 @@ bool AssistPanel::drawCard(const char* id, const CardView& card, bool& accept) {
         if (!card.title.empty()) wrapped(card.title, fonts().semibold, m.fontUi, c.textPrimary.u32());
         if (card.lines)
             for (const std::string& line : *card.lines) {
-                const bool add = line.starts_with("Create") || line.starts_with("Instantiate");
+                if (line.starts_with('\t')) { // a line of a script: it goes, or it comes
+                    ui::diffLine(line.size() > 1 ? line[1] : ' ', 0, line.size() > 3 ? std::string_view(line).substr(3) : std::string_view());
+                    continue;
+                }
+                const bool add = line.starts_with("Create") || line.starts_with("Instantiate") || line.starts_with("Make") || line.starts_with("Add");
                 const bool remove = line.starts_with("Delete") || line.starts_with("Remove");
                 const char* icon = add ? icons::kPlus : remove ? icons::kMinus : icons::kSettings;
                 const Color& tint = add ? c.statusOk : remove ? c.statusError : c.statusInfo;

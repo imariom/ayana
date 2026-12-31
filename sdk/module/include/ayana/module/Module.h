@@ -28,6 +28,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -115,7 +116,14 @@ struct Property {
             };
             set = [member](Behaviour& b, std::string_view v) {
                 Vec3& out = static_cast<T&>(b).*member;
-                std::sscanf(std::string(v).c_str(), "%f %f %f", &out.x, &out.y, &out.z);
+                const std::string text(v);
+                const char* at = text.c_str();
+                for (float* part : {&out.x, &out.y, &out.z}) { // not sscanf: Microsoft's compiler warns of it in every project
+                    char* end = nullptr;
+                    const float value = std::strtof(at, &end);
+                    if (end == at) break;
+                    *part = value, at = end;
+                }
             };
         } else {
             static_assert(sizeof(V) == 0, "AYANA_PROPERTY: use float, double, int, bool, std::string or Vec3");
@@ -367,7 +375,7 @@ struct Options {
     double delay = 0.0;
     int plays = 1;               // 0: forever
     bool yoyo = false;           // every other play backwards
-    std::function<void()> on_done;
+    std::function<void()> on_done{};
 };
 // A tween from to().
 struct Handle {
@@ -578,6 +586,28 @@ inline Value get(const Entity& entity, std::string_view name) {
     return Value::fromParts(kind, number, vector, static_cast<std::uint64_t>(object), std::string(text.data, text.size));
 }
 } // namespace ai
+
+// What the copy of a script that runs while its Flow graph is watched calls (TODO 8.7, D-429). Not for scripts of one's own.
+namespace flow {
+// The script came to this node.
+inline void at(const Entity& entity, std::string_view graph, int node) {
+    detail::api->flow_at(detail::ctx, static_cast<std::int64_t>(entity.bits), AyanaString{graph.data(), graph.size()}, node);
+}
+// What a node gave, which it gives back.
+template <typename T>
+T value(const Entity& entity, std::string_view graph, int node, std::string_view output, T given) {
+    Value v;
+    if constexpr (std::is_constructible_v<Value, const T&>) v = Value(given);
+    else if constexpr (std::is_arithmetic_v<T>) v = Value(static_cast<double>(given));
+    else if constexpr (requires { given.w; }) v = Value(std::format("{:.3g}, {:.3g}, {:.3g}, {:.3g}", given.x, given.y, given.z, given.w));
+    else if constexpr (requires { given.x; given.y; }) v = Value(Vec3{given.x, given.y, 0.0f});
+    else if constexpr (requires { given.size(); }) v = Value(std::format("{} objects", given.size()));
+    const std::string& text = v.as_string();
+    detail::api->flow_value(detail::ctx, static_cast<std::int64_t>(entity.bits), AyanaString{graph.data(), graph.size()}, node, AyanaString{output.data(), output.size()},
+                            static_cast<std::int32_t>(v.kind()), v.number(), v.as_vector(), static_cast<std::int64_t>(v.entityBits()), AyanaString{text.data(), text.size()});
+    return given;
+}
+} // namespace flow
 
 } // namespace ayana::module
 

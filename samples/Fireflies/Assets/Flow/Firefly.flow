@@ -1,0 +1,96 @@
+flow 1
+language lua
+
+variable pace number 40
+  shown
+  range 10 120 1
+  hint "How fast it flies, in degrees a second"
+variable home vector (0 0 0)
+variable turn number 0
+variable caught bool false
+
+node 1 start 0 0
+  then -> 2
+node 2 set 240 0
+  variable = "home"
+  value <- 3 result
+  then -> 4
+node 3 object.position 0 160
+node 4 game.random 480 0
+  lowest = 0
+  highest = 360
+  note "Each begins somewhere else on its round"
+  then -> 5
+node 5 set 720 0
+  variable = "turn"
+  value <- 4 result
+node 6 update 0 480
+  then -> 7
+node 7 if 240 480
+  condition <- 8 result
+  note "A caught one only fades away"
+  then -> 10
+node 8 not 0 640
+  a <- 9 result
+node 9 get -240 640
+  variable = "caught"
+node 10 change 480 480
+  variable = "turn"
+  by <- 11 result
+  then -> 13
+node 11 multiply 240 720
+  a <- 6 seconds
+  b <- 12 result
+node 12 get 0 800
+  variable = "pace"
+node 13 object.position.set 720 480
+  position <- 14 result
+  then -> 22
+node 14 add 480 720
+  a <- 15 result
+  b <- 16 result
+node 15 get 240 880
+  variable = "home"
+node 16 vector 240 1040
+  x <- 17 result
+  y <- 18 result
+  z <- 19 result
+node 17 cosine 0 1040
+  a <- 20 result
+node 18 multiply 0 1200
+  a <- 21 result
+  b = 0.35
+node 19 sine 0 1360
+  a <- 20 result
+node 20 get -480 1200
+  variable = "turn"
+node 21 sine -240 1200
+  a <- 23 result
+node 23 multiply -360 1360
+  a <- 20 result
+  b = 3
+node 22 if 960 480
+  condition <- 24 yes
+  then -> 26
+node 24 own.near 720 720
+  who <- 25 result
+  far = 2
+node 25 scene.find_tag 480 960
+  tag = "Player"
+node 26 set 1200 480
+  variable = "caught"
+  value = true
+  then -> 27
+node 27 audio.play 1440 480
+  path = "Sounds/catch.wav"
+  volume = 0.6
+  then -> 28
+node 28 send 1680 480
+  name = "caught"
+  then -> 29
+node 29 animate_vector 1920 480
+  field = "scale"
+  to = (0.01 0.01 0.01)
+  seconds = 0.5
+  done -> 30
+node 30 object.destroy 2160 560

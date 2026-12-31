@@ -1,8 +1,10 @@
 #include "AssistApply.h"
 
 #include <ayana/core/Log.h>
+#include <ayana/scene/ScriptList.h>
 
 #include <array>
+#include <filesystem>
 #include <utility>
 
 namespace ayana::editor {
@@ -50,6 +52,30 @@ void CommandsExecutor::destroy(scene::EntityId id) {
     m_ctx.selected = id;
     m_ctx.selection = {id};
     m_commands.deleteSelected();
+}
+
+std::string CommandsExecutor::editScript(const assist::Operation& op) {
+    std::optional<std::string> text = m_ctx.scriptTexts.read ? m_ctx.scriptTexts.read(op.file) : std::nullopt;
+    if (!text || !m_ctx.scriptTexts.write) return "can't read it";
+    if (std::string error = assist::editText(*text, op.from, op.to); !error.empty()) return error;
+    return m_ctx.scriptTexts.write(op.file, *text);
+}
+
+std::string CommandsExecutor::makeGraph(const assist::Operation& op) { return m_ctx.flow.put ? m_ctx.flow.put(op.file, op.to) : assist::Executor::makeGraph(op); }
+
+// As dragging it onto the object does.
+std::string CommandsExecutor::addScript(scene::EntityId id, const std::string& file) {
+    const std::string asset = file.starts_with("Assets/") ? file.substr(7) : file;
+    if (file.ends_with(".flow")) {
+        const auto script = m_ctx.flow.script ? m_ctx.flow.script(asset) : std::nullopt;
+        if (!script) return "it hasn't written a script yet";
+        scene::addScript(*m_ctx.scene, id, script->first, script->second);
+    } else if (file.ends_with(".lua")) {
+        scene::addScript(*m_ctx.scene, id, scene::ScriptLanguage::Lua, asset);
+    } else { // the class has the file's name (D-057)
+        scene::addScript(*m_ctx.scene, id, file.ends_with(".cs") ? scene::ScriptLanguage::CSharp : scene::ScriptLanguage::Cpp, std::filesystem::path(file).stem().string());
+    }
+    return {};
 }
 
 assist::ApplyResult applyProposal(EditorContext& ctx, EditorCommands& commands, const assist::Proposal& proposal,

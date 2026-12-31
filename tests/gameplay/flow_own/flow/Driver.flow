@@ -1,0 +1,27 @@
+flow 1
+language lua
+
+node 1 start 0 0
+  then -> 2
+node 2 repeat 240 0
+  times = 2
+  each -> 3
+  after -> 4
+node 3 own.hop 480 -120
+  far = 1
+node 4 own.hop 480 0
+  far <- 5 result
+  then -> 6
+node 5 own.twice 240 200
+node 6 object.scale.set 720 0
+  scale <- 7 result
+  then -> 8
+node 7 vector 480 200
+  x <- 3 count
+  y <- 4 count
+  z <- 5 result
+node 8 print 960 0
+  message <- 9 result
+node 9 join 720 200
+  a = "parity: hops "
+  b <- 4 count

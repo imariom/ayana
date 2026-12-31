@@ -326,7 +326,7 @@ foreach(_check palette topbar tabs inspector context sliders preferences menus f
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
-foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior maps tile-grids spine shapes)
+foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior flow-files flow flow-watch flow-own flow-assist scroll-files code-look code code-search code-assist maps tile-grids spine shapes)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The package of the Workbench sample: its panel and its Inspector section (D-409).
@@ -409,6 +409,7 @@ if(TARGET ayana-editor)
         editor/main.cpp
         editor/test_editor_commands.cpp
         editor/test_proposals.cpp
+        editor/test_flow.cpp
         editor/test_tools.cpp
         editor/test_mcp.cpp
         editor/test_mcp_server.cpp
@@ -425,22 +426,31 @@ if(TARGET ayana-editor)
         editor/test_damaged_settings.cpp
         editor/test_game_mouse.cpp
         editor/test_code_buffer.cpp
+        editor/test_code_help.cpp
+        editor/test_code_look.cpp
+        editor/test_code_search.cpp
         editor/test_shader_graph.cpp
         editor/test_shader_reload.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/Theme.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/CodeTheme.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistApply.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/BuiltinAssets.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/EditorCommands.cpp
         ${PROJECT_SOURCE_DIR}/editor/panels/ColliderEdit.cpp
-        ${PROJECT_SOURCE_DIR}/editor/code/CodeBuffer.cpp
-        ${PROJECT_SOURCE_DIR}/editor/code/CodeSyntax.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderGraph.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderReload.cpp)
     target_include_directories(ayana_editor_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
-    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SAMPLES="${PROJECT_SOURCE_DIR}/samples" AYANA_SLANGC="${AYANA_SLANGC}")
-    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_imgui doctest::doctest)
+    target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/assist/fixtures" AYANA_SAMPLES="${PROJECT_SOURCE_DIR}/samples" AYANA_SLANGC="${AYANA_SLANGC}"
+        AYANA_LUA_DEFINITIONS="${AYANA_BINDINGS_DIR}/luau/ayana.d.luau" AYANA_MODULE_SDK_DIR="${CMAKE_BINARY_DIR}/sdk"
+        AYANA_TEST_FLOW="${CMAKE_CURRENT_SOURCE_DIR}/flow" AYANA_TEST_MANIFEST="${AYANA_MANIFEST}")
+    if(TARGET ayana_dotnet)
+        target_compile_definitions(ayana_editor_tests PRIVATE AYANA_TEST_MANAGED="${AYANA_MANAGED_DIR}" AYANA_TEST_DOTNET="${AYANA_DOTNET_EXECUTABLE}")
+        add_dependencies(ayana_editor_tests ayana_managed)
+    endif()
+    target_link_libraries(ayana_editor_tests PRIVATE ayana::scene ayana::scripting ayana::assets ayana_assist ayana_code ayana_flow ayana_imgui doctest::doctest)
     ayana_set_warnings(ayana_editor_tests)
     add_test(NAME editor_commands COMMAND ayana_editor_tests)
 
@@ -625,6 +635,10 @@ if(TARGET ayana-player)
     list(JOIN _parity_languages "," _parity_languages)
     file(GLOB _parity_cases CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/gameplay ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/*/case.json)
     foreach(_case ${_parity_cases})
+        set(_flow) # a case that's a graph is written in each language first (D-426). The tool comes later in the top CMakeLists.txt.
+        if(_case MATCHES "^flow_")
+            set(_flow --flow ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ayana-flow${CMAKE_EXECUTABLE_SUFFIX} ${AYANA_MANIFEST})
+        endif()
         get_filename_component(_case ${_case} DIRECTORY)
         if(_case STREQUAL "path3d" AND NOT (AYANA_NAVIGATION AND AYANA_PHYSICS_3D))
             continue()
@@ -632,9 +646,21 @@ if(TARGET ayana-player)
         add_test(NAME gameplay_${_case}
             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/run_parity.py
                     $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
-                    --languages ${_parity_languages})
+                    --languages ${_parity_languages} ${_flow})
         set_tests_properties(gameplay_${_case} PROPERTIES LABELS gameplay TIMEOUT 900)
+        if(_flow) # and the copies that run while the graph is watched do the same (D-429)
+            add_test(NAME gameplay_${_case}_watched
+                COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/run_parity.py
+                        $<TARGET_FILE:ayana-player> ${CMAKE_CURRENT_SOURCE_DIR}/gameplay/${_case}
+                        --languages ${_parity_languages} ${_flow} --watched)
+            set_tests_properties(gameplay_${_case}_watched PROPERTIES LABELS gameplay TIMEOUT 900)
+        endif()
     endforeach()
+    # The sample that's made only with Flow (TODO 8.8, D-432), its graphs in each language.
+    add_test(NAME sample_fireflies
+        COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/samples/test_fireflies.py $<TARGET_FILE:ayana-player> ${PROJECT_SOURCE_DIR}
+                ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ayana-flow${CMAKE_EXECUTABLE_SUFFIX} ${AYANA_MANIFEST} ${_parity_languages})
+    set_tests_properties(sample_fireflies PROPERTIES LABELS "gameplay;sample" TIMEOUT 900)
     # Sample games written in every language (D-192) are played through the same way; case.json's "languages"
     # says which ones a sample has so far.
     # Meadow Dash's Lua project, written by the export tool, played in the editor from its menu.

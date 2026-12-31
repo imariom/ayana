@@ -1,0 +1,24 @@
+flow 1
+language lua
+
+variable away vector (0 7.6 9.4)
+  shown
+  hint "From what it looks at to where it stays"
+
+node 1 late_update 0 0
+  then -> 2
+node 2 object.position.set 240 0
+  position <- 3 result
+  note "Only part of the way, so that the garden stays in view"
+node 3 add 0 160
+  a <- 4 result
+  b <- 5 result
+node 4 scale -240 160
+  vector <- 6 result
+  by = 0.55
+node 5 get -240 320
+  variable = "away"
+node 6 object.position -480 160
+  object <- 7 result
+node 7 scene.find_tag -720 160
+  tag = "Player"

@@ -4,6 +4,8 @@
 #include "../panels/Panel.h"
 #include "../panels/SceneGeometry.h"
 #include "EditorApp.h"
+
+#include "../panels/CodePanel.h"
 #include "MenuModel.h"
 #include "Fonts.h"
 #include "Widgets.h"
@@ -63,7 +65,10 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
             item("Project Hub", {}, [this] { showHub(); }),
             sep(), item("New Scene", "Mod+N", [this] { newScene(); }),
             item("Open Scene...", "Mod+O", [this] { openSceneDialog(); }),
-            item("Save", "Mod+S", [this] { saveScene(); }, [this] { return !m_ctx.playing; }),
+            item("Save", "Mod+S", [this] {
+                if (m_ctx.panelCommands.save) m_ctx.panelCommands.save(); // the file in the Code panel
+                else saveScene();
+            }, [this] { return !m_ctx.playing || m_ctx.panelCommands.save; }),
             item("Save As...", "Mod+Shift+S", [this] { saveSceneAs(); }, [this] { return !m_ctx.playing; }), sep(),
             item("Project Settings...", {}, [this] { m_projectUi.open = true; }, [this] { return m_project.has_value(); }),
             item("Build Game...", {}, [this] { m_buildUi.open = true; }, [this] { return m_project.has_value(); })};
@@ -107,6 +112,10 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                  item("Move to View", "Mod+Alt+F", [this] { m_commands.moveToView(); }, placeable),
                  item("Align with View", {}, [this] { m_commands.alignWithView(); }, [this, placeable] { return placeable() && !m_ctx.is2D(); }), sep(),
                  item("Find in Scene...", "Mod+F", [this] { m_ctx.findRequest = true; }, editing),
+                 item("Find in All Scripts...", "Mod+Alt+Shift+F", [this] {
+                     showPanel("Code");
+                     m_codePanel->openSearch();
+                 }, [this] { return m_project.has_value(); }),
                  item("Search...", "Mod+K", [this] { openPalette(); })}));
     // Assets
     auto haveProject = [this] { return m_assets.isOpen(); };

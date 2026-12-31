@@ -65,6 +65,7 @@ const char* kindName(const assets::AssetInfo& a) {
     case AssetType::Animator: return "Animator";
     case AssetType::Timeline: return "Timeline";
     case AssetType::Behavior: return "Behavior";
+    case AssetType::Flow: return "Flow graph";
     case AssetType::Terrain: return "Terrain";
     case AssetType::Sky: return "Sky picture";
     default: return "File";
@@ -217,7 +218,7 @@ void InspectorPanel::drawAssetInfo(EditorContext& ctx, const assets::AssetInfo& 
 
     // --- Who uses it, and opening it ---
     if (ImGui::GetTime() - f.countedAt > 0.5) { // looks through the whole scene
-        f.usedBy = ctx.scene ? objectsUsing(*ctx.scene, a.path).size() : 0;
+        f.usedBy = objectsUsing(ctx, a.path).size();
         f.countedAt = ImGui::GetTime();
     }
     readonlyRow("In this scene", nullptr, f.usedBy ? std::format("Used by {}", counted(f.usedBy, "object")).c_str() : "Not used");
@@ -225,13 +226,13 @@ void InspectorPanel::drawAssetInfo(EditorContext& ctx, const assets::AssetInfo& 
     const bool opens = a.type != AssetType::Audio && a.type != AssetType::NavMesh;
     const float half = opens && f.usedBy ? (width - 8.0f) * 0.5f : width;
     if (opens) {
-        if (ui::secondaryButton("##open", icons::kExternalLink, a.type == AssetType::Animation || a.type == AssetType::Animator || a.type == AssetType::Timeline || a.type == AssetType::Behavior ? "Edit" : "Open", {half, m.inputHeight}) && ctx.openAsset)
+        if (ui::secondaryButton("##open", icons::kExternalLink, a.type == AssetType::Animation || a.type == AssetType::Animator || a.type == AssetType::Timeline || a.type == AssetType::Behavior || a.type == AssetType::Flow ? "Edit" : "Open", {half, m.inputHeight}) && ctx.openAsset)
             ctx.openAsset(a.path);
         ui::debugRect("asset.open");
         if (f.usedBy) ImGui::SameLine(0.0f, 8.0f);
     }
     if (f.usedBy && ui::secondaryButton("##users", icons::kPointer, "Select Users", {half, m.inputHeight}))
-        selectReferences(ctx, objectsUsing(*ctx.scene, a.path), a.name);
+        selectReferences(ctx, objectsUsing(ctx, a.path), a.name);
 
     // --- The first lines of a text file ---
     if (!f.text.empty()) {

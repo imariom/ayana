@@ -1,0 +1,6 @@
+{
+  "about": "One Flow graph with nodes of one's own in it, in every language: a wait inside one, one inside another, and variables for each place (D-430).",
+  "seconds": 1,
+  "watch": ["Driver.position", "Driver.scale"],
+  "script": "Driver"
+}

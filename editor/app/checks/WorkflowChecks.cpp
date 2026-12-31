@@ -2,10 +2,16 @@
 // screen by the name it gave ui::debugRect. `--debug-<name>` runs one on a copy of the Sandbox.
 #include "../../panels/Panel.h"
 #include "../../panels/BehaviorPanel.h"
+#include "../../panels/CodePanel.h"
+#include "../../panels/ConsolePanel.h"
+#include "../../panels/AssistPanel.h"
+#include "../../panels/FlowPanel.h"
 #include "../../panels/MaterialGraphPanel.h"
 #include "../../panels/TimelinePanel.h"
 #include "../EditorApp.h"
+#include "../References.h"
 #include "assist/AssistSession.h"
+#include "flow/FlowScript.h"
 #include "../TabLayout.h"
 #include "../UiKinds.h"
 #include "../Widgets.h"
@@ -15,7 +21,11 @@
 #include <ayana/scene/Terrain3D.h>
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
+#include <ayana/core/Paths.h>
 #include <ayana/scene/Animation2D.h>
+
+#include "../CodeTheme.h"
+#include "../Fonts.h"
 
 #include <imgui_internal.h>
 
@@ -76,7 +86,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -94,6 +104,7 @@ void EditorApp::debugWorkflow() {
     }
     w.started = true;
     ui::collectDebugRects(&w.rects);
+    ImGui::GetIO().KeyRepeatDelay = 3600.0f; // a key is held for two frames, which on a slow machine is long enough to repeat
     const std::string name = m_options.workflow;
     const auto expect = [this, name](bool ok, std::string_view what) { check(ok, std::format("{}: {}", name, what)); };
     const auto button = [](ImGuiMouseButton b, bool down) { ImGui::GetIO().AddMouseButtonEvent(b, down); };
@@ -548,6 +559,1267 @@ void EditorApp::debugWorkflow() {
         w.then(4, [] {});
         compiled();
         w.then(2, [this, expect] { expect(m_materials.shaders.errors(path).empty(), "which compiles: " + m_materials.shaders.errors(path)); });
+    }
+
+    if (name == "scroll-files") { // what's scrolled stays there, whatever the mouse does next
+        static float before = 0.0f;
+        const auto rowY = [] {
+            const auto r = std::ranges::find_if(w.rects, [](const ui::DebugRect& d) { return d.name.starts_with("file.Assets/") && d.max.y - d.min.y > 20.0f; });
+            return r == w.rects.end() ? 0.0f : r->min.y + static_cast<float>(std::hash<std::string>{}(r->name) % 100000); // which row, and where
+        };
+        w.then(1, [this] {
+            for (const char* in : {"Assets/Scripts", "Assets/Scenes"})
+                for (int i = 0; i < 20; ++i) std::ofstream(m_project->root / in / std::format("scrolled_{}.txt", i)) << "text";
+            showPanel("FileSystem");
+        });
+        for (const char* in : {"Scripts", "Scenes"})
+            w.then(6, [this, in] { m_ctx.fileSystemReveal = (m_project->root / "Assets" / in / "scrolled_19.txt").string(); });
+        w.then(10, [expect] { expect(w.find("file.Assets/Scenes/scrolled_19.txt") && !w.find("file."), "a file that's shown comes into view, far down"); });
+        hover("file.Assets/Scenes/scrolled_19.txt");
+        w.then(3, [] { ImGui::GetIO().AddMouseWheelEvent(0.0f, 400.0f); });
+        w.then(10, [expect] { expect(w.find("file.") != nullptr, "the wheel goes back to the top"); });
+        for (int i = 0; i < 3; ++i) w.then(3, [] { ImGui::GetIO().AddMouseWheelEvent(0.0f, -3.0f); });
+        w.then(10, [expect, rowY] {
+            before = rowY();
+            expect(!w.find("file.") && before != 0.0f, "and down");
+        });
+        w.then(40, [expect, rowY] { expect(rowY() == before, "the files stay where they were scrolled to"); });
+        w.then(1, [] { ImGui::GetIO().AddMousePosEvent(900.0f, 300.0f); });
+        w.then(90, [expect, rowY] { expect(rowY() == before, "and when the mouse has left"); }); // longer than the folders take to be read again
+    }
+    if (name == "code-look") { // the Code panel's tabs, its counts and what Preferences > Code Editor sets (D-433)
+        static float wideCounts = 0.0f, high = 0.0f;
+        const auto file = [this](const std::string& f) { return m_project->root / "Assets/Scripts" / f; };
+        const auto pick = [click](const char* row, const char* item) {
+            w.then(2, [row] { if (const ui::DebugRect* r = w.find(std::string("pref.") + row)) ImGui::GetIO().AddMousePosEvent(r->min.x + 60.0f, (r->min.y + r->max.y) * 0.5f); });
+            w.then(3, [] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true); });
+            w.then(3, [] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false); });
+            w.then(8, [] {});
+            click(std::string("combo.") + item);
+            w.then(6, [] {});
+        };
+        w.then(1, [this, file] {
+            for (int i = 0; i < 14; ++i) std::ofstream(file(std::format("look_{}.lua", i))) << "local value = " << i << "\nprint(value)\n";
+            std::string wrong;
+            for (int i = 0; i < 140; ++i) wrong += std::format("nothing_{}.x = 1\n", i);
+            std::ofstream(file("wrong.lua")) << wrong;
+            requestLayout("Scripting");
+        });
+        w.then(10, [this, expect, file] {
+            const auto selected = [this](std::string_view id) { return std::ranges::any_of(m_panels, [&](const auto& p) { return p->id() == id && p->open && p->tabSelected(); }); };
+            expect(selected("Code") && selected("FileSystem") && selected("Console") && selected("Assist"), "Scripting shows the code, the files, the Console and Assist");
+            for (int i = 0; i < 14; ++i) m_codePanel->openFile(file(std::format("look_{}.lua", i)));
+        });
+        const auto joined = [expect](const std::string& tab, const std::string& what) {
+            w.then(8, [expect, tab, what] {
+                const ui::DebugRect *t = w.find("code.tab." + tab), *text = w.find("code.text"), *strip = w.find("code.tabs");
+                expect(t && text && strip && t->max.y == text->min.y && strip->max.y == text->min.y, what + ": nothing between the tab and its text");
+                expect(t && strip && t->min.x >= strip->min.x && t->max.x <= strip->max.x, what + ": the shown file's tab is in view");
+            });
+        };
+        joined("look_13.lua", "the last of many");
+        w.then(1, [this, file] { m_codePanel->openFile(file("look_0.lua")); });
+        joined("look_0.lua", "the first again");
+        click("code.tab.look_1.lua");
+        joined("look_1.lua", "chosen with the mouse");
+        click("code.close.look_1.lua");
+        w.then(8, [this, expect] { expect(m_codePanel->files() == 13 && !w.find("code.tab.look_1.lua"), "closing one leaves the others"); });
+        // The counts: in one row, where they were, however many there are.
+        w.then(2, [expect] {
+            const ui::DebugRect *e = w.find("code.foot.errors"), *n = w.find("code.foot.warnings"), *all = w.find("code.foot.problems");
+            expect(e && n && all && e->min.y == n->min.y && e->max.y == n->max.y && e->max.x < n->min.x && n->max.x <= all->max.x, "errors and warnings are in one row");
+            if (all) wideCounts = all->max.x - all->min.x;
+        });
+        w.then(1, [this, file] { m_codePanel->openFile(file("wrong.lua")); });
+        w.until([this] { return m_codePanel->problems() >= 100; });
+        w.then(6, [this, expect] {
+            const ui::DebugRect* all = w.find("code.foot.problems");
+            expect(m_codePanel->problems() >= 100 && all && all->max.x - all->min.x == wideCounts, "and take the same room with three digits");
+        });
+        // Preferences: at once, in what's open.
+        w.then(1, [this] {
+            m_codePanel->openFile(m_project->root / "Assets/Scripts/look_0.lua");
+            openPreferences(4);
+        });
+        w.then(10, [] { if (const ui::DebugRect* l = w.find("code.line-1")) high = l->max.y - l->min.y; });
+        pick("Editor theme", "Gruvbox Light");
+        w.then(1, [this, expect] { expect(m_ctx.codeLook.theme == "gruvbox-light" && codeColors().background.u32() == Color::hex(0xFBF1C7).u32() && colors().bgInput.u32() != codeColors().background.u32(), "the code has a theme of its own, at once"); });
+        pick("Cursor style", "block-outline");
+        pick("Cursor animation", "expand");
+        w.then(1, [this, expect] { expect(m_ctx.codeLook.cursor == CodeCursorStyle::BlockOutline && m_ctx.codeLook.motion == CodeCursorMotion::Expand, "the cursor's style and animation"); });
+        pick("Font size", "15");
+        w.then(4, [this, expect] {
+            const ui::DebugRect* l = w.find("code.line-1");
+            expect(m_ctx.codeLook.size == 15.0f && l && l->max.y - l->min.y > high, "a larger font makes the lines higher");
+            m_ctx.codeLook.lineHeight = 2.0f;
+            m_ctx.codeLook.font = "No Such Font";
+        });
+        w.until([] { return codeFontState() == CodeFontState::Missing; });
+        w.then(4, [this, expect] {
+            const ui::DebugRect* l = w.find("code.line-1");
+            expect(l && std::abs(l->max.y - l->min.y - 30.0f) < 0.5f, "the line height is the one that's set");
+            expect(codeFontState() == CodeFontState::Missing && fonts().code == fonts().mono, "a font that isn't here: JetBrains Mono");
+            for (const FontFile& f : codeFontChoices())
+                if (f.family != CodeLook::kUsualFont) m_ctx.codeLook.font = f.family; // the last one, if this computer has any
+        });
+        w.then(6, [this, expect] {
+            if (codeFontChoices().size() > 1) expect(codeFontState() == CodeFontState::Used && fonts().code != fonts().mono, "one that is: " + m_ctx.codeLook.font);
+            // Kept, and read back; what can't be is as at first.
+            Preferences p, q;
+            p.codeLook = m_ctx.codeLook;
+            const std::filesystem::path f = m_project->root / "Library/look-settings.txt";
+            expect(p.save(f), "the settings are written");
+            q.load(f);
+            expect(q.codeLook == m_ctx.codeLook, "and are the same when they're read again");
+            Preferences bad;
+            for (const char* line : {"code_panel_size=900", "code_line_height=0.1", "code_theme=nothing", "code_cursor=round", "code_cursor_motion=", "code_font="}) bad.set(line);
+            expect(bad.codeLook.size == CodeLook::kLargest && bad.codeLook.lineHeight == CodeLook::kLowest && bad.codeLook.theme == "ayana" && bad.codeLook.cursor == CodeCursorStyle::Line && bad.codeLook.motion == CodeCursorMotion::Blink && bad.codeLook.font == CodeLook::kUsualFont, "values out of range, or unknown ones, are put right");
+        });
+        click("prefs.reset-code");
+        w.then(4, [this, expect] { expect(m_ctx.codeLook == CodeLook{} && fonts().code == fonts().mono, "Reset to Defaults"); });
+    }
+    if (name == "code") { // the Code panel (D-418): the same in Lua, C# and C++
+        static usize steps = 0;
+        const auto root = [this] { return m_project->root; };
+        const auto read = [root](const std::string& file) { return readTextFile(root() / file).value_or(std::string()); };
+        const auto write = [root](const std::string& file, const std::string& text) {
+            std::filesystem::create_directories((root() / file).parent_path());
+            std::ofstream(root() / file, std::ios::binary) << text;
+        };
+        const auto chord = [](ImGuiKey mod, ImGuiKey k) {
+            w.then(2, [mod, k] {
+                if (mod != ImGuiKey_None) ImGui::GetIO().AddKeyEvent(mod, true);
+                ImGui::GetIO().AddKeyEvent(k, true);
+            });
+            w.then(2, [mod, k] {
+                ImGui::GetIO().AddKeyEvent(k, false);
+                if (mod != ImGuiKey_None) ImGui::GetIO().AddKeyEvent(mod, false);
+            });
+        };
+        const auto type = [](std::string text) { w.then(3, [text] { ImGui::GetIO().AddInputCharactersUTF8(text.c_str()); }); };
+        const auto save = [this] { // File > Save may be the system's own menu, which a check can't press
+            w.then(3, [this] { if (m_ctx.panelCommands.save) m_ctx.panelCommands.save(); });
+            w.then(3, [] {});
+        };
+        w.then(1, [this] {
+            openFloatingPanel("Code", {1420.0f, 90.0f}, {1000.0f, 700.0f});
+        });
+        // Each language: written from nothing, its blocks in the shape it has, saved, one step in the history.
+        struct Written {
+            std::string file;
+            std::vector<std::string> lines;
+            std::string text;
+        };
+        const std::vector<Written> all{
+            {"Assets/Scripts/written.lua", {"function on_update(self, dt)", "if dt > 0 then", "self.x = 1 -- é", "end", "end"}, "function on_update(self, dt)\n    if dt > 0 then\n        self.x = 1 -- é\n    end\nend"},
+            {"Assets/Scripts/Written.cs", {"using Ayana;", "public class Written : Behaviour", "{", "public override void OnStart()", "{", "Engine.Print(\"a\");"}, "using Ayana;\npublic class Written : Behaviour\n{\n    public override void OnStart()\n    {\n        Engine.Print(\"a\");\n    }\n}"},
+            {"Source/written.h", {"struct Written {", "float speed = 1.0f;", "void go() {", "speed += 1;"}, "struct Written {\n    float speed = 1.0f;\n    void go() {\n        speed += 1;\n    }\n}"}};
+        for (const Written& one : all) {
+            w.then(2, [this, one, write] {
+                write(one.file, "");
+                m_ctx.openFile((m_project->root / one.file).string());
+            });
+            w.then(8, [this, one, expect] {
+                expect(m_codePanel->buffer() && m_codePanel->buffer()->file().empty() && w.find("code.tab." + std::filesystem::path(one.file).filename().string()), one.file + " opens in the panel");
+                steps = m_commands.undoCount();
+            });
+            click("code.text");
+            for (usize i = 0; i < one.lines.size(); ++i) {
+                type(one.lines[i]);
+                if (i + 1 < one.lines.size()) chord(ImGuiKey_None, ImGuiKey_Enter);
+            }
+            w.then(3, [this, one, read, expect] { expect(m_codePanel->buffer()->dirty() && read(one.file).empty() && m_codePanel->unsaved().size() == 1, "nothing is written before it's saved"); });
+            save();
+            w.then(3, [this, one, read, expect] {
+                expect(read(one.file) == one.text, one.file + " is written as typed, its blocks further in: " + read(one.file));
+                expect(!m_codePanel->buffer()->dirty() && m_commands.undoCount() == steps + 1 && !m_commands.dirty(), "saving is one undo step, and the scene isn't called changed");
+            });
+        }
+        w.then(3, [this, expect] { expect(m_codePanel->files() == 3, "three files are open side by side"); });
+        // The editor's undo takes the saved text back, and the panel follows.
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(60, [this, expect] { expect(m_codePanel->buffer()->file().empty() && !m_codePanel->buffer()->dirty(), "undo in the editor empties the file, and the panel shows it"); });
+        w.then(2, [this] { m_commands.redo(); });
+        w.then(60, [this, expect, all] { expect(m_codePanel->buffer()->file() == all[2].text, "and redo brings it back"); });
+        // Finding, and replacing all.
+        click("code.tab.Written.cs");
+        click("code.search");
+        w.then(4, [] {});
+        type("written");
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->text(m_codePanel->buffer()->main().range()) == "Written", "finding goes to the first place, whatever its capitals"); });
+        w.then(2, [expect] {
+            const ui::DebugRect *box = w.find("code.findBox"), *text = w.find("code.text"), *line = w.find("code.line-1");
+            expect(box && text && line && box->max.x <= text->max.x && box->min.y >= text->min.y && line->min.y >= box->max.y - 4.0f, "the box floats at the text's top right, and covers no line");
+            expect(!w.find("code.with"), "and only finds at first");
+        });
+        click("code.find.replace");
+        click("code.with");
+        type("Coin");
+        click("code.replace-all");
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->file().starts_with("using Ayana;\npublic class Coin : Behaviour\n"), "all are replaced"); });
+        // Changed on disk meanwhile: neither is lost.
+        w.then(2, [write] { write("Assets/Scripts/Written.cs", "// theirs\n"); });
+        w.then(60, [this, expect] { expect(w.find("code.keep-mine") && m_codePanel->buffer()->file().starts_with("using Ayana;\npublic class Coin"), "a file changed on disk while it has changes here asks"); });
+        click("code.use-file");
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->file() == "// theirs\n" && !m_codePanel->buffer()->dirty(), "the file's text can be taken"); });
+        // A block folded away with the mouse, at its number.
+        click("code.tab.written.lua");
+        click("code.search");
+        w.then(4, [] {
+            const ui::DebugRect* line = w.find("code.line-1");
+            if (line) ImGui::GetIO().AddMousePosEvent(line->min.x - 11.0f, (line->min.y + line->max.y) * 0.5f);
+        });
+        w.then(3, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(4, [this, expect] { expect(m_codePanel->folded() == 1, "a block is folded at its number"); });
+        // The foot (TODO 8.9, D-421): each of its buttons opens a list at the top of the text.
+        click("code.foot.place");
+        w.then(4, [] {});
+        type("2:4");
+        chord(ImGuiKey_None, ImGuiKey_Enter);
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->main().head == CodePos{1, 3} && !w.find("code.pick"), "Ln, Col goes to a line and a column"); });
+        click("code.foot.indent");
+        w.then(4, [] {});
+        click("code.pick.Change the File to Tabs");
+        w.then(4, [this, expect] {
+            expect(m_codePanel->buffer()->file().starts_with("function on_update(self, dt)\n\tif dt > 0 then\n\t\tself.x") && m_codePanel->buffer()->tabs() && m_codePanel->buffer()->dirty(), "Spaces changes the whole file to tabs");
+        });
+        chord(ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, ImGuiKey_Z);
+        w.then(4, [this, expect, all] { expect(m_codePanel->buffer()->file() == all[0].text && !m_codePanel->buffer()->dirty(), "in one step, that undo takes back: " + m_codePanel->buffer()->file()); });
+        click("code.foot.indent");
+        w.then(4, [] {});
+        type("detect");
+        chord(ImGuiKey_None, ImGuiKey_Enter);
+        w.then(4, [this, expect] { expect(!m_codePanel->buffer()->tabs() && m_codePanel->buffer()->tabWidth() == 4, "what's typed makes the list shorter, and Return takes the first"); });
+        click("code.foot.ends");
+        w.then(4, [] {});
+        click("code.pick.CRLF");
+        save();
+        w.then(4, [this, expect, read, all] { expect(m_codePanel->buffer()->crlf() && read(all[0].file).find("dt)\r\n") != std::string::npos, "lines can end as Windows has it"); });
+        click("code.foot.ends");
+        w.then(4, [] {});
+        click("code.pick.LF");
+        save();
+        w.then(4, [expect, read, all] { expect(read(all[0].file) == all[0].text, "and back"); });
+        click("code.foot.language");
+        w.then(4, [] {});
+        click("code.pick.Python");
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->language() == CodeLanguage::Python, "the language can be chosen"); });
+        click("code.foot.language");
+        w.then(4, [] {});
+        chord(ImGuiKey_None, ImGuiKey_UpArrow); // from the one in use up to the first is far: over the top, and down again
+        type("name");
+        chord(ImGuiKey_None, ImGuiKey_Enter);
+        w.then(4, [this, expect] { expect(m_codePanel->buffer()->language() == CodeLanguage::Lua, "or detected from the name"); });
+        // The size of the letters, by the keys and the wheel, never past the largest or the smallest (D-422).
+        static CodeLook usual;
+        const ImGuiKey mod = ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+        w.then(1, [this] { usual = m_ctx.codeLook; });
+        click("code.line-1");
+        chord(mod, ImGuiKey_Equal);
+        chord(mod, ImGuiKey_Equal);
+        w.then(3, [this, expect] { expect(m_ctx.codeLook.size == CodeLook::kUsual + 2.0f, "Ctrl or Cmd with + makes the letters larger"); });
+        chord(mod, ImGuiKey_Minus);
+        w.then(3, [this, expect] { expect(m_ctx.codeLook.size == CodeLook::kUsual + 1.0f, "and with - smaller"); });
+        chord(mod, ImGuiKey_0);
+        w.then(3, [this, expect] { expect(m_ctx.codeLook.size == CodeLook::kUsual, "and with 0 as they were"); });
+        for (const float turn : {60.0f, -60.0f}) {
+            w.then(2, [mod, turn] {
+                ImGui::GetIO().AddKeyEvent(mod, true);
+                ImGui::GetIO().AddMouseWheelEvent(0.0f, turn);
+            });
+            w.then(3, [this, expect, mod, turn] {
+                expect(m_ctx.codeLook.size == (turn > 0.0f ? CodeLook::kLargest : CodeLook::kSmallest), "the wheel changes it too, and stops at the end");
+                ImGui::GetIO().AddKeyEvent(mod, false);
+            });
+        }
+        chord(mod, ImGuiKey_0);
+        // The map: a click goes there, and a right click on it changes it.
+        w.then(2, [this, write] {
+            std::string text;
+            for (int i = 0; i < 600; ++i) text += "local value_" + std::to_string(i) + " = " + std::to_string(i) + "\n";
+            write("Assets/Scripts/long.lua", text);
+            m_codePanel->openFile(m_project->root / "Assets/Scripts/long.lua");
+        });
+        w.then(6, [this, expect] { expect(w.find("code.map") && m_codePanel->scroll() == 0.0f, "a long file has a map"); });
+        click("code.map");
+        w.then(4, [this, expect] { expect(m_codePanel->scroll() > 500.0f, "a click in its middle goes there"); });
+        const auto mapMenu = [button, click](const char* item) {
+            w.then(3, [] {
+                if (const ui::DebugRect* map = w.find("code.map")) ImGui::GetIO().AddMousePosEvent((map->min.x + map->max.x) * 0.5f, map->min.y + 40.0f);
+            });
+            w.then(3, [button] { button(ImGuiMouseButton_Right, true); });
+            w.then(3, [button] { button(ImGuiMouseButton_Right, false); });
+            w.then(6, [] {});
+            click(item);
+            w.then(4, [] {});
+        };
+        mapMenu("code.map.left");
+        w.then(2, [this, expect] {
+            const ui::DebugRect *map = w.find("code.map"), *text = w.find("code.text");
+            expect(m_ctx.codeLook.mapLeft && map && text && map->max.x <= text->min.x, "it can be at the left");
+        });
+        mapMenu("code.map.wide");
+        mapMenu("code.map.blocks");
+        mapMenu("code.map.always");
+        w.then(2, [this, expect] { expect(m_ctx.codeLook.mapWidth == CodeLook::kWide && m_ctx.codeLook.mapBlocks && !m_ctx.codeLook.mapViewAlways, "wider, of blocks, and its mark only under the mouse"); });
+        mapMenu("code.map.show");
+        w.then(2, [this, expect] {
+            expect(!m_ctx.codeLook.map && !w.find("code.map"), "or away");
+            m_ctx.codeLook = usual;
+        });
+        click("code.close.long.lua");
+        click("code.tab.written.lua");
+        // Closing one with changes asks.
+        click("code.line-1");
+        type("x");
+        click("code.close.written.lua");
+        w.then(6, [expect] { expect(w.find("code.dont-save") != nullptr, "closing a file with changes asks first"); });
+        click("code.dont-save");
+        w.then(4, [this, expect, read, all] { expect(m_codePanel->files() == 2 && read(all[0].file) == all[0].text, "and without saving, the file stays as it was"); });
+        // A new script in each language, with a name, from the panel's "+".
+        struct Made {
+            const char *item, *file, *has;
+        };
+        for (const Made& one : {Made{"code.new.lua", "Assets/Scripts/Lamp Post.lua", "function on_start(self)"}, Made{"code.new.csharp", "Assets/Scripts/LampPost.cs", "public class LampPost : Behaviour"}, Made{"code.new.cpp", "Source/LampPost.cpp", "struct LampPost : Behaviour"}}) {
+            click("code.new");
+            w.then(4, [] {});
+            type("Lamp Post");
+            click(one.item);
+            w.then(6, [this, expect, read, one] {
+                expect(read(one.file).find(one.has) != std::string::npos && m_codePanel->buffer()->file() == read(one.file), std::string(one.file) + " is made and open");
+            });
+        }
+        // An open file that's renamed stays open under its new name, and undo takes it back.
+        w.then(2, [this, root] {
+            m_codePanel->openFile(root() / "Assets/Scripts/Lamp Post.lua");
+            m_ctx.files.rename(root() / "Assets/Scripts/Lamp Post.lua", "lamp.lua");
+        });
+        w.then(60, [this, expect] {
+            expect(w.find("code.tab.lamp.lua") && !w.find("code.tab.Lamp Post.lua") && !m_codePanel->gone(), "a renamed file is followed");
+            m_commands.undo();
+        });
+        w.then(60, [this, expect] { expect(w.find("code.tab.Lamp Post.lua") && !m_codePanel->gone(), "and back, with undo"); });
+        w.then(2, [this, root] { m_ctx.files.remove({root() / "Assets/Scripts/Lamp Post.lua"}); });
+        w.then(60, [this, expect] {
+            expect(w.find("code.tab.Lamp Post.lua") && m_codePanel->gone(), "a deleted one stays open, and is said to be gone");
+            m_commands.undo();
+        });
+        w.then(60, [this, expect] { expect(!m_codePanel->gone(), "until undo brings it back"); });
+        // Help while writing (TODO 8.2, D-420): what's asked is the same in each language, and so is what's typed as far as it can be.
+        struct Helped {
+            std::string file, start, member; // the file, its text up to where one writes, and what's typed for the list
+            std::string offered, line, call;     // a name in it, the line that taking it writes, and what the call then says it takes
+            std::string text, object;            // a text for the name of an object, and the line with it chosen
+            std::string wrong;                   // a line with a name that's nowhere
+            std::string end;                     // the rest of the file
+        };
+        const std::vector<Helped> helped{
+            {"Assets/Scripts/helped.lua", "function on_update(self, dt)\n    ", "self:play_cl", "play_clip", "self:play_clip()", "clip: string", "scene.find(\"", "scene.find(\"Helped Door\")", "nowhere()", "\nend\n"},
+            {"Assets/Scripts/Helped.cs", "using Ayana;\npublic class Helped : Behaviour\n{\n    public override void OnUpdate(float dt)\n    {\n        ", "Entity.PlayCl", "PlayClip", "Entity.PlayClip()", "string clip", "Scene.Find(\"", "Scene.Find(\"Helped Door\")", "Nowhere();", "\n    }\n}\n"},
+            {"Source/Helped.cpp", "#include <ayana/module/Module.h>\nusing namespace ayana::module;\nstruct Helped : Behaviour {\n    void onUpdate(float dt) override {\n        ", "entity.play_cl", "play_clip", "entity.play_clip()", "clip", "scene::find(\"", "scene::find(\"Helped Door\")", "nowhere();", "\n    }\n};\nAYANA_BEHAVIOUR(Helped);\n"}};
+        const bool clangd = findTool({}, "clangd") != "clangd";
+        w.then(1, [this] { m_scene.info(m_scene.create("Helped Door")).tag = "Door"; });
+        const auto until = [](std::function<bool()> what) { w.until(std::move(what)); };
+        const auto offers = [this](const std::string& name) {
+            const std::vector<std::string> all = m_codePanel->offered();
+            return std::ranges::find(all, name) != all.end();
+        };
+        const auto lineNow = [this] { return m_codePanel->buffer()->lines()[static_cast<usize>(m_codePanel->buffer()->main().head.line)]; };
+        for (const Helped& one : helped) {
+#if !defined(AYANA_HAS_DOTNET)
+            if (one.file.ends_with(".cs")) continue;
+#endif
+            const bool cpp = one.file.ends_with(".cpp");
+            w.then(2, [this, one, write] {
+                write(one.file, one.start + one.end);
+                m_codePanel->openFile(m_project->root / one.file, static_cast<u32>(std::ranges::count(one.start, '\n')) + 1, 99);
+            });
+            w.then(6, [] {});
+            type(one.member);
+            until([offers, one] { return offers(one.offered); });
+            w.then(2, [this, one, expect] { expect(!m_codePanel->offered().empty() && m_codePanel->offered()[0] == one.offered && w.find("code.offers"), one.file + ": the engine's names are offered as they're typed"); });
+            chord(ImGuiKey_None, ImGuiKey_Tab);
+            until([this, one] { return m_codePanel->tip().find(one.call) != std::string::npos; });
+            w.then(2, [this, one, expect, lineNow] {
+                expect(lineNow().ends_with(one.line) && m_codePanel->buffer()->main().head.column + 1 == static_cast<int>(lineNow().size()), one.file + ": Tab writes it, with the cursor in the call: " + lineNow());
+                expect(m_codePanel->tip().find(one.call) != std::string::npos && w.find("code.call"), one.file + ": the call says what it takes: " + m_codePanel->tip());
+            });
+            chord(ImGuiKey_None, ImGuiKey_End);
+            chord(ImGuiKey_None, ImGuiKey_Enter);
+            type(one.text.substr(0, one.text.size() - 1)); // a letter at a time, as from a keyboard: its quote opens the list
+            type("\"");
+            w.then(4, [offers, one, expect] { expect(offers("Helped Door"), one.file + ": the scene's objects are offered in a text for one"); });
+            type("helped");
+            w.then(3, [] {});
+            chord(ImGuiKey_None, ImGuiKey_Enter);
+            w.then(3, [one, expect, lineNow] { expect(lineNow().find(one.object) != std::string::npos, one.file + ": Return writes the object's name: " + lineNow()); });
+            chord(ImGuiKey_None, ImGuiKey_End);
+            chord(ImGuiKey_None, ImGuiKey_Enter);
+            type(one.wrong);
+            if (cpp && !clangd) continue; // then a build says it
+            until([this] { return m_codePanel->isWrong("owhere"); });
+            w.then(2, [this, one, expect] { expect(m_codePanel->isWrong("owhere"), one.file + ": a name that's nowhere is underlined"); });
+            click("code.foot.problems");
+            w.then(4, [this, one, expect] { expect(w.find("code.pick") && !m_codePanel->pickedNames().empty(), one.file + ": the foot's button lists what's wrong"); });
+            type("nowhere"); // the call above, which was given nothing, is wrong too
+            chord(ImGuiKey_None, ImGuiKey_Enter);
+            w.then(4, [one, expect, lineNow] { expect(!w.find("code.pick") && lineNow().find(one.wrong.substr(0, 7)) != std::string::npos, one.file + ": and each leads to its line: " + lineNow()); });
+        }
+        // To where a name was made: here in another file, with F12.
+        w.then(2, [this, write] {
+            write("Assets/Scripts/Wallet.cs", "public class Wallet\n{\n    public int Coins;\n}\n");
+            write("Assets/Scripts/Payer.cs", "public class Payer\n{\n    int All(Wallet w) => w.Coins;\n}\n");
+#if defined(AYANA_HAS_DOTNET)
+            m_codePanel->openFile(m_project->root / "Assets/Scripts/Payer.cs", 3, 29);
+#endif
+        });
+#if defined(AYANA_HAS_DOTNET)
+        w.then(6, [] {});
+        chord(ImGuiKey_None, ImGuiKey_F12);
+        until([this] { return m_codePanel->shownFile().filename() == "Wallet.cs"; });
+        w.then(2, [this, expect] { expect(m_codePanel->shownFile().filename() == "Wallet.cs" && m_codePanel->buffer()->main().head == CodePos{2, 15}, "F12 goes to where a name was made"); });
+#endif
+        w.then(2, [this] {
+            m_codePanel->closeAll();
+            m_codePanel->openFile(m_project->root / "Assets/Scripts/Written.cs");
+        });
+        // Running: it can be saved while the game plays.
+        w.then(2, [this] { play(); });
+        click("code.tab.Written.cs");
+        click("code.line-1");
+        type("y");
+        save();
+        w.then(3, [this, expect, read] {
+            expect(m_ctx.playing && read("Assets/Scripts/Written.cs").find('y') != std::string::npos, "a file can be saved while the game plays");
+            stop();
+        });
+    }
+
+    if (name == "code-search") { // finding in all scripts, and from what went wrong to its line (D-423): the same in Lua, C# and C++
+        const auto root = [this] { return m_project->root; };
+        const auto write = [root](const std::string& file, const std::string& text) {
+            std::filesystem::create_directories((root() / file).parent_path());
+            std::ofstream(root() / file, std::ios::binary) << text;
+        };
+        const auto type = [](std::string text) { w.then(3, [text] { ImGui::GetIO().AddInputCharactersUTF8(text.c_str()); }); };
+        const auto key = [](ImGuiKey k) {
+            w.then(2, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            w.then(2, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+        };
+        const auto searched = [this] {
+            w.then(3, [] {});
+            w.until([this] { return !m_codePanel->searching(); });
+            w.then(3, [] {});
+        };
+        const auto names = [this] {
+            std::string all;
+            for (const CodeHits& f : m_codePanel->foundInAll().files)
+                for (const CodeHit& h : f.all) all += std::format("{}:{} ", f.name, h.range.from.line + 1);
+            return all;
+        };
+        w.then(1, [this, write] {
+            openFloatingPanel("Code", {1420.0f, 60.0f}, {1000.0f, 480.0f});
+            write("Assets/Scripts/finds.lua", "local lantern = 1\nprint(lantern)\n");
+            write("Assets/Scripts/Finds.cs", "public class Finds\n{\n    int Lantern = 2;\n}\n");
+            write("Source/finds.h", "// one\n\nstruct Lantern { int lanterns; };\n");
+            write("Assets/Data/finds.txt", "lantern\n");
+        });
+        w.then(6, [] {});
+        w.then(1, [this] {
+            m_codePanel->closeAll();
+            showPanel("Code");
+            m_codePanel->openSearch(); // Edit > Find in All Scripts, with no file open
+        });
+        w.then(6, [] {});
+        type("lantern");
+        searched();
+        w.then(2, [names, expect] {
+            expect(names() == "Assets/Scripts/Finds.cs:3 Assets/Scripts/finds.lua:1 Assets/Scripts/finds.lua:2 Source/finds.h:3 Source/finds.h:3 ", "a word is found in the scripts of every language, and only there: " + names());
+        });
+        click("code.all.case");
+        searched();
+        w.then(2, [names, expect] { expect(names() == "Assets/Scripts/finds.lua:1 Assets/Scripts/finds.lua:2 Source/finds.h:3 ", "or with its capitals: " + names()); });
+        click("code.all.word");
+        searched();
+        w.then(2, [names, expect] { expect(names() == "Assets/Scripts/finds.lua:1 Assets/Scripts/finds.lua:2 ", "or as a whole word: " + names()); });
+        click("code.all.case");
+        click("code.all.word");
+        searched();
+        w.then(2, [] { w.move("code.all.edge", 0.5f, 0.5f); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [] { ImGui::GetIO().AddMousePosEvent(ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y - 150.0f); });
+        w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(3, [expect] { expect(w.find("code.all.Source/finds.h:3") != nullptr, "its edge can be dragged, to see more of the list"); });
+        click("code.all.Source/finds.h:3");
+        w.then(6, [this, expect] {
+            expect(m_codePanel->shownFile().filename() == "finds.h" && m_codePanel->buffer()->text(m_codePanel->buffer()->main().range()) == "Lantern" && m_codePanel->buffer()->main().head.line == 2, "a click opens the script there");
+            const ui::DebugRect *text = w.find("code.text"), *all = w.find("code.all");
+            expect(text && all && text->max.y <= all->min.y, "and the list stays, below the text");
+        });
+        // Text that isn't saved yet is searched as it is.
+        w.then(2, [this, root] { m_codePanel->restore(root() / "Source/finds.h", "// lantern\n"); });
+        w.then(30, [] {});
+        searched();
+        w.then(2, [names, expect] { expect(names().ends_with("finds.lua:2 Source/finds.h:1 "), "what isn't saved is searched too: " + names()); });
+        click("code.all.find");
+        key(ImGuiKey_DownArrow);
+        key(ImGuiKey_Enter);
+        w.then(6, [this, expect] { expect(m_codePanel->shownFile().filename() == "finds.lua" && m_codePanel->buffer()->main().head == CodePos{0, 13}, "the arrows and Return go there as well"); });
+        click("code.all.find");
+        key(ImGuiKey_Escape);
+        w.then(4, [this, expect] {
+            expect(!w.find("code.all"), "Escape closes the list");
+            m_codePanel->closeAll();
+            std::filesystem::remove(m_project->root / "Source/finds.h");
+        });
+
+        // The game runs; saving changes it, a mistake is a click away in the Console, and mending it goes on.
+        struct Runs {
+            std::string language, file, object, start, end; // a script, up to what it does in each frame and after it
+            std::string first, second;                      // which leaves a different name on its object
+            std::string stops;                              // a line that stops it as it runs; empty: there it would end the editor
+        };
+        std::vector<Runs> all{{"Lua", "Assets/Scripts/runs.lua", "Runs Lua", "function on_update(self, dt)\n", "\nend\n", "    self.tag = \"one\"", "    self.tag = \"two\"", "    error(\"boom\")"}};
+#if defined(AYANA_HAS_DOTNET)
+        all.push_back({"C#", "Assets/Scripts/RunsCs.cs", "Runs C#", "using Ayana;\npublic class RunsCs : Behaviour\n{\n    public override void OnUpdate(float dt)\n    {\n", "\n    }\n}\n", "        Entity.Tag = \"one\";", "        Entity.Tag = \"two\";", "        throw new System.Exception(\"boom\");"});
+#endif
+        all.push_back({"C++", "Source/RunsCpp.cpp", "Runs C++", "#include <ayana/module/Module.h>\nusing namespace ayana::module;\nstruct RunsCpp : Behaviour {\n    void onUpdate(float dt) override {\n        (void)dt;\n", "\n    }\n};\nAYANA_BEHAVIOUR(RunsCpp);\n", "        entity.set_tag(\"one\");", "        entity.set_tag(\"two\");", ""});
+        const auto tagOf = [this](const std::string& object) {
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.name(e) == object) return m_scene.info(e).tag;
+            return std::string();
+        };
+        const auto save = [this, click](const Runs& one, std::string body) {
+            w.then(3, [this, one, body] {
+                m_hasReloadStatus = false;
+                m_codePanel->restore(m_project->root / one.file, one.start + body + one.end);
+                showPanel("Code");
+            });
+            w.then(4, [] {});
+            click("code.save");
+        };
+        const auto reports = [this](const Runs& one, ScriptReloadEvent::State state) {
+            for (int i = 0; i < 4; ++i) w.until([this, one, state] { return m_hasReloadStatus && m_reloadStatus.language == one.language && m_reloadStatus.state == state; }); // a C++ build can take minutes on a busy machine
+        };
+        const auto clickError = [this, button](const Runs& one) { // the newest row about this file
+            w.then(4, [this] { showPanel("Console"); });
+            w.then(6, [this, one] {
+                const std::string file = std::filesystem::path(one.file).filename().string();
+                for (const ConsolePanel::LinkRow& r : m_consolePanel->linkRows())
+                    if (r.file.ends_with(file)) ImGui::GetIO().AddMousePosEvent(r.min.x + 60.0f, (r.min.y + r.max.y) * 0.5f);
+            });
+            w.then(3, [button] { button(ImGuiMouseButton_Left, true); });
+            w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+            w.then(6, [] {});
+        };
+        w.then(2, [this, all, write] {
+            allowErrors(true); // those that are made on purpose
+            createCppBehaviour("RunsCpp"); // with the files a C++ module is built from
+            for (const Runs& one : all) {
+                write(one.file, one.start + one.first + one.end);
+                const bool lua = one.language == "Lua", cs = one.language == "C#";
+                scene::addScript(m_scene, m_scene.create(one.object), scene::makeScript(lua ? scene::ScriptLanguage::Lua : cs ? scene::ScriptLanguage::CSharp : scene::ScriptLanguage::Cpp, lua ? "Scripts/runs.lua" : cs ? "RunsCs" : "RunsCpp"));
+            }
+        });
+        w.then(60, [] {}); // the new files are noticed
+        w.then(2, [this] { play(); });
+        w.then(10, [this, all, expect, tagOf] {
+            expect(m_ctx.playing, "the game runs");
+            for (const Runs& one : all) expect(tagOf(one.object) == "one", one.file + ": its script runs: " + tagOf(one.object));
+        });
+        for (const Runs& one : all) {
+            const int line = static_cast<int>(std::ranges::count(one.start, '\n'));
+            save(one, one.second);
+            reports(one, ScriptReloadEvent::State::Reloaded);
+            w.then(6, [this, one, expect, tagOf] {
+                expect(m_ctx.playing && m_hasReloadStatus && m_reloadStatus.instances == 1 && tagOf(one.object) == "two", one.file + ": saving it changes the running game: " + tagOf(one.object));
+            });
+            // One that the compiler finds.
+            save(one, one.second + "\n        nonsense = = 1;");
+            reports(one, ScriptReloadEvent::State::Failed);
+            w.then(4, [this] { m_codePanel->openFile(m_project->root / "Assets/Scripts/finds.lua"); });
+            clickError(one);
+            w.then(30, [this, one, line, expect] {
+                const CodeBuffer* b = m_codePanel->buffer();
+                expect(b && m_codePanel->shownFile().filename() == std::filesystem::path(one.file).filename() && b->main().head.line == line + 1, std::format("{}: its error in the Console leads to its line: {}", one.file, b ? b->main().head.line + 1 : 0));
+                expect(m_codePanel->shownFile() == (m_project->root / one.file).lexically_normal() && m_codePanel->files() <= 4, one.file + ": in the tab it has already: " + m_codePanel->shownFile().string());
+                expect(m_codePanel->problems() > 0, one.file + ": and it's marked there");
+            });
+            if (!one.stops.empty()) { // and one that shows only as it runs
+                save(one, one.stops);
+                reports(one, ScriptReloadEvent::State::Reloaded);
+                w.then(10, [this] { m_codePanel->openFile(m_project->root / "Assets/Scripts/finds.lua"); });
+                clickError(one);
+                w.then(30, [this, one, line, expect] {
+                    const CodeBuffer* b = m_codePanel->buffer();
+                    expect(b && m_codePanel->shownFile().filename() == std::filesystem::path(one.file).filename() && b->main().head.line == line && m_codePanel->isWrong("boom"), std::format("{}: what stopped it as it ran is marked on its line: {}", one.file, b ? b->main().head.line + 1 : 0));
+                });
+            }
+            save(one, one.first);
+            reports(one, ScriptReloadEvent::State::Reloaded);
+            w.then(30, [this, one, expect, tagOf] { expect(tagOf(one.object) == "one" && !m_codePanel->isWrong("boom") && !m_codePanel->isWrong("nonsense"), one.file + ": mended, it runs again, and nothing is marked any more: " + tagOf(one.object)); });
+        }
+        w.then(2, [this, expect] {
+            expect(m_ctx.playing, "all of it while the game went on");
+            stop();
+            allowErrors(false);
+        });
+    }
+
+    if (name == "flow-files") { // a graph's script is written with it, in each language (D-427)
+        struct Kind {
+            flow::Language language;
+            std::string script, renamed;
+        };
+        static const std::vector<Kind> all{{flow::Language::Lua, "Assets/Scripts/NewFlow.lua", "Assets/Scripts/Swinging lamp.lua"},
+                                           {flow::Language::CSharp, "Assets/Scripts/NewFlow.cs", "Assets/Scripts/SwingingLamp.cs"},
+                                           {flow::Language::Cpp, "Source/NewFlow.cpp", "Source/SwingingLamp.cpp"}};
+        static std::string path, script, first;
+        static usize steps = 0;
+        static scene::EntityId lamp;
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto exists = [this](const std::string& file) { return std::filesystem::exists(m_project->root / file); };
+        for (usize i = 0; i < all.size(); ++i) {
+            const std::string what = flow::languageName(all[i].language);
+            w.then(2, [this, expect, read, exists, i, what] {
+                const Kind& k = all[i];
+                steps = m_commands.undoCount();
+                path = m_ctx.flow.create("Scripts", k.language);
+                expect(path == "Scripts/NewFlow.flow" && exists(k.script) && m_commands.undoCount() == steps + 1, what + ": a new graph has its script, in one undo step (" + path + ")");
+                m_commands.undo();
+                expect(!exists("Assets/" + path) && !exists(k.script), what + ": one undo takes both away");
+                m_commands.redo();
+                expect(exists("Assets/" + path) && exists(k.script), what + ": and one redo brings them back");
+                first = read(k.script);
+            });
+            w.then(2, [this, expect, read, i, what] {
+                const Kind& k = all[i];
+                flow::Graph g = flow::readGraph(read("Assets/" + path)).graph;
+                const int say = g.add("print", {200.0f, 0.0f});
+                g.find(say)->values["message"] = flow::Value::of(std::string("lamp on"));
+                g.find(1)->then["then"] = say;
+                const auto done = m_ctx.flow.save(path, g, "Add Print", false);
+                expect(done.state == EditorContext::FlowWritten::State::Written && done.problems.empty() && read(k.script).find("lamp on") != std::string::npos, what + ": a changed graph writes its script again");
+                m_commands.undo();
+                expect(read(k.script) == first && read("Assets/" + path).find("lamp on") == std::string::npos, what + ": one undo changes both back");
+                m_commands.redo();
+                // Fetched with Git, or written in another editor.
+                std::string text = read("Assets/" + path);
+                text.replace(text.find("lamp on"), 7, "lamp off");
+                std::ofstream(m_project->root / "Assets" / path, std::ios::binary) << text;
+                m_ctx.assetOps.refresh();
+                expect(read(k.script).find("lamp off") != std::string::npos, what + ": so does one that changed on disk");
+                // One with a mistake leaves what worked.
+                const std::string good = read(k.script);
+                g.find(say)->kind = "no_such_node";
+                const auto wrong = m_ctx.flow.save(path, g, "Break", false);
+                expect(wrong.problems.size() == 1 && read(k.script) == good, what + ": a graph with a problem keeps the script that worked");
+                m_commands.undo();
+            });
+            w.then(2, [this, expect, what] {
+                lamp = m_scene.create("Lamp");
+                const auto runs = m_ctx.flow.script(path);
+                expect(runs.has_value(), what + ": an object can run it");
+                if (!runs) return;
+                expect(objectsUsing(m_ctx, path).empty(), what + ": no object uses it yet");
+                scene::addScript(m_scene, lamp, runs->first, runs->second);
+                expect(objectsUsing(m_ctx, path) == std::vector{lamp}, what + ": one that runs its script uses it");
+                m_commands.markEdit("Lamp");
+            });
+            w.then(3, [this, expect, read, exists, i, what] {
+                const Kind& k = all[i];
+                const std::string error = m_ctx.assetOps.rename(path, "Swinging lamp");
+                const auto source = [this] { return scene::scriptSource(m_scene.get<scene::Scripts>(lamp)->entries[0]); };
+                const std::string named = std::filesystem::path(k.renamed).stem().string();
+                expect(error.empty() && exists(k.renamed) && !exists(k.script) && read(k.renamed).find("from Swinging lamp.flow") != std::string::npos && !flow::changedByHand(read(k.renamed)), what + ": the script is renamed with its graph " + error);
+                expect(source().find(named) != std::string::npos, what + ": and the object still runs it: " + source());
+                m_commands.undo();
+                expect(exists(k.script) && !exists(k.renamed) && source().find("NewFlow") != std::string::npos && read(k.script).find("from NewFlow.flow") != std::string::npos, what + ": one undo gives all of them their name back: " + source());
+            });
+            w.then(2, [this, expect, read, exists, i, what] {
+                const Kind& k = all[i];
+                std::filesystem::create_directories(m_assets.absolutePath("Lamps"));
+                m_ctx.assetOps.refresh();
+                m_ctx.files.move({m_assets.absolutePath(path)}, m_assets.absolutePath("Lamps"));
+                const std::string beside = k.language == flow::Language::Cpp ? k.script : "Assets/Lamps/" + std::filesystem::path(k.script).filename().string();
+                expect(exists("Assets/Lamps/NewFlow.flow") && exists(beside), what + ": the script is moved with its graph");
+                m_commands.undo();
+                expect(exists("Assets/" + path) && exists(k.script), what + ": and back");
+                // Changed by hand: it's kept, until one says otherwise.
+                std::ofstream(m_project->root / k.script, std::ios::binary | std::ios::app) << "\n";
+                flow::Graph g = flow::readGraph(read("Assets/" + path)).graph;
+                g.add("fixed_update", {0.0f, 400.0f});
+                const std::string mine = read(k.script);
+                const auto kept = m_ctx.flow.save(path, g, "Add", false);
+                expect(kept.state == EditorContext::FlowWritten::State::ByHand && read(k.script) == mine && !m_ctx.flow.trouble(kept).empty(), what + ": a script changed by hand isn't written over");
+                expect(m_ctx.flow.save(path, g, "Write", true).state == EditorContext::FlowWritten::State::Written && !flow::changedByHand(read(k.script)), what + ": unless it's asked for");
+                // And another's of that name never.
+                std::ofstream(m_project->root / k.script, std::ios::binary) << "-- mine\n";
+                expect(m_ctx.flow.save(path, g, "Write", true).state == EditorContext::FlowWritten::State::Taken && read(k.script) == "-- mine\n", what + ": a script that isn't the graph's never is");
+                m_scene.destroy(lamp);
+                m_commands.markEdit("Clear");
+                m_ctx.files.remove({m_assets.absolutePath(path), m_project->root / k.script});
+                expect(!exists(k.script), what + ": it's gone for the next");
+            });
+        }
+    }
+
+    if (name == "flow") { // the Flow panel (D-428): what a coin does when it's picked up, made with the mouse
+        static std::string path;
+        static usize steps = 0;
+        static scene::EntityId coin;
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto has = [read](const std::string& file, std::string_view what) { return read(file).find(what) != std::string::npos; };
+        const auto type = [](const char* text) { w.then(3, [text] { ImGui::GetIO().AddInputCharactersUTF8(text); }); };
+        const auto key = [](ImGuiKey k) {
+            w.then(2, [k] { ImGui::GetIO().AddKeyEvent(k, true); });
+            w.then(3, [k] { ImGui::GetIO().AddKeyEvent(k, false); });
+        };
+        const auto pull = [hover, button](const std::string& from, const std::string& to, float x = 0.5f, float y = 0.5f) {
+            hover(from);
+            w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+            hover(to, x, y);
+            hover(to, x, y);
+            w.then(3, [button] { button(ImGuiMouseButton_Left, false); });
+        };
+        const auto pick = [type, key](const char* what) { // in the list that's open
+            type(what);
+            key(ImGuiKey_Enter);
+        };
+        const auto fill = [click, type, key](const std::string& field, const char* what) {
+            click(field);
+            key(ImGuiKey_End);
+            type(what);
+            key(ImGuiKey_Enter);
+        };
+        const auto kindOf = [this](int id) {
+            const flow::Node* n = m_flowPanel->graph().find(id);
+            return n ? n->kind : std::string("none");
+        };
+        w.then(1, [this] {
+            path = m_ctx.flow.create("Scripts", flow::Language::Lua);
+            openFlow(path, 0);
+            openFloatingPanel("Flow", {40.0f, 60.0f}, {1360.0f, 780.0f});
+        });
+        w.then(8, [this, expect] {
+            expect(w.find("flow.box.1") && w.find("flow.box.2") && w.find("flow.out.1.0"), "a new graph is shown, with its events");
+            for (const int id : {1, 2}) m_flowPanel->canvasForChecks().selected.insert(id);
+        });
+        w.then(2, [this] { if (m_ctx.panelCommands.remove) m_ctx.panelCommands.remove(); });
+        w.then(3, [this, expect] { expect(m_flowPanel->graph().nodes.empty(), "Delete removes the selected nodes"); });
+        click("flow.add");
+        pick("trigger enter");
+        w.then(4, [expect, kindOf] { expect(kindOf(1) == "trigger_enter", "a node is found by its name: " + kindOf(1)); });
+        drag("flow.box.1", "flow", 0.12f, 0.2f);
+        pull("flow.out.1.0", "flow", 0.38f, 0.2f);
+        pick("if");
+        w.then(4, [this, expect, kindOf] {
+            const flow::Node* n = m_flowPanel->graph().find(1);
+            expect(kindOf(2) == "if" && n->then.contains("then") && n->then.at("then") == 2, "a wire let go over nothing asks for the next step: " + kindOf(2));
+        });
+        pull("flow.in.2.1", "flow", 0.36f, 0.62f); // its condition
+        pick("equals");
+        pull("flow.in.3.0", "flow", 0.18f, 0.8f);
+        type("tag");
+        click("flow.add.object.tag");
+        w.then(4, [this, expect, kindOf] {
+            const flow::Graph& g = m_flowPanel->graph();
+            expect(kindOf(3) == "equals" && kindOf(4) == "object.tag" && g.find(2)->from.contains("condition") && g.find(3)->from.contains("a"), "and so does one from a value: " + kindOf(3) + ", " + kindOf(4));
+        });
+        pull("flow.out.1.1", "flow.in.4.0");
+        w.then(3, [this, expect] { expect(m_flowPanel->graph().find(4)->from.contains("object"), "a wire goes from pin to pin"); });
+        // One that doesn't fit is refused, and says why.
+        w.then(1, [this] { steps = m_commands.undoCount(); });
+        pull("flow.out.4.0", "flow.in.2.1");
+        w.then(3, [this, expect] { expect(m_commands.undoCount() == steps && m_flowPanel->graph().find(2)->from.at("condition").node == 3, "a text isn't yes or no"); });
+        click("flow.box.3");
+        fill("flow.input.b", "Player");
+        w.then(4, [this, expect] {
+            const auto& v = m_flowPanel->graph().find(3)->values;
+            expect(v.contains("b") && v.at("b").text == "Player", "a value is typed in Settings");
+        });
+        pull("flow.out.2.0", "flow", 0.66f, 0.2f);
+        pick("send message");
+        click("flow.box.5");
+        click("flow.input.name");
+        w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, true); });
+        key(ImGuiKey_A);
+        w.then(2, [] { ImGui::GetIO().AddKeyEvent(ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl, false); });
+        type("coin");
+        key(ImGuiKey_Enter);
+        pull("flow.out.5.0", "flow", 0.66f, 0.55f);
+        type("destroy");
+        click("flow.add.object.destroy");
+        w.then(4, [this, expect, has] {
+            expect(m_flowPanel->script().problems.empty() && has("Assets/Scripts/NewFlow.lua", "function on_trigger_enter(self, other)") && has("Assets/Scripts/NewFlow.lua", "if other.tag == \"Player\" then") &&
+                       has("Assets/Scripts/NewFlow.lua", "events.emit(\"coin\")") && has("Assets/Scripts/NewFlow.lua", "self:destroy()"),
+                   "the graph is a script: " + m_flowPanel->script().text);
+        });
+        // A variable, which an object has its own value of.
+        click("flow");
+        click("flow.add-variable");
+        fill("flow.variable.0.name", "_bonus");
+        click("flow.variable.0.shown");
+        w.then(4, [this, expect] {
+            const auto& v = m_flowPanel->graph().variables;
+            expect(v.size() == 1 && v[0].name == "speed_bonus" && v[0].shown, "a variable is made, named and shown in the Inspector" + (v.empty() ? std::string() : ": " + v[0].name));
+            coin = m_scene.create("Coin");
+            const auto runs = m_ctx.flow.script(path);
+            scene::ScriptEntry& entry = scene::addScript(m_scene, coin, runs->first, runs->second);
+            scene::ScriptProperty own;
+            own.name = "speed_bonus", own.number = 7.0;
+            entry.properties.push_back(own);
+            m_commands.markEdit("Coin");
+        });
+        // The code beside it.
+        hover("flow.views", 0.75f);
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(4, [this, expect] {
+            const auto& nodes = m_flowPanel->script().nodes;
+            const auto line = std::ranges::find(nodes, 5);
+            expect(w.find("flow.code") && line != nodes.end(), "the script is shown beside the graph");
+        });
+        w.then(1, [this] {
+            const auto& nodes = m_flowPanel->script().nodes;
+            w.move(std::format("flow.code.{}", std::ranges::find(nodes, 5) - nodes.begin() + 1), 0.5f, 0.5f);
+        });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(3, [this, expect] { expect(m_flowPanel->canvas().selected == std::set{5}, "a line of it leads to its node"); });
+        // The other languages: the script, the object that runs it and what it had set all follow.
+        struct Other {
+            const char* id;
+            std::string file, before, says, property;
+        };
+        static const std::vector<Other> others{{"csharp", "Assets/Scripts/NewFlow.cs", "Assets/Scripts/NewFlow.lua", "if (other.Tag == \"Player\")", "SpeedBonus"},
+                                               {"cpp", "Source/NewFlow.cpp", "Assets/Scripts/NewFlow.cs", "if (other.tag() == \"Player\")", "speedBonus"},
+                                               {"lua", "Assets/Scripts/NewFlow.lua", "Source/NewFlow.cpp", "if other.tag == \"Player\" then", "speed_bonus"}};
+        for (usize i = 0; i < others.size(); ++i) {
+            w.then(1, [this] { steps = m_commands.undoCount(); });
+            click("flow.language");
+            click(std::string("flow.language.") + others[i].id);
+            w.then(4, [this, expect, has, i] {
+                const Other& o = others[i];
+                const scene::ScriptEntry& entry = m_scene.get<scene::Scripts>(coin)->entries[0];
+                expect(has(o.file, o.says), std::string(o.id) + ": the graph writes this now: " + m_flowPanel->script().text);
+                expect(!std::filesystem::exists(m_project->root / o.before), std::string(o.id) + ": and not the one before");
+                expect(scene::scriptSource(entry).find("NewFlow") != std::string::npos && entry.properties.size() == 1 && entry.properties[0].name == o.property && entry.properties[0].number == 7.0,
+                       std::string(o.id) + ": the object runs it, with its own value: " + scene::scriptSource(entry) + " " + entry.properties[0].name);
+                expect(m_commands.undoCount() == steps + 1, std::string(o.id) + ": in one undo step");
+            });
+        }
+        // The Console's line about a graph leads to its node.
+        w.then(1, [this, read] {
+            const std::string text = read("Assets/" + path);
+            Diagnostic d;
+            d.file = path;
+            d.line = static_cast<u32>(std::ranges::count(std::string_view(text).substr(0, text.find("\nnode 3 ")), '\n')) + 3; // under its first line
+            openDiagnostic(d);
+        });
+        w.then(4, [this, expect] { expect(m_flowPanel->canvas().selected == std::set{3}, "a line of the file leads to its node"); });
+    }
+
+    if (name == "flow-watch") { // a graph is watched while the game plays (D-429): the same in Lua, C# and C++
+        static scene::EntityId object;
+        static const std::string kGraph = R"(flow 1
+language LANGUAGE
+
+variable count number 0
+
+variable big bool false
+
+node 1 update 0 0
+  then -> 2
+node 2 change 240 0
+  variable = "count"
+  by = 1
+  then -> 3
+node 3 if 480 0
+  condition <- 5 result
+  then -> 4
+node 4 set 720 0
+  variable = "big"
+  value = true
+node 5 greater 240 160
+  a <- 6 result
+  b = 3
+node 6 get 0 160
+  variable = "count"
+)";
+        struct One {
+            const char* language;
+            std::string graph, script;
+        };
+        static const std::vector<One> all{{"lua", "Scripts/WatchLua.flow", "Assets/Scripts/WatchLua.lua"},
+#if AYANA_HAS_DOTNET
+                                          {"csharp", "Scripts/WatchCs.flow", "Assets/Scripts/WatchCs.cs"},
+#endif
+                                          {"cpp", "Scripts/WatchCpp.flow", "Source/WatchCpp.cpp"}};
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto seen = [this](usize i) { return m_flowWatch.seen(all[i].graph, object); };
+        for (usize i = 0; i < all.size(); ++i) {
+            const std::string is = all[i].language;
+            w.then(8, [this, expect, read, i, is] { // Stop has brought the Scene view back
+                std::string text = kGraph;
+                text.replace(text.find("LANGUAGE"), 8, all[i].language);
+                std::ofstream(m_assets.absolutePath(all[i].graph), std::ios::binary) << text;
+                applyAssetChanges(m_assets.refresh());
+                expect(read(all[i].script).find("Written by Flow") != std::string::npos, is + ": the graph has its script");
+                object = m_scene.create("Counter " + is);
+                const auto runs = m_ctx.flow.script(all[i].graph);
+                if (runs) scene::addScript(m_scene, object, runs->first, runs->second);
+                m_commands.markEdit("Counter");
+                openFlow(all[i].graph, 0);
+                openFloatingPanel("Flow", {1410.0f, 60.0f}, {1360.0f, 780.0f});
+            });
+            w.then(10, [] {});
+            click("flow.watch");
+            w.then(3, [this, expect, i, is] {
+                expect(m_flowWatch.watched.contains(all[i].graph), is + ": the eye watches it");
+                m_ctx.selectOnly(object);
+                play(); // waits for the build
+                expect(m_ctx.playing, is + ": it plays");
+            });
+            w.then(8, [this, i] { openFlow(all[i].graph, 0); }); // Play brought the Game view to the front
+            w.until([seen, i] { const auto* o = seen(i); return o && o->nodes.contains(4); });
+            w.then(10, [this, expect, seen, read, i, is] {
+                const auto* o = seen(i);
+                const auto value = o ? o->values.find(std::pair(6, std::string("result"))) : decltype(o->values.end()){};
+                expect(o && o->nodes.contains(1) && o->nodes.contains(4), is + ": it says which nodes it came to");
+                expect(o && value != o->values.end() && value->second.value.number > 3.0, is + ": and what a value is");
+                expect(w.find("flow.shows.6.0") && w.find("flow.shows.5.0"), is + ": the values are beside their pins");
+                expect(m_flowPanel->script().text.find("is watched") != std::string::npos, is + ": what runs is what's shown");
+                expect(read(all[i].script).find("low.at(") == std::string::npos && read(all[i].script).find("flow::at(") == std::string::npos, is + ": the script itself is as it was");
+            });
+            click("flow.box.4", ImGuiMouseButton_Right);
+            click("flow.stop-here");
+            w.until([this] { return m_ctx.paused; });
+            w.then(6, [this, expect, is] {
+                expect(m_ctx.paused && m_flowPanel->canvas().selected == std::set{4} && m_ctx.selected == object, is + ": the game stops at a node, and shows it");
+                expect(w.find("flow.stop.4") != nullptr, is + ": which has a mark");
+            });
+            click("flow.watch"); // not watched any more: no stop either, and the game goes on with its own script
+            w.then(2, [this, expect, i, is] {
+                expect(!m_flowWatch.watched.contains(all[i].graph) && m_flowWatch.stops.empty(), is + ": the eye again stops watching");
+                m_ctx.paused = false;
+            });
+            w.until([this] {
+#if AYANA_HAS_DOTNET
+                if (m_csharpBuild.valid()) return false;
+#endif
+                return !m_cppBuild.valid();
+            });
+            static u64 before = 0;
+            w.then(5, [seen, i] { before = seen(i) ? seen(i)->order : 0; });
+            w.then(12, [this, expect, seen, i, is] {
+                expect(m_ctx.playing && !m_ctx.paused && seen(i) && seen(i)->order == before, is + ": then nothing is said");
+                stop();
+                // An error in the script leads to its node.
+                const std::string text = readTextFile(m_project->root / all[i].script).value_or(std::string());
+                Diagnostic d;
+                d.file = (m_project->root / all[i].script).string();
+                d.line = static_cast<u32>(std::ranges::count(std::string_view(text).substr(0, text.find("+= 1")), '\n')) + 1;
+                openDiagnostic(d);
+            });
+            w.then(4, [this, expect, i, is] {
+                expect(m_flowPanel->path() == all[i].graph && m_flowPanel->canvas().selected == std::set{2}, is + ": a line of the script leads to its node");
+                m_scene.destroy(object);
+            });
+        }
+    }
+
+    if (name == "flow-own") { // a node of one's own (D-430): the same in Lua, C# and C++
+        static usize steps = 0;
+        static const std::string kGraph = R"(flow 1
+language LANGUAGE
+
+node 1 start 0 0
+  then -> 2
+node 2 print 240 0
+  message = "hello there"
+  then -> 3
+node 3 object.position.set 480 0
+  position <- 4 result
+node 4 vector 240 160
+  x = 2
+)";
+        struct One {
+            const char* language;
+            std::string graph, script, name, id;
+        };
+        static const std::vector<One> all{{"lua", "Scripts/OwnLua.flow", "Assets/Scripts/OwnLua.lua", "Greet Lua", "own.greet_lua"},
+#if AYANA_HAS_DOTNET
+                                          {"csharp", "Scripts/OwnCs.flow", "Assets/Scripts/OwnCs.cs", "Greet Cs", "own.greet_cs"},
+#endif
+                                          {"cpp", "Scripts/OwnCpp.flow", "Source/OwnCpp.cpp", "Greet Cpp", "own.greet_cpp"}};
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto has = [read](const std::string& file, std::string_view what) { return read(file).find(what) != std::string::npos; };
+        const auto scripts = [this](const std::string& name) { // that a node must not have
+            std::error_code ec;
+            return std::filesystem::exists(m_project->root / "Assets/Scripts" / (name + ".lua"), ec) || std::filesystem::exists(m_project->root / "Assets/Scripts" / (name + ".cs"), ec) || std::filesystem::exists(m_project->root / "Source" / (name + ".cpp"), ec);
+        };
+        for (usize i = 0; i < all.size(); ++i) {
+            const std::string is = all[i].language;
+            w.then(4, [this, i] {
+                std::string text = kGraph;
+                text.replace(text.find("LANGUAGE"), 8, all[i].language);
+                std::ofstream(m_assets.absolutePath(all[i].graph), std::ios::binary) << text;
+                applyAssetChanges(m_assets.refresh());
+                openFlow(all[i].graph, 0);
+                openFloatingPanel("Flow", {1410.0f, 60.0f}, {1360.0f, 780.0f});
+            });
+            w.then(10, [this] {
+                m_flowPanel->canvasForChecks().selected = {2, 3, 4};
+                steps = m_commands.undoCount();
+            });
+            click("flow.box.2", ImGuiMouseButton_Right);
+            click("flow.make-node");
+            w.then(4, [expect, is] { expect(w.find("flow.node-name") != nullptr, is + ": the selected nodes can be made into one"); });
+            click("flow.node-make");
+            w.then(3, [this, expect, is] { expect(w.find("flow.node-name") && m_commands.undoCount() == steps, is + ": which needs a name"); });
+            click("flow.node-name");
+            w.then(3, [i] { ImGui::GetIO().AddInputCharactersUTF8(all[i].name.c_str()); });
+            click("flow.node-make");
+            w.then(8, [this, expect, has, scripts, i, is] {
+                const std::string node = "Assets/Scripts/" + all[i].name + ".flow";
+                const auto& nodes = m_flowPanel->graph().nodes;
+                expect(nodes.size() == 2 && nodes.back().kind == all[i].id, is + ": they are one node now");
+                expect(has(node, "node_start") && has(node, "hello there") && !scripts(all[i].name), is + ": with a file of its own, and no script");
+                expect(has(all[i].script, "hello there") && m_flowPanel->script().problems.empty(), is + ": the graph's script does the same");
+                expect(m_commands.undoCount() == steps + 1, is + ": in one undo step");
+            });
+            w.then(2, [this] { m_flowPanel->canvasForChecks().selected.clear(); });
+            w.then(1, [this, i] { // by its number, which the graph gave it
+                static std::string box;
+                box = std::format("flow.box.{}", m_flowPanel->graph().nodes.back().id);
+                w.move(box, 0.5f, 0.15f);
+                (void)i;
+            });
+            for (int n = 0; n < 2; ++n) {
+                w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+                w.then(1, [button] { button(ImGuiMouseButton_Left, false); });
+            }
+            w.then(8, [this, expect, i, is] {
+                expect(m_flowPanel->path() == "Scripts/" + all[i].name + ".flow", is + ": a double click opens it");
+                expect(m_flowPanel->script().text.find("hello there") != std::string::npos && m_flowPanel->script().problems.empty(), is + ": and its code is shown");
+                expect(!w.find("flow.watch"), is + ": it isn't watched by itself");
+                flow::Graph g = m_flowPanel->graph();
+                for (flow::Node& n : g.nodes)
+                    if (n.kind == "print") n.values["message"] = flow::Value::of(std::string("good evening"));
+                m_ctx.flow.save(m_flowPanel->path(), g, "Change Message", false);
+            });
+            w.then(8, [expect, has, i, is] { expect(has(all[i].script, "good evening") && !has(all[i].script, "hello there"), is + ": what uses it follows when it changes"); });
+            w.then(2, [this, expect, i, is] {
+                steps = m_commands.undoCount();
+                const std::string error = m_ctx.files.rename(m_assets.absolutePath("Scripts/" + all[i].name + ".flow"), "Welcome " + is);
+                expect(error.empty() && m_commands.undoCount() == steps + 1, is + ": it can have another name, in one undo step " + error);
+            });
+            w.then(8, [expect, has, i, is] {
+                expect(has("Assets/" + all[i].graph, "own.welcome_" + is) && !has("Assets/" + all[i].graph, all[i].id), is + ": which the graphs that use it follow");
+                expect(has(all[i].script, "good evening"), is + ": and their scripts are whole");
+            });
+            w.then(2, [this] { m_commands.undo(); });
+            w.then(8, [expect, has, i, is] { expect(has("Assets/" + all[i].graph, all[i].id) && has(all[i].script, "good evening"), is + ": undo gives it its name back"); });
+            w.then(2, [this] { m_commands.undo(); }); // the message
+            w.then(8, [expect, has, i, is] { expect(has(all[i].script, "hello there"), is + ": and what it said"); });
+            w.then(2, [this] { m_commands.undo(); }); // the node
+            w.then(8, [this, expect, has, i, is] {
+                std::error_code ec;
+                expect(!std::filesystem::exists(m_project->root / ("Assets/Scripts/" + all[i].name + ".flow"), ec) && has("Assets/" + all[i].graph, "node 4 vector"), is + ": and the nodes their places");
+                expect(has(all[i].script, "hello there"), is + ": with the script they had");
+            });
+        }
+    }
+
+    if (name == "flow-assist") { // Assist makes a graph and changes one, as Proposals (D-431), with the mock provider: the same in Lua, C# and C++
+        static usize steps = 0;
+        static scene::EntityId coin;
+        struct One {
+            const char* words;
+            std::string script;
+        };
+        static const std::vector<One> all{{"Make a coin pickup with Flow, in Lua", "Assets/Scripts/CoinPickup.lua"},
+#if AYANA_HAS_DOTNET
+                                          {"Make a coin pickup with Flow, in C#", "Assets/Scripts/CoinPickup.cs"},
+#endif
+                                          {"Make a coin pickup with Flow, in C++", "Source/CoinPickup.cpp"}};
+        static const std::string kFile = "Assets/Scripts/CoinPickup.flow";
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto runs = [this] {
+            const auto* s = m_scene.exists(coin) ? m_scene.get<scene::Scripts>(coin) : nullptr;
+            return s ? s->entries.size() : 0;
+        };
+        const auto shows = [this](std::string_view what) {
+            for (const assist::AssistCard& card : m_assist->cards())
+                for (const std::string& l : card.summary)
+                    if (l.find(what) != std::string::npos) return true;
+            return false;
+        };
+        const auto card = [this] { w.until([this] { return m_assist && m_assist->waitingForCards(); }); };
+        const auto idle = [this] { w.until([this] { return m_assist && !m_assist->busy(); }); };
+        for (usize i = 0; i < all.size(); ++i) {
+            const std::string is = all[i].script.substr(all[i].script.rfind('.') + 1);
+            w.then(4, [this] {
+                coin = m_scene.create("Coin To Pick");
+                m_commands.markEdit("Coin");
+                m_ctx.selectOnly(coin);
+                showPanel("Assist");
+            });
+            w.then(6, [this, i] { // while the panel's tab comes to the front
+                steps = m_commands.undoCount();
+                m_assistPanel->submit(all[i].words);
+            });
+            card();
+            w.then(4, [this, expect, read, runs, shows, i, is] {
+                expect(shows("Make " + kFile + ", 6 nodes: it writes " + all[i].script) && shows("Add " + kFile + " to 'Coin To Pick'"), is + ": a graph is proposed, for the selected object");
+                expect(shows(i == 0 ? "self:destroy()" : is == "cs" ? "Entity.Destroy();" : "entity.destroy();"), is + ": with the script it writes");
+                expect(read(kFile).empty() && read(all[i].script).empty() && runs() == 0 && m_commands.undoCount() == steps, is + ": nothing is made before it's accepted");
+            });
+            w.then(6, [] {}); // the list comes to its end
+            click("assist.accept");
+            idle();
+            w.then(6, [this, expect, read, runs, i, is] {
+                expect(read(kFile).find("trigger_enter") != std::string::npos && read(all[i].script).find("Written by Flow") != std::string::npos, is + ": Accept makes the graph and its script");
+                expect(runs() == 1, is + ": the object runs it");
+                expect(m_commands.undoCount() == steps + 1, is + ": in one undo step");
+                openFlow("Scripts/CoinPickup.flow", 0);
+                openFloatingPanel("Flow", {1000.0f, 60.0f}, {960.0f, 700.0f});
+                steps = m_commands.undoCount();
+            });
+            w.then(10, [] {});
+            click("flow.ask");
+            w.then(6, [] { ImGui::GetIO().AddInputCharactersUTF8("say it's for the player"); });
+            click("flow.ask-send");
+            card();
+            w.then(4, [expect, shows, read, is] {
+                expect(shows("Change " + kFile), is + ": the panel's button asks for a change of its graph");
+                expect(shows("+ ") && shows("say it's for the player") && read(kFile).find("say it's") == std::string::npos, is + ": which is seen in the script first");
+            });
+            w.then(6, [] {});
+            click("assist.accept");
+            idle();
+            w.then(6, [this, expect, read, i, is] {
+                expect(read(kFile).find("say it's for the player") != std::string::npos && read(all[i].script).find("say it's for the player") != std::string::npos, is + ": Accept changes the graph and its script");
+                const auto& nodes = m_flowPanel->graph().nodes;
+                expect(std::ranges::any_of(nodes, [](const flow::Node& n) { return n.note == "say it's for the player"; }), is + ": and the panel shows it");
+                expect(m_commands.undoCount() == steps + 1, is + ": in one undo step");
+                m_commands.undo();
+            });
+            w.then(8, [this, expect, read, is] {
+                expect(read(kFile).find("trigger_enter") != std::string::npos && read(kFile).find("say it's") == std::string::npos, is + ": undo takes the change back");
+                m_commands.undo();
+            });
+            w.then(8, [this, expect, read, runs, i, is] {
+                expect(read(kFile).empty() && read(all[i].script).empty() && runs() == 0, is + ": and then the graph, its script, and what the object runs");
+                m_scene.destroy(coin);
+                m_commands.markEdit("Coin");
+                m_assistPanel->submit(all[i].words);
+            });
+            card();
+            w.then(2, [this] { m_assist->reject(m_assist->cards().front().id); });
+            idle();
+            w.then(2, [expect, read, is] { expect(read(kFile).empty(), is + ": Reject makes nothing"); });
+        }
+    }
+
+    if (name == "code-assist") { // "Fix with AI" and "Explain" with the mock provider (D-424): the same in Lua, C# and C++
+        static usize steps = 0;
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto write = [this](const std::string& file, const std::string& text) {
+            std::filesystem::create_directories((m_project->root / file).parent_path());
+            std::ofstream(m_project->root / file, std::ios::binary) << text;
+        };
+        const auto said = [this](const std::string& what) { // by Assist, last
+            const auto& entries = m_assist->entries();
+            return !entries.empty() && entries.back().text.find(what) != std::string::npos;
+        };
+        const auto idle = [this] { w.until([this] { return m_assist && !m_assist->busy(); }); };
+        w.then(1, [this] { openFloatingPanel("Code", {1100.0f, 60.0f}, {860.0f, 480.0f}); });
+        struct Wrong {
+            std::string file, text, mended;
+            u32 line;
+        };
+        const std::vector<Wrong> all{{"Assets/Scripts/mend.lua", "local a = 1\nnowhere()\nprint(a)\n", "local a = 1\n-- nowhere()\nprint(a)\n", 2},
+                                     {"Assets/Scripts/Mend.cs", "public class Mend\n{\n    int a = nowhere;\n}\n", "public class Mend\n{\n    // int a = nowhere;\n}\n", 3},
+                                     {"Source/mend.cpp", "int a = 1;\nint b = nowhere;\n", "int a = 1;\n// int b = nowhere;\n", 2}};
+        w.then(1, [this] { allowErrors(true); }); // those that are made on purpose
+        for (const Wrong& one : all) {
+#if !defined(AYANA_HAS_DOTNET)
+            if (one.file.ends_with(".cs")) continue;
+#endif
+            w.then(2, [this, one, write] {
+                write(one.file, one.text);
+                m_codePanel->openFile(m_project->root / one.file, one.line);
+                if (one.file.ends_with(".cpp")) // clangd may not be there: then a build says it
+                    log::diagnostic(one.file + ": nowhere is unknown", Diagnostic{(m_project->root / one.file).string(), one.line, 0, DiagnosticSeverity::Error, {}, "nowhere is unknown"});
+            });
+            w.until([this] { return m_codePanel->isWrong("nowhere"); });
+            w.then(40, [] {}); // a C# build began when the file came: it says the same once more
+            w.until([this] { return m_codePanel->isWrong("nowhere"); });
+            w.then(4, [this, expect, one] {
+                steps = m_commands.undoCount();
+                expect(w.find("code.ask.fix") && w.find("code.ask.explain"), one.file + ": the line with a mistake has its two buttons");
+            });
+            click("code.ask.explain");
+            idle();
+            w.then(4, [this, expect, one, said, read] { expect(said("What's wrong with it: ") && said("nowhere") && read(one.file) == one.text && m_assist->cards().empty(), one.file + ": Explain says what's wrong, and changes nothing"); });
+            // Rejected first, then accepted.
+            click("code.ask.fix");
+            w.until([] { return w.find("code.suggestion") != nullptr; });
+            w.then(4, [this, expect, one, read] {
+                const assist::ScriptChange* c = m_codePanel->suggestion().changes.empty() ? nullptr : &m_codePanel->suggestion().changes.front();
+                expect(c && c->file == one.file && std::ranges::count(c->lines, '-', &assist::DiffLine::sign) == 1 && std::ranges::count(c->lines, '+', &assist::DiffLine::sign) == 1, one.file + ": a fix is seen as a difference, in the script");
+                expect(read(one.file) == one.text && m_codePanel->buffer()->file() == one.text, one.file + ": before it's accepted, nothing changed");
+            });
+            click("code.suggestion.reject");
+            idle();
+            w.then(4, [this, expect, one, read] { expect(!w.find("code.suggestion") && read(one.file) == one.text && m_commands.undoCount() == steps, one.file + ": Reject leaves it as it was"); });
+            click("code.ask.fix");
+            w.until([] { return w.find("code.suggestion") != nullptr; });
+            click("code.suggestion.accept");
+            idle();
+            w.then(4, [this, expect, one, read] {
+                expect(read(one.file) == one.mended && m_codePanel->buffer()->file() == one.mended && !m_codePanel->buffer()->dirty(), one.file + ": Accept makes the change, in the file and in the panel: " + read(one.file));
+                expect(m_commands.undoCount() == steps + 1 && m_commands.undoName(m_commands.undoCount() - 1).starts_with("Assist: "), one.file + ": as one named undo step");
+                m_commands.undo();
+            });
+            w.then(60, [this, expect, one, read] { expect(read(one.file) == one.text && m_codePanel->buffer()->file() == one.text, one.file + ": and one undo takes it back"); });
+        }
+        // What isn't saved yet is what it's asked about, and is kept when the fix is accepted.
+        w.then(2, [this, all] {
+            std::error_code ec;
+            std::filesystem::remove(m_project->root / all[1].file, ec); // or its mistake would keep the game from starting
+            m_codePanel->restore(m_project->root / all[0].file, "local fresh = 2\n" + all[0].text);
+        });
+        w.then(60, [this, all] { m_codePanel->openFile(m_project->root / all[0].file, 3); });
+        w.until([this] { return m_codePanel->isWrong("nowhere"); });
+        click("code.ask.fix");
+        w.until([] { return w.find("code.suggestion") != nullptr; });
+        w.then(2, [this] { play(); });
+        click("code.suggestion.accept");
+        w.then(4, [this, expect, all, read] {
+            expect(m_ctx.playing && read(all[0].file) == all[0].text && w.find("code.suggestion"), "while the game runs, Accept waits: then it couldn't be undone");
+            stop();
+        });
+        w.then(4, [] {});
+        click("code.suggestion.accept");
+        idle();
+        w.then(4, [expect, all, read] { expect(read(all[0].file) == "local fresh = 2\n" + all[0].mended, "a fix goes into what was written since: " + read(all[0].file)); });
+        // The menu of the text.
+        w.then(3, [] {
+            if (const ui::DebugRect* r = w.find("code.line-1")) ImGui::GetIO().AddMousePosEvent(r->min.x + 20.0f, (r->min.y + r->max.y) * 0.5f);
+        });
+        w.then(3, [button] { button(ImGuiMouseButton_Right, true); });
+        w.then(3, [button] { button(ImGuiMouseButton_Right, false); });
+        w.then(6, [] {});
+        click("code.menu.explain");
+        idle();
+        w.then(4, [this, expect, said] {
+            expect(said("local fresh = 2"), "a right click explains any line");
+            allowErrors(false);
+        });
     }
 
     if (name == "behavior") { // the Behavior panel (D-412)
@@ -1751,7 +3023,7 @@ end }
         w.then(10, [this] { showPanel("Scene"); });
         w.then(30, [] {});
         hover("tab.Scene");
-        wheel(-2.0f, 0.0f);
+        wheel(-4.0f, 0.0f); // to the end, however many panels there are
         w.then(1, [expect] {
             const ImGuiWindow* scene = ImGui::FindWindowByName("###Scene");
             const ImGuiTabBar* bar = scene && scene->DockNode ? scene->DockNode->TabBar : nullptr;

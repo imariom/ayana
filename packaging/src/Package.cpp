@@ -108,9 +108,9 @@ std::string xml(std::string_view text) {
 // Where the pack file is in a package.
 fs::path packIn(const fs::path& game) { return kMac ? game / "Contents" / "Resources" / "game.pak" : game / "game.pak"; }
 
-// Files of the project that don't go in: C# source is compiled, and unknown files can't be loaded by a game.
+// Files of the project that don't go in: C# source is compiled, a Flow graph is in its script, and unknown files can't be loaded by a game.
 bool shipped(const assets::AssetInfo& a) {
-    return a.type != assets::AssetType::Folder && a.type != assets::AssetType::Unknown && a.extension != "cs";
+    return a.type != assets::AssetType::Folder && a.type != assets::AssetType::Unknown && a.type != assets::AssetType::Flow && a.extension != "cs";
 }
 
 // The compressed textures of the materials (D-266) and the virtual models' clusters (D-362), made now unless the project's import cache has them: a game shouldn't spend its first minute on it.

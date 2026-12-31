@@ -25,6 +25,8 @@ struct BuildResult {
 
 // Runs a command (stdout and stderr captured); returns its exit status.
 int runProcess(std::string command, std::string& output);
+// The headers and CMake files that a module is built with: the installed editor's, else the build's.
+std::filesystem::path moduleSdk();
 
 // Whether the project has a C++ module (Source/CMakeLists.txt).
 bool hasNativeModule(const std::filesystem::path& projectRoot);

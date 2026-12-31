@@ -47,6 +47,7 @@
 #include <format>
 #include <initializer_list>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -915,22 +916,44 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
         run(existing(), Backend::Phase::Start, 0.0f);
     }
 
-    // Calls `method` on every script of `target` that has it (UI events, D-108). Returns how many had it.
+    // A function's name as a language writes it: open_door, OpenDoor, openDoor.
+    static std::string nameIn(scene::ScriptLanguage language, std::string_view name) {
+        const auto upper = [](char c) { return c >= 'A' && c <= 'Z'; };
+        const auto lower = [](char c) { return c >= 'a' && c <= 'z'; };
+        std::string out;
+        bool word = true; // the next letter begins one
+        for (usize i = 0; i < name.size(); ++i) {
+            const char c = name[i];
+            if (c == '_') {
+                word = true;
+                continue;
+            }
+            if (upper(c) && i > 0 && !upper(name[i - 1])) word = true;
+            const bool big = word && (language == scene::ScriptLanguage::CSharp || (language == scene::ScriptLanguage::Cpp && !out.empty()));
+            if (word && language == scene::ScriptLanguage::Lua && !out.empty()) out += '_';
+            out += big && lower(c) ? static_cast<char>(c - 'a' + 'A') : !big && upper(c) ? static_cast<char>(c - 'A' + 'a') : c;
+            word = false;
+        }
+        return out;
+    }
+
+    bool callOn(Instance& inst, const std::string& method, EntityId sender) {
+        if (!inst.isLua()) return inst.backend->callMethod(inst.handle, method, sender);
+        lua_State* T = inst.thread;
+        lua_getglobal(T, method.c_str());
+        const bool has = lua_isfunction(T, -1);
+        lua_pop(T, 1);
+        if (has) call(inst, method.c_str(), 1, [sender](lua_State* L2) { pushEntity(L2, sender); });
+        return has;
+    }
+
+    // Calls `method` on every script of `target` that has it (UI events, D-108), by this name or as its language writes it. Returns how many had it.
     int callMethod(EntityId target, const std::string& method, EntityId sender) {
         int found = 0;
         for (Instance* inst : scriptsOn(target)) {
             if (!usable(inst) || !inst->on) continue;
-            if (inst->isLua()) {
-                lua_State* T = inst->thread;
-                lua_getglobal(T, method.c_str());
-                const bool has = lua_isfunction(T, -1);
-                lua_pop(T, 1);
-                if (!has) continue;
-                ++found;
-                call(*inst, method.c_str(), 1, [sender](lua_State* L2) { pushEntity(L2, sender); });
-            } else if (inst->backend->callMethod(inst->handle, method, sender)) {
-                ++found;
-            }
+            const std::string own = nameIn(inst->language, method);
+            if (callOn(*inst, method, sender) || (own != method && !own.empty() && callOn(*inst, own, sender))) ++found;
         }
         return found;
     }
@@ -2608,6 +2631,7 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     m->loader = std::move(loader);
     m->audio = audio;
     m->ctx.scene = &scene;
+    m->ctx.random = scene::PlanRandom((static_cast<u64>(std::random_device{}()) << 32) | std::random_device{}());
     m->ctx.simulation = simulation;
     m->ctx.physics = m->physics;
     m->ctx.physics3D = scene::systemOf<scene::Physics3D>(simulation);
@@ -2735,6 +2759,12 @@ void ScriptSystem::init(scene::Scene& scene, scene::SimulationSystem* simulation
     lua_pushcfunction(L, lua::aiGet, "get");
     lua_setfield(L, -2, "get");
     lua_pop(L, 1);
+    lua_newtable(L); // for the scripts of graphs that are watched (D-429)
+    lua_pushcfunction(L, lua::flowAt, "at");
+    lua_setfield(L, -2, "at");
+    lua_pushcfunction(L, lua::flowValue, "value");
+    lua_setfield(L, -2, "value");
+    lua_setglobal(L, "flow");
     lua_getglobal(L, "save"); // the generated library, plus set / get on the Internal save_* functions
     for (const luaL_Reg& r : {luaL_Reg{"set", lua::saveSet}, luaL_Reg{"get", lua::saveGet}}) {
         lua_pushcfunction(L, r.func, r.name);
@@ -3509,6 +3539,7 @@ void ScriptSystem::setSimulatedTime(std::optional<double> seconds) {
 void ScriptSystem::seedRandom(i32 seed) {
     if (!initialized()) return;
     m->behaviors.seed(static_cast<u32>(seed) * 2654435761u + 1u);
+    m->ctx.random = scene::PlanRandom(static_cast<u64>(static_cast<i64>(seed)));
     lua_State* L = m->L;
     lua_getglobal(L, "math");
     lua_getfield(L, -1, "randomseed");

@@ -20,11 +20,11 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 1](#milestone-1-remaining-2d-must-haves) | 2D must-haves | Done |
 | [Milestone 2](#milestone-2-minimum-viable-3d) | Minimum viable 3D | Done |
 | [Milestone 3](#milestone-3-remaining-3d-must-haves) | 3D must-haves | Done |
-| [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.5 (Flow) and 4.8 (web export), left out by the owner |
+| [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.8 (web export), left out by the owner; 4.5 (Flow) came with Milestone 8 |
 | [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | Done |
 | [Milestone 6](#milestone-6-tools-and-reach) | Tools and reach: making levels and materials, more platforms and players | Done 2026-12-28 |
 | [Milestone 7](#milestone-7-together-and-extended) | Together and extended: multiplayer, packages and mods, enemies that think, gameplay parts | Done 2026-12-30 |
-| [Milestone 8](#milestone-8-writing-games-in-ayana) | Writing games in Ayana: a code editor for Lua, C# and C++, and visual scripting | Started 2026-12-30 |
+| [Milestone 8](#milestone-8-writing-games-in-ayana) | Writing games in Ayana: a code editor for Lua, C# and C++, and visual scripting | Done 2026-12-31 |
 | [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | In [FEATURES.md](FEATURES.md#part-2-still-to-build) |
 
 **One feature, one task, one place.** When a feature of FEATURES.md is started, its tasks go in a milestone here. Each task says:
@@ -484,7 +484,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 0.9
   - Approach: run the Slang compiler from the editor in development builds
 
-- [ ] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`: now 8.5 to 8.8 in [Milestone 8](#milestone-8-writing-games-in-ayana)
+- [x] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`: done as 8.5 to 8.8 in [Milestone 8](#milestone-8-writing-games-in-ayana)
 
 - [x] **4.6 Rule-based level painting** `[WOW]` `[L]`
   - Why: a natural next step after autotiling
@@ -936,61 +936,90 @@ The order is the owner's (2026-12-30). How each is built, and what's left out: [
 Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the same priority**: no task is done with one of them alone. How each is built, and what's left out:
 [docs/milestones/write-plan.md](docs/milestones/write-plan.md).
 
-- [ ] **8.1 The Code panel** `[2D]` `[3D]` `[L]`
+- [x] **8.1 The Code panel** `[2D]` `[3D]` `[L]`
   - Why: small changes to a script without leaving the editor
-  - Current state: scripts open in an outside editor
+  - Current state: done on 2026-12-30 (D-418)
   - Done when: a Lua, a C# and a C++ script are each made, written, saved and found again in the panel, and unsaved work comes back after a crash
   - Depends on: none
   - Approach: a text model of our own (D-418), and a panel that draws it
   - [x] a. The text: lines, cursors, undo, blocks, finding, and the colors of each language (D-418)
-  - [ ] b. The panel: tabs, writing, saving, find and replace, folding
-  - [ ] c. New scripts, unsaved work kept, and opening files in it
+  - [x] b. The panel: tabs, writing, saving, find and replace, folding
+  - [x] c. New scripts from the panel, unsaved work kept, and renamed files followed
 
-- [ ] **8.2 Help while writing, in Lua, C# and C++** `[2D]` `[3D]` `[XL]`
+- [x] **8.2 Help while writing, in Lua, C# and C++** `[2D]` `[3D]` `[XL]`
   - Why: the engine's functions are found by typing, and mistakes are seen before the game runs
-  - Current state: `ayana-luau-check` finds mistakes in Lua, as a separate tool; C# and C++ show them after a build
+  - Current state: done on 2026-12-30 (D-420)
   - Done when: in each of the three languages: names are completed, help shows over a name and in a call, an unknown name is underlined, and one goes to where a name is defined
   - Depends on: 8.1
-  - Approach: Luau.Analysis; the compiler library in the .NET SDK; clangd when it's installed, and the manifest without it
+  - Approach: Luau.Analysis; the compiler library in the .NET SDK; clangd when it's installed, and the module's headers without it
 
-- [ ] **8.3 The code connected to the editor** `[2D]` `[3D]` `[M]`
+- [x] **8.9 The Code panel's bar, find box and map** `[2D]` `[3D]` `[M]`
+  - Why: what one knows from other code editors is where one looks for it
+  - Current state: the owner's list of 2026-12-30, to be done right after 8.2 and before 8.3; all of it is there (D-421, D-422)
+  - Done when: everything below works in Lua, C# and C++ files alike, and in other text files where it makes sense
+  - Depends on: 8.2
+  - Approach: buttons at the foot that open one list with an input box, at the top of the text
+  - [x] a. "Ln 10, Col 7": opens a box to type the line to go to, which says how many there are
+  - [x] b. "Spaces: 4": indent with spaces or tabs, how wide a tab is shown, detect it from the text, change the whole file to either, and remove spaces at the ends of lines
+  - [x] c. "LF" or "CRLF": how lines end
+  - [x] d. The language: chosen from a list, or detected from the name; with colors for CMake and other files one opens here (Markdown, XML, Python, shell, YAML)
+  - [x] e. How many errors and warnings there are: opens the list of them, and each leads to its line
+  - [x] f. The kind of file as a picture on each tab
+  - [x] g. Find and replace in a box that floats over the text, at its top right; replacing opens with an arrow
+  - [x] h. A map of the whole file (minimap), to see where one is and to go somewhere else. In Preferences, and with a right click on it: shown or not, at the right or the left, how wide, letters or plain blocks, and whether the part in view is marked always or only under the mouse
+  - [x] i. The size of the letters: Ctrl (Cmd on a Mac) with +, - or the mouse wheel, and 0 for the normal size, between a smallest and a largest; kept for the next time
+
+- [x] **8.3 The code connected to the editor** `[2D]` `[3D]` `[M]`
   - Why: an error leads to its line, and a saved script runs at once
-  - Current state: the Console opens an outside editor; saved scripts reload already
+  - Current state: done on 2026-12-30 (D-423)
   - Done when: an error in the Console opens its line, saving reloads the running game, and a word is found in all of a project's scripts
   - Depends on: 8.1
   - Approach: the Console's places (D-050), the reload status (D-051)
 
-- [ ] **8.4 Assist in the code** `[2D]` `[3D]` `[M]`
+- [x] **8.4 Assist in the code** `[2D]` `[3D]` `[M]`
   - Why: an error is explained, and a fix shown before it's made
-  - Current state: Assist proposes changes to files (D-165), not from the code
+  - Current state: done on 2026-12-30 (D-424)
   - Done when: "Fix with AI" and "Explain" work with the mock provider in each language, and a fix is seen as a difference, then accepted or rejected
   - Depends on: 8.1
   - Approach: Assist's own Proposals (D-044)
 
-- [ ] **8.5 Flow: graphs that run** `[2D]` `[3D]` `[XL]`
+- [x] **8.10 How the Code panel looks** `[2D]` `[3D]` `[M]`
+  - Why: one writes better in the font and the colors one is used to
+  - Current state: done on 2026-12-31 (D-433), from the owner's list of that day
+  - Done when: everything below applies at once to every open file, in Lua, C# and C++, and is kept
+  - Depends on: 8.9
+  - Approach: tables of colors, and the computer's own fonts
+  - [x] a. The shown file's tab is one with the text, in its background color; no pictures in the tabs
+  - [x] b. Errors and warnings in one row that doesn't move
+  - [x] c. Preferences > Code Editor: font, size, line height, the cursor's style and animation, and back to the defaults
+  - [x] d. Themes apart from the interface's: Ayana Dark and Light, Gruvbox Dark and Light
+  - [x] e. The Scripting layout: the code in the middle, files left, Console below, Assist right
+  - [x] f. The FileSystem panel stays where it's scrolled to
+
+- [x] **8.5 Flow: graphs that run** `[2D]` `[3D]` `[XL]`
   - Why: games without writing code
-  - Current state: the node canvas (`editor/app/NodeCanvas.h`) and the manifest of what scripts can do
+  - Current state: done on 2026-12-30 (D-425, D-426). The panel to draw them in is 8.6
   - Done when: one graph, written as Lua, C# and C++, does the same in all three
   - Depends on: none
   - Approach: a form without a language, and a writer for each (D-419)
 
-- [ ] **8.6 The Flow panel** `[2D]` `[3D]` `[L]`
+- [x] **8.6 The Flow panel** `[2D]` `[3D]` `[L]`
   - Why: graphs are made by hand
-  - Current state: none
+  - Current state: done on 2026-12-30 (D-427, D-428)
   - Done when: CoinPickup is built by hand, with its code shown beside it
   - Depends on: 8.1, 8.5
   - Approach: the node canvas, and the Code panel's text
 
-- [ ] **8.7 Watching a graph run** `[2D]` `[3D]` `[L]`
+- [x] **8.7 Watching a graph run** `[2D]` `[3D]` `[L]`
   - Why: one sees why a graph does what it does
-  - Current state: the Behavior panel lights up what runs
+  - Current state: done on 2026-12-30 (D-429)
   - Done when: wires light up while the game plays, values show, an error leads to its node, and the game stops at a node when asked
   - Depends on: 8.6
-  - Approach: the source map (D-045)
+  - Approach: a copy of the script that says what it does, in each language
 
-- [ ] **8.8 Nodes of one's own, and Assist** `[2D]` `[3D]` `[L]`
+- [x] **8.8 Nodes of one's own, and Assist** `[2D]` `[3D]` `[L]`
   - Why: a graph stays small, and can be asked for
-  - Current state: none
+  - Current state: done on 2026-12-31: nodes of one's own (D-430), Assist (D-431), and [Fireflies](docs/samples/fireflies.md), a sample made only with Flow (D-432)
   - Done when: a group of nodes becomes one node, CoinPickup is built through Assist's panel, and a sample is made only with Flow
   - Depends on: 8.6
   - Approach: Proposals, as for scripts

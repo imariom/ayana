@@ -163,7 +163,8 @@ const char* assetTypeIcon(assets::AssetType t) {
     case AssetType::Sky: return icons::kSun;
     case AssetType::NavMesh: return icons::kMap;
     case AssetType::Timeline: return icons::kFilm;
-    case AssetType::Behavior: return icons::kNetwork;
+    case AssetType::Behavior:
+    case AssetType::Flow: return icons::kNetwork;
     case AssetType::Terrain: return icons::kMountain;
     case AssetType::Data:
     case AssetType::Unknown: return icons::kFile;
@@ -176,6 +177,7 @@ ImU32 assetTypeColor(assets::AssetType t) {
     switch (t) {
     case AssetType::Folder: return c.iconFolder.u32();
     case AssetType::Script: return c.iconLua.u32();
+    case AssetType::Flow:
     case AssetType::Shader: return c.iconCpp.u32();
     case AssetType::Scene:
     case AssetType::Prefab: return c.accentText.u32();
@@ -748,6 +750,14 @@ void AssetsPanel::createItems(EditorContext& ctx) {
     make("C++ Behaviour", static_cast<bool>(ctx.createCppBehaviour), [&ctx] {
         if (ctx.createCppBehaviour("NewBehaviour").empty()) report("couldn't create the behaviour");
     });
+    if (ctx.flow.create && ui::beginMenu("Flow Graph")) { // no language is the usual one (D-311)
+        for (const flow::Language l : {flow::Language::Lua, flow::Language::CSharp, flow::Language::Cpp})
+            make(flow::languageName(l), true, [&ctx, folder, l] {
+                if (const std::string path = ctx.flow.create(folder, l); path.empty()) log::error("Couldn't create the graph");
+                else if (ctx.openAsset) ctx.openAsset(path);
+            });
+        ui::endMenu();
+    }
 }
 
 // The end of both menus: bringing files in, and the project as a whole.
@@ -796,7 +806,7 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
     if (ui::menuItem("Import New Asset...", "Mod+I")) m_later = [&ctx, folder = m_folder] { ctx.assetOps.importFiles(folder); };
     if (!folder) {
         ui::menuSeparator();
-        if (ui::menuItem("Find References In Scene")) selectReferences(ctx, objectsUsing(*ctx.scene, a.path), a.name);
+        if (ui::menuItem("Find References In Scene")) selectReferences(ctx, objectsUsing(ctx, a.path), a.name);
     }
     ui::menuSeparator();
     projectItems(ctx, &a);

@@ -1,0 +1,45 @@
+flow 1
+language lua
+
+variable open bool false
+
+node 1 message 0 0
+  name = "all_lit"
+  then -> 2
+node 2 set 240 0
+  variable = "open"
+  value = true
+node 3 update 0 320
+  then -> 4
+node 4 if 240 320
+  condition <- 5 result
+  then -> 9
+node 5 and 0 480
+  a <- 6 result
+  b <- 7 yes
+node 6 get -240 480
+  variable = "open"
+node 7 own.near -240 640
+  who <- 8 result
+  far = 3
+node 8 scene.find_tag -480 640
+  tag = "Player"
+node 9 set 480 320
+  variable = "open"
+  value = false
+  then -> 10
+node 10 print 720 320
+  message = "Good night"
+  then -> 11
+node 11 ui.set_text 960 320
+  name = "Message"
+  text = "Good night"
+  then -> 12
+node 12 screen.fade 1200 320
+  alpha = 1
+  seconds = 3
+  then -> 13
+node 13 wait 1440 320
+  seconds = 4
+  then -> 14
+node 14 game.restart 1680 320

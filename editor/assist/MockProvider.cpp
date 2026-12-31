@@ -1,5 +1,10 @@
 #include "MockProvider.h"
 
+#include "GraphHelp.h"
+#include "ScriptHelp.h"
+
+#include "../flow/FlowGraph.h"
+
 #include <algorithm>
 #include <cctype>
 #include <format>
@@ -43,6 +48,54 @@ const char* exampleAnswer(const std::string& p) {
     return nullptr;
 }
 
+usize timesIn(const std::string& text, const std::string& part) {
+    usize n = 0;
+    for (usize at = text.find(part); at != std::string::npos; at = text.find(part, at + 1)) ++n;
+    return n;
+}
+
+// The line as a note, and as much before it as makes it the only such place.
+Json asNote(const ScriptAsked& a) {
+    std::string old = a.line, fresh = a.line;
+    fresh.insert(std::min(fresh.find_first_not_of(" \t"), fresh.size()), std::string(lineComment(a.language)) + " ");
+    std::vector<std::string> before;
+    usize from = 0;
+    for (int i = 1; i < a.number; ++i) {
+        const usize end = a.text.find('\n', from);
+        if (end == std::string::npos) break;
+        before.push_back(a.text.substr(from, end - from));
+        from = end + 1;
+    }
+    while (timesIn(a.text, old) > 1 && !before.empty()) {
+        old = before.back() + "\n" + old;
+        fresh = before.back() + "\n" + fresh;
+        before.pop_back();
+    }
+    return {{"op", "edit_script"}, {"file", a.file}, {"old", old}, {"new", fresh}};
+}
+
+// A coin that goes away with a sound when the player touches it.
+std::string coinGraph(std::string_view language) {
+    return std::format(R"(flow 1
+language {}
+
+node 1 trigger_enter 0 0
+  then -> 2
+node 2 if 240 0
+  condition <- 3 result
+  then -> 5
+node 3 equals 0 160
+  a <- 4 result
+  b = "Player"
+node 4 object.tag -240 160
+  object <- 1 other
+node 5 audio.play 480 0
+  path = "Audio/coin.wav"
+  then -> 6
+node 6 object.destroy 720 0
+)", language);
+}
+
 } // namespace
 
 void MockProvider::say(std::string_view text) {
@@ -83,15 +136,88 @@ void MockProvider::start(const ProviderRequest& request) {
     // The request is the last text of the last user turn; what came back since decides the step.
     const auto user = std::ranges::find_if(request.turns.rbegin(), request.turns.rend(),
                                            [](const Turn& t) { return t.role == Turn::Role::User; });
-    std::string prompt;
+    std::string prompt, asked, attached;
     if (user != request.turns.rend())
         for (const Block& b : user->blocks)
-            if (b.kind == Block::Kind::Text) prompt = lower(b.text);
+            if (b.kind == Block::Kind::Text) {
+                if (b.text.starts_with("[Script] ") || b.text.starts_with("[Graph] ")) attached = b.text;
+                else asked = b.text, prompt = lower(b.text);
+            }
     const Block* lastResult = nullptr;
     if (!request.turns.empty() && request.turns.back().role == Turn::Role::ToolResults &&
         !request.turns.back().blocks.empty())
         lastResult = &request.turns.back().blocks.back();
 
+    // A script from the Code panel: a real answer to it needs an AI, so what's shown is how one arrives.
+    if (const std::optional<ScriptAsked> a = readRequest(asked, attached)) {
+        const std::string where = std::format("line {} of {}", a->number, a->file);
+        if (a->ask == ScriptQuestion::Ask::Explain) {
+            say(std::format("Example answer (the mock provider doesn't understand code): this is {}, in {}:\n\n{}\n\n{}An AI provider, set in Preferences > AI, would say what it does here.", where,
+                            codeLanguageName(a->language), a->line, a->error.empty() ? "" : "What's wrong with it: " + a->error + "\n\n"));
+            done(ProviderEvent::Stop::EndTurn);
+        } else if (!lastResult) {
+            say(std::format("Example fix (the mock provider doesn't understand code): it only turns {} into a note, so that the rest runs.", where));
+            call("propose", {{"title", std::format("Turn line {} into a note", a->number)}, {"operations", Json::array({asNote(*a)})}});
+            done(ProviderEvent::Stop::ToolUse);
+        } else {
+            const Json outcome = lastResult->isError ? Json() : Json::parse(lastResult->text, nullptr, false);
+            if (lastResult->isError || !outcome.is_object()) say("That didn't work: " + lastResult->text);
+            else if (outcome.value("accepted", false)) say(std::format("Done: {} is a note now. Edit > Undo takes it back.", where));
+            else say("OK, I left the script as it was.");
+            done(ProviderEvent::Stop::EndTurn);
+        }
+        return;
+    }
+    // A graph from the Flow panel: as with a script, what's shown is how a change arrives.
+    if (const std::optional<GraphQuestion> q = readGraphRequest(asked, attached)) {
+        if (!lastResult) {
+            flow::Graph graph = flow::readGraph(q->text).graph;
+            if (graph.nodes.empty()) {
+                say("That graph has no nodes yet.");
+                return done(ProviderEvent::Stop::EndTurn);
+            }
+            std::string note = q->wanted;
+            std::ranges::replace(note, '\n', ' ');
+            const auto leads = std::ranges::find_if(graph.nodes, [](const flow::Node& n) { return !n.then.empty(); });
+            flow::Node* first = leads == graph.nodes.end() ? nullptr : graph.find(leads->then.begin()->second);
+            (first ? *first : graph.nodes.front()).note = note;
+            say("Example change (the mock provider doesn't understand graphs): it only writes what you asked for as a note on a node.");
+            call("propose", {{"title", "Write a note"}, {"operations", Json::array({{{"op", "graph"}, {"file", q->file}, {"text", flow::write(graph)}}})}});
+            done(ProviderEvent::Stop::ToolUse);
+        } else {
+            const Json outcome = lastResult->isError ? Json() : Json::parse(lastResult->text, nullptr, false);
+            if (lastResult->isError || !outcome.is_object()) say("That didn't work: " + lastResult->text);
+            else if (outcome.value("accepted", false)) say("Done: the note is in the graph and its script. Edit > Undo takes it back.");
+            else say("OK, I left the graph as it was.");
+            done(ProviderEvent::Stop::EndTurn);
+        }
+        return;
+    }
+    if (mentions(prompt, {"flow"}) && (mentions(prompt, {"coin"}) || mentions(prompt, {"graph"}))) {
+        if (!lastResult) {
+            say("I'll look at what's selected.");
+            call("get_selection", Json::object());
+            done(ProviderEvent::Stop::ToolUse);
+        } else if (lastResult->callId.starts_with("mock-get_selection-")) {
+            const Json found = Json::parse(lastResult->text, nullptr, false);
+            const char* language = mentions(prompt, {"c#"}) ? "csharp" : mentions(prompt, {"c++"}) ? "cpp" : "lua";
+            constexpr const char* kFile = "Assets/Scripts/CoinPickup.flow";
+            Json operations = Json::array({{{"op", "graph"}, {"file", kFile}, {"text", coinGraph(language)}}});
+            const bool any = found.is_object() && found.contains("selection") && !found["selection"].empty();
+            if (any) operations.push_back({{"op", "add_script"}, {"target", found["selection"].back()["guid"]}, {"file", kFile}});
+            say(any ? "Here's a graph for the selected object: it goes away with a sound when the player touches it. It needs a Collider 2D that's a trigger."
+                    : "Here's a graph for a coin: it goes away with a sound when the player touches it. Drag it onto the coin afterwards.");
+            call("propose", {{"title", "Make a coin pickup"}, {"operations", std::move(operations)}});
+            done(ProviderEvent::Stop::ToolUse);
+        } else {
+            const Json outcome = lastResult->isError ? Json() : Json::parse(lastResult->text, nullptr, false);
+            if (lastResult->isError || !outcome.is_object()) say("That didn't work: " + lastResult->text);
+            else if (outcome.value("accepted", false)) say("Done: double-click CoinPickup.flow in Assets to see the graph. Edit > Undo takes it back.");
+            else say("OK, I made nothing. What would you like instead?");
+            done(ProviderEvent::Stop::EndTurn);
+        }
+        return;
+    }
     if (mentions(prompt, {"cube"}) && mentions(prompt, {"crate"})) {
         if (!lastResult) {
             say("I'll look at the scene first.");

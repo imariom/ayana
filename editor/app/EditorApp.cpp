@@ -1,5 +1,7 @@
 #include "EditorApp.h"
 
+#include "CodeTheme.h"
+
 #include "BuiltinAssets.h"
 
 #include "../panels/AssetsPanel.h"
@@ -21,6 +23,8 @@
 #include "../panels/SceneViewPanel.h"
 #include "../panels/AnimatorPanel.h"
 #include "../panels/BehaviorPanel.h"
+#include "../panels/FlowPanel.h"
+#include "../panels/CodePanel.h"
 #include "../panels/MaterialGraphPanel.h"
 #include "../panels/TimelinePanel.h"
 #include "ayana/assets/MapFile.h"
@@ -124,6 +128,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         else if (a == "--debug-crash") o.debugCrash = next();
         else if (a == "--debug-hub") o.debugHubDir = next(), o.hub = true;
         else if (a == "--select") o.selectName = next();
+        else if (a == "--open") o.openFiles.push_back(next());
         else if (a == "--debug-edit") o.debugEdit = true;
         else if (a == "--debug-layouts") o.debugLayouts = true;
         else if (a == "--debug-quit-layout") o.debugQuitLayout = next();
@@ -459,6 +464,10 @@ bool EditorApp::init() {
     m_ctx.compileCSharp = [this] { compileCSharp(true); };
     // Undo / redo restored a file: the project settings are re-read (D-052); prefabs and other assets
     // follow through the asset refresh.
+    m_commands.onFileMoved = [this](const std::filesystem::path& from, const std::filesystem::path& to) {
+        // Not into Library/Deleted: a file that's deleted stays open as one that's gone.
+        if (m_codePanel && m_project && !to.lexically_relative(m_project->root / "Library").generic_string().starts_with("Deleted")) m_codePanel->moved(from, to);
+    };
     m_commands.onFileRestored = [this](const std::filesystem::path& file) {
         if (!m_project || file != m_project->root / "project.ayana") return;
         if (std::optional<assets::Project> p = assets::openProject(m_project->root)) {
@@ -473,8 +482,10 @@ bool EditorApp::init() {
         m_reloadStatus = e;
         m_hasReloadStatus = true;
         m_reloadStatusTime = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
+        if (m_codePanel && e.state == ScriptReloadEvent::State::Compiling) m_codePanel->building(e.language, e.language == "Lua" ? e.files : std::vector<std::string>{});
     });
     installAssetOps();
+    installFlowOps();
     if (!m_options.selectName.empty())
         for (const scene::EntityId e : m_scene.all())
             if (m_scene.name(e) == m_options.selectName) {
@@ -511,7 +522,14 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<AnimatorPanel>()); // M3-G step 18
     m_panels.back()->open = false;                          // closed until Window > Animator (D-190)
     m_panels.push_back(std::make_unique<MaterialGraphPanel>()); // closed by itself until a graph is opened (TODO 6.1)
+    auto flowPanel = std::make_unique<FlowPanel>(); // and until a graph is (TODO 8.6)
+    m_flowPanel = flowPanel.get();
+    m_panels.push_back(std::move(flowPanel));
     m_panels.push_back(std::make_unique<BehaviorPanel>());      // and this one, until a behavior is (TODO 7.3)
+    m_panels.push_back(std::make_unique<CodePanel>());          // and this one, until a script is (TODO 8.1)
+    m_codePanel = static_cast<CodePanel*>(m_panels.back().get());
+    m_codePanel->pathOf = [this](const std::string& asset) { return m_assets.isOpen() ? m_assets.absolutePath(asset) : std::filesystem::path(asset); };
+    installScriptHelp();
     m_panels.push_back(std::make_unique<TimelinePanel>());
     m_panels.back()->open = false;                          // closed until Window > Timeline, or a timeline is opened (D-365)
     m_ctx.clipsOf = [this](scene::EntityId e) { return m_timelinePreview.clips(m_ctx, e); };
@@ -746,6 +764,7 @@ void EditorApp::followGit() {
 void EditorApp::pollAssets(f32 dt) {
     // Rescan the Assets folder twice a second; reload what changed on disk.
     if (!m_assets.isOpen()) return;
+    updateOwnNodes();
     m_assetPollTimer += dt;
     if (m_assetPollTimer < 0.5) return;
     m_assetPollTimer = 0.0;
@@ -758,7 +777,8 @@ void EditorApp::pollAssets(f32 dt) {
         log::info("C++: the project has no module any more; unloaded");
     }
     if (m_project && !m_cppBuild.valid() && !m_gameBuild.valid() && projectHasCpp() &&
-        scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt && scripting::nativeModuleStale(m_project->root))
+        scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt &&
+        ((!m_cppRoot.empty() && m_cppRoot != m_project->root) || scripting::nativeModuleStale(m_project->root)))
         startCppBuild();
 }
 
@@ -858,6 +878,7 @@ void EditorApp::applyAssetChanges(const std::vector<assets::AssetChange>& change
                 if (it->second.texture) m_device->destroy(it->second.texture);
                 m_ctx.modelThumbnails.erase(it);
             }
+    flowsChanged(changes);
     std::vector<std::string> scripts;
     for (const assets::AssetChange& c : changes)
         if (c.type == assets::AssetType::Script && c.kind != assets::AssetChange::Kind::Removed &&
@@ -901,6 +922,8 @@ void EditorApp::reloadLuaScripts(const std::vector<std::string>& paths) {
 scripting::ScriptSystem::SourceLoader EditorApp::scriptLoader() {
     return [this](const std::string& path) -> std::optional<std::string> {
         if (!m_assets.isOpen()) return std::nullopt;
+        for (const std::string& graph : m_flowWatch.watched)
+            if (auto w = watchedScript(graph, flow::Language::Lua); w && m_assets.assetPath(w->file) == path) return std::move(w->text);
         std::ifstream f(m_assets.absolutePath(path), std::ios::binary);
         if (!f) return std::nullopt;
         return std::string(std::istreambuf_iterator<char>(f), {});
@@ -959,6 +982,7 @@ void EditorApp::loadSettings() {
     m_ctx.snapMove = m_prefs.snapMove;
     m_ctx.snapAngleDegrees = m_prefs.snapAngle;
     m_ctx.snapScale = m_prefs.snapScale;
+    m_ctx.codeLook = m_prefs.codeLook;
 }
 
 void EditorApp::saveSettings() const {
@@ -991,6 +1015,7 @@ void EditorApp::saveSettings() const {
     p.snapMove = m_ctx.snapMove;
     p.snapAngle = m_ctx.snapAngleDegrees;
     p.snapScale = m_ctx.snapScale;
+    p.codeLook = m_ctx.codeLook;
     if (!p.save(m_settingsDir + "editor-settings.txt")) log::warn("Could not save {}editor-settings.txt", m_settingsDir);
 }
 
@@ -1191,7 +1216,9 @@ void EditorApp::frame(f32 dt) {
             m_scripts.playUiSounds(uiFrame.sounds);
         }
         if (m_scripts.initialized()) {
+            m_flowWatch.clock += step;
             m_scripts.runFrame(step, m_simulation);
+            stopAtNode();
             if (m_scripts.displayVersion() != m_displaySeen) { // display.set_* (D-191): the player applies them
                 if (m_displaySeen == 0)
                     log::info("display settings (fullscreen, resolution, vsync, frame-rate cap) apply in the player; "
@@ -1238,6 +1265,8 @@ void EditorApp::frame(f32 dt) {
     updateTrail();
 
     // UI
+    setCodeFont(m_ctx.codeLook.font);
+    setCodeTheme(m_ctx.codeLook.theme);
     m_imgui->newFrame();
     if (m_options.debugDragSplitter) debugDragSplitter(m_timer.frameIndex());
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());
@@ -1687,6 +1716,7 @@ void EditorApp::play(bool runScripts) {
         log::error("Fix the C++ module's compile errors before playing (click an error to open it)");
         return;
     }
+    if (m_codePanel) m_codePanel->building("Lua"); // it says again what's wrong
     m_sceneBeforePlay = m_scene; // the scene is plain data: a copy is the snapshot
     m_scene.resetParticles();    // the edit-mode preview doesn't carry into the game
     m_ctx.liveEdits.clear();
@@ -1701,6 +1731,8 @@ void EditorApp::play(bool runScripts) {
     if (runScripts) {
         m_scripts.setDebugDrawing(true); // the editor is development: draw.* always shows
         m_scripts.init(m_scene, &m_simulation, &m_input, scriptLoader(), m_audio.initialized() ? &m_audio : nullptr);
+        m_flowWatch.start();
+        m_scripts.context().flow = &m_flowWatch;
         m_scripts.setRestartHandler([this] { m_restartRequested = true; });
         m_scripts.setQuitHandler([this] { m_quitRequested = true; });
         // save.* (D-180): Play mode saves into the project's Library, never where the shipped game saves.
@@ -2791,7 +2823,7 @@ void EditorApp::drawDockSpace() {
             // place: one saved before they existed would otherwise get them in the viewport.
             const std::string_view id = p->id();
             if ((id.starts_with("Ext.") || id == "UiElements" || id == "AddElement" || id == "Animator" || id == "Profiler" ||
-                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph" || id == "Behavior") &&
+                 id == "Network" || id == "SpriteSlicer" || id == "SourceControl" || id == "Packages" || id == "MaterialGraph" || id == "Behavior" || id == "Flow" || id == "Code") &&
                 !layoutHasPanel(*layout, p->id()))
                 p->open = false;
         }
@@ -2826,6 +2858,14 @@ void EditorApp::drawDockSpace() {
         m_focusFrames = 2;
         m_pendingLayout.clear();
         saveSettings();
+    }
+    if (!m_options.openFiles.empty() && m_project) {
+        for (const std::string& file : m_options.openFiles) {
+            const std::string graph = file.ends_with(".flow") ? m_assets.assetPath(m_project->root / file) : std::string();
+            if (!graph.empty()) openFlow(graph, 0);
+            else if (!openCode(m_project->root / file)) log::error("Can't open {}", file);
+        }
+        m_options.openFiles.clear();
     }
     m_layoutBuilt = true;
 

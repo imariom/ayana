@@ -1,5 +1,7 @@
 #include "Tools.h"
 
+#include "GraphHelp.h"
+
 #include "Proposal.h"
 
 #include <ayana/core/Log.h>
@@ -265,13 +267,17 @@ ToolResult getApi(const Json& args, const ToolContext& ctx) {
         }
         return {{{"functions", list}, {"note", "the script API (Lua, C#, C++ share it); see get_project's scriptLanguages"}}, ""};
     }
-    return {{}, "section must be components, kinds or functions"};
+    if (section == "nodes") {
+        if (!ctx.nodes) return {{}, "Flow's nodes aren't known here"};
+        return {nodesJson(*ctx.nodes, query), ""};
+    }
+    return {{}, "section must be components, kinds, functions or nodes"};
 }
 
 std::vector<Tool> makeTools() {
     const Json guid = {{"type", "string"}, {"description", "an object's Guid (32 hex digits), from get_scene"}};
     const Json ref = {{"type", "string"}, {"description", "an object's Guid, or \"$name\" for one an earlier operation created with \"as\""}};
-    std::vector<std::string> ops = {"create", "instantiate", "delete", "rename", "reparent", "set", "remove_component"};
+    std::vector<std::string> ops = {"create", "instantiate", "delete", "rename", "reparent", "set", "remove_component", "edit_script", "graph", "add_script"};
     Json operation = {
         {"type", "object"},
         {"required", {"op"}},
@@ -286,7 +292,11 @@ std::vector<Tool> makeTools() {
           {"position", {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 3}, {"maxItems", 3},
                         {"description", "create / instantiate: world position [x, y, z]; default: in front of the editor camera"}}},
           {"component", {{"type", "string"}, {"description", "set / remove_component: a component name from get_api"}}},
-          {"fields", {{"type", "object"}, {"description", "set: field values by name (get_api lists them); a missing component is added"}}}}},
+          {"fields", {{"type", "object"}, {"description", "set: field values by name (get_api lists them); a missing component is added"}}},
+          {"file", {{"type", "string"}, {"description", "edit_script: a script of the project, from its folder (\"Assets/Scripts/door.lua\"); graph: a .flow file in Assets/, new or not; add_script: a graph (also one made earlier here) or a script"}}},
+          {"old", {{"type", "string"}, {"description", "edit_script: text that's in the script exactly once, with its spaces; it goes"}}},
+          {"new", {{"type", "string"}, {"description", "edit_script: what comes in its place"}}},
+          {"text", {{"type", "string"}, {"description", "graph: the whole Flow graph; get_api's \"nodes\" section says how it's written"}}}}},
         {"additionalProperties", false}};
 
     std::vector<Tool> list;
@@ -316,12 +326,13 @@ std::vector<Tool> makeTools() {
                     Tool::Kind::Read});
     list.push_back({"get_api", "Engine API",
                     "What can be built: \"components\" (each component's fields, with types, limits and descriptions), "
-                    "\"kinds\" (what propose's create makes), or \"functions\" (the script API shared by Lua, C# and C++).",
-                    object({{"section", {{"type", "string"}, {"enum", {"components", "kinds", "functions"}}, {"description", "default: components"}}},
+                    "\"kinds\" (what propose's create makes), \"functions\" (the script API shared by Lua, C# and C++), or "
+                    "\"nodes\" (what a Flow graph is made of, and how one is written; with \"query\", those of the script API and the components too).",
+                    object({{"section", {{"type", "string"}, {"enum", {"components", "kinds", "functions", "nodes"}}, {"description", "default: components"}}},
                             {"query", {{"type", "string"}, {"description", "only entries containing this text"}}}}),
                     Tool::Kind::Read});
     list.push_back({"propose", "Propose a change",
-                    "Proposes changes to the open scene as one batch. The user sees a card in Ayana's Assist panel and "
+                    "Proposes changes to the open scene, to scripts and to Flow graphs as one batch. The user sees a card in Ayana's Assist panel and "
                     "accepts or rejects it; nothing changes before that. Accepted changes are one undo step. The whole batch "
                     "is checked first: a wrong object, component, field or value is returned as an error to fix. Waits for "
                     "the user's answer: accepted (with the Guids of objects created with \"as\"), rejected, or still pending.",

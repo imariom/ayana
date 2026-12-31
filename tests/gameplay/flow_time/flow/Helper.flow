@@ -1,0 +1,14 @@
+# A Flow graph. The Flow panel changes it.
+flow 1
+language lua
+
+node 1 function 0 0
+  name = "Wave"
+  then -> 3
+
+node 2 join 240 0
+  a = "parity: "
+  b = "waves"
+
+node 3 print 480 0
+  message <- 2 result

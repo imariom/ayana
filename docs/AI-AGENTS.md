@@ -69,10 +69,10 @@ You can start the agent before the editor. Until the editor is running with AI o
 | `get_entity` | One object and all its components' values | no |
 | `get_selection` | What you've selected | no |
 | `list_assets` | The files in Assets | no |
-| `get_api` | Components and their fields, what can be created, and the script API | no |
+| `get_api` | Components and their fields, what can be created, the script API, and the nodes of Flow graphs | no |
 | `get_console` | The Console's lines: script output and errors with file and line | no |
 | `get_hot_reload` | The last script rebuild and reload, with errors | no |
-| `propose` | Creates, instantiates, deletes, renames, moves and edits objects, as **one card** | **Accept** |
+| `propose` | Creates, instantiates, deletes, renames, moves and edits objects, changes scripts, makes Flow graphs and gives them to objects, as **one card** | **Accept** |
 | `play`, `stop` | Play mode in the editor (Play mode's edits are discarded on Stop) | no |
 | `playtest` | A headless run of a few seconds, with held keys and clicks, returning a JSON report | no |
 | `screenshot` | A picture of the editor window | no |

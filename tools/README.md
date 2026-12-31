@@ -10,6 +10,7 @@ Python scripts used at build time or to regenerate sample content. They use only
 | `reflect/ayana_manifest.py` | Every build (the `ayana_manifest` target) | Merges each module's JSON part (from `ayana_reflect.py --out-json`: types, fields, enums, `AYANA_FUNCTION`s, attributes, doc comments) into `build/<preset>/ayana-manifest.json`, resolving every type to a kind; fails on types the bindings can't represent (D-053) |
 | `reflect/test_ayana_manifest.py` | `ctest` (`manifest`) | Tests for the merger, and checks of the built manifest |
 | `bindgen/ayana_bindgen.py` | Every build (the `ayana_bindings` target), when the manifest changes | Generates the script bindings from the manifest: the C ABI (`ayana_api.h` + implementation), the Lua bindings, Luau type definitions (`ayana.d.luau`), C# wrappers, C++ module wrappers (D-054) |
+| `flow/` (C++, `ayana-flow`) | `ctest` (`gameplay_flow_*`) | Writes the Lua, C# or C++ script of a Flow graph (D-426) |
 | `luau-check/` (C++, `ayana-luau-check`) | `ctest` (`luau_definitions*`) | Type-checks Luau scripts against `ayana.d.luau` with Luau.Analysis |
 | `lostgate-assets/build.py` | By hand, rarely | Regenerate the Lost Gate sample's models, sounds, pictures and scene (needs numpy, Pillow and the Polyland pack) |
 | `emberwood-assets/build.py` | By hand, rarely | Regenerate the Emberwood sample's art, sounds, map and scene (needs Pillow) |

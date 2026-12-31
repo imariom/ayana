@@ -98,16 +98,24 @@ class BuiltManifestTests(unittest.TestCase):
         self.assertEqual(self.types["RaycastHit"]["kind"], "struct")
         groups = {f["attributes"].get("Group") for f in self.m["functions"]}
         self.assertEqual(groups, {"Entity", "scene", "input", "lighting", "physics", "game", "audio", "ui", "global", "timer",
-                                  "events", "save", "camera", "screen", "tween", "music", "draw", "path", "display", "text", "assets", "texture", "levels", "accessibility", "captions", "analytics", "net", "mods", "senses", "ai"})
+                                  "events", "save", "camera", "screen", "tween", "music", "draw", "path", "display", "text", "assets", "texture", "levels", "accessibility", "captions", "analytics", "net", "mods", "senses", "ai", "flow"})
         # Internal (M3-G steps 4 and 8): C ABI only, for each language's own timer / events / save layer.
         internal = sorted(f["name"] for f in self.m["functions"] if f["attributes"].get("Internal"))
-        self.assertEqual(internal, ["ai_put", "ai_take", "ai_taken_entity", "events_emit", "events_off", "events_on", "net_put", "net_take", "net_taken_number",
+        self.assertEqual(internal, ["ai_put", "ai_take", "ai_taken_entity", "events_emit", "events_off", "events_on", "flow_at", "flow_value", "net_put", "net_take", "net_taken_number",
                                     "net_taken_text", "net_taken_vector", "path_find", "path_point", "save_kind",
                                     "save_number", "save_set", "save_text", "save_vector", "timer_cancel",
                                     "timer_frames", "timer_start", "tween_start"])
         undocumented = [f["name"] for f in self.m["functions"]
                         if not f["doc"] and not f["attributes"].get("Setter")]
         self.assertEqual(undocumented, [])  # every getter, method and library function has a doc comment
+        # A value that also does something is marked Step, or Flow would do it wherever the value is used (D-425).
+        does = {"add", "break", "call", "create", "fill", "finish", "hide", "host", "instantiate", "join", "lay", "paint", "play", "put", "random",
+                "remove", "replace", "reverse", "rewind", "rumble", "set", "show", "spawn", "start", "stop", "turn", "unload", "walk"}
+        unmarked = [f["name"] for f in self.m["functions"] if f["returns"]["kind"] != "void"
+                    and not {"Step", "Internal", "Property"} & set(f["attributes"])
+                    and not f["name"].split("_", 1)[-1].startswith(("is_", "has_"))
+                    and does & set((f["attributes"].get("Method") or f["attributes"].get("Name") or "").split("_"))]
+        self.assertEqual(unmarked, [])
 
 
 if __name__ == "__main__":

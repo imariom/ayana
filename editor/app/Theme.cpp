@@ -51,6 +51,21 @@ ThemeColors makeShared() {
     c.wirePair = H(0x6FD3A8);
     c.wireColor = H(0xFFC24B);
     c.wireFour = H(0xDB93EE);
+    c.wireText = H(0x7CB8FF);
+    c.wireBool = H(0xFF8A7A);
+    c.wireStep = H(0xF0F0F4);
+    c.codeKeyword = H(0xDB93EE);
+    c.codeConstant = H(0xF29A63);
+    c.codeType = H(0x45CFDE);
+    c.codeFunction = H(0x8FB8FF);
+    c.codeString = H(0x8FD18A);
+    c.codeNumber = H(0xF2B27A);
+    c.codeComment = H(0x82828F);
+    c.codeDirective = H(0xC9A8F5);
+    c.codeSelection = Color{120, 150, 220, 90};
+    c.codeFound = Color{255, 194, 75, 60};
+    c.codeLine = Color{255, 255, 255, 10};
+    c.codeIndent = Color{255, 255, 255, 18};
     return c;
 }
 
@@ -128,6 +143,8 @@ ThemeColors makeLightGray() {
     c.kindUi = H(0x9636B4);
     c.iconFolder = H(0x4A4A55);
     c.iconCSharp = H(0x3F3F4A);
+    c.iconLua = H(0x2F6BC4);
+    c.iconCpp = H(0x1E8A5F);
     c.chartGame = H(0x3F7AE0);
     c.chartPhysics = H(0x2A9D6F);
     c.chartRender = H(0xD98A00);
@@ -136,6 +153,21 @@ ThemeColors makeLightGray() {
     c.wirePair = H(0x2A9D6F);
     c.wireColor = H(0xC47A00);
     c.wireFour = H(0x9636B4);
+    c.wireText = H(0x2F6FC4);
+    c.wireBool = H(0xC2452F);
+    c.wireStep = H(0x2A2A32);
+    c.codeKeyword = H(0x8A2BA8); // darker, to be read on light gray
+    c.codeConstant = H(0xA8480F);
+    c.codeType = H(0x0A6B7B);
+    c.codeFunction = H(0x1F5DB8);
+    c.codeString = H(0x23722F);
+    c.codeNumber = H(0x9A4A00);
+    c.codeComment = H(0x6A6A75);
+    c.codeDirective = H(0x6B3FC0);
+    c.codeSelection = Color{70, 110, 200, 70};
+    c.codeFound = Color{230, 150, 0, 70};
+    c.codeLine = Color{0, 0, 0, 10};
+    c.codeIndent = Color{0, 0, 0, 22};
     c.bgSelected = H(0xC6C6CE);
     c.textOnSelected = H(0x17171B);
     c.bgBadge = H(0xD2D2D8);

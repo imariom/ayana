@@ -85,7 +85,7 @@ TEST_CASE("tools: a fixed list, each with a description and an object schema") {
     // propose's schema lists the create kinds and the ops.
     const Json& op = assist::findTool("propose")->inputSchema["properties"]["operations"]["items"];
     CHECK(op["properties"]["kind"]["enum"].size() == assist::createKinds().size());
-    CHECK(op["properties"]["op"]["enum"].size() == 7);
+    CHECK(op["properties"]["op"]["enum"].size() == 10);
 }
 
 TEST_CASE("tools: get_project, get_scene, get_entity and get_selection read the open project") {
@@ -148,7 +148,7 @@ TEST_CASE("tools: wrong arguments are errors the agent can read") {
     CHECK(p.run("get_scene", {{"depth", -1}}).error.find("depth") != std::string::npos);
     CHECK(p.run("get_entity").error.find("needs \"target\"") != std::string::npos);
     CHECK(p.run("get_entity", {{"target", "abc"}}).error.find("no object with Guid") != std::string::npos);
-    CHECK(p.run("get_api", {{"section", "everything"}}).error.find("components, kinds or functions") != std::string::npos);
+    CHECK(p.run("get_api", {{"section", "everything"}}).error.find("components, kinds, functions or nodes") != std::string::npos);
 
     assist::ToolContext empty;
     CHECK(assist::runReadTool(*assist::findTool("get_scene"), Json::object(), empty).error == "no scene is open");

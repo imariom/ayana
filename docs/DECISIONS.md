@@ -4150,6 +4150,183 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-433 How the Code panel looks: themes, fonts, cursors, and one surface with its tab (2026-12-31, TODO 8.10; follows D-418, D-421, D-422)
+
+* **A script's colors are a theme of their own** (`editor/app/CodeTheme`), chosen in Preferences > Code Editor: Same as Ayana (the usual one), Ayana Dark, Ayana Light, Gruvbox Dark and Gruvbox Light. It covers
+  the text, what's behind it, the numbers, the cursor, the map, the scrollbars and the strip of tabs, and Flow's Code. Lists, cards and the foot belong to the interface and keep its colors, so the names in the
+  completion list have the interface's word colors.
+* **Gruvbox's colors are sainnhe's Gruvbox Material** (MIT, in THIRD_PARTY_NOTICES.md), whose extension isn't kept up any more. One thing differs: its strip of tabs is as light as the text's background, and here it's
+  a shade darker, as the owner asked of every theme.
+* **The shown file's tab has the text's own background, in every theme,** and stands on it with no line or gap. Its corners are the engine's usual 2 px (D-312), at the top only. It was first in Ayana's violet, 7 px round and curving
+  out at its foot; the owner saw that and chose this, and a lower strip (28 px, was 34).
+* **No picture before a file's name.** D-421 had put one there; it's still in the list of what's found in all scripts.
+* **What asks something about the shown file is above the tabs** (changed outside, a suggested change), so that nothing comes between a tab and its text.
+* **Fonts are the computer's own,** found by reading the font files, without a new library: upright, of the usual weight, their letters measured to be all as wide. JetBrains Mono comes with Ayana, is the usual one, stands in
+  for a font that's missing, and lends the letters that a font doesn't have. A missing font's name is kept, so that it's used again once it's installed.
+* **The cursor's styles and animations have Visual Studio Code's names and timing,** also in the settings, as that's how one knows them. Reduce motion keeps it still.
+* **The Scripting layout is for writing:** the script in the middle, the files at the left, the Console below, Assist at the right. The Hierarchy and the Inspector are tabs behind them.
+* **The FileSystem panel jumped back to its top** because the project's own row has no path, which was also how "nowhere to scroll to" was written.
+
+## D-432 Fireflies, a sample made only with Flow (2026-12-31, TODO 8.8; follows D-426 to D-430)
+
+* **Every script is a graph,** nine of them, two being nodes of the sample's own. A test fails if a script without a graph appears in it.
+* **It ships in Lua,** which runs in every build of Ayana. The test writes the graphs in C# and C++ too, plays a whole round in each, and wants the same end from all three.
+* **The graphs are text in the sample's generator,** and `ayana-flow` writes their scripts, so a change in what Flow writes shows up in the test as files to write again.
+* **What making it showed, and is fixed with it:** a C++ block captured its script when it didn't use it, which compilers warn of; a wide graph opened too small to read, with its beginning cut off; and the Inspector
+  said "Not used" of graphs, and of C# and C++ scripts, that objects of the scene do run.
+
+## D-431 Assist makes and changes Flow graphs (2026-12-31, TODO 8.8; follows D-044, D-165, D-424, D-426)
+
+* **A Proposal can hold a graph** (`graph`), as the whole text of its file. A graph is short, and a text that's replaced in one place, as in a script, would leave wires that lead nowhere.
+* **It's checked as the editor would write it:** every node, wire and value, and that its script can be written without going over a file that isn't the graph's or was changed by hand. What's wrong goes back
+  to the AI by node, before anyone sees a card.
+* **The card shows the script, not the graph's text:** that's what the game runs, and what one can read. For a change it shows the lines that go and come.
+* **`add_script` gives an object a graph or a script,** in Lua, C# or C++, in the same Proposal. Accepting is one undo step for the graph, its script and the object.
+* **The AI learns the nodes from `get_api`** (`nodes`), which is made from the same list as the panel's menu, so a new engine function is there with nothing written for it.
+* **A graph is sent only when one asks about it,** with the button in the Flow panel, as with scripts (D-424). There's no tool that reads graphs.
+* **The mock provider makes a coin pickup, and writes what's asked as a note,** so the whole way can be tried and tested without a key.
+
+## D-430 Nodes of one's own in Flow (2026-12-31, TODO 8.8; follows D-426 to D-429)
+
+* **A node is a graph in a file of its own.** Its Input and Output nodes are the pins, and When It Runs is where its steps begin. The file's name is the node's: `Bounce Back.flow` is `own.bounce_back` in a graph.
+* **It writes no script.** What's in it is put in its place in each graph that uses it, before that graph's script is written. A call to a shared script would need three ways to share code, one for each language, and
+  a way to wait inside it. The price is a longer script when a node is used often.
+* **One node works in every language,** as a graph with it is written in the graph's own language. The node's language is only what its Code view shows.
+* **Its variables are its own for each place it's used in,** so two of the same node on one object don't count together.
+* **What comes after the node comes after the last of its steps,** along `then` or `after`: a Wait inside holds up what follows.
+* **"Make a Node..." takes the selection out into a file, as one undo step.** Events and steps that change a variable or run a function of the graph stay: those belong to it. A variable that's only read becomes an input.
+* **Renaming the file renames it in every graph, in the same undo step.** Scripts of the graphs that use a node are written again when it changes, but not those that were changed by hand.
+* **A node can hold others, but not itself.** Of two files with the same name, the first is used and the Console says so.
+* **Watching shows the node as a whole:** that it ran, and what it gave. What's inside isn't lit, as it can be in many places at once.
+
+## D-429 Watching a Flow graph while the game plays (2026-12-30, TODO 8.7; follows D-045, D-284, D-419, D-428)
+
+* **A copy of the script runs that also says what it does:** `flow.at` for each node it comes to, `flow.value` for each value, in Lua, C# and C++ alike. A debugger could do it without a copy in Lua only.
+* **The copy isn't hidden, and changes nothing.** While the game plays, the panel shows it as the graph's code. The script on disk stays as it is. `gameplay_flow_*_watched` plays the copies and compares them
+  as it does the scripts, and one of them has every node there is.
+* **Lua's copy is given to the game as it loads. C# and C++ are built in `Library/Watch`,** a copy of the project's code with the watched scripts in it. A game that's built never looks there. C++ that includes
+  files from outside `Source/` by a relative path can't be built there.
+* **The eye turns it on, for each graph,** also while the game runs. It isn't kept in the graph or the project. A graph with a problem, or a script changed by hand, isn't watched.
+* **One object is shown:** the selected one, or else the last that ran the graph. What's done stays lit for 0.3 seconds of the game's time, so it stays lit while the game is paused.
+* **Stopping at a node pauses the game at the end of that frame,** as Pause does. A script can't be held in the middle of a line in all three languages. The values are those that the node had.
+* **A line of a graph's script, in the Console, leads to its node,** watched or not.
+
+## D-428 The Flow panel (2026-12-30, TODO 8.6; follows D-374, D-418, D-426)
+
+* **The Material Graph's canvas, with a second kind of pin:** an arrow for what comes next, which only goes to another arrow. Many wires can go into one, and one goes out of each. A wire is taken off by its end.
+* **The graph, and the settings or the code beside it.** With nothing selected, Settings has the variables. The code is only shown, colored as in the Code panel: it's changed through the graph. A click on a line
+  selects its node, and a selected node's lines are marked.
+* **A wire let go over nothing asks for a node,** and lists only those it can go to. A step put into a wire keeps what came after it. The menu has Flow's own nodes at the top; script functions and components
+  have a menu each. Searching goes over all of them.
+* **A wire that doesn't fit is refused, with the reason,** as is a value that would depend on itself. What isn't complete is allowed, and listed above the settings: a click leads to the node.
+* **Another language, or another name for a variable, keeps what objects have set.** Names are written differently in each (`jump_speed`, `JumpSpeed`, `jumpSpeed`), so the open scene's objects are changed in the
+  same undo step. The script in the language before goes, unless a scene or prefab that isn't open may use it: then it stays, and the Console says where.
+* **A build that files changed under says nothing when it fails:** the next one does. Renaming a script, or choosing another language, while C# or C++ was building gave an error about a file that was gone.
+* **The rules are in `editor/flow/FlowEdit`,** without UI, for Assist to use too (8.8).
+* **A graph opens in the panel,** from Assets, from a line in the Console and with `--open`. While the game plays, and when lines of the file can't be read, it's only shown.
+
+## D-427 Flow graphs in a project: the script comes with the graph (2026-12-30, TODO 8.6; follows D-374, D-426)
+
+* **The script is written when the graph is,** in the same undo step. Lua and C# are beside the graph, C++ is in `Source/`, with the module's `CMakeLists.txt` when the project has none. It's an ordinary script
+  from there on: it builds, reloads and goes on an object as others do, and the player knows nothing of graphs. A `.flow` file isn't in a built game, or in a mod.
+* **A graph that changed on disk** (Git, another editor) writes its script too. What's wrong with it is said in the Console, with the line. For one that's changed in the editor, that's for the panel to say.
+* **With a problem in it, the last script that worked stays,** so that a graph that's half made doesn't stop the game.
+* **Never over someone's work:** a script changed by hand is only written again when that's asked for, and a file of that name that isn't the graph's, never.
+* **Renaming and moving a graph takes its script along.** A C# or C++ class gets the new name, and so do the objects of the open scene. Scenes and prefabs that aren't open are named in the Console, not changed.
+  Deleting a graph leaves the script, which objects may still run.
+* **Create > Flow Graph asks which language,** as none is the usual one (D-311). Dropping a graph on an object adds the script it writes.
+
+## D-426 Flow graphs: a text file, and a script in Lua, C# or C++ that does the same (2026-12-30, TODO 8.5; follows D-045, D-419)
+
+* **A graph is a `.flow` file,** a node a block, with its wires under it by name (`condition <- 7 result`, `then -> 9`). Two people's changes to different nodes merge, and a line that can't be read is said
+  with its number.
+* **Two kinds of wires:** what happens next, and values. A step does something, in its turn. A value is asked for wherever it's used, as if it were written there. What a step gave is kept in a variable, one
+  of the whole script when something outside its block asks for it.
+* **What's done is worked out once, without a language** (`editor/flow/FlowScript.cpp`): which steps follow each event, what's inside an If or after a Wait, what has to be kept. Then one of three ways of
+  writing puts it down. When several steps lead to one, that one gets a function of its own.
+* **Everything in the script API is a node,** and so is every field of a component: from the manifest, with nothing written for each. About 70 are Flow's own: events, If, Repeat, Wait, math, messages.
+* **The same in all three is tested by playing.** `tests/gameplay/flow_values` and `flow_time` play one graph in each language and compare. `flow_every_node` compiles a graph with every node there is, so
+  a new API function that one language can't write fails there. The played ones found C's own `remainder()`, which gives another answer than Lua's `%`.
+* **Differences that were taken out:** `%` of a negative number, dividing whole numbers, rounding halves, vectors of no length, an object that isn't there. Waiting is a function that's called later in each
+  of them, though Lua and C# have `wait`: C++ hasn't, and the order has to be the same. **Not taken out:** two numbers of the engine's multiplied are rounded a little earlier in C# and C++ (the 7th digit).
+* **The script is an ordinary one,** with a first line that says which graph wrote it and a hash of the rest, so that a change by hand is noticed, as for material graphs (D-374). No node numbers in it: which
+  line is from which node is worked out again from the graph. The nodes' notes are its comments.
+* **Going round without a Wait is refused,** as it would never let the game go on.
+* **C++ got `ayana/module/Vectors.h`:** `a + b`, `distance`, `unit`. It's a header of its own, because modules that wrote such operators themselves wouldn't compile any more.
+* **`ayana-flow`** writes a graph's script without the editor, for tests and builds.
+* **Not yet:** the panel (8.6); nodes for lists beyond Count and For Each, `net.send` and `ai.set`.
+
+## D-425 What Flow needs of the script API (2026-12-30, TODO 8.5; follows D-053, D-419)
+
+* **A function that gives a value and also does something is marked `Step`** in `Api.h` (44 are). Flow runs such a one once, in its turn, and keeps what it gave. One without the mark is only asked, wherever
+  its value is used. A test looks for names that sound like doing (`add`, `play`, `remove`) and have no mark.
+* **What each language had in its own way is now the engine's too,** so that a graph does the same in all three: chance (`game.random`, `game.random_int`), and numbers as text (`text.number`,
+  `text.vector`). Lua's `math.random`, C#'s `Random` and C++'s `<random>` give different numbers from the same seed, and each writes 0.1 differently.
+* **`entity:call(name)` runs a function of another object's scripts, in any language.** Its name is found as each language writes it: `open_door`, `OpenDoor`, `openDoor`. UI buttons and behavior
+  trees find it in the same way now.
+
+## D-424 Assist in the code: explaining a line, and a fix that's seen first (2026-12-30, TODO 8.4; follows D-044, D-165, D-195)
+
+* **A Proposal can change a script** (`edit_script`): a text that's in the script exactly once goes, and another comes in its place. It names what it changes, so it can't land somewhere else when the
+  script was written in meanwhile; then it's refused. Only scripts of the project's own, in Assets and Source: never a package's, the engine's, or another kind of file. Agents (D-164) have it too.
+* **It's seen as a difference** in the script, above its text, and on the card in Assist. Either one's Accept or Reject decides.
+* **Accepting is one undo step of the editor,** with whatever else is in that Proposal. While the game runs it waits, as every Proposal does: the editor's undo doesn't work then.
+* **What isn't saved counts:** the text in the panel is what's asked about and what the fix goes into. Accepting saves it with the fix, which the button says.
+* **"Fix with AI" and "Explain" are behind the line the cursor is on,** when something is wrong there, and in the menu of a right click, where any line or selection can be explained.
+* **A script is sent only when one asks about it,** and only to the provider that was chosen and agreed to (D-046, D-198); the setting says so now. Assist has no tool that reads other scripts. Of
+  one larger than 60 KB, 300 lines on each side of the place go.
+* **The mock provider's fix turns the line into a note,** and says that it doesn't understand code. It's the same in every language, so the whole way can be tried and tested without a key.
+
+## D-423 From an error to its line, and finding in all scripts (2026-12-30, TODO 8.3; follows D-050, D-051)
+
+* **What a build or the running game says is marked in the script too,** not only in the Console: the panel reads the Console's messages that have a file and a line. It goes when that line is
+  changed, or when the next build or reload begins. A C++ mistake is so seen in the panel without clangd as well.
+* **The same mistake isn't shown twice:** what's found while writing (D-420) is about the text as it is, so it goes first. An error of the running game that has only a line stays beside it.
+* **All scripts are searched on a thread of its own,** in Assets, Source and Packages: Lua, C#, C++ and shaders. Text that isn't saved yet is searched as it is in the panel. It stops at 2000 places,
+  and says so.
+* **What's found is a list below the text that stays,** not the box of D-421: one goes from place to place in it.
+* **It doesn't replace in all scripts.** That changes files one doesn't see; it belongs with a preview, as Assist's changes have it.
+* **Its shortcut is Ctrl (Cmd) + Alt + Shift + F,** as Focus Mode has the one without Alt, and is in the menus already.
+
+## D-422 The Code panel's map, and the size of its letters (2026-12-30, TODO 8.9)
+
+* **The map is drawn from the text's own colors,** a line in 4 pixels: small letters, or a block for each word. Only the lines in it are drawn, so a long file costs no more than a short one.
+  What's wrong, what was found and what's selected are marked on it.
+* **It's the user's to set,** in Preferences > Code and with a right click on it: shown or not, its side, its width, letters or blocks, and whether the part in view is marked always or only
+  under the mouse. In a panel too narrow for both, the text keeps the room.
+* **The letters have a size of their own,** from 8 to 32, apart from the Console's: Ctrl (Cmd on macOS) with +, - and 0, or with the wheel. The line at the top stays there.
+* **The pictures on the tabs are Ayana's own drawings** in the colors the FileSystem panel has for each kind of file, not the languages' logos, which have owners.
+* **Preferences' page "Scripting (Lua)" is "Code" now:** what's there is for every language.
+
+## D-421 The Code panel's foot, and the box it opens (2026-12-30, TODO 8.9)
+
+* **One box for everything:** each button at the foot (errors and warnings, line and column, indent, line ends, language) opens the same box at the top of the text. What's typed makes its list
+  shorter, the arrows choose, Return takes. It's what one knows from other code editors, and there's one thing to learn.
+* **What changes the text is one undo step** in the file: the whole file to spaces or tabs, spaces at line ends, LF or CRLF. How wide a tab is shown and what the Tab key writes aren't in the
+  file, so they aren't in the undo either; a file says them itself, by its lines, the next time it's opened.
+* **A language that's chosen only colors.** Help still goes by the file's name, as that's how the engine and the compilers read it: a `.lua` file shown as Python isn't sent to either.
+* **Mistakes are listed in the box,** the errors first, and not in a panel of their own: a build's and a running script's are in the Console already.
+* **The box that finds floats,** and the text starts below it while it's open, so that it never covers the first lines.
+
+## D-420 Help while writing Lua, C# and C++ (2026-12-30, TODO 8.2; follows D-047)
+
+* **The questions and answers are the same in every language** (`editor/code/CodeHelp`): what could come next, what a call takes, what a name is, where it was made, and what's wrong. The
+  panel doesn't know which language it asks. Each has a thread of its own, and works on the text as it's in the panel, saved or not.
+* **Lua: Luau's own analysis,** in the editor (it's in no game), with the generated `ayana.d.luau`, which is installed with the editor. Scripts seldom say what `self` and `dt` are, but
+  the engine does: their types are written in before the analysis, and places are counted back.
+* **In Lua only what's certain is underlined:** what isn't Lua, a name that's nowhere, one that an engine object or module hasn't got, and a value of the wrong kind given to a function.
+  Checking strictly said more than 800 things about the samples, which all run; now it says none, and a test keeps it so.
+* **C#: a program of our own** (`managed/Ayana.CodeHelp`) on the compiler library that's in every .NET SDK. A project with C# needs the SDK anyway, so nothing is added or copied. It's a
+  process of its own: the game's .NET in the editor isn't touched, and it can end without harm.
+* **C++: `clangd`,** when the computer has it (Xcode's tools and LLVM bring it). It isn't shipped. It reads how the module was built, or, before the first build, what
+  `AyanaModuleConfig.cmake` says. Without it the engine's functions, their texts and what they take still come from the module's headers; what's wrong is then said by a build,
+  and the panel's foot says so.
+* C# and C++ are both asked in the Language Server Protocol, by one client; places are in bytes, as in the panel.
+* **The project's own names** (objects, tags, scenes, prefabs, sounds, materials, input actions, components, layers) are offered in a text that's given to a function which looks for one,
+  in all three languages by the same rules.
+* **The functions that the engine calls are written whole:** `on_update`, `OnUpdate`, `onUpdate`.
+* An engine header that a name leads to opens for reading only.
+
 ## D-419 Flow writes Lua, C# or C++ (2026-12-30, the owner's request; revises D-045)
 
 * **A graph is turned into a form that belongs to no language,** and each language is written from it. D-045 had Luau only.
@@ -4165,6 +4342,13 @@ tooltip could open as a separate window with a dark background, which made it un
 * **Three parts:** `CodeSyntax` colors a line and knows where blocks begin; `CodeBuffer` holds the lines, cursors and undo; the Code panel draws. The first two don't draw, so tests drive them
   with thousands of random edits.
 * **Colors are worked out a line at a time,** with what a line leaves open passed to the next, and only as far down as is shown. It's a reader of words, not of programs: 8.2 brings those.
+* **The panel** (`editor/panels/CodePanel`) has files side by side in tabs. Double-clicking a script, the Console's places and "Open in Code Editor" lead there, unless Preferences names
+  another editor for scripts: that one still opens.
+* **Saving is one step in the editor's history,** apart from the scene's own changes; while the game plays it's only written. The panel follows what undo, Git or another program does to a
+  file. When it has changes of its own then, it asks, and neither is lost.
+* **Unsaved code is in the recovery copy** (D-093), beside the scene or alone, and also when it was written while the game played. Restoring opens it, not saved.
+* **A renamed or moved file is followed.** A deleted one stays open and says so, so that its text isn't lost.
+* **Leaving asks about unsaved files** as about the scene: closing one, quitting, another project, and what Git is about to change.
 * **A file is written back as it was:** its line ends, and a mark at its start. The width of its indents is taken from the file.
 * **Lua, C# and C++ have the same priority** in this and everything after it, by the owner's decision of 2026-12-30.
 

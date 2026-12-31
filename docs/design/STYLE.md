@@ -264,7 +264,7 @@ now. Mockups show some controls that aren't built yet; they appear when their fe
   collapse behind a ☰ button, then the narrow form. The center group moves off the window's center rather than
   overlap.
 
-**Layouts** (the Layout button, View > Layout): Default, 2D, Scripting, UI, 2 by 3, Tall, Wide (Alt/Option 1–7),
+**Layouts** (the Layout button, View > Layout): Default, 2D, Scripting (the script in the middle, files left, Console below, Assist right; D-433), UI, 2 by 3, Tall, Wide (Alt/Option 1–7),
 the user's saved layouts, Save Layout…, Save Layout to File…, Load Layout from File…, Delete Layout and Reset All
 Layouts… (both ask first). View > Left / Bottom /
 Right Panels (Cmd/Ctrl 1–3) hide and restore the panels around the viewport. The current layout and the
@@ -355,10 +355,38 @@ grid, parameters at the left and what's selected at the right; when narrow, one 
 its name and clip, Start and Any are pills, a transition is a line with an arrow head in its middle. Selected: `accent` edge.
 Playing: green edge.
 
+**Code** (D-418, D-433). Its colors are a theme of their own, `CodeTheme.h`'s tokens: what follows names Ayana's. On top a 28px strip, darker than the text (`tabStrip`), with the open files and, at the right, New, Save,
+Find and Find in all. The shown file's tab stands on the text with nothing between them, in the text's own `background` and `text` colors, 2px round at the top (`radiusTab`) and square at its foot.
+The others lie flat in the strip with a hairline between them, on `tabHover` under the mouse. No icon before the name; a dot while there's something to save. The text and its map are on one surface, `bg.input`,
+in JetBrains Mono, 13px (8 to 32) with lines of 1.55 (1 to 3), or the font the user chose, with line numbers in `text.faint` (the cursor's line in `text.secondary`) and an arrow to fold a block under the mouse. Words are colored by
+`codeKeyword`, `codeConstant`, `codeType`, `codeFunction`, `codeString`, `codeNumber`, `codeComment` and `codeDirective`; behind them `codeSelection`, `codeFound` and `codeLine`. The foot (D-421)
+has buttons in `text.muted`, on `bg.hover` under the mouse: the errors and warnings at the left (their icons in `status.error` and `status.warning` when there are any; each number has room for three digits, so nothing moves), and at the right the line and column,
+the indent, how lines end and the language. Each opens the same card at the top of the text, a menu's colors, 480px: a field, and under it at most 12 rows, the chosen one on `codeSelection`, a check at what's
+in use. Find is a card of up to 420px that floats at the text's top right, its arrow opens the line that replaces, and the text starts below it.
+The map (D-422) is beside the text on `bg.input`, 110px wide (70 to 160), a line in 4px, in the words' colors. The part in view is `text.muted` at 16% (25% under the mouse, 32% while dragged); a mistake is a
+5px strip at its edge in `status.error` or `status.warning`.
+Help (D-420): the list at the cursor is a menu's card, 520px, of at most 9 rows in the text's font: the name in its color, its type in `text.muted`, the chosen row on `codeSelection`, and
+its description under a line. What a call takes is a card above the line, the part being written on `codeSelection`. A mistake has a wave under it and its line number colored,
+`status.error` or `status.warning`; its message is a tooltip.
+
+The list of what's in all scripts (D-423) is below the foot, under a line one can drag (`border.panel`; `accent` while it's held), 38% of the panel high at first. A file is its picture, its name in
+`text.secondary` and how many places it has; under it, each line has its number in `text.muted` and its text in the mono font, with `codeFound` behind what was found and `codeSelection` behind the chosen one.
+
+Assist in the code (D-424): behind the line with the cursor, when it has a mistake, two small buttons in `bg.raised` with a `border.control` edge: **Fix with AI** after a `brand` sparkle, and **Explain**.
+A suggested change is above the text, as a card with an `accent` edge: its title, **Accept** (primary) and **Reject** (secondary) in one line, and under it the difference, up to 10 lines high: what goes on
+`status.error` at 14% after a `-`, what comes on `status.ok` at 14% after a `+`, and two lines around them in `text.muted`. The card in Assist shows the same lines without numbers.
+
 **Material Graph** (D-374). A switch between Graph and Code, a Node button, and the file's name. The canvas is the Animator's: `bg.input` with a dot grid.
 A node is a 172px box on `bg.panel` with a 26px title row in `button`, a line on top in its first output's color, and 20px rows of pins: inputs left with their
 value in mono `text.muted`, outputs right. Pins and wires are colored by how many numbers go along them: `wireNumber`, `wirePair`, `wireColor`, `wireFour`; an input
 with nothing on it is a ring. Selected: `brand` edge and full-strength wires; wrong: `status.error` edge. At the right: the preview, 200px, and the selected node's settings.
+
+**Flow** (D-428). The Material Graph's canvas and box. What comes next is an arrow in `wireStep`, the first pin of a step; values are round, by type: `wireBool`, `wireNumber`, `wireText`, `wirePair` for vectors,
+`wireColor`, `wireFour` for objects. The line on top is `brand` for an event, `wireStep` for a step, or the value's color. What's chosen in a node, or what it belongs to, is its second line. At the right a switch
+between Settings (300px) and Code, which has the Code panel's colors on `bg.input`, with `codeSelection` behind the selected nodes' lines. Problems are a list in `status.error` above the settings.
+While a graph is watched (D-429), what just ran has an edge and wires in `statusOk`, as in the Behavior panel, and a value is in a small box with that edge beside its pin. A node the game stops at has a
+`statusError` dot on its corner. A node of one's own (D-430) looks like any other; a double click opens what's in it. Its graph has no eye, as it's watched where it's used. The sparkles button asks
+Assist for a change (D-431) in a small popup with one field; the answer is a card, with the script's lines.
 
 **Behavior** (D-412). The Material Graph's canvas and box, with one pin at each side of the title row and no rows: 48px tall, its settings as the second
 line, or its own line when a note is the title. What a step holds is one column (216px) to its right, from the top down in the order it's done; it lays

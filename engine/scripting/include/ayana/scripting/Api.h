@@ -12,7 +12,8 @@
 // game, audio, global); Name = its name there; Property = a property of an Entity (the getter; the setter adds
 // Setter); Method = an Entity method. Lua details: Varargs (the last string parameter takes every argument,
 // joined with spaces: print(a, b)), Alias = another name, CustomLua (the Lua binding is hand-written), NoLua
-// (C ABI, C# and C++ only).
+// (C ABI, C# and C++ only). Step: it gives a value and also does something, or gives another one each time. Flow (D-425)
+// runs it once, in its turn, and keeps what it gave; one without the mark is asked again wherever its value is used.
 //
 // Errors: a function that can't do what was asked calls ctx.fail(message) and returns a default value. The
 // binding turns the message into a script error (Lua: an error with the script's file and line).
@@ -159,6 +160,14 @@ public:
     virtual i32 stopTweens(EntityId target) = 0;
 };
 
+// Who hears what a watched Flow graph does (TODO 8.7, D-429): the editor's Flow panel. Only the copies of scripts it makes for watching call it.
+class FlowWatcher {
+public:
+    virtual ~FlowWatcher() = default;
+    virtual void at(EntityId object, std::string_view graph, i32 node) = 0;
+    virtual void value(EntityId object, std::string_view graph, i32 node, std::string_view output, CallbackValue value) = 0;
+};
+
 // What the API functions act on. ScriptSystem owns one per VM.
 struct Context {
     scene::Scene* scene = nullptr;
@@ -177,6 +186,7 @@ struct Context {
     std::map<std::string, scene::LevelPlan, std::less<>> plans; // levels.* (D-380), by name
     SaveData* save = nullptr; // save.* (M3-G step 8): ScriptSystem's store
     assets::Mods* mods = nullptr;   // mods.* (D-408), the player's; null when the game doesn't allow them
+    FlowWatcher* flow = nullptr;    // the editor's, while it plays; null in a game
     Analytics* analytics = nullptr; // analytics.* (D-383), ScriptSystem's
     platform::InputActions* actions = nullptr; // input.action_* (M3-G step 10): ScriptSystem's
     Online* online = nullptr;                  // net.* (D-401), ScriptSystem's; null outside Play mode
@@ -234,6 +244,8 @@ struct Context {
     // one in displayVersion, which the host compares with the last it applied).
     DisplaySettings display;
     u32 displayVersion = 0;
+
+    scene::PlanRandom random; // game.random: ScriptSystem seeds it
 
     // Game time (M3-G step 3, D-175): ScriptSystem::runFrame advances it once a frame.
     float timeScale = 1.0f;     // game.set_time_scale: 0 stops the game's clock, 0.3 is slow motion
@@ -434,11 +446,11 @@ void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::opt
 /// Breaks its Breakable (D-293) at a point in the world, the pieces that come loose going off at `push` units a second.
 /// Broken already: the pieces still standing near the point come loose. False when it has no Breakable, or 3D physics
 /// isn't running.
-AYANA_FUNCTION(Group = Entity, Method = break_at)
+AYANA_FUNCTION(Group = Entity, Method = break_at, Step)
 bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> push = std::nullopt);
 /// Makes every cell of its Pixel World (D-298) within `radius` of a point in the world into `material`: "empty", "stone",
 /// "sand", "water", "wood", "fire" or "smoke". Returns how many cells changed.
-AYANA_FUNCTION(Group = Entity, Method = paint_cells)
+AYANA_FUNCTION(Group = Entity, Method = paint_cells, Step)
 i32 entity_paint_cells(Context& ctx, EntityId e, math::vec2 point, float radius, std::string_view material);
 /// What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world.
 AYANA_FUNCTION(Group = Entity, Method = pixel_at)
@@ -467,7 +479,7 @@ AYANA_FUNCTION(Group = Entity, Method = clear_material_value)
 void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name);
 /// Turns a bone of its Sprite Skin (D-299) by `degrees`, counter-clockwise, on top of what its clips do: to aim an arm or
 /// a head. It stays turned until it's set again; 0 lets the clips have it all. False when it has no such bone.
-AYANA_FUNCTION(Group = Entity, Method = turn_bone)
+AYANA_FUNCTION(Group = Entity, Method = turn_bone, Step)
 bool entity_turn_bone(Context& ctx, EntityId e, std::string_view bone, float degrees);
 
 /// Pushes the Rigidbody 2D with a force over the next physics step: call it from on_fixed_update to keep pushing.
@@ -532,7 +544,7 @@ void entity_fill_tiles(Context& ctx, EntityId e, i32 x0, i32 y0, i32 x1, i32 y1,
 
 /// Replaces the region of touching cells (up, down, left, right) that have the same tile as cell (x, y) with
 /// `tile`. Empty space is filled up to one cell past the layer's tiles. How many cells changed.
-AYANA_FUNCTION(Group = Entity, Method = flood_fill)
+AYANA_FUNCTION(Group = Entity, Method = flood_fill, Step)
 i32 entity_flood_fill(Context& ctx, EntityId e, i32 x, i32 y, i32 tile, std::optional<std::string_view> layer = std::nullopt);
 
 /// The terrain of the tile at cell (x, y), by the name it has in the tileset, or "" for none.
@@ -559,16 +571,16 @@ AYANA_FUNCTION(Group = Entity, Method = area)
 std::string entity_area(Context& ctx, EntityId e, i32 x, i32 y);
 
 /// Lays the cells of a plan (levels.start) that have `mark` onto the object's Tilemap as `tile`, with the plan's (0, 0) at cell (x, y). -1 erases there. How many cells.
-AYANA_FUNCTION(Group = Entity, Method = lay_tiles)
+AYANA_FUNCTION(Group = Entity, Method = lay_tiles, Step)
 i32 entity_lay_tiles(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, i32 tile, i32 x = 0, i32 y = 0, std::optional<std::string_view> layer = std::nullopt);
 
 /// The same with a terrain of the tileset's, whose tiles fit each other. All cells are laid before they're fitted.
-AYANA_FUNCTION(Group = Entity, Method = lay_terrain)
+AYANA_FUNCTION(Group = Entity, Method = lay_terrain, Step)
 i32 entity_lay_terrain(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, std::string_view terrain, i32 x = 0, i32 y = 0,
                        std::optional<std::string_view> layer = std::nullopt);
 
 /// The same with an area of the tileset's, whose rules make the ground, the decorations and what's solid.
-AYANA_FUNCTION(Group = Entity, Method = lay_area)
+AYANA_FUNCTION(Group = Entity, Method = lay_area, Step)
 i32 entity_lay_area(Context& ctx, EntityId e, std::string_view plan, std::string_view mark, std::string_view area, i32 x = 0, i32 y = 0);
 
 /// Erases every tile of a layer.
@@ -651,7 +663,7 @@ math::vec3 path_point(Context& ctx, i32 index);
 /// Walks the object to `to` across `map` at `speed` units a second. `map` has a Tilemap (around its solid tiles; `diagonal`: corners
 /// too) or, in 3D, a Navigation Mesh (around walls, and around others that walk; a Navigation Agent says how). A Rigidbody or Character
 /// Controller goes by its velocity, anything else by its position. False (and it stays) if there's no way. A new walk replaces the last.
-AYANA_FUNCTION(Group = Entity, Method = walk_to)
+AYANA_FUNCTION(Group = Entity, Method = walk_to, Step)
 bool entity_walk_to(Context& ctx, EntityId e, EntityId map, math::vec3 to, float speed, bool diagonal = true);
 
 /// Gameplay rewind (D-285): keeps the object's last `seconds` of game time (where it was, its turn, scale and velocity),
@@ -661,7 +673,7 @@ void entity_record(Context& ctx, EntityId e, float seconds);
 
 /// Puts the object back where it was `seconds` ago (as far as it's kept): its place, turn, scale and velocity; what came
 /// after is forgotten. Called each frame while a key is held, it plays the object backwards. How far it went back.
-AYANA_FUNCTION(Group = Entity, Method = rewind)
+AYANA_FUNCTION(Group = Entity, Method = rewind, Step)
 float entity_rewind(Context& ctx, EntityId e, float seconds);
 
 /// Shows `count` fading copies of the object's sprite where it was, `every` seconds apart, behind it (0: none). They
@@ -802,6 +814,12 @@ bool entity_sound_playing(Context& ctx, EntityId e);
 AYANA_FUNCTION(Group = Entity, Method = destroy)
 void entity_destroy(Context& ctx, EntityId e, std::optional<float> delay = std::nullopt);
 
+/// Calls a function of the object's scripts by its name, whichever language they're in: "open_door" is also OpenDoor in C#
+/// and openDoor in C++ (registered with AYANA_METHOD). It gets the object, as from a button. False if none of them has it.
+/// To send a value too, use events.
+AYANA_FUNCTION(Group = Entity, Method = call, Step)
+bool entity_call(Context& ctx, EntityId e, std::string_view name);
+
 /// Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error
 /// if `parent` is the object itself or one of its children.
 AYANA_FUNCTION(Group = Entity, Method = set_parent)
@@ -827,11 +845,11 @@ bool entity_has(Context& ctx, EntityId e, std::string_view component);
 
 /// Adds a component of this type with default values (nothing happens if there is one). In Lua it returns
 /// the component.
-AYANA_FUNCTION(Group = Entity, Method = add, CustomLua)
+AYANA_FUNCTION(Group = Entity, Method = add, CustomLua, Step)
 bool entity_add(Context& ctx, EntityId e, std::string_view component);
 
 /// Removes a component of this type; true if there was one. Every object keeps its EntityInfo and Transform.
-AYANA_FUNCTION(Group = Entity, Method = remove)
+AYANA_FUNCTION(Group = Entity, Method = remove, Step)
 bool entity_remove(Context& ctx, EntityId e, std::string_view component);
 
 // --- Entity: scripts ---------------------------------------------------------------------------------------
@@ -844,11 +862,11 @@ AYANA_FUNCTION(Group = Entity, NoLua)
 i64 entity_script_handle(Context& ctx, EntityId e, i32 language, i32 index);
 
 /// Adds a script (a Lua path or a class name) to the object and starts it; 0 if it couldn't be made.
-AYANA_FUNCTION(Group = Entity, NoLua)
+AYANA_FUNCTION(Group = Entity, NoLua, Step)
 i64 entity_add_script(Context& ctx, EntityId e, i32 language, std::string_view source);
 
 /// Removes the object's script with this handle. False if the object has no such script.
-AYANA_FUNCTION(Group = Entity, NoLua)
+AYANA_FUNCTION(Group = Entity, NoLua, Step)
 bool entity_remove_script(Context& ctx, EntityId e, i64 script);
 
 // --- scene -------------------------------------------------------------------------------------------------
@@ -867,13 +885,13 @@ std::vector<EntityId> scene_find_all(Context& ctx, std::string_view tag);
 
 /// A copy of `template` (with its children and scripts, active), at `at` in world space or where the
 /// template is. Its scripts start right away.
-AYANA_FUNCTION(Group = scene, Name = spawn)
+AYANA_FUNCTION(Group = scene, Name = spawn, Step)
 std::optional<EntityId> scene_spawn(Context& ctx, EntityId templ, std::optional<math::vec3> at = std::nullopt);
 
 /// A copy of a prefab asset ("Prefabs/Bullet.prefab"), active, at `at` in world space (else where the prefab puts
 /// it), turned to `rotation` degrees (2D), under `parent` (else at the top of the Hierarchy). Its scripts start right
 /// away. An error if the prefab can't be read.
-AYANA_FUNCTION(Group = scene, Name = instantiate)
+AYANA_FUNCTION(Group = scene, Name = instantiate, Step)
 std::optional<EntityId> scene_instantiate(Context& ctx, std::string_view path, std::optional<math::vec3> at = std::nullopt,
                                           std::optional<float> rotation = std::nullopt,
                                           std::optional<EntityId> parent = std::nullopt);
@@ -897,7 +915,7 @@ void scene_load_additive(Context& ctx, std::string_view path);
 
 /// Removes the objects a `scene.load_additive` of this path added, after the current update. False if that scene
 /// isn't loaded. An error for the main scene: replace it with `scene.load`.
-AYANA_FUNCTION(Group = scene, Name = unload)
+AYANA_FUNCTION(Group = scene, Name = unload, Step)
 bool scene_unload(Context& ctx, std::string_view path);
 
 /// The main scene's asset path: the one the game started with, or the last `scene.load` (once it has happened).
@@ -933,7 +951,7 @@ bool assets_exists(Context& ctx, std::string_view path);
 
 /// Makes a texture to draw into, see-through at first, and gives its name, `made:` and then yours: set it as the texture of a Sprite Renderer, a UI
 /// Image or a Particle Emitter. At most 2048 pixels wide and high. One with this name is replaced. `smooth`: blurred when it's enlarged, not pixelated.
-AYANA_FUNCTION(Group = texture, Name = create)
+AYANA_FUNCTION(Group = texture, Name = create, Step)
 std::string texture_create(Context& ctx, std::string_view name, i32 width, i32 height, bool smooth = false);
 
 /// Colors one pixel of a texture made with `texture.create`; (0, 0) is the top left. `color`: red, green and blue, 0 to 1. Outside it, nothing happens.
@@ -949,7 +967,7 @@ AYANA_FUNCTION(Group = texture, Name = pixel)
 math::vec3 texture_pixel(Context& ctx, std::string_view name, i32 x, i32 y);
 
 /// Removes a texture made with `texture.create`. What shows it shows nothing then. False if there was none.
-AYANA_FUNCTION(Group = texture, Name = remove)
+AYANA_FUNCTION(Group = texture, Name = remove, Step)
 bool texture_remove(Context& ctx, std::string_view name);
 
 // --- levels made by rules (TODO 6.7, D-380) ---------------------------------------------------------------------
@@ -970,7 +988,7 @@ void levels_start(Context& ctx, std::string_view plan, i32 width, i32 height, i3
 
 /// Makes up to `most` rooms of `.` that don't touch, `smallest` to `largest` cells wide and high, and corridors of `,` between them, `corridor` cells wide. Every room
 /// can be reached. `loops`: how many of the rooms get one more corridor, 0 to 1. How many rooms fitted.
-AYANA_FUNCTION(Group = levels, Name = rooms)
+AYANA_FUNCTION(Group = levels, Name = rooms, Step)
 i32 levels_rooms(Context& ctx, std::string_view plan, i32 most, i32 smallest = 4, i32 largest = 9, i32 corridor = 1, float loops = 0.15f);
 
 /// Room `index` (1 to what levels.rooms gave), or nothing.
@@ -982,7 +1000,7 @@ AYANA_FUNCTION(Group = levels, Name = caves)
 void levels_caves(Context& ctx, std::string_view plan, float open = 0.55f, i32 smooth = 5);
 
 /// Joins the parts of a plan that no way goes between, by short ways of `mark`. Parts of fewer than `smallest` cells are filled up instead. How many ways it made.
-AYANA_FUNCTION(Group = levels, Name = connect)
+AYANA_FUNCTION(Group = levels, Name = connect, Step)
 i32 levels_connect(Context& ctx, std::string_view plan, std::string_view mark = ".", i32 smallest = 12);
 
 /// Puts `mark` where smooth noise is at least `above` (0 to 1; 0.5 is about half of the cells), in patches about `size` cells apart. `over`: only on cells with this
@@ -993,7 +1011,7 @@ void levels_noise(Context& ctx, std::string_view plan, std::string_view mark, fl
 /// A rule: wherever a plan looks like the picture `find`, it becomes the picture `put`. Pictures are rows of marks from the top, with `/` between them. `?` is any mark in
 /// `find`, and stays as it is in `put`. `chance`: how many of the places, 0 to 1; `most`: no more than this (0: all). They fit turned and mirrored too, unless `turn` is false. How
 /// many places it changed.
-AYANA_FUNCTION(Group = levels, Name = replace)
+AYANA_FUNCTION(Group = levels, Name = replace, Step)
 i32 levels_replace(Context& ctx, std::string_view plan, std::string_view find, std::string_view put, float chance = 1.0f, i32 most = 0, bool turn = true);
 
 /// Puts a picture into a plan, such as a room drawn by hand, with its bottom left at a cell. `?` leaves what's there.
@@ -1017,7 +1035,7 @@ AYANA_FUNCTION(Group = levels, Name = count)
 i32 levels_count(Context& ctx, std::string_view plan, std::string_view mark);
 
 /// A cell of a plan with this mark, by chance: x and y. Nothing when there's none.
-AYANA_FUNCTION(Group = levels, Name = pick)
+AYANA_FUNCTION(Group = levels, Name = pick, Step)
 std::optional<math::vec2> levels_pick(Context& ctx, std::string_view plan, std::string_view mark = ".");
 
 /// The cell with this mark that's the longest walk from (x, y), from side to side around what's solid: a place for the way out. Nothing when no way goes to one.
@@ -1025,11 +1043,11 @@ AYANA_FUNCTION(Group = levels, Name = farthest)
 std::optional<math::vec2> levels_farthest(Context& ctx, std::string_view plan, i32 x, i32 y, std::string_view mark = ".");
 
 /// A number from 0 to 1 from a plan's own chance, which follows its seed.
-AYANA_FUNCTION(Group = levels, Name = random)
+AYANA_FUNCTION(Group = levels, Name = random, Step)
 float levels_random(Context& ctx, std::string_view plan);
 
 /// A whole number from `lowest` to `highest`, both included, in the same way.
-AYANA_FUNCTION(Group = levels, Name = random_int)
+AYANA_FUNCTION(Group = levels, Name = random_int, Step)
 i32 levels_random_int(Context& ctx, std::string_view plan, i32 lowest, i32 highest);
 
 /// Smooth noise at a point, 0 to 1: hills about `size` apart. It needs no plan: heights of a ground, how thick the grass is, a light that flickers. `detail`: layers, each
@@ -1066,7 +1084,7 @@ AYANA_FUNCTION(Group = save, Name = has)
 bool save_has(Context& ctx, std::string_view key);
 
 /// Removes the value saved under `key`. False if there was none.
-AYANA_FUNCTION(Group = save, Name = remove)
+AYANA_FUNCTION(Group = save, Name = remove, Step)
 bool save_remove(Context& ctx, std::string_view key);
 
 /// Writes the saved values to disk now (they're also written when the game stops). An error if that fails.
@@ -1083,7 +1101,7 @@ AYANA_FUNCTION(Group = save, Name = read)
 std::optional<std::string> save_read(Context& ctx, std::string_view name);
 
 /// Deletes a save file. False if there was none.
-AYANA_FUNCTION(Group = save, Name = remove_file)
+AYANA_FUNCTION(Group = save, Name = remove_file, Step)
 bool save_remove_file(Context& ctx, std::string_view name);
 
 // --- net (TODO 7.1, D-401) ----------------------------------------------------------------------------------------
@@ -1092,12 +1110,12 @@ bool save_remove_file(Context& ctx, std::string_view name);
 
 /// Starts a multiplayer game that others can join, with the scene as it is. This computer decides what happens, and is player 1. `players`: at
 /// most this many, with this one. `port`: what they type after the address. `name`: this player's. False if it can't: net.problem says why.
-AYANA_FUNCTION(Group = net, Name = host)
+AYANA_FUNCTION(Group = net, Name = host, Step)
 bool net_host(Context& ctx, i32 players = 8, i32 port = 7777, std::string_view password = "", std::string_view name = "");
 
 /// Joins a game at an address ("192.168.1.20", "play.example.com:7777"). It takes a moment: the event "net_ready" comes when the host's scene is
 /// here, or "net_ended" with the reason. False if the address can't be one.
-AYANA_FUNCTION(Group = net, Name = join)
+AYANA_FUNCTION(Group = net, Name = join, Step)
 bool net_join(Context& ctx, std::string_view address, std::string_view password = "", std::string_view name = "");
 
 /// Leaves the multiplayer game. When the host does, it ends for everyone.
@@ -1270,7 +1288,7 @@ math::vec2 input_pad_stick(Context& ctx, std::string_view stick, std::optional<i
 
 /// Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds`
 /// (0 stops it). False if no pad could rumble.
-AYANA_FUNCTION(Group = input, Name = rumble)
+AYANA_FUNCTION(Group = input, Name = rumble, Step)
 bool input_rumble(Context& ctx, float low, float high, float seconds, std::optional<i32> pad = std::nullopt);
 
 /// Shows or hides the mouse cursor over the game.
@@ -1546,6 +1564,15 @@ void game_resume(Context& ctx);
 AYANA_FUNCTION(Group = game, Name = paused)
 bool game_paused(Context& ctx);
 
+/// A number from `lowest` to just under `highest`, by chance. The same in every language: a headless run with `--seed` gets the
+/// same ones each time.
+AYANA_FUNCTION(Group = game, Name = random, Step)
+float game_random(Context& ctx, float lowest = 0.0f, float highest = 1.0f);
+
+/// A whole number from `lowest` to `highest`, both included, by chance: game.random_int(1, 6) is a die.
+AYANA_FUNCTION(Group = game, Name = random_int, Step)
+i32 game_random_int(Context& ctx, i32 lowest, i32 highest);
+
 // --- timer and events (M3-G step 4, D-170, D-176) ------------------------------------------------------------
 // Internal: in the C ABI only. The engine keeps the timers and handlers and calls back the script that owns one
 // (ScriptSystem::Backend::invokeCallback); each language keeps the function under a token of its own and offers
@@ -1576,11 +1603,11 @@ i64 tween_start(Context& ctx, i64 script, EntityId target, std::string_view fiel
                 math::vec3 vector, double seconds, std::string_view ease, double delay, i32 plays, bool yoyo, i64 token);
 
 /// Stops a tween where it is. True if it was still running.
-AYANA_FUNCTION(Group = tween, Name = stop)
+AYANA_FUNCTION(Group = tween, Name = stop, Step)
 bool tween_stop(Context& ctx, i64 tween);
 
 /// Jumps a tween to its end and calls its "when done" now. True if it was still running.
-AYANA_FUNCTION(Group = tween, Name = finish)
+AYANA_FUNCTION(Group = tween, Name = finish, Step)
 bool tween_finish(Context& ctx, i64 tween);
 
 /// Whether a tween is still running (waiting out its delay counts).
@@ -1588,7 +1615,7 @@ AYANA_FUNCTION(Group = tween, Name = running)
 bool tween_running(Context& ctx, i64 tween);
 
 /// Stops every tween on an object, where they are. How many there were.
-AYANA_FUNCTION(Group = tween, Name = stop_all)
+AYANA_FUNCTION(Group = tween, Name = stop_all, Step)
 i32 tween_stop_all(Context& ctx, EntityId target);
 
 /// Calls back `script` whenever `name` is emitted. The handler's id. `token`: as timer_start's.
@@ -1613,7 +1640,7 @@ AYANA_FUNCTION(Group = ui, Name = find, NoCSharp)
 std::optional<EntityId> ui_find(Context& ctx, std::string_view name);
 
 /// Sets the text of a UI Text (or a text input) by name. False when there's no such element.
-AYANA_FUNCTION(Group = ui, Name = set_text, NoCSharp)
+AYANA_FUNCTION(Group = ui, Name = set_text, NoCSharp, Step)
 bool ui_set_text(Context& ctx, std::string_view name, std::string_view text);
 
 /// The text of a UI Text (or a text input) by name; empty when there's no such element.
@@ -1621,15 +1648,15 @@ AYANA_FUNCTION(Group = ui, Name = text, NoCSharp)
 std::string ui_text(Context& ctx, std::string_view name);
 
 /// Shows (or hides) an element and what it holds: a menu, a prompt. False when there's no such element.
-AYANA_FUNCTION(Group = ui, Name = show, NoCSharp)
+AYANA_FUNCTION(Group = ui, Name = show, NoCSharp, Step)
 bool ui_show(Context& ctx, std::string_view name, bool shown = true);
 
 /// Hides an element and what it holds. False when there's no such element.
-AYANA_FUNCTION(Group = ui, Name = hide, NoCSharp)
+AYANA_FUNCTION(Group = ui, Name = hide, NoCSharp, Step)
 bool ui_hide(Context& ctx, std::string_view name);
 
 /// Sets a progress bar's or slider's value, or a toggle (non-zero: on), by name. False when there's none.
-AYANA_FUNCTION(Group = ui, Name = set_value, NoCSharp)
+AYANA_FUNCTION(Group = ui, Name = set_value, NoCSharp, Step)
 bool ui_set_value(Context& ctx, std::string_view name, float value);
 
 /// A progress bar's or slider's value, or a toggle's (1 on, 0 off), by name; 0 when there's none.
@@ -1637,19 +1664,19 @@ AYANA_FUNCTION(Group = ui, Name = value, NoCSharp)
 float ui_value(Context& ctx, std::string_view name);
 
 /// Shows a sprite sheet cell of a UI Image by name (counted from the top-left). False when there's none.
-AYANA_FUNCTION(Group = ui, Name = set_frame, NoCSharp)
+AYANA_FUNCTION(Group = ui, Name = set_frame, NoCSharp, Step)
 bool ui_set_frame(Context& ctx, std::string_view name, i32 frame);
 
 /// Plays an element's UI Tween from the start (polish 3.25). False when it has none.
-AYANA_FUNCTION(Group = ui, Name = play, NoCSharp)
+AYANA_FUNCTION(Group = ui, Name = play, NoCSharp, Step)
 bool ui_play(Context& ctx, std::string_view name);
 
 /// Plays an element's UI Tween backwards, from its end to its start (a menu closing). False when it has none.
-AYANA_FUNCTION(Group = ui, Name = reverse, NoCSharp)
+AYANA_FUNCTION(Group = ui, Name = reverse, NoCSharp, Step)
 bool ui_reverse(Context& ctx, std::string_view name);
 
 /// Stops an element's UI Tween: the element looks as designed again. False when it has none.
-AYANA_FUNCTION(Group = ui, Name = stop, NoCSharp)
+AYANA_FUNCTION(Group = ui, Name = stop, NoCSharp, Step)
 bool ui_stop(Context& ctx, std::string_view name);
 
 // --- audio -------------------------------------------------------------------------------------------------
@@ -1874,7 +1901,7 @@ AYANA_FUNCTION(Group = ai, Name = step)
 std::string ai_step(Context& ctx, EntityId e);
 
 /// Ends the "do ... wait=true" step that the object's Behavior Tree is on. `done`: false when it couldn't be done. False if no step waits.
-AYANA_FUNCTION(Group = ai, Name = finish)
+AYANA_FUNCTION(Group = ai, Name = finish, Step)
 bool ai_finish(Context& ctx, EntityId e, bool done = true);
 
 /// Starts the object's Behavior Tree from the top, with the values its file has. Also one that was stopped.
@@ -1895,6 +1922,19 @@ i32 ai_take(Context& ctx, i64 entity, std::string_view name);
 /// The object that ai_take found.
 AYANA_FUNCTION(Group = ai, Name = taken_entity, Internal)
 i64 ai_taken_entity(Context& ctx);
+
+// --- flow ---------------------------------------------------------------------------------------------------
+// What the copy of a script that runs while its Flow graph is watched calls (TODO 8.7, D-429). Not for scripts: each language's own flow.at and
+// flow.value are on these. Without a watcher they do nothing.
+
+/// The script of a watched graph came to this node.
+AYANA_FUNCTION(Group = flow, Name = at, Internal)
+void flow_at(Context& ctx, i64 entity, std::string_view graph, i32 node);
+
+/// What one of its nodes gave.
+AYANA_FUNCTION(Group = flow, Name = value, Internal)
+void flow_value(Context& ctx, i64 entity, std::string_view graph, i32 node, std::string_view output, i32 kind, double number, math::vec3 vector, i64 value_entity,
+                std::string_view text);
 
 /// How many mods the player has: folders in mods.folder(), used or not. 0 when the game doesn't allow mods (Project Settings > Game).
 AYANA_FUNCTION(Group = mods, Name = count)
@@ -1965,6 +2005,15 @@ i32 text_language_count(Context& ctx);
 /// Language `index` (1 to language_count), in alphabetical order of their codes: for a settings menu's list.
 AYANA_FUNCTION(Group = text, Name = language_at)
 std::string text_language_at(Context& ctx, i32 index);
+
+/// A number as text to show, the same in every language: rounded to at most `decimals` places (0 to 9), without zeros at the
+/// end. 3 is "3" and 2.5 is "2.5".
+AYANA_FUNCTION(Group = text, Name = number)
+std::string text_number(Context& ctx, double value, i32 decimals = 3);
+
+/// A vector as text to show: "(1, 2.5, 0)". Its numbers are as text.number writes them.
+AYANA_FUNCTION(Group = text, Name = vector)
+std::string text_vector(Context& ctx, math::vec3 value, i32 decimals = 3);
 
 /// Plays a music track, looping, in the Music group. It carries on across scene loads; playing the track that's
 /// already playing changes nothing, so every level can ask for its music. Another track crossfades over

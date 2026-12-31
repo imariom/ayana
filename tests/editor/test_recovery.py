@@ -73,6 +73,20 @@ def main(editor: str, repo: str) -> int:
             expect(way + " clean", lines(run(editor, project, "show", 20)),
                    "found 0 copies, object in the opened scene true, dirty false")
 
+        # A script written while the game plays (D-418).
+        project = os.path.join(tmp, "code")
+        shutil.copytree(os.path.join(repo, "samples", "Sandbox"), project,
+                        ignore=lambda d, names: [n for n in names if n == "Library"])
+        crashed = run(editor, project, "crash-code", 60)
+        if crashed.returncode == 0:
+            failed.append("crash-code: the editor should have died")
+        expect("crash-code", lines(crashed), "code kept true, playing true, in the file false; now the process dies")
+        restored = lines(run(editor, project, "restore-code", 60))
+        expect("restore-code", restored, "found 1, code restored true, in the file false, scene dirty false")
+        expect("restore-code", restored, "code after Save: in the file true, copy false")
+        if files(project, ".recovery"):
+            failed.append(f"restore-code: copies left after saving: {files(project, '.recovery')}")
+
     for f in failed:
         print("FAILED:", f)
     return 1 if failed else 0

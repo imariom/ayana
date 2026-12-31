@@ -44,6 +44,7 @@ has the exact versions.
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | v2.304 | SIL OFL 1.1 | Font for code | Editor |
 | [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | 2.0.0 | SIL OFL 1.1 | Font for headings | Editor |
 | [Lucide](https://github.com/lucide-icons/lucide) | 1.82.0 | ISC, parts MIT | Icons | Editor |
+| [Gruvbox Material](https://github.com/sainnhe/gruvbox-material-vscode) | 6.5.2 | MIT | Colors of two code themes (D-433) | Editor |
 | [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) | v0.43.2 | MIT | Fetching libraries (cmake/CPM.cmake) | Not shipped |
 | [protoc](https://github.com/protocolbuffers/protobuf) | 37.1 | BSD-3-Clause | Writing the code of GameNetworkingSockets' messages | Not shipped |
 | [doctest](https://github.com/doctest/doctest) | v2.5.3 | MIT | Tests | Not shipped |
@@ -2082,6 +2083,32 @@ airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circl
 The MIT License (MIT) (for the icons listed above)
 
 Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Gruvbox Material
+
+```text
+MIT License
+
+Copyright (c) 2020 sainnhe
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

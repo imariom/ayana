@@ -1,5 +1,6 @@
 #include "Preferences.h"
 
+#include "CodeTheme.h"
 #include "CommandPalette.h"
 #include "EditorApp.h"
 #include "Fonts.h"
@@ -15,6 +16,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <format>
@@ -41,6 +43,11 @@ float number(const std::string& v, float fallback, float lo, float hi) {
     const float f = std::strtof(v.c_str(), &end);
     // NaN passes through std::clamp (every comparison with it is false): a hand-edited "nan" is refused.
     return end && *end == '\0' && !v.empty() && std::isfinite(f) ? std::clamp(f, lo, hi) : fallback;
+}
+template <typename E, usize N>
+E named(const std::string& v, const std::array<const char*, N>& names, E usual) {
+    const auto it = std::ranges::find(names, std::string_view(v));
+    return it == names.end() ? usual : static_cast<E>(it - names.begin());
 }
 bool flag(const std::string& v) { return v == "1" || v == "true" || v == "on"; }
 } // namespace
@@ -109,6 +116,17 @@ bool Preferences::set(const std::string& line) {
         else if (k == "anthropic_model") anthropicModel = v;
         else if (k == "anthropic_effort") anthropicEffort = v == "high" ? v : "medium";
         else if (k == "layout") layout = v;
+        else if (k == "code_panel_size") codeLook.size = number(v, codeLook.size, CodeLook::kSmallest, CodeLook::kLargest);
+        else if (k == "code_font") codeLook.font = v.empty() || v.size() > 100 ? CodeLook::kUsualFont : v; // whether it's there is seen when it's loaded
+        else if (k == "code_line_height") codeLook.lineHeight = number(v, codeLook.lineHeight, CodeLook::kLowest, CodeLook::kHighest);
+        else if (k == "code_cursor") codeLook.cursor = named(v, kCodeCursorStyles, CodeLook{}.cursor);
+        else if (k == "code_cursor_motion") codeLook.motion = named(v, kCodeCursorMotions, CodeLook{}.motion);
+        else if (k == "code_theme") codeLook.theme = isCodeTheme(v) ? v : CodeLook{}.theme;
+        else if (k == "code_map") codeLook.map = flag(v);
+        else if (k == "code_map_left") codeLook.mapLeft = flag(v);
+        else if (k == "code_map_width") codeLook.mapWidth = static_cast<int>(number(v, static_cast<float>(codeLook.mapWidth), 40.0f, 300.0f));
+        else if (k == "code_map_blocks") codeLook.mapBlocks = flag(v);
+        else if (k == "code_map_view") codeLook.mapViewAlways = flag(v);
         else if (k.starts_with("panel.Ext.")) extensionPanels.insert(k.substr(6)); // panel.Ext.studio.tools.Placer=open
         else if (k.starts_with("key.")) shortcuts[k.substr(4)] = v; // key.File/Save=Mod+S
         else return false;
@@ -125,6 +143,17 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "ui_scale=" << uiScale << '\n'
       << "density=" << (comfortable ? "comfortable" : "compact") << '\n'
       << "code_font_size=" << codeFontSize << '\n'
+      << "code_panel_size=" << codeLook.size << '\n'
+      << "code_font=" << codeLook.font << '\n'
+      << "code_line_height=" << codeLook.lineHeight << '\n'
+      << "code_cursor=" << kCodeCursorStyles[static_cast<usize>(codeLook.cursor)] << '\n'
+      << "code_cursor_motion=" << kCodeCursorMotions[static_cast<usize>(codeLook.motion)] << '\n'
+      << "code_theme=" << codeLook.theme << '\n'
+      << "code_map=" << codeLook.map << '\n'
+      << "code_map_left=" << codeLook.mapLeft << '\n'
+      << "code_map_width=" << codeLook.mapWidth << '\n'
+      << "code_map_blocks=" << codeLook.mapBlocks << '\n'
+      << "code_map_view=" << codeLook.mapViewAlways << '\n'
       << "play_tint=" << tintWhilePlaying << '\n'
       << "reduce_motion=" << reduceMotion << '\n'
       << "all_settings=" << allSettings << '\n'
@@ -180,7 +209,7 @@ namespace ayana::editor {
 namespace {
 
 constexpr const char* kPages[] = {"General",           "Appearance",     "Scene View",      "Keyboard Shortcuts",
-                                  "Scripting (Lua)",   "External Tools", "Source Control",  "Platforms & SDKs",
+                                  "Code Editor",       "External Tools", "Source Control",  "Platforms & SDKs",
                                   "Performance",       "Accessibility",  "AI"};
 constexpr int kPageCount = static_cast<int>(std::size(kPages));
 constexpr const char* kPageBlurbs[] = {
@@ -188,7 +217,7 @@ constexpr const char* kPageBlurbs[] = {
     "Changes apply instantly. Saved per user, not per project.",
     "Defaults for the grid and snapping (the Scene view toolbar changes them too).",
     "Every command, and the keys that run it.",
-    "How .lua scripts open from the Assets panel.",
+    "How the Code panel shows every open file, and what opens scripts outside Ayana.",
     "Programs that open assets from the Assets panel.",
     "What the editor shows about version control.",
     "Graphics backend and debugging. Applies at next launch.",
@@ -686,7 +715,103 @@ void EditorApp::drawPreferences() {
     // Keyboard Shortcuts: every command of the menus, and the Scene view's tools (D-334).
     rows.push_back({3, "Shortcuts", "", {}, [this](float width) { drawShortcuts(width, m_prefsUi.search); }, "keys keyboard shortcut hotkey"});
 
-    // Scripting, External Tools
+    // Code (D-422), External Tools
+    {
+        CodeLook& look = m_ctx.codeLook;
+        const auto beside = [](ImVec2 at, const std::string& what, const Color& color, ImFont* font, float size) { // what's to say about a control, behind it
+            const ImVec2 ts = ui::textSize(font, size, what);
+            ui::drawText(ImGui::GetWindowDrawList(), font, size, {at.x + kFieldWidth + 10.0f, IM_ROUND(at.y + (metrics().inputHeight - ts.y) * 0.5f)}, color.u32(), what);
+        };
+        {
+            std::vector<std::string> names;
+            int cur = 0;
+            for (const CodeThemeInfo& t : codeThemes()) {
+                if (look.theme == t.id) cur = static_cast<int>(names.size());
+                names.emplace_back(t.name);
+            }
+            rows.push_back({4, "Editor theme", "The colors of scripts, their background and their tabs. The rest of Ayana keeps its own theme (Appearance)",
+                            combo("##codeTheme", names[static_cast<usize>(cur)], names, cur, [this](int i) {
+                                m_ctx.codeLook.theme = codeThemes()[static_cast<usize>(i)].id;
+                                saveSettings();
+                            }), {}, "code color dark light gruvbox syntax"});
+        }
+        rows.push_back({4, "Font family", "The fonts of this computer whose letters are all as wide. JetBrains Mono comes with Ayana", [this, beside](ImVec2 at) {
+                            CodeLook& l = m_ctx.codeLook;
+                            ImGui::SetCursorScreenPos(at);
+                            ImGui::SetNextItemWidth(kFieldWidth);
+                            const std::vector<FontFile>& fontsHere = codeFontChoices(); // it begins to look before the list is opened
+                            if (ui::beginCombo("##codeFont", l.font.c_str())) {
+                                for (const FontFile& f : fontsHere)
+                                    if (ui::comboItem(f.family.c_str(), f.family == l.font)) {
+                                        l.font = f.family;
+                                        saveSettings();
+                                    }
+                                ui::endCombo();
+                            }
+                            if (codeFontState() == CodeFontState::Missing) beside(at, "Not on this computer: JetBrains Mono is used", colors().statusWarning, fonts().regular, metrics().fontUi);
+                        }, {}, "code typeface monospace letters"});
+        static constexpr int sizes[] = {8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 28, 32};
+        std::vector<std::string> labels;
+        int cur = -1;
+        for (const int n : sizes) {
+            if (static_cast<float>(n) == look.size) cur = static_cast<int>(labels.size());
+            labels.push_back(std::to_string(n));
+        }
+        rows.push_back({4, "Font size", "8 to 32. In the Code panel, Ctrl (Cmd on a Mac) with +, - or the mouse wheel changes it too, and with 0 it's 13 again",
+                        combo("##codeSize", std::format("{:g}", look.size), labels, cur, [this](int i) {
+                            m_ctx.codeLook.size = static_cast<float>(sizes[i]);
+                            saveSettings();
+                        }), {}, "code text letters zoom"});
+        rows.push_back({4, "Line height", "How high a line is, in letters' sizes: 1 to 3", [this, beside](ImVec2 at) {
+                            float& v = m_ctx.codeLook.lineHeight;
+                            ImGui::SetCursorScreenPos(at);
+                            ui::slider("##lineHeight", v, CodeLook::kLowest, CodeLook::kHighest, 0.05f, kFieldWidth);
+                            v = std::clamp(v, CodeLook::kLowest, CodeLook::kHighest);
+                            if (ImGui::IsItemDeactivated()) saveSettings();
+                            beside(at, std::format("{:.2f}", v), colors().textPrimary, fonts().mono, metrics().fontMono);
+                        }, {}, "code spacing rows"});
+        rows.push_back({4, "Cursor style", "The shape of the text cursor", combo("##codeCursor", kCodeCursorStyles[static_cast<usize>(look.cursor)], {kCodeCursorStyles.begin(), kCodeCursorStyles.end()}, static_cast<int>(look.cursor), [this](int i) {
+                            m_ctx.codeLook.cursor = static_cast<CodeCursorStyle>(i);
+                            saveSettings();
+                        }), {}, "code caret block underline"});
+        rows.push_back({4, "Cursor animation", m_prefs.reduceMotion ? "It stays still while Reduce motion is on (Accessibility)" : "How the text cursor comes and goes", combo("##codeMotion", kCodeCursorMotions[static_cast<usize>(look.motion)], {kCodeCursorMotions.begin(), kCodeCursorMotions.end()}, static_cast<int>(look.motion), [this](int i) {
+                            m_ctx.codeLook.motion = static_cast<CodeCursorMotion>(i);
+                            saveSettings();
+                        }), {}, "code caret blink smooth phase expand solid"});
+        const auto either = [&](const char* title, const char* desc, bool* second, const char* first, const char* other, const char* keywords) {
+            rows.push_back({4, title, desc, [this, title, second, first, other](ImVec2 at) {
+                                const char* const names[] = {first, other};
+                                int sel = *second ? 1 : 0;
+                                ImGui::SetCursorScreenPos(at);
+                                ImGui::PushID(title);
+                                if (ui::segmented("##either", names, sel, metrics().inputHeight, (kFieldWidth - 6.0f) * 0.5f)) {
+                                    *second = sel == 1;
+                                    saveSettings();
+                                }
+                                ImGui::PopID();
+                            }, {}, keywords});
+        };
+        toggleRow(4, "Show the map", "The whole file, small, beside the text: a click goes there. A narrow panel has no room for it", &look.map, "minimap code overview");
+        either("Map's side", "Which side of the text the map is on", &look.mapLeft, "Right", "Left", "minimap");
+        static constexpr int widths[] = {CodeLook::kNarrow, CodeLook::kMedium, CodeLook::kWide};
+        const auto w = std::ranges::find(widths, look.mapWidth);
+        const std::vector<std::string> names{"Narrow", "Medium", "Wide"};
+        const int now = w == std::end(widths) ? -1 : static_cast<int>(w - widths);
+        rows.push_back({4, "Map's width", "", combo("##mapWidth", now < 0 ? std::to_string(look.mapWidth) : names[static_cast<usize>(now)], names, now, [this](int i) {
+                            m_ctx.codeLook.mapWidth = widths[i];
+                            saveSettings();
+                        }), {}, "minimap"});
+        either("Map's text", "Small letters, or a plain block for each word", &look.mapBlocks, "Letters", "Blocks", "minimap");
+        toggleRow(4, "Mark the part in view", "On the map, always. Off: only while the mouse is over it", &look.mapViewAlways, "minimap slider");
+        rows.push_back({4, "Reset", "Everything above, as it was at first. The command below stays", [this](ImVec2 at) {
+                            ImGui::SetCursorScreenPos(at);
+                            if (ui::secondaryButton("##codeReset", nullptr, "Reset to Defaults", {130.0f, metrics().inputHeight}, m_ctx.codeLook == CodeLook{})) {
+                                m_ctx.codeLook = {};
+                                saveSettings();
+                            }
+                            ui::debugRect("prefs.reset-code");
+                        }, {}, "code editor defaults font theme cursor"});
+    }
     textRow(4, "Script editor",
             "Command that opens scripts: {file} is the path, {line} and {col} the location of a Console error. "
             "Empty: the system default",
