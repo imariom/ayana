@@ -86,7 +86,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "prepare", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -628,6 +628,25 @@ void EditorApp::debugWorkflow() {
         w.then(6, [this, expect, opened] {
             opened("from the Hub");
             expect(m_windowMode == WindowMode::Editor, "whose window grows once it's there");
+        });
+    }
+    if (name == "prepare") { // while the Hub shows, what a project will need is made ready, and nothing of the project itself (D-437)
+        for (int i = 0; i < 4; ++i) w.until([this] { return m_thumbnailsRendered && m_gameRendererReady && m_modelThumbRendererReady; });
+        w.then(2, [this, expect] {
+            expect(m_showHub && !m_project, "the Hub shows");
+            expect(m_thumbnailsRendered && m_ctx.thumbnailMaterial && m_gameRendererReady && m_modelThumbRendererReady, "the thumbnails and the other renderers are ready");
+            expect(!m_soundStart.valid(), "sound was started");
+#if AYANA_HAS_DOTNET
+            if (m_dotnetStart.valid()) m_dotnetStart.wait();
+            expect(dotnet::Host::running() && !m_dotnet.started() && !m_csharp && !m_csharpBuild.valid(), "so was .NET, without the project's scripts");
+#endif
+            openProjectFromHub(m_options.projectPath);
+        });
+        w.then(4, [this, expect] {
+            expect(m_project && !m_showHub, "the project opens");
+#if AYANA_HAS_DOTNET
+            expect(m_dotnet.started() && !m_ctx.csharpClasses.empty(), "and its C# is there");
+#endif
         });
     }
     if (name == "open-scripts") { // a project's C# and C++ compile in the background as it opens, and Play waits for them (D-435)

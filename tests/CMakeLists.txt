@@ -492,6 +492,8 @@ if(TARGET ayana_dotnet)
                  --size 1440x900)
     endforeach()
     ayana_editor_check(debugger ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics FIXTURES csharp_project ARGS --size 1440x900)
+    # What's made ready while the Hub shows, for the project that was open last (D-437).
+    ayana_editor_check(prepare ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics FIXTURES csharp_project ARGS --hub)
     # The first run on a clean account copies Emberwood and opens it (D-087, D-158). Its template is C#.
     add_test(NAME editor_first_run
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_first_run.py $<TARGET_FILE:ayana-editor>)

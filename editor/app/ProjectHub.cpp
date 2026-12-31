@@ -201,7 +201,9 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_materials.init(*m_device, m_assets);
     m_materials.shaders.background = true; // the window stays quick while one compiles (D-354)
     m_preloader.init(m_assets, m_jobs, &m_textures, &m_models, &m_materials);
-    if (!m_audio.initialized() && m_audio.init()) {
+    const bool tried = m_soundStart.valid();
+    finishSound();
+    if (m_audio.initialized() || (!tried && m_audio.init())) { // there may be a device now
         if (m_options.mute || m_options.maxFrames > 0) m_audio.setMasterVolume(0.0f);
         m_ctx.audio = &m_audio;
     }

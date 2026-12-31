@@ -4150,6 +4150,15 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-437 What a project will need is made ready before it's opened (2026-12-31, TODO F.4; follows D-434, D-436)
+
+* **Sound starts on another thread** while the window opens. The system takes some 50 ms to give a device, and a project's opening used to wait for it.
+* **So does .NET,** if the project that's about to open, or the last one, has C#: 10 to 30 ms. Only the runtime: a project's code is neither built nor loaded before it's opened, as it may be someone else's.
+* **Lua and C++ have nothing to start.** Lua's is there in no time, and a C++ module is a library of the project's own.
+* **The renderers of the thumbnails and the Game view are made while the Hub shows,** one at a time, half a second after it has come up and while the mouse is still. With pipelines on disk each takes some 20 ms, too little to notice. The
+  Hub itself comes some 15 ms sooner, as it no longer draws the thumbnails first.
+* **The last project's files aren't listed ahead,** as was planned: that takes 1 to 3 ms for the samples. Looking for its C# has the system read the folders anyway.
+
 ## D-436 A project opens with its scene complete (2026-12-31, TODO F.2; follows D-206, D-434)
 
 * **What the first scene shows is loaded before the editor comes:** pictures, models, materials and skies, read and decoded on all cores by what `assets.preload` uses. They used to load one after another when first drawn, in a window

@@ -257,6 +257,7 @@ EditorApp::~EditorApp() {
     m_panels.clear();
     m_scripts.shutdown();
     m_consoleLua.shutdown();
+    finishSound();
     m_audio.shutdown();
     m_models.shutdown();
     m_materials.shutdown();
@@ -278,6 +279,7 @@ bool EditorApp::init() {
     m_startup.allowed = m_options.splash || (!m_options.noSplash && m_options.screenshotPath.empty() && m_options.checkName.empty() && m_options.maxFrames == 0 &&
                                              m_options.frameStatsPath.empty() && !m_options.upgradeProject && !m_options.writeSampleScenes);
     startStep("Opening the window", 0.0f);
+    prepareSound();
     registerAllBackends();
     log::info("Ayana Editor {}", versionString());
 
@@ -375,6 +377,9 @@ bool EditorApp::init() {
 
     // With a project to open, a good part of the line is that.
     m_startup.from = !m_options.hub && (!m_options.projectPath.empty() || !m_prefs.startInHub) ? 0.45f : 0.8f;
+    m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
+    m_recent.load();
+    prepareDotnet();
     startStep("Preparing graphics", 0.1f);
     if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm, [this, share = m_startup.from - 0.1f, made = 0u]() mutable { startProgress(0.1f + share * static_cast<float>(++made) / render::Renderer::kStartPipelines); })) return false;
     if (!scripting::useShaderCompiler()) log::warn("The shader compiler isn't here: a project's own shaders only draw if they were compiled before");
@@ -385,8 +390,6 @@ bool EditorApp::init() {
                           AYANA_SLANGC, rhi::shaderTarget(*m_device)});
 #endif
 
-    m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
-    m_recent.load();
     startStep("Finding projects", m_startup.from);
     openProject();
     m_camera2D.position = {0.0f, 1.5f}; // a scene with a 2D camera moves the view there (setScene)
@@ -581,6 +584,7 @@ bool EditorApp::init() {
         if (!m_nativeMenus) m_menus = buildMenuModel();
     }
 
+    finishSound();
     startStep("First picture", 1.0f);
     log::info("Engine initialized · {} · {}", rhi::toString(m_device->info().backend), m_device->info().adapterName);
     log::info("Loaded {} with {} objects", m_ctx.sceneFile, m_scene.size());
@@ -1538,7 +1542,8 @@ void EditorApp::renderFrame() {
         m_device->beginFrame();
     }
     rhi::CommandList* cmd = m_device->beginCommandList();
-    if (!m_thumbnailsRendered) renderThumbnails(*cmd);
+    if (!m_thumbnailsRendered && !m_showHub) renderThumbnails(*cmd); // from the Hub: prepareRenderers()
+    else if (m_showHub) prepareRenderers(*cmd);
     if (!m_ctx.modelThumbnailRequests.empty()) renderModelThumbnails(*cmd);
     renderShaderPreview(*cmd);
 

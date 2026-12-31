@@ -599,6 +599,12 @@ private:
     // A project with everything its first scene shows, behind the same picture (D-436).
     void openStep(std::string step, float progress) { startStep(std::move(step), m_startup.from + (1.0f - m_startup.from) * progress); }
     void openProjectNow(const std::filesystem::path& dir);
+    // What a project will need, before there is one (D-437): sound and .NET on other threads, the other renderers while the Hub shows.
+    void prepareSound();
+    void prepareDotnet();
+    void finishSound(); // m_audio is another thread's until this
+    void prepareRenderers(rhi::CommandList& cmd);
+    double m_preparedAt = 0.0; // the last renderer
     void loadSceneAssets();
     std::filesystem::path m_openNext;            // to open once this frame has been drawn
     std::vector<platform::Event> m_heldEvents;   // keys let go of meanwhile, and the like: for the next frame
@@ -682,6 +688,8 @@ private:
     std::unique_ptr<scene::Physics3D> m_physics3D = scene::createPhysics3D(); // null in a build without it
     scene::Simulation m_simulation; // every kind of physics Play runs: those two (D-240)
     audio::AudioEngine m_audio;
+    std::future<void> m_soundStart; // after m_audio, so that it's waited for first
+    std::future<void> m_dotnetStart;
     scripting::ScriptSystem m_scripts;     // Play mode scripts
     class ConsolePanel* m_consolePanel = nullptr; // owned by m_panels
     class CodePanel* m_codePanel = nullptr;       // this too
