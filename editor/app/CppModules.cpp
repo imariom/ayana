@@ -9,6 +9,7 @@
 
 #include <imgui_internal.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -16,6 +17,7 @@
 #include <filesystem>
 #include <format>
 #include <utility>
+#include <vector>
 
 namespace ayana::editor {
 
@@ -119,7 +121,11 @@ void EditorApp::startCppBuild() {
     if (m_ctx.nativeClasses.empty()) m_ctx.nativeStatus = "Compiling the C++ module…";
     m_cppBuild = std::async(std::launch::async, [root = m_cppRoot = codeRoot(flow::Language::Cpp)] {
         CppBuildJob job;
+        std::error_code ec;
+        std::vector<std::filesystem::path> files;
+        for (std::filesystem::recursive_directory_iterator f(root / "Source", ec), end; !ec && f != end; f.increment(ec)) files.push_back(f->path());
         job.result = scripting::buildNativeModule(root);
+        job.outdated = !job.result.ok && std::ranges::any_of(files, [](const std::filesystem::path& f) { std::error_code e; return !std::filesystem::exists(f, e); });
         if (job.result.ok) job.prepared = scripting::NativeModule::prepare(root, job.prepareError); // the slow part of loading
         return job;
     });
@@ -128,8 +134,9 @@ void EditorApp::startCppBuild() {
 void EditorApp::pollCppBuild() {
     if (!m_cppBuild.valid() || m_cppBuild.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     CppBuildJob job = m_cppBuild.get();
-    const bool again = std::exchange(m_cppBuildQueued, false) || (m_project && projectHasCpp() && scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt);
-    if (m_project && m_project->root == m_cppBuildOf && (job.result.ok || !again)) applyCppBuild(job.result, std::move(job.prepared), job.prepareError); // as for C#: the next one says what's wrong
+    if (job.outdated) m_cppAttempt = std::filesystem::file_time_type::min(); // brought back as they were, they're built again
+    const bool again = std::exchange(m_cppBuildQueued, false) || (m_project && projectHasCpp() && (job.outdated || scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt));
+    if (m_project && m_project->root == m_cppBuildOf && (job.result.ok || (!again && !job.outdated))) applyCppBuild(job.result, std::move(job.prepared), job.prepareError); // as for C#: the next one says what's wrong
     if (again) startCppBuild();
 }
 
