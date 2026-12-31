@@ -204,7 +204,7 @@ Last checked against the code on 2026-12-31.
 | Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
 | Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | A camera that draws into a texture |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
-| Code editor | The Code panel writes Lua, C# and C++ with colors, completion, help and underlined mistakes, find and replace, a map of the file, and a search in all of a project's scripts. An error leads to its line, and Assist explains it or suggests a fix | D-418, D-420 to D-424 | clangd isn't included: C++ help needs one on the computer |
+| Code editor | The Code panel writes Lua, C# and C++ with colors, completion, help and underlined mistakes, find and replace, a map of the file, and a search in all of a project's scripts, in the font and theme you choose (Gruvbox too). An error leads to its line, and Assist explains it or suggests a fix | D-418, D-420 to D-424, D-433 | clangd isn't included: C++ help needs one on the computer |
 | Visual scripting (Flow) | Graphs that write a readable script in Lua, C# or C++, lit up with their values while the game plays; nodes of your own; Assist makes and changes them | D-425 to D-432, [Fireflies](docs/samples/fireflies.md) | |
 | Debugging | Attach a debugger to C# and C++, and draw debug shapes | D-064, D-186 | Tried on macOS only |
 
