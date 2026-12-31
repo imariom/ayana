@@ -183,7 +183,7 @@ local map, stalls, bought, near, language = nil, nil, {}, nil, ""
 -- A stall's text in the player's language: "stall.red_apples" is its name, "call.red_apples" what its keeper calls.
 local function key(kind, thing) return kind .. "." .. string.gsub(string.lower(thing), " ", "_") end
 
-local function say(what, thing) ui.set_text("Say", what and string.format(text.get("say." .. what), thing and text.get(key("stall", thing))) or "") end
+local function say(what: string?, thing: string?) ui.set_text("Say", what and string.format(text.get("say." .. what), thing and text.get(key("stall", thing))) or "") end
 
 local function show_list()
     local lines = {}
