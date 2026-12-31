@@ -355,13 +355,20 @@ AYANA_MODULE_EXPORT int ayana_restore_state(const char* state, int* dropped) {
         if (line.rfind("instance ", 0) == 0) {
             current = nullptr;
             const std::string fields(line.substr(9));
-            unsigned long long handle = 0, entity = 0;
-            int started = 0, enabled = 0, wasEnabled = 0;
-            int consumed = 0;
-            if (std::sscanf(fields.c_str(), "%llu %llu %d %d %d %n", &handle, &entity, &started, &enabled, &wasEnabled,
-                            &consumed) < 5)
-                continue;
-            const std::string name = fields.substr(static_cast<size_t>(consumed));
+            // Five numbers, then the class's name.
+            unsigned long long numbers[5] = {};
+            const char* at = fields.c_str();
+            bool whole = true;
+            for (unsigned long long& number : numbers) {
+                char* end = nullptr;
+                number = std::strtoull(at, &end, 10);
+                whole = whole && end != at;
+                at = end;
+            }
+            if (!whole) continue;
+            while (*at == ' ') ++at;
+            const auto [handle, entity, started, enabled, wasEnabled] = numbers;
+            const std::string name(at);
             cls = findClass(name);
             if (!cls) {
                 ++gone;
