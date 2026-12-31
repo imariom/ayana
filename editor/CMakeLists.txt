@@ -77,6 +77,7 @@ add_library(ayana_code STATIC
     code/CodeSyntaxText.cpp
     code/CodeSearch.cpp
     code/CodeHelp.cpp
+    code/FontFiles.cpp
     code/LuaHelp.cpp
     code/ChildProcess.cpp
     code/ServerHelp.cpp)
@@ -111,6 +112,7 @@ add_executable(ayana-editor
     app/References.cpp
     app/ScriptMethods.cpp
     app/EditorMenus.cpp
+    app/CodeTheme.cpp
     app/Fonts.cpp
     app/FontPicker.cpp
     app/ImGuiBackend.cpp

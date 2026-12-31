@@ -1220,6 +1220,7 @@ void endCombo() {
 
 bool comboItem(const char* label, bool selected) {
     const bool pressed = iconMenuItem(nullptr, label, nullptr, selected && !g_mixed);
+    debugRect(std::string("combo.") + label);
     if (pressed && selected) g_mixedChosen = true;
     if (selected && ImGui::IsWindowAppearing()) ImGui::SetItemDefaultFocus(); // and scrolls to it
     return pressed;

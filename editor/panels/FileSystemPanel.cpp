@@ -281,7 +281,7 @@ void FileSystemPanel::drawRow(EditorContext& ctx, const fs::path& abs, const std
     const bool clicked = ImGui::InvisibleButton("##row", {w, rh});
     const bool hovered = ImGui::IsItemHovered();
     const bool doubleClicked = hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-    if (m_scrollTo == rel) {
+    if (!rel.empty() && m_scrollTo == rel) { // the project's own row has no path, and neither has "nowhere"
         ImGui::SetScrollHereY(0.5f);
         m_scrollTo.clear();
     }

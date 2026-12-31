@@ -150,6 +150,8 @@ LIBRARIES = [
         ["/editor/assets/fonts/SpaceGrotesk-OFL.txt"]),
     Lib("Lucide", "https://github.com/lucide-icons/lucide", "1.82.0", "ISC, parts MIT", "Icons", EDITOR,
         ["/editor/assets/fonts/lucide-LICENSE.txt"]),
+    Lib("Gruvbox Material", "https://github.com/sainnhe/gruvbox-material-vscode", "6.5.2", "MIT", "Colors of two code themes (D-433)", EDITOR,
+        ["/licenses/gruvbox-material-LICENSE.txt"]),
     Lib("CPM.cmake", "https://github.com/cpm-cmake/CPM.cmake", "v0.43.2", "MIT", "Fetching libraries (cmake/CPM.cmake)", NEVER),
     Lib("protoc", "https://github.com/protocolbuffers/protobuf", "37.1", "BSD-3-Clause", "Writing the code of GameNetworkingSockets' messages",
         NEVER, cpm="protoc_bin"),

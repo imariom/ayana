@@ -4150,6 +4150,23 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-433 How the Code panel looks: themes, fonts, cursors, and one surface with its tab (2026-12-31, TODO 8.10; follows D-418, D-421, D-422)
+
+* **A script's colors are a theme of their own** (`editor/app/CodeTheme`), chosen in Preferences > Code Editor: Same as Ayana (the usual one), Ayana Dark, Ayana Light, Gruvbox Dark and Gruvbox Light. It covers
+  the text, what's behind it, the numbers, the cursor, the map, the scrollbars and the strip of tabs, and Flow's Code. Lists, cards and the foot belong to the interface and keep its colors, so the names in the
+  completion list have the interface's word colors.
+* **Gruvbox's colors are sainnhe's Gruvbox Material** (MIT, in THIRD_PARTY_NOTICES.md), whose extension isn't kept up any more. One thing differs: its strip of tabs is as light as the text's background, and here it's
+  a shade darker, as the owner asked of every theme.
+* **The shown file's tab has the text's own background, in every theme,** and stands on it with no line or gap. Its corners are the engine's usual 2 px (D-312), at the top only. It was first in Ayana's violet, 7 px round and curving
+  out at its foot; the owner saw that and chose this, and a lower strip (28 px, was 34).
+* **No picture before a file's name.** D-421 had put one there; it's still in the list of what's found in all scripts.
+* **What asks something about the shown file is above the tabs** (changed outside, a suggested change), so that nothing comes between a tab and its text.
+* **Fonts are the computer's own,** found by reading the font files, without a new library: upright, of the usual weight, their letters measured to be all as wide. JetBrains Mono comes with Ayana, is the usual one, stands in
+  for a font that's missing, and lends the letters that a font doesn't have. A missing font's name is kept, so that it's used again once it's installed.
+* **The cursor's styles and animations have Visual Studio Code's names and timing,** also in the settings, as that's how one knows them. Reduce motion keeps it still.
+* **The Scripting layout is for writing:** the script in the middle, the files at the left, the Console below, Assist at the right. The Hierarchy and the Inspector are tabs behind them.
+* **The FileSystem panel jumped back to its top** because the project's own row has no path, which was also how "nowhere to scroll to" was written.
+
 ## D-432 Fireflies, a sample made only with Flow (2026-12-31, TODO 8.8; follows D-426 to D-430)
 
 * **Every script is a graph,** nine of them, two being nodes of the sample's own. A test fails if a script without a graph appears in it.

@@ -2,6 +2,7 @@
 
 #include "CodePanel.h"
 
+#include "../app/CodeTheme.h"
 #include "../app/EditorContext.h"
 #include "../app/Fonts.h"
 #include "../app/Theme.h"
@@ -38,8 +39,7 @@ void CodePanel::setTextSize(EditorContext& ctx, float size) {
 }
 
 void CodePanel::drawMap(EditorContext& ctx, File& f, ImVec2 min, ImVec2 max) {
-    const ThemeColors& c = colors();
-    const ThemeMetrics& m = metrics();
+    const CodePalette& c = codeColors();
     CodeLook& look = ctx.codeLook;
     CodeBuffer& t = f.text;
     const float wide = max.x - min.x, high = max.y - min.y;
@@ -74,9 +74,9 @@ void CodePanel::drawMap(EditorContext& ctx, File& f, ImVec2 min, ImVec2 max) {
     if (over && ImGui::GetIO().MouseWheel != 0.0f && !ImGui::GetIO().KeyCtrl) scrollTo(f.scroll.y - ImGui::GetIO().MouseWheel * f.row * 5.0f);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(min, max, c.bgInput.u32(), m.radiusInput);
+    dl->AddRectFilled(min, max, c.background.u32());
     dl->PushClipRect(min, max, true);
-    const float x0 = min.x + 6.0f, letter = fonts().mono->CalcTextSizeA(kLetters, FLT_MAX, 0.0f, "0").x;
+    const float x0 = min.x + 6.0f, letter = fonts().code->CalcTextSizeA(kLetters, FLT_MAX, 0.0f, "0").x;
     const int columns = static_cast<int>((wide - 8.0f) / letter), tab = t.tabWidth();
     const int first = std::clamp(static_cast<int>((min.y - from) / kRow), 0, std::max(rows - 1, 0)), last = std::min(rows - 1, first + static_cast<int>(high / kRow) + 1);
     const auto y = [&](int r) { return std::round(from + static_cast<float>(r) * kRow); };
@@ -85,10 +85,10 @@ void CodePanel::drawMap(EditorContext& ctx, File& f, ImVec2 min, ImVec2 max) {
         if (r >= first && r <= last) dl->AddRectFilled({min.x, y(r)}, {max.x, y(r) + kRow}, color);
     };
     if (m_finding && m_foundOf == &f)
-        for (const CodeRange& r : m_found) mark(r.from.line, c.codeFound.u32());
+        for (const CodeRange& r : m_found) mark(r.from.line, c.found.u32());
     for (const CodeCursor& k : t.cursors())
         if (k.selects())
-            for (int i = std::max(k.range().from.line, lineAt(first)); i <= std::min(k.range().to.line, lineAt(last)); ++i) mark(i, c.codeSelection.u32());
+            for (int i = std::max(k.range().from.line, lineAt(first)); i <= std::min(k.range().to.line, lineAt(last)); ++i) mark(i, c.selection.u32());
     for (int r = first; r <= last; ++r) {
         const int i = lineAt(r);
         const std::string& line = t.lines()[at(i)];
@@ -111,7 +111,7 @@ void CodePanel::drawMap(EditorContext& ctx, File& f, ImVec2 min, ImVec2 max) {
             const Color color = tokenColor(in ? spans[s].token : CodeToken::Plain);
             const float x = x0 + static_cast<float>(was) * letter;
             if (look.mapBlocks) dl->AddRectFilled({x, y(r) + 1.0f}, {x + static_cast<float>(place - was) * letter, y(r) + kRow - 1.0f}, color.withAlpha(0.5f).u32());
-            else dl->AddText(fonts().mono, kLetters, {x, y(r)}, color.withAlpha(0.85f).u32(), line.data() + start, line.data() + k);
+            else dl->AddText(fonts().code, kLetters, {x, y(r)}, color.withAlpha(0.85f).u32(), line.data() + start, line.data() + k);
         }
     }
     // What's wrong, once for each line: a strip at the edge, and the line behind it a little.
@@ -119,21 +119,21 @@ void CodePanel::drawMap(EditorContext& ctx, File& f, ImVec2 min, ImVec2 max) {
     for (const CodeProblem& p : f.problems) wrong[rowOf(p.range.from.line)] |= p.error;
     for (const auto& [r, error] : wrong) {
         if (r < first || r > last) continue;
-        const Color color = error ? c.statusError : c.statusWarning;
+        const Color color = error ? c.error : c.warning;
         dl->AddRectFilled({min.x, y(r)}, {max.x, y(r) + kRow}, color.withAlpha(0.18f).u32());
         dl->AddRectFilled({max.x - 5.0f, y(r)}, {max.x, y(r) + kRow}, color.u32());
     }
-    if (look.mapViewAlways || over || held) dl->AddRectFilled({min.x, viewY}, {max.x, viewY + part}, c.textMuted.withAlpha(held ? 0.32f : over ? 0.25f : 0.16f).u32());
+    if (look.mapViewAlways || over || held) dl->AddRectFilled({min.x, viewY}, {max.x, viewY + part}, c.muted.withAlpha(held ? 0.32f : over ? 0.25f : 0.16f).u32());
     if (rowOf(t.main().head.line) >= first) {
         const float cy = y(rowOf(t.main().head.line));
-        dl->AddRectFilled({min.x, cy}, {min.x + 2.0f, cy + kRow}, c.textPrimary.u32());
+        dl->AddRectFilled({min.x, cy}, {min.x + 2.0f, cy + kRow}, c.cursor.u32());
     }
     dl->PopClipRect();
 
     if (ui::beginPopupContextItem("##mapMenu")) {
         if (ui::menuItem("Show the Map", nullptr, true)) {
             look.map = false;
-            m_helpNote = "The map is in Preferences > Code when you want it back";
+            m_helpNote = "The map is in Preferences > Code Editor when you want it back";
             m_helpNoteUntil = ImGui::GetTime() + 8.0;
         }
         ui::debugRect("code.map.show");

@@ -120,6 +120,7 @@ struct ThemeMetrics {
     float panelHeader = 24.0f; // D-070: VS Code-like, a third lower than STYLE.md's 36
     float tabHeight = 24.0f;   // the active tab fills the strip
     float fontTab = 11.5f;     // tab titles
+    float codeTabs = 28.0f;    // the Code panel's strip of open files
     float headerButton = 20.0f; // panel header actions and "+"
     float rowHeight = 26.0f;
     float componentRow = 24.0f;

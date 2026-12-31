@@ -1,6 +1,7 @@
 #include "Fonts.h"
 
 #include "Theme.h"
+#include "../panels/CodeLook.h"
 
 #include <imgui_internal.h>
 
@@ -12,11 +13,15 @@
 #include <ayana/embedded/SpaceGrotesk-Bold.h>
 #include <ayana/embedded/lucide.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -64,22 +69,32 @@ std::vector<std::filesystem::path> systemPathFonts() {
     return files;
 }
 
+ImFont* addFontFile(const std::filesystem::path& file, int index, float size, const char* what) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return nullptr;
+    const std::vector<char> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (data.size() < 1024) return nullptr;
+    void* bytes = IM_ALLOC(data.size()); // the atlas keeps and frees it
+    std::memcpy(bytes, data.data(), data.size());
+    ImFontConfig cfg;
+    cfg.FontNo = static_cast<ImU32>(index);
+    cfg.OversampleH = 2;
+    cfg.OversampleV = 2;
+    ImFormatString(cfg.Name, IM_ARRAYSIZE(cfg.Name), "%s (%s)", what, file.filename().string().c_str());
+    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(bytes, static_cast<int>(data.size()), size, &cfg);
+}
+
 ImFont* addPathFont(float size) {
-    for (const std::filesystem::path& file : systemPathFonts()) {
-        std::ifstream in(file, std::ios::binary);
-        if (!in) continue;
-        const std::vector<char> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        if (data.size() < 1024) continue;
-        void* bytes = IM_ALLOC(data.size()); // the atlas keeps and frees it
-        std::memcpy(bytes, data.data(), data.size());
-        ImFontConfig cfg;
-        cfg.OversampleH = 2;
-        cfg.OversampleV = 2;
-        ImFormatString(cfg.Name, IM_ARRAYSIZE(cfg.Name), "Paths (%s)", file.filename().string().c_str());
-        if (ImFont* f = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(bytes, static_cast<int>(data.size()), size, &cfg)) return f;
-    }
+    for (const std::filesystem::path& file : systemPathFonts())
+        if (ImFont* f = addFontFile(file, 0, size, "Paths")) return f;
     return nullptr;
 }
+
+std::string g_codeFamily = CodeLook::kUsualFont;
+CodeFontState g_codeState = CodeFontState::Used;
+std::map<std::string, ImFont*> g_codeFonts; // those that were chosen; null: its file can't be used
+std::future<std::vector<FontFile>> g_looking;
+std::vector<FontFile> g_choices;
 } // namespace
 
 void loadFonts() {
@@ -89,6 +104,8 @@ void loadFonts() {
     g_fonts.semibold = addFont(embedded::Inter_SemiBoldCode(), m.fontUi, "Inter SemiBold");
     g_fonts.mono = addFont(embedded::JetBrainsMono_RegularCode(), m.fontMono, "JetBrains Mono");
     g_fonts.monoMedium = addFont(embedded::JetBrainsMono_MediumCode(), m.fontMono, "JetBrains Mono Medium");
+    g_fonts.code = g_fonts.mono;
+    g_codeFonts.clear();
     g_fonts.path = addPathFont(m.fontMono);
     if (!g_fonts.path) g_fonts.path = g_fonts.mono;
     g_fonts.heading = addFont(embedded::SpaceGrotesk_BoldCode(), m.fontHeading, "Space Grotesk Bold");
@@ -97,5 +114,48 @@ void loadFonts() {
 }
 
 const Fonts& fonts() { return g_fonts; }
+
+const std::vector<FontFile>& codeFontChoices() {
+    if (g_choices.empty()) {
+        g_choices.push_back({CodeLook::kUsualFont, {}, 0});
+        g_looking = std::async(std::launch::async, [] { return fixedWidthFonts(systemFontFolders()); });
+    }
+    if (g_looking.valid() && g_looking.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        for (FontFile& f : g_looking.get())
+            if (f.family != CodeLook::kUsualFont) g_choices.push_back(std::move(f));
+    return g_choices;
+}
+
+void setCodeFont(const std::string& family) {
+    if (family == g_codeFamily && g_codeState != CodeFontState::Looking) return;
+    g_codeFamily = family;
+    g_codeState = CodeFontState::Used;
+    g_fonts.code = g_fonts.mono;
+    if (family == CodeLook::kUsualFont) return;
+    const std::vector<FontFile>& choices = codeFontChoices();
+    const auto file = std::ranges::find(choices, family, &FontFile::family);
+    if (file == choices.end()) {
+        g_codeState = g_looking.valid() ? CodeFontState::Looking : CodeFontState::Missing;
+        return;
+    }
+    const auto [font, isNew] = g_codeFonts.try_emplace(family, nullptr);
+    if (isNew) {
+        font->second = addFontFile(file->file, file->index, metrics().fontMono, "Code");
+        if (font->second) { // letters it doesn't have come from JetBrains Mono
+            ImFontConfig cfg;
+            cfg.FontDataOwnedByAtlas = false;
+            cfg.MergeMode = true;
+            cfg.DstFont = font->second;
+            cfg.OversampleH = 2;
+            cfg.OversampleV = 2;
+            const auto more = embedded::JetBrainsMono_RegularCode();
+            ImGui::GetIO().Fonts->AddFontFromMemoryTTF(const_cast<std::uint8_t*>(more.data()), static_cast<int>(more.size()), metrics().fontMono, &cfg);
+        }
+    }
+    if (font->second) g_fonts.code = font->second;
+    else g_codeState = CodeFontState::Missing;
+}
+
+CodeFontState codeFontState() { return g_codeState; }
 
 } // namespace ayana::editor
