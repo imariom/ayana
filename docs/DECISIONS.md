@@ -4157,8 +4157,8 @@ tooltip could open as a separate window with a dark background, which made it un
   completion list have the interface's word colors.
 * **Gruvbox's colors are sainnhe's Gruvbox Material** (MIT, in THIRD_PARTY_NOTICES.md), whose extension isn't kept up any more. One thing differs: its strip of tabs is as light as the text's background, and here it's
   a shade darker, as the owner asked of every theme.
-* **The shown file's tab is Ayana's violet in every theme.** The owner asked for a tab in the text's background color, and for one in the violet; the violet is the more specific wish. The shape is what makes tab and text
-  one: no line or gap, round at the top, curving out at its foot. The violet is darkened just as far as white letters need to be read (4.5 to 1).
+* **The shown file's tab has the text's own background, in every theme,** and stands on it with no line or gap. Its corners are the engine's usual 2 px (D-312), at the top only. It was first in Ayana's violet, 7 px round and curving
+  out at its foot; the owner saw that and chose this, and a lower strip (28 px, was 34).
 * **No picture before a file's name.** D-421 had put one there; it's still in the list of what's found in all scripts.
 * **What asks something about the shown file is above the tabs** (changed outside, a suggested change), so that nothing comes between a tab and its text.
 * **Fonts are the computer's own,** found by reading the font files, without a new library: upright, of the usual weight, their letters measured to be all as wide. JetBrains Mono comes with Ayana, is the usual one, stands in

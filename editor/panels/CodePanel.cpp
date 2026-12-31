@@ -780,24 +780,11 @@ void CodePanel::drawText(EditorContext& ctx, File& f, ImVec2 size) {
     ImGui::EndChild();
 }
 
-namespace {
-
-// A tab that's one with what's under it: round at the top, and curving out to both sides at its foot.
-void openTab(ImDrawList* dl, ImVec2 min, ImVec2 max, float radius, ImU32 color) {
-    dl->PathArcTo({min.x - radius, max.y - radius}, radius, IM_PI * 0.5f, 0.0f);
-    dl->PathArcTo({min.x + radius, min.y + radius}, radius, IM_PI, IM_PI * 1.5f);
-    dl->PathArcTo({max.x - radius, min.y + radius}, radius, -IM_PI * 0.5f, 0.0f);
-    dl->PathArcTo({max.x + radius, max.y - radius}, radius, IM_PI, IM_PI * 0.5f);
-    dl->PathFillConcave(color);
-}
-
-} // namespace
-
 // The strip of open files, right on top of the text: the shown one's tab stands on it, the others lie back (D-433).
 void CodePanel::drawTabs(EditorContext& ctx) {
     const CodePalette& c = codeColors();
     const ThemeMetrics& m = metrics();
-    const float high = m.codeTabs, radius = m.radiusCodeTab, buttons = m.iconButton * 4.0f + 14.0f;
+    const float high = m.codeTabs, radius = m.radiusTab, buttons = m.iconButton * 4.0f + 14.0f;
     const ImVec2 strip = ImGui::GetCursorScreenPos();
     const float all = ImGui::GetContentRegionAvail().x;
     ImGui::GetWindowDrawList()->AddRectFilled(strip, {strip.x + all, strip.y + high}, c.tabStrip.u32(), m.radiusInput, ImDrawFlags_RoundTop);
@@ -810,7 +797,6 @@ void CodePanel::drawTabs(EditorContext& ctx) {
     if (ImGui::IsWindowHovered() && ImGui::GetIO().MouseWheel != 0.0f) ImGui::SetScrollX(ImGui::GetScrollX() - ImGui::GetIO().MouseWheel * 60.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     usize toShow = SIZE_MAX, toClose = SIZE_MAX;
-    ImGui::SetCursorScreenPos({ImGui::GetCursorScreenPos().x + radius, ImGui::GetCursorScreenPos().y}); // room for the first one's foot
     bool lineBefore = false; // a line goes between two that lie back
     for (usize i = 0; i < m_files.size(); ++i) {
         const File& f = *m_files[i];
@@ -830,11 +816,11 @@ void CodePanel::drawTabs(EditorContext& ctx) {
         }
         if (on && m_revealTab) ImGui::SetScrollHereX(0.5f);
         const float cy = p.y + (high + kTabTop) * 0.5f;
-        if (on) openTab(dl, {p.x, p.y + kTabTop}, {p.x + wide, p.y + high}, radius, c.tabActive.u32());
+        if (on) dl->AddRectFilled({p.x, p.y + kTabTop}, {p.x + wide, p.y + high}, c.background.u32(), radius, ImDrawFlags_RoundTop); // down to the text, in its color
         else if (over) dl->AddRectFilled({p.x + 2.0f, p.y + kTabTop}, {p.x + wide - 2.0f, p.y + high - 3.0f}, c.tabHover.u32(), radius);
         if (lineBefore && !on && !over) dl->AddLine({p.x, cy - 7.0f}, {p.x, cy + 7.0f}, c.tabLine.u32());
         lineBefore = !on && !over;
-        const Color text = on ? c.tabActiveText : f.gone ? c.warning : over ? c.text : c.tabText;
+        const Color text = f.gone ? c.warning : on || over ? c.text : c.tabText;
         ui::drawText(dl, fonts().medium, m.fontTab, {p.x + kSide, textTop(fonts().medium, m.fontTab, cy)}, text.u32(), f.name);
         // A dot while there's something to save, and what closes it under the mouse.
         const ImVec2 x{p.x + wide - 13.0f, cy};

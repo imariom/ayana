@@ -355,8 +355,8 @@ grid, parameters at the left and what's selected at the right; when narrow, one 
 its name and clip, Start and Any are pills, a transition is a line with an arrow head in its middle. Selected: `accent` edge.
 Playing: green edge.
 
-**Code** (D-418, D-433). Its colors are a theme of their own, `CodeTheme.h`'s tokens: what follows names Ayana's. On top a 34px strip, darker than the text (`tabStrip`), with the open files and, at the right, New, Save,
-Find and Find in all. The shown file's tab stands on the text with nothing between them: `tabActive` (the `brand` violet, darkened until white is read on it at 4.5 to 1), 7px round at the top and curving out as much at its foot.
+**Code** (D-418, D-433). Its colors are a theme of their own, `CodeTheme.h`'s tokens: what follows names Ayana's. On top a 28px strip, darker than the text (`tabStrip`), with the open files and, at the right, New, Save,
+Find and Find in all. The shown file's tab stands on the text with nothing between them, in the text's own `background` and `text` colors, 2px round at the top (`radiusTab`) and square at its foot.
 The others lie flat in the strip with a hairline between them, on `tabHover` under the mouse. No icon before the name; a dot while there's something to save. The text and its map are on one surface, `bg.input`,
 in JetBrains Mono, 13px (8 to 32) with lines of 1.55 (1 to 3), or the font the user chose, with line numbers in `text.faint` (the cursor's line in `text.secondary`) and an arrow to fold a block under the mouse. Words are colored by
 `codeKeyword`, `codeConstant`, `codeType`, `codeFunction`, `codeString`, `codeNumber`, `codeComment` and `codeDirective`; behind them `codeSelection`, `codeFound` and `codeLine`. The foot (D-421)

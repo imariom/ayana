@@ -96,17 +96,9 @@ float contrast(Color a, Color b) {
 }
 
 CodePalette codeColorsOf(std::string_view id, const Theme& ui) {
-    CodePalette k;
-    if (id == "gruvbox-dark" || id == "gruvbox-light") k = gruvbox(id == "gruvbox-dark");
-    else {
-        const ThemeMode mode = id == "ayana-dark" ? ThemeMode::DarkGray : id == "ayana-light" ? ThemeMode::LightGray : ui.mode;
-        k = ayana(themeColors(mode, ui.accent), isDarkMode(mode));
-    }
-    // Ayana's violet (or the accent that's chosen), as much darker as white letters on it need.
-    k.tabActiveText = H(0xFFFFFF);
-    k.tabActive = ui.colors.brand;
-    for (float t = 0.02f; contrast(k.tabActive, k.tabActiveText) < 4.5f && t < 0.6f; t += 0.02f) k.tabActive = mixColors(ui.colors.brand, H(0x000000), t);
-    return k;
+    if (id == "gruvbox-dark" || id == "gruvbox-light") return gruvbox(id == "gruvbox-dark");
+    const ThemeMode mode = id == "ayana-dark" ? ThemeMode::DarkGray : id == "ayana-light" ? ThemeMode::LightGray : ui.mode;
+    return ayana(themeColors(mode, ui.accent), isDarkMode(mode));
 }
 
 void setCodeTheme(std::string_view id) {

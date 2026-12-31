@@ -989,7 +989,7 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - Done when: everything below applies at once to every open file, in Lua, C# and C++, and is kept
   - Depends on: 8.9
   - Approach: tables of colors, and the computer's own fonts
-  - [x] a. The shown file's tab is one with the text, in Ayana's violet; no pictures in the tabs
+  - [x] a. The shown file's tab is one with the text, in its background color; no pictures in the tabs
   - [x] b. Errors and warnings in one row that doesn't move
   - [x] c. Preferences > Code Editor: font, size, line height, the cursor's style and animation, and back to the defaults
   - [x] d. Themes apart from the interface's: Ayana Dark and Light, Gruvbox Dark and Light

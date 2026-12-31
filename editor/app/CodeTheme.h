@@ -15,8 +15,7 @@ struct CodePalette {
     Color selection, found, line, indent; // line: the one with the cursor
     Color lineNumber, lineNumberHere, cursor, bracket, muted;
     Color error, warning;
-    // The strip of open files. The one that's shown has Ayana's violet in every theme
-    Color tabStrip, tabText, tabHover, tabLine, tabActive, tabActiveText;
+    Color tabStrip, tabText, tabHover, tabLine; // the strip of open files. The shown one's tab has `background` and `text`
 };
 
 struct CodeThemeInfo {

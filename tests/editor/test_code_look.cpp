@@ -27,7 +27,7 @@ TEST_CASE("code themes: every color is there, and can be read") {
                 for (const Color c : {k.keyword, k.constant, k.type, k.function, k.string, k.number, k.directive, k.error, k.warning}) CHECK(contrast(c, k.background) >= 3.0f);
                 CHECK(contrast(k.comment, k.background) >= 2.8f); // Gruvbox Light's own is faint
                 CHECK(contrast(k.tabText, k.tabStrip) >= 4.0f);
-                CHECK(contrast(k.tabActiveText, k.tabActive) >= 4.5f);
+                CHECK(k.tabStrip.u32() != k.background.u32()); // so that the shown file's tab stands out
                 for (const Color c : {k.selection, k.found, k.line, k.indent, k.tabHover, k.tabLine}) CHECK((c.a > 0 && c.a < 255)); // the text shows through
             }
         }
