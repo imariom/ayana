@@ -138,6 +138,19 @@ gamepad, which scroll the view by the right stick and by following the focus. **
 with a vertical scrollbar; **Create > UI > Scrollbar** adds one to the selected scroll view (horizontal for a view
 that only scrolls sideways). Style the track and handle like any image: a sliced picture, a color, rounded ends.
 
+## Turned elements
+
+A UI Rect's **Rotation** turns an element, and everything on it, around its **Pivot**: degrees, counter-clockwise, like an
+object's Rotation Z. In the UI Designer, drag just outside a corner; Shift turns by 15 degrees.
+
+* Buttons, sliders, text inputs and scroll views work turned: the pointer goes to where they're seen.
+* Layouts place an element as if it were level, so a turned one can reach over its neighbors.
+* From a script it's a field like any other, and can be animated:
+
+| Lua | C# | C++ |
+|---|---|---|
+| `tween.to(card, "UiRect.rotation", 15, 0.3)` | `Tween.To(card, "UiRect.rotation", 15, 0.3)` | `tween::to(card, "UiRect.rotation", 15.0f, 0.3)` |
+
 ## Animation
 
 A **UI Tween** animates an element and everything on it: menus that slide in, prompts that fade, a pulsing
@@ -147,6 +160,7 @@ button. Add it with Add Component > UI Tween, then add **tracks**, each one prop
 |---|---|---|
 | **Move** | an offset from the element's place, in canvas units | from (0, 40) to (0, 0): rises into place |
 | **Scale** | x and y, from the element's centre | from (0.9, 0.9) to (1, 1): pops in |
+| **Rotate** | From Angle and To Angle, in degrees around its pivot, over its own Rotation | from -10 to 0: swings into place |
 | **Fade** | From Alpha and To Alpha, 0 to 1 | from 0 to 1: fades in |
 | **Color** | a tint on everything it shows | from white to red: flashes |
 
@@ -169,7 +183,7 @@ Tracks of one tween play together; give them different delays to stagger them.
 
 Before a tween first plays, the element looks exactly as designed, so the designer shows your layout, not an
 animation frame. Press **Preview** in the UI Designer to watch it play. Tweens are drawn on top of the layout:
-clicks go to where the element really is, and the scene's values never change. (Rotation isn't available yet.)
+clicks go to where the element really is, turned as it's shown, and the scene's values never change.
 
 Emberwood's banners, prompts, pause menu and end menu rise and fade in with tweens.
 
@@ -386,4 +400,3 @@ in the Assets folder works.
 ## Not yet
 
 * Right-to-left and complex scripts, color emoji, variable-font styles.
-* Rotating UI elements (and so rotation tweens).

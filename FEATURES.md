@@ -10,7 +10,7 @@ Last checked against the code on 2026-12-31.
 | What the engine can do | [Part 1: what works](#part-1-what-works) |
 | What it can't do yet | [Part 2: still to build](#part-2-still-to-build) |
 | Why something works as it does | [docs/DECISIONS.md](docs/DECISIONS.md), by the `D-nnn` numbers here |
-| How finished tasks were planned and checked | [TODO.md](TODO.md), milestones 0 to 8 |
+| How finished tasks were planned and checked | [TODO.md](TODO.md), milestones 0 to 9 |
 
 **How to read it**
 
@@ -28,18 +28,18 @@ Last checked against the code on 2026-12-31.
 
 | Area | Works | Of these, with a known gap |
 |---|---:|---:|
-| [Platforms and rendering base](#platforms-and-rendering-base) | 6 | 5 |
+| [Platforms and rendering base](#platforms-and-rendering-base) | 9 | 6 |
 | [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 10 |
 | [3D: picture](#3d-picture) | 16 | 9 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 7 |
 | [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
-| [Scripting](#scripting) | 20 | 13 |
-| [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 4 |
+| [Scripting](#scripting) | 21 | 13 |
+| [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **140** | **77** |
+| **All** | **144** | **77** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -216,9 +216,9 @@ Last checked against the code on 2026-12-31.
 
 | Feature | What it does | More | Still missing |
 |---|---|---|---|
-| Game UI | Text, images, buttons, toggles, sliders, bars, text inputs, scroll views, rows, columns and grids | [docs/UI.md](docs/UI.md) | Turning elements |
+| Game UI | Text, images, buttons, toggles, sliders, bars, text inputs, scroll views, rows, columns and grids, each turned as you like | [docs/UI.md](docs/UI.md), D-440, [Market Day](docs/samples/market-day.md) | |
 | UI input | Mouse, one touch, keyboard and gamepad, with an on-screen keyboard | [docs/UI.md](docs/UI.md) | |
-| UI animation | Tweens that play on events | [docs/UI.md](docs/UI.md) | |
+| UI animation | Tweens that move, turn, scale, fade and tint, played on events | [docs/UI.md](docs/UI.md) | |
 | Several languages | Texts in a table, changed while playing | D-191 | Right-to-left and complex scripts, color emoji |
 | Sounds and music | Volume groups, crossfades and streaming | D-185 | |
 | Placed sound | In 2D and 3D, with distance and pan | D-209 | |

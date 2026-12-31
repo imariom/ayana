@@ -369,20 +369,46 @@ std::vector<char32_t> codepoints(std::string_view utf8);
 std::string toUtf8(const std::vector<char32_t>& cps, usize from, usize to);
 vec4 intersectClip(vec4 a, vec4 b);
 
+// What an element is cut to: a box on the screen, and one more rectangle that's turned (the innermost of those: what several, each turned
+// differently, would leave together isn't a rectangle).
+struct Clip {
+    vec4 box{0, 0, -1, -1}; // width < 0: none, as below
+    vec4 rect{0, 0, -1, -1};
+    UiTurn turn;
+
+    Clip with(vec4 r, const UiTurn& t) const {
+        Clip out = *this;
+        if (t.none()) {
+            out.box = intersectClip(box, r);
+            return out;
+        }
+        if (rect.z >= 0.0f && turn.v != t.v) out.box = intersectClip(out.box, uiShownBounds(rect, turn));
+        out.rect = rect.z >= 0.0f && turn.v == t.v ? intersectClip(rect, r) : r;
+        out.turn = t;
+        return out;
+    }
+    // Nothing of `r`, on an element turned by `t`, is in it for certain.
+    bool hides(vec4 r, const UiTurn& t) const {
+        const auto apart = [](vec4 a, vec4 b) {
+            return b.z >= 0.0f && (a.x >= b.x + b.z || a.y >= b.y + b.w || a.x + a.z <= b.x || a.y + a.w <= b.y);
+        };
+        return apart(t.none() ? r : uiShownBounds(r, t), box) || (rect.z >= 0.0f && turn.v == t.v && apart(r, rect));
+    }
+};
+
 struct Drawer {
     render::RenderWorld& out;
     render::TextureCache* textures;
     render::FontCache* fonts;
-    vec4 clip{0, 0, -1, -1}; // the scroll views' (D-110)
+    Clip clip;               // the scroll views' (D-110)
+    UiTurn turn;             // the element's
     int forceState = -1;     // the UI Designer's State preview
     float textScale = 1.0f;  // the player's (D-382)
 
     void quad(rhi::TextureHandle texture, vec4 rect, vec4 uv, vec4 color, render::SpriteFilter filter) {
         if (rect.z <= 0.0f || rect.w <= 0.0f || color.w <= 0.0f) return;
-        if (clip.z >= 0.0f && (rect.x >= clip.x + clip.z || rect.y >= clip.y + clip.w || rect.x + rect.z <= clip.x ||
-                               rect.y + rect.w <= clip.y))
-            return; // scrolled out of view
-        out.ui.push_back({texture, rect, uv, color, clip, filter});
+        if (clip.hides(rect, turn)) return; // scrolled out of view
+        out.ui.push_back({.texture = texture, .rect = rect, .uv = uv, .color = color, .clip = clip.box, .filter = filter, .turnedClip = clip.rect, .clipTurn = clip.turn.v});
     }
 
     void image(const UiImage& img, vec4 px, float scale, const UiButton* button = nullptr) {
@@ -601,8 +627,8 @@ struct Drawer {
     void textInput(const UiText& t, UiTextInput& in, vec4 px, float scale) {
         render::FontCache::Entry* entry = fontFor(t);
         if (!entry) return;
-        const vec4 saved = clip;
-        clip = intersectClip(clip, px);
+        const Clip saved = clip;
+        clip = clip.with(px, turn);
         if (in.text.empty() && !in.editing) {
             UiText hint = t;
             hint.text = in.placeholder;
@@ -748,8 +774,8 @@ struct Drawer {
             shown = cut(best);
             layout = layoutOf(shown);
         }
-        const vec4 saved = clip;
-        if (t.overflow != UiTextOverflow::Visible) clip = intersectClip(clip, px);
+        const Clip saved = clip;
+        if (t.overflow != UiTextOverflow::Visible) clip = clip.with(px, turn);
         // Every glyph in the atlas first, so each page's texture is made once this frame.
         std::vector<const render::AtlasGlyph*> glyphs;
         glyphs.reserve(layout.glyphs.size());
@@ -911,10 +937,50 @@ vec2 layoutContentSize(const UiLayout& l, const std::vector<vec2>& sizes) {
     return {content.x + l.padding.x + l.padding.z, content.y + l.padding.y + l.padding.w};
 }
 
+// --- Turned elements (9.1, D-440) ---
+
+UiTurn UiTurn::about(vec2 point, float degrees) {
+    const float a = -degrees * 3.14159265f / 180.0f; // y goes down here
+    UiTurn t{{std::cos(a), std::sin(a), 0.0f, 0.0f}};
+    const vec2 moved = t.shown(point);
+    t.v.z = point.x - moved.x;
+    t.v.w = point.y - moved.y;
+    return t;
+}
+
+UiTurn UiTurn::then(const UiTurn& outer) const {
+    if (outer.none()) return *this;
+    if (none()) return outer;
+    const vec2 move = outer.shown({v.z, v.w});
+    return {{v.x * outer.v.x - v.y * outer.v.y, v.y * outer.v.x + v.x * outer.v.y, move.x, move.y}};
+}
+
+vec4 uiShownBounds(vec4 r, const UiTurn& turn) {
+    if (turn.none()) return r;
+    const vec2 c = turn.shown({r.x + r.z * 0.5f, r.y + r.w * 0.5f});
+    const float cs = std::abs(turn.v.x), sn = std::abs(turn.v.y);
+    const float w = r.z * cs + r.w * sn, h = r.z * sn + r.w * cs;
+    return {c.x - w * 0.5f, c.y - h * 0.5f, w, h};
+}
+
+vec2 uiShownCenter(const UiRect& r) {
+    return UiTurn{r.turned}.shown({r.screenRect.x + r.screenRect.z * 0.5f, r.screenRect.y + r.screenRect.w * 0.5f});
+}
+
+namespace {
+
+// How far a tween turns its element now. Someone who asked for less motion sees none of it (D-382).
+float tweenAngle(const Scene& scene, EntityId e, bool still) {
+    const UiTween* tw = still ? nullptr : scene.get<UiTween>(e);
+    return tw ? uiTweenEffect(*tw).angle : 0.0f;
+}
+
+} // namespace
+
 // --- Tweens (polish 3.25) ---
 
 bool UiTweenEffect::identity() const {
-    return offset.x == 0.0f && offset.y == 0.0f && scale.x == 1.0f && scale.y == 1.0f && alpha == 1.0f && tint == vec4{1, 1, 1, 1};
+    return offset.x == 0.0f && offset.y == 0.0f && scale.x == 1.0f && scale.y == 1.0f && angle == 0.0f && alpha == 1.0f && tint == vec4{1, 1, 1, 1};
 }
 
 float uiEase(UiEase ease, float t) {
@@ -965,6 +1031,7 @@ UiTweenEffect uiTweenEffect(const UiTween& tween) {
             fx.scale = {fx.scale.x * sc.x, fx.scale.y * sc.y};
             break;
         }
+        case UiTweenProperty::Rotate: fx.angle += tr.fromAngle + (tr.toAngle - tr.fromAngle) * e; break;
         case UiTweenProperty::Fade: fx.alpha *= tr.fromAlpha + (tr.toAlpha - tr.fromAlpha) * e; break;
         case UiTweenProperty::Color: fx.tint = fx.tint * (tr.fromColor + (tr.toColor - tr.fromColor) * e); break;
         }
@@ -1093,14 +1160,28 @@ float sliderValueAt(const UiSlider& s, vec4 r, vec2 p) {
     return sliderClamp(s, s.min + std::clamp(t, 0.0f, 1.0f) * (s.max - s.min));
 }
 
+namespace {
+// Whether an element's rectangle, as it's shown, has `point` (screen pixels) in it.
+bool shownAt(const UiRect& r, vec2 point) {
+    const vec2 p = UiTurn{r.turned}.laidOut(point);
+    return p.x >= r.screenRect.x && p.x < r.screenRect.x + r.screenRect.z && p.y >= r.screenRect.y && p.y < r.screenRect.y + r.screenRect.w;
+}
+} // namespace
+
 vec4 uiClip(const Scene& scene, EntityId e) {
     vec4 clip{0, 0, -1, -1};
     for (EntityId at = scene.parent(e); at != kNoEntity && scene.exists(at); at = scene.parent(at)) {
         if (scene.has<UiScrollView>(at) && canvasOf(scene, at) != at)
-            if (const UiRect* r = scene.get<UiRect>(at)) clip = intersectClip(clip, r->screenRect);
+            if (const UiRect* r = scene.get<UiRect>(at)) clip = intersectClip(clip, uiShownBounds(r->screenRect, {r->turned}));
         if (!scene.has<UiRect>(at)) break;
     }
     return clip;
+}
+
+bool uiShownThrough(const Scene& scene, EntityId e, vec2 point) {
+    for (EntityId at = scene.parent(e); at != kNoEntity && scene.exists(at) && scene.has<UiRect>(at); at = scene.parent(at))
+        if (scene.has<UiScrollView>(at) && canvasOf(scene, at) != at && !shownAt(*scene.get<UiRect>(at), point)) return false;
+    return true;
 }
 
 bool hiddenByToggle(const Scene& scene, EntityId e) { return hiddenBy(scene, offCheckmarks(scene), e); }
@@ -1150,8 +1231,7 @@ std::vector<EntityId> selectables(const Scene& scene, const std::vector<EntityId
 }
 
 vec2 center(const Scene& s, EntityId e) {
-    const vec4 r = s.get<UiRect>(e)->screenRect;
-    return {r.x + r.z * 0.5f, r.y + r.w * 0.5f};
+    return uiShownCenter(*s.get<UiRect>(e));
 }
 
 // The nearest selectable from `from` in direction `dir`: ahead of it, weighing sideways distance double.
@@ -1189,7 +1269,6 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         for (const EntityId e : order) {
             const UiImage* img = scene.get<UiImage>(e);
             const bool blocks = (img && img->enabled) || scene.has<UiButton>(e);
-            const vec4 r = scene.get<UiRect>(e)->screenRect;
             // The pointer in this element's canvas's terms: the screen's, or through the camera for a world canvas
             // (3.27; without the camera, world UI isn't hit).
             vec2 ptr = in.pointer;
@@ -1202,9 +1281,8 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
                     ptr = {((w.x - o.x) * cv->pixelsPerUnit + cv->resolution.x * 0.5f) * kWorldUiScale,
                            (-(w.y - o.y) * cv->pixelsPerUnit + cv->resolution.y * 0.5f) * kWorldUiScale};
                 }
-            const auto inside = [&](vec4 q) { return ptr.x >= q.x && ptr.x < q.x + q.z && ptr.y >= q.y && ptr.y < q.y + q.w; };
-            if (!blocks || !inside(r)) continue;
-            if (const vec4 clip = uiClip(scene, e); clip.z >= 0.0f && !inside(clip)) continue; // scrolled out of view
+            if (!blocks || !shownAt(*scene.get<UiRect>(e), ptr)) continue;
+            if (!uiShownThrough(scene, e, ptr)) continue; // scrolled out of view
             hit = e;
         }
     out.pointerOverUi = hit != kNoEntity;
@@ -1227,12 +1305,14 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         }
     if (scrollUnder == kNoEntity && in.pointerInside)
         for (const EntityId e : order)
-            if (scene.has<UiScrollView>(e)) {
-                const vec4 r = scene.get<UiRect>(e)->screenRect;
-                if (in.pointer.x >= r.x && in.pointer.x < r.x + r.z && in.pointer.y >= r.y && in.pointer.y < r.y + r.w) scrollUnder = e;
-            }
+            if (scene.has<UiScrollView>(e) && shownAt(*scene.get<UiRect>(e), in.pointer)) scrollUnder = e;
     const auto clampScroll = [](UiScrollView& sv) {
         sv.scroll = {std::clamp(sv.scroll.x, 0.0f, sv.maxScroll.x), std::clamp(sv.scroll.y, 0.0f, sv.maxScroll.y)};
+    };
+    // The pointer where an element would be without its turn: what's worked out from its rectangle uses this.
+    const auto pointerOn = [&](EntityId e, vec2 p) {
+        const UiRect* r = scene.get<UiRect>(e);
+        return r ? UiTurn{r->turned}.laidOut(p) : p;
     };
     const auto scaleOf = [&](EntityId e) {
         const UiCanvas* c = scene.get<UiCanvas>(canvasOf(scene, e));
@@ -1260,12 +1340,12 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         }
         if (!in.down) sv->armed = sv->dragging = false;
         if (sv->armed && !sv->dragging) {
-            const vec2 moved = in.pointer - sv->dragPointer;
+            const vec2 moved = pointerOn(e, in.pointer) - pointerOn(e, sv->dragPointer);
             const float along = (sv->horizontal ? std::abs(moved.x) : 0.0f) + (sv->vertical ? std::abs(moved.y) : 0.0f);
             if (along >= 8.0f) sv->dragging = true;
         }
         if (sv->dragging) {
-            const vec2 moved = (in.pointer - sv->dragPointer) / scaleOf(e);
+            const vec2 moved = (pointerOn(e, in.pointer) - pointerOn(e, sv->dragPointer)) / scaleOf(e);
             if (sv->horizontal) sv->scroll.x = sv->dragScroll.x - moved.x;
             if (sv->vertical) sv->scroll.y = sv->dragScroll.y - moved.y;
             clampScroll(*sv);
@@ -1305,7 +1385,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             UiSlider* sl = scene.get<UiSlider>(e);
             const UiButton* b = scene.get<UiButton>(e);
             if (!sl || !b || !b->enabled || !b->pressed) continue;
-            const float v = sliderValueAt(*sl, scene.get<UiRect>(e)->screenRect, in.pointer);
+            const float v = sliderValueAt(*sl, scene.get<UiRect>(e)->screenRect, pointerOn(e, in.pointer));
             if (v != sl->value) {
                 sl->value = v;
                 changed.push_back(e);
@@ -1330,7 +1410,7 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
             const vec4 track = scene.get<UiRect>(e)->rect;
             const vec2 h = scrollbarHandle(scene, *sb, track) * k; // screen pixels
             const float trackStart = (axis ? track.y : track.x) * k, trackLen = (axis ? track.w : track.z) * k;
-            const float at = in.pointer[axis];
+            const float at = pointerOn(e, in.pointer)[axis];
             if (in.pressed) {
                 sb->dragging = true;
                 sb->grab = at >= h.x && at <= h.x + h.y ? at - h.x : h.y * 0.5f; // on the handle, or centre it there
@@ -1358,21 +1438,22 @@ UiFrame updateUiInput(Scene& scene, const UiInput& in) {
         UiTextInput* ti = scene.get<UiTextInput>(e);
         if (!ti) continue;
         const UiButton* b = scene.get<UiButton>(e);
+        const vec2 pointer = pointerOn(scene.exists(ti->textElement) ? ti->textElement : e, in.pointer);
         if (in.pressed && !pressOnKeyboard) {
             const bool was = ti->editing;
             ti->editing = e == target;
             if (ti->editing) {
                 ti->clickPending = true;
                 ti->clickExtend = was && in.edit.shift;
-                ti->clickX = in.pointer.x;
-                ti->clickY = in.pointer.y;
+                ti->clickX = pointer.x;
+                ti->clickY = pointer.y;
                 ti->blink = 0.0f;
             }
         } else if (ti->editing && b && b->pressed && in.down) {
             ti->clickPending = true; // dragging: the caret follows, the anchor stays
             ti->clickExtend = true;
-            ti->clickX = in.pointer.x;
-            ti->clickY = in.pointer.y;
+            ti->clickX = pointer.x;
+            ti->clickY = pointer.y;
         }
         if (!b || !b->enabled || !scene.isActiveInHierarchy(e)) ti->editing = false;
         if (ti->editing) editingNow = e;
@@ -1768,8 +1849,20 @@ vec4 parentRect(const Scene& scene, EntityId e) {
     return {};
 }
 
+vec2 uiPivotPoint(const UiRect& r, vec4 parent) {
+    const vec4 at = layoutRect(r, parent);
+    return {at.x + at.z * r.pivot.x, at.y + at.w * r.pivot.y};
+}
+
+void uiKeepShown(UiRect& r, vec4 parent, vec2 pivotWas) {
+    if (r.rotation == 0.0f) return;
+    const vec2 moved = pivotWas - uiPivotPoint(r, parent);
+    r.position += moved - UiTurn::about({0.0f, 0.0f}, r.rotation).shown(moved);
+}
+
 void setAnchors(UiRect& r, vec4 parent, vec2 anchorMin, vec2 anchorMax, vec2 pivot) {
     const vec4 now = layoutRect(r, parent);
+    const vec2 pivotWas = uiPivotPoint(r, parent);
     r.anchorMin = anchorMin;
     r.anchorMax = anchorMax;
     r.pivot = pivot;
@@ -1785,6 +1878,7 @@ void setAnchors(UiRect& r, vec4 parent, vec2 anchorMin, vec2 anchorMax, vec2 piv
             r.position[axis] = start + width * pivot[axis] - a0;
         }
     }
+    uiKeepShown(r, parent, pivotWas);
 }
 
 std::span<const AnchorPreset> anchorPresets() {
@@ -1881,8 +1975,10 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
         vec4 rect;
         float scale;
         EntityId canvas;
-        vec4 clip{0, 0, -1, -1}; // screen pixels; width < 0: none
+        Clip clip = {}; // screen pixels
+        UiTurn turn = {};
     };
+    const bool still = only == kNoEntity && accessibility().reduceMotion;
     std::unordered_map<u64, Placed> placed;
     std::vector<std::pair<i32, std::vector<EntityId>>> canvases; // order, its elements in Hierarchy order
     std::unordered_map<u64, usize> canvasIndex;
@@ -1924,6 +2020,7 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
             if (UiRect* r = scene.get<UiRect>(e)) {
                 r->rect = rect;
                 r->screenRect = scaled(rect, canvas->scale);
+                r->turned = UiTurn{}.v; // a canvas is the screen: it isn't turned
             }
             canvasIndex[e.bits()] = canvases.size();
             canvases.push_back({canvas->order, {}});
@@ -2006,10 +2103,14 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
         }
         r->screenRect = scaled(r->rect, p.scale);
         // Under a scroll view: clipped to it.
-        const vec4 clip = scene.has<UiScrollView>(parent) && canvasOf(scene, parent) != parent
-                              ? intersectClip(p.clip, scaled(p.rect, p.scale))
+        const Clip clip = scene.has<UiScrollView>(parent) && canvasOf(scene, parent) != parent
+                              ? p.clip.with(scaled(p.rect, p.scale), p.turn)
                               : p.clip;
-        placed[e.bits()] = {r->rect, p.scale, p.canvas, clip};
+        UiTurn turn = p.turn;
+        if (const float angle = r->rotation + tweenAngle(scene, e, still); angle != 0.0f)
+            turn = UiTurn::about({r->screenRect.x + r->screenRect.z * r->pivot.x, r->screenRect.y + r->screenRect.w * r->pivot.y}, angle).then(p.turn);
+        r->turned = turn.v;
+        placed[e.bits()] = {r->rect, p.scale, p.canvas, clip, turn};
         canvases[canvasIndex.at(p.canvas.bits())].second.push_back(e);
     }
     if (!out) return;
@@ -2024,7 +2125,6 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
         if (const UiKeyboard* k = scene.get<UiKeyboard>(e); k && k->open) keyboardShift = k->shift;
     draw.forceState = std::clamp(forceState, -1, 4);
     if (only == kNoEntity) draw.textScale = accessibility().textScale; // the UI Designer shows it as it's designed
-    const bool still = only == kNoEntity && accessibility().reduceMotion;
     // The button an element belongs to (itself, or the nearest above it): its state's text color and scale.
     const auto buttonOf = [&](EntityId e) -> std::pair<EntityId, const UiButton*> {
         for (EntityId at = e; at != kNoEntity && scene.has<UiRect>(at); at = scene.parent(at))
@@ -2040,6 +2140,7 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
             const Placed& p = placed.at(e.bits());
             const vec4 px = scaled(p.rect, p.scale);
             draw.clip = p.clip;
+            draw.turn = p.turn;
             const auto [buttonEntity, button] = buttonOf(e);
             const int state = !button ? 0 : draw.forceState >= 0 && button->enabled ? draw.forceState : buttonState(*button);
             const usize firstQuad = out->ui.size();
@@ -2052,6 +2153,18 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
                     draw.image(shown, px, p.scale, scene.get<UiButton>(e));
                 } else {
                     draw.image(*img, px, p.scale, scene.get<UiButton>(e));
+                }
+                // Where the picture ends, which is smoothed when it's turned: not where its parts meet (Sliced, Tiled).
+                if (!p.turn.none() && firstQuad < out->ui.size()) {
+                    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+                    for (usize qi = firstQuad; qi < out->ui.size(); ++qi) {
+                        const vec4 q = out->ui[qi].rect;
+                        x0 = std::min(x0, q.x), y0 = std::min(y0, q.y), x1 = std::max(x1, q.x + q.z), y1 = std::max(y1, q.y + q.w);
+                    }
+                    for (usize qi = firstQuad; qi < out->ui.size(); ++qi) {
+                        const vec4 q = out->ui[qi].rect;
+                        out->ui[qi].edges = static_cast<u8>((q.x < x0 + 0.01f ? 1 : 0) | (q.y < y0 + 0.01f ? 2 : 0) | (q.x + q.z > x1 - 0.01f ? 4 : 0) | (q.y + q.w > y1 - 0.01f ? 8 : 0));
+                    }
                 }
             }
             if (const UiText* t = scene.get<UiText>(e); t && t->enabled) {
@@ -2069,38 +2182,49 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
                     draw.text(*t, px, p.scale);
                 }
             }
-            // The button's scale, from its centre, for everything on it.
+            // From the element up, what each one does to all that's on it: a button's scale and a tween's (3.25), from the middle; its turn, around
+            // its pivot (D-440); a tween's move, fade and tint.
             const float k = !button ? 1.0f : draw.forceState >= 0 ? buttonScale(*button, state) : button->scaleNow;
-            if (k != 1.0f && placed.contains(buttonEntity.bits())) {
-                const Placed& bp = placed.at(buttonEntity.bits());
-                const vec4 br = scaled(bp.rect, bp.scale);
-                const vec2 c{br.x + br.z * 0.5f, br.y + br.w * 0.5f};
-                for (usize qi = firstQuad; qi < out->ui.size(); ++qi) {
-                    vec4& q = out->ui[qi].rect;
-                    q = {c.x + (q.x - c.x) * k, c.y + (q.y - c.y) * k, q.z * k, q.w * k};
-                }
-            }
-            // Tweens on it and above it (3.25), the nearest first: move, scale from the tweened element's centre,
-            // fade, tint.
             if (firstQuad < out->ui.size())
-                for (EntityId at = e; at != kNoEntity && scene.has<UiRect>(at); at = scene.parent(at)) {
+                for (EntityId at = e; at != kNoEntity && at != p.canvas && scene.has<UiRect>(at) && placed.contains(at.bits()); at = scene.parent(at)) {
                     const UiTween* tw = scene.get<UiTween>(at);
-                    if (!tw) continue;
-                    UiTweenEffect fx = uiTweenEffect(*tw);
+                    UiTweenEffect fx = tw ? uiTweenEffect(*tw) : UiTweenEffect{};
                     if (still) { // it still fades
                         fx.offset = {};
                         fx.scale = {1.0f, 1.0f};
+                        fx.angle = 0.0f;
                     }
-                    if (fx.identity() || !placed.contains(at.bits())) continue;
+                    const UiRect& rect = *scene.get<UiRect>(at);
+                    if (at == buttonEntity) fx.scale = fx.scale * k;
+                    const float angle = rect.rotation + fx.angle;
+                    if (fx.identity() && angle == 0.0f) continue;
                     const Placed& tp = placed.at(at.bits());
                     const vec4 tr = scaled(tp.rect, tp.scale);
                     const vec2 c{tr.x + tr.z * 0.5f, tr.y + tr.w * 0.5f};
+                    const vec2 pivot{tr.x + tr.z * rect.pivot.x, tr.y + tr.w * rect.pivot.y};
+                    const UiTurn turn = angle != 0.0f ? UiTurn::about(pivot, angle) : UiTurn{};
                     const vec2 move = fx.offset * tp.scale;
                     const vec4 tint = toLinear(fx.tint);
                     for (usize qi = firstQuad; qi < out->ui.size(); ++qi) {
                         render::UiQuad& q = out->ui[qi];
-                        q.rect = {c.x + (q.rect.x - c.x) * fx.scale.x + move.x, c.y + (q.rect.y - c.y) * fx.scale.y + move.y,
-                                  q.rect.z * fx.scale.x, q.rect.w * fx.scale.y};
+                        // A quad that's turned already grows along its own sides (scaled unevenly it would lean, which it can't).
+                        vec2 size = fx.scale;
+                        if (q.rotation != 0.0f && size.x != size.y) {
+                            const float cs = std::cos(q.rotation), sn = std::sin(q.rotation);
+                            size = {std::hypot(cs * fx.scale.x, sn * fx.scale.y), std::hypot(sn * fx.scale.x, cs * fx.scale.y)};
+                        }
+                        const vec2 middle{q.rect.x + q.rect.z * 0.5f, q.rect.y + q.rect.w * 0.5f};
+                        const vec2 to = turn.shown({c.x + (middle.x - c.x) * fx.scale.x, c.y + (middle.y - c.y) * fx.scale.y}) + move;
+                        if (angle == 0.0f && q.rotation == 0.0f) {
+                            q.rect = {c.x + (q.rect.x - c.x) * fx.scale.x + move.x, c.y + (q.rect.y - c.y) * fx.scale.y + move.y,
+                                      q.rect.z * fx.scale.x, q.rect.w * fx.scale.y};
+                        } else {
+                            q.rect.z *= size.x;
+                            q.rect.w *= size.y;
+                            q.rect.x = to.x - q.rect.z * 0.5f;
+                            q.rect.y = to.y - q.rect.w * 0.5f;
+                            q.rotation -= angle * 3.14159265f / 180.0f;
+                        }
                         q.color = {q.color.x * tint.x, q.color.y * tint.y, q.color.z * tint.z, q.color.w * tint.w * fx.alpha};
                     }
                 }
@@ -2120,6 +2244,7 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
                 sd.texture = q.texture;
                 sd.center = {at.x + (q.rect.x + q.rect.z * 0.5f - half.x) / k, at.y - (q.rect.y + q.rect.w * 0.5f - half.y) / k};
                 sd.size = {q.rect.z / k, q.rect.w / k};
+                sd.rotation = -q.rotation; // y goes up there
                 sd.depth = depth;
                 sd.uvRect = q.uv;
                 sd.color = q.color;

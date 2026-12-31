@@ -9,6 +9,7 @@ Hub and press Play, or `ayana-player --project samples/MarketDay`. **WASD** walk
 * **The shopper walks on the same Navigation Mesh,** so the crowd makes way. **Avoid** is off for the shopper alone: a player wants to go where the stick points.
 * **The Navigation Mesh is a file,** `Scenes/Main.navmesh`. Without one it's made when the game starts, which takes a moment. After moving a stall, press **Build** in its Inspector.
 * **People are made a few in each frame,** behind a black screen that then fades away. A script that works for a second without a break is stopped, and on a slow computer a whole crowd at once can take that long.
+* **The list hangs a little crooked,** by its Rotation, and a stamp lands on it when everything is bought: a UI Tween with Scale, Rotate and Fade (D-440).
 * **The settings** are `Scripts/settings.lua`: text size, interface size, captions, less motion and colors. One line hands each to the engine, and one keeps it in the save, so they're there in the next game.
 * **Captions come from the sounds:** the bell, the fountain and the crowd have a **Caption** on their Audio Source. The keepers' calls are only captions, with the stall's name as the speaker.
 * **Less motion** keeps the picture still when the tower's bell strikes, six seconds after the start and every 40 after that. The script doesn't ask: `camera.shake` knows.

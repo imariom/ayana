@@ -889,6 +889,43 @@ void EditorApp::debugUiDesigner(u64 frame) {
         const ImVec2 now = at({600, 700});
         check(at({700, 700}).x - now.x > wide * 1.3f && std::abs(now.x - mark.x) < 2.0f && std::abs(now.y - mark.y) < 2.0f,
               "ui-designer: the wheel zooms where the mouse is");
+    }
+    // D-440: turned by hand from just outside a corner, then made larger at a corner while the opposite one stays where it's seen.
+    static math::vec2 held{};
+    const auto corner = [&](float x, float y) {
+        const scene::UiRect& r = *m_scene.get<scene::UiRect>(panel);
+        const math::vec4 s = r.screenRect;
+        return scene::UiTurn{r.turned}.shown({s.x + s.z * x, s.y + s.w * y});
+    };
+    const auto seen = [&](math::vec2 pixel) { return at(pixel / m_scene.get<scene::UiCanvas>(scene::canvasOf(m_scene, panel))->scale); };
+    if (frame == 180) io.AddMouseWheelEvent(0.0f, -3.0f);
+    if (frame == 184) m_ctx.selectOnly(panel);
+    if (frame == 188) {
+        const math::vec2 around = m_scene.get<scene::UiRect>(panel)->pivot;
+        const ImVec2 pivot = seen(corner(around.x, around.y)), c = seen(corner(1.0f, 1.0f));
+        from = {c.x + 12.0f, c.y + 12.0f};
+        const ImVec2 v{from.x - pivot.x, from.y - pivot.y};
+        const float cs = std::cos(0.34906585f), sn = std::sin(0.34906585f); // 20 degrees, counter-clockwise
+        to = {pivot.x + v.x * cs + v.y * sn, pivot.y - v.x * sn + v.y * cs};
+    }
+    drag(190, from, to);
+    if (frame == 210) {
+        const float turned = m_scene.get<scene::UiRect>(panel)->rotation;
+        check(std::abs(turned - 20.0f) <= 1.0f && lastStep() == "Turn UI Element", std::format("ui-designer: dragging outside a corner turns it ({:.0f} degrees, '{}')", turned, lastStep()));
+        held = corner(1.0f, 1.0f);
+        from = seen(corner(0.0f, 0.0f));
+        to = {from.x - 24.0f, from.y - 8.0f};
+    }
+    drag(212, from, to);
+    if (frame == 234) {
+        const math::vec2 now = corner(1.0f, 1.0f);
+        check(std::abs(now.x - held.x) < 1.0f && std::abs(now.y - held.y) < 1.0f && lastStep() == "Resize UI Element" && m_scene.get<scene::UiRect>(panel)->size.x > 620.0f,
+              std::format("ui-designer: a turned one grows at the corner that's dragged, and the opposite one stays ({:.1f}, {:.1f} to {:.1f}, {:.1f})", held.x, held.y, now.x, now.y));
+        m_commands.undo();
+    }
+    if (frame == 236) m_commands.undo();
+    if (frame == 240) {
+        check(m_scene.get<scene::UiRect>(panel)->rotation == 0.0f, "ui-designer: undone, it's level again");
         ui::collectDebugRects(nullptr);
         endCheck();
         return;

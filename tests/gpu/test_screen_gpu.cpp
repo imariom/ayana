@@ -355,3 +355,43 @@ TEST_CASE("color filter: the finished picture and its UI, through a matrix (D-38
     s.world.colorFilter.reset();
     CHECK(apart(plain, s.draw(64, 64)) == 0.0);
 }
+
+TEST_CASE("game UI: a turned quad with smooth edges, and one clipped by a turned rectangle (D-440)") {
+    Stage s;
+    if (!s.ok) return;
+    const u8 white[4] = {255, 255, 255, 255};
+    const auto texture = s.device->createTexture({.width = 1, .height = 1, .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled, .initialData = white});
+    s.world.clearColor = {0, 0, 0};
+    const auto lit = [](const Picture& p, int from) {
+        usize n = 0;
+        for (const auto& q : p.p) n += q[1] >= from;
+        return n;
+    };
+    constexpr u32 kSize = 100;
+    render::UiQuad quad{.texture = texture, .rect = {20, 40, 60, 20}, .color = {1, 1, 1, 1}, .edges = 15};
+    s.world.ui = {quad};
+    const Picture level = s.draw(kSize, kSize);
+    CHECK(lit(level, 1) == 60 * 20);
+    CHECK(lit(level, 250) == 60 * 20); // not turned: exactly its pixels, whatever its edges
+    s.world.ui[0].rotation = 3.14159265f / 2;
+    const Picture upright = s.draw(kSize, kSize);
+    CHECK(upright.green(50, 25) > 250);
+    CHECK(upright.green(25, 50) < 5);
+    // Clockwise by 30 degrees: down on the right. As much light as before, with some pixels in between on its edges.
+    s.world.ui[0].rotation = 3.14159265f / 6;
+    const Picture leaning = s.draw(kSize, kSize);
+    CHECK(leaning.green(71, 62) > 250);
+    CHECK(leaning.green(71, 38) < 5);
+    CHECK(lit(leaning, 128) > 1100);
+    CHECK(lit(leaning, 128) < 1300);
+    CHECK(lit(leaning, 10) - lit(leaning, 245) > 80);
+    // The whole screen, seen through that rectangle: the same picture.
+    const float k = std::cos(3.14159265f / 6), n = std::sin(3.14159265f / 6);
+    s.world.ui[0] = {.texture = texture, .rect = {0, 0, kSize, kSize}, .color = {1, 1, 1, 1}, .turnedClip = {20, 40, 60, 20}, .clipTurn = {k, n, 50 - 50 * k + 50 * n, 50 - 50 * n - 50 * k}};
+    const Picture through = s.draw(kSize, kSize);
+    CHECK(unlike(leaning, through, 40) < 12);
+    CHECK(apart(leaning, through) < 1.0);
+    s.world.ui.clear();
+    s.device->waitIdle();
+    s.device->destroy(texture);
+}

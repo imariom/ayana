@@ -79,9 +79,10 @@ Sprites::Sprites(Context& ctx) : m_ctx(ctx), m_custom(ctx.device) {
     normals2D[3] = normals2D[2];
 
     // Game UI: the sprite shader onto the output format, alpha-blended, no depth (D-102).
+    const auto uiVs = ctx.shader(shaders::sprite::codes(), ShaderStage::Vertex, "vsUi", "ui.vs");
     const auto uiFs = ctx.shader(shaders::sprite::codes(), ShaderStage::Fragment, "fsUi", "ui.fs");
     const rhi::Format output[] = {ctx.outputFormat};
-    m_uiPipeline = ctx.pipeline({.vertexShader = vs,
+    m_uiPipeline = ctx.pipeline({.vertexShader = uiVs,
                                  .fragmentShader = uiFs,
                                  .setLayouts = layouts,
                                  .cullMode = rhi::CullMode::None,
@@ -413,9 +414,9 @@ void Sprites::drawUi(rhi::CommandList& cmd, const RenderWorld& world, u32 width,
                   {q.rect.z, q.rect.w},
                   {q.uv.x, q.uv.w, q.uv.z, q.uv.y},
                   {q.color.x, q.color.y, q.color.z, q.color.w},
-                  {0.0f, 0.0f},
+                  {q.rotation, 0.0f},
                   1.0f,
-                  0.0f};
+                  q.rotation != 0.0f ? static_cast<float>(q.edges) : 0.0f};
     }
     cmd.setPipeline(m_uiPipeline);
     // Pixels, y down.
@@ -428,18 +429,26 @@ void Sprites::drawUi(rhi::CommandList& cmd, const RenderWorld& world, u32 width,
         const float y1 = std::clamp(clip.y + clip.w, y0, static_cast<float>(height));
         return {static_cast<i32>(x0), static_cast<i32>(y0), static_cast<u32>(x1 - x0), static_cast<u32>(y1 - y0)};
     };
-    // Runs of quads that share a texture, filter and clip are one draw, all with one uniform block (D-146).
-    const SpriteFrameUniforms fu{proj, {-1.0f, 0.0f, 0.0f, 0.0f}};
-    const u32 offsets[1] = {m_ctx.uniforms(fu)};
+    // Runs of quads that share a texture, filter and clip are one draw, all with one uniform block (D-146), but for clips that are turned.
+    const u32 plain = m_ctx.uniforms(SpriteFrameUniforms{proj, {-1.0f, 0.0f, 0.0f, 0.0f}});
+    u32 turned = plain;
+    const UiQuad* turnedFor = nullptr;
+    const auto sameTurned = [](const UiQuad& a, const UiQuad& b) { return a.turnedClip == b.turnedClip && a.clipTurn == b.clipTurn; };
     for (u32 first = 0; first < count;) {
         const UiQuad& q = world.ui[first];
         u32 end = first + 1;
         while (end < count && world.ui[end].texture == q.texture && world.ui[end].filter == q.filter &&
-               world.ui[end].clip == q.clip)
+               world.ui[end].clip == q.clip && sameTurned(world.ui[end], q))
             ++end;
         if (q.texture) {
             const rhi::Rect sc = scissorOf(q.clip);
             if (sc.width > 0 && sc.height > 0) {
+                const bool clipped = q.turnedClip.z >= 0.0f;
+                if (clipped && !(turnedFor && sameTurned(*turnedFor, q))) {
+                    turned = m_ctx.uniforms(SpriteFrameUniforms{proj, {-1.0f, 1.0f, 0.0f, 0.0f}, q.turnedClip, q.clipTurn});
+                    turnedFor = &q;
+                }
+                const u32 offsets[1] = {clipped ? turned : plain};
                 cmd.setScissor(sc);
                 cmd.bindDescriptorSet(0, ring.set, offsets);
                 cmd.bindDescriptorSet(1, textureSet(q.texture, q.filter));

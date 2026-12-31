@@ -7,6 +7,8 @@ import common;
 struct SpriteFrame {
     float4x4 viewProj;
     float4 params; // x = alpha cutoff, y unused, zw = 1 / target size
+    float4 clip;     // vsUi only, when params.y is 1: a clip rectangle that's turned, and
+    float4 clipTurn; // how: cosine, sine and move
 };
 
 // One sprite (64 bytes, mirrors SpriteInstance in Renderer.cpp).
@@ -265,8 +267,55 @@ float3 encodeSrgb(float3 c) {
     return select(c <= 0.0031308, lo, hi);
 }
 
+struct UiOut {
+    float4 position : SV_Position;
+    float2 at : TEXCOORD0;    // 0 to 1 across the quad, a little more where an edge is smoothed
+    float2 pixel : TEXCOORD1; // on the screen
+    float4 color : COLOR;
+    nointerpolation float4 uvRect : TEXCOORD2;
+    nointerpolation float2 size : TEXCOORD3;
+    nointerpolation uint edges : TEXCOORD4;
+};
+
+// The UI's quads (D-102). One that's turned (D-440) is a pixel larger on the edges that end a shape, and fades out over it.
+[shader("vertex")]
+UiOut vsUi(uint vid : SV_VulkanVertexID) {
+    const SpriteData inst = sprites[vid / 6];
+    const float2 corners[6] = { float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 0), float2(1, 1), float2(0, 1) };
+    float2 c = corners[vid % 6];
+    const uint edges = uint(inst.normalMap + 0.5);
+    const float2 pixel = 1.0 / max(abs(inst.size), 1e-4);
+    if (c.x < 0.5 && (edges & 1) != 0) c.x -= pixel.x;
+    if (c.y < 0.5 && (edges & 2) != 0) c.y -= pixel.y;
+    if (c.x > 0.5 && (edges & 4) != 0) c.x += pixel.x;
+    if (c.y > 0.5 && (edges & 8) != 0) c.y += pixel.y;
+    const float2 local = (c - 0.5) * inst.size;
+    const float s = sin(inst.rotDepth.x), k = cos(inst.rotDepth.x);
+    UiOut o;
+    o.pixel = inst.center + float2(local.x * k - local.y * s, local.x * s + local.y * k);
+    o.position = mul(frame.viewProj, float4(o.pixel, inst.rotDepth.y, 1.0));
+    o.at = c;
+    o.color = inst.color;
+    o.uvRect = inst.uvRect;
+    o.size = abs(inst.size);
+    o.edges = edges;
+    return o;
+}
+
 [shader("fragment")]
-float4 fsUi(VSOut i) : SV_Target {
-    float4 texel = spriteTexture.Sample(spriteSampler, i.uv) * i.color;
+float4 fsUi(UiOut i) : SV_Target {
+    const float2 at = i.edges != 0 ? saturate(i.at) : i.at;
+    const float2 uv = float2(lerp(i.uvRect.x, i.uvRect.z, at.x), lerp(i.uvRect.w, i.uvRect.y, at.y));
+    float4 texel = spriteTexture.Sample(spriteSampler, uv) * i.color;
+    if ((i.edges & 1) != 0) texel.a *= saturate(i.at.x * i.size.x + 0.5);
+    if ((i.edges & 2) != 0) texel.a *= saturate(i.at.y * i.size.y + 0.5);
+    if ((i.edges & 4) != 0) texel.a *= saturate((1.0 - i.at.x) * i.size.x + 0.5);
+    if ((i.edges & 8) != 0) texel.a *= saturate((1.0 - i.at.y) * i.size.y + 0.5);
+    if (frame.params.y > 0.5) {
+        const float2 p = i.pixel - frame.clipTurn.zw;
+        const float2 q = float2(p.x * frame.clipTurn.x + p.y * frame.clipTurn.y, p.y * frame.clipTurn.x - p.x * frame.clipTurn.y) - frame.clip.xy;
+        const float2 inside = saturate(q + 0.5) * saturate(frame.clip.zw - q + 0.5);
+        texel.a *= inside.x * inside.y;
+    }
     return float4(encodeSrgb(saturate(texel.rgb)), texel.a);
 }

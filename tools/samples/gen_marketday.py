@@ -143,6 +143,7 @@ end
 function on_start(self)
     map, stalls = scene.find("Navigation"), scene.find_all("Stall")
     game.state.bought = 0
+    ui.show("Stamp", false)
     show_list()
 end
 
@@ -154,6 +155,7 @@ local function buy(self, thing)
     captions.show("[coins clink]")
     if game.state.bought == #LIST then
         ui.set_text("Say", "That's all of it. A good market day!")
+        ui.show("Stamp")
         print("The list is done")
     else
         ui.set_text("Say", thing .. ": in the basket")
@@ -450,9 +452,13 @@ def menu():
         yield s.entity(name, where, image(LIGHT), f"  UiButton {{ hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) {call('onClick', function)} }}", parent=parent)
         yield s.entity(f"{name} Label" if name != "Next Colors" else "Colors Label", whole, label(text, 20, "Center"), parent=name)
     yield s.entity("Interface", "  UiCanvas { resolution (1280 720) order 0 }")
-    yield s.entity("List Back", rect((20, 20), (300, 250), left, left), image((0.09, 0.11, 0.17, 0.72)), parent="Interface")
+    # The list hangs a little crooked, and is stamped when it's done (D-440).
+    tilted = lambda where, angle: where.replace(" position", f" rotation {num(angle)} position")
+    yield s.entity("List Back", tilted(rect((30, 36), (300, 250), left, left), 2.5), image((0.09, 0.11, 0.17, 0.72)), parent="Interface")
     yield s.entity("List Title", rect((18, 12), (264, 40), left, left), label("Shopping list", 22, color=GOLD), parent="List Back")
     yield s.entity("List", rect((18, 58), (270, 182), left, left), label("", 18, up="Top"), parent="List Back")
+    yield s.entity("Stamp", tilted(rect((-42, -14), (150, 50), (1, 1)), 14), image(GOLD), "  UiTween { tracks [ { property Scale from (2.2 2.2) to (1 1) duration 0.35 ease Out } { property Rotate fromAngle 40 toAngle 0 duration 0.35 ease Out } { property Fade fromAlpha 0 toAlpha 1 duration 0.2 } ] }", parent="List Back")
+    yield s.entity("Stamp Label", whole, label("ALL DONE", 20, "Center", color=(0.09, 0.11, 0.17, 1)).replace("shadowColor (0 0 0 0.6)", "shadowColor (0 0 0 0)"), parent="Stamp")
     yield s.entity("Say", rect((0, 80), (640, 60), (0.5, 0), (0.5, 0.5)), label("", 24, "Center"), parent="Interface")
     yield s.entity("Hint", rect((-20, -16), (420, 34), (1, 1), (1, 1)), label("WASD: walk     E: buy     Tab: settings", 16, "Right"), parent="Interface")
     yield from button("Open Settings", "Settings", rect((-20, 20), (150, 48), (1, 0), (1, 0)), "Interface", "toggle")

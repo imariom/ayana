@@ -25,6 +25,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 6](#milestone-6-tools-and-reach) | Tools and reach: making levels and materials, more platforms and players | Done 2026-12-28 |
 | [Milestone 7](#milestone-7-together-and-extended) | Together and extended: multiplayer, packages and mods, enemies that think, gameplay parts | Done 2026-12-30 |
 | [Milestone 8](#milestone-8-writing-games-in-ayana) | Writing games in Ayana: a code editor for Lua, C# and C++, and visual scripting | Done 2026-12-31 |
+| [Milestone 9](#milestone-9-what-is-seen) | What is seen: the visual gaps of FEATURES.md, in UI, water, weather, light, characters and terrain | Started 2026-12-31 |
 | [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | In [FEATURES.md](FEATURES.md#part-2-still-to-build) |
 
 **One feature, one task, one place.** When a feature of FEATURES.md is started, its tasks go in a milestone here. Each task says:
@@ -1035,6 +1036,131 @@ waits 0.3 to 1 s for C# and 1.9 s for C++, with the window frozen. Lua, C# and C
 - [x] **F.4 Preparing while the Hub shows** `[M]` (D-437): sound, .NET and the other renderers. A project's code never runs before it's opened
 - [x] **F.5 More kept on disk** `[M]` (D-438): Vulkan's pipelines. Direct3D 12's wait for a real card's numbers; virtual geometry and the templates' pictures didn't need it
 - [x] **F.6 Limits in CI** `[S]` (D-439): the editor's start, first and later, on macOS
+
+## Milestone 9: what is seen
+
+Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees, the first five in the owner's order. The order, and what was decided:
+[docs/milestones/seen-plan.md](docs/milestones/seen-plan.md).
+
+- [ ] **9.1 Game UI: turned elements, complex scripts, color emoji** `[2D]` `[3D]` `[L]`
+  - Why: livelier screens, and games in any language
+  - Current state: a is done (D-440). Text is one glyph for one character, left to right; glyphs are gray
+  - Done when: a menu in Arabic and one in Hindi read right, an emoji shows in color, and a turned button is clicked where it's seen
+  - Depends on: none
+  - Approach: a turn in UI Rect; HarfBuzz and SheenBidi; the font's own color pictures
+  - [x] a. Turned elements: Rotation, a Rotate track in UI Tween, clicks and clipping that follow, and turning by hand in the UI Designer (D-440)
+  - [ ] b. Right-to-left and complex scripts
+  - [ ] c. Color emoji, from a font the game brings
+
+- [ ] **9.2 Water: foam, and fluids that meet colliders** `[3D]` `[L]`
+  - Why: shores that look alive, and liquid that fills a cup
+  - Current state: Water 3D and Fluid (D-294)
+  - Done when: foam shows at a shore and behind what moves, and a poured fluid stays in a cup made of colliders
+  - Depends on: none
+  - Approach: foam kept on the water's own grid; colliders as distances in the fluid's shaders
+  - [ ] a. Foam
+  - [ ] b. Fluids and colliders
+
+- [ ] **9.3 Weather: tracks in snow, drops on windows, weather in 2D** `[2D]` `[3D]` `[M]`
+  - Why: a world that reacts to its weather
+  - Current state: Weather and Time (D-369), in 3D only
+  - Done when: who walks through snow leaves tracks that fill again, drops run down glass, and a 2D scene has rain, snow and fog
+  - Depends on: none
+  - Approach: to be planned with each part
+  - [ ] a. Tracks in the snow
+  - [ ] b. Drops on windows
+  - [ ] c. Weather in 2D
+
+- [ ] **9.4 Fog on particles, hair and unlit sprites** `[3D]` `[S]`
+  - Why: nothing stands out of the mist
+  - Current state: fog and beams on meshes (D-359)
+  - Done when: each is as foggy as a mesh at the same place
+  - Depends on: none
+  - Approach: the same lookup in their shaders
+
+- [ ] **9.5 Motion blur, `.cube` looks, fading between looks** `[2D]` `[3D]` `[S]`
+  - Why: a finish as in films
+  - Current state: Post Processing (D-353); each pixel's motion is there (D-271)
+  - Done when: a fast object leaves a trail, a `.cube` file colors the picture, and one look fades into another from a script
+  - Depends on: none
+  - Approach: motion for the blur; the look as tiles in one texture
+
+- [ ] **9.6 A camera into a texture, split screen, input for each player** `[2D]` `[3D]` `[M]`
+  - Why: security screens, portals, minimaps, and two players on one screen
+  - Current state: one camera draws the game
+  - Done when: a screen in the world shows another camera, and two players play with two gamepads, each in half the window
+  - Depends on: none
+  - Approach: several views in one frame
+
+- [ ] **9.7 Morph targets** `[3D]` `[M]`
+  - Why: faces that talk, blink and feel
+  - Current state: skeletons only (D-242, D-261)
+  - Done when: a glTF face changes shape from its clip, the Inspector and a script
+  - Depends on: none
+  - Approach: to be planned
+
+- [ ] **9.8 Hair and particle shadows, particles lit by lamps** `[3D]` `[M]`
+  - Why: hair and smoke belong to the scene
+  - Current state: neither casts or takes shadows (D-287, D-295)
+  - Done when: smoke is lit by a lamp and shades the floor, and hair shades a face
+  - Depends on: 9.4
+  - Approach: the lights' lists and shadow maps
+
+- [ ] **9.9 Shadows of custom shaders, outlines on see-through meshes** `[3D]` `[S]`
+  - Why: no visible errors
+  - Current state: shadows follow the mesh without its shader (D-354, D-355)
+  - Done when: a mesh that its shader bends has a bent shadow, and glass has an outline
+  - Depends on: none
+  - Approach: the shader's vertex part in the shadow pass
+
+- [ ] **9.10 Normal maps on tiles, a fixed resolution with bars** `[2D]` `[S]`
+  - Why: better light on tilemaps, and cleaner pixel art
+  - Current state: D-217, D-218, D-278
+  - Done when: a lamp shows a tile's relief, and a 320 x 180 game has bars on any window
+  - Depends on: none
+  - Approach: to be planned
+
+- [ ] **9.11 A resolution that follows the frame time** `[3D]` `[S]`
+  - Why: steady speed
+  - Current state: 3D Size is set by hand (D-363)
+  - Done when: a heavy scene holds its frame time by drawing smaller, and goes back
+  - Depends on: none
+  - Approach: the GPU's own timings
+
+- [ ] **9.12 Decals on animated characters** `[3D]` `[M]`
+  - Why: mud, wounds and wet clothes
+  - Current state: decals leave characters out (D-360)
+  - Done when: a decal stays on a character's arm as it moves
+  - Depends on: none
+  - Approach: to be planned
+
+- [ ] **9.13 2D shapes: holes, gradients, lines that change width** `[2D]` `[M]`
+  - Why: more varied vector art
+  - Current state: Shape 2D (D-379)
+  - Done when: each shows in the Inspector, and collision follows the holes
+  - Depends on: none
+  - Approach: to be planned
+
+- [ ] **9.14 Cloth from a model's own mesh, and tearing** `[3D]` `[L]`
+  - Why: real clothes
+  - Current state: rectangles of cloth (D-292)
+  - Done when: a modeled cape hangs from a character, and a flag tears where it's cut
+  - Depends on: none
+  - Approach: to be planned
+
+- [ ] **9.15 Simple far models, crowds and world cells** `[3D]` `[L]`
+  - Why: longer views at the same speed
+  - Current state: D-267, D-288, D-386
+  - Done when: the far part of each costs a fraction of what it does now, and the change isn't seen
+  - Depends on: 9.6
+  - Approach: pictures of a model from many sides
+
+- [ ] **9.16 Terrain: more layers, holes and caves** `[3D]` `[L]`
+  - Why: richer landscapes
+  - Current state: four layers, no holes (D-367)
+  - Done when: a hillside has a cave one can walk into, and eight layers
+  - Depends on: none
+  - Approach: to be planned; terrains saved before open as they are
 
 ## Backlog: good-to-have features
 

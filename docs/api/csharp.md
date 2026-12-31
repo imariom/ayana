@@ -1813,6 +1813,7 @@ Where an element is, relative to its parent's rectangle. Anchors and pivot are f
 | `Position` | `Vector2` | get, set |  |
 | `Size` | `Vector2` | get, set |  |
 | `Pivot` | `Vector2` | get, set |  |
+| `Rotation` | `float` | get, set |  |
 | `AnchorMin` | `Vector2` | get, set |  |
 | `AnchorMax` | `Vector2` | get, set |  |
 
@@ -1910,7 +1911,7 @@ On or off (D-109): a checkbox, or a radio button with a group. Pressing it (a UI
 
 ### UiTween
 
-Animates an element and everything on it (polish 3.25): moves, scales, fades and tints, drawn over where layout put it (clicks still go to that place). Before it first plays the element looks as designed; after a Once track finishes it holds its end. Plays in the game and in the UI Designer's Preview.
+Animates an element and everything on it (polish 3.25): moves, scales, turns, fades and tints, drawn over where layout put it (clicks still go to that place, turned as it's shown). Before it first plays the element looks as designed; after a Once track finishes it holds its end. Plays in the game and in the UI Designer's Preview.
 
 | Property | Type | Access | Description |
 |---|---|---|---|
