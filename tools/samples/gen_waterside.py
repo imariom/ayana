@@ -57,12 +57,12 @@ def aim(d):
 def scene() -> str:
     grass, earth, stone = (0.36, 0.48, 0.28), (0.3, 0.26, 0.2), (0.62, 0.6, 0.56)
     things = [
-        block("Lake Bed", (0, -1.75, 0), (16, 0.5, 16), earth),
+        block("Lake Bed", (0, -1.65, 0), (16, 0.7, 16), earth),
         block("Bank North", (0, -0.6, -10), (24, 1.6, 4), grass),
         block("Bank South", (0, -0.6, 10), (24, 1.6, 4), grass),
         block("Bank West", (-10, -0.6, 0), (4, 1.6, 16), grass),
         block("Bank East", (10, -0.6, 0), (4, 1.6, 16), grass),
-        entity("Lake", "  Water3D { size (16 16) resolution 128 waveSpeed 3 damping 0.35 push 1 material { baseColor (0.06 0.2 0.26) roughness 0.05 } opacity 0.82 }"),
+        entity("Lake", "  Water3D { size (16 16) resolution 128 waveSpeed 3 damping 0.35 push 1 material { baseColor (0.06 0.2 0.26) roughness 0.05 } opacity 0.82 foam 0.9 foamWidth 0.7 }"),
         entity("Raft", "  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.9 } }", "  Collider3D { size (1 1 1) }",
                "  RigidBody3D { type Kinematic }", script("Raft", "Scripts/raft.lua"), pos=(4, 0, 0), scale=(1.6, 0.35, 0.9)),
         entity("Ball", "  MeshRenderer { mesh Sphere material { baseColor (0.85 0.3 0.15) roughness 0.5 } }", "  Collider3D { shape Sphere radius 0.5 }",

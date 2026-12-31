@@ -205,6 +205,9 @@ public:
 
 private:
     void updateWater(float dt); // Water 3D's waves (D-294)
+    // How deep what has a Collider 3D is in the water at each of its n x n points, and which of them it stands on: it comes out of the water there (D-443).
+    void foamAlong(EntityId id, const Water3D& w, u32 n, std::vector<math::vec2>& out) const;
+    void waterSolids(EntityId id, const Water3D& w, u32 n, std::vector<float>& sunk, std::vector<u8>& stands) const;
     bool isFlat(EntityId id) const; // turned around z only, with its parents
     ParticleOrigin particleOrigin(EntityId id) const;
     std::vector<EntityId>& siblingsOf(EntityId parent);

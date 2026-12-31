@@ -426,7 +426,7 @@ void weathered(float3 worldPos, float3 face, inout float3 N, inout float3 albedo
 // The decals on a surface (D-360), one over the other: they change what it's made of, before it's lit. Returns the light they give off. `added`: as ObjectData
 // has it, below 0 for one that takes none.
 float3 paint(float2 pixel, float3 worldPos, float3 face, float added, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness) {
-    if (added < 0.5 && added != -1.0) weathered(worldPos, face, N, albedo, metallic, roughness); // -2: a plant, which has the weather but no decals
+    if (added < 0.5 && added != -1.0 && added != -3.0) weathered(worldPos, face, N, albedo, metallic, roughness); // -2: a plant, which has the weather but no decals; -3: water with foam
     float3 glow = float3(0.0);
     if (frame.decals.z == 0 || added < 0.0) return glow;
     const float3 right = ddx(worldPos) * exp2(frame.post.w), down = ddy(worldPos) * exp2(frame.post.w);
@@ -945,15 +945,72 @@ void rich(VSOut i) {
 #endif
 }
 
+// --- Water's foam (D-443) ---
+
+float2 scattered(float2 cell) { // a place in each cell, always the same
+    const uint2 c = uint2(int2(cell));
+    uint h = (c.x * 0x9E3779B1u) ^ (c.y * 0x85EBCA77u);
+    h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+    h ^= h >> 13;
+    return float2(h & 0xffff, h >> 16) / 65535.0;
+}
+
+// Foam as bubbles gather: thin walls between round holes. 0 in a hole to 1 on a wall.
+float bubbles(float2 at) {
+    const float2 cell = floor(at);
+    float first = 8.0, second = 8.0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+            const float2 c = cell + float2(x, y), away = c + scattered(c) - at;
+            const float d = dot(away, away);
+            if (d < first) {
+                second = first;
+                first = d;
+            } else {
+                second = min(second, d);
+            }
+        }
+    return saturate(1.0 - (sqrt(second) - sqrt(first)) * 2.2);
+}
+
+// How much of the water foam covers here. `left`: what was left by what moved; `beside`: how near something is that stands in the water.
+float foamAt(float2 pixel, float3 worldPos, float left, float beside, float width) {
+    // A shore the grid doesn't know, such as a landscape's: where what's under the water is close below it.
+    const float4 seen = mul(frame.invViewProj, float4((pixel / frame.params.yz * 2.0 - 1.0) * float2(1.0, -1.0), earlyDepth.Load(int3(int2(pixel), 0)), 1.0));
+    const float below = worldPos.y - seen.y / seen.w;
+    const float shore = max(beside, below > 0.0 ? saturate(1.0 - below / (width * 0.7)) : 0.0);
+    const float2 at = worldPos.xz;
+    const float time = frame.params.x;
+    // The shore's foam comes and goes as small waves run up it, not everywhere at once.
+    const float swell = 0.5 + 0.5 * sin(time * 1.1 - shore * 5.0 + sin(at.x * 0.9) * 1.3 + sin(at.y * 0.7) * 1.7);
+    const float share = saturate(max(shore * lerp(0.62, 1.0, swell), left));
+    if (share <= 0.01) return 0.0;
+    const float2 drift = float2(sin(time * 0.31), cos(time * 0.27)) * 0.12;
+    const float large = bubbles(at * 2.6 + drift * 2.0), small = bubbles(at * 6.3 - drift * 4.0 + large * 0.35);
+    // Far away the bubbles are finer than a pixel: their average there.
+    const float clear = saturate(1.5 - max(length(ddx(at)), length(ddy(at))) * 6.3 * 1.5);
+    const float pattern = lerp(0.5, large * 0.55 + small * 0.45, clear);
+    return smoothstep(1.0 - share, 1.0 - share + 0.3, pattern * 0.92 + share * 0.2);
+}
+
 float4 plain(VSOut i, bool front) {
     rich(i);
     float3 N = facing(i, front);
     const float3 face = N;
     float3 albedo = i.baseColor.rgb * i.color.rgb;
     float metallic = i.material.x, roughness = i.material.y;
-    const float3 glow = paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
-    float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face)) + i.emissive.rgb + glow;
-    return float4(throughFog(color, i.worldPos, i.occlusion.y), i.baseColor.a * i.color.a);
+    float3 glow = paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
+    float opacity = i.baseColor.a * i.color.a;
+    if (i.occlusion.y == -3.0) {
+        const float foam = i.emissive.x * (front ? foamAt(i.position.xy, i.worldPos, i.uv.x, i.uv.y, i.emissive.y) : 0.0);
+        albedo = lerp(albedo, float3(0.88, 0.92, 0.94), foam);
+        roughness = lerp(roughness, 0.95, foam);
+        opacity = lerp(opacity, 1.0, foam * 0.9);
+    } else {
+        glow += i.emissive.rgb;
+    }
+    float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face)) + glow;
+    return float4(throughFog(color, i.worldPos, i.occlusion.y), opacity);
 }
 
 [shader("fragment")]

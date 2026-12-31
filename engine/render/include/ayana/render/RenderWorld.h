@@ -58,6 +58,7 @@ struct DrawItem {
     math::vec4 uvRect{0, 0, 1, 1};
     bool pixelated = true;
     bool faceCamera = false;
+    math::vec2 foam{}; // water's (D-443): how much, and how far from a shore; its uv are ClothDraw::foamAt
     bool thin = false; // a sheet, a cloth (D-292): global illumination doesn't take it for a solid block
     // A mesh made while the game runs (a broken object's piece, D-293), uploaded the first time it's seen and kept by
     // `shapeKey` while it's drawn; it must stay as it is while it has that key. Used when there's no gpuMesh.
@@ -211,6 +212,9 @@ struct ClothDraw {
     Material material;
     bool castsShadow = true;
     float opacity = 1.0f; // below 1: see-through (water, D-294)
+    // Water's foam (D-443): how much, how far from a shore, and for each point what was left there and how near something is that stands in it (0 to 1).
+    float foam = 0.0f, foamWidth = 0.5f;
+    std::vector<math::vec2> foamAt;
 };
 
 // Fluid particles (TODO 4.19, D-294): kept on the GPU by `id`, moved there; `emit` start this frame at the spout.

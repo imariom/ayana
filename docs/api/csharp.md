@@ -1951,6 +1951,9 @@ A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, 
 | `Damping` | `float` | get, set |  |
 | `Push` | `float` | get, set |  |
 | `Opacity` | `float` | get, set |  |
+| `Foam` | `float` | get, set |  |
+| `FoamWidth` | `float` | get, set |  |
+| `FoamTime` | `float` | get, set |  |
 
 ### Weather
 

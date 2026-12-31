@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-443 Foam on water (2026-12-31, TODO 9.2 a; follows D-294)
+
+* **Water 3D's Foam,** 0 by default, so existing lakes look as they did. **Foam Width** says how far it reaches from a shore, and **Foam Time** how long it stays behind what moves.
+* **Three places have it.** Around a collider that comes out of the water, found on the water's own grid; along any other shore, a landscape's or a model's, where the early depth pass shows something close below the surface; and where something went in,
+  out or across, kept on the grid and fading.
+* **Only boxes, balls and capsules** count as standing in the water. Other shapes are taken for boxes there, so a landscape's would be foam all over; its shore comes from the depth instead.
+* **The pattern is made in the shader,** bubbles of two sizes that drift, and evens out far away. There's no texture to choose. Foam hides what's under it and is rough.
+* The depth is of what's seen on the screen: something in front of the water at a shore can hide a little of its foam's edge. Reflection probes show only the foam of the grid.
+* **Water with foam doesn't glow:** its two settings use the place of the glow in the object's data. Lava keeps its glow with Foam at 0.
+* **Cost** on an M5, water filling a 2560 x 1440 view: about 0.5 ms on the GPU, 0.15 of it the early depth, which many games draw already; 0.3 to 0.5 ms on the CPU for a grid of 128 x 128. Nothing at 0.
+* Not done: spray, and foam on a Fluid.
+
 ## D-442 Emoji in color (2026-12-31, TODO 9.1; follows D-441)
 
 * **The game brings the font.** None is bundled: a whole one is 5 to 10 MB. Any font in Assets that has emoji is found, as for other scripts.

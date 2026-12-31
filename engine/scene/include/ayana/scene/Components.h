@@ -1677,9 +1677,15 @@ struct Water3D {
     render::Material material{.baseColor = {0.08f, 0.24f, 0.3f}, .metallic = 0.0f, .roughness = 0.06f};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of what's under it it hides")
     float opacity = 0.8f;
-    // Its surface (runtime): each point's height and how fast it moves, and how deep things were in it at each.
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "White water along shores and around what stands in it, and behind what moves through it. 0: none")
+    float foam = 0.0f;
+    AYANA_FIELD(Min = 0.01, Max = 20, Step = 0.05, Tooltip = "How far foam reaches from a shore, in units")
+    float foamWidth = 0.6f;
+    AYANA_FIELD(Min = 0.1, Max = 30, Step = 0.1, Tooltip = "How long the foam behind what moves lasts, in seconds")
+    float foamTime = 3.0f;
+    // Its surface (runtime): each point's height and how fast it moves, how deep things were in it at each, and the foam left there.
     AYANA_IGNORE()
-    std::vector<float> heights, speeds, sunk;
+    std::vector<float> heights, speeds, sunk, left;
     AYANA_IGNORE()
     u32 grid = 0; // points along a side that those are for
 };

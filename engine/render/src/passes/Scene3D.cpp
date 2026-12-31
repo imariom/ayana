@@ -68,6 +68,10 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.coat = vec4(m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth);
     o.sheen = vec4(m.sheen, m.sheenRoughness);
     o.through = vec4(m.throughColor, 0.0f);
+    if (item.foam.x > 0.0f) { // water with foam: it gives off no light, so that's where the shader finds it
+        o.uvScale.w = -3.0f;
+        o.emissive = vec4(item.foam.x, item.foam.y, 0.0f, m.cutoff);
+    }
     return o;
 }
 } // namespace
@@ -277,6 +281,7 @@ const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
         m.written = d.frameNumber();
         auto* out = static_cast<Vertex*>(d.mappedPointer(now.vertexBuffer));
         if (!out) return nullptr;
+        const bool foams = c.foamAt.size() == c.points.size();
         vec3 low{1e30f}, high{-1e30f};
         const auto at = [&](i64 i, i64 j) {
             i = std::clamp<i64>(i, 0, c.columns - 1);
@@ -291,7 +296,7 @@ const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
                 const vec3 n = math::cross(down, across);
                 const float length = math::length(n);
                 out[j * c.columns + i] = {p, length > 1e-8f ? n / length : vec3{0, 0, 1},
-                                          {static_cast<float>(i) / static_cast<float>(c.columns - 1), static_cast<float>(j) / static_cast<float>(c.rows - 1)}};
+                                          foams ? c.foamAt[usize{j} * c.columns + i] : vec2{static_cast<float>(i) / static_cast<float>(c.columns - 1), static_cast<float>(j) / static_cast<float>(c.rows - 1)}};
                 low = math::min(low, p);
                 high = math::max(high, p);
             }
@@ -349,6 +354,7 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
                 d.id = c.id;
                 d.thin = true;
                 d.decals = false;
+                if (c.foamAt.size() == c.points.size()) d.foam = {c.foam, c.foamWidth};
                 m_resolved.push_back(d);
             }
         m_draws = m_resolved;
@@ -484,7 +490,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool reflects = mirrors > 0.0f && !m_capture && world.shading == Shading::Lit; // of what's on the screen (D-358)
     const bool focuses = world.post.blur > 0.0f && !m_capture; // depth of field (D-281): it needs the early pass's depth too
     const bool bounces = !m_capture && std::ranges::any_of(world.particles3D, [](const ParticleDraw3D& p) { return p.collide; }); // and particles (D-287)
-    const bool early = opens || m_temporal || focuses || bounces || reflects;
+    const bool foams = !m_capture && world.shading == Shading::Lit && std::ranges::any_of(world.cloths, [](const ClothDraw& c) { return c.foam > 0.0f; }); // water finds its shores in it (D-443)
+    const bool early = opens || m_temporal || focuses || bounces || reflects || foams;
     // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
     const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
     if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, opens, m_temporal, focuses);
@@ -503,7 +510,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_mistSetFor = mist;
     }
     m_gi.update(passes, world, m_draws, fu); // global illumination's probes (D-290), before the view set: it may make them again
-    const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white, reflects ? m_screen.depth() : m_ctx.white, pictured ? m_screen.before() : m_ctx.white); // once the buffers have the size they need
+    const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white, reflects || foams ? m_screen.depth() : m_ctx.white, pictured ? m_screen.before() : m_ctx.white); // once the buffers have the size they need
     const u32 frame = m_ctx.uniforms(fu);
     if (m_mist.on()) m_mist.add(passes, {shadows.texture, lampMaps, m_shadowSampler, &m_lights, &m_lightCells, &m_shadowViews}, frame);
     // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
@@ -596,7 +603,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool after = gridAfter || (!world.lines.empty() && !m_capture);          // what's drawn onto the finished scene, and hidden by it
     const bool keepDepth = after || !world.fluids.empty();         // the fluids' surface is hidden by it too (D-294)
     std::vector<rhi::TextureHandle> reads{shadows.texture, lampMaps};
-    if (reflects) reads.push_back(m_screen.depth());
+    if (reflects || foams) reads.push_back(m_screen.depth());
     passes.add({.name = "SceneHDR",
                 .reads = std::move(reads), // the occlusion is ready for it already
                 .color = {.texture = samples ? scene.hdrSamples : scene.hdr,

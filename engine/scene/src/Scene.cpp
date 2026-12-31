@@ -696,6 +696,76 @@ void Scene::update(float dt, bool simulate, bool particles) {
     });
 }
 
+void Scene::waterSolids(EntityId id, const Water3D& w, u32 n, std::vector<float>& sunk, std::vector<u8>& stands) const {
+    const mat4 world = worldMatrix(id);
+    const vec3 middle = world.cols[3].xyz();
+    const vec2 size{std::max(w.size.x, 0.1f), std::max(w.size.y, 0.1f)};
+    const float dx = size.x / static_cast<float>(n - 1), dz = size.y / static_cast<float>(n - 1);
+    const vec3 corner{middle.x - size.x * 0.5f, middle.y, middle.z - size.y * 0.5f};
+    // How deep what has a Collider 3D is in it now, at each point.
+    sunk.assign(usize{n} * n, 0.0f);
+    stands.assign(usize{n} * n, 0);
+    const_cast<ecs::World&>(m_world).view<Collider3D>().each([&](EntityId other, const Collider3D& c) { // only read
+        if (!c.enabled || other == id || !isActiveInHierarchy(other)) return;
+        const mat4 m = worldMatrix(other);
+        const vec3 scale{length(m.cols[0].xyz()), length(m.cols[1].xyz()), length(m.cols[2].xyz())};
+        const vec3 at = transformPoint(m, c.offset);
+        const bool shaped = c.shape == ColliderShape3D::Box || c.shape == ColliderShape3D::Sphere || c.shape == ColliderShape3D::Capsule; // the others are taken for boxes here
+        const bool ball = c.shape == ColliderShape3D::Sphere, box = c.shape != ColliderShape3D::Sphere && c.shape != ColliderShape3D::Capsule;
+        // A box by its footprint in its own space (turned as it is); a ball or a capsule round.
+        const vec3 corners = box ? vec3(c.size.x * scale.x, c.size.y * scale.y, c.size.z * scale.z) * 0.5f : vec3{};
+        const float reach = ball ? c.radius * std::max({scale.x, scale.y, scale.z})
+                          : c.shape == ColliderShape3D::Capsule ? c.radius * std::max(scale.x, scale.z)
+                                                                 : std::sqrt(corners.x * corners.x + corners.z * corners.z);
+        const float half = ball ? reach : c.shape == ColliderShape3D::Capsule ? 0.5f * c.height * scale.y : corners.y;
+        const mat4 toBox = box ? math::inverse(m) : mat4::identity();
+        if (at.y - half > corner.y + 1.0f || at.y + half < corner.y - 4.0f || reach <= 0.0f) return; // far above or below
+        const i32 i0 = std::max(0, static_cast<i32>(std::floor((at.x - reach - corner.x) / dx))), i1 = std::min(static_cast<i32>(n) - 1, static_cast<i32>(std::ceil((at.x + reach - corner.x) / dx)));
+        const i32 j0 = std::max(0, static_cast<i32>(std::floor((at.z - reach - corner.z) / dz))), j1 = std::min(static_cast<i32>(n) - 1, static_cast<i32>(std::ceil((at.z + reach - corner.z) / dz)));
+        for (i32 j = j0; j <= j1; ++j)
+            for (i32 i = i0; i <= i1; ++i) {
+                const float px = corner.x + static_cast<float>(i) * dx - at.x, pz = corner.z + static_cast<float>(j) * dz - at.z;
+                const float r2 = px * px + pz * pz;
+                if (r2 > reach * reach) continue;
+                if (box) {
+                    const vec3 inside = transformPoint(toBox, {corner.x + static_cast<float>(i) * dx, at.y, corner.z + static_cast<float>(j) * dz}) - c.offset;
+                    if (std::abs(inside.x) > 0.5f * c.size.x || std::abs(inside.z) > 0.5f * c.size.z) continue;
+                }
+                const float down = ball ? std::sqrt(reach * reach - r2) : half; // how far its bottom is below its middle there
+                const float bottom = at.y - down, top = at.y + down;
+                sunk[static_cast<usize>(j) * n + static_cast<usize>(i)] += std::max(0.0f, std::min(corner.y, top) - bottom);
+                if (shaped && bottom < corner.y && top > corner.y) stands[static_cast<usize>(j) * n + static_cast<usize>(i)] = 1;
+            }
+    });
+}
+
+// For each point of the water: the foam left there, and how near something is that stands in it, 1 at it to 0 at Foam Width (D-443).
+void Scene::foamAlong(EntityId id, const Water3D& w, u32 n, std::vector<vec2>& out) const {
+    std::vector<float> sunk;
+    std::vector<u8> stands;
+    waterSolids(id, w, n, sunk, stands);
+    const float dx = std::max(w.size.x, 0.1f) / static_cast<float>(n - 1), dz = std::max(w.size.y, 0.1f) / static_cast<float>(n - 1), slant = std::sqrt(dx * dx + dz * dz);
+    // How far from the nearest: from its neighbours, once down and right, once up and left.
+    std::vector<float> far(stands.size());
+    for (usize k = 0; k < far.size(); ++k) far[k] = stands[k] ? 0.0f : 1e9f;
+    const i32 last = static_cast<i32>(n) - 1;
+    const auto from = [&](i32 i, i32 j, float step) { return i < 0 || j < 0 || i > last || j > last ? 1e9f : far[static_cast<usize>(j) * n + static_cast<usize>(i)] + step; };
+    for (i32 j = 0; j <= last; ++j)
+        for (i32 i = 0; i <= last; ++i) {
+            float& f = far[static_cast<usize>(j) * n + static_cast<usize>(i)];
+            f = std::min({f, from(i - 1, j, dx), from(i, j - 1, dz), from(i - 1, j - 1, slant), from(i + 1, j - 1, slant)});
+        }
+    for (i32 j = last; j >= 0; --j)
+        for (i32 i = last; i >= 0; --i) {
+            float& f = far[static_cast<usize>(j) * n + static_cast<usize>(i)];
+            f = std::min({f, from(i + 1, j, dx), from(i, j + 1, dz), from(i + 1, j + 1, slant), from(i - 1, j + 1, slant)});
+        }
+    const float width = std::max(w.foamWidth, 0.01f);
+    const bool kept = w.grid == n && w.left.size() == far.size();
+    out.resize(far.size());
+    for (usize k = 0; k < far.size(); ++k) out[k] = {kept ? w.left[k] : 0.0f, std::clamp(1.0f - far[k] / width, 0.0f, 1.0f)};
+}
+
 // A lake's waves (D-294): the wave equation on its grid, waves reflected at its edges; what moves through it pushes
 // the water by how much deeper, or shallower, it's in it than it was.
 void Scene::updateWater(float dt) {
@@ -709,44 +779,12 @@ void Scene::updateWater(float dt) {
             w.heights.assign(usize{n} * n, 0.0f);
             w.speeds.assign(usize{n} * n, 0.0f);
             w.sunk.assign(usize{n} * n, 0.0f);
+            w.left.assign(usize{n} * n, 0.0f);
         }
-        const mat4 world = worldMatrix(id);
-        const vec3 middle = world.cols[3].xyz();
-        const vec2 size{std::max(w.size.x, 0.1f), std::max(w.size.y, 0.1f)};
-        const float dx = size.x / static_cast<float>(n - 1), dz = size.y / static_cast<float>(n - 1);
-        const vec3 corner{middle.x - size.x * 0.5f, middle.y, middle.z - size.y * 0.5f};
-        // How deep what has a Collider 3D is in it now, at each point.
-        std::vector<float> sunk(usize{n} * n, 0.0f);
-        m_world.view<Collider3D>().each([&](EntityId other, Collider3D& c) {
-            if (!c.enabled || other == id || !isActiveInHierarchy(other)) return;
-            const mat4 m = worldMatrix(other);
-            const vec3 scale{length(m.cols[0].xyz()), length(m.cols[1].xyz()), length(m.cols[2].xyz())};
-            const vec3 at = transformPoint(m, c.offset);
-            const bool ball = c.shape == ColliderShape3D::Sphere, box = c.shape != ColliderShape3D::Sphere && c.shape != ColliderShape3D::Capsule;
-            // A box by its footprint in its own space (turned as it is); a ball or a capsule round.
-            const vec3 corners = box ? vec3(c.size.x * scale.x, c.size.y * scale.y, c.size.z * scale.z) * 0.5f : vec3{};
-            const float reach = ball ? c.radius * std::max({scale.x, scale.y, scale.z})
-                              : c.shape == ColliderShape3D::Capsule ? c.radius * std::max(scale.x, scale.z)
-                                                                     : std::sqrt(corners.x * corners.x + corners.z * corners.z);
-            const float half = ball ? reach : c.shape == ColliderShape3D::Capsule ? 0.5f * c.height * scale.y : corners.y;
-            const mat4 toBox = box ? math::inverse(m) : mat4::identity();
-            if (at.y - half > corner.y + 1.0f || at.y + half < corner.y - 4.0f || reach <= 0.0f) return; // far above or below
-            const i32 i0 = std::max(0, static_cast<i32>(std::floor((at.x - reach - corner.x) / dx))), i1 = std::min(static_cast<i32>(n) - 1, static_cast<i32>(std::ceil((at.x + reach - corner.x) / dx)));
-            const i32 j0 = std::max(0, static_cast<i32>(std::floor((at.z - reach - corner.z) / dz))), j1 = std::min(static_cast<i32>(n) - 1, static_cast<i32>(std::ceil((at.z + reach - corner.z) / dz)));
-            for (i32 j = j0; j <= j1; ++j)
-                for (i32 i = i0; i <= i1; ++i) {
-                    const float px = corner.x + static_cast<float>(i) * dx - at.x, pz = corner.z + static_cast<float>(j) * dz - at.z;
-                    const float r2 = px * px + pz * pz;
-                    if (r2 > reach * reach) continue;
-                    if (box) {
-                        const vec3 inside = transformPoint(toBox, {corner.x + static_cast<float>(i) * dx, at.y, corner.z + static_cast<float>(j) * dz}) - c.offset;
-                        if (std::abs(inside.x) > 0.5f * c.size.x || std::abs(inside.z) > 0.5f * c.size.z) continue;
-                    }
-                    const float down = ball ? std::sqrt(reach * reach - r2) : half; // how far its bottom is below its middle there
-                    const float bottom = at.y - down, top = at.y + down;
-                    sunk[static_cast<usize>(j) * n + static_cast<usize>(i)] += std::max(0.0f, std::min(corner.y, top) - bottom);
-                }
-        });
+        const float dx = std::max(w.size.x, 0.1f) / static_cast<float>(n - 1), dz = std::max(w.size.y, 0.1f) / static_cast<float>(n - 1);
+        std::vector<float> sunk;
+        std::vector<u8> stands;
+        waterSolids(id, w, n, sunk, stands);
         // Steps short enough for the waves to cross no more than half a point each.
         const float c = std::max(w.waveSpeed, 0.01f), spacing = std::min(dx, dz);
         const int steps = std::clamp(static_cast<int>(std::ceil(c * dt / (0.5f * spacing))), 1, 16);
@@ -755,6 +793,15 @@ void Scene::updateWater(float dt) {
         // quarter of a unit a frame.
         if (!fresh)
             for (usize k = 0; k < sunk.size(); ++k) w.heights[k] -= std::clamp((sunk[k] - w.sunk[k]) * std::max(w.push, 0.0f) * 0.5f, -0.25f, 0.25f);
+        // Foam is left where something goes in, out or across, and where the water itself moves fast; it stays there and fades (D-443).
+        if (w.foam > 0.0f) {
+            if (w.left.size() != sunk.size()) w.left.assign(sunk.size(), 0.0f);
+            const float fades = std::exp(-dt / std::max(w.foamTime, 0.1f) * 1.6f);
+            for (usize k = 0; k < sunk.size(); ++k) {
+                const float moved = fresh ? 0.0f : std::abs(sunk[k] - w.sunk[k]) * 5.0f + std::max(0.0f, std::abs(w.speeds[k]) - 0.7f) * dt * 4.0f;
+                w.left[k] = std::min(1.0f, w.left[k] * fades + moved);
+            }
+        }
         w.sunk = std::move(sunk);
         const auto at = [&](i32 i, i32 j) { return w.heights[static_cast<usize>(std::clamp(j, 0, static_cast<i32>(n) - 1)) * n + static_cast<usize>(std::clamp(i, 0, static_cast<i32>(n) - 1))]; };
         for (int step = 0; step < steps; ++step) {
@@ -1208,6 +1255,11 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             d.material = w->material;
             d.castsShadow = false;
             d.opacity = std::clamp(w->opacity, 0.0f, 1.0f);
+            if (w->foam > 0.0f) {
+                d.foam = std::clamp(w->foam, 0.0f, 1.0f);
+                d.foamWidth = std::max(w->foamWidth, 0.01f);
+                foamAlong(id, *w, n, d.foamAt);
+            }
             d.points.reserve(usize{n} * n);
             // Rows from the far side (-Z) to the near, as a cloth's from its top: its front faces up.
             for (u32 j = 0; j < n; ++j)

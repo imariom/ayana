@@ -1054,11 +1054,11 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
 
 - [ ] **9.2 Water: foam, and fluids that meet colliders** `[3D]` `[L]`
   - Why: shores that look alive, and liquid that fills a cup
-  - Current state: Water 3D and Fluid (D-294)
+  - Current state: Water 3D and Fluid (D-294), foam on Water 3D (D-443)
   - Done when: foam shows at a shore and behind what moves, and a poured fluid stays in a cup made of colliders
   - Depends on: none
   - Approach: foam kept on the water's own grid; colliders as distances in the fluid's shaders
-  - [ ] a. Foam
+  - [x] a. Foam: around what stands in the water, along any shore, and behind what moves (D-443)
   - [ ] b. Fluids and colliders
 
 - [ ] **9.3 Weather: tracks in snow, drops on windows, weather in 2D** `[2D]` `[3D]` `[M]`

@@ -5,7 +5,7 @@ name "Main"
 
 entity 4942b3098f982ba8e8b8b79d80c2361b {
   EntityInfo { name "Lake Bed" }
-  Transform { position (0 -1.75 0) rotation (0 0 0 1) scale (16 0.5 16) }
+  Transform { position (0 -1.65 0) rotation (0 0 0 1) scale (16 0.7 16) }
   MeshRenderer { mesh Cube material { baseColor (0.3 0.26 0.2) roughness 0.95 } }
   Collider3D { size (1 1 1) }
 }
@@ -41,7 +41,7 @@ entity 402e00d48596cda2d7e9a4e3720fda70 {
 entity 07826e330c5d59a0a2ecdef31d785a82 {
   EntityInfo { name "Lake" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  Water3D { size (16 16) resolution 128 waveSpeed 3 damping 0.35 push 1 material { baseColor (0.06 0.2 0.26) roughness 0.05 } opacity 0.82 }
+  Water3D { size (16 16) resolution 128 waveSpeed 3 damping 0.35 push 1 material { baseColor (0.06 0.2 0.26) roughness 0.05 } opacity 0.82 foam 0.9 foamWidth 0.7 }
 }
 
 entity 61d619cae0f7e32a524998b652b88587 {

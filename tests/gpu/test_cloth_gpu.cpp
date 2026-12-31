@@ -5,6 +5,7 @@
 #include <ayana/rhi/Device.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <memory>
@@ -38,8 +39,19 @@ struct Stage {
     Stage& operator=(const Stage&) = delete;
     // BGRA of the middle pixel.
     std::array<u8, 4> middle() {
+        draw();
+        return picture[usize{h / 2} * w + w / 2];
+    }
+    // And of where a place in the world is seen.
+    std::array<u8, 4> at(vec3 place) const {
+        const math::vec4 p = camera.projection(1.0f) * camera.view() * math::vec4(place, 1.0f);
+        const float x = (p.x / p.w * 0.5f + 0.5f) * static_cast<float>(w), y = (0.5f - p.y / p.w * 0.5f) * static_cast<float>(h);
+        return picture[static_cast<usize>(std::clamp(y, 0.0f, static_cast<float>(h - 1))) * w + static_cast<usize>(std::clamp(x, 0.0f, static_cast<float>(w - 1)))];
+    }
+    static constexpr u32 w = 128, h = 128;
+    std::vector<std::array<u8, 4>> picture;
+    void draw() {
         rhi::Device& d = *device;
-        constexpr u32 w = 64, h = 64;
         const auto target = d.createTexture({.width = w, .height = h, .format = rhi::Format::BGRA8Unorm, .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc});
         const auto back = d.createBuffer({.size = u64{w} * h * 4, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback});
         for (int f = 0; f < 3; ++f) {
@@ -51,11 +63,10 @@ struct Stage {
             d.endFrame();
         }
         d.waitIdle();
-        std::array<u8, 4> px{};
-        std::memcpy(px.data(), static_cast<const u8*>(d.mappedPointer(back)) + (u64{h / 2} * w + w / 2) * 4, 4);
+        picture.resize(usize{w} * h);
+        std::memcpy(picture.data(), d.mappedPointer(back), picture.size() * 4);
         d.destroy(back);
         d.destroy(target);
-        return px;
     }
 };
 
@@ -113,4 +124,52 @@ TEST_CASE("broken pieces (D-293): meshes made while the game runs, drawn where t
     s.world.draws[1].model = math::translation({3, 0, 0});
     const auto none = s.middle();
     CHECK(none[0] + none[1] + none[2] < 10);
+}
+
+TEST_CASE("water's foam (D-443): along a shore under the water, round what stands in it, where it was left, and nowhere else") {
+    Stage s;
+    REQUIRE(s.ok);
+    // Water at height 0, 8 units across, seen from above, over a slope that comes out of it at x = 2.
+    render::ClothDraw water;
+    water.id = 9;
+    water.columns = water.rows = 33;
+    water.material.baseColor = {0.02f, 0.05f, 0.08f};
+    water.opacity = 0.8f;
+    for (u32 j = 0; j < 33; ++j)
+        for (u32 i = 0; i < 33; ++i) water.points.push_back({-4.0f + 0.25f * static_cast<float>(i), 0.0f, -4.0f + 0.25f * static_cast<float>(j)});
+    render::DrawItem ground;
+    ground.mesh = render::MeshId::Cube;
+    ground.model = math::translation({2, 0, 0}) * math::rotation(math::quat::fromAxisAngle({0, 0, 1}, math::radians(30.0f))) * math::translation({0, -0.5f, 0}) * math::scaling({20, 1, 20});
+    ground.material.baseColor = {0.02f, 0.02f, 0.02f};
+    s.world.draws.push_back(ground);
+    s.camera.position = {0, 9, 0.01f};
+    s.camera.lookAt({0, 0, 0});
+    // How bright a strip of the picture is, from one x of the world to another.
+    const auto strip = [&](float from, float to) {
+        double sum = 0;
+        int n = 0;
+        for (float x = from; x < to; x += 0.1f)
+            for (float z = -2; z < 2; z += 0.1f) {
+                sum += s.at({x, 0, z})[1];
+                ++n;
+            }
+        return sum / n;
+    };
+    s.world.cloths = {water};
+    s.draw();
+    const double plain = strip(-3, -1), shoreBefore = strip(1.2f, 1.9f);
+    water.foam = 1.0f;
+    water.foamWidth = 0.8f;
+    water.foamAt.assign(water.points.size(), {0, 0});
+    s.world.cloths = {water};
+    s.draw();
+    CHECK(strip(-3, -1) == doctest::Approx(plain).epsilon(0.02)); // deep water stays as it was
+    CHECK(strip(1.2f, 1.9f) > shoreBefore + 25);
+    // Left by something, on the left; nowhere else.
+    for (u32 j = 0; j < 33; ++j)
+        for (u32 i = 0; i < 8; ++i) water.foamAt[usize{j} * 33 + i].x = 0.9f;
+    s.world.cloths = {water};
+    s.draw();
+    CHECK(strip(-3.6f, -2.6f) > plain + 40);
+    CHECK(strip(-1.5f, -0.5f) == doctest::Approx(plain).epsilon(0.05));
 }
