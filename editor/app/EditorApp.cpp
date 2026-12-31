@@ -762,6 +762,7 @@ void EditorApp::followGit() {
 void EditorApp::pollAssets(f32 dt) {
     // Rescan the Assets folder twice a second; reload what changed on disk.
     if (!m_assets.isOpen()) return;
+    updateOwnNodes();
     m_assetPollTimer += dt;
     if (m_assetPollTimer < 0.5) return;
     m_assetPollTimer = 0.0;

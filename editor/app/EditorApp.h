@@ -68,6 +68,7 @@
 #include <mutex>
 #include <chrono>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -716,6 +717,14 @@ private:
     std::unique_ptr<flow::Catalog> m_flowCatalog;
     FlowPanel* m_flowPanel = nullptr;
     std::string m_flowSaved; // the graph that's being saved
+    void updateOwnNodes(); // a graph changed: the project's own nodes (D-430), and the scripts of what uses them
+    bool findOwnNodes();   // true: they aren't what they were
+    void dropFlowScript(const std::filesystem::path& file, flow::Language language); // nothing writes it any more
+    std::vector<std::pair<std::string, flow::Graph>> m_ownNodes;                     // file names, and what's in them
+    std::map<std::string, std::string, std::less<>> m_ownFiles;                      // the node's id: its path
+    std::filesystem::path m_ownRoot;                                                 // the project they're of
+    std::set<std::string, std::less<>> m_ownUsers; // graphs that changed and use some: written once those are known
+    bool m_ownDirty = true;
     // Graphs that are watched (TODO 8.7, D-429, FlowWatching.cpp): copies of their scripts run, which say what they do.
     struct WatchedScript {
         std::filesystem::path file; // the script itself

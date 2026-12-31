@@ -81,7 +81,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -1401,6 +1401,109 @@ node 6 get 0 160
             w.then(4, [this, expect, i, is] {
                 expect(m_flowPanel->path() == all[i].graph && m_flowPanel->canvas().selected == std::set{2}, is + ": a line of the script leads to its node");
                 m_scene.destroy(object);
+            });
+        }
+    }
+
+    if (name == "flow-own") { // a node of one's own (D-430): the same in Lua, C# and C++
+        static usize steps = 0;
+        static const std::string kGraph = R"(flow 1
+language LANGUAGE
+
+node 1 start 0 0
+  then -> 2
+node 2 print 240 0
+  message = "hello there"
+  then -> 3
+node 3 object.position.set 480 0
+  position <- 4 result
+node 4 vector 240 160
+  x = 2
+)";
+        struct One {
+            const char* language;
+            std::string graph, script, name, id;
+        };
+        static const std::vector<One> all{{"lua", "Scripts/OwnLua.flow", "Assets/Scripts/OwnLua.lua", "Greet Lua", "own.greet_lua"},
+#if AYANA_HAS_DOTNET
+                                          {"csharp", "Scripts/OwnCs.flow", "Assets/Scripts/OwnCs.cs", "Greet Cs", "own.greet_cs"},
+#endif
+                                          {"cpp", "Scripts/OwnCpp.flow", "Source/OwnCpp.cpp", "Greet Cpp", "own.greet_cpp"}};
+        const auto read = [this](const std::string& file) { return readTextFile(m_project->root / file).value_or(std::string()); };
+        const auto has = [read](const std::string& file, std::string_view what) { return read(file).find(what) != std::string::npos; };
+        const auto scripts = [this](const std::string& name) { // that a node must not have
+            std::error_code ec;
+            return std::filesystem::exists(m_project->root / "Assets/Scripts" / (name + ".lua"), ec) || std::filesystem::exists(m_project->root / "Assets/Scripts" / (name + ".cs"), ec) || std::filesystem::exists(m_project->root / "Source" / (name + ".cpp"), ec);
+        };
+        for (usize i = 0; i < all.size(); ++i) {
+            const std::string is = all[i].language;
+            w.then(4, [this, i] {
+                std::string text = kGraph;
+                text.replace(text.find("LANGUAGE"), 8, all[i].language);
+                std::ofstream(m_assets.absolutePath(all[i].graph), std::ios::binary) << text;
+                applyAssetChanges(m_assets.refresh());
+                openFlow(all[i].graph, 0);
+                openFloatingPanel("Flow", {1410.0f, 60.0f}, {1360.0f, 780.0f});
+            });
+            w.then(10, [this] {
+                m_flowPanel->canvasForChecks().selected = {2, 3, 4};
+                steps = m_commands.undoCount();
+            });
+            click("flow.box.2", ImGuiMouseButton_Right);
+            click("flow.make-node");
+            w.then(4, [expect, is] { expect(w.find("flow.node-name") != nullptr, is + ": the selected nodes can be made into one"); });
+            click("flow.node-make");
+            w.then(3, [this, expect, is] { expect(w.find("flow.node-name") && m_commands.undoCount() == steps, is + ": which needs a name"); });
+            click("flow.node-name");
+            w.then(3, [i] { ImGui::GetIO().AddInputCharactersUTF8(all[i].name.c_str()); });
+            click("flow.node-make");
+            w.then(8, [this, expect, has, scripts, i, is] {
+                const std::string node = "Assets/Scripts/" + all[i].name + ".flow";
+                const auto& nodes = m_flowPanel->graph().nodes;
+                expect(nodes.size() == 2 && nodes.back().kind == all[i].id, is + ": they are one node now");
+                expect(has(node, "node_start") && has(node, "hello there") && !scripts(all[i].name), is + ": with a file of its own, and no script");
+                expect(has(all[i].script, "hello there") && m_flowPanel->script().problems.empty(), is + ": the graph's script does the same");
+                expect(m_commands.undoCount() == steps + 1, is + ": in one undo step");
+            });
+            w.then(2, [this] { m_flowPanel->canvasForChecks().selected.clear(); });
+            w.then(1, [this, i] { // by its number, which the graph gave it
+                static std::string box;
+                box = std::format("flow.box.{}", m_flowPanel->graph().nodes.back().id);
+                w.move(box, 0.5f, 0.15f);
+                (void)i;
+            });
+            for (int n = 0; n < 2; ++n) {
+                w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+                w.then(1, [button] { button(ImGuiMouseButton_Left, false); });
+            }
+            w.then(8, [this, expect, i, is] {
+                expect(m_flowPanel->path() == "Scripts/" + all[i].name + ".flow", is + ": a double click opens it");
+                expect(m_flowPanel->script().text.find("hello there") != std::string::npos && m_flowPanel->script().problems.empty(), is + ": and its code is shown");
+                expect(!w.find("flow.watch"), is + ": it isn't watched by itself");
+                flow::Graph g = m_flowPanel->graph();
+                for (flow::Node& n : g.nodes)
+                    if (n.kind == "print") n.values["message"] = flow::Value::of(std::string("good evening"));
+                m_ctx.flow.save(m_flowPanel->path(), g, "Change Message", false);
+            });
+            w.then(8, [expect, has, i, is] { expect(has(all[i].script, "good evening") && !has(all[i].script, "hello there"), is + ": what uses it follows when it changes"); });
+            w.then(2, [this, expect, i, is] {
+                steps = m_commands.undoCount();
+                const std::string error = m_ctx.files.rename(m_assets.absolutePath("Scripts/" + all[i].name + ".flow"), "Welcome " + is);
+                expect(error.empty() && m_commands.undoCount() == steps + 1, is + ": it can have another name, in one undo step " + error);
+            });
+            w.then(8, [expect, has, i, is] {
+                expect(has("Assets/" + all[i].graph, "own.welcome_" + is) && !has("Assets/" + all[i].graph, all[i].id), is + ": which the graphs that use it follow");
+                expect(has(all[i].script, "good evening"), is + ": and their scripts are whole");
+            });
+            w.then(2, [this] { m_commands.undo(); });
+            w.then(8, [expect, has, i, is] { expect(has("Assets/" + all[i].graph, all[i].id) && has(all[i].script, "good evening"), is + ": undo gives it its name back"); });
+            w.then(2, [this] { m_commands.undo(); }); // the message
+            w.then(8, [expect, has, i, is] { expect(has(all[i].script, "hello there"), is + ": and what it said"); });
+            w.then(2, [this] { m_commands.undo(); }); // the node
+            w.then(8, [this, expect, has, i, is] {
+                std::error_code ec;
+                expect(!std::filesystem::exists(m_project->root / ("Assets/Scripts/" + all[i].name + ".flow"), ec) && has("Assets/" + all[i].graph, "node 4 vector"), is + ": and the nodes their places");
+                expect(has(all[i].script, "hello there"), is + ": with the script they had");
             });
         }
     }

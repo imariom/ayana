@@ -123,6 +123,10 @@ def write_graphs(folder: str, language: str, into: str, ext: str, script: str) -
         raise SystemExit("this case is a Flow graph: --flow AYANA_FLOW MANIFEST")
     tool, manifest = sys.argv[sys.argv.index("--flow") + 1:][:2]
     graphs = sorted(f for f in os.listdir(folder) if f.endswith(".flow"))
+    def own_node(f: str) -> bool:  # it's part of the graphs that use it (D-430), and no script itself
+        with open(os.path.join(folder, f), encoding="utf-8") as fh:
+            return re.search(r"^node \d+ node_(start|input|output) ", fh.read(), re.M) is not None
+    graphs = [f for f in graphs if not own_node(f)]
     for f in graphs or [script]:
         out = os.path.join(into, os.path.splitext(f)[0] + ext)
         graph = os.path.join(folder, f) if graphs else "--every-node"

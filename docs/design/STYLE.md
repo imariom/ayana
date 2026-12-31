@@ -384,7 +384,7 @@ with nothing on it is a ring. Selected: `brand` edge and full-strength wires; wr
 `wireColor`, `wireFour` for objects. The line on top is `brand` for an event, `wireStep` for a step, or the value's color. What's chosen in a node, or what it belongs to, is its second line. At the right a switch
 between Settings (300px) and Code, which has the Code panel's colors on `bg.input`, with `codeSelection` behind the selected nodes' lines. Problems are a list in `status.error` above the settings.
 While a graph is watched (D-429), what just ran has an edge and wires in `statusOk`, as in the Behavior panel, and a value is in a small box with that edge beside its pin. A node the game stops at has a
-`statusError` dot on its corner.
+`statusError` dot on its corner. A node of one's own (D-430) looks like any other; a double click opens what's in it. Its graph has no eye, as it's watched where it's used.
 
 **Behavior** (D-412). The Material Graph's canvas and box, with one pin at each side of the title row and no rows: 48px tall, its settings as the second
 line, or its own line when a note is the title. What a step holds is one column (216px) to its right, from the top down in the order it's done; it lays

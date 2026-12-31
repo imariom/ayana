@@ -3,6 +3,7 @@
 
 #include "EditorApp.h"
 
+#include "flow/FlowOwn.h"
 #include "flow/FlowScript.h"
 #include "../panels/FlowPanel.h"
 
@@ -22,6 +23,9 @@ namespace ayana::editor {
 namespace fs = std::filesystem;
 
 namespace {
+bool usesOwn(const flow::Graph& g) {
+    return std::ranges::any_of(g.nodes, [](const flow::Node& n) { return n.kind.starts_with("own."); });
+}
 
 constexpr flow::Language kLanguages[] = {flow::Language::Lua, flow::Language::CSharp, flow::Language::Cpp};
 
@@ -68,6 +72,7 @@ fs::path EditorApp::flowScript(const fs::path& graph, flow::Language language) c
 EditorContext::FlowWritten EditorApp::writeFlowScript(const fs::path& file, const flow::Graph& graph, bool overHand) {
     using State = EditorContext::FlowWritten::State;
     const std::string name = file.stem().string();
+    if (flow::isNode(graph)) return {State::Node, {}, flow::writeScript(graph, flowCatalog(), name).problems};
     flow::Script script = flow::writeScript(graph, flowCatalog(), name);
     EditorContext::FlowWritten out;
     out.script = flowScript(file, graph.language);
@@ -99,6 +104,7 @@ std::string EditorApp::flowTrouble(const EditorContext::FlowWritten& w) const {
     const std::string file = w.script.filename().string();
     switch (w.state) {
     case State::Written:
+    case State::Node:
     case State::Problems: return {};
     case State::ByHand: return std::format("{} was changed by hand, so the graph doesn't write it", file);
     case State::Taken: return std::format("There's a {} that isn't this graph's, so its script isn't written: give the graph another name", file);
@@ -113,6 +119,10 @@ void EditorApp::installFlowOps() {
     ops.look = [this](const std::string& path, const flow::Graph& graph) {
         EditorContext::FlowWritten out;
         const fs::path file = m_assets.absolutePath(path);
+        if (flow::isNode(graph)) {
+            out.state = EditorContext::FlowWritten::State::Node;
+            return out;
+        }
         out.script = flowScript(file, graph.language);
         const auto there = readTextFile(out.script);
         if (there && !isOf(*there, file.stem().string())) out.state = EditorContext::FlowWritten::State::Taken;
@@ -126,7 +136,9 @@ void EditorApp::installFlowOps() {
         const fs::path file = m_assets.absolutePath(path);
         const auto text = readTextFile(file);
         if (!text) return std::nullopt;
-        const flow::Language l = flow::readGraph(*text).graph.language;
+        const flow::Graph graph = flow::readGraph(*text).graph;
+        if (flow::isNode(graph)) return std::nullopt;
+        const flow::Language l = graph.language;
         const fs::path script = flowScript(file, l);
         std::error_code ec;
         if (!fs::exists(script, ec)) return std::nullopt;
@@ -150,11 +162,36 @@ void EditorApp::installFlowOps() {
         }
         out = writeFlowScript(file, graph, overHand);
         if (out.state == EditorContext::FlowWritten::State::Written) flowReplaced(file, was, graph);
+        if (out.state == EditorContext::FlowWritten::State::Node && !flow::isNode(was)) dropFlowScript(file, was.language);
         m_commands.endStep();
         m_flowSaved = path; // what's wrong with it is for the caller to say
         applyAssetChanges(m_assets.refresh());
         m_flowSaved.clear();
         return out;
+    };
+    ops.nodeFile = [this](std::string_view kind) {
+        const auto at = m_ownFiles.find(kind);
+        return at == m_ownFiles.end() ? std::string() : at->second;
+    };
+    ops.makeNode = [this](const std::string& path, flow::Graph& graph, const std::set<int>& nodes, const std::string& name) -> std::string {
+        if (name.empty() || name.front() == '.' || name.find_first_of("/\\:*?\"<>|") != std::string::npos) return "A name can't be empty or hold / \\ : * ? \" < > |";
+        const fs::path file = m_assets.absolutePath(path), own = file.parent_path() / (name + ".flow");
+        std::error_code ec;
+        if (fs::exists(own, ec)) return "There's already a file with that name";
+        flow::Graph changed = graph, node;
+        if (std::string why = flow::makeNode(changed, flowCatalog(), nodes, name, node); !why.empty()) return why;
+        node.language = graph.language; // what its code is shown in
+        m_commands.beginStep("Make Node " + name);
+        const bool made = put(own, flow::write(node));
+        if (made) {
+            m_commands.recordCreated(own);
+            applyAssetChanges(m_assets.refresh()); // so that it's known when the graph's script is written
+            findOwnNodes();
+            m_ctx.flow.save(path, changed, "Make Node " + name, false);
+            graph = std::move(changed);
+        }
+        m_commands.endStep();
+        return made ? std::string() : std::format("{} couldn't be written", own.filename().string());
     };
     ops.create = [this](const std::string& folder, flow::Language language) -> std::string {
         if (!m_assets.isOpen()) return {};
@@ -207,12 +244,22 @@ void EditorApp::flowReplaced(const fs::path& file, const flow::Graph& was, const
                 for (scene::ScriptProperty& p : entry.properties)
                     if (const auto n = called.find(p.name); n != called.end()) p.name = n->second;
             }
-    if (was.language == now.language) return;
+    if (was.language != now.language) dropFlowScript(file, was.language);
+}
+
+void EditorApp::dropFlowScript(const fs::path& file, flow::Language language) {
+    const std::string name = file.stem().string();
+    const fs::path old = flowScript(file, language);
+    const std::string from = language == flow::Language::Lua ? m_assets.assetPath(old) : old.stem().string();
     const auto text = readTextFile(old);
     if (!text || !isOf(*text, name) || flow::changedByHand(*text)) return;
     std::string wanted = from;
-    if (was.language == flow::Language::Lua)
+    if (language == flow::Language::Lua)
         if (const assets::AssetInfo* a = m_assets.find(from)) wanted = a->guid.toString(); // as scenes name it (D-034)
+    for (const scene::EntityId e : m_scene.all())
+        if (const auto* list = m_scene.get<scene::Scripts>(e))
+            for (const scene::ScriptEntry& entry : list->entries)
+                if (entry.language == scriptLanguage(language) && scene::scriptSource(entry) == from) return log::warn("{} runs {}, which its graph doesn't write any more", m_scene.name(e), from);
     if (warnOfUsers(wanted, from)) return;
     if (const std::string error = m_commands.removeToStaging(old); !error.empty()) log::warn("{}: {}", old.filename().string(), error);
 }
@@ -221,6 +268,7 @@ void EditorApp::flowReplaced(const fs::path& file, const flow::Graph& was, const
 void EditorApp::flowsChanged(const std::vector<assets::AssetChange>& changes) {
     using Kind = assets::AssetChange::Kind;
     for (const assets::AssetChange& c : changes) {
+        if (c.type == assets::AssetType::Flow) m_ownDirty = true;
         if (c.type != assets::AssetType::Flow || (c.kind != Kind::Added && c.kind != Kind::Modified)) continue;
         const fs::path file = m_assets.absolutePath(c.path);
         if (c.path == m_flowSaved || m_commands.takeRestored(file)) continue; // its script came with it
@@ -234,6 +282,10 @@ void EditorApp::flowsChanged(const std::vector<assets::AssetChange>& changes) {
         };
         for (const flow::Problem& p : read.problems) say(static_cast<u32>(std::max(p.line, 1)), p.text);
         if (!read.problems.empty()) continue;
+        if (usesOwn(read.graph) && !flow::isNode(read.graph)) {
+            m_ownUsers.insert(c.path);
+            continue;
+        }
         const auto written = writeFlowScript(file, read.graph, false);
         for (const flow::Problem& p : written.problems) say(lineOf(*text, p.node), p.text);
         if (const std::string trouble = flowTrouble(written); !trouble.empty()) log::warn("{}: {}", c.path, trouble);
@@ -245,6 +297,22 @@ void EditorApp::flowRenamed(const fs::path& from, const fs::path& to, const std:
     const auto text = readTextFile(to);
     if (!text) return;
     const flow::Graph graph = flow::readGraph(*text).graph;
+    if (flow::isNode(graph)) { // the graphs that use it name it by its file
+        const std::string was = flow::ownId(from.stem().string()), is = flow::ownId(to.stem().string());
+        m_ownDirty = true;
+        if (was == is) return;
+        for (const assets::AssetInfo* a : m_assets.all()) {
+            const fs::path file = m_assets.absolutePath(a->path);
+            const auto other = a->type == assets::AssetType::Flow && file != from ? readTextFile(file) : std::nullopt;
+            if (!other) continue;
+            flow::ReadGraph read = flow::readGraph(*other);
+            if (!read.problems.empty() || !flow::uses(read.graph, was)) continue;
+            flow::renameKind(read.graph, was, is);
+            const std::string changed = flow::write(read.graph);
+            if (put(file, changed)) m_commands.recordWrite(file, *other, changed);
+        }
+        return;
+    }
     const fs::path old = flowScript(from, graph.language), now = flowScript(to, graph.language);
     const auto script = readTextFile(old);
     if (!script || !isOf(*script, from.stem().string())) return;
@@ -281,6 +349,62 @@ bool EditorApp::warnOfUsers(const std::string& wanted, const std::string& script
     }
     if (!files.empty()) log::warn("{} may still be used in {}: open them, and choose the script again", script, files);
     return !files.empty();
+}
+
+bool EditorApp::findOwnNodes() {
+    std::vector<std::pair<std::string, flow::Graph>> all;
+    std::map<std::string, std::string, std::less<>> files;
+    for (const assets::AssetInfo* a : m_assets.all()) {
+        const auto text = a->type == assets::AssetType::Flow ? readTextFile(m_assets.absolutePath(a->path)) : std::nullopt;
+        if (!text) continue;
+        flow::ReadGraph read = flow::readGraph(*text);
+        if (!read.problems.empty() || !flow::isNode(read.graph)) continue;
+        const std::string name = fs::path(a->path).stem().string();
+        if (const auto [at, fresh] = files.emplace(flow::ownId(name), a->path); !fresh) {
+            log::warn("{} and {} are nodes of the same name: the first is used", at->second, a->path);
+            continue;
+        }
+        all.emplace_back(name, std::move(read.graph));
+    }
+    if (all == m_ownNodes && files == m_ownFiles) return false;
+    m_ownNodes = std::move(all);
+    m_ownFiles = std::move(files);
+    flowCatalog();
+    m_flowCatalog->setOwn(m_ownNodes);
+    ++m_ctx.flow.nodes;
+    return true;
+}
+
+// Between frames: the panel holds on to nodes' kinds while it draws. The scripts are looked at after any graph changed, not only a node: undo can bring
+// back one that was written when a node was still another.
+void EditorApp::updateOwnNodes() {
+    if (!m_assets.isOpen() || !m_project) return;
+    if (m_ownRoot != m_project->root) m_ownRoot = m_project->root, m_ownDirty = true;
+    if (!std::exchange(m_ownDirty, false)) return;
+    const bool changed = findOwnNodes();
+    const auto users = std::exchange(m_ownUsers, {});
+    if (m_ownNodes.empty() && !changed && users.empty()) return;
+    bool any = false;
+    for (const assets::AssetInfo* a : m_assets.all()) {
+        if (a->type != assets::AssetType::Flow) continue;
+        const fs::path file = m_assets.absolutePath(a->path);
+        const auto text = readTextFile(file);
+        if (!text) continue;
+        const flow::ReadGraph read = flow::readGraph(*text);
+        if (!read.problems.empty() || flow::isNode(read.graph) || !usesOwn(read.graph)) continue;
+        const auto before = readTextFile(flowScript(file, read.graph.language));
+        const auto written = writeFlowScript(file, read.graph, false);
+        any |= written.state == EditorContext::FlowWritten::State::Written && readTextFile(written.script) != before;
+        if (changed || users.contains(a->path)) {
+            if (const std::string trouble = flowTrouble(written); !trouble.empty()) log::warn("{}: {}", a->path, trouble);
+            for (const flow::Problem& p : written.problems) {
+                Diagnostic d;
+                d.file = a->path, d.line = lineOf(*text, p.node), d.message = p.text;
+                log::diagnostic(std::format("{}:{}: {}", a->path, d.line, p.text), d);
+            }
+        }
+    }
+    if (any) applyAssetChanges(m_assets.refresh());
 }
 
 // In the Flow panel; `line` of the file: the node that's there is selected.

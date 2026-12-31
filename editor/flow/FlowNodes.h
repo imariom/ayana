@@ -4,6 +4,7 @@
 
 #include <deque>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -66,6 +67,7 @@ struct NodeKind {
     const ApiField* field = nullptr;  // it's this field of `component`
     std::string component;
     bool sets = false; // it changes `field`
+    std::shared_ptr<const Graph> inside; // it's a node of the project's own, and this is what it does (FlowOwn.h)
 
     const Input* input(std::string_view name) const;
     const Output* output(std::string_view name) const;
@@ -80,6 +82,9 @@ public:
     // Adds the script API of an ayana-manifest.json (or of a project's, which has the engine's in it). False: it can't be read.
     bool addManifest(std::string_view json);
 
+    // The project's own nodes, in place of those it had: the files' names, and what's in them. Those that aren't nodes are left out.
+    void setOwn(const std::vector<std::pair<std::string, Graph>>& nodes);
+
     const NodeKind* find(std::string_view id) const;
     const std::deque<NodeKind>& kinds() const { return m_kinds; }
     const std::vector<std::string>* enumValues(std::string_view name) const;
@@ -89,7 +94,8 @@ public:
 private:
     void add(NodeKind kind);
     void addOwn();
-    std::deque<NodeKind> m_kinds;
+    std::deque<NodeKind> m_kinds; // the project's own come last
+    usize m_own = 0;              // how many of them
     std::map<std::string, const NodeKind*, std::less<>> m_byId;
     std::deque<ApiFunction> m_functions;
     std::deque<ApiField> m_fields;

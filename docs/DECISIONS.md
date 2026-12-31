@@ -4150,6 +4150,19 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-430 Nodes of one's own in Flow (2026-12-31, TODO 8.8; follows D-426 to D-429)
+
+* **A node is a graph in a file of its own.** Its Input and Output nodes are the pins, and When It Runs is where its steps begin. The file's name is the node's: `Bounce Back.flow` is `own.bounce_back` in a graph.
+* **It writes no script.** What's in it is put in its place in each graph that uses it, before that graph's script is written. A call to a shared script would need three ways to share code, one for each language, and
+  a way to wait inside it. The price is a longer script when a node is used often.
+* **One node works in every language,** as a graph with it is written in the graph's own language. The node's language is only what its Code view shows.
+* **Its variables are its own for each place it's used in,** so two of the same node on one object don't count together.
+* **What comes after the node comes after the last of its steps,** along `then` or `after`: a Wait inside holds up what follows.
+* **"Make a Node..." takes the selection out into a file, as one undo step.** Events and steps that change a variable or run a function of the graph stay: those belong to it. A variable that's only read becomes an input.
+* **Renaming the file renames it in every graph, in the same undo step.** Scripts of the graphs that use a node are written again when it changes, but not those that were changed by hand.
+* **A node can hold others, but not itself.** Of two files with the same name, the first is used and the Console says so.
+* **Watching shows the node as a whole:** that it ran, and what it gave. What's inside isn't lit, as it can be in many places at once.
+
 ## D-429 Watching a Flow graph while the game plays (2026-12-30, TODO 8.7; follows D-045, D-284, D-419, D-428)
 
 * **A copy of the script runs that also says what it does:** `flow.at` for each node it comes to, `flow.value` for each value, in Lua, C# and C++ alike. A debugger could do it without a copy in Lua only.

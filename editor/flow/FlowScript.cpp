@@ -1,5 +1,7 @@
 #include "FlowScript.h"
 
+#include "FlowOwn.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -163,8 +165,8 @@ struct Code {
 
 class Writer {
 public:
-    Writer(const Graph& g, const Catalog& c, std::string_view name, Language l, std::string_view watched = {})
-        : m_graph(g), m_catalog(c), m_l(l), m_name(name), m_watched(watched), m_class(flow::className(name)) {}
+    Writer(const Graph& g, const Catalog& c, std::string_view name, Language l, std::string_view watched = {}, const Expanded* own = nullptr)
+        : m_graph(g), m_catalog(c), m_l(l), m_name(name), m_watched(watched), m_own(own), m_class(flow::className(name)) {}
 
     Script write() {
         reserve();
@@ -195,6 +197,7 @@ private:
     const Language m_l;
     const std::string m_name;
     const std::string m_watched; // the graph's path, in the copy that's watched
+    const Expanded* m_own; // what of the graph came from nodes of one's own
     std::string m_class;
     std::vector<Problem> m_problems;
     std::vector<std::pair<std::string, int>> m_lines;
@@ -239,14 +242,25 @@ private:
 
     // In the copy that's watched: "flow.at(self, "Scripts/Coin.flow", 3)", and a value as "flow.value(self, "Scripts/Coin.flow", 3, "result", x)".
     std::string report(std::string_view what, int node) const {
-        return std::format("{}({}, {}, {}", say("flow.", "Ayana.Flow.", "::ayana::module::flow::") + (isCs() ? apiPascal(what) : std::string(what)), selfCode().text, quote(m_watched), node);
+        return std::format("{}({}, {}, {}", say("flow.", "Ayana.Flow.", "::ayana::module::flow::") + (isCs() ? apiPascal(what) : std::string(what)), selfCode().text, quote(m_watched), outer(node));
+    }
+    int outer(int node) const { // the one that's in the graph itself
+        if (!m_own) return node;
+        const auto o = m_own->outer.find(node);
+        return o == m_own->outer.end() ? node : o->second;
     }
     void at(int node) {
         if (watched()) line(node, report("at", node) + (isLua() ? ")" : ");"));
     }
     Code seen(const Node& n, const NodeKind::Output& out, Code c) const {
         if (!watched()) return c;
-        c.text = report("value", n.id) + ", " + quote(out.name) + ", " + c.text + ")";
+        std::string name = out.name;
+        if (outer(n.id) != n.id) { // inside one of one's own: only what that one gives
+            const auto shown = m_own->gives.find({n.id, out.name});
+            if (shown == m_own->gives.end()) return c;
+            name = shown->second.second;
+        }
+        c.text = report("value", n.id) + ", " + quote(name) + ", " + c.text + ")";
         c.hold = Tight;
         c.name = false;
         return c;
@@ -1385,11 +1399,37 @@ private:
 
 } // namespace
 
+namespace {
+Script written(const Graph& given, const Catalog& catalog, std::string_view name, Language language, std::string_view watched) {
+    const bool part = isNode(given); // what it does, to be looked at: it isn't a script of its own
+    const Graph& graph = part ? alone(given, catalog, name) : given;
+    if (part) watched = {};
+    const bool any = std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const Node& n) {
+        const NodeKind* k = catalog.find(n.kind);
+        return k && k->inside;
+    });
+    if (!any) return Writer(graph, catalog, name, language, watched).write();
+    const Expanded own = expand(graph, catalog);
+    Script s = Writer(own.graph, catalog, name, language, watched, &own).write();
+    const auto outer = [&](int& node) {
+        const auto o = own.outer.find(node);
+        const bool inside = o != own.outer.end();
+        if (inside) node = o->second;
+        return inside;
+    };
+    for (int& node : s.nodes) outer(node);
+    for (Problem& p : s.problems)
+        if (outer(p.node)) p.text = "inside it, " + p.text;
+    s.problems.insert(s.problems.begin(), own.problems.begin(), own.problems.end());
+    return s;
+}
+} // namespace
+
 std::string className(std::string_view name) { return cased(name, Case::Pascal); }
 
 Script writeScript(const Graph& graph, const Catalog& catalog, std::string_view name) { return writeScript(graph, catalog, name, graph.language); }
-Script writeScript(const Graph& graph, const Catalog& catalog, std::string_view name, Language language) { return Writer(graph, catalog, name, language).write(); }
-Script writeWatched(const Graph& graph, const Catalog& catalog, std::string_view name, std::string_view path) { return Writer(graph, catalog, name, graph.language, path).write(); }
+Script writeScript(const Graph& graph, const Catalog& catalog, std::string_view name, Language language) { return written(graph, catalog, name, language, {}); }
+Script writeWatched(const Graph& graph, const Catalog& catalog, std::string_view name, std::string_view path) { return written(graph, catalog, name, graph.language, path); }
 
 bool writtenByFlow(std::string_view script) {
     const std::string_view first = script.substr(0, script.find('\n'));

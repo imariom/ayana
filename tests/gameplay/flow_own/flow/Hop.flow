@@ -1,0 +1,27 @@
+flow 1
+language lua
+
+variable count number 0
+
+node 1 node_start 0 0
+  then -> 2
+node 2 change 240 0
+  variable = "count"
+  then -> 3
+node 3 wait 480 0
+  seconds = 0.1
+  then -> 4
+node 4 object.position.set 720 0
+  position <- 5 result
+node 5 vector 480 160
+  x <- 6 result
+  y <- 7 result
+node 6 own.twice 240 160
+  amount <- 8 result
+node 7 get 240 320
+  variable = "count"
+node 8 node_input 0 160
+  name = "far"
+node 9 node_output 720 320
+  name = "count"
+  value <- 7 result

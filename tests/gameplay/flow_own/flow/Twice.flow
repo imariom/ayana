@@ -1,0 +1,11 @@
+flow 1
+language lua
+
+node 1 node_input 0 0
+  name = "amount"
+  value = 3
+node 2 multiply 240 0
+  a <- 1 result
+  b = 2
+node 3 node_output 480 0
+  value <- 2 result

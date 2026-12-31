@@ -1,5 +1,7 @@
 #include "FlowNodes.h"
 
+#include "FlowOwn.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -181,6 +183,13 @@ void Catalog::addOwn() {
         {setting(text("name", "Name", "message")), setting(text("type", "Carries", "nothing"), values)}, {{"value", "Value", T::Any}});
     put(E, "Events", "function", "Function", "A button, a behavior tree or another script calls it by name.", {setting(text("name", "Name", "my_function"))},
         {{"sender", "Sender", T::Object}});
+
+    // What makes a graph a node of one's own (FlowOwn.h).
+    const std::vector<std::string> carried{"number", "text", "bool", "vector", "color", "object", "objects"};
+    put(E, "Own Node", "node_start", "When It Runs", "This graph is a node that does something, and it begins here.", {});
+    put(Role::Value, "Own Node", "node_input", "Input", "Something that's given to this node.",
+        {setting(text("name", "Name", "value")), setting(text("type", "Is", "number"), carried), setting(in("value", "Starts as", T::Any))}, {{"result", "", T::Any}});
+    put(Role::Value, "Own Node", "node_output", "Output", "Something that this node gives.", {setting(text("name", "Name", "result")), needed(in("value", "Value", T::Any))});
 
     const Role S = Role::Step;
     put(S, "Flow", "if", "If", "Goes one way or the other, then on.", {in("condition", "Condition", T::Bool, Value::of(true))}, {},
@@ -376,6 +385,24 @@ bool Catalog::addManifest(std::string_view text) {
     return true;
 }
 
+void Catalog::setOwn(const std::vector<std::pair<std::string, Graph>>& nodes) {
+    for (; m_own; --m_own) {
+        m_byId.erase(m_kinds.back().id);
+        m_kinds.pop_back();
+    }
+    for (const auto& [file, graph] : nodes) {
+        if (!isNode(graph) || m_byId.contains(ownId(file))) continue;
+        add(ownKind(file, graph, *this));
+        ++m_own;
+    }
+    // What one gives can come from another, so once more for each that may be in between.
+    for (usize i = 0; i < m_own; ++i)
+        for (usize k = m_kinds.size() - m_own; k < m_kinds.size(); ++k) {
+            NodeKind& kind = m_kinds[k];
+            kind.outputs = ownKind(std::string_view(kind.id).substr(4), *kind.inside, *this).outputs;
+        }
+}
+
 bool fits(Type from, Type to) {
     return from == to || (to == Type::Text && (from == Type::Number || from == Type::Bool || from == Type::Vector || from == Type::Object));
 }
@@ -392,6 +419,10 @@ Type anyOf(const Graph& g, const Catalog& c, const Node& n, int deep) {
     if (n.kind == "message") {
         const auto it = n.values.find("type");
         return it == n.values.end() ? Type::Nothing : typeFrom(it->second.text).value_or(Type::Nothing);
+    }
+    if (n.kind == "node_input") {
+        const auto it = n.values.find("type");
+        return it == n.values.end() ? Type::Number : typeFrom(it->second.text).value_or(Type::Number);
     }
     const NodeKind* kind = c.find(n.kind);
     if (!kind || deep > 64) return Type::Any;
@@ -444,7 +475,7 @@ Graph everyNode(const Catalog& catalog) {
     };
     const std::vector<Type> anything{Type::Number, Type::Vector};
     for (const NodeKind& k : catalog.kinds()) {
-        if (k.role == NodeKind::Role::Event || k.id == "run") continue; // these are in the graphs that are played
+        if (k.role == NodeKind::Role::Event || k.id == "run" || k.inside || k.id.starts_with("node_")) continue; // these are in the graphs that are played
         const bool any = std::any_of(k.inputs.begin(), k.inputs.end(), [](const Input& i) { return i.type == Type::Any; });
         for (const bool wired : {false, true}) { // with values, and with wires
             if (wired && k.id == "set") continue; // a variable to itself

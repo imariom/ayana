@@ -52,6 +52,10 @@ private:
     ImVec2 m_addAt{};
     std::optional<NodeCanvas::Loose> m_loose; // what a node that's added is connected to
     int m_wanted = 0;
+    u64 m_nodes = 0;     // the project's own, as they were when the script here was written
+    std::set<int> m_making; // nodes that are to be one
+    std::string m_nodeName, m_whyNot;
+    void drawMakeNode(EditorContext& ctx);
     bool m_copy = false; // the script here is the copy that's watched
     int m_shownNode = 0; // the one whose lines the code came to
 
