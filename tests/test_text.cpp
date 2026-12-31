@@ -4,7 +4,10 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <map>
+#include <random>
 #include <set>
 #include <string>
 
@@ -386,5 +389,140 @@ TEST_CASE("text: characters the first font lacks come from the next, each glyph 
         const TextLayout o = layoutText(fonts, odd, style, {30, 0});
         CHECK(o.carets.size() == o.cells.size() + 1);
         CHECK(o.lines.size() >= 1);
+    }
+}
+
+// --- Emoji (D-442) ---
+
+namespace {
+
+// How much of each color a picture has, where it's seen at all.
+struct Look {
+    float r = 0, g = 0, b = 0, seen = 0;
+};
+Look lookOf(const Font::Bitmap& b) {
+    Look l;
+    for (usize i = 0; i + 3 < b.rgba.size(); i += 4) {
+        const float a = static_cast<float>(b.rgba[i + 3]) / 255.0f;
+        l.r += static_cast<float>(b.rgba[i]) * a;
+        l.g += static_cast<float>(b.rgba[i + 1]) * a;
+        l.b += static_cast<float>(b.rgba[i + 2]) * a;
+        l.seen += a;
+    }
+    if (l.seen > 0) l = {l.r / l.seen, l.g / l.seen, l.b / l.seen, l.seen};
+    return l;
+}
+
+std::shared_ptr<const Font> emojiFont(const char* name) {
+    std::string why;
+    std::shared_ptr<const Font> f = Font::load(std::string(AYANA_SOURCE_DIR) + "/tests/fonts/NotoColorEmoji-" + name + ".ttf", &why);
+    REQUIRE_MESSAGE(f, why);
+    return f;
+}
+
+} // namespace
+
+TEST_CASE("text: emoji in color, from shapes and from pictures, and the same look from both") {
+    CHECK_FALSE(inter().colored());
+    const std::shared_ptr<const Font> shapes = emojiFont("Few"), pictures = emojiFont("Pictures");
+    CHECK(shapes->colored());
+    CHECK(pictures->colored());
+    Look looks[2];
+    for (int i = 0; i < 2; ++i) {
+        const Font& f = i ? *pictures : *shapes;
+        const Font::Bitmap b = f.rasterize(f.glyphIndex(U'\U0001F34E'), 64); // a red apple
+        REQUIRE(b.rgba.size() == static_cast<usize>(b.width) * static_cast<usize>(b.height) * 4);
+        CHECK(b.coverage.empty());
+        CHECK(b.width > 50);
+        CHECK(b.width < 100);
+        CHECK(b.top < 0); // above the line
+        CHECK(b.rgba[3] == 0); // room around it
+        looks[i] = lookOf(b);
+        CHECK(looks[i].r > looks[i].g * 1.5f);
+        CHECK(looks[i].r > 150);
+        // The leaf is at the top, the right way up: more green there than at the bottom.
+        const auto green = [&](int from, int to) {
+            int n = 0;
+            for (int y = from; y < to; ++y)
+                for (int x = 0; x < b.width; ++x) {
+                    const u8* p = &b.rgba[(static_cast<usize>(y) * static_cast<usize>(b.width) + static_cast<usize>(x)) * 4];
+                    n += p[3] > 128 && p[1] > p[0] ? 1 : 0;
+                }
+            return n;
+        };
+        CHECK(green(0, b.height / 3) > green(b.height * 2 / 3, b.height) + 10);
+        // Small and large ones cover the same share.
+        const float large = lookOf(f.rasterize(f.glyphIndex(U'\U0001F34E'), 200)).seen / (200.0f * 200.0f), small = looks[i].seen / (64.0f * 64.0f);
+        CHECK(large == doctest::Approx(small).epsilon(0.05));
+    }
+    CHECK(looks[0].r == doctest::Approx(looks[1].r).epsilon(0.06));
+    CHECK(looks[0].seen == doctest::Approx(looks[1].seen).epsilon(0.08));
+}
+
+TEST_CASE("text: emoji made of several characters are one glyph and one step for the caret") {
+    const std::shared_ptr<const Font> emoji = emojiFont("Few");
+    const Font* fonts[] = {&inter(), emoji.get()};
+    TextStyle style;
+    style.size = 24;
+    for (const char* one : {"\U0001F34E", "\U0001F469\u200D\U0001F680", "\U0001F1F5\U0001F1F9", "\U0001F44D\U0001F3FD", "1\uFE0F\u20E3", "\u2764\uFE0F"}) {
+        CAPTURE(one);
+        const TextLayout t = layoutText(fonts, one, style);
+        usize drawn = 0;
+        for (const TextLayout::Glyph& g : t.glyphs) {
+            CHECK(g.font == 1);
+            drawn += emoji->rasterize(g.glyph, 24).rgba.empty() ? 0 : 1;
+        }
+        CHECK(drawn == 1);
+        for (usize i = 1; i < t.cells.size(); ++i) CHECK(t.cells[i].joined);
+        CHECK(t.cells[0].right == doctest::Approx(t.size.x));
+    }
+    // Two flags are two; a digit alone stays the text's own; letters round a joiner aren't joined.
+    const TextLayout flags = layoutText(fonts, "\U0001F1F5\U0001F1F9\U0001F1F5\U0001F1F9", style);
+    CHECK_FALSE(flags.cells[2].joined);
+    CHECK(flags.cells[3].joined);
+    CHECK(layoutText(fonts, "1\U0001F34E", style).glyphs[0].font == 0);
+    const TextLayout spaced = layoutText(fonts, "\U0001F34E a", style);
+    CHECK(spaced.cells[1].right - spaced.cells[1].left < 24 * 0.4f); // the text's own space, not the emoji font's wide one
+    CHECK_FALSE(joinsPrevious(std::u32string_view(U"\u0628\u200D\u0628"), 2));
+}
+
+TEST_CASE("text: an atlas keeps emoji apart from letters, and their shapes with the letters") {
+    const std::shared_ptr<const Font> emoji = emojiFont("Few");
+    GlyphAtlas atlas(128);
+    const u32 apple = emoji->glyphIndex(U'\U0001F34E');
+    const AtlasGlyph picture = atlas.glyph(*emoji, apple, 32), shape = atlas.glyph(*emoji, apple, 32, true);
+    CHECK(picture.color);
+    CHECK_FALSE(shape.color);
+    CHECK(picture.page != shape.page);
+    CHECK(picture.size.x == shape.size.x);
+    CHECK(atlas.colors(picture.page));
+    CHECK(atlas.coverage(picture.page).size() == 128 * 128 * 4);
+    CHECK(atlas.coverage(shape.page).size() == 128 * 128);
+    const usize pages = atlas.pageCount();
+    CHECK(atlas.glyph(inter(), inter().glyphIndex(U'a'), 32).page == shape.page); // each kind goes on in its own page
+    CHECK(atlas.glyph(*emoji, emoji->glyphIndex(U'\U0001F600'), 32).page == picture.page);
+    CHECK(atlas.pageCount() == pages);
+}
+
+TEST_CASE("text: a damaged emoji font is refused or draws something, and never more than it may") {
+    for (const char* name : {"Few", "Pictures"}) {
+        const std::string path = std::string(AYANA_SOURCE_DIR) + "/tests/fonts/NotoColorEmoji-" + name + ".ttf";
+        std::ifstream in(path, std::ios::binary);
+        const std::vector<char> raw((std::istreambuf_iterator<char>(in)), {});
+        REQUIRE(raw.size() > 1000);
+        std::mt19937 random(7);
+        for (int round = 0; round < 60; ++round) {
+            std::vector<u8> bad(raw.begin(), raw.end());
+            for (int i = 0; i < 12; ++i) bad[random() % bad.size()] = static_cast<u8>(random());
+            if (round % 5 == 0) bad.resize(bad.size() / 2 + random() % (bad.size() / 2));
+            const std::shared_ptr<const Font> f = Font::fromMemory(bad);
+            if (!f) continue;
+            for (const char32_t c : {U'\U0001F34E', U'\U0001F600', U'\u2764'}) {
+                const Font::Bitmap b = f->rasterize(f->glyphIndex(c), 32);
+                CHECK(b.width <= 300);
+                CHECK(b.height <= 300);
+            }
+            CHECK(layoutText(*f, "\U0001F34E\uFE0F a", {}).cells.size() == 4);
+        }
     }
 }

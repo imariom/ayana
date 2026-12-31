@@ -1,7 +1,7 @@
 #pragma once
 
 // Glyphs on the GPU (D-101): each font's glyphs are rasterized when first used, per pixel size, into atlas pages
-// (white, with the glyph's coverage as alpha, so the sprite pipeline draws text). FontCache loads the project's
+// (white, with the glyph's coverage as alpha, so the sprite pipeline draws text; emoji in pages of their own colors, D-442). FontCache loads the project's
 // font assets and keeps their atlases.
 
 #include "ayana/assets/AssetDatabase.h"
@@ -24,18 +24,20 @@ struct AtlasGlyph {
     math::vec2 size{};    // pixels
     math::vec2 offset{};  // from the pen at the baseline
     bool visible = false; // false: nothing to draw (a space, or too big for a page)
+    bool color = false;   // in its own colors, which the text's don't change
 };
 
 // The CPU side: pages of coverage, packed in rows (shelves).
 class GlyphAtlas {
 public:
     explicit GlyphAtlas(u32 pageSize = 512) : m_pageSize(pageSize) {}
-    // Rasterizes and packs it the first time. `px` is rounded to whole pixels, so text is crisp.
-    const AtlasGlyph& glyph(const Font& font, u32 glyph, float px);
+    // Rasterizes and packs it the first time. `px` is rounded to whole pixels, so text is crisp. `shape`: an emoji's shape alone, for its shadow and outline.
+    const AtlasGlyph& glyph(const Font& font, u32 glyph, float px, bool shape = false);
 
     u32 pageSize() const { return m_pageSize; }
     usize pageCount() const { return m_pages.size(); }
-    std::span<const u8> coverage(usize page) const { return m_pages[page].coverage; }
+    std::span<const u8> coverage(usize page) const { return m_pages[page].pixels; } // one byte a pixel; four (sRGB and alpha) when it's a page of colors
+    bool colors(usize page) const { return m_pages[page].color; }
     // Changed since markClean (new glyphs): its texture must be made again.
     bool dirty(usize page) const { return m_pages[page].dirty; }
     void markClean(usize page) { m_pages[page].dirty = false; }
@@ -43,7 +45,8 @@ public:
 
 private:
     struct Page {
-        std::vector<u8> coverage;
+        std::vector<u8> pixels;
+        bool color = false;
         u32 shelfY = 0, shelfHeight = 0, cursorX = 0;
         bool dirty = true;
     };
@@ -51,7 +54,7 @@ private:
 
     u32 m_pageSize;
     std::vector<Page> m_pages;
-    std::unordered_map<u64, AtlasGlyph> m_glyphs; // (glyph << 32) | px
+    std::unordered_map<u64, AtlasGlyph> m_glyphs; // (glyph << 32) | shape << 31 | px
 };
 
 class FontCache {
@@ -93,7 +96,7 @@ private:
     rhi::Device* m_device = nullptr;
     const assets::AssetDatabase* m_database = nullptr;
     std::unordered_map<std::string, std::unique_ptr<Entry>> m_fonts;
-    std::unordered_map<char32_t, Entry*> m_having; // which of the project's fonts has a character that some other lacks; null: none
+    std::unordered_map<char32_t, Entry*> m_having; // which of the project's fonts has a character that some other lacks (+ kAsEmoji: an emoji of it); null: none
     struct Retired {
         rhi::TextureHandle texture;
         u64 frame;

@@ -2,6 +2,7 @@
 properties = { speed = 2.8 }
 
 local LIST = { "Green apples", "Bread", "Flowers", "Fish", "Cheese" }
+local PICTURES = { ["Green apples"] = "🍏", Bread = "🍞", Flowers = "💐", Fish = "🐟", Cheese = "🧀" } -- from the emoji font in Fonts (D-442)
 local map, stalls, bought, near, language = nil, nil, {}, nil, ""
 
 -- A stall's text in the player's language: "stall.red_apples" is its name, "call.red_apples" what its keeper calls.
@@ -11,7 +12,7 @@ local function say(what: string?, thing: string?) ui.set_text("Say", what and st
 
 local function show_list()
     local lines = {}
-    for _, thing in LIST do table.insert(lines, (bought[thing] and "✓  " or "○  ") .. text.get(key("stall", thing))) end
+    for _, thing in LIST do table.insert(lines, (bought[thing] and "✓  " or "○  ") .. PICTURES[thing] .. "  " .. text.get(key("stall", thing))) end
     ui.set_text("List", table.concat(lines, "\n"))
 end
 

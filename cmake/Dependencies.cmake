@@ -342,16 +342,18 @@ CPMAddPackage(
     DOWNLOAD_ONLY YES)
 
 # --- HarfBuzz (MIT-style, "Old MIT"): which glyphs text becomes, in every script (D-441) ---
-# From the release archive, one source file. Without what the engine doesn't use: other shapers, files, environment variables.
+# From the release archive, as one source file. Without what the engine doesn't use: other shapers, files, environment variables.
 CPMAddPackage(
     NAME harfbuzz
     URL https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz
     URL_HASH SHA256=e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb
     DOWNLOAD_ONLY YES)
-add_library(ayana_harfbuzz STATIC ${harfbuzz_SOURCE_DIR}/src/harfbuzz.cc)
+# Its raster files paint emoji that are shapes with colors (D-442).
+add_library(ayana_harfbuzz STATIC ${harfbuzz_SOURCE_DIR}/src/harfbuzz.cc ${harfbuzz_SOURCE_DIR}/src/hb-raster-draw.cc ${harfbuzz_SOURCE_DIR}/src/hb-raster-image.cc
+    ${harfbuzz_SOURCE_DIR}/src/hb-raster-paint.cc)
 target_include_directories(ayana_harfbuzz SYSTEM PUBLIC ${harfbuzz_SOURCE_DIR}/src)
 target_compile_definitions(ayana_harfbuzz PRIVATE HB_DISABLE_DEPRECATED HB_NO_ATEXIT HB_NO_BUFFER_MESSAGE HB_NO_BUFFER_SERIALIZE HB_NO_BUFFER_VERIFY HB_NO_ERRNO
-    HB_NO_GETENV HB_NO_MATH HB_NO_META HB_NO_MMAP HB_NO_NAME HB_NO_OPEN HB_NO_SETLOCALE HB_NO_STYLE HB_NO_VERTICAL HB_NO_VAR HB_NO_AAT HB_NO_LEGACY HB_NO_PAINT)
+    HB_NO_GETENV HB_NO_MATH HB_NO_META HB_NO_MMAP HB_NO_NAME HB_NO_OPEN HB_NO_SETLOCALE HB_NO_STYLE HB_NO_VERTICAL HB_NO_VAR HB_NO_AAT HB_NO_LEGACY)
 ayana_disable_warnings(ayana_harfbuzz)
 if(MSVC)
     target_compile_options(ayana_harfbuzz PRIVATE /bigobj)

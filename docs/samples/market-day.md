@@ -13,6 +13,7 @@ Hub and press Play, or `ayana-player --project samples/MarketDay`. **WASD** walk
 * **The settings** are `Scripts/settings.lua`: text size, interface size, captions, less motion and colors. One line hands each to the engine, and one keeps it in the save, so they're there in the next game.
 * **It speaks three languages** (D-441): **Language** in the settings goes from English to Arabic to Hindi. The texts are in `Localization/`, one file each; a UI Text's **Key** names its line, and scripts ask `text.get`. The two Noto fonts in `Fonts/`
   are used wherever Inter lacks a character: no text names them. In Arabic the list begins at the right.
+* **The list has emoji** (D-442), from a font in `Fonts/` with just a few of them.
 * **Captions come from the sounds:** the bell, the fountain and the crowd have a **Caption** on their Audio Source. The keepers' calls are only captions, with the stall's name as the speaker.
 * **Less motion** keeps the picture still when the tower's bell strikes, six seconds after the start and every 40 after that. The script doesn't ask: `camera.shake` knows.
 * **Colors never tell alone.** Green and red apples look alike to many people, so the name of a stall shows when you're near. With Ayana's editor, View > Show > Game View Seen With shows the square as they see it.

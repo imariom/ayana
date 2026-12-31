@@ -28,7 +28,8 @@ hb_unicode_general_category_t category(u32 c) { return hb_unicode_general_catego
 
 } // namespace
 
-bool joinsPrevious(char32_t c) {
+namespace {
+bool attached(u32 c) {
     switch (category(c)) {
     case HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK:
     case HB_UNICODE_GENERAL_CATEGORY_SPACING_MARK:
@@ -38,6 +39,23 @@ bool joinsPrevious(char32_t c) {
     default: return false;
     }
 }
+
+template <typename T>
+bool joins(std::span<const T> text, usize i) {
+    if (i == 0 || i >= text.size()) return false;
+    const u32 c = text[i];
+    if (attached(c)) return true;
+    if (text[i - 1] == 0x200D) return c >= 0x2190 && hb_unicode_script(hb_unicode_funcs_get_default(), c) == HB_SCRIPT_COMMON; // an emoji joined to another; not letters
+    const auto letter = [](u32 l) { return l >= 0x1F1E6 && l <= 0x1F1FF; }; // of a country's code: two make its flag
+    if (!letter(c)) return false;
+    usize before = 0;
+    while (before < i && letter(text[i - 1 - before])) ++before;
+    return before % 2 == 1;
+}
+} // namespace
+
+bool joinsPrevious(std::span<const char32_t> text, usize i) { return joins(text, i); }
+bool joinsPrevious(std::span<const u32> text, usize i) { return joins(text, i); }
 
 namespace {
 
@@ -81,14 +99,19 @@ struct Shaper {
         for (usize i = 0; i < n; ++i) {
             const u32 c = text[i];
             const u32 before = i ? font[i - 1] : 0;
-            if (i && (joinsPrevious(c) || (space(i) && fonts[before]->glyphIndex(c)))) {
+            // A space goes with the word before it, but not with an emoji: theirs are wide.
+            if (i && (attached(c) || (space(i) && fonts[before]->glyphIndex(c) && !fonts[before]->colored()))) {
                 font[i] = before;
             } else {
-                for (u32 f = 0; f < fonts.size(); ++f)
-                    if (fonts[f]->glyphIndex(c)) {
-                        font[i] = f;
-                        break;
-                    }
+                // U+FE0F after a character asks for it as an emoji, and U+FE0E as text.
+                const u32 look = i + 1 < n ? text[i + 1] : 0;
+                bool found = false;
+                for (const bool any : {false, true})
+                    for (u32 f = 0; !found && f < fonts.size(); ++f)
+                        if (fonts[f]->glyphIndex(c) && (any || (look != 0xFE0F && look != 0xFE0E) || fonts[f]->colored() == (look == 0xFE0F))) {
+                            font[i] = f;
+                            found = true;
+                        }
             }
             script[i] = hb_unicode_script(hb_unicode_funcs_get_default(), c);
         }
@@ -218,11 +241,11 @@ TextLayout shapeText(std::span<const Font* const> fonts, std::string_view utf8, 
                         const Shaper::Cluster& cl = piece.clusters[k];
                         const usize end = k + 1 < piece.clusters.size() ? piece.clusters[k + 1].first : i + c;
                         usize shares = 1;
-                        for (usize ch = cl.first + 1; ch < end; ++ch) shares += joinsPrevious(s.text[ch]) ? 0 : 1;
+                        for (usize ch = cl.first + 1; ch < end; ++ch) shares += joinsPrevious(std::span<const u32>(s.text), ch) ? 0 : 1;
                         const float step = (cl.right - cl.left) / static_cast<float>(shares) * (back ? -1.0f : 1.0f);
                         float from = pen + (back ? cl.right : cl.left);
                         for (usize ch = cl.first; ch < end; ++ch) {
-                            const bool joined = joinsPrevious(s.text[ch]) && ch > first;
+                            const bool joined = ch > first && joinsPrevious(std::span<const u32>(s.text), ch);
                             const float to = joined ? from : from + step;
                             out.cells[ch] = {std::min(from, to), std::max(from, to), static_cast<u32>(lines.size()), back, joined};
                             from = to;

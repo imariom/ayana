@@ -1,4 +1,5 @@
 // Ambient occlusion and temporal smoothing (TODO 3.4, D-271), on every backend.
+#include <ayana/render/FontCache.h>
 #include <ayana/render/Camera.h>
 #include <ayana/render/Mesh.h>
 #include <ayana/render/Renderer.h>
@@ -394,4 +395,34 @@ TEST_CASE("game UI: a turned quad with smooth edges, and one clipped by a turned
     s.world.ui.clear();
     s.device->waitIdle();
     s.device->destroy(texture);
+}
+
+TEST_CASE("game UI: an emoji on the screen has its font's own colors (D-442)") {
+    Stage s;
+    if (!s.ok) return;
+    render::FontCache fonts;
+    fonts.init(s.device.get(), nullptr);
+    render::FontCache::Entry* e = fonts.getFile(std::string(AYANA_SOURCE_DIR) + "/tests/fonts/NotoColorEmoji-Few.ttf");
+    REQUIRE(e);
+    const u32 apple = e->font->glyphIndex(U'\U0001F34E');
+    const render::Font::Bitmap want = e->font->rasterize(apple, 64);
+    const render::AtlasGlyph& a = e->atlas.glyph(*e->font, apple, 64);
+    REQUIRE(a.color);
+    s.world.clearColor = {0, 0, 0};
+    s.world.ui = {render::UiQuad{.texture = fonts.page(*e, a.page), .rect = {10, 10, a.size.x, a.size.y}, .uv = a.uv, .color = {1, 1, 1, 1}, .filter = render::SpriteFilter::Nearest}};
+    const Picture seen = s.draw(100, 100);
+    usize compared = 0, wrong = 0;
+    for (i32 y = 0; y < want.height; ++y)
+        for (i32 x = 0; x < want.width; ++x) {
+            const u8* p = &want.rgba[static_cast<usize>(y * want.width + x) * 4];
+            if (p[3] != 255) continue;
+            const auto& q = seen.p[static_cast<usize>((y + 10) * 100 + x + 10)];
+            ++compared;
+            for (usize c = 0; c < 3; ++c) wrong += std::abs(static_cast<int>(q[2 - c]) - static_cast<int>(p[c])) > 3 ? 1 : 0;
+        }
+    CHECK(compared > 1500);
+    CHECK(wrong == 0);
+    s.world.ui.clear();
+    s.device->waitIdle();
+    fonts.shutdown();
 }

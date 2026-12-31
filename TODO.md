@@ -1042,15 +1042,15 @@ waits 0.3 to 1 s for C# and 1.9 s for C++, with the window frozen. Lua, C# and C
 Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees, the first five in the owner's order. The order, and what was decided:
 [docs/milestones/seen-plan.md](docs/milestones/seen-plan.md).
 
-- [ ] **9.1 Game UI: turned elements, complex scripts, color emoji** `[2D]` `[3D]` `[L]`
+- [x] **9.1 Game UI: turned elements, complex scripts, color emoji** `[2D]` `[3D]` `[L]`
   - Why: livelier screens, and games in any language
-  - Current state: a and b are done (D-440, D-441). Glyphs are gray
+  - Current state: done (D-440, D-441, D-442)
   - Done when: a menu in Arabic and one in Hindi read right, an emoji shows in color, and a turned button is clicked where it's seen
   - Depends on: none
   - Approach: a turn in UI Rect; HarfBuzz and SheenBidi; the font's own color pictures
   - [x] a. Turned elements: Rotation, a Rotate track in UI Tween, clicks and clipping that follow, and turning by hand in the UI Designer (D-440)
   - [x] b. Right-to-left and complex scripts: joined and combined letters, lines that run either way, fonts found for what a font lacks, carets and selections that follow (D-441)
-  - [ ] c. Color emoji, from a font the game brings
+  - [x] c. Color emoji, from a font the game brings: both of the ways fonts keep them, untinted, one step for the caret (D-442)
 
 - [ ] **9.2 Water: foam, and fluids that meet colliders** `[3D]` `[L]`
   - Why: shores that look alive, and liquid that fills a cup

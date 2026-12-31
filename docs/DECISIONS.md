@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-442 Emoji in color (2026-12-31, TODO 9.1; follows D-441)
+
+* **The game brings the font.** None is bundled: a whole one is 5 to 10 MB. Any font in Assets that has emoji is found, as for other scripts.
+* **Both ways fonts keep them:** shapes with colors and gradients (COLR, versions 0 and 1), painted at the text's size by HarfBuzz's own rasterizer, and PNG pictures (CBDT, sbix), scaled. SVG in fonts isn't read. A font of pictures alone, without outlines,
+  is accepted now.
+* **Pages of their own in the glyph atlas,** in sRGB with alpha. Letters keep theirs, so text without emoji costs what it did.
+* **The text's color doesn't tint them,** but its alpha fades them. A shadow and an outline are drawn from the emoji's shape, in their own colors.
+* **Which font:** a character comes from a font of letters where one has it, as emoji fonts have digits too. U+FE0F after a character asks for the emoji and U+FE0E for the text's look, as Unicode says. The project's default font is never the emoji one
+  if there's another.
+* **One emoji, one step:** flags, skin tones, keycaps and people joined with U+200D are one glyph when the font has it. The caret, Delete and Backspace take them whole.
+* Tests and Market Day use a few emoji cut out of Noto Color Emoji (OFL) with hb-subset: 57 KB. The editor's own fields don't show emoji in color.
+
 ## D-441 Text in every script (2026-12-31, TODO 9.1; follows D-101, D-111, D-191)
 
 * **Two libraries, both in the player:** HarfBuzz (which glyphs, and where; MIT, old style) and SheenBidi (which way each part runs, Unicode's bidirectional algorithm; Apache-2.0). HarfBuzz is built as one file without what isn't used:
