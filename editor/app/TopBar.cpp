@@ -284,11 +284,12 @@ void EditorApp::drawTopBar() {
         };
         const auto middle = [&](int i) { return ImVec2{gx + kPlayW * (static_cast<float>(i) + 0.5f), cy}; };
         ImU32 icon = 0;
-        const bool playing = m_ctx.playing;
-        if (button(0, "##play", "bar.play", playing, true, (playing ? "Stop (" : m_ctx.playWith > 1 ? "Play with " + std::to_string(m_ctx.playWith) + " players (" : "Play (") + shortcut(mac, "⌘P", "Ctrl+P") + ")", icon))
-            playing ? stop() : play();
+        const bool playing = m_ctx.playing, waiting = m_waitingPlay != WaitingPlay::No;
+        if (button(0, "##play", "bar.play", playing, true, (playing ? "Stop (" : waiting ? "Play starts when the scripts are compiled. Press again to cancel (" : m_ctx.playWith > 1 ? "Play with " + std::to_string(m_ctx.playWith) + " players (" : "Play (") + shortcut(mac, "⌘P", "Ctrl+P") + ")", icon))
+            playing ? stop() : askPlay();
         const ImVec2 ic = middle(0);
         if (playing) dl->AddRectFilled({ic.x - 5.0f, ic.y - 5.0f}, {ic.x + 5.0f, ic.y + 5.0f}, icon, 1.0f);
+        else if (waiting) ui::drawIcon(dl, icons::kLoaderCircle, ic, m.iconSize, icon);
         else dl->AddTriangleFilled({ic.x - 4.5f, ic.y - 6.0f}, {ic.x - 4.5f, ic.y + 6.0f}, {ic.x + 6.0f, ic.y}, icon);
         if (button(1, "##pause", "bar.pause", m_ctx.playing && m_ctx.paused, m_ctx.playing,
                    (m_ctx.paused ? "Resume (" : "Pause (") + shortcut(mac, "⇧⌘P", "Ctrl+Shift+P") + ")", icon))

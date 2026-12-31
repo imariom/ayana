@@ -115,6 +115,8 @@ void EditorApp::startCppBuild() {
     e.language = "C++";
     e.files = {"C++ module"};
     m_bus.publish(e);
+    m_cppBuildOf = m_project->root;
+    if (m_ctx.nativeClasses.empty()) m_ctx.nativeStatus = "Compiling the C++ module…";
     m_cppBuild = std::async(std::launch::async, [root = m_cppRoot = codeRoot(flow::Language::Cpp)] {
         CppBuildJob job;
         job.result = scripting::buildNativeModule(root);
@@ -127,7 +129,7 @@ void EditorApp::pollCppBuild() {
     if (!m_cppBuild.valid() || m_cppBuild.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     CppBuildJob job = m_cppBuild.get();
     const bool again = std::exchange(m_cppBuildQueued, false) || (m_project && projectHasCpp() && scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt);
-    if (m_project && (job.result.ok || !again)) applyCppBuild(job.result, std::move(job.prepared), job.prepareError); // as for C#: the next one says what's wrong
+    if (m_project && m_project->root == m_cppBuildOf && (job.result.ok || !again)) applyCppBuild(job.result, std::move(job.prepared), job.prepareError); // as for C#: the next one says what's wrong
     if (again) startCppBuild();
 }
 

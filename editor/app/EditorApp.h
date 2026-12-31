@@ -87,6 +87,7 @@ struct EditorOptions {
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
     bool noSplash = false;               // --no-splash: straight to the Project Hub (checks and screenshots skip it anyway)
+    bool backgroundScripts = false;      // --background-scripts: a check in which scripts compile as for a person (D-435)
     bool splash = false;                 // --splash: the splash from the first moment, also in checks (D-434)
     std::string splashPath;              // --splash-screenshot <file.png>: the splash halfway through its work
     bool hubMotion = false;              // --hub-motion: the Hub's animations even in checks and screenshots (D-304)
@@ -290,6 +291,15 @@ private:
     bool compileCSharp(bool force = false);
     bool projectHasCSharp() const;
     void startCSharpBuild(); // background build (a .cs file changed)
+    // Opening a project, and Play as a person asks for it (D-435): what's stale compiles in the background, and Play comes after it.
+    void openScripts();
+    bool scriptsCompile() const;
+    std::string compilingText() const; // for the status bar: what compiles now, "" for nothing
+    bool compileStaleScripts(); // starts what's needed; true if anything compiles
+    void askPlay(bool fromCamera = false); // asked again while it waits: not any more
+    void updateWaitingPlay();
+    enum class WaitingPlay : u8 { No, Play, FromCamera } m_waitingPlay = WaitingPlay::No;
+    std::filesystem::path m_csharpBuildOf, m_cppBuildOf; // the project a background build is for
     void pollCSharpBuild();  // applies a finished background build (every frame)
     // C++ module: like C#. compileCpp builds synchronously if stale (false: errors), startCppBuild in the
     // background (Source/ changed), pollCppBuild applies it.

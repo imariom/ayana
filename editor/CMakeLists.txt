@@ -143,6 +143,7 @@ add_executable(ayana-editor
     app/ProjectSettings.cpp
     app/SceneFiles.cpp
     app/TopBar.cpp
+    app/OpenScripts.cpp
     app/PackageOps.cpp
     app/Extensions.cpp
     app/Packages.cpp

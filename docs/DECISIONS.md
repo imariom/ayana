@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-435 Opening a project doesn't wait for its scripts to compile (2026-12-31, TODO F.3; follows D-057, D-060, D-434)
+
+* **C# and C++ compile in the background when a project is opened,** as they did already after an edit. The window was frozen for that long: 0.3 to 1 s for C#, 2 s and more for C++. What's up to date is loaded at once, which takes
+  some 30 ms, and Lua needs neither.
+* **Play waits.** Asked for while scripts compile, or when they're stale, it starts once they're done; the status bar says so ("Compiling C# scripts and C++ module… then Play"), and the Play button shows it. Pressed again, it doesn't start. With compile errors it doesn't
+  either, and says why, as before.
+* **Until then a script's card says that they compile,** as its fields come from the compiled class. What the scene has set for them is kept.
+* **A build of a project that was closed meanwhile is dropped.** Its classes would have gone into the project opened after it.
+* **Only what a person presses waits like that.** Assist's tools, `--play` and the checks build first and go on when it's done, so that what they do next finds the game running. `--background-scripts` gives a check the other way.
+* **Run > Compile C# Scripts and Build C++ Module** are in the background too.
+
 ## D-434 The splash shows what the editor is doing, and only when that takes long (2026-12-31, the owner's request; follows D-303, D-304, D-306)
 
 * **It came after all the work,** as Dear ImGui was only set up then, and stayed for 1.6 s: the Hub was ready in 0.25 s and shown after 1.85. Dear ImGui now starts first, and the splash is drawn between the steps of `init()`:

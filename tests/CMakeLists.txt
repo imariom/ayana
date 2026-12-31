@@ -612,6 +612,14 @@ if(TARGET ayana_scripting)
     foreach(_check cpp cpp-hotreload)
         ayana_editor_check(${_check} ${CMAKE_BINARY_DIR}/test-projects/CppBasics FIXTURES cpp_project ARGS --size 1440x900)
     endforeach()
+    # Both languages compile in the background as a project opens (D-435).
+    if(TARGET ayana_dotnet_tests)
+        ayana_editor_check(open-scripts ${CMAKE_BINARY_DIR}/test-projects/CppBasics FIXTURES cpp_project csharp_project
+            ARGS --add ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics/Assets/Scripts/Spinner.cs Assets/Scripts/Spinner.cs
+                 --background-scripts --size 1440x900)
+    else()
+        ayana_editor_check(open-scripts ${CMAKE_BINARY_DIR}/test-projects/CppBasics FIXTURES cpp_project ARGS --background-scripts --size 1440x900)
+    endif()
 endif()
 if(TARGET ayana_scripting AND TARGET ayana-player)
     add_test(NAME playtest_cpp

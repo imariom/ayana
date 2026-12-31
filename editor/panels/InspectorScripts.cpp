@@ -546,8 +546,8 @@ void InspectorPanel::drawScriptClass(EditorContext& ctx, std::string& className,
     propertyLabel("Class", tooltip);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
     const std::string preview = className.empty() ? std::string("None")
-                                : cls             ? className
-                                                  : className + " (not found)";
+                                : cls || (classes.empty() && !status.empty()) ? className // the line below says why
+                                                                              : className + " (not found)";
     {
         FieldStyle fs;
         if (ui::beginCombo("##class", preview.c_str())) {

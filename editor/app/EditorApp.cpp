@@ -98,6 +98,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         }
         else if (a == "--default-layout") o.defaultLayout = true;
         else if (a == "--no-splash") o.noSplash = true;
+        else if (a == "--background-scripts") o.backgroundScripts = true;
         else if (a == "--splash") o.splash = true;
         else if (a == "--splash-screenshot") o.splashPath = next(), o.splash = true;
         else if (a == "--hub-motion") o.hubMotion = true;
@@ -1081,6 +1082,7 @@ void EditorApp::frame(f32 dt) {
     m_bus.dispatchQueued(); // events posted by background work (builds)
     pollCSharpBuild();      // a finished C# build: errors, hot reload
     pollCppBuild();         // a finished C++ module build
+    updateWaitingPlay();    // Play was asked for while they ran
     pollShaders();          // a saved shader, compiled (TODO 4.4)
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
@@ -2239,9 +2241,12 @@ void EditorApp::drawStatusActivity(float x, float cy, float limit) {
 }
 
 void EditorApp::drawReloadStatus(float& x, float cy) {
-    if (!m_hasReloadStatus) return;
     using State = ScriptReloadEvent::State;
-    const ScriptReloadEvent& e = m_reloadStatus;
+    // What compiles now goes before what was said last: one language may be done before the other, and a build may have begun before anything listened.
+    const std::string compiling = compilingText();
+    static const ScriptReloadEvent kCompiling;
+    if (compiling.empty() && (!m_hasReloadStatus || m_reloadStatus.state == State::Compiling)) return;
+    const ScriptReloadEvent& e = compiling.empty() ? m_reloadStatus : kCompiling;
     constexpr double kShowReloaded = 6.0; // seconds
     if (e.state == State::Reloaded && ImGui::GetTime() - m_reloadStatusTime > kShowReloaded) return;
     const ThemeColors& c = colors();
@@ -2257,7 +2262,7 @@ void EditorApp::drawReloadStatus(float& x, float cy) {
     ImU32 iconCol = c.statusOk.u32(), textCol = c.textPrimary.u32();
     switch (e.state) {
     case State::Compiling:
-        label = std::format("Compiling {}…", what);
+        label = compiling;
         glyph = icons::kLoaderCircle;
         iconCol = c.textSecondary.u32();
         break;
@@ -2284,7 +2289,7 @@ void EditorApp::drawReloadStatus(float& x, float cy) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
     if (clicked && canOpen) openDiagnostic(e.diagnostics[0]);
-    if (hovered) {
+    if (hovered && compiling.empty()) {
         // Above the status bar, so it doesn't cover the item it explains.
         ImGui::SetNextWindowPos({at.x, at.y - 6.0f}, ImGuiCond_Always, {0.0f, 1.0f});
         if (ImGui::BeginTooltip()) {

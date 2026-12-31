@@ -152,6 +152,7 @@ void EditorApp::closeProject() {
     m_cppModule.unload(); // the project's game code goes with it
     m_ctx.nativeClasses.clear();
     m_ctx.csharpClasses.clear();
+    m_waitingPlay = WaitingPlay::No;
     // Deletes waiting for undo (Library/Deleted) can't come back now: send them to the Trash (D-052).
     m_commands.purgeStaging([this](const std::string& p) { return m_platform->moveToTrash(p); });
     m_ctx.selectOnly(scene::kNoEntity);
@@ -219,9 +220,8 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_ctx.assetsFolderRequest = m_options.assetsFolder;
     m_window->setTitle("Ayana Editor - " + m_project->name);
     log::info("Opened project {} ({})", m_project->name, m_project->root.string());
-    startStep("Compiling scripts", 0.86f);
-    compileCSharp(); // C# game code (D-057): built if it changed, loaded for the Inspector
-    compileCpp();    // C++ gameplay module (D-060)
+    startStep("Loading scripts", 0.86f);
+    openScripts(); // C# game code (D-057) and the C++ module (D-060): built if they changed, loaded for the Inspector
     startAgents();   // Ayana MCP, if Project Settings > AI is on here (D-167)
     startAssist();   // Ayana Assist (M3-B1)
     if (!m_options.defaultLayout) { // scripted runs leave the recent list alone

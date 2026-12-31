@@ -117,6 +117,8 @@ void EditorApp::startCSharpBuild() {
     e.language = "C#";
     e.files = {"C# scripts"};
     m_bus.publish(e);
+    m_csharpBuildOf = m_project->root;
+    if (m_ctx.csharpClasses.empty()) m_ctx.csharpStatus = "Compiling the C# scripts…";
     m_csharpBuild = std::async(std::launch::async, [root = m_csharpRoot = codeRoot(flow::Language::CSharp)] {
         return dotnet::buildGame(root, dotnet::managedFolder());
     });
@@ -127,9 +129,11 @@ void EditorApp::pollCSharpBuild() {
 #if AYANA_HAS_DOTNET
     if (!m_csharpBuild.valid() || m_csharpBuild.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     const dotnet::BuildResult r = m_csharpBuild.get();
+    // Of a project that was closed meanwhile: nothing of it goes into this one.
+    const bool mine = m_project && m_project->root == m_csharpBuildOf;
     const bool again = std::exchange(m_csharpBuildQueued, false);
     // Files changed while it ran (one was renamed, or saved again): what it found wrong may not be there any more, and the next one says.
-    if (m_project && (r.ok || !again)) applyCSharpBuild(r);
+    if (mine && (r.ok || !again)) applyCSharpBuild(r);
     if (again) startCSharpBuild();
 #endif
 }
