@@ -86,7 +86,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -586,6 +586,17 @@ void EditorApp::debugWorkflow() {
         w.then(40, [expect, rowY] { expect(rowY() == before, "the files stay where they were scrolled to"); });
         w.then(1, [] { ImGui::GetIO().AddMousePosEvent(900.0f, 300.0f); });
         w.then(90, [expect, rowY] { expect(rowY() == before, "and when the mouse has left"); }); // longer than the folders take to be read again
+    }
+    if (name == "startup") { // what the editor does before its first frame, and the splash for it (D-434)
+        w.then(2, [this, expect] {
+            const auto took = [this](std::string_view step) { return std::ranges::any_of(m_startup.times, [&](const auto& t) { return t.first.starts_with(step) && t.second >= 0.0; }); };
+            expect(m_startup.done && took("Opening the window") && took("Preparing graphics") && took("Opening " + m_project->name) && took("Compiling scripts") && took("Opening the scene") && took("First picture"), "every step was timed");
+            if (m_options.splash) expect(m_startup.pictures >= 5, std::format("the splash was drawn while they ran: {} times", m_startup.pictures));
+            else expect(m_startup.pictures == 0, "no splash that wasn't asked for");
+            expect(m_windowMode == WindowMode::Editor && !m_showHub, "and the editor took its place");
+            const auto [ready, total] = m_renderer.pipelineStatus();
+            expect(ready == total && total >= render::Renderer::kStartPipelines * 8 / 10, std::format("{} pipelines, about what the splash counts on", total));
+        });
     }
     if (name == "code-look") { // the Code panel's tabs, its counts and what Preferences > Code Editor sets (D-433)
         static float wideCounts = 0.0f, high = 0.0f;

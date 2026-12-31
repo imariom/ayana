@@ -10,6 +10,7 @@
 #include "ayana/rhi/Device.h"
 
 #include <cstring>
+#include <functional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -105,7 +106,8 @@ private:
 // What the passes share: the per-frame buffers, the common layouts and samplers, and the pipelines, which it destroys.
 class Context {
 public:
-    Context(rhi::Device& device, rhi::Format outputFormat);
+    // `made` is called after each pipeline: they take most of a first start
+    Context(rhi::Device& device, rhi::Format outputFormat, std::function<void()> made = {});
     ~Context(); // after the passes have let go of theirs
     Context(const Context&) = delete;
     Context& operator=(const Context&) = delete;
@@ -126,6 +128,7 @@ public:
     rhi::ShaderHandle shader(const shaders::ShaderCodes& codes, rhi::ShaderStage stage, std::string_view entry, std::string_view name);
     rhi::PipelineHandle pipeline(const rhi::GraphicsPipelineDesc& desc);
     rhi::PipelineHandle computePipeline(const rhi::ComputePipelineDesc& desc);
+    void started() { m_made = nullptr; }
     u32 pipelinesReady() const { return m_ready; }
     u32 pipelinesTotal() const { return static_cast<u32>(m_pipelines.size()) + m_failed; }
 
@@ -177,6 +180,7 @@ private:
     std::vector<rhi::ShaderHandle> m_shaders;
     std::vector<rhi::PipelineHandle> m_pipelines;
     u32 m_ready = 0, m_failed = 0;
+    std::function<void()> m_made; // called after each pipeline, until started()
 };
 
 } // namespace ayana::render

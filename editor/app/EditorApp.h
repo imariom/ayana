@@ -87,6 +87,8 @@ struct EditorOptions {
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
     bool noSplash = false;               // --no-splash: straight to the Project Hub (checks and screenshots skip it anyway)
+    bool splash = false;                 // --splash: the splash from the first moment, also in checks (D-434)
+    std::string splashPath;              // --splash-screenshot <file.png>: the splash halfway through its work
     bool hubMotion = false;              // --hub-motion: the Hub's animations even in checks and screenshots (D-304)
     bool panelWindows = false;           // --panel-windows: a scripted run with undocked panels in windows of their own
     bool debugWindows = false;           // --debug-windows: a panel leaves the window and comes back (D-241)
@@ -565,8 +567,24 @@ private:
     bool m_showHub = false;
     enum class WindowMode : u8 { Unset, Editor, Splash, Hub };
     WindowMode m_windowMode = WindowMode::Unset; // what the window's size and chrome are set for (syncHubWindow)
-    std::chrono::steady_clock::time_point m_splashStart;
-    static constexpr float kSplashSeconds = 1.6f, kSplashW = 644.0f, kSplashH = 420.0f;
+    // Starting up (Startup.cpp, D-434): what's done, how long each step took, and the splash while it takes long.
+    struct Startup {
+        using Clock = std::chrono::steady_clock;
+        Clock::time_point began = Clock::now(), stepBegan = began, drawn;
+        std::string step;                                  // what the splash says
+        std::vector<std::pair<std::string, double>> times; // each step's milliseconds
+        float progress = 0.0f;                             // 0 to 1
+        u32 pictures = 0;                                  // of the splash; 0: it wasn't needed
+        bool allowed = false, done = false, quit = false;
+    };
+    Startup m_startup;
+    void startStep(std::string step, float progress);
+    void startProgress(float progress); // within a step
+    bool splashNeeded() const;
+    void drawStartup();
+    void endStartup(); // after the first frame
+    static constexpr float kSplashAfter = 0.3f; // a start that's quicker than this has no splash
+    static constexpr float kSplashW = 644.0f, kSplashH = 420.0f;
     void drawSplash();
     bool hubMotionOn() const; // the Hub animates: not with Reduce motion, nor in checks and screenshots
     bool m_fillScreen = false;         // the editor's window starts as large as the screen (D-389)

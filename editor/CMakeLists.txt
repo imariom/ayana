@@ -147,6 +147,7 @@ add_executable(ayana-editor
     app/Extensions.cpp
     app/Packages.cpp
     app/SourceControl.cpp
+    app/Startup.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
     app/Timeline.cpp
@@ -222,6 +223,9 @@ if(WIN32)
 endif()
 ayana_link_backends(ayana-editor)
 ayana_set_warnings(ayana-editor)
+if(MSVC) # so many small functions in one file are over what an ordinary object file holds (C1128)
+    set_source_files_properties(app/checks/WorkflowChecks.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+endif()
 
 set(_window_icon)
 if(APPLE)

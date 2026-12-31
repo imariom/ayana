@@ -1024,6 +1024,18 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - Depends on: 8.6
   - Approach: Proposals, as for scripts
 
+## Fast start
+
+Approved by the owner on 2026-12-31: the splash was only decorative, and nothing was prepared while it showed. Measured on the M5: the Hub is ready in 0.25 s, a first start takes 2.2 s, and a project's first opening
+waits 0.3 to 1 s for C# and 1.9 s for C++, with the window frozen. Lua, C# and C++ count the same.
+
+- [x] **F.1 A splash that shows the work, and each step's time in the log** `[S]` (D-434)
+- [ ] **F.2 A loading screen for projects** `[M]`: reading the files, compiling, the scene's pictures and models; the editor comes with the scene complete
+- [ ] **F.3 Scripts compile in the background** `[M]`: one looks around and edits at once, the status bar says so, and Play waits
+- [ ] **F.4 Preparing while the Hub shows** `[M]`: sound, .NET, the other renderers, and the last project's list of files. A project's code never runs before it's opened
+- [ ] **F.5 More kept on disk** `[M]`: virtual geometry, pipelines on Vulkan and Direct3D 12, templates with their pictures prepared
+- [ ] **F.6 Limits in CI** `[S]`
+
 ## Backlog: good-to-have features
 
 Moved to [FEATURES.md](FEATURES.md#part-2-still-to-build), which lists every feature, built or not (D-372).

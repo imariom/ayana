@@ -98,6 +98,8 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         }
         else if (a == "--default-layout") o.defaultLayout = true;
         else if (a == "--no-splash") o.noSplash = true;
+        else if (a == "--splash") o.splash = true;
+        else if (a == "--splash-screenshot") o.splashPath = next(), o.splash = true;
         else if (a == "--hub-motion") o.hubMotion = true;
         else if (a == "--settings-dir") o.settingsDir = next();
         else if (a == "--projects-dir") o.projectsDir = next();
@@ -271,6 +273,10 @@ EditorApp::~EditorApp() {
 }
 
 bool EditorApp::init() {
+    // The splash is for a person: never for checks, screenshots, timed runs or tools, unless they ask.
+    m_startup.allowed = m_options.splash || (!m_options.noSplash && m_options.screenshotPath.empty() && m_options.checkName.empty() && m_options.maxFrames == 0 &&
+                                             m_options.frameStatsPath.empty() && !m_options.upgradeProject && !m_options.writeSampleScenes);
+    startStep("Opening the window", 0.0f);
     registerAllBackends();
     log::info("Ayana Editor {}", versionString());
 
@@ -340,22 +346,7 @@ bool EditorApp::init() {
         {m_window->nativeSurface(), static_cast<u32>(pw), static_cast<u32>(ph), rhi::Format::BGRA8Unorm,
          m_options.frameStatsPath.empty()}); // measured without waiting for the display
     if (!m_swapchain) return false;
-    if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm)) return false;
-    if (!scripting::useShaderCompiler()) log::warn("The shader compiler isn't here: a project's own shaders only draw if they were compiled before");
-#if defined(AYANA_SLANGC)
-    // A development build reloads the engine's shaders when they're saved (TODO 4.4, D-277); an installed one has no
-    // sources or compiler, and start() says no.
-    m_shaderReload.start({m_options.shaderFolder.empty() ? std::filesystem::path(AYANA_SOURCE_DIR) / "shaders" : std::filesystem::path(m_options.shaderFolder),
-                          AYANA_SLANGC, rhi::shaderTarget(*m_device)});
-#endif
-
-    m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
-    m_recent.load();
-    openProject();
-    m_camera2D.position = {0.0f, 1.5f}; // a scene with a 2D camera moves the view there (setScene)
-    if (!m_options.writeSampleScenes && !m_options.upgradeProject && !m_showHub) loadStartScene();
-
-    // --- Dear ImGui ---
+    // --- Dear ImGui --- before all that takes long, so that the splash can show it
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -366,21 +357,45 @@ bool EditorApp::init() {
     io.ConfigDockingTransparentPayload = true;
     m_iniPath = m_settingsDir + "editor-layout.ini";
     io.IniFilename = m_options.defaultLayout ? nullptr : m_iniPath.c_str();
+    if (m_options.theme)
+        m_prefs.theme = *m_options.theme == ThemeMode::LightGray ? Preferences::ThemeChoice::LightGray
+                                                                 : Preferences::ThemeChoice::DarkGray;
+    m_systemDark = m_platform->systemPrefersDark();
+    loadFonts();
+    m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device, m_swapchain->format());
+    if (!m_imgui) return false;
+    // A scripted check owns the mouse (D-160); click-search alone needs the real one, through the OS.
+    m_imgui->setIgnoreRealMouse(!m_options.checkName.empty() && !m_options.debugClickSearch);
+    applyPreferences();
+    // macOS: content under a transparent title bar + native menu bar (like VS Code).
+    // Windows / Linux: borderless window; the top bar has the menus and window buttons.
+    if (m_options.customChrome) m_customChrome = m_window->setCustomChrome();
+    else m_integratedTitle = m_window->setIntegratedTitleBar(metrics().topBarHeight);
+
+    startStep("Preparing graphics", 0.1f);
+    if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm, [this, made = 0u]() mutable { startProgress(0.1f + 0.7f * static_cast<float>(++made) / render::Renderer::kStartPipelines); })) return false;
+    if (!scripting::useShaderCompiler()) log::warn("The shader compiler isn't here: a project's own shaders only draw if they were compiled before");
+#if defined(AYANA_SLANGC)
+    // A development build reloads the engine's shaders when they're saved (TODO 4.4, D-277); an installed one has no
+    // sources or compiler, and start() says no.
+    m_shaderReload.start({m_options.shaderFolder.empty() ? std::filesystem::path(AYANA_SOURCE_DIR) / "shaders" : std::filesystem::path(m_options.shaderFolder),
+                          AYANA_SLANGC, rhi::shaderTarget(*m_device)});
+#endif
+
+    m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
+    m_recent.load();
+    startStep("Finding projects", 0.8f);
+    openProject();
+    m_camera2D.position = {0.0f, 1.5f}; // a scene with a 2D camera moves the view there (setScene)
+    if (!m_options.writeSampleScenes && !m_options.upgradeProject && !m_showHub) loadStartScene();
+
+    startStep("Preparing the editor", 0.95f);
     m_layoutStore.open(m_settingsDir + "layouts");
     loadSettings();
     if (!m_options.layout.empty()) {
         m_currentLayout = m_options.layout;
         m_pendingLayout = m_options.layout; // --layout: rebuild even when an ini exists
     }
-    if (m_options.theme)
-        m_prefs.theme = *m_options.theme == ThemeMode::LightGray ? Preferences::ThemeChoice::LightGray
-                                                                 : Preferences::ThemeChoice::DarkGray;
-    loadFonts();
-
-    m_imgui = ImGuiBackend::create(*m_platform, *m_window, *m_device, m_swapchain->format());
-    if (!m_imgui) return false;
-    // A scripted check owns the mouse (D-160); click-search alone needs the real one, through the OS.
-    m_imgui->setIgnoreRealMouse(!m_options.checkName.empty() && !m_options.debugClickSearch);
     applyPreferences();
     if (m_options.preferencesPage >= 0) openPreferences(m_options.preferencesPage);
 
@@ -548,10 +563,6 @@ bool EditorApp::init() {
     m_panels.push_back(std::make_unique<AssistPanel>());
     m_assistPanel = static_cast<AssistPanel*>(m_panels.back().get());
 
-    // macOS: content under a transparent title bar + native menu bar (like VS Code).
-    // Windows / Linux: borderless window; the top bar has the menus and window buttons.
-    if (m_options.customChrome) m_customChrome = m_window->setCustomChrome();
-    else m_integratedTitle = m_window->setIntegratedTitleBar(metrics().topBarHeight);
 #if defined(__APPLE__)
     m_nativeMenus = m_options.nativeMenus && !m_options.customChrome;
 #endif
@@ -564,6 +575,7 @@ bool EditorApp::init() {
         if (!m_nativeMenus) m_menus = buildMenuModel();
     }
 
+    startStep("First picture", 1.0f);
     log::info("Engine initialized · {} · {}", rhi::toString(m_device->info().backend), m_device->info().adapterName);
     log::info("Loaded {} with {} objects", m_ctx.sceneFile, m_scene.size());
     log::info("Tip: hold the right mouse button in the Scene view and use WASD to fly");
@@ -646,6 +658,7 @@ int EditorApp::run() {
         AYANA_PROFILE_FRAME();
         m_frameStats.frame();
         profiledFrame(m_timer.tick());
+        endStartup();
         const u64 n = m_timer.frameIndex();
         if (m_options.debugClickSearch && n == 20) {
             // Click the middle of the title-bar search button through the OS event path.

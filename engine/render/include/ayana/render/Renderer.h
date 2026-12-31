@@ -6,6 +6,7 @@
 #include "ayana/render/RenderWorld.h"
 #include "ayana/rhi/Device.h"
 
+#include <functional>
 #include <memory>
 #include <utility>
 
@@ -52,7 +53,9 @@ public:
     // Pipelines built from the embedded shaders: (ready, total). For the editor's status bar.
     std::pair<u32, u32> pipelineStatus() const;
     // outputFormat: format of the textures passed to render() (UNORM, non-sRGB).
-    bool init(rhi::Device& device, rhi::Format outputFormat);
+    // `made` is called after each of the pipelines, which take most of a first start; what it does may use the device.
+    bool init(rhi::Device& device, rhi::Format outputFormat, std::function<void()> made = {});
+    static constexpr u32 kStartPipelines = 107; // about how many that is, to say how far it is
     void shutdown();
     // Makes every pipeline again from shaders::code(), for shaders compiled live (TODO 4.4, D-277). The new passes are
     // kept only if all their pipelines are made; otherwise the old ones stay and it returns false. Waits for the GPU.

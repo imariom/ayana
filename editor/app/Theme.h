@@ -203,7 +203,6 @@ struct HubMotion {
     float page = 0.18f;      // a page sliding and fading in (Projects <-> Templates, New project, Open project)
     float pageSlide = 28.0f; // how far it slides
     float hubFadeIn = 0.25f; // the Hub after the splash
-    float splashOut = 0.20f; // the splash fading out, at its end
     float segment = 0.16f;   // the chosen tab's background sliding to the new tab
     float hover = 0.10f;     // hover and selection colors
     float menu = 0.12f;      // menus and tooltips fading in
