@@ -1,0 +1,56 @@
+flow 1
+language lua
+
+variable count number 0
+variable many number 8
+
+node 1 start 0 0
+  then -> 2
+node 2 screen.fade 240 0
+  alpha = 0
+  seconds = 1.5
+  then -> 3
+node 3 own.say 480 0
+  words = "Catch the fireflies. Walk with WASD or the arrows."
+  seconds = 6
+node 4 message 0 320
+  name = "caught"
+  then -> 5
+node 5 change 240 320
+  variable = "count"
+  then -> 6
+node 6 ui.set_text 480 320
+  name = "Count"
+  text <- 7 result
+  then -> 10
+node 7 join 240 480
+  a <- 8 result
+  b = " of "
+  c <- 9 result
+node 8 get 0 480
+  variable = "count"
+node 9 get 0 640
+  variable = "many"
+node 10 print 720 320
+  message <- 7 result
+  then -> 11
+node 11 send 960 320
+  name = "lit"
+  value <- 8 result
+  then -> 12
+node 12 if 1200 320
+  condition <- 13 result
+  then -> 14
+node 13 at_least 960 480
+  a <- 8 result
+  b <- 9 result
+node 14 send 1440 320
+  name = "all_lit"
+  then -> 15
+node 15 audio.play 1680 320
+  path = "Sounds/open.wav"
+  volume = 0.7
+  then -> 16
+node 16 own.say 1920 320
+  words = "Every lantern glows, and the gate is open."
+  seconds = 5

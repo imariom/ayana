@@ -150,7 +150,7 @@ void FlowPanel::follow(EditorContext& ctx) {
     m_path = m_lastAsset;
     m_revision = ~0ull;
     m_canvas.selected.clear();
-    m_canvas.showAll();
+    m_canvas.showAll(0.6f); // large enough to read
     if (m_view == View::Settings) m_view = View::Graph;
 }
 

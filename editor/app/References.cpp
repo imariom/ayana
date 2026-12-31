@@ -1,7 +1,13 @@
 #include "References.h"
 
+#include "EditorContext.h"
+
 #include <ayana/reflect/Registry.h>
 #include <ayana/scene/Components.h>
+
+#include <filesystem>
+#include <optional>
+#include <utility>
 
 namespace ayana::editor {
 
@@ -44,9 +50,20 @@ std::vector<scene::EntityId> find(scene::Scene& scene, const Matches& matches) {
 
 } // namespace
 
-std::vector<scene::EntityId> objectsUsing(scene::Scene& scene, const std::string& assetPath) {
-    if (assetPath.empty()) return {};
-    return find(scene, [&](const reflect::TypeDesc& t, void* v) { return t.kind == Kind::String && *static_cast<std::string*>(v) == assetPath; });
+std::vector<scene::EntityId> objectsUsing(const EditorContext& ctx, const std::string& assetPath) {
+    if (assetPath.empty() || !ctx.scene) return {};
+    const std::filesystem::path file(assetPath);
+    std::optional<std::pair<scene::ScriptLanguage, std::string>> runs;
+    if (file.extension() == ".flow" && ctx.flow.script) runs = ctx.flow.script(assetPath);
+    else if (file.extension() == ".cs") runs = std::pair(scene::ScriptLanguage::CSharp, file.stem().string());
+    else if (file.extension() == ".cpp") runs = std::pair(scene::ScriptLanguage::Cpp, file.stem().string());
+    return find(*ctx.scene, [&](const reflect::TypeDesc& t, void* v) {
+        if (runs && t.kind == Kind::Struct && t.type == reflect::typeId<scene::ScriptEntry>()) {
+            const auto& entry = *static_cast<const scene::ScriptEntry*>(v);
+            if (entry.language == runs->first && (runs->first == scene::ScriptLanguage::Lua ? entry.path : entry.className) == runs->second) return true;
+        }
+        return t.kind == Kind::String && *static_cast<std::string*>(v) == assetPath;
+    });
 }
 
 std::vector<scene::EntityId> objectsPointingTo(scene::Scene& scene, scene::EntityId target) {

@@ -278,6 +278,7 @@ samples/Workbench parcels to sort on belts that are a package with a panel and a
 samples/NightWatch  an explorer sneaks past guards that see, hear and search, for three star maps (docs/samples/night-watch.md)
 samples/Caravan   an outpost in the desert with quests, conversations, a bag, a shop and abilities, from four packages (docs/samples/caravan.md)
 samples/Curios    a force field, lava, a hologram, jelly and a burning crate, each a material made of nodes (docs/samples/curios.md)
+samples/Fireflies a garden at night whose lanterns light as you catch fireflies, made only with Flow graphs (docs/samples/fireflies.md)
 samples/Sketchbook  three pages to draw on: textures made by a script, colors from a data file, drawings kept in saves (docs/samples/sketchbook.md)
 samples/TwoMaps   a meadow made in Tiled and caves made in LDtk, played as one level (docs/samples/two-maps.md)
 samples/Hexfield  an island that's another one each time, on hexagons or diamonds, and gems to find on it (docs/samples/hexfield.md)

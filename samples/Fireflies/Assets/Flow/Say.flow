@@ -1,0 +1,22 @@
+flow 1
+language lua
+
+node 1 node_start 0 0
+  then -> 2
+node 2 ui.set_text 240 0
+  name = "Message"
+  text <- 3 result
+  then -> 4
+node 3 node_input 0 160
+  name = "words"
+  type = "text"
+  value = ""
+node 4 wait 480 0
+  seconds <- 5 result
+  then -> 6
+node 5 node_input 240 160
+  name = "seconds"
+  value = 4
+node 6 ui.set_text 720 0
+  name = "Message"
+  text = ""

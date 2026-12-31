@@ -806,7 +806,7 @@ void AssetsPanel::itemContextMenu(EditorContext& ctx, const assets::AssetInfo& a
     if (ui::menuItem("Import New Asset...", "Mod+I")) m_later = [&ctx, folder = m_folder] { ctx.assetOps.importFiles(folder); };
     if (!folder) {
         ui::menuSeparator();
-        if (ui::menuItem("Find References In Scene")) selectReferences(ctx, objectsUsing(*ctx.scene, a.path), a.name);
+        if (ui::menuItem("Find References In Scene")) selectReferences(ctx, objectsUsing(ctx, a.path), a.name);
     }
     ui::menuSeparator();
     projectItems(ctx, &a);

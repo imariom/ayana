@@ -20,11 +20,11 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 1](#milestone-1-remaining-2d-must-haves) | 2D must-haves | Done |
 | [Milestone 2](#milestone-2-minimum-viable-3d) | Minimum viable 3D | Done |
 | [Milestone 3](#milestone-3-remaining-3d-must-haves) | 3D must-haves | Done |
-| [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.5 (Flow) and 4.8 (web export), left out by the owner |
+| [Milestone 4](#milestone-4-wow-features) | WOW features | Done, but for 4.8 (web export), left out by the owner; 4.5 (Flow) came with Milestone 8 |
 | [Milestone 5](#milestone-5-the-look) | The look: styles, finish, light, surfaces and staging | Done |
 | [Milestone 6](#milestone-6-tools-and-reach) | Tools and reach: making levels and materials, more platforms and players | Done 2026-12-28 |
 | [Milestone 7](#milestone-7-together-and-extended) | Together and extended: multiplayer, packages and mods, enemies that think, gameplay parts | Done 2026-12-30 |
-| [Milestone 8](#milestone-8-writing-games-in-ayana) | Writing games in Ayana: a code editor for Lua, C# and C++, and visual scripting | Started 2026-12-30 |
+| [Milestone 8](#milestone-8-writing-games-in-ayana) | Writing games in Ayana: a code editor for Lua, C# and C++, and visual scripting | Done 2026-12-31 |
 | [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | In [FEATURES.md](FEATURES.md#part-2-still-to-build) |
 
 **One feature, one task, one place.** When a feature of FEATURES.md is started, its tasks go in a milestone here. Each task says:
@@ -484,7 +484,7 @@ These three build on what Ayana already does well, and each is easy to show.
   - Depends on: 0.9
   - Approach: run the Slang compiler from the editor in development builds
 
-- [ ] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`: now 8.5 to 8.8 in [Milestone 8](#milestone-8-writing-games-in-ayana)
+- [x] **4.5 Visual scripting (Flow)** `[WOW]` `[XL]`: done as 8.5 to 8.8 in [Milestone 8](#milestone-8-writing-games-in-ayana)
 
 - [x] **4.6 Rule-based level painting** `[WOW]` `[L]`
   - Why: a natural next step after autotiling
@@ -1004,9 +1004,9 @@ Approved by the owner on 2026-12-30, who wants **Lua, C# and C++ to have the sam
   - Depends on: 8.6
   - Approach: a copy of the script that says what it does, in each language
 
-- [ ] **8.8 Nodes of one's own, and Assist** `[2D]` `[3D]` `[L]`
+- [x] **8.8 Nodes of one's own, and Assist** `[2D]` `[3D]` `[L]`
   - Why: a graph stays small, and can be asked for
-  - Current state: nodes of one's own (D-430) and Assist (D-431) are done (2026-12-31). The sample is next
+  - Current state: done on 2026-12-31: nodes of one's own (D-430), Assist (D-431), and [Fireflies](docs/samples/fireflies.md), a sample made only with Flow (D-432)
   - Done when: a group of nodes becomes one node, CoinPickup is built through Assist's panel, and a sample is made only with Flow
   - Depends on: 8.6
   - Approach: Proposals, as for scripts

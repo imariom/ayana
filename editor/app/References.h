@@ -10,7 +10,10 @@
 
 namespace ayana::editor {
 
-std::vector<scene::EntityId> objectsUsing(scene::Scene& scene, const std::string& assetPath);
+struct EditorContext;
+
+// In the open scene. Objects run a graph's script (D-426), and name the class of a C# or C++ one, not its file.
+std::vector<scene::EntityId> objectsUsing(const EditorContext& ctx, const std::string& assetPath);
 std::vector<scene::EntityId> objectsPointingTo(scene::Scene& scene, scene::EntityId target); // not its parent or children
 
 } // namespace ayana::editor

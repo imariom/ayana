@@ -1,0 +1,93 @@
+flow 1
+language lua
+
+variable speed number 3.4
+  shown
+  range 1 6 0.1
+  hint "How fast you walk"
+variable stop number 9
+variable walking bool false
+variable way vector (0 0 0)
+
+node 1 update -480 0
+  then -> 9
+node 9 set -240 0
+  variable = "way"
+  value <- 5 result
+  note "The arrows, WASD, or a gamepad's stick"
+  then -> 2
+node 2 if 240 0
+  condition <- 3 result
+  then -> 10
+  else -> 20
+node 3 greater 0 160
+  a <- 4 result
+  b = 0.1
+node 4 length -240 160
+  vector <- 30 result
+node 30 get -480 320
+  variable = "way"
+node 5 vector -480 160
+  x <- 6 x
+  z <- 7 result
+node 6 split -960 160
+  vector <- 8 result
+node 7 negative -720 320
+  a <- 6 y
+node 8 input.action_vector -1200 160
+  action = "move"
+node 10 object.look_at 480 -160
+  point <- 11 result
+  note "The model looks the other way"
+  then -> 12
+node 11 subtract 240 -320
+  a <- 13 result
+  b <- 30 result
+node 13 object.position 0 -320
+node 12 if 720 -160
+  condition <- 14 result
+  note "The lawn ends here"
+  then -> 18
+  after -> 22
+node 14 less 480 -480
+  a <- 15 result
+  b <- 24 result
+node 15 length 240 -480
+  vector <- 16 result
+node 16 add 0 -480
+  a <- 13 result
+  b <- 17 result
+node 17 scale -240 -480
+  vector <- 30 result
+  by <- 19 result
+node 19 multiply -480 -480
+  a <- 1 seconds
+  b <- 25 result
+node 24 get 240 -640
+  variable = "stop"
+node 25 get -720 -480
+  variable = "speed"
+node 18 object.position.set 960 -320
+  position <- 16 result
+node 22 if 960 -80
+  condition <- 23 result
+  then -> 26
+node 23 not 720 80
+  a <- 27 result
+node 27 get 480 80
+  variable = "walking"
+node 26 object.play_clip 1200 -80
+  clip = "Walk"
+  then -> 28
+node 28 set 1440 -80
+  variable = "walking"
+  value = true
+node 20 if 480 240
+  condition <- 27 result
+  then -> 21
+node 21 object.play_clip 720 240
+  clip = "Idle"
+  then -> 29
+node 29 set 960 240
+  variable = "walking"
+  value = false

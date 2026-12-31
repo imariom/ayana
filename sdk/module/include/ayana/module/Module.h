@@ -116,7 +116,14 @@ struct Property {
             };
             set = [member](Behaviour& b, std::string_view v) {
                 Vec3& out = static_cast<T&>(b).*member;
-                std::sscanf(std::string(v).c_str(), "%f %f %f", &out.x, &out.y, &out.z);
+                const std::string text(v);
+                const char* at = text.c_str();
+                for (float* part : {&out.x, &out.y, &out.z}) { // not sscanf: Microsoft's compiler warns of it in every project
+                    char* end = nullptr;
+                    const float value = std::strtof(at, &end);
+                    if (end == at) break;
+                    *part = value, at = end;
+                }
             };
         } else {
             static_assert(sizeof(V) == 0, "AYANA_PROPERTY: use float, double, int, bool, std::string or Vec3");
@@ -368,7 +375,7 @@ struct Options {
     double delay = 0.0;
     int plays = 1;               // 0: forever
     bool yoyo = false;           // every other play backwards
-    std::function<void()> on_done;
+    std::function<void()> on_done{};
 };
 // A tween from to().
 struct Handle {

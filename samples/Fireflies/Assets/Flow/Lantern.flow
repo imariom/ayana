@@ -1,0 +1,29 @@
+flow 1
+language lua
+
+variable number number 1
+  shown
+  hint "Lit when this many are caught"
+
+node 1 message 0 0
+  name = "lit"
+  type = "number"
+  then -> 2
+node 2 if 240 0
+  condition <- 3 result
+  then -> 5
+node 3 equals 0 160
+  a <- 1 value
+  b <- 4 result
+node 4 get -240 240
+  variable = "number"
+node 5 animate_vector 480 0
+  field = "scale"
+  to = (0.42 0.42 0.42)
+  seconds = 0.8
+  ease = "back"
+  then -> 6
+node 6 animate 720 0
+  field = "Light.intensity"
+  to = 5
+  seconds = 1.2
