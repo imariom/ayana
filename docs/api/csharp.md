@@ -1869,6 +1869,7 @@ A value the user drags or steps (D-109), between Min and Max. The UI Button on t
 | `Color` | `Vector4` | get, set |  |
 | `Align` | `TextAlign` | get, set |  |
 | `VerticalAlign` | `TextVAlign` | get, set |  |
+| `Direction` | `TextDirection` | get, set |  |
 | `LineSpacing` | `float` | get, set |  |
 | `LetterSpacing` | `float` | get, set |  |
 | `Wrap` | `bool` | get, set |  |
@@ -2153,6 +2154,10 @@ How a sprite combines with what's already drawn (D-088).
 ### TextAlign
 
 `Left`, `Center`, `Right`
+
+### TextDirection
+
+`Auto`, `LeftToRight`, `RightToLeft`
 
 ### TextVAlign
 

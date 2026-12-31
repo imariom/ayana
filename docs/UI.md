@@ -75,7 +75,7 @@ A **UI Rect** places an element inside its parent's rectangle:
 | Component | What it shows |
 |---|---|
 | **UI Image** | A texture, or a plain rectangle of its Color (a panel). **Simple** stretches it; **Sliced** keeps the borders (in image pixels) and stretches the middle, so one small frame image fits any size; **Tiled** repeats it; **Filled** cuts it to a fraction (Fill, Fill Direction). Sprite-sheet cells with Columns, Rows and Frame. Smooth off keeps pixel art crisp |
-| **UI Text** | Text in the element's rectangle: font (and the other styles of its family in the project), size (em, in canvas units) with **Auto-fit** (shrinks to fit, down to Min Size), color, alignment both ways, letter and line spacing, wrapping, **Overflow** (Visible, Clip or Ellipsis "…"), an **Outline** and a **Shadow**. Text is drawn at the screen's real resolution, so it stays sharp at any scale |
+| **UI Text** | Text in the element's rectangle: font (and the other styles of its family in the project), size (em, in canvas units) with **Auto-fit** (shrinks to fit, down to Min Size), color, alignment both ways, letter and line spacing, wrapping, **Direction** (Auto, or from left or right), **Overflow** (Visible, Clip or Ellipsis "…"), an **Outline** and a **Shadow**. Text is drawn at the screen's real resolution, so it stays sharp at any scale |
 
 An image (or a button) stops the pointer: clicks don't reach the game through it. Text doesn't.
 
@@ -397,6 +397,18 @@ installed font into the project when its license allows embedding (it says when 
 the Assets panel's UI view opens it too. Any `.ttf` or `.otf`
 in the Assets folder works.
 
+### Text in every script (D-441)
+
+Arabic, Hebrew, Hindi, Thai and the others are written as they should be: letters join, combine and change places, and lines run from right to left where they're read so.
+
+* **Add a font that has the script** to Assets, and that's all. Characters that a text's font lacks come from the project's other fonts, in the order of their paths. The [Noto fonts](https://fonts.google.com/noto) cover nearly every script and are free
+  for games (SIL Open Font License: keep its file beside them).
+* **Direction** on a UI Text is Auto: each paragraph goes as its first letter is read. Set Right To Left for an Arabic text that begins with a Latin word or a number.
+* **Align** follows the reading: Left is where it begins, so Arabic starts at the right edge, and Right is where it ends. Center is the same for all. Elements keep their places: anchor them so that a menu works both ways.
+* **Text fields** too: the caret, the arrows, clicks and selections follow the direction, and an accent goes with its letter.
+* **Letter** spacing is left out of scripts whose letters join.
+* Thai, Lao and Khmer wrap only at spaces, so put a zero-width space (U+200B) where a line may end.
+
 ## Not yet
 
-* Right-to-left and complex scripts, color emoji, variable-font styles.
+* Color emoji, variable-font styles.

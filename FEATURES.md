@@ -219,7 +219,7 @@ Last checked against the code on 2026-12-31.
 | Game UI | Text, images, buttons, toggles, sliders, bars, text inputs, scroll views, rows, columns and grids, each turned as you like | [docs/UI.md](docs/UI.md), D-440, [Market Day](docs/samples/market-day.md) | |
 | UI input | Mouse, one touch, keyboard and gamepad, with an on-screen keyboard | [docs/UI.md](docs/UI.md) | |
 | UI animation | Tweens that move, turn, scale, fade and tint, played on events | [docs/UI.md](docs/UI.md) | |
-| Several languages | Texts in a table, changed while playing | D-191 | Right-to-left and complex scripts, color emoji |
+| Several languages | Texts in a table, changed while playing; every script, from right to left too, with fonts found for what a font lacks | D-191, D-441, [Market Day](docs/samples/market-day.md) | Color emoji; Thai, Lao and Khmer wrap only at spaces |
 | Sounds and music | Volume groups, crossfades and streaming | D-185 | |
 | Placed sound | In 2D and 3D, with distance and pan | D-209 | |
 | Sound with space | Walls that muffle, and rooms that echo | D-366, [Hollow](docs/samples/hollow.md) | Sound around corners; different wall materials |

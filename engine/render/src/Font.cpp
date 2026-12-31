@@ -2,7 +2,11 @@
 
 #include "ayana/render/Font.h"
 
+#include "TextShaping.h"
 #include "ayana/core/Files.h"
+
+#include <hb-ot.h>
+#include <hb.h>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -11,6 +15,7 @@
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 
 #if defined(__clang__)
 #pragma clang diagnostic push
@@ -51,6 +56,11 @@ struct Font::Info {
     stbtt_fontinfo font{};
     u32 numGlyphs = 0;
     std::vector<u8> badGlyph; // TrueType glyphs that failed the check: drawn as nothing
+    std::once_flag shaping;
+    hb_font_t* shaper = nullptr; // made when it's first needed
+    ~Info() {
+        if (shaper) hb_font_destroy(shaper);
+    }
 };
 
 namespace {
@@ -645,6 +655,18 @@ float Font::kerning(u32 left, u32 right, float px) const {
     return static_cast<float>(k) * stbtt_ScaleForMappingEmToPixels(&m_info->font, px);
 }
 
+hb_font_t* Font::shaper() const {
+    std::call_once(m_info->shaping, [this] {
+        hb_blob_t* blob = hb_blob_create(reinterpret_cast<const char*>(m_data.data()), static_cast<unsigned>(m_data.size()), HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+        hb_face_t* face = hb_face_create(blob, 0);
+        m_info->shaper = hb_font_create(face); // its scale is the font's own units
+        hb_font_make_immutable(m_info->shaper);
+        hb_face_destroy(face);
+        hb_blob_destroy(blob);
+    });
+    return m_info->shaper;
+}
+
 Font::Bitmap Font::rasterize(u32 glyph, float px) const {
     Bitmap b;
     if (glyph >= m_info->numGlyphs || (!m_info->badGlyph.empty() && m_info->badGlyph[glyph])) return b;
@@ -789,23 +811,28 @@ char32_t nextCodepoint(std::string_view text, usize& i) {
     return cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) ? 0xFFFD : cp;
 }
 
-std::vector<float> caretStops(const Font& font, std::string_view utf8, float px, float letterSpacing) {
-    std::vector<float> out{0.0f};
-    float pen = 0.0f;
-    u32 previous = 0;
-    for (usize i = 0; i < utf8.size();) {
-        const char32_t cp = nextCodepoint(utf8, i);
-        const char32_t shown = cp == U'\t' ? U' ' : cp;
-        const u32 glyph = font.glyphIndex(shown);
-        if (previous && glyph) pen += font.kerning(previous, glyph, px);
-        pen += font.advance(glyph, px) * (cp == U'\t' ? 4.0f : 1.0f) + letterSpacing;
-        previous = glyph;
-        out.push_back(pen);
-    }
-    return out;
+namespace {
+
+// One glyph each, from left to right, whatever stands beside it: nothing for D-441's shaping to do.
+bool isPlain(char32_t c) {
+    return c < 0x0300 || (c >= 0x0370 && c < 0x0483) || (c >= 0x048A && c < 0x0590) || (c >= 0x1E00 && c < 0x200B) || (c >= 0x2010 && c < 0x202A) || (c >= 0x202F && c < 0x2060) ||
+           (c >= 0x2070 && c < 0x20D0) || (c >= 0x2100 && c < 0x2C00) || (c >= 0x2E80 && c < 0x302A) || (c >= 0x3030 && c < 0x3099) || (c >= 0x309B && c < 0xA000) || (c >= 0xAC00 && c < 0xD7A4) ||
+           (c >= 0xE000 && c < 0xFB00) || (c >= 0xFF00 && c < 0xFFFE) || (c >= 0x1D400 && c < 0x1D800) || (c >= 0x20000 && c < 0x32000);
+}
+
+} // namespace
+
+TextLayout layoutText(std::span<const Font* const> fonts, std::string_view utf8, const TextStyle& style, math::vec2 box) {
+    return fonts.size() == 1 ? layoutText(*fonts[0], utf8, style, box) : shapeText(fonts, utf8, style, box);
 }
 
 TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& style, math::vec2 box) {
+    bool plain = style.direction != TextDirection::RightToLeft;
+    for (usize i = 0; plain && i < utf8.size();) plain = isPlain(nextCodepoint(utf8, i));
+    if (!plain) {
+        const Font* only = &font;
+        return shapeText({&only, 1}, utf8, style, box);
+    }
     TextLayout out;
     const float px = std::max(1.0f, style.size);
     const Font::VMetrics vm = font.vmetrics(px);
@@ -907,13 +934,14 @@ TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& 
                          : style.align == TextAlign::Right ? alignWidth - l.width
                                                             : 0.0f;
         for (const Item& it : lines[n])
-            if (it.cp != U' ') out.glyphs.push_back({it.glyph, it.cp, {x0 + it.x, l.baseline}});
+            if (it.cp != U' ') out.glyphs.push_back({it.glyph, it.cp, {x0 + it.x, l.baseline}, 0});
         l.count = out.glyphs.size() - l.first;
         out.lines.push_back(l);
     }
     // Carets: before each character on its line; a line break's at the end of the line it ends; the last after
     // the last character.
     out.carets.assign(static_cast<usize>(index) + 1, {});
+    out.cells.assign(index, {});
     std::vector<float> lineStart(lines.size()), lineEnd(lines.size());
     for (usize n = 0; n < lines.size(); ++n) {
         const float x0 = style.align == TextAlign::Center ? (alignWidth - widths[n]) * 0.5f
@@ -921,11 +949,20 @@ TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& 
                                                             : 0.0f;
         lineStart[n] = x0;
         lineEnd[n] = x0 + (lines[n].empty() ? 0.0f : lines[n].back().end);
-        for (const Item& it : lines[n]) out.carets[it.index] = {x0 + it.x, static_cast<u32>(n)};
+        for (const Item& it : lines[n]) {
+            out.carets[it.index] = {x0 + it.x, static_cast<u32>(n)};
+            out.cells[it.index] = {x0 + it.x, x0 + it.end, static_cast<u32>(n), false, false};
+        }
     }
-    for (const auto& [at, n] : breaks) out.carets[at] = {lineEnd[n], static_cast<u32>(n)};
+    for (const auto& [at, n] : breaks) {
+        out.carets[at] = {lineEnd[n], static_cast<u32>(n)};
+        out.cells[at] = {lineEnd[n], lineEnd[n], static_cast<u32>(n), false, false};
+    }
     out.carets[index] = {lineEnd.back(), static_cast<u32>(lines.size() - 1)};
-    for (auto it = returns.rbegin(); it != returns.rend(); ++it) out.carets[*it] = out.carets[*it + 1];
+    for (auto it = returns.rbegin(); it != returns.rend(); ++it) {
+        out.carets[*it] = out.carets[*it + 1];
+        out.cells[*it] = {out.carets[*it].x, out.carets[*it].x, out.carets[*it].line, false, false};
+    }
     return out;
 }
 

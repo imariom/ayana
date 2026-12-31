@@ -19,6 +19,7 @@ add_library(ayana_render STATIC
     src/SkyCache.cpp
     src/Sprite.cpp
     src/Styles.cpp
+    src/TextShaping.cpp
     src/TextureCache.cpp
     src/passes/Bloom.cpp src/passes/Shafts.cpp
     src/passes/Context.cpp
@@ -49,7 +50,7 @@ add_library(ayana_render STATIC
     src/VirtualMesh.cpp)
 add_library(ayana::render ALIAS ayana_render)
 target_include_directories(ayana_render PUBLIC include)
-target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb)
+target_link_libraries(ayana_render PUBLIC ayana::core ayana::math ayana::reflect ayana::assets ayana::platform ayana::rhi PRIVATE stb::stb ayana_harfbuzz ayana_sheenbidi)
 ayana_set_warnings(ayana_render)
 
 # The styles that come with the engine (D-355), as text: they're compiled as a project's own shaders are.

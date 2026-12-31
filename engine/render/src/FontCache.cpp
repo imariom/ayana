@@ -78,6 +78,7 @@ void FontCache::releaseTextures(Entry& e) {
 void FontCache::shutdown() {
     if (!m_device) {
         m_fonts.clear();
+        m_having.clear();
         return;
     }
     for (auto& [path, e] : m_fonts)
@@ -86,6 +87,7 @@ void FontCache::shutdown() {
     for (const Retired& r : m_retired) m_device->destroy(r.texture);
     m_retired.clear();
     m_fonts.clear();
+    m_having.clear();
     m_device = nullptr;
 }
 
@@ -136,6 +138,33 @@ FontCache::Entry* FontCache::defaultFont() {
     return nullptr;
 }
 
+std::vector<FontCache::Entry*> FontCache::fontsFor(Entry& first, std::string_view text) {
+    std::vector<Entry*> out{&first};
+    if (!m_database) return out;
+    for (usize i = 0; i < text.size();) {
+        const char32_t c = nextCodepoint(text, i);
+        if (c < 0x20 || (c >= 0x200B && c <= 0x200F) || (c >= 0x2028 && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) || (c >= 0xFE00 && c <= 0xFE0F)) continue; // not seen
+        if (std::any_of(out.begin(), out.end(), [&](const Entry* e) { return e->font->glyphIndex(c) != 0; })) continue;
+        const auto [it, fresh] = m_having.try_emplace(c, nullptr);
+        if (fresh)
+            for (const assets::AssetInfo* a : m_database->all())
+                if (a->type == assets::AssetType::Font)
+                    if (Entry* e = get(a->path); e && e->font->glyphIndex(c) != 0) {
+                        it->second = e;
+                        break;
+                    }
+        if (it->second) out.push_back(it->second);
+    }
+    return out;
+}
+
+TextLayout FontCache::layout(std::span<Entry* const> fonts, std::string_view text, const TextStyle& style, math::vec2 box) {
+    std::vector<const Font*> all;
+    all.reserve(fonts.size());
+    for (const Entry* e : fonts) all.push_back(e->font.get());
+    return layoutText(all, text, style, box);
+}
+
 rhi::TextureHandle FontCache::page(Entry& e, u32 index) {
     if (!m_device || index >= e.atlas.pageCount()) return {};
     collect();
@@ -158,6 +187,7 @@ rhi::TextureHandle FontCache::page(Entry& e, u32 index) {
 }
 
 void FontCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
+    if (!changes.empty()) m_having.clear(); // a new font may have what none had
     for (const assets::AssetChange& c : changes) {
         for (const std::string& path : {c.path, c.from}) {
             const auto it = m_fonts.find(path);

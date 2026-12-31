@@ -2,23 +2,16 @@
 properties = { speed = 2.8 }
 
 local LIST = { "Green apples", "Bread", "Flowers", "Fish", "Cheese" }
-local CALLS = { -- what the keepers call to whoever comes near
-    ["Green apples"] = "Green apples, crisp and sour!",
-    ["Bread"] = "Bread, still warm!",
-    ["Flowers"] = "Flowers for your table!",
-    ["Fish"] = "Fish, caught this morning!",
-    ["Cheese"] = "Cheese from the hills!",
-    ["Red apples"] = "Red apples, sweet as honey!",
-    ["Pumpkins"] = "Pumpkins, big ones!",
-    ["Pots"] = "Pots that don't leak!",
-    ["Lemons"] = "Lemons, full of sun!",
-    ["Cloth"] = "Cloth in every color!",
-}
-local map, stalls, bought, near = nil, nil, {}, nil
+local map, stalls, bought, near, language = nil, nil, {}, nil, ""
+
+-- A stall's text in the player's language: "stall.red_apples" is its name, "call.red_apples" what its keeper calls.
+local function key(kind, thing) return kind .. "." .. string.gsub(string.lower(thing), " ", "_") end
+
+local function say(what: string?, thing: string?) ui.set_text("Say", what and string.format(text.get("say." .. what), thing and text.get(key("stall", thing))) or "") end
 
 local function show_list()
     local lines = {}
-    for _, thing in LIST do table.insert(lines, (bought[thing] and "[x]  " or "[  ]  ") .. thing) end
+    for _, thing in LIST do table.insert(lines, (bought[thing] and "✓  " or "○  ") .. text.get(key("stall", thing))) end
     ui.set_text("List", table.concat(lines, "\n"))
 end
 
@@ -34,13 +27,13 @@ local function buy(self, thing)
     game.state.bought += 1
     show_list()
     self:play_sound()
-    captions.show("[coins clink]")
+    captions.show("sound.coins")
     if game.state.bought == #LIST then
-        ui.set_text("Say", "That's all of it. A good market day!")
+        say("done")
         ui.show("Stamp")
         print("The list is done")
     else
-        ui.set_text("Say", thing .. ": in the basket")
+        say("bought", thing)
     end
 end
 
@@ -53,16 +46,20 @@ local function look_around(self)
     if closest == near then return end
     near = closest
     if not near then
-        ui.set_text("Say", "")
+        say(nil)
         return
     end
-    captions.show(CALLS[near.name], 0, near.name)
-    if not table.find(LIST, near.name) then ui.set_text("Say", near.name .. ": not on the list")
-    elseif bought[near.name] then ui.set_text("Say", near.name .. ": already in the basket")
-    else ui.set_text("Say", near.name .. ": press E to buy") end
+    captions.show(key("call", near.name), 0, key("stall", near.name))
+    if not table.find(LIST, near.name) then say("not_listed", near.name)
+    elseif bought[near.name] then say("already", near.name)
+    else say("buy", near.name) end
 end
 
 function on_update(self, dt)
+    if language ~= text.language() then -- picked in the settings
+        language, near = text.language(), nil
+        show_list()
+    end
     local x, y = input.axis("horizontal"), input.axis("vertical")
     local moving = math.abs(x) + math.abs(y) > 0.15 and not game.state.menu
     if moving then

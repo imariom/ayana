@@ -27,15 +27,16 @@ void emitText(render::RenderWorld& world, const std::string& text, vec4 color, v
     render::TextStyle style;
     style.size = std::round(kTextPixels * density);
     style.wrap = false;
-    const render::TextLayout layout = render::layoutText(*entry->font, text, style);
+    const std::vector<render::FontCache::Entry*> used = fonts->fontsFor(*entry, text);
+    const render::TextLayout layout = render::FontCache::layout(used, text, style);
     std::vector<const render::AtlasGlyph*> glyphs;
-    for (const render::TextLayout::Glyph& g : layout.glyphs) glyphs.push_back(&entry->atlas.glyph(*entry->font, g.glyph, style.size));
+    for (const render::TextLayout::Glyph& g : layout.glyphs) glyphs.push_back(&used[g.font]->atlas.glyph(*used[g.font]->font, g.glyph, style.size));
     for (usize i = 0; i < glyphs.size(); ++i) {
         const render::AtlasGlyph& a = *glyphs[i];
         if (!a.visible) continue;
         const vec2 pen = layout.glyphs[i].pen;
         render::UiQuad q;
-        q.texture = fonts->page(*entry, a.page);
+        q.texture = fonts->page(*used[layout.glyphs[i].font], a.page);
         q.rect = {std::round(at.x + pen.x) + a.offset.x, std::round(at.y + pen.y) + a.offset.y, a.size.x, a.size.y};
         q.uv = a.uv;
         q.color = color;

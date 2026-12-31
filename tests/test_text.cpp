@@ -4,6 +4,8 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <map>
+#include <set>
 #include <string>
 
 using namespace ayana;
@@ -245,4 +247,144 @@ TEST_CASE("text: describing font files, collections, and taking a face out of on
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     CHECK_FALSE(systemFontFolders().empty());
+}
+
+// --- Every script (D-441) ---
+
+namespace {
+
+const Font& noto(const char* script) {
+    static std::map<std::string, std::shared_ptr<const Font>> fonts;
+    std::shared_ptr<const Font>& font = fonts[script];
+    if (!font) font = Font::load(std::string(AYANA_SOURCE_DIR) + "/tests/fonts/NotoSans" + script + "-Regular.ttf");
+    REQUIRE(font);
+    return *font;
+}
+
+} // namespace
+
+TEST_CASE("text: Hebrew runs from right to left, and numbers in it from left to right") {
+    const Font& f = noto("Hebrew");
+    TextStyle style;
+    style.size = 20;
+    const TextLayout t = layoutText(f, "אבג 12", style, {300, 0}); // read: alef, bet, gimel, then twelve
+    REQUIRE(t.lines.size() == 1);
+    CHECK(t.lines[0].rtl);
+    REQUIRE(t.cells.size() == 6);
+    CHECK(t.cells[0].left > t.cells[1].left);
+    CHECK(t.cells[1].left > t.cells[2].left);
+    CHECK(t.cells[4].left < t.cells[5].left); // 1 before 2
+    CHECK(t.cells[5].right <= t.cells[2].left); // and both left of the word
+    CHECK_FALSE(t.cells[4].rtl);
+    // Align Left is where reading begins: the right edge. Right is the other.
+    CHECK(t.cells[0].right == doctest::Approx(300).epsilon(0.001));
+    CHECK(t.carets[0].x == doctest::Approx(300).epsilon(0.001));
+    CHECK(t.carets[1].x == doctest::Approx(t.cells[0].left));
+    style.align = TextAlign::Right;
+    CHECK(layoutText(f, "אבג 12", style, {300, 0}).cells[4].left == doctest::Approx(0).epsilon(0.001));
+    style.align = TextAlign::Center;
+    const TextLayout middle = layoutText(f, "אבג", style, {300, 0});
+    CHECK(middle.cells[0].right + middle.cells[2].left == doctest::Approx(300).epsilon(0.001));
+    // Each paragraph by its own first letter; Direction decides for all.
+    style.align = TextAlign::Left;
+    const TextLayout two = layoutText(f, "אב\n12", style, {300, 0});
+    REQUIRE(two.lines.size() == 2);
+    CHECK(two.lines[0].rtl);
+    CHECK_FALSE(two.lines[1].rtl);
+    style.direction = TextDirection::RightToLeft;
+    CHECK(layoutText(f, "אב\n12", style, {300, 0}).lines[1].rtl);
+    CHECK(layoutText(f, "12", style, {300, 0}).cells[1].right == doctest::Approx(300).epsilon(0.001));
+    style.direction = TextDirection::LeftToRight;
+    CHECK_FALSE(layoutText(f, "אב", style, {300, 0}).lines[0].rtl);
+}
+
+TEST_CASE("text: Arabic letters join, and accents take no room of their own") {
+    const Font& f = noto("Arabic");
+    TextStyle style;
+    style.size = 32;
+    // Beh in a word isn't the glyph of beh alone, and has three looks: first, inside and last.
+    const TextLayout word = layoutText(f, "ببب", style);
+    REQUIRE(word.cells.size() == 3);
+    const TextLayout one = layoutText(f, "ب", style);
+    CHECK(word.size.x < one.size.x * 3 * 0.9f);
+    std::set<u32> looks;
+    for (const TextLayout::Glyph& g : word.glyphs) looks.insert(g.glyph);
+    CHECK(looks.size() >= 3);
+    // Lam and alef become one: each has half of it for the caret.
+    const TextLayout both = layoutText(f, "لا", style);
+    REQUIRE(both.cells.size() == 2);
+    CHECK(both.cells[0].left >= both.cells[1].right - 0.01f);
+    CHECK(both.cells[1].right > both.cells[1].left);
+    // A fatha over beh: the same width as without.
+    const TextLayout marked = layoutText(f, "بَ", style);
+    REQUIRE(marked.cells.size() == 2);
+    CHECK(marked.size.x == doctest::Approx(one.size.x).epsilon(0.001));
+    CHECK(marked.cells[1].joined);
+    CHECK(marked.cells[1].left == marked.cells[1].right);
+    CHECK(marked.glyphs.size() > one.glyphs.size());
+    // Room between letters would tear them.
+    style.letterSpacing = 5;
+    CHECK(layoutText(f, "ببب", style).size.x == doctest::Approx(word.size.x));
+}
+
+TEST_CASE("text: Devanagari vowels move before their letter, and letters combine") {
+    const Font& f = noto("Devanagari");
+    TextStyle style;
+    style.size = 32;
+    // "ki": the vowel is typed after the letter and drawn before it.
+    const TextLayout ki = layoutText(f, "कि", style);
+    REQUIRE(ki.glyphs.size() == 2);
+    const u32 ka = f.glyphIndex(U'क');
+    CHECK(ki.glyphs[1].glyph == ka);
+    CHECK(ki.glyphs[1].pen.x > ki.glyphs[0].pen.x);
+    // Ka, virama, ssa: one shape, narrower than the two letters.
+    CHECK(layoutText(f, "क्ष", style).glyphs.size() == 1);
+    CHECK_FALSE(layoutText(f, "नमस्ते दुनिया", style).lines[0].rtl);
+}
+
+TEST_CASE("text: shaped text wraps at words, in either direction, and long words are cut") {
+    const Font& f = noto("Hebrew");
+    TextStyle style;
+    style.size = 20;
+    const float word = layoutText(f, "שלום", style).size.x;
+    const TextLayout t = layoutText(f, "שלום שלום שלום", style, {word * 2.3f, 0});
+    REQUIRE(t.lines.size() == 2);
+    CHECK(t.cells[0].line == 0);
+    CHECK(t.cells[5].line == 0);
+    CHECK(t.cells[10].line == 1); // the third word
+    CHECK(t.cells[10].right == doctest::Approx(word * 2.3f).epsilon(0.001)); // begins at the right again
+    CHECK(t.lines[1].baseline > t.lines[0].baseline);
+    CHECK(layoutText(f, "שלוםשלוםשלום", style, {word * 1.5f, 0}).lines.size() >= 2);
+    const TextLayout hinted = layoutText(f, "שלום\u200Bשלום", style, {word * 1.5f, 0}); // a line may end at a zero-width space
+    REQUIRE(hinted.lines.size() == 2);
+    CHECK(hinted.cells[5].line == 1);
+    CHECK(hinted.cells[3].line == 0);
+    const TextLayout ends = layoutText(f, "שלום\n", style);
+    CHECK(ends.lines.size() == 2);
+    CHECK(ends.carets.back().line == 1);
+    for (const float width : {1.0f, 5.0f, 40.0f}) CHECK(layoutText(f, "ש ל ום\r\n\n", style, {width, 0}).carets.size() == 10); // any width ends
+}
+
+TEST_CASE("text: characters the first font lacks come from the next, each glyph knowing which") {
+    const Font* fonts[] = {&inter(), &noto("Hebrew"), &noto("Arabic")};
+    TextStyle style;
+    style.size = 24;
+    const TextLayout t = layoutText(fonts, "Hi שלום سلام", style);
+    REQUIRE(t.glyphs.size() >= 9);
+    std::set<u32> used;
+    for (const TextLayout::Glyph& g : t.glyphs) {
+        used.insert(g.font);
+        CHECK(g.glyph != 0);
+    }
+    CHECK(used == std::set<u32>{0, 1, 2});
+    CHECK_FALSE(t.lines[0].rtl); // it began with a Latin letter
+    // Text all in the first font is laid out as with it alone.
+    const TextLayout a = layoutText(fonts, "Tomato: 3.50", style), b = layoutText(inter(), "Tomato: 3.50", style);
+    CHECK(a.size.x == doctest::Approx(b.size.x).epsilon(0.02));
+    // Nonsense stays within bounds: lone joiners, marks, direction signs that are never closed.
+    for (const char* odd : {"\u200D", "\u0301", "\u202E\u202Eab", "\u2067א", "ab\u200F", "\u05D0\t\u05D1", "\xFF\u05D0\xC3"}) {
+        const TextLayout o = layoutText(fonts, odd, style, {30, 0});
+        CHECK(o.carets.size() == o.cells.size() + 1);
+        CHECK(o.lines.size() >= 1);
+    }
 }

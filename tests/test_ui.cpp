@@ -4,6 +4,7 @@
 #include <ayana/render/RenderWorld.h>
 #include <ayana/render/TextureCache.h>
 #include <ayana/scene/Scene.h>
+#include <ayana/scene/Accessibility.h>
 #include <ayana/scene/Ui.h>
 #include <doctest/doctest.h>
 
@@ -1254,6 +1255,123 @@ TEST_CASE("ui: a text input draws its placeholder, text, selection and caret, sc
     updateUi(s, {800, 600}, &world, nullptr, &fonts);
     REQUIRE(world.ui.size() == 7); // six dots and the caret
     CHECK(world.ui[0].rect.z == doctest::Approx(world.ui[5].rect.z));
+}
+
+TEST_CASE("ui: right-to-left text: its font is found, and a text field's caret, arrows, selection and scrolling follow it") {
+    Project p;
+    std::filesystem::copy_file(std::string(AYANA_SOURCE_DIR) + "/tests/fonts/NotoSansHebrew-Regular.ttf", p.dir / "Fonts" / "NotoSansHebrew-Regular.ttf");
+    REQUIRE(p.db.open(p.dir));
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    render::FontCache::Entry* inter = fonts.defaultFont();
+    REQUIRE(inter);
+    CHECK(fonts.fontsFor(*inter, "Hello").size() == 1);
+    CHECK(fonts.fontsFor(*inter, "Hello \u05E9\u05DC\u05D5\u05DD").size() == 2);
+    CHECK(fonts.fontsFor(*inter, "\u0E01").size() == 1); // Thai: no font has it
+
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId field = s.create("Field", canvas);
+    s.set(field, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {200, 40}));
+    s.set<UiButton>(field);
+    UiText t;
+    t.size = 20;
+    s.set(field, t);
+    UiTextInput input;
+    input.text = "\u05D0\u05D1\u05D2"; // alef, bet, gimel
+    input.editing = true;
+    s.set(field, input);
+    UiTextInput& ti = *s.get<UiTextInput>(field);
+    render::RenderWorld world;
+    const auto draw = [&] {
+        world.clear();
+        updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    };
+    draw();
+    REQUIRE(world.ui.size() == 4);
+    CHECK(world.ui.back().rect.x >= 297.0f); // the caret before the first letter: at the right edge
+    CHECK(ti.fromRight);
+    // Left goes on through the text, Right goes back.
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.left = true; }));
+    draw();
+    CHECK(ti.caret == 1);
+    CHECK(world.ui.back().rect.x < 297.0f);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.right = true; }));
+    CHECK(ti.caret == 0);
+    // A selection of the first two letters lies at the right.
+    ti.caret = 2;
+    ti.anchor = 0;
+    draw();
+    REQUIRE(world.ui.size() == 5);
+    CHECK(world.ui[0].rect.x + world.ui[0].rect.z == doctest::Approx(300));
+    CHECK(world.ui[0].rect.x == doctest::Approx(world.ui.back().rect.x).epsilon(0.01));
+    // A click at the left of it all goes after the last letter.
+    updateUiInput(s, at({102, 120}, true, true, false));
+    updateUiInput(s, at({102, 120}, false, false, true));
+    draw();
+    CHECK(ti.caret == 3);
+    // Longer than the field: scrolled so that the caret at the end, on the left, is seen.
+    ti.text.clear();
+    for (int i = 0; i < 60; ++i) ti.text += "\u05D0";
+    ti.caret = ti.anchor = 60;
+    draw();
+    CHECK(ti.scroll > 0.0f);
+    CHECK(world.ui.back().rect.x >= 100.0f);
+    CHECK(world.ui.back().rect.x <= 110.0f);
+    // An accent goes with its letter.
+    ti.text = "e\u0301x";
+    ti.caret = ti.anchor = 0;
+    draw();
+    CHECK_FALSE(ti.fromRight);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.right = true; }));
+    CHECK(ti.caret == 2);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.left = true; }));
+    CHECK(ti.caret == 0);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.del = true; }));
+    CHECK(ti.text == "x");
+
+    // With several lines, the same.
+    ti.multiline = true;
+    ti.text = "\u05D0\u05D1\n\u05D2\u05D3";
+    ti.caret = ti.anchor = 3;
+    draw();
+    CHECK(ti.fromRight);
+    CHECK(world.ui.back().rect.x >= 297.0f);
+    ti.anchor = 0;
+    draw();
+    CHECK(world.ui[0].rect.x + world.ui[0].rect.z == doctest::Approx(300));
+}
+
+TEST_CASE("ui: a text field's caret keeps to what's typed when the player asked for larger text") {
+    Project p;
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId field = s.create("Field", canvas);
+    s.set(field, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {400, 60}));
+    UiText t;
+    t.size = 20;
+    s.set(field, t);
+    UiTextInput input;
+    input.text = "abcdefgh";
+    input.editing = true;
+    input.caret = input.anchor = 8;
+    s.set(field, input);
+    render::RenderWorld world;
+    accessibility().textScale = 1.5f;
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    accessibility().textScale = 1.0f;
+    REQUIRE(world.ui.size() == 9);
+    const math::vec4 last = world.ui[7].rect;
+    CHECK(last.x + last.z > 100.0f + 8 * 13.0f); // larger
+    CHECK(world.ui.back().rect.x == doctest::Approx(last.x + last.z).epsilon(0.03));
 }
 
 TEST_CASE("ui: On Submit and On Value Changed reach a text input's scripts") {

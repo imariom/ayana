@@ -27,20 +27,70 @@ HALF = 19  # the square: from -19 to 19
 # Coats and scarves, linear red, green and blue. The first is the explorer's own.
 COATS = (None, ((0.3, 0.05, 0.035), (0.75, 0.62, 0.4)), ((0.42, 0.24, 0.05), (0.08, 0.2, 0.3)), ((0.07, 0.2, 0.08), (0.75, 0.5, 0.08)), ((0.24, 0.07, 0.26), (0.5, 0.5, 0.55)), ((0.36, 0.33, 0.28), (0.45, 0.06, 0.05)))
 
-# What the stalls sell: a name, the call, the shape of one, its size and color, the awning's color. The first five are on the list.
+# What the stalls sell: a name, the shape of one, its size and color, the awning's color. The first five are on the list.
 STALLS = [
-    ("Green apples", "Green apples, crisp and sour!", "Sphere", (0.2, 0.19, 0.2), (0.42, 0.66, 0.12), (0.2, 0.5, 0.26)),
-    ("Bread", "Bread, still warm!", "Capsule", (0.2, 0.26, 0.2), (0.74, 0.44, 0.17), (0.86, 0.6, 0.2)),
-    ("Flowers", "Flowers for your table!", "Cone", (0.2, 0.34, 0.2), (0.92, 0.32, 0.62), (0.76, 0.3, 0.6)),
-    ("Fish", "Fish, caught this morning!", "Fish", (0.17, 0.13, 0.4), (0.5, 0.62, 0.72), (0.14, 0.36, 0.7)),
-    ("Cheese", "Cheese from the hills!", "Cylinder", (0.32, 0.14, 0.32), (0.96, 0.78, 0.28), (0.95, 0.82, 0.3)),
-    ("Red apples", "Red apples, sweet as honey!", "Sphere", (0.2, 0.19, 0.2), (0.74, 0.12, 0.08), (0.72, 0.16, 0.12)),
-    ("Pumpkins", "Pumpkins, big ones!", "Sphere", (0.38, 0.3, 0.38), (0.93, 0.45, 0.08), (0.9, 0.42, 0.1)),
-    ("Pots", "Pots that don't leak!", "Cylinder", (0.24, 0.3, 0.24), (0.66, 0.34, 0.22), (0.5, 0.3, 0.22)),
-    ("Lemons", "Lemons, full of sun!", "Sphere", (0.17, 0.17, 0.22), (0.98, 0.86, 0.16), (0.2, 0.6, 0.62)),
-    ("Cloth", "Cloth in every color!", "Cube", (0.34, 0.12, 0.5), (0.36, 0.3, 0.75), (0.4, 0.32, 0.7)),
+    ("Green apples", "Sphere", (0.2, 0.19, 0.2), (0.42, 0.66, 0.12), (0.2, 0.5, 0.26)),
+    ("Bread", "Capsule", (0.2, 0.26, 0.2), (0.74, 0.44, 0.17), (0.86, 0.6, 0.2)),
+    ("Flowers", "Cone", (0.2, 0.34, 0.2), (0.92, 0.32, 0.62), (0.76, 0.3, 0.6)),
+    ("Fish", "Fish", (0.17, 0.13, 0.4), (0.5, 0.62, 0.72), (0.14, 0.36, 0.7)),
+    ("Cheese", "Cylinder", (0.32, 0.14, 0.32), (0.96, 0.78, 0.28), (0.95, 0.82, 0.3)),
+    ("Red apples", "Sphere", (0.2, 0.19, 0.2), (0.74, 0.12, 0.08), (0.72, 0.16, 0.12)),
+    ("Pumpkins", "Sphere", (0.38, 0.3, 0.38), (0.93, 0.45, 0.08), (0.9, 0.42, 0.1)),
+    ("Pots", "Cylinder", (0.24, 0.3, 0.24), (0.66, 0.34, 0.22), (0.5, 0.3, 0.22)),
+    ("Lemons", "Sphere", (0.17, 0.17, 0.22), (0.98, 0.86, 0.16), (0.2, 0.6, 0.62)),
+    ("Cloth", "Cube", (0.34, 0.12, 0.5), (0.36, 0.3, 0.75), (0.4, 0.32, 0.7)),
 ]
 PLACES = [(8.5 if i % 2 else -8.5, -11.5 + (i // 2) * 5.6) for i in (3, 0, 7, 9, 4, 5, 1, 2, 6, 8)]  # the middle of each one's counter; it looks at the fountain
+
+# Every text that's shown, by its key: in English, Arabic and Hindi (D-441). %s is a stall's name.
+TEXTS = {
+    "list.title": ("Shopping list", "قائمة التسوق", "खरीदारी की सूची"),
+    "list.done": ("ALL DONE", "اكتملت", "सब हो गया"),
+    "hint": ("WASD: walk     E: buy     Tab: settings", "WASD: المشي     E: الشراء     Tab: الإعدادات", "WASD: चलें     E: खरीदें     Tab: सेटिंग्स"),
+    "say.done": ("That's all of it. A good market day!", "هذا كل شيء. يوم جميل في السوق!", "बस, सब मिल गया। बाज़ार का अच्छा दिन!"),
+    "say.bought": ("%s: in the basket", "%s: في السلة", "%s: टोकरी में"),
+    "say.not_listed": ("%s: not on the list", "%s: ليس في القائمة", "%s: सूची में नहीं"),
+    "say.already": ("%s: already in the basket", "%s: موجود في السلة", "%s: पहले से टोकरी में"),
+    "say.buy": ("%s: press E to buy", "%s: اضغط E للشراء", "%s: खरीदने के लिए E दबाएँ"),
+    "sound.coins": ("[coins clink]", "[رنين نقود]", "[सिक्के खनकते हैं]"),
+    "sound.bell": ("[the tower's bell strikes]", "[يدق جرس البرج]", "[मीनार की घंटी बजती है]"),
+    "sound.water": ("[a fountain splashes]", "[خرير النافورة]", "[फव्वारे का पानी छलकता है]"),
+    "sound.crowd": ("[many people talk]", "[أصوات أناس كثيرين]", "[बहुत से लोग बातें करते हैं]"),
+    "settings.open": ("Settings", "الإعدادات", "सेटिंग्स"),
+    "settings.title": ("Settings for everyone", "إعدادات للجميع", "सबके लिए सेटिंग्स"),
+    "settings.text": ("Text size", "حجم النص", "अक्षरों का आकार"),
+    "settings.interface": ("Interface size", "حجم الواجهة", "इंटरफ़ेस का आकार"),
+    "settings.captions": ("Captions for sounds", "تعليقات للأصوات", "आवाज़ों के कैप्शन"),
+    "settings.motion": ("Less motion", "حركة أقل", "कम हलचल"),
+    "settings.colors1": ("Colors: as designed", "الألوان: كما صُمّمت", "रंग: जैसे बनाए गए"),
+    "settings.colors2": ("Colors: help with red", "الألوان: مساعدة مع الأحمر", "रंग: लाल में मदद"),
+    "settings.colors3": ("Colors: help with green", "الألوان: مساعدة مع الأخضر", "रंग: हरे में मदद"),
+    "settings.colors4": ("Colors: help with blue", "الألوان: مساعدة مع الأزرق", "रंग: नीले में मदद"),
+    "settings.language": ("Language: English", "اللغة: العربية", "भाषा: हिन्दी"),
+    "settings.close": ("Back to the market", "العودة إلى السوق", "बाज़ार में वापस"),
+    "guide": ("Guide", "المرشد", "गाइड"),
+    "guide.captions": ("Captions look like this", "هكذا تبدو التعليقات", "कैप्शन ऐसे दिखते हैं"),
+    "stall.green_apples": ("Green apples", "تفاح أخضر", "हरे सेब"),
+    "stall.bread": ("Bread", "خبز", "रोटी"),
+    "stall.flowers": ("Flowers", "زهور", "फूल"),
+    "stall.fish": ("Fish", "سمك", "मछली"),
+    "stall.cheese": ("Cheese", "جبن", "पनीर"),
+    "stall.red_apples": ("Red apples", "تفاح أحمر", "लाल सेब"),
+    "stall.pumpkins": ("Pumpkins", "قرع", "कद्दू"),
+    "stall.pots": ("Pots", "أوانٍ", "बर्तन"),
+    "stall.lemons": ("Lemons", "ليمون", "नींबू"),
+    "stall.cloth": ("Cloth", "أقمشة", "कपड़ा"),
+    "call.green_apples": ("Green apples, crisp and sour!", "تفاح أخضر، مقرمش وحامض!", "हरे सेब, करारे और खट्टे!"),
+    "call.bread": ("Bread, still warm!", "خبز، ما زال ساخنًا!", "रोटी, अभी भी गरम!"),
+    "call.flowers": ("Flowers for your table!", "زهور لمائدتك!", "आपकी मेज़ के लिए फूल!"),
+    "call.fish": ("Fish, caught this morning!", "سمك، صيد هذا الصباح!", "मछली, आज सुबह की पकड़ी!"),
+    "call.cheese": ("Cheese from the hills!", "جبن من التلال!", "पहाड़ों का पनीर!"),
+    "call.red_apples": ("Red apples, sweet as honey!", "تفاح أحمر، حلو كالعسل!", "लाल सेब, शहद जैसे मीठे!"),
+    "call.pumpkins": ("Pumpkins, big ones!", "قرع كبير!", "कद्दू, बड़े-बड़े!"),
+    "call.pots": ("Pots that don't leak!", "أوانٍ لا تسرّب!", "बर्तन जो टपकते नहीं!"),
+    "call.lemons": ("Lemons, full of sun!", "ليمون مليء بالشمس!", "नींबू, धूप से भरे!"),
+    "call.cloth": ("Cloth in every color!", "أقمشة بكل الألوان!", "हर रंग का कपड़ा!"),
+}
 
 CROWD = """-- Makes the crowd, and sends each of them from stall to stall (Market Day, D-386). Everyone is an object of their own.
 properties = { count = 240, half = 17 }
@@ -124,19 +174,20 @@ function on_update(self, dt)
 end
 """
 
-CALLS = "\n".join(f'    ["{name}"] = "{call}",' for name, call, *_ in STALLS)
-SHOPPER = f"""-- The shopper: WASD or the arrows. It walks on the Navigation Mesh as the crowd does, so that they walk around each other.
-properties = {{ speed = 2.8 }}
+SHOPPER = """-- The shopper: WASD or the arrows. It walks on the Navigation Mesh as the crowd does, so that they walk around each other.
+properties = { speed = 2.8 }
 
-local LIST = {{ "Green apples", "Bread", "Flowers", "Fish", "Cheese" }}
-local CALLS = {{ -- what the keepers call to whoever comes near
-{CALLS}
-}}
-local map, stalls, bought, near = nil, nil, {{}}, nil
+local LIST = { "Green apples", "Bread", "Flowers", "Fish", "Cheese" }
+local map, stalls, bought, near, language = nil, nil, {}, nil, ""
+
+-- A stall's text in the player's language: "stall.red_apples" is its name, "call.red_apples" what its keeper calls.
+local function key(kind, thing) return kind .. "." .. string.gsub(string.lower(thing), " ", "_") end
+
+local function say(what: string?, thing: string?) ui.set_text("Say", what and string.format(text.get("say." .. what), thing and text.get(key("stall", thing))) or "") end
 
 local function show_list()
-    local lines = {{}}
-    for _, thing in LIST do table.insert(lines, (bought[thing] and "[x]  " or "[  ]  ") .. thing) end
+    local lines = {}
+    for _, thing in LIST do table.insert(lines, (bought[thing] and "✓  " or "○  ") .. text.get(key("stall", thing))) end
     ui.set_text("List", table.concat(lines, "\\n"))
 end
 
@@ -152,13 +203,13 @@ local function buy(self, thing)
     game.state.bought += 1
     show_list()
     self:play_sound()
-    captions.show("[coins clink]")
+    captions.show("sound.coins")
     if game.state.bought == #LIST then
-        ui.set_text("Say", "That's all of it. A good market day!")
+        say("done")
         ui.show("Stamp")
         print("The list is done")
     else
-        ui.set_text("Say", thing .. ": in the basket")
+        say("bought", thing)
     end
 end
 
@@ -171,21 +222,25 @@ local function look_around(self)
     if closest == near then return end
     near = closest
     if not near then
-        ui.set_text("Say", "")
+        say(nil)
         return
     end
-    captions.show(CALLS[near.name], 0, near.name)
-    if not table.find(LIST, near.name) then ui.set_text("Say", near.name .. ": not on the list")
-    elseif bought[near.name] then ui.set_text("Say", near.name .. ": already in the basket")
-    else ui.set_text("Say", near.name .. ": press E to buy") end
+    captions.show(key("call", near.name), 0, key("stall", near.name))
+    if not table.find(LIST, near.name) then say("not_listed", near.name)
+    elseif bought[near.name] then say("already", near.name)
+    else say("buy", near.name) end
 end
 
 function on_update(self, dt)
+    if language ~= text.language() then -- picked in the settings
+        language, near = text.language(), nil
+        show_list()
+    end
     local x, y = input.axis("horizontal"), input.axis("vertical")
     local moving = math.abs(x) + math.abs(y) > 0.15 and not game.state.menu
     if moving then
         local way = vector.normalize(vec(x, 0, -y))
-        for _, far in {{ 1.4, 0.7, 0.35 }} do
+        for _, far in { 1.4, 0.7, 0.35 } do
             if self:walk_to(map, self.position + way * far, properties.speed) then break end
         end
     elseif self:walking() then
@@ -230,7 +285,6 @@ end
 
 SETTINGS = """-- The settings menu (Market Day, D-382). The engine does what each setting says; the game offers them, and keeps them in its save.
 local filters = { "none", "protanopia", "deuteranopia", "tritanopia" }
-local names = { "Colors: as designed", "Colors: help with red", "Colors: help with green", "Colors: help with blue" }
 local filter = 1
 
 local function apply()
@@ -239,7 +293,7 @@ local function apply()
     accessibility.set_reduce_motion(ui.value("Less Motion") > 0)
     accessibility.set_color_filter(filters[filter])
     captions.set_enabled(ui.value("Captions") > 0)
-    ui.set_text("Colors Label", names[filter])
+    ui.set_text("Colors Label", text.get("settings.colors" .. filter))
 end
 
 function on_start(self)
@@ -249,6 +303,7 @@ function on_start(self)
     ui.set_value("Captions", save.get("captions", 1))
     ui.set_value("Less Motion", save.get("less_motion", 0))
     filter = save.get("filter", 1)
+    text.set_language(save.get("language", text.language()))
     apply()
     ui.show("Settings", false)
 end
@@ -260,11 +315,22 @@ function changed(self)
     save.set("less_motion", ui.value("Less Motion"))
     save.set("filter", filter)
     apply()
-    if captions.enabled() then captions.show("Captions look like this", 0, "Guide") end
+    if captions.enabled() then captions.show("guide.captions", 0, "guide") end
 end
 
 function next_colors(self)
     filter = filter % #filters + 1
+    changed(self)
+end
+
+-- UI Texts with a Key follow at once; what scripts wrote, they write again.
+function next_language(self)
+    local at = 1
+    for i = 1, text.language_count() do
+        if text.language_at(i) == text.language() then at = i end
+    end
+    text.set_language(text.language_at(at % text.language_count() + 1))
+    save.set("language", text.language())
     changed(self)
 end
 
@@ -306,7 +372,7 @@ def dressed(model: bytes, coat, scarf) -> bytes:
 
 def stall(i, rng):
     """Along +Z it's open: there are its goods, and its keeper is behind them."""
-    name, _, shape, size, color, cloth = STALLS[i]
+    name, shape, size, color, cloth = STALLS[i]
     x, z = PLACES[i]
     wood = (0.42, 0.27, 0.16)
     yield s.entity(name, pos=(x, 0, z), rot=turn(UP, 90 if x < 0 else -90), tag="Stall")
@@ -388,7 +454,7 @@ def town(rng):
                 yield thing("Clock Minute", "Cube", (x, 8.05, z + 2.92), (0.09, 1, 0.05), (0.12, 0.1, 0.1))
                 yield thing("Belfry", "Cube", (x, 11.4, z + 2.72), (1.7, 2.4, 0.3), (0.1, 0.1, 0.12))
                 yield thing("Bell", "Cone", (x, 11.5, z + 2.95), (1.1, 1.3, 1.1), (0.82, 0.6, 0.26), 0.3,
-                            f'  AudioSource {{ clip {s.asset("Sounds/bell.wav")} caption "[the tower\'s bell strikes]" volume 0.8 playOnStart false }}', s.script("bell"))
+                            f'  AudioSource {{ clip {s.asset("Sounds/bell.wav")} caption "sound.bell" volume 0.8 playOnStart false }}', s.script("bell"))
             k += 1
             at += wide
 
@@ -404,7 +470,7 @@ def fountain():
     yield thing("Bowl", "Cylinder", (0, 1.9, 0), (2.2, 0.2, 2.2), stone, 0.7)
     yield thing("Bowl Water", "Cylinder", (0, 2.005, 0), (1.9, 0.02, 1.9), (0.16, 0.46, 0.54), 0.05)
     yield thing("Tip", "Sphere", (0, 2.3, 0), (0.6, 0.6, 0.6), stone, 0.7)
-    yield s.entity("Water Sound", f'  AudioSource {{ clip {s.asset("Sounds/water.wav")} caption "[a fountain splashes]" volume 0.7 loop true space Position3D nearDistance 3 farDistance 22 }}', pos=(0, 1.5, 0))
+    yield s.entity("Water Sound", f'  AudioSource {{ clip {s.asset("Sounds/water.wav")} caption "sound.water" volume 0.7 loop true space Position3D nearDistance 3 farDistance 22 }}', pos=(0, 1.5, 0))
     for i, (x, z) in enumerate(((-15.5, -14.5), (15.5, -14.5), (-15.5, 15), (15.5, 15), (-4.2, -15.5), (4.2, -15.5))):  # trees in tubs
         yield thing(f"Tub {i + 1}", "Cylinder", (x, 0.35, z), (1.3, 0.7, 1.3), (0.5, 0.32, 0.2), solid=True)
         yield thing(f"Trunk {i + 1}", "Cylinder", (x, 1.4, z), (0.2, 1.6, 0.2), (0.36, 0.25, 0.17))
@@ -425,8 +491,10 @@ def image(color) -> str:
     return f"  UiImage {{ color {vec(*color)} }}"
 
 
-def label(text, size, align="Left", up="Middle", color=(1, 1, 1, 0.95)) -> str:
-    return words(text, size, align, color).replace("verticalAlign Middle", f"verticalAlign {up}")
+def label(key, size, align="Left", up="Middle", color=(1, 1, 1, 0.95)) -> str:
+    """A text by its key; "" is one that a script writes."""
+    text = words(TEXTS[key][0] if key else "", size, align, color).replace("verticalAlign Middle", f"verticalAlign {up}")
+    return text.replace("UiText {", f'UiText {{ key "{key}"', 1) if key and key != "settings.colors1" else text
 
 
 def menu():
@@ -455,22 +523,23 @@ def menu():
     # The list hangs a little crooked, and is stamped when it's done (D-440).
     tilted = lambda where, angle: where.replace(" position", f" rotation {num(angle)} position")
     yield s.entity("List Back", tilted(rect((30, 36), (300, 250), left, left), 2.5), image((0.09, 0.11, 0.17, 0.72)), parent="Interface")
-    yield s.entity("List Title", rect((18, 12), (264, 40), left, left), label("Shopping list", 22, color=GOLD), parent="List Back")
+    yield s.entity("List Title", rect((18, 12), (264, 40), left, left), label("list.title", 22, color=GOLD), parent="List Back")
     yield s.entity("List", rect((18, 58), (270, 182), left, left), label("", 18, up="Top"), parent="List Back")
     yield s.entity("Stamp", tilted(rect((-42, -14), (150, 50), (1, 1)), 14), image(GOLD), "  UiTween { tracks [ { property Scale from (2.2 2.2) to (1 1) duration 0.35 ease Out } { property Rotate fromAngle 40 toAngle 0 duration 0.35 ease Out } { property Fade fromAlpha 0 toAlpha 1 duration 0.2 } ] }", parent="List Back")
-    yield s.entity("Stamp Label", whole, label("ALL DONE", 20, "Center", color=(0.09, 0.11, 0.17, 1)).replace("shadowColor (0 0 0 0.6)", "shadowColor (0 0 0 0)"), parent="Stamp")
+    yield s.entity("Stamp Label", whole, label("list.done", 20, "Center", color=(0.09, 0.11, 0.17, 1)).replace("shadowColor (0 0 0 0.6)", "shadowColor (0 0 0 0)"), parent="Stamp")
     yield s.entity("Say", rect((0, 80), (640, 60), (0.5, 0), (0.5, 0.5)), label("", 24, "Center"), parent="Interface")
-    yield s.entity("Hint", rect((-20, -16), (420, 34), (1, 1), (1, 1)), label("WASD: walk     E: buy     Tab: settings", 16, "Right"), parent="Interface")
-    yield from button("Open Settings", "Settings", rect((-20, 20), (150, 48), (1, 0), (1, 0)), "Interface", "toggle")
+    yield s.entity("Hint", rect((-20, -16), (420, 34), (1, 1), (1, 1)), label("hint", 16, "Right"), parent="Interface")
+    yield from button("Open Settings", "settings.open", rect((-20, 20), (150, 48), (1, 0), (1, 0)), "Interface", "toggle")
     yield s.entity("Menu", s.script("settings"), parent="Interface")
-    yield s.entity("Settings", rect((0, 0), (640, 520)), image(INK), parent="Interface")
-    yield s.entity("Settings Title", rect((36, 46), (400, 56), left, (0, 0.5)), label("Settings for everyone", 26, color=GOLD), parent="Settings")
-    yield from slider("Text Size", "Text size", 116, 1, 2)
-    yield from slider("Interface Size", "Interface size", 176, 0.8, 1.3)
-    yield from switch("Captions", "Captions for sounds", 236)
-    yield from switch("Less Motion", "Less motion", 296)
-    yield from button("Next Colors", "Colors: as designed", rect((36, 368), (568, 54), left, (0, 0.5)), "Settings", "next_colors")
-    yield from button("Close Settings", "Back to the market", rect((36, 450), (568, 54), left, (0, 0.5)), "Settings", "toggle")
+    yield s.entity("Settings", rect((0, 0), (640, 556)), image(INK), parent="Interface")
+    yield s.entity("Settings Title", rect((36, 46), (400, 56), left, (0, 0.5)), label("settings.title", 26, color=GOLD), parent="Settings")
+    yield from slider("Text Size", "settings.text", 116, 1, 2)
+    yield from slider("Interface Size", "settings.interface", 176, 0.8, 1.3)
+    yield from switch("Captions", "settings.captions", 236)
+    yield from switch("Less Motion", "settings.motion", 296)
+    yield from button("Next Colors", "settings.colors1", rect((36, 362), (568, 54), left, (0, 0.5)), "Settings", "next_colors")
+    yield from button("Next Language", "settings.language", rect((36, 432), (568, 54), left, (0, 0.5)), "Settings", "next_language")
+    yield from button("Close Settings", "settings.close", rect((36, 502), (568, 54), left, (0, 0.5)), "Settings", "toggle")
 
 
 # --- Sounds ---
@@ -559,7 +628,7 @@ def main() -> None:
         *(person(f"Kind {i + 1}", i, agent, clip="Walk", pos=(-5 + i * 2, 0, 16), tag="Kind") for i in range(len(COATS))),
         person("Shopper", 0, "  NavigationAgent { radius 0.22 height 1.5 acceleration 40 avoid false }", f"  AudioSource {{ clip {s.asset('Sounds/coins.wav')} volume 0.7 playOnStart false }}", s.script("shopper"), pos=(0, 0, 14.5), rot=turn(UP, 180), tag="Player"),
         thing("Shopper Mark", "Cone", (0, 2.0, 0), (0.3, 0.36, 0.3), "mark", rot=turn(AHEAD, 180), parent="Shopper"),
-        s.entity("Crowd", s.script("crowd"), f'  AudioSource {{ clip {s.asset("Sounds/murmur.wav")} caption "[many people talk]" volume 0.35 loop true }}'),
+        s.entity("Crowd", s.script("crowd"), f'  AudioSource {{ clip {s.asset("Sounds/murmur.wav")} caption "sound.crowd" volume 0.35 loop true }}'),
         *menu(),
     ]
     s.scene(*things)
@@ -576,7 +645,12 @@ def main() -> None:
     for i, clothes in enumerate(COATS):
         if clothes:
             s.file(f"Models/person{i}.glb", dressed(model, *clothes))
+    for i, language in enumerate(("en", "ar", "hi")):
+        s.file(f"Localization/{language}.strings", "".join(f"{key} = {said[i]}\n" for key, said in TEXTS.items()))
     s.font()
+    for font in ("NotoSansArabic-Regular.ttf", "NotoSansDevanagari-Regular.ttf", "Noto-OFL.txt"):  # for the characters that Inter doesn't have
+        with open(os.path.join(ROOT, "tests", "fonts", font), "rb") as fh:
+            s.file(f"Fonts/{font}", fh.read())
     s.project()
     if writer != "-":
         subprocess.run([writer, "--test-case=navigation: Market Day's*"], check=True, stdout=subprocess.DEVNULL, env={**os.environ, "AYANA_WRITE_NAVMESH": s.out})

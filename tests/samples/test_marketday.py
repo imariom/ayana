@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from check import Check
 
-SETTINGS = ["=accessibility.text_scale()", "=captions.enabled()", "=accessibility.reduce_motion()", "=accessibility.color_filter()"]
+SETTINGS = ["=accessibility.text_scale()", "=captions.enabled()", "=accessibility.reduce_motion()", "=accessibility.color_filter()", "=text.language()"]
 
 
 def main(player: str, repo: str) -> int:
@@ -28,7 +28,7 @@ def main(player: str, repo: str) -> int:
             return c.play(seconds, *(a for k in keys for a in ("--hold", k)), *options, watch=watch)
 
         def settings():
-            clicks = [a for click in ("Open Settings@0.5", "Captions@1", "Less Motion@1.5", "Next Colors@2", "Next Colors@2.5", "Close Settings@3") for a in ("--click", click)]
+            clicks = [a for click in ("Open Settings@0.5", "Captions@1", "Less Motion@1.5", "Next Colors@2", "Next Colors@2.5", "Next Language@2.8", "Close Settings@3.2") for a in ("--click", click)]
             first = play(4, [], *clicks, "--save-dir", saves, watch=[*SETTINGS, "=game.state.menu"])[0]
             return first, play(1, [], "--save-dir", saves, watch=SETTINGS)[0]
         with ThreadPoolExecutor(3) as pool:
@@ -43,7 +43,7 @@ def main(player: str, repo: str) -> int:
         if watch["=game.state.people"] != 240 or watch["=game.state.visits"] < 40 or watch[inside] != 0:
             c.fail(f"the crowd doesn't go round the stalls: {watch}")
         first, second = chosen.result()
-        want = [1, False, True, "deuteranopia"]
+        want = [1, False, True, "deuteranopia", "hi"]
         if [first[k] for k in SETTINGS] != want or first["=game.state.menu"]:
             c.fail(f"the menu didn't set what was clicked: {first}")
         if [second[k] for k in SETTINGS] != want:

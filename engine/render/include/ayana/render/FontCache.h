@@ -74,6 +74,11 @@ public:
     // The font text uses when it names none: Fonts/Inter-Regular.ttf when the project has it, else its first
     // font asset. Null when the project has no fonts.
     Entry* defaultFont();
+    // The fonts `text` needs, `first` before all: characters it lacks come from the project's other fonts, in their paths' order (D-441), so that a translation
+    // shows without a font being chosen for every text. What no font has stays the first one's empty box.
+    std::vector<Entry*> fontsFor(Entry& first, std::string_view text);
+    // layoutText with those; each glyph's `font` counts in them.
+    static TextLayout layout(std::span<Entry* const> fonts, std::string_view text, const TextStyle& style, math::vec2 box = {});
 
     // The texture of an atlas page, with this frame's new glyphs (call after placing the frame's text).
     rhi::TextureHandle page(Entry& entry, u32 index);
@@ -88,6 +93,7 @@ private:
     rhi::Device* m_device = nullptr;
     const assets::AssetDatabase* m_database = nullptr;
     std::unordered_map<std::string, std::unique_ptr<Entry>> m_fonts;
+    std::unordered_map<char32_t, Entry*> m_having; // which of the project's fonts has a character that some other lacks; null: none
     struct Retired {
         rhi::TextureHandle texture;
         u64 frame;

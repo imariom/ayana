@@ -1044,12 +1044,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
 
 - [ ] **9.1 Game UI: turned elements, complex scripts, color emoji** `[2D]` `[3D]` `[L]`
   - Why: livelier screens, and games in any language
-  - Current state: a is done (D-440). Text is one glyph for one character, left to right; glyphs are gray
+  - Current state: a and b are done (D-440, D-441). Glyphs are gray
   - Done when: a menu in Arabic and one in Hindi read right, an emoji shows in color, and a turned button is clicked where it's seen
   - Depends on: none
   - Approach: a turn in UI Rect; HarfBuzz and SheenBidi; the font's own color pictures
   - [x] a. Turned elements: Rotation, a Rotate track in UI Tween, clicks and clipping that follow, and turning by hand in the UI Designer (D-440)
-  - [ ] b. Right-to-left and complex scripts
+  - [x] b. Right-to-left and complex scripts: joined and combined letters, lines that run either way, fonts found for what a font lacks, carets and selections that follow (D-441)
   - [ ] c. Color emoji, from a font the game brings
 
 - [ ] **9.2 Water: foam, and fluids that meet colliders** `[3D]` `[L]`

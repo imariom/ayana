@@ -4150,6 +4150,24 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-441 Text in every script (2026-12-31, TODO 9.1; follows D-101, D-111, D-191)
+
+* **Two libraries, both in the player:** HarfBuzz (which glyphs, and where; MIT, old style) and SheenBidi (which way each part runs, Unicode's bidirectional algorithm; Apache-2.0). HarfBuzz is built as one file without what isn't used:
+  Apple's own font tables, variable fonts, vertical text, math.
+* **Plain text goes the way it went:** Latin, Greek, Cyrillic, Chinese, Japanese and Korean with one glyph per character are still placed by `Font.cpp`, so no existing game's text moves by a pixel. Anything else in a text, or a second font, sends all of
+  it through `TextShaping.cpp`.
+* **Which way:** each paragraph is read as its first letter is, or as UI Text's new **Direction** says. A text that begins with a Latin word but is Arabic needs that, or the invisible sign U+200F first.
+* **Align Left is where reading begins,** and so the right edge for Arabic and Hebrew; Right is the other. One layout then serves every language, and a menu's labels stay by what they name. The elements themselves aren't mirrored.
+* **Fonts for what a font lacks** come from the project: its other fonts, in their paths' order. A translation shows once its font is in Assets, with nothing chosen on any text. No font is bundled for it: Noto's are free for games, and each is
+  25 to 250 KB. A line is as tall as the tallest font in the text asks.
+* **Carets:** one place per character, on its right when it's read from the right. Letters that became one glyph share its width; accents and vowel signs have no place of their own, and the arrows and Delete pass them with their letter.
+  Backspace takes one character, the accent first, as elsewhere. The Left key goes left: on through the text in a line that's read from right to left. A selection is as many rectangles as it needs where two directions meet.
+* **Letter spacing is left out** of scripts whose letters join, which it would tear apart.
+* **Cost:** about 4 to 6 microseconds for a label and 40 for 200 characters on an M5, each time it's drawn; plain text takes 2 and 13 as before.
+* **Not done:** Thai, Lao and Khmer wrap only at spaces, as they need a dictionary; text from top to bottom.
+* **Fixed on the way:** with the player's larger text (D-382), what's typed in a text field grew but its caret and selection didn't.
+* Market Day has a language setting: English, Arabic and Hindi. Its captions and signs follow.
+
 ## D-440 Turned UI elements (2026-12-31, TODO 9.1; follows D-101, D-102, D-107, D-110, polish 3.25)
 
 * **UI Rect has a Rotation,** in degrees around its pivot, counter-clockwise as an object's Rotation Z. What's on the element turns with it.
@@ -4168,7 +4186,7 @@ tooltip could open as a separate window with a dark background, which made it un
 
 * **`tools/perf/measure_editor.py`** starts the release editor in the Hub, and straight into Sandbox and The Lost Gate, and reads its own "Started in" line. The first start of each has a limit, and so has the middle of the next five.
   CI's macOS job runs it and puts the table, with each step's time, in the job's summary.
-* **The limits are wide at first** (`editor_limits.json`: 2 s for a later start, which takes an M5 0.2 to 0.4 s), as CI's shared machines vary a lot. They're to come down to twice what those usually take, as D-370 did for games.
+* **The limits are wide at first** (`editor_limits.json`: 2 s for a later start, which takes an M5 0.2 to 0.4 s), as CI's shared machines vary a lot. Later: those usually take 1.2 s for the Hub and 1.4 s for Sandbox, so both limits are 2.7 s, twice that, as D-370 did for games.
 * **Only macOS,** as with the games: CI's other machines draw in software, which says nothing about a start.
 * **A C++ build that fails after files it began with were deleted says nothing about the code,** so it isn't reported. It happened when a script was undone while it compiled, and failed CI's slow memory check twice. If the module is still
   there, or comes back, it's built and loaded again; one that came back unchanged used to stay unloaded.
