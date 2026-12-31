@@ -786,13 +786,14 @@ void EditorApp::pollAssets(f32 dt) {
     // Source/ isn't an asset folder: the C++ module is checked here (D-060). Gone (deleted, undone): unloaded.
     if (m_cppModule.loaded() && !projectHasCpp() && !m_ctx.playing) {
         m_cppModule.unload();
+        m_cppAttempt = std::filesystem::file_time_type::min(); // back again, it's loaded again
         m_ctx.nativeClasses.clear();
         m_ctx.nativeStatus = "No C++ module: add Source/CMakeLists.txt (see docs/SCRIPTING.md)";
         log::info("C++: the project has no module any more; unloaded");
     }
     if (m_project && !m_cppBuild.valid() && !m_gameBuild.valid() && projectHasCpp() &&
         scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt &&
-        ((!m_cppRoot.empty() && m_cppRoot != m_project->root) || scripting::nativeModuleStale(m_project->root)))
+        ((!m_cppRoot.empty() && m_cppRoot != m_project->root) || !m_cppModule.loaded() || scripting::nativeModuleStale(m_project->root)))
         startCppBuild();
 }
 

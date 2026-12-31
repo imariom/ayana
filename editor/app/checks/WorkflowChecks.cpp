@@ -626,6 +626,23 @@ void EditorApp::debugWorkflow() {
             expect(m_ctx.playing, "with nothing to compile, Play starts at once");
             stop();
         });
+        // Its files go while it compiles, as when the script that began it is undone: no error, and once they're back it compiles.
+        const auto away = [this] { return m_project->root / "SourceAway"; };
+        w.then(3, [this, expect, away] {
+            startCppBuild();
+            std::error_code ec;
+            std::filesystem::rename(m_project->root / "Source", away(), ec);
+            expect(m_cppBuild.valid() && !ec && !projectHasCpp(), "the module's files go during a build");
+        });
+        w.until([this] { return !scriptsCompile(); });
+        w.then(45, [this, expect, away] {
+            expect(!m_cppFailed && !m_cppModule.loaded(), "which isn't an error in them");
+            std::error_code ec;
+            std::filesystem::rename(away(), m_project->root / "Source", ec);
+            expect(!ec && projectHasCpp(), "they're brought back");
+        });
+        for (int i = 0; i < 4; ++i) w.until([this] { return !scriptsCompile() && !m_ctx.nativeClasses.empty(); });
+        w.then(2, [this, expect] { expect(m_cppModule.loaded() && !m_ctx.nativeClasses.empty(), "and compiled again"); });
         // Another project opens while this one's still compiles: nothing of it comes along.
         w.then(3, [this, expect] {
             assets::Project other;
