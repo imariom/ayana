@@ -54,6 +54,7 @@ Last checked against the code on 2026-12-31.
 | Linux | Editor, player and packaged games, on Vulkan | | Tested with software rendering; Wayland, the Steam Deck and real graphics cards untested |
 | Metal, Vulkan and Direct3D 12 backends | One rendering interface with compute, indirect draws, GPU timings and compressed textures. Direct3D 12 is a choice on Windows, and steps in when Vulkan can't start | D-029, D-268, D-381, D-387 | WebGPU |
 | Background loading | Textures, models and scenes load on worker threads; scripts can load ahead and follow the progress | D-206 | |
+| Projects open complete | The first scene's pictures and models load on all cores before the editor shows; a project that takes long has a loading screen | D-436 | |
 | Fast first launch | Metal shaders are compiled when the engine is built. A start that takes long shows the splash with what's being done, and the log has each step's time | D-371, D-434 | All pipelines are made at startup, also unused ones |
 
 ## Editor

@@ -373,8 +373,10 @@ bool EditorApp::init() {
     if (m_options.customChrome) m_customChrome = m_window->setCustomChrome();
     else m_integratedTitle = m_window->setIntegratedTitleBar(metrics().topBarHeight);
 
+    // With a project to open, a good part of the line is that.
+    m_startup.from = !m_options.hub && (!m_options.projectPath.empty() || !m_prefs.startInHub) ? 0.45f : 0.8f;
     startStep("Preparing graphics", 0.1f);
-    if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm, [this, made = 0u]() mutable { startProgress(0.1f + 0.7f * static_cast<float>(++made) / render::Renderer::kStartPipelines); })) return false;
+    if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm, [this, share = m_startup.from - 0.1f, made = 0u]() mutable { startProgress(0.1f + share * static_cast<float>(++made) / render::Renderer::kStartPipelines); })) return false;
     if (!scripting::useShaderCompiler()) log::warn("The shader compiler isn't here: a project's own shaders only draw if they were compiled before");
 #if defined(AYANA_SLANGC)
     // A development build reloads the engine's shaders when they're saved (TODO 4.4, D-277); an installed one has no
@@ -385,12 +387,15 @@ bool EditorApp::init() {
 
     m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
     m_recent.load();
-    startStep("Finding projects", 0.8f);
+    startStep("Finding projects", m_startup.from);
     openProject();
     m_camera2D.position = {0.0f, 1.5f}; // a scene with a 2D camera moves the view there (setScene)
-    if (!m_options.writeSampleScenes && !m_options.upgradeProject && !m_showHub) loadStartScene();
+    if (!m_options.writeSampleScenes && !m_options.upgradeProject && !m_showHub) {
+        loadStartScene();
+        loadSceneAssets();
+    }
 
-    startStep("Preparing the editor", 0.95f);
+    startStep("Preparing the editor", 0.97f);
     m_layoutStore.open(m_settingsDir + "layouts");
     loadSettings();
     if (!m_options.layout.empty()) {
@@ -1077,7 +1082,8 @@ void EditorApp::frame(f32 dt) {
     m_input.beginFrame();
     for (const platform::Event& e : m_debugEvents) m_input.handle(e);
     m_debugEvents.clear();
-    m_events.clear();
+    if (!m_openNext.empty()) openProjectNow(std::exchange(m_openNext, {}));
+    m_events = std::exchange(m_heldEvents, {});
     if (!m_platform->pollEvents(m_events)) requestQuit();
     m_bus.dispatchQueued(); // events posted by background work (builds)
     pollCSharpBuild();      // a finished C# build: errors, hot reload

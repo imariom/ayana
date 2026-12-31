@@ -86,7 +86,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -596,6 +596,38 @@ void EditorApp::debugWorkflow() {
             expect(m_windowMode == WindowMode::Editor && !m_showHub, "and the editor took its place");
             const auto [ready, total] = m_renderer.pipelineStatus();
             expect(ready == total && total >= render::Renderer::kStartPipelines * 8 / 10, std::format("{} pipelines, about what the splash counts on", total));
+        });
+    }
+    if (name == "opening") { // a project opens behind a picture that shows its steps, and comes with its scene's pictures and models (D-436)
+        static std::filesystem::path project, picture;
+        const auto opened = [this, expect](const std::string& from) {
+            const auto took = [this](std::string_view step) { return std::ranges::any_of(m_startup.times, [&](const auto& t) { return t.first.starts_with(step); }); };
+            const std::string scene = m_assets.assetPath(m_scenePath);
+            expect(m_startup.done && m_startup.opening && took("Opening ") && took("Loading scripts") && took("Opening the scene") && took("Loading pictures and models"), from + ": every step was timed");
+            expect(m_startup.pictures >= 4, std::format("{}: and shown: {} pictures", from, m_startup.pictures));
+            expect(m_preloader.count(scene) > 0 && m_preloader.progress(scene) >= 1.0f, std::format("{}: the scene's {} files are loaded", from, m_preloader.count(scene)));
+            expect(!m_showHub && m_project && m_project->root == project, from + ": the editor shows it");
+            std::error_code ec;
+            expect(std::filesystem::file_size(picture, ec) > 10000 && !ec, from + ": its picture was saved");
+        };
+        w.then(2, [this] {
+            project = m_project->root;
+            m_options.splashPath = (picture = project / "opening-editor.png").string();
+            openProjectFromHub(project);
+        });
+        w.then(6, [this, expect, opened] {
+            opened("from the editor");
+            expect(m_windowMode == WindowMode::Editor, "in the editor's own window");
+            m_showHub = true;
+        });
+        w.then(10, [this, expect] {
+            expect(m_windowMode == WindowMode::Hub, "back in the Hub");
+            m_options.splashPath = (picture = project / "opening-hub.png").string();
+            openProjectFromHub(project);
+        });
+        w.then(6, [this, expect, opened] {
+            opened("from the Hub");
+            expect(m_windowMode == WindowMode::Editor, "whose window grows once it's there");
         });
     }
     if (name == "open-scripts") { // a project's C# and C++ compile in the background as it opens, and Play waits for them (D-435)

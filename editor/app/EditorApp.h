@@ -586,6 +586,9 @@ private:
         float progress = 0.0f;                             // 0 to 1
         u32 pictures = 0;                                  // of the splash; 0: it wasn't needed
         bool allowed = false, done = false, quit = false;
+        bool opening = false;             // a project, with the editor running (D-436)
+        float from = 0.0f;                // where the project's part of the line begins
+        bool loading = false;             // the scene's files
     };
     Startup m_startup;
     void startStep(std::string step, float progress);
@@ -593,6 +596,12 @@ private:
     bool splashNeeded() const;
     void drawStartup();
     void endStartup(); // after the first frame
+    // A project with everything its first scene shows, behind the same picture (D-436).
+    void openStep(std::string step, float progress) { startStep(std::move(step), m_startup.from + (1.0f - m_startup.from) * progress); }
+    void openProjectNow(const std::filesystem::path& dir);
+    void loadSceneAssets();
+    std::filesystem::path m_openNext;            // to open once this frame has been drawn
+    std::vector<platform::Event> m_heldEvents;   // keys let go of meanwhile, and the like: for the next frame
     static constexpr float kSplashAfter = 0.3f; // a start that's quicker than this has no splash
     static constexpr float kSplashW = 644.0f, kSplashH = 420.0f;
     void drawSplash();

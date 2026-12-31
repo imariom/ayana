@@ -175,7 +175,7 @@ void EditorApp::closeProject() {
 bool EditorApp::openProjectAt(const fs::path& dir) {
     std::optional<assets::Project> project = assets::openProject(dir);
     if (!project) return false;
-    startStep("Opening " + project->name, 0.82f);
+    openStep("Opening " + project->name, 0.0f);
     closeProject();
     m_project = std::move(project);
     if (!m_assets.open(m_project->assetsDir(), m_project->packagesDir())) {
@@ -220,7 +220,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_ctx.assetsFolderRequest = m_options.assetsFolder;
     m_window->setTitle("Ayana Editor - " + m_project->name);
     log::info("Opened project {} ({})", m_project->name, m_project->root.string());
-    startStep("Loading scripts", 0.86f);
+    openStep("Loading scripts", 0.1f);
     openScripts(); // C# game code (D-057) and the C++ module (D-060): built if they changed, loaded for the Inspector
     startAgents();   // Ayana MCP, if Project Settings > AI is on here (D-167)
     startAssist();   // Ayana Assist (M3-B1)
@@ -240,11 +240,27 @@ void EditorApp::showHub() {
 }
 
 void EditorApp::openProjectFromHub(const fs::path& dir) {
+    if (!m_startup.allowed || !m_startup.done) openProjectNow(dir); // a scripted run finds it open when it goes on
+    else m_openNext = dir; // the frame that's being drawn first: the loading screen draws its own
+}
+
+// With the time each part takes in the log; if it's long, the window shows what's being done (D-436).
+void EditorApp::openProjectNow(const fs::path& dir) {
+    const bool shown = m_startup.allowed && m_startup.done;
+    if (shown) {
+        m_startup = Startup();
+        m_startup.allowed = m_startup.opening = true;
+    }
+    struct End {
+        EditorApp* app;
+        ~End() { if (app) app->endStartup(); }
+    } end{shown ? this : nullptr};
     if (!openProjectAt(dir)) {
         log::error("Can't open {}: not an Ayana project", dir.string());
         return;
     }
     loadStartScene();
+    loadSceneAssets();
     m_showHub = false;
     if (m_layoutBuilt) showPanel("Scene"); // another project was open before (D-389)
 }
@@ -800,7 +816,7 @@ fs::path projectFolderOf(const fs::path& dropped) {
 // the Hub, 920 x 600 points and fixed. Both are centered on the screen (D-300, D-303).
 void EditorApp::syncHubWindow() {
     WindowMode want = m_showHub ? WindowMode::Hub : WindowMode::Editor;
-    if (!m_startup.done && m_startup.pictures > 0) want = WindowMode::Splash; // while the editor starts (D-434)
+    if (!m_startup.done && !m_startup.opening && m_startup.pictures > 0) want = WindowMode::Splash; // while the editor starts (D-434)
     if (want == m_windowMode) return;
     const WindowMode was = m_windowMode;
     m_windowMode = want;
@@ -857,9 +873,12 @@ void EditorApp::drawSplash() {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 o = vp->Pos;
-    const float W = vp->Size.x, H = vp->Size.y;
-    if (m_integratedTitle || m_customChrome) setTitleDragRegion({0.0f, 0.0f, W, H}, {}); // the whole card moves it
+    if (m_integratedTitle || m_customChrome) setTitleDragRegion({0.0f, 0.0f, vp->Size.x, vp->Size.y}, {}); // the whole card moves it
+    // The window is the card; in the editor's own, larger one it's in the middle (D-436).
+    const bool inEditor = m_windowMode == WindowMode::Editor;
+    const float W = inEditor ? std::min(kSplashW * m_prefs.uiScale, vp->Size.x) : vp->Size.x;
+    const float H = inEditor ? W * kSplashH / kSplashW : vp->Size.y;
+    const ImVec2 o{IM_ROUND(vp->Pos.x + (vp->Size.x - W) * 0.5f), IM_ROUND(vp->Pos.y + (vp->Size.y - H) * 0.5f)};
     g_hubMotion = hubMotionOn();
     rhi::TextureHandle& art = m_logos[0x40000000u]; // made once, with the logos
     if (!art) {
@@ -892,7 +911,8 @@ void EditorApp::drawSplash() {
     const float barW = W - 48.0f * sx;
     dl->AddRectFilled(bar, {bar.x + barW, bar.y + 2.0f}, col(h.splashVersion.withAlpha(0.2f)));
     dl->AddRectFilled(bar, {bar.x + barW * m_startup.progress, bar.y + 2.0f}, col(h.accent));
-    hubWindowBorder(m_window ? m_window->cornerRadius() : 0.0f);
+    if (inEditor) dl->AddRect(o, {o.x + W, o.y + H}, raw(h.windowBorder));
+    else hubWindowBorder(m_window ? m_window->cornerRadius() : 0.0f);
     ImGui::End();
 }
 

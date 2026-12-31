@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-436 A project opens with its scene complete (2026-12-31, TODO F.2; follows D-206, D-434)
+
+* **What the first scene shows is loaded before the editor comes:** pictures, models, materials and skies, read and decoded on all cores by what `assets.preload` uses. They used to load one after another when first drawn, in a window
+  that didn't answer.
+* **The splash's picture shows it,** with the step and a line. From the Hub it fills the Hub's window, which grows into the editor's when the project is there. From the editor it's in the middle of the window.
+* **Only if it takes long:** after 0.3 s, and 0.15 s into the loading. Most projects are quicker, and then nothing flashes by.
+* **At most 15 s.** The editor comes then, and the rest when it's ready.
+* **Keys and clicks meanwhile are dropped;** what's let go of is passed on, so that no key stays pressed.
+* **The log has each part's time,** as for the start: "The project opened in 240 ms: …".
+* **Checks and screenshots** open a project as before, without the screen or the wait, unless they ask with `--splash`.
+
 ## D-435 Opening a project doesn't wait for its scripts to compile (2026-12-31, TODO F.3; follows D-057, D-060, D-434)
 
 * **C# and C++ compile in the background when a project is opened,** as they did already after an edit. The window was frozen for that long: 0.3 to 1 s for C#, 2 s and more for C++. What's up to date is loaded at once, which takes

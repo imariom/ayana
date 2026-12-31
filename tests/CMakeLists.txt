@@ -356,6 +356,8 @@ ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST resize_ui2 
 # What's done before the first frame, with the splash for it and without (D-434).
 ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST startup_splash ARGS --splash)
+# A project that opens in a running editor, from its menu and from the Hub (D-436).
+ayana_editor_check(opening ${PROJECT_SOURCE_DIR}/samples/Sandbox ARGS --splash)
 # One whose first frame makes pipelines of its own, with the splash still there.
 ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/NightWatch TEST startup_splash_3d ARGS --splash)
 # New Project from the Hub's templates, into a scratch folder.

@@ -1030,7 +1030,7 @@ Approved by the owner on 2026-12-31: the splash was only decorative, and nothing
 waits 0.3 to 1 s for C# and 1.9 s for C++, with the window frozen. Lua, C# and C++ count the same.
 
 - [x] **F.1 A splash that shows the work, and each step's time in the log** `[S]` (D-434)
-- [ ] **F.2 A loading screen for projects** `[M]`: reading the files, compiling, the scene's pictures and models; the editor comes with the scene complete
+- [x] **F.2 A loading screen for projects** `[M]` (D-436): reading the files, the scene's pictures and models; the editor comes with the scene complete
 - [x] **F.3 Scripts compile in the background** `[M]` (D-435): one looks around and edits at once, the status bar says so, and Play waits
 - [ ] **F.4 Preparing while the Hub shows** `[M]`: sound, .NET, the other renderers, and the last project's list of files. A project's code never runs before it's opened
 - [ ] **F.5 More kept on disk** `[M]`: virtual geometry, pipelines on Vulkan and Direct3D 12, templates with their pictures prepared
