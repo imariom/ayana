@@ -254,9 +254,12 @@ struct Environment3D {
 
 AYANA_ENUM()
 enum class WeatherKind : u8 { Clear, Cloudy, Overcast, Fog, Rain, Storm, Snow };
+AYANA_ENUM()
+enum class WeatherView : u8 { Side, Above }; // D-447
 
 // Where a Weather is while the game runs (Weather.h).
 class SnowTracks;
+class Roofs2D;
 struct WeatherState {
     struct Now {
         float clouds = 0.0f, dark = 0.0f; // how much of the sky they cover, and how much of the light they take
@@ -271,11 +274,12 @@ struct WeatherState {
     u32 seed = 7;
     bool started = false;
     std::shared_ptr<SnowTracks> tracks; // while the game runs (D-445)
+    std::shared_ptr<Roofs2D> roofs;     // in a 2D scene (D-447)
 };
 
-// The time of day and the weather (TODO 5.18, D-369): it turns the sun, and changes the light, the sky and the fog that the scene set. The first one counts. For 3D scenes.
+// The time of day and the weather (TODO 5.18, D-369): it turns the sun, and changes the light, the sky and the fog that the scene set. The first one counts. For 3D scenes, and 2D ones (D-447).
 AYANA_COMPONENT(DisplayName = "Weather and Time", Category = "Rendering", Icon = "sun",
-                Tooltip = "The time of day and the weather of a 3D scene. It turns the sun and changes the light, the sky and the fog.")
+                Tooltip = "The time of day and the weather. In 3D it turns the sun and changes the light, the sky and the fog; in 2D it changes the camera's ambient light. Rain and snow fall in both.")
 struct Weather {
     bool enabled = true;
     AYANA_FIELD(Category = "Time", DisplayName = "Time of Day", Min = 0, Max = 24, Step = 0.05, Tooltip = "In hours: 6 is sunrise, 12 noon, 18 sunset. It turns the scene's Directional Light")
@@ -308,6 +312,16 @@ struct Weather {
     float soakTime = 15.0f;
     AYANA_FIELD(Advanced, DisplayName = "Dry Time", Min = 0, Step = 1, Tooltip = "Seconds until it's dry again, or the snow has melted")
     float dryTime = 60.0f;
+    AYANA_FIELD(Category = "In 2D", DisplayName = "Seen From", Tooltip = "In a 2D scene. Side: rain falls down the picture and stops on what's solid. Above: it lands everywhere")
+    WeatherView view2D = WeatherView::Side;
+    AYANA_FIELD(DisplayName = "Drop Size", Min = 0.05, Max = 100, Step = 0.05, Tooltip = "How large drops, flakes and the snow on the ground are, and how fast they fall. 1 suits a character about 1 unit high")
+    float size2D = 1.0f;
+    AYANA_FIELD(SortingLayer, DisplayName = "Sorting Layer", Tooltip = "The layer it falls in. Empty is Default")
+    std::string sortingLayer;
+    AYANA_FIELD(Tooltip = "What falls, and fog, are before the sprites up to this order in the layer")
+    i32 order = 1000;
+    AYANA_FIELD(Advanced, DisplayName = "Ground Order", Tooltip = "Snow and water on the ground are before the sprites up to this order: the ground's own")
+    i32 groundOrder = 0;
     AYANA_FIELD(Category = "Now", ReadOnly, Tooltip = "0 at night, 1 when the sun is well up")
     float daylight = 1.0f;
     AYANA_FIELD(ReadOnly, Tooltip = "How much rain falls")

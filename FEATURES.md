@@ -33,13 +33,13 @@ Last checked against the code on 2026-12-31.
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 10 |
 | [3D: picture](#3d-picture) | 16 | 9 |
-| [3D: large scenes](#3d-large-scenes) | 7 | 7 |
+| [3D: large scenes](#3d-large-scenes) | 7 | 6 |
 | [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
 | [Scripting](#scripting) | 21 | 13 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **144** | **77** |
+| **All** | **144** | **76** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -161,7 +161,7 @@ Last checked against the code on 2026-12-31.
 | World streaming | Worlds of cells that load around the player | D-288, [Expanse](docs/samples/expanse.md) | Simpler cells far away |
 | Terrain | Sculpted ground with four painted layers, collision and step sounds | D-367, [Highland](docs/samples/highland.md) | Caves and holes, more than four layers, changing it while playing |
 | Foliage | A hundred thousand plants that sway and bend away | D-368 | Plants on other things than a Terrain |
-| Weather and time of day | Rain, storms, drops on windows, snow with tracks in it, fog, wet ground, sunrise to night | D-369, D-445, D-446, [Lookout](docs/samples/lookout.md) | Weather in 2D |
+| Weather and time of day | Rain, storms, drops on windows, snow with tracks in it, fog, wet ground, sunrise to night | D-369, D-445 to D-447, [Lookout](docs/samples/lookout.md), [Lamplight](docs/samples/lamplight.md) | |
 | Procedural content | Forests, meadows, roads and fences placed by rules | D-296, [Countryside](docs/samples/countryside.md) | Keeping plants off roads |
 
 ## 3D: movement and effects

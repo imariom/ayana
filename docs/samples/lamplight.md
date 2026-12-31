@@ -24,5 +24,7 @@ How it's made (D-357):
 * **Gloam** is drawn by the project's own shader, `Shaders/shade.shader`. The script tells it how much light falls on Gloam (`lighting.at`).
 * **The night:** the camera's ambient color, Post Processing, a Haze 2D in front of each layer of hills, another as mist, and three Light 2D cones
   that shine through `leaves.png`, with beams.
+* **The drizzle** is a Weather and Time (D-447): the lantern lights the drops, and it's dry behind the crates. Its Time of Day is noon, as the
+  camera's ambient light makes the night already.
 * The scene, pictures and sounds are written by `tools/samples/gen_lamplight.py`; the scripts and the shader by hand. The `sample_lamplight` test plays
   it to the end with keys, and checks falling, losing and starting again.

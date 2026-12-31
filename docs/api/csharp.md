@@ -1958,7 +1958,7 @@ A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, 
 
 ### Weather
 
-The time of day and the weather (TODO 5.18, D-369): it turns the sun, and changes the light, the sky and the fog that the scene set. The first one counts. For 3D scenes.
+The time of day and the weather (TODO 5.18, D-369): it turns the sun, and changes the light, the sky and the fog that the scene set. The first one counts. For 3D scenes, and 2D ones (D-447).
 
 | Property | Type | Access | Description |
 |---|---|---|---|
@@ -1978,6 +1978,11 @@ The time of day and the weather (TODO 5.18, D-369): it turns the sun, and change
 | `TrackTime` | `float` | get, set |  |
 | `SoakTime` | `float` | get, set |  |
 | `DryTime` | `float` | get, set |  |
+| `View2D` | `WeatherView` | get, set |  |
+| `Size2D` | `float` | get, set |  |
+| `SortingLayer` | `string` | get, set |  |
+| `Order` | `int` | get, set |  |
+| `GroundOrder` | `int` | get, set |  |
 | `Daylight` | `float` | get |  |
 | `Raining` | `float` | get |  |
 | `Snowing` | `float` | get |  |
@@ -2238,3 +2243,9 @@ A 2D water surface (D-143): its rectangle shows what's above its top edge, mirro
 ### WeatherKind
 
 `Clear`, `Cloudy`, `Overcast`, `Fog`, `Rain`, `Storm`, `Snow`
+
+### WeatherView
+
+D-447
+
+`Side`, `Above`

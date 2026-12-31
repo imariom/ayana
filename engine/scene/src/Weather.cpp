@@ -1,6 +1,8 @@
 #include "ayana/scene/Weather.h"
 
+#include "Roofs2D.h"
 #include "SnowTracks.h"
+#include "ayana/scene/Sprites.h"
 
 #include <algorithm>
 #include <cmath>
@@ -128,6 +130,51 @@ void updateTracks(Weather& w, const Scene& scene, float dt, bool simulate) {
     }
     if (!w.state.tracks) w.state.tracks = std::make_shared<SnowTracks>();
     w.state.tracks->update(scene, std::min(w.trackDepth, 1.0f), std::max(dt, 0.0f) * w.state.now.snow / std::max(w.trackTime, 1.0f));
+}
+
+void updateRoofs(Weather& w, const Scene& scene, float dt) {
+    const Now& n = w.state.now;
+    bool flat = false;
+    if (w.view2D == WeatherView::Side && (n.rain > 0.0f || n.snow > 0.0f || w.wetness > 0.0f || w.whiteness > 0.0f))
+        for (const EntityId id : scene.all())
+            if (const CameraComponent* c = scene.get<CameraComponent>(id); c && c->mode == CameraComponent::Mode::Orthographic2D && (flat = true)) break;
+    if (!flat) {
+        w.state.roofs.reset();
+        return;
+    }
+    if (!w.state.roofs) w.state.roofs = std::make_shared<Roofs2D>();
+    w.state.roofs->update(scene, dt);
+}
+
+void applyWeather2D(const Weather& w, render::RenderWorld& out, const vec4* seen) {
+    const Now& n = w.state.now;
+    const float up = wayToSun(w).y, day = daylightAt(w), low = std::exp(-std::pow((up - 0.03f) / 0.15f, 2.0f)), cover = n.dark;
+    const vec3 light = mix(mix(vec3{0.13f, 0.18f, 0.38f}, vec3{1, 1, 1}, day), vec3{1.0f, 0.62f, 0.42f}, low * 0.65f);
+    const vec3 under = mix(vec3{1, 1, 1}, vec3{0.56f, 0.62f, 0.72f}, cover); // clouds
+    const float bolt = w.state.flash * w.state.flash;
+    out.ambient2D = out.ambient2D * light * under + vec3{0.5f, 0.58f, 0.8f} * bolt;
+
+    const i64 order = drawOrder(out.sortingLayers, w.sortingLayer, w.order, 0.0f).order;
+    if (n.fog > 0.0f) {
+        render::Haze2DDraw mist;
+        mist.color = {0.62f, 0.68f, 0.76f, 1.0f - std::exp(-n.fog * 13.0f)};
+        mist.patches = 0.45f;
+        mist.patchSize = 7.0f * std::max(w.size2D, 0.05f);
+        mist.drift = {w.wind.x * n.wind * 0.15f, 0.0f};
+        mist.order = order;
+        out.haze2D.push_back(mist);
+    }
+
+    render::Weather2DDraw& d = out.weather2D;
+    d = {.wet = w.wetness, .white = w.whiteness, .rain = seen ? n.rain : 0.0f, .snow = seen ? n.snow : 0.0f, .size = std::max(w.size2D, 0.05f), .above = w.view2D == WeatherView::Above};
+    const vec3 rain = rainWay(w), snow = snowWay(w);
+    d.rainCome = {w.state.rainCome.x, w.state.rainCome.y};
+    d.snowCome = {w.state.snowCome.x, w.state.snowCome.y};
+    d.rainLean = -rain.x / rain.y;
+    d.snowLean = -snow.x / snow.y;
+    d.order = order;
+    d.groundOrder = drawOrder(out.sortingLayers, w.sortingLayer, w.groundOrder, 0.0f).order;
+    if (seen && w.state.roofs && !d.above) w.state.roofs->draw(d, *seen);
 }
 
 void applyWeather(const Weather& w, render::RenderWorld& out) {

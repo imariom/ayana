@@ -4150,6 +4150,21 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-447 Weather in 2D (2027-01-01, TODO 9.3 c; follows D-369, D-356)
+
+* **The same component,** Weather and Time, works in a scene with a 2D camera. So scripts, the kinds of weather and how one goes into another are the same in 2D and 3D. A 2D scene with one looked as if it had none before.
+* **The light:** the camera's ambient light is multiplied by the hour's and the clouds', and lightning adds to it. Lights 2D stay as they are. A scene that's painted as a night sets Time of Day to 12.
+* **What falls is lit by the 2D light,** pixel by pixel, so at night rain shows around a lamp. It is before the sprites up to a sorting layer and an order.
+* **Seen From Side:** a line over the view, 1024 columns wide, says how high the highest solid thing is along the way the rain comes down, and the shader lets nothing fall below it. Solid is what has a Collider 2D that isn't a trigger, tiles on a
+  layer with Collision, and Shadow Casters 2D (a roof one walks behind). An invisible wall doesn't count: many levels end in one, far higher than the view.
+* **Snow and water on the ground** lie on a second line, straight up and only of what stands still, before the sprites up to Ground Order.
+* **Seen From Above:** drops land all over and leave rings. There are no dry places, and the ground doesn't change: nothing says what's a roof.
+* **Fog** is a Haze 2D of its own.
+* **Cost** on an M5 at 1920 x 1080: a storm 0.4 ms of the GPU, snow 0.7 ms. The lines take 0.4 ms of the CPU a frame with 2,000 colliders and a map of 400 x 100 tiles. The tiles are looked at again four times a second (2.7 ms at most in that
+  map), so a tile that's dug away lets the rain in after a quarter of a second.
+* Lamplight has a drizzle.
+* Not done: dry places seen from above, tracks in 2D snow, wind that moves 2D particles and plants, a sky that follows the time.
+
 ## D-446 Rain drops on windows (2027-01-01, TODO 9.3 b; follows D-369)
 
 * **A material's Rain Drops,** 0 by default: how many drops hang on it and run down. It's a setting of the material, not of the weather, because only the maker knows which surfaces are glass. Windows, windscreens, bottles and wet metal take it.

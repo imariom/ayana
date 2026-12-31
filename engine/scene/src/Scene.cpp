@@ -600,6 +600,7 @@ void Scene::update(float dt, bool simulate, bool particles) {
     for (const EntityId id : all()) // the first one, whose weather is drawn
         if (Weather* w = get<Weather>(id); w && w->enabled && isActiveInHierarchy(id)) {
             updateTracks(*w, *this, dt, simulate);
+            updateRoofs(*w, *this, dt);
             break;
         }
     // 3D particles (D-287): how many each emitter starts this frame and where; the GPU does the rest.
@@ -1474,6 +1475,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     for (const EntityId id : all()) // D-369
         if (const Weather* w = get<Weather>(id); w && w->enabled && isActiveInHierarchy(id)) {
             applyWeather(*w, out);
+            if (haveAmbient) applyWeather2D(*w, out, tileView); // a 2D scene (D-447)
             break;
         }
 

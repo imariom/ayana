@@ -20,6 +20,11 @@ class Scene;
 // What walks and rolls through the snow leaves tracks (D-445), while the game runs.
 void updateTracks(Weather& w, const Scene& scene, float dt, bool simulate);
 
+// What keeps a 2D scene dry (D-447).
+void updateRoofs(Weather& w, const Scene& scene, float dt);
+// The 2D view's: its ambient light, and what falls. `seen`: what's to be seen of the world (left, bottom, right, top); without it nothing falls.
+void applyWeather2D(const Weather& w, render::RenderWorld& out, const math::vec4* seen);
+
 // Changes what the scene set, for this picture.
 void applyWeather(const Weather& w, render::RenderWorld& out);
 

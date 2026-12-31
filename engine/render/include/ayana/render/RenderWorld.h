@@ -316,6 +316,21 @@ struct WeatherDraw {
     bool any() const { return wet > 0.0f || white > 0.0f || rain > 0.0f || snow > 0.0f; }
 };
 
+// The weather of a 2D view (TODO 9.3 c, D-447). In front of the sprites up to `order`; what lies on the ground, up to `groundOrder`.
+struct Weather2DDraw {
+    float wet = 0.0f, white = 0.0f, rain = 0.0f, snow = 0.0f;
+    float size = 1.0f;                       // of drops, flakes and snow on the ground
+    bool above = false;                      // seen from above rather than from the side
+    math::vec2 rainCome{}, snowCome{};       // how far it has fallen, around kWeatherBox
+    float rainLean = 0.0f, snowLean = 0.0f;  // as it falls, a drop keeps x + lean * y
+    // How high the highest thing is in each column of the view: x along the rain's way, y along the snow's, z straight up and only of what stands still.
+    std::vector<math::vec4> heights;
+    math::vec3 from{}, columnsPerUnit{};     // each one's first column (x + lean * y), and how many there are in a unit
+    i64 order = 0, groundOrder = 0;
+    bool falls() const { return rain > 0.0f || snow > 0.0f; }
+    bool lies() const { return !above && !heights.empty() && (wet > 0.0f || white > 0.0f); }
+};
+
 // A reflection probe (TODO 5.7, D-358): what's around its middle, for the smooth surfaces in its box to mirror.
 struct ReflectionProbeDraw {
     u64 id = 0;                 // the same from frame to frame
@@ -469,6 +484,7 @@ struct RenderWorld {
     std::vector<FoliageDraw> foliage; // 3D only
     std::vector<math::vec4> pushers;  // what plants bend away from: where it is, and w how wide
     WeatherDraw weather;              // 3D only
+    Weather2DDraw weather2D;
     GlobalLight2D globalLight2D;
     std::vector<PixelWorldDraw> pixelWorlds; // 2D (D-298)
     std::vector<math::vec2> occluders2D; // 2D: the shadow casters, as fans of triangles (three corners each), for it
@@ -510,6 +526,7 @@ struct RenderWorld {
         foliage.clear();
         pushers.clear();
         weather = {};
+        weather2D = {};
         occluders2D.clear();
         pixelWorlds.clear();
         joints.clear();

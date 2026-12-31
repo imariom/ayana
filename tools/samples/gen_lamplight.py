@@ -228,6 +228,8 @@ def scene() -> str:
                f"  CameraFollow2D {{ target {guid('Ember')} offset (1.5 1.6) smoothing (0.25 0.3) useBounds true boundsMin {vec(LEFT, -4)} boundsMax {vec(RIGHT, 12)} }}",
                pos=(-9, 2.2, 0)),
         entity("Night", "  PostProcessing3D { exposure 0.1 contrast 1.08 saturation 1.1 toneCurve Soft vignette 0.55 vignetteSoftness 0.8 grain 0.12 }"),
+        # A drizzle, which the lantern lights (D-447). Its hour is noon: the camera's ambient light is the night already.
+        entity("Weather", "  Weather { hour 12 kind Rain strength 0.6 wind (4 0 0) }"),
         # Far away, from back to front. Haze lies in front of each.
         entity("Sky", sprite("white", 0, "Sky", (0.5, 0.58, 0.95, 1), ppu=4), "  Parallax2D { scroll (0 0) }", pos=(0, 2, 0), scale=(60, 40, 1)),
         entity("Moon", sprite("moon", 1, "Sky", ppu=18, extra="emissive 1"), "  Parallax2D { scroll (0.03 0.1) }", pos=(-6, 5.4, 0)),
