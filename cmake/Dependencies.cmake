@@ -341,6 +341,35 @@ CPMAddPackage(
     GIT_TAG v1.15
     DOWNLOAD_ONLY YES)
 
+# --- HarfBuzz (MIT-style, "Old MIT"): which glyphs text becomes, in every script (D-441) ---
+# From the release archive, one source file. Without what the engine doesn't use: other shapers, files, environment variables.
+CPMAddPackage(
+    NAME harfbuzz
+    URL https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz
+    URL_HASH SHA256=e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb
+    DOWNLOAD_ONLY YES)
+add_library(ayana_harfbuzz STATIC ${harfbuzz_SOURCE_DIR}/src/harfbuzz.cc)
+target_include_directories(ayana_harfbuzz SYSTEM PUBLIC ${harfbuzz_SOURCE_DIR}/src)
+target_compile_definitions(ayana_harfbuzz PRIVATE HB_DISABLE_DEPRECATED HB_NO_ATEXIT HB_NO_BUFFER_MESSAGE HB_NO_BUFFER_SERIALIZE HB_NO_BUFFER_VERIFY HB_NO_ERRNO
+    HB_NO_GETENV HB_NO_MATH HB_NO_META HB_NO_MMAP HB_NO_NAME HB_NO_OPEN HB_NO_SETLOCALE HB_NO_STYLE HB_NO_VERTICAL HB_NO_VAR HB_NO_AAT HB_NO_LEGACY HB_NO_PAINT)
+ayana_disable_warnings(ayana_harfbuzz)
+if(MSVC)
+    target_compile_options(ayana_harfbuzz PRIVATE /bigobj)
+else()
+    target_compile_options(ayana_harfbuzz PRIVATE -O2) # in debug builds too, as bc7enc
+endif()
+
+# --- SheenBidi (Apache-2.0): which way each part of a text runs (D-441) ---
+CPMAddPackage(
+    NAME sheenbidi
+    URL https://github.com/Tehreer/SheenBidi/archive/refs/tags/v3.1.0.tar.gz
+    URL_HASH SHA256=623545ee563622f60e87a8bdb9c4ae708d979416dcaad10d497ac06c5cd5dac1
+    DOWNLOAD_ONLY YES)
+add_library(ayana_sheenbidi STATIC ${sheenbidi_SOURCE_DIR}/Source/SheenBidi.c)
+target_include_directories(ayana_sheenbidi SYSTEM PUBLIC ${sheenbidi_SOURCE_DIR}/Headers PRIVATE ${sheenbidi_SOURCE_DIR}/Source)
+target_compile_definitions(ayana_sheenbidi PRIVATE SB_CONFIG_UNITY)
+ayana_disable_warnings(ayana_sheenbidi)
+
 # --- MikkTSpace (zlib): tangents for models that have none, the way the tools that bake normal maps make them (D-237) ---
 # No release tags; pinned to an exact commit.
 CPMAddPackage(

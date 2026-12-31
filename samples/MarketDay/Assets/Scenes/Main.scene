@@ -793,7 +793,7 @@ entity 01de8c4cb209ea603046264bca876c23 {
   EntityInfo { name "Bell" }
   Transform { position (-0.112 11.5 -19.05) rotation (0 0 0 1) scale (1.1 1.3 1.1) }
   MeshRenderer { mesh Cone material { baseColor (0.82 0.6 0.26) roughness 0.3 } }
-  AudioSource { clip @0eeadab18bbbb139c56748eaafd7825b "Sounds/bell.wav" caption "[the tower's bell strikes]" volume 0.8 playOnStart false }
+  AudioSource { clip @0eeadab18bbbb139c56748eaafd7825b "Sounds/bell.wav" caption "sound.bell" volume 0.8 playOnStart false }
   Scripts { entries [ { id 5f276ed2d44e2c15d42334f903d11c90 language Lua path "Scripts/bell.lua" className "" enabled true properties [  ] } ] }
 }
 
@@ -4446,7 +4446,7 @@ entity c7802d350079aff3511c1b32265a3d76 {
 entity 726db43bda0c92a3c9db1ff253b2e997 {
   EntityInfo { name "Water Sound" }
   Transform { position (0 1.5 0) rotation (0 0 0 1) scale (1 1 1) }
-  AudioSource { clip @c4e230c9d6183b0a8696314d60685c64 "Sounds/water.wav" caption "[a fountain splashes]" volume 0.7 loop true space Position3D nearDistance 3 farDistance 22 }
+  AudioSource { clip @c4e230c9d6183b0a8696314d60685c64 "Sounds/water.wav" caption "sound.water" volume 0.7 loop true space Position3D nearDistance 3 farDistance 22 }
 }
 
 entity a0f9d72f5359644310cb012ca97a4438 {
@@ -8408,7 +8408,7 @@ entity d2a725243a5b044d30ca77378e029465 {
   EntityInfo { name "Crowd" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   Scripts { entries [ { id c990949bc47a7e828c2e8572880c6f97 language Lua path "Scripts/crowd.lua" className "" enabled true properties [  ] } ] }
-  AudioSource { clip @49e48bb75e60c6a63c242f8737e70a24 "Sounds/murmur.wav" caption "[many people talk]" volume 0.35 loop true }
+  AudioSource { clip @49e48bb75e60c6a63c242f8737e70a24 "Sounds/murmur.wav" caption "sound.crowd" volume 0.35 loop true }
 }
 
 entity 44d21b8f3874f6146a2c16bf5ce26b29 {
@@ -8430,7 +8430,7 @@ entity 2539eff68f45177eaca85a39d4b5b90a {
   EntityInfo { name "List Title" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0) position (18 12) size (264 40) }
-  UiText { text "Shopping list" size 22 color (0.98 0.78 0.3 1) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "list.title" text "Shopping list" size 22 color (0.98 0.78 0.3 1) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
 entity b061958dd9985a47a8e635bae3ef864c {
@@ -8455,7 +8455,7 @@ entity 85ccc604f93cf8cf13aaf77805748de8 {
   EntityInfo { name "Stamp Label" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
-  UiText { text "ALL DONE" size 20 color (0.09 0.11 0.17 1) align Center verticalAlign Middle shadowColor (0 0 0 0) shadowOffset (1 1) }
+  UiText { key "list.done" text "ALL DONE" size 20 color (0.09 0.11 0.17 1) align Center verticalAlign Middle shadowColor (0 0 0 0) shadowOffset (1 1) }
 }
 
 entity 83abea04bbfb5670365042e0578accce {
@@ -8471,7 +8471,7 @@ entity c05872a184ce4549949300f6955c38c6 {
   EntityInfo { name "Hint" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (1 1) anchorMax (1 1) pivot (1 1) position (-20 -16) size (420 34) }
-  UiText { text "WASD: walk     E: buy     Tab: settings" size 16 color (1 1 1 0.95) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "hint" text "WASD: walk     E: buy     Tab: settings" size 16 color (1 1 1 0.95) align Right verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
 entity 96415219028c1d3b199128d711406eff {
@@ -8488,7 +8488,7 @@ entity 393baaeb81c2cb300d8b32b4e0291ad5 {
   EntityInfo { name "Open Settings Label" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
-  UiText { text "Settings" size 20 color (1 1 1 0.95) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "settings.open" text "Settings" size 20 color (1 1 1 0.95) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
 entity 4c732f54bbc31d3be7d586b2a5f47eb0 {
@@ -8502,7 +8502,7 @@ entity e16c75f0ad922ceac5974ed878397072 {
   parent 44d21b8f3874f6146a2c16bf5ce26b29
   EntityInfo { name "Settings" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (640 520) }
+  UiRect { anchorMin (0.5 0.5) anchorMax (0.5 0.5) pivot (0.5 0.5) position (0 0) size (640 556) }
   UiImage { color (0.09 0.11 0.17 0.95) }
 }
 
@@ -8511,7 +8511,7 @@ entity 70d1c31041457811e98d1a722b07d1e2 {
   EntityInfo { name "Settings Title" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0.5) position (36 46) size (400 56) }
-  UiText { text "Settings for everyone" size 26 color (0.98 0.78 0.3 1) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "settings.title" text "Settings for everyone" size 26 color (0.98 0.78 0.3 1) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
 entity f754f908758cda3e21059abb97194b5b {
@@ -8519,7 +8519,7 @@ entity f754f908758cda3e21059abb97194b5b {
   EntityInfo { name "Text Size Label" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0.5) position (36 116) size (300 44) }
-  UiText { text "Text size" size 20 color (1 1 1 0.95) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "settings.text" text "Text size" size 20 color (1 1 1 0.95) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
 entity 1f297edbb6a202278733c6bf5035a59e {
@@ -8553,7 +8553,7 @@ entity 9bf5fddb500d77de8061dc1e1b7d1abc {
   EntityInfo { name "Interface Size Label" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0.5) position (36 176) size (300 44) }
-  UiText { text "Interface size" size 20 color (1 1 1 0.95) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "settings.interface" text "Interface size" size 20 color (1 1 1 0.95) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
 entity f6d95b6b6303338426c7b5c3a5e3db43 {
@@ -8613,7 +8613,7 @@ entity 074c41f3645657458633b31c9b244fbc {
   EntityInfo { name "Captions Label" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0.5) anchorMax (0 0.5) pivot (0 0.5) position (0 0) size (300 44) }
-  UiText { text "Captions for sounds" size 20 color (1 1 1 0.95) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "settings.captions" text "Captions for sounds" size 20 color (1 1 1 0.95) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
 entity a7ffecea3028d3cf3717f0cb61f8a856 {
@@ -8647,14 +8647,14 @@ entity 39e2fb4475b3e95efe3654ccb73547dc {
   EntityInfo { name "Less Motion Label" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0.5) anchorMax (0 0.5) pivot (0 0.5) position (0 0) size (300 44) }
-  UiText { text "Less motion" size 20 color (1 1 1 0.95) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "settings.motion" text "Less motion" size 20 color (1 1 1 0.95) align Left verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
 entity 18734fde734fc511270200a890e3b8cf {
   parent e16c75f0ad922ceac5974ed878397072
   EntityInfo { name "Next Colors" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0.5) position (36 368) size (568 54) }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0.5) position (36 362) size (568 54) }
   UiImage { color (0.2 0.24 0.34 1) }
   UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 4c732f54bbc31d3be7d586b2a5f47eb0 method "next_colors" } }
 }
@@ -8667,11 +8667,28 @@ entity b5ff03a3ba81fb507c0e2d3f0c97abd9 {
   UiText { text "Colors: as designed" size 20 color (1 1 1 0.95) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }
 
+entity 4e24d1a12d5d0b60b93b72214091d0e5 {
+  parent e16c75f0ad922ceac5974ed878397072
+  EntityInfo { name "Next Language" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0.5) position (36 432) size (568 54) }
+  UiImage { color (0.2 0.24 0.34 1) }
+  UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 4c732f54bbc31d3be7d586b2a5f47eb0 method "next_language" } }
+}
+
+entity db0e69bc089524d0a482c77c82c5dbb6 {
+  parent 4e24d1a12d5d0b60b93b72214091d0e5
+  EntityInfo { name "Next Language Label" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
+  UiText { key "settings.language" text "Language: English" size 20 color (1 1 1 0.95) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
 entity 17907b1499505b6d80d876541e72ab5b {
   parent e16c75f0ad922ceac5974ed878397072
   EntityInfo { name "Close Settings" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0.5) position (36 450) size (568 54) }
+  UiRect { anchorMin (0 0) anchorMax (0 0) pivot (0 0.5) position (36 502) size (568 54) }
   UiImage { color (0.2 0.24 0.34 1) }
   UiButton { hoverColor (1.4 1.4 1.4 1) focusedColor (1.4 1.4 1.4 1) onClick { target 4c732f54bbc31d3be7d586b2a5f47eb0 method "toggle" } }
 }
@@ -8681,5 +8698,5 @@ entity 2acf1bb20cc1a8de716a6485095b490e {
   EntityInfo { name "Close Settings Label" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
-  UiText { text "Back to the market" size 20 color (1 1 1 0.95) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+  UiText { key "settings.close" text "Back to the market" size 20 color (1 1 1 0.95) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
 }

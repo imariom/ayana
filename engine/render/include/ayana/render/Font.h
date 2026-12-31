@@ -9,9 +9,12 @@
 
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+struct hb_font_t;
 
 namespace ayana::render {
 
@@ -35,6 +38,7 @@ public:
     u32 glyphIndex(char32_t codepoint) const; // 0: the font doesn't have it
     float advance(u32 glyph, float px) const;
     float kerning(u32 left, u32 right, float px) const;
+    hb_font_t* shaper() const; // HarfBuzz's view of it, for text that needs shaping (D-441)
 
     struct Bitmap {
         i32 width = 0, height = 0;
@@ -94,20 +98,30 @@ Embedding embeddingOf(u16 fsType);
 const char* toString(Embedding e);
 
 // The next code point of UTF-8 text (advancing `i`); invalid bytes become U+FFFD.
+// Whether `c` belongs to the character before it: an accent, a vowel sign, a joiner. Carets pass both at once.
+bool joinsPrevious(char32_t c);
+
 char32_t nextCodepoint(std::string_view text, usize& i);
 
 AYANA_ENUM()
 enum class TextAlign : u8 { Left, Center, Right };
 AYANA_ENUM()
 enum class TextVAlign : u8 { Top, Middle, Bottom };
+AYANA_ENUM()
+enum class TextDirection : u8 {
+    Auto, // as the first letter of each paragraph is read
+    LeftToRight,
+    RightToLeft, // Arabic, Hebrew
+};
 
 struct TextStyle {
     float size = 16.0f;       // em, pixels
     float lineSpacing = 1.0f; // times the font's line height
-    TextAlign align = TextAlign::Left;
+    TextAlign align = TextAlign::Left; // of text read from right to left: Left is where reading begins, on the right
     TextVAlign valign = TextVAlign::Top;
     bool wrap = true; // break lines to fit the box's width (words, else characters)
-    float letterSpacing = 0.0f; // pixels added after each character (polish 3.15)
+    float letterSpacing = 0.0f; // pixels added after each character (polish 3.15); not in scripts whose letters join
+    TextDirection direction = TextDirection::Auto;
 };
 
 // Text placed in a box: each glyph's pen position (at the baseline), relative to the box's top-left, y down.
@@ -116,11 +130,13 @@ struct TextLayout {
         u32 glyph = 0;
         char32_t codepoint = 0;
         math::vec2 pen{};
+        u32 font = 0; // which of the fonts given
     };
     struct Line {
         usize first = 0, count = 0; // in `glyphs`
         float width = 0;
         float baseline = 0;
+        bool rtl = false; // read from right to left
     };
     std::vector<Glyph> glyphs; // spaces and line breaks aren't included
     std::vector<Line> lines;
@@ -131,15 +147,23 @@ struct TextLayout {
         u32 line = 0;
     };
     std::vector<Caret> carets;
+    // The room each character (by code point) takes: what a selection marks.
+    struct Cell {
+        float left = 0, right = 0;
+        u32 line = 0;
+        bool rtl = false;
+        bool joined = false; // part of the character before it, such as an accent: no caret goes between them
+        float before() const { return rtl ? right : left; } // where a caret before it goes
+        float after() const { return rtl ? left : right; }
+    };
+    std::vector<Cell> cells;
     math::vec2 size{};         // the text's own width and height
 };
 
 // `box`: the width wrapping and alignment use (0 = no limit, and alignment is to the widest line) and the
 // height vertical alignment uses.
 TextLayout layoutText(const Font& font, std::string_view utf8, const TextStyle& style, math::vec2 box = {});
-
-// Where a caret can go in one line of text (D-111): before each character and at the end, as x from the text's
-// start in pixels at `px` (size: the characters + 1). Matches layoutText's left-aligned placement.
-std::vector<float> caretStops(const Font& font, std::string_view utf8, float px, float letterSpacing = 0.0f);
+// The same, with a character that the first font lacks taken from the next one that has it (FontCache::fontsFor).
+TextLayout layoutText(std::span<const Font* const> fonts, std::string_view utf8, const TextStyle& style, math::vec2 box = {});
 
 } // namespace ayana::render

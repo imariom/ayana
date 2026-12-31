@@ -171,6 +171,18 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
         while (at < size && isWordChar(t[static_cast<usize>(at)])) ++at;
         return at;
     };
+    // One character on or back, its accents with it (D-441).
+    const auto joined = [&](i32 at) { return at > 0 && at < static_cast<i32>(t.size()) && render::joinsPrevious(t[static_cast<usize>(at)]); };
+    const auto before = [&](i32 at) {
+        do --at;
+        while (joined(at));
+        return at;
+    };
+    const auto after = [&](i32 at) {
+        do ++at;
+        while (joined(at));
+        return at;
+    };
     const auto moveTo = [&](i32 at) {
         in.caret = std::clamp(at, 0, static_cast<i32>(t.size()));
         if (!k.shift) in.anchor = in.caret;
@@ -203,10 +215,10 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
     }
     if (k.del) {
         if (lo() < hi()) erase(lo(), hi());
-        else if (in.caret < static_cast<i32>(t.size())) erase(in.caret, k.word ? wordRight(in.caret) : in.caret + 1);
+        else if (in.caret < static_cast<i32>(t.size())) erase(in.caret, k.word ? wordRight(in.caret) : after(in.caret));
     }
-    if (k.left) moveTo(lo() < hi() && !k.shift ? lo() : k.word ? wordLeft(in.caret) : in.caret - 1);
-    if (k.right) moveTo(lo() < hi() && !k.shift ? hi() : k.word ? wordRight(in.caret) : in.caret + 1);
+    if (in.fromRight ? k.right : k.left) moveTo(lo() < hi() && !k.shift ? lo() : k.word ? wordLeft(in.caret) : before(in.caret));
+    if (in.fromRight ? k.left : k.right) moveTo(lo() < hi() && !k.shift ? hi() : k.word ? wordRight(in.caret) : after(in.caret));
     const bool lines = in.multiline && !in.password;
     if (lines) { // the layout knows where lines are: done when the field is next drawn (polish 3.24)
         if (k.up || k.down) {
@@ -520,18 +532,47 @@ struct Drawer {
         return entry ? entry : fonts->defaultFont();
     }
 
+    // The size of what's typed, with the player's text size (D-382) as far as a line of it fits the field.
+    float typedSize(const render::FontCache::Entry& entry, const UiText& t, vec4 px, float scale) const {
+        const float designed = std::round(std::max(1.0f, t.size * scale));
+        float size = std::round(std::max(1.0f, designed * textScale));
+        while (size > designed && entry.font->vmetrics(size).lineHeight() > px.w) size -= 1.0f;
+        return size;
+    }
+
+    // What a selection covers: a rectangle for each stretch of its characters, which needn't be side by side where two directions meet.
+    void selection(const render::TextLayout& layout, const UiTextInput& in, vec2 at, float ascent, float height, bool lineEnds) {
+        const render::CachedTexture* white = textures ? textures->white() : nullptr;
+        const usize from = static_cast<usize>(std::min(in.caret, in.anchor)), to = std::min(static_cast<usize>(std::max(in.caret, in.anchor)), layout.cells.size());
+        for (usize i = from; i < to;) {
+            float left = layout.cells[i].left, right = layout.cells[i].right;
+            const u32 line = layout.cells[i].line;
+            for (++i; i < to && layout.cells[i].line == line; ++i) {
+                const render::TextLayout::Cell& c = layout.cells[i];
+                if (c.left > right + 0.01f || c.right < left - 0.01f) break;
+                left = std::min(left, c.left);
+                right = std::max(right, c.right);
+            }
+            if (lineEnds && i < to && layout.cells[i].line != line) right = std::max(right, left + 4.0f); // an empty line shows too
+            const float baseline = line < layout.lines.size() ? layout.lines[line].baseline : ascent;
+            quad(white ? white->texture : rhi::TextureHandle{}, {at.x + left, std::round(at.y + baseline - ascent), right - left, height}, {0, 0, 1, 1}, toLinear(in.selectionColor),
+                 render::SpriteFilter::Linear);
+        }
+    }
+
     // A multi-line text input (polish 3.24): wrapped as its UI Text says, left-aligned from the top, scrolled up
     // and down to keep the caret in view; clicks, Up / Down and the line's Home / End placed here (they need the
     // layout). `clip` is already the field's.
     void multilineInput(render::FontCache::Entry& entry, const UiText& t, UiTextInput& in, vec4 px, float scale) {
         render::TextStyle style;
-        style.size = std::round(std::max(1.0f, t.size * scale));
+        style.size = typedSize(entry, t, px, scale);
         style.align = render::TextAlign::Left;
+        style.direction = t.direction;
         style.valign = render::TextVAlign::Top;
         style.lineSpacing = t.lineSpacing;
         style.wrap = t.wrap;
         style.letterSpacing = t.letterSpacing * scale;
-        const render::TextLayout layout = render::layoutText(*entry.font, in.text, style, {px.z, 0.0f});
+        const render::TextLayout layout = render::FontCache::layout(fonts->fontsFor(entry, in.text), in.text, style, {px.z, 0.0f});
         const std::vector<render::TextLayout::Caret>& carets = layout.carets;
         const i32 last = static_cast<i32>(carets.size()) - 1;
         const render::Font::VMetrics vm = entry.font->vmetrics(style.size);
@@ -544,7 +585,7 @@ struct Drawer {
         const auto onLine = [&](u32 line, float x) {
             i32 best = -1;
             for (i32 i = 0; i <= last; ++i)
-                if (carets[static_cast<usize>(i)].line == line &&
+                if (carets[static_cast<usize>(i)].line == line && !(i < last && layout.cells[static_cast<usize>(i)].joined) &&
                     (best < 0 || std::abs(carets[static_cast<usize>(i)].x - x) < std::abs(carets[static_cast<usize>(best)].x - x)))
                     best = i;
             return std::max(best, 0);
@@ -597,28 +638,22 @@ struct Drawer {
         const render::CachedTexture* white = textures ? textures->white() : nullptr;
         const rhi::TextureHandle plain = white ? white->texture : rhi::TextureHandle{};
         const float height = std::round(vm.ascent - vm.descent);
-        // The selection: a rectangle per line it covers.
-        if (in.editing && in.caret != in.anchor) {
-            const render::TextLayout::Caret a = carets[static_cast<usize>(std::min(in.caret, in.anchor))];
-            const render::TextLayout::Caret b = carets[static_cast<usize>(std::max(in.caret, in.anchor))];
-            for (u32 line = a.line; line <= b.line; ++line) {
-                float lineEnd = 0.0f;
-                for (const render::TextLayout::Caret& k : carets)
-                    if (k.line == line) lineEnd = std::max(lineEnd, k.x);
-                const float x0 = line == a.line ? a.x : 0.0f, x1 = line == b.line ? b.x : std::max(lineEnd, x0 + 4.0f);
-                quad(plain, {px.x + x0, std::round(px.y - sc + baseline(line) - vm.ascent), x1 - x0, height}, {0, 0, 1, 1},
-                     toLinear(in.selectionColor), render::SpriteFilter::Linear);
-            }
-        }
+        if (in.editing && in.caret != in.anchor) selection(layout, in, {px.x, px.y - sc}, vm.ascent, height, true);
+        in.fromRight = c.line < layout.lines.size() && layout.lines[c.line].rtl;
         UiText lines = t;
         lines.align = render::TextAlign::Left;
         lines.verticalAlign = render::TextVAlign::Top;
         lines.overflow = UiTextOverflow::Visible;
         lines.autoFit = false;
         lines.text = in.text;
+        lines.size = style.size / scale;
+        const float asked = std::exchange(textScale, 1.0f); // it's in the size
         text(lines, {px.x, px.y - sc, px.z, std::max(px.w, layout.size.y)}, scale);
+        textScale = asked;
+        const float caretWidth = std::max(1.0f, std::round(scale * 2.0f));
+        const float caretX = in.fromRight ? std::clamp(c.x, 0.0f, std::max(0.0f, px.z - caretWidth)) : c.x; // the line begins at the field's right edge
         if (in.editing && std::fmod(in.blink, 1.0f) < 0.5f)
-            quad(plain, {std::round(px.x + c.x), std::round(px.y - sc + caretTop), std::max(1.0f, std::round(scale * 2.0f)), height},
+            quad(plain, {std::round(px.x + caretX), std::round(px.y - sc + caretTop), caretWidth, height},
                  {0, 0, 1, 1}, toLinear(in.caretColor), render::SpriteFilter::Nearest);
     }
 
@@ -649,55 +684,68 @@ struct Drawer {
             shown.clear();
             for (usize i = 0, n = codepoints(in.text).size(); i < n; ++i) shown += "\xE2\x80\xA2"; // •
         }
-        const float size = std::round(std::max(1.0f, t.size * scale));
-        const std::vector<float> stops = render::caretStops(*entry->font, shown, size, t.letterSpacing * scale);
-        const i32 last = static_cast<i32>(stops.size()) - 1;
+        render::TextStyle style;
+        style.size = typedSize(*entry, t, px, scale);
+        style.valign = t.verticalAlign;
+        style.wrap = false;
+        style.letterSpacing = t.letterSpacing * scale;
+        style.direction = t.direction;
+        const render::TextLayout layout = render::FontCache::layout(fonts->fontsFor(*entry, shown), shown, style, {0.0f, px.w});
+        const std::vector<render::TextLayout::Caret>& carets = layout.carets;
+        const i32 last = static_cast<i32>(carets.size()) - 1;
+        float first = 0.0f, end = 0.0f; // of the carets
+        for (const render::TextLayout::Caret& c : carets) {
+            first = std::min(first, c.x);
+            end = std::max(end, c.x);
+        }
+        // Text read from right to left begins at the field's right edge, and is scrolled from there: `shift` is where its left end goes.
+        const bool back = !layout.lines.empty() && layout.lines[0].rtl;
+        const float room = back ? px.z : std::max(px.z, end + 4.0f);
+        const float shift = back ? room - layout.size.x : 0.0f;
+        const float way = back ? -1.0f : 1.0f;
         if (in.clickPending) {
-            const float x = in.clickX - (px.x - in.scroll * scale);
+            const float x = in.clickX - (px.x + shift - way * in.scroll * scale);
             i32 best = 0;
             for (i32 i = 1; i <= last; ++i)
-                if (std::abs(stops[static_cast<usize>(i)] - x) < std::abs(stops[static_cast<usize>(best)] - x)) best = i;
+                if (!(i < last && layout.cells[static_cast<usize>(i)].joined) && std::abs(carets[static_cast<usize>(i)].x - x) < std::abs(carets[static_cast<usize>(best)].x - x)) best = i;
             in.caret = best;
             if (!in.clickExtend) in.anchor = best;
             in.clickPending = false;
         }
         in.caret = std::clamp(in.caret, 0, last);
         in.anchor = std::clamp(in.anchor, 0, last);
-        // Keep the caret in view (2 pixels for the caret itself at the right edge).
-        float sc = in.editing ? in.scroll * scale : 0.0f;
-        const float cx = stops[static_cast<usize>(in.caret)];
-        if (cx - sc > px.z - 2.0f) sc = cx - px.z + 2.0f;
-        if (cx - sc < 0.0f) sc = cx;
-        sc = std::clamp(sc, 0.0f, std::max(0.0f, stops.back() - px.z + 2.0f));
+        in.fromRight = back;
+        // Keep the caret in view (2 pixels for the caret itself at the far edge).
+        float sc = in.editing ? in.scroll * scale : 0.0f; // from where reading begins
+        const float cx = carets[static_cast<usize>(in.caret)].x + shift;
+        const float along = back ? px.z - cx : cx;
+        if (along - sc > px.z - 2.0f) sc = along - px.z + 2.0f;
+        if (along - sc < 0.0f) sc = along;
+        sc = std::clamp(sc, 0.0f, std::max(0.0f, (back ? -(first + shift) : end - px.z) + 2.0f));
         in.scroll = sc / scale;
 
-        render::TextStyle style;
-        style.size = size;
-        style.valign = t.verticalAlign;
-        style.wrap = false;
-        style.letterSpacing = t.letterSpacing * scale;
-        const render::TextLayout layout = render::layoutText(*entry->font, "Ag", style, {0.0f, px.w});
-        const render::Font::VMetrics vm = entry->font->vmetrics(size);
+        const render::Font::VMetrics vm = entry->font->vmetrics(style.size);
         const float baseline = layout.lines.empty() ? vm.ascent : layout.lines[0].baseline;
         const float top = std::round(px.y + baseline - vm.ascent), height = std::round(vm.ascent - vm.descent);
         const render::CachedTexture* white = textures ? textures->white() : nullptr;
         const rhi::TextureHandle plain = white ? white->texture : rhi::TextureHandle{};
-        const float x0 = px.x - sc;
-        if (in.editing && in.caret != in.anchor) {
-            const float a = stops[static_cast<usize>(std::min(in.caret, in.anchor))];
-            const float b = stops[static_cast<usize>(std::max(in.caret, in.anchor))];
-            quad(plain, {x0 + a, top, b - a, height}, {0, 0, 1, 1}, toLinear(in.selectionColor), render::SpriteFilter::Linear);
-        }
+        const float x0 = px.x - way * sc;
+        if (in.editing && in.caret != in.anchor) selection(layout, in, {x0 + shift, px.y}, vm.ascent, height, false);
         UiText line = t;
         line.text = shown;
+        line.size = style.size / scale;
         line.align = render::TextAlign::Left;
         line.wrap = false;
         line.overflow = UiTextOverflow::Visible; // the field clips it; what's typed is never shortened
         line.autoFit = false;
-        text(line, {x0, px.y, std::max(px.z, stops.back() + 4.0f), px.w}, scale);
-        if (in.editing && std::fmod(in.blink, 1.0f) < 0.5f)
-            quad(plain, {std::round(x0 + cx), top, std::max(1.0f, std::round(scale * 2.0f)), height}, {0, 0, 1, 1},
-                 toLinear(in.caretColor), render::SpriteFilter::Nearest);
+        const float asked = std::exchange(textScale, 1.0f); // it's in the size
+        text(line, {x0, px.y, room, px.w}, scale);
+        textScale = asked;
+        if (in.editing && std::fmod(in.blink, 1.0f) < 0.5f) {
+            const float caretWidth = std::max(1.0f, std::round(scale * 2.0f));
+            const float x = back ? std::clamp(std::round(x0 + cx), px.x, std::max(px.x, px.x + px.z - caretWidth)) : std::round(x0 + cx);
+            quad(plain, {x, top, caretWidth, height}, {0, 0, 1, 1}, toLinear(in.caretColor), render::SpriteFilter::Nearest);
+        }
         clip = saved;
     }
 
@@ -720,8 +768,10 @@ struct Drawer {
         style.lineSpacing = t.lineSpacing;
         style.wrap = t.wrap;
         style.letterSpacing = t.letterSpacing * scale;
+        style.direction = t.direction;
         const vec2 box{px.z, px.w};
-        const auto layoutOf = [&](std::string_view text) { return render::layoutText(*entry->font, text, style, box); };
+        const std::vector<render::FontCache::Entry*> used = fonts->fontsFor(*entry, t.overflow == UiTextOverflow::Ellipsis ? t.text + "\xE2\x80\xA6" : t.text);
+        const auto layoutOf = [&](std::string_view text) { return render::FontCache::layout(used, text, style, box); };
         const auto fits = [&](const render::TextLayout& l) { return l.size.x <= box.x + 0.5f && l.size.y <= box.y + 0.5f; };
         std::string shown = t.text;
         render::TextLayout layout = layoutOf(shown);
@@ -780,7 +830,7 @@ struct Drawer {
         std::vector<const render::AtlasGlyph*> glyphs;
         glyphs.reserve(layout.glyphs.size());
         for (const render::TextLayout::Glyph& g : layout.glyphs)
-            glyphs.push_back(&entry->atlas.glyph(*entry->font, g.glyph, style.size));
+            glyphs.push_back(&used[g.font]->atlas.glyph(*used[g.font]->font, g.glyph, style.size));
         const render::SpriteFilter filter = t.smooth ? render::SpriteFilter::Linear : render::SpriteFilter::Nearest;
         const auto pass = [&](vec2 offset, vec4 color) {
             for (usize i = 0; i < glyphs.size(); ++i) {
@@ -790,7 +840,7 @@ struct Drawer {
                 // Whole pixels: the atlas glyph is rasterized at a whole-pixel origin.
                 const vec4 r{std::round(px.x + pen.x + offset.x) + a.offset.x,
                              std::round(px.y + pen.y + offset.y) + a.offset.y, a.size.x, a.size.y};
-                quad(fonts->page(*entry, a.page), r, a.uv, color, filter);
+                quad(fonts->page(*used[layout.glyphs[i].font], a.page), r, a.uv, color, filter);
             }
         };
         if (t.shadow && t.shadowColor.w > 0.0f) pass(t.shadowOffset * scale, toLinear(t.shadowColor));
@@ -1943,7 +1993,7 @@ void drawCaptions(render::RenderWorld& out, vec2 screen, render::TextureCache* t
         style.lineSpacing = t.lineSpacing;
         style.wrap = true;
         const float widest = screen.x * 0.8f;
-        const vec2 size = render::layoutText(*font->font, t.text, style, {widest, 0.0f}).size;
+        const vec2 size = render::FontCache::layout(fonts->fontsFor(*font, t.text), t.text, style, {widest, 0.0f}).size;
         const vec2 pad{std::round(style.size * 0.5f), std::round(style.size * 0.25f)};
         const vec4 text{std::round((screen.x - widest) * 0.5f), std::round(bottom - pad.y - size.y), widest, std::ceil(size.y)};
         if (text.y < 0.0f) break;

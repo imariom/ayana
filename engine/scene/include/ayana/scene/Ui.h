@@ -528,6 +528,8 @@ struct UiTextInput {
     AYANA_FIELD(Hidden, Transient)
     bool pendingExtend = false; // with Shift: the anchor stays
     AYANA_FIELD(Hidden, Transient)
+    bool fromRight = false; // the caret's line is read from right to left: Left goes on, Right goes back (D-441)
+    AYANA_FIELD(Hidden, Transient)
     float wantX = -1.0f; // the x Up and Down keep to, screen pixels from the field's left (-1: the caret's)
     // Undo inside the field (polish 3.23): the states before each step, and the ones undone.
     AYANA_FIELD(Hidden, Transient)
@@ -651,6 +653,8 @@ struct UiText {
     math::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
     render::TextAlign align = render::TextAlign::Left;
     render::TextVAlign verticalAlign = render::TextVAlign::Top;
+    AYANA_FIELD(Tooltip = "Which way it's read. Auto: as its first letter is. In text read from right to left, Align Left begins on the right")
+    render::TextDirection direction = render::TextDirection::Auto;
     AYANA_FIELD(Min = 0.1, Step = 0.05)
     float lineSpacing = 1.0f;
     AYANA_FIELD(Step = 0.1, Tooltip = "Canvas units added after each character (negative: tighter)")

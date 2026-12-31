@@ -462,6 +462,7 @@ void uiTextSection(EditorContext& ctx, const reflect::TypeInfo& type, scene::UiT
         ImGui::SetNextItemWidth(w);
         if (ui::dragFloat("##line", &text.lineSpacing, 0.01f, 0.1f, 10.0f, "Line %.2f")) touched("lineSpacing");
     }
+    field("direction", "Direction");
     field("smooth", "Smooth");
     ImGui::Dummy({0, 4.0f});
 
