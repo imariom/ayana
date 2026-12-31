@@ -119,11 +119,13 @@ void EditorApp::startCppBuild() {
     m_bus.publish(e);
     m_cppBuildOf = m_project->root;
     if (m_ctx.nativeClasses.empty()) m_ctx.nativeStatus = "Compiling the C++ module…";
-    m_cppBuild = std::async(std::launch::async, [root = m_cppRoot = codeRoot(flow::Language::Cpp)] {
+    // Listed before the build has a thread: they may be gone by the time it runs.
+    std::error_code ec;
+    std::vector<std::filesystem::path> files;
+    m_cppRoot = codeRoot(flow::Language::Cpp);
+    for (std::filesystem::recursive_directory_iterator f(m_cppRoot / "Source", ec), end; !ec && f != end; f.increment(ec)) files.push_back(f->path());
+    m_cppBuild = std::async(std::launch::async, [root = m_cppRoot, files = std::move(files)] {
         CppBuildJob job;
-        std::error_code ec;
-        std::vector<std::filesystem::path> files;
-        for (std::filesystem::recursive_directory_iterator f(root / "Source", ec), end; !ec && f != end; f.increment(ec)) files.push_back(f->path());
         job.result = scripting::buildNativeModule(root);
         job.outdated = !job.result.ok && std::ranges::any_of(files, [](const std::filesystem::path& f) { std::error_code e; return !std::filesystem::exists(f, e); });
         if (job.result.ok) job.prepared = scripting::NativeModule::prepare(root, job.prepareError); // the slow part of loading
