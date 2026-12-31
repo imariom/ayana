@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-438 Vulkan's pipelines are kept on disk (2026-12-31, TODO F.5; follows D-371, D-434)
+
+* **`DeviceDesc::cacheFolder`** says where. The editor's is `Cache` in its settings folder; a built game's is `Cache` beside its saves. Checks, tests and scripted runs of the player have none, or a folder of their own.
+* **One file, `pipelines-vulkan.bin`,** some 2 MB: the driver's own data, which says which card and driver it's for, after a short header with its size and hash. One that's damaged, cut short or another card's is ignored, and replaced on the
+  way out. It's written beside the old one first. Over 64 MB it begins anew, as pipelines of older versions stay in it.
+* **On an M5, through MoltenVK:** the pipelines at the start take 35 ms rather than 80, and Highland's first picture 200 ms rather than 435. It also helps within one run, as every renderer makes the same pipelines.
+* **Metal** needs nothing: the system keeps what it compiled.
+* **Direct3D 12 waits for numbers from a real card.** Windows and the drivers keep compiled shaders themselves, so a second cache may bring nothing. The Console's "Started in" line tells.
+* **Not done, though planned, as measuring showed no need:** pictures prepared with the templates (a new project of either opens in under 0.3 s since D-435 and D-436), and the built-in rock's virtual geometry (tens of megabytes on disk for
+  1.3 s in the background, in the few projects that use it; imported models' has been kept since D-362).
+
 ## D-437 What a project will need is made ready before it's opened (2026-12-31, TODO F.4; follows D-434, D-436)
 
 * **Sound starts on another thread** while the window opens. The system takes some 50 ms to give a device, and a project's opening used to wait for it.

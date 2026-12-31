@@ -1033,7 +1033,7 @@ waits 0.3 to 1 s for C# and 1.9 s for C++, with the window frozen. Lua, C# and C
 - [x] **F.2 A loading screen for projects** `[M]` (D-436): reading the files, the scene's pictures and models; the editor comes with the scene complete
 - [x] **F.3 Scripts compile in the background** `[M]` (D-435): one looks around and edits at once, the status bar says so, and Play waits
 - [x] **F.4 Preparing while the Hub shows** `[M]` (D-437): sound, .NET and the other renderers. A project's code never runs before it's opened
-- [ ] **F.5 More kept on disk** `[M]`: virtual geometry, pipelines on Vulkan and Direct3D 12, templates with their pictures prepared
+- [x] **F.5 More kept on disk** `[M]` (D-438): Vulkan's pipelines. Direct3D 12's wait for a real card's numbers; virtual geometry and the templates' pictures didn't need it
 - [ ] **F.6 Limits in CI** `[S]`
 
 ## Backlog: good-to-have features

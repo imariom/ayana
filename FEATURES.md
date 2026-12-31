@@ -56,6 +56,7 @@ Last checked against the code on 2026-12-31.
 | Background loading | Textures, models and scenes load on worker threads; scripts can load ahead and follow the progress | D-206 | |
 | Projects open complete | The first scene's pictures and models load on all cores before the editor shows; a project that takes long has a loading screen | D-436 | |
 | Ready before you open | Sound, .NET and the Game view's renderer are prepared while the window opens and the Hub shows | D-437 | |
+| Pipelines kept on disk | On Vulkan, for the editor and for built games; Metal's are kept by the system | D-438 | Direct3D 12, if a real card shows it helps |
 | Fast first launch | Metal shaders are compiled when the engine is built. A start that takes long shows the splash with what's being done, and the log has each step's time | D-371, D-434 | All pipelines are made at startup, also unused ones |
 
 ## Editor

@@ -10,6 +10,7 @@
 // * Destruction is deferred until the frame slot comes around again (3 frames in flight).
 
 #include "ayana/core/Assert.h"
+#include "ayana/core/Files.h"
 #include "ayana/core/Log.h"
 #include "ayana/rhi/Device.h"
 #include "ayana/rhi/HandlePool.h"
@@ -35,8 +36,12 @@ typedef unsigned long VisualID;
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <format>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <memory>
@@ -332,6 +337,8 @@ private:
 class VulkanDevice final : public Device {
 public:
     bool init(const DeviceDesc& desc);
+    void loadPipelines(const std::filesystem::path& folder);
+    void savePipelines();
     ~VulkanDevice() override;
 
     const DeviceInfo& info() const override { return m_info; }
@@ -434,6 +441,9 @@ private:
     VkDebugUtilsMessengerEXT m_messenger = VK_NULL_HANDLE;
     VkPhysicalDevice m_physical = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
+    VkPipelineCache m_pipelineCache = VK_NULL_HANDLE;
+    std::filesystem::path m_pipelineFile;
+    u64 m_pipelinesKept = 0; // the hash of what was read
     VkQueue m_queue = VK_NULL_HANDLE;
     u32 m_queueFamily = 0;
     VmaAllocator m_allocator = nullptr;
@@ -701,6 +711,7 @@ bool VulkanDevice::init(const DeviceDesc& desc) {
         return false;
     }
     volkLoadDevice(m_device);
+    loadPipelines(desc.cacheFolder);
     vkGetDeviceQueue(m_device, m_queueFamily, 0, &m_queue);
 
     VmaVulkanFunctions vf{};
@@ -746,6 +757,7 @@ VulkanDevice::~VulkanDevice() {
         return;
     }
     vkDeviceWaitIdle(m_device);
+    savePipelines();
     for (auto& q : m_deletion) {
         for (auto& fn : q) fn();
         q.clear();
@@ -775,6 +787,74 @@ VulkanDevice::~VulkanDevice() {
     vkDestroyDevice(m_device, nullptr);
     if (m_messenger) vkDestroyDebugUtilsMessengerEXT(m_instance, m_messenger, nullptr);
     vkDestroyInstance(m_instance, nullptr);
+}
+
+// --- Pipelines kept on disk (D-438) --------------------------------------------------------------
+
+namespace {
+// Before the driver's own data, which says which card and driver it's for but not whether it's whole.
+struct PipelineFile {
+    char magic[4] = {'A', 'Y', 'P', 'C'};
+    u32 version = 1;
+    u64 size = 0, hash = 0;
+};
+u64 hashOf(std::span<const u8> bytes) { // FNV-1a
+    u64 h = 14695981039346656037ull;
+    for (const u8 b : bytes) h = (h ^ b) * 1099511628211ull;
+    return h;
+}
+} // namespace
+
+void VulkanDevice::loadPipelines(const std::filesystem::path& folder) {
+    if (folder.empty()) return;
+    m_pipelineFile = folder / "pipelines-vulkan.bin";
+    std::span<const u8> kept;
+    const std::optional<std::vector<u8>> file = readFile(m_pipelineFile);
+    constexpr usize kMost = 64u << 20; // pipelines of older versions stay in it: once it's this large, it begins anew
+    if (file && file->size() > sizeof(PipelineFile) && file->size() < kMost) {
+        PipelineFile head;
+        std::memcpy(&head, file->data(), sizeof(head));
+        const std::span<const u8> data = std::span(*file).subspan(sizeof(head));
+        const PipelineFile good;
+        if (std::memcmp(head.magic, good.magic, sizeof(head.magic)) == 0 && head.version == good.version && head.size == data.size() && head.hash == hashOf(data)) kept = data;
+    }
+    VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    ci.initialDataSize = kept.size(); // another card's or driver's: the driver begins an empty one
+    ci.pInitialData = kept.data();
+    if (vkCreatePipelineCache(m_device, &ci, nullptr, &m_pipelineCache) != VK_SUCCESS) m_pipelineCache = VK_NULL_HANDLE;
+    m_pipelinesKept = kept.empty() ? 0 : hashOf(kept);
+}
+
+// Written beside it first: another Ayana may be reading, and a full disk leaves the old one.
+void VulkanDevice::savePipelines() {
+    if (!m_pipelineCache) return;
+    usize size = 0;
+    std::vector<u8> data;
+    if (vkGetPipelineCacheData(m_device, m_pipelineCache, &size, nullptr) == VK_SUCCESS && size > 0) {
+        data.resize(size);
+        if (vkGetPipelineCacheData(m_device, m_pipelineCache, &size, data.data()) != VK_SUCCESS) size = 0;
+        data.resize(size);
+    }
+    vkDestroyPipelineCache(m_device, m_pipelineCache, nullptr);
+    m_pipelineCache = VK_NULL_HANDLE;
+    PipelineFile head;
+    head.size = data.size();
+    head.hash = hashOf(data);
+    if (data.empty() || head.hash == m_pipelinesKept) return;
+    std::error_code ec;
+    std::filesystem::create_directories(m_pipelineFile.parent_path(), ec);
+    std::filesystem::path part = m_pipelineFile;
+    part += std::format(".{:x}.part", static_cast<u64>(std::chrono::steady_clock::now().time_since_epoch().count()));
+    bool whole = false;
+    {
+        std::ofstream out(part, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(&head), sizeof(head));
+        out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+        out.close();
+        whole = out.good();
+    }
+    if (whole) std::filesystem::rename(part, m_pipelineFile, ec);
+    if (!whole || ec) std::filesystem::remove(part, ec);
 }
 
 VkDescriptorPool VulkanDevice::newDescriptorPool() {
@@ -1215,7 +1295,7 @@ PipelineHandle VulkanDevice::createGraphicsPipeline(const GraphicsPipelineDesc& 
     pci.pColorBlendState = &cb;
     pci.pDynamicState = &dy;
     pci.layout = p.layout;
-    if (vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pci, nullptr, &p.pipeline) != VK_SUCCESS) {
+    if (vkCreateGraphicsPipelines(m_device, m_pipelineCache, 1, &pci, nullptr, &p.pipeline) != VK_SUCCESS) {
         log::error("Vulkan: pipeline '{}' failed", desc.debugName);
         vkDestroyPipelineLayout(m_device, p.layout, nullptr);
         return {};
@@ -1269,7 +1349,7 @@ PipelineHandle VulkanDevice::createComputePipeline(const ComputePipelineDesc& de
     ci.stage.module = shader->module;
     ci.stage.pName = shader->entry.c_str();
     ci.layout = p.layout;
-    if (vkCreateComputePipelines(m_device, VK_NULL_HANDLE, 1, &ci, nullptr, &p.pipeline) != VK_SUCCESS) {
+    if (vkCreateComputePipelines(m_device, m_pipelineCache, 1, &ci, nullptr, &p.pipeline) != VK_SUCCESS) {
         log::error("Vulkan: pipeline '{}' failed", desc.debugName);
         vkDestroyPipelineLayout(m_device, p.layout, nullptr);
         return {};

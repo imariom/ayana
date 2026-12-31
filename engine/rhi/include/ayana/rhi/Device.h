@@ -5,6 +5,7 @@
 #include "ayana/rhi/CommandList.h"
 #include "ayana/rhi/Types.h"
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -36,6 +37,8 @@ public:
 
 struct DeviceDesc {
     bool enableValidation = false;
+    // Where pipelines are kept for the next start (D-438). Empty: nowhere. Vulkan's only: the system keeps Metal's and Direct3D's.
+    std::filesystem::path cacheFolder = {};
 };
 
 struct DeviceInfo {
