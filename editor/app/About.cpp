@@ -57,9 +57,8 @@ void EditorApp::drawAbout() {
         drawWordmark(dl, {o.x + kPad - 2.0f, o.y + 60.0f}, 48.0f, 1.0f, false);
         ui::drawText(dl, fonts().regular, m.fontUi, {o.x + kPad, o.y + 114.0f}, c.textSecondary.u32(), "A 2D and 3D game engine");
         const rhi::DeviceInfo& gpu = m_device->info();
-        const char* backend = gpu.backend == rhi::Backend::Metal ? "Metal" : "Vulkan";
         const std::pair<const char*, std::string> rows[] = {
-            {"Version", versionString()}, {"System", kSystem}, {"Graphics", std::format("{} on {}", backend, gpu.adapterName)}, {"License", "MIT"}};
+            {"Version", versionString()}, {"System", kSystem}, {"Graphics", std::format("{} on {}", rhi::toString(gpu.backend), gpu.adapterName)}, {"License", "MIT"}};
         float y = o.y + 152.0f;
         for (const auto& [label, value] : rows) {
             ui::drawText(dl, fonts().regular, m.fontUi, {o.x + kPad, y}, c.textMuted.u32(), label);
@@ -79,7 +78,7 @@ void EditorApp::drawAbout() {
         if (ui::secondaryButton("##copyVersion", icons::kCopy, "Copy Details", {124.0f, m.fieldHeight})) {
             const rhi::DeviceInfo& gpu = m_device->info();
             ImGui::SetClipboardText(std::format("Ayana {}\n{}\n{} on {}\n", versionString(), kSystem,
-                                                gpu.backend == rhi::Backend::Metal ? "Metal" : "Vulkan", gpu.adapterName).c_str());
+                                                rhi::toString(gpu.backend), gpu.adapterName).c_str());
         }
         ui::debugRect("about.copy");
     }

@@ -3268,6 +3268,10 @@ end }
         w.then(1, [this] { showAbout(); });
         click("about.copy");
         w.then(3, [expect] { expect(std::string_view(ImGui::GetClipboardText()).starts_with("Ayana "), "Copy Details copies the version"); });
+        w.then(1, [this, expect] {
+            const rhi::DeviceInfo& gpu = m_device->info();
+            expect(std::string_view(ImGui::GetClipboardText()).find(std::format("{} on {}", rhi::toString(gpu.backend), gpu.adapterName)) != std::string_view::npos, "and the graphics backend in use");
+        });
         click("about.licenses");
         w.then(3, [this, expect] { expect((m_about.text.find("MIT License") != std::string::npos) && (m_about.text.find("SDL3") != std::string::npos), "the licenses are shown"); });
         click("about.licenses");
