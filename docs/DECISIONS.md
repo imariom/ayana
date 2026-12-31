@@ -4150,6 +4150,57 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-439 The editor's start has limits in CI, and a C++ build whose files went isn't an error (2026-12-31, TODO F.6; follows D-276, D-434)
+
+* **`tools/perf/measure_editor.py`** starts the release editor in the Hub, and straight into Sandbox and The Lost Gate, and reads its own "Started in" line. The first start of each has a limit, and so has the middle of the next five.
+  CI's macOS job runs it and puts the table, with each step's time, in the job's summary.
+* **The limits are wide at first** (`editor_limits.json`: 2 s for a later start, which takes an M5 0.2 to 0.4 s), as CI's shared machines vary a lot. They're to come down to twice what those usually take, as D-370 did for games.
+* **Only macOS,** as with the games: CI's other machines draw in software, which says nothing about a start.
+* **A C++ build that fails after files it began with were deleted says nothing about the code,** so it isn't reported. It happened when a script was undone while it compiled, and failed CI's slow memory check twice. If the module is still
+  there, or comes back, it's built and loaded again; one that came back unchanged used to stay unloaded.
+
+## D-438 Vulkan's pipelines are kept on disk (2026-12-31, TODO F.5; follows D-371, D-434)
+
+* **`DeviceDesc::cacheFolder`** says where. The editor's is `Cache` in its settings folder; a built game's is `Cache` beside its saves. Checks, tests and scripted runs of the player have none, or a folder of their own.
+* **One file, `pipelines-vulkan.bin`,** some 2 MB: the driver's own data, which says which card and driver it's for, after a short header with its size and hash. One that's damaged, cut short or another card's is ignored, and replaced on the
+  way out. It's written beside the old one first. Over 64 MB it begins anew, as pipelines of older versions stay in it.
+* **On an M5, through MoltenVK:** the pipelines at the start take 35 ms rather than 80, and Highland's first picture 200 ms rather than 435. It also helps within one run, as every renderer makes the same pipelines.
+* **Metal** needs nothing: the system keeps what it compiled.
+* **Direct3D 12 waits for numbers from a real card.** Windows and the drivers keep compiled shaders themselves, so a second cache may bring nothing. The Console's "Started in" line tells.
+* **Not done, though planned, as measuring showed no need:** pictures prepared with the templates (a new project of either opens in under 0.3 s since D-435 and D-436), and the built-in rock's virtual geometry (tens of megabytes on disk for
+  1.3 s in the background, in the few projects that use it; imported models' has been kept since D-362).
+
+## D-437 What a project will need is made ready before it's opened (2026-12-31, TODO F.4; follows D-434, D-436)
+
+* **Sound starts on another thread** while the window opens. The system takes some 50 ms to give a device, and a project's opening used to wait for it.
+* **So does .NET,** if the project that's about to open, or the last one, has C#: 10 to 30 ms. Only the runtime: a project's code is neither built nor loaded before it's opened, as it may be someone else's.
+* **Lua and C++ have nothing to start.** Lua's is there in no time, and a C++ module is a library of the project's own.
+* **The renderers of the thumbnails and the Game view are made while the Hub shows,** one at a time, half a second after it has come up and while the mouse is still. With pipelines on disk each takes some 20 ms, too little to notice. The
+  Hub itself comes some 15 ms sooner, as it no longer draws the thumbnails first.
+* **The last project's files aren't listed ahead,** as was planned: that takes 1 to 3 ms for the samples. Looking for its C# has the system read the folders anyway.
+
+## D-436 A project opens with its scene complete (2026-12-31, TODO F.2; follows D-206, D-434)
+
+* **What the first scene shows is loaded before the editor comes:** pictures, models, materials and skies, read and decoded on all cores by what `assets.preload` uses. They used to load one after another when first drawn, in a window
+  that didn't answer.
+* **The splash's picture shows it,** with the step and a line. From the Hub it fills the Hub's window, which grows into the editor's when the project is there. From the editor it's in the middle of the window.
+* **Only if it takes long:** after 0.3 s, and 0.15 s into the loading. Most projects are quicker, and then nothing flashes by.
+* **At most 15 s.** The editor comes then, and the rest when it's ready.
+* **Keys and clicks meanwhile are dropped;** what's let go of is passed on, so that no key stays pressed.
+* **The log has each part's time,** as for the start: "The project opened in 240 ms: …".
+* **Checks and screenshots** open a project as before, without the screen or the wait, unless they ask with `--splash`.
+
+## D-435 Opening a project doesn't wait for its scripts to compile (2026-12-31, TODO F.3; follows D-057, D-060, D-434)
+
+* **C# and C++ compile in the background when a project is opened,** as they did already after an edit. The window was frozen for that long: 0.3 to 1 s for C#, 2 s and more for C++. What's up to date is loaded at once, which takes
+  some 30 ms, and Lua needs neither.
+* **Play waits.** Asked for while scripts compile, or when they're stale, it starts once they're done; the status bar says so ("Compiling C# scripts and C++ module… then Play"), and the Play button shows it. Pressed again, it doesn't start. With compile errors it doesn't
+  either, and says why, as before.
+* **Until then a script's card says that they compile,** as its fields come from the compiled class. What the scene has set for them is kept.
+* **A build of a project that was closed meanwhile is dropped.** Its classes would have gone into the project opened after it.
+* **Only what a person presses waits like that.** Assist's tools, `--play` and the checks build first and go on when it's done, so that what they do next finds the game running. `--background-scripts` gives a check the other way.
+* **Run > Compile C# Scripts and Build C++ Module** are in the background too.
+
 ## D-434 The splash shows what the editor is doing, and only when that takes long (2026-12-31, the owner's request; follows D-303, D-304, D-306)
 
 * **It came after all the work,** as Dear ImGui was only set up then, and stayed for 1.6 s: the Hub was ready in 0.25 s and shown after 1.85. Dear ImGui now starts first, and the splash is drawn between the steps of `init()`:

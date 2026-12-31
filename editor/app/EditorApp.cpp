@@ -98,6 +98,7 @@ EditorOptions EditorOptions::parse(int argc, char** argv) {
         }
         else if (a == "--default-layout") o.defaultLayout = true;
         else if (a == "--no-splash") o.noSplash = true;
+        else if (a == "--background-scripts") o.backgroundScripts = true;
         else if (a == "--splash") o.splash = true;
         else if (a == "--splash-screenshot") o.splashPath = next(), o.splash = true;
         else if (a == "--hub-motion") o.hubMotion = true;
@@ -256,6 +257,7 @@ EditorApp::~EditorApp() {
     m_panels.clear();
     m_scripts.shutdown();
     m_consoleLua.shutdown();
+    finishSound();
     m_audio.shutdown();
     m_models.shutdown();
     m_materials.shutdown();
@@ -277,6 +279,7 @@ bool EditorApp::init() {
     m_startup.allowed = m_options.splash || (!m_options.noSplash && m_options.screenshotPath.empty() && m_options.checkName.empty() && m_options.maxFrames == 0 &&
                                              m_options.frameStatsPath.empty() && !m_options.upgradeProject && !m_options.writeSampleScenes);
     startStep("Opening the window", 0.0f);
+    prepareSound();
     registerAllBackends();
     log::info("Ayana Editor {}", versionString());
 
@@ -338,6 +341,7 @@ bool EditorApp::init() {
 
     rhi::DeviceDesc deviceDesc;
     deviceDesc.enableValidation = m_prefs.gpuValidation;
+    deviceDesc.cacheFolder = std::filesystem::path(m_settingsDir) / "Cache";
     m_device = !m_options.rhi.empty() || (envRhi && *envRhi) ? rhi::createDevice(*backend, deviceDesc) : rhi::createDeviceOrAnother(*backend, deviceDesc);
     if (!m_device) return false; // the backend logged why (no loader, no Vulkan 1.3 device, ...)
     i32 pw = 0, ph = 0;
@@ -372,8 +376,13 @@ bool EditorApp::init() {
     if (m_options.customChrome) m_customChrome = m_window->setCustomChrome();
     else m_integratedTitle = m_window->setIntegratedTitleBar(metrics().topBarHeight);
 
+    // With a project to open, a good part of the line is that.
+    m_startup.from = !m_options.hub && (!m_options.projectPath.empty() || !m_prefs.startInHub) ? 0.45f : 0.8f;
+    m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
+    m_recent.load();
+    prepareDotnet();
     startStep("Preparing graphics", 0.1f);
-    if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm, [this, made = 0u]() mutable { startProgress(0.1f + 0.7f * static_cast<float>(++made) / render::Renderer::kStartPipelines); })) return false;
+    if (!m_renderer.init(*m_device, rhi::Format::BGRA8Unorm, [this, share = m_startup.from - 0.1f, made = 0u]() mutable { startProgress(0.1f + share * static_cast<float>(++made) / render::Renderer::kStartPipelines); })) return false;
     if (!scripting::useShaderCompiler()) log::warn("The shader compiler isn't here: a project's own shaders only draw if they were compiled before");
 #if defined(AYANA_SLANGC)
     // A development build reloads the engine's shaders when they're saved (TODO 4.4, D-277); an installed one has no
@@ -382,14 +391,15 @@ bool EditorApp::init() {
                           AYANA_SLANGC, rhi::shaderTarget(*m_device)});
 #endif
 
-    m_recent = assets::RecentProjects(std::filesystem::path(m_settingsDir) / "recent-projects.txt");
-    m_recent.load();
-    startStep("Finding projects", 0.8f);
+    startStep("Finding projects", m_startup.from);
     openProject();
     m_camera2D.position = {0.0f, 1.5f}; // a scene with a 2D camera moves the view there (setScene)
-    if (!m_options.writeSampleScenes && !m_options.upgradeProject && !m_showHub) loadStartScene();
+    if (!m_options.writeSampleScenes && !m_options.upgradeProject && !m_showHub) {
+        loadStartScene();
+        loadSceneAssets();
+    }
 
-    startStep("Preparing the editor", 0.95f);
+    startStep("Preparing the editor", 0.97f);
     m_layoutStore.open(m_settingsDir + "layouts");
     loadSettings();
     if (!m_options.layout.empty()) {
@@ -575,6 +585,7 @@ bool EditorApp::init() {
         if (!m_nativeMenus) m_menus = buildMenuModel();
     }
 
+    finishSound();
     startStep("First picture", 1.0f);
     log::info("Engine initialized · {} · {}", rhi::toString(m_device->info().backend), m_device->info().adapterName);
     log::info("Loaded {} with {} objects", m_ctx.sceneFile, m_scene.size());
@@ -785,13 +796,14 @@ void EditorApp::pollAssets(f32 dt) {
     // Source/ isn't an asset folder: the C++ module is checked here (D-060). Gone (deleted, undone): unloaded.
     if (m_cppModule.loaded() && !projectHasCpp() && !m_ctx.playing) {
         m_cppModule.unload();
+        m_cppAttempt = std::filesystem::file_time_type::min(); // back again, it's loaded again
         m_ctx.nativeClasses.clear();
         m_ctx.nativeStatus = "No C++ module: add Source/CMakeLists.txt (see docs/SCRIPTING.md)";
         log::info("C++: the project has no module any more; unloaded");
     }
     if (m_project && !m_cppBuild.valid() && !m_gameBuild.valid() && projectHasCpp() &&
         scripting::nativeModuleSourceTime(m_project->root) > m_cppAttempt &&
-        ((!m_cppRoot.empty() && m_cppRoot != m_project->root) || scripting::nativeModuleStale(m_project->root)))
+        ((!m_cppRoot.empty() && m_cppRoot != m_project->root) || !m_cppModule.loaded() || scripting::nativeModuleStale(m_project->root)))
         startCppBuild();
 }
 
@@ -1076,11 +1088,13 @@ void EditorApp::frame(f32 dt) {
     m_input.beginFrame();
     for (const platform::Event& e : m_debugEvents) m_input.handle(e);
     m_debugEvents.clear();
-    m_events.clear();
+    if (!m_openNext.empty()) openProjectNow(std::exchange(m_openNext, {}));
+    m_events = std::exchange(m_heldEvents, {});
     if (!m_platform->pollEvents(m_events)) requestQuit();
     m_bus.dispatchQueued(); // events posted by background work (builds)
     pollCSharpBuild();      // a finished C# build: errors, hot reload
     pollCppBuild();         // a finished C++ module build
+    updateWaitingPlay();    // Play was asked for while they ran
     pollShaders();          // a saved shader, compiled (TODO 4.4)
     const ImGuiIO& io = ImGui::GetIO();
     for (const platform::Event& e : m_events) {
@@ -1530,7 +1544,8 @@ void EditorApp::renderFrame() {
         m_device->beginFrame();
     }
     rhi::CommandList* cmd = m_device->beginCommandList();
-    if (!m_thumbnailsRendered) renderThumbnails(*cmd);
+    if (!m_thumbnailsRendered && !m_showHub) renderThumbnails(*cmd); // from the Hub: prepareRenderers()
+    else if (m_showHub) prepareRenderers(*cmd);
     if (!m_ctx.modelThumbnailRequests.empty()) renderModelThumbnails(*cmd);
     renderShaderPreview(*cmd);
 
@@ -2239,9 +2254,12 @@ void EditorApp::drawStatusActivity(float x, float cy, float limit) {
 }
 
 void EditorApp::drawReloadStatus(float& x, float cy) {
-    if (!m_hasReloadStatus) return;
     using State = ScriptReloadEvent::State;
-    const ScriptReloadEvent& e = m_reloadStatus;
+    // What compiles now goes before what was said last: one language may be done before the other, and a build may have begun before anything listened.
+    const std::string compiling = compilingText();
+    static const ScriptReloadEvent kCompiling;
+    if (compiling.empty() && (!m_hasReloadStatus || m_reloadStatus.state == State::Compiling)) return;
+    const ScriptReloadEvent& e = compiling.empty() ? m_reloadStatus : kCompiling;
     constexpr double kShowReloaded = 6.0; // seconds
     if (e.state == State::Reloaded && ImGui::GetTime() - m_reloadStatusTime > kShowReloaded) return;
     const ThemeColors& c = colors();
@@ -2257,7 +2275,7 @@ void EditorApp::drawReloadStatus(float& x, float cy) {
     ImU32 iconCol = c.statusOk.u32(), textCol = c.textPrimary.u32();
     switch (e.state) {
     case State::Compiling:
-        label = std::format("Compiling {}…", what);
+        label = compiling;
         glyph = icons::kLoaderCircle;
         iconCol = c.textSecondary.u32();
         break;
@@ -2284,7 +2302,7 @@ void EditorApp::drawReloadStatus(float& x, float cy) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
     if (clicked && canOpen) openDiagnostic(e.diagnostics[0]);
-    if (hovered) {
+    if (hovered && compiling.empty()) {
         // Above the status bar, so it doesn't cover the item it explains.
         ImGui::SetNextWindowPos({at.x, at.y - 6.0f}, ImGuiCond_Always, {0.0f, 1.0f});
         if (ImGui::BeginTooltip()) {

@@ -190,12 +190,12 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                            item("Light gray", {}, [this] { applyTheme(ThemeMode::LightGray); }, {},
                                 [] { return theme().mode == ThemeMode::LightGray; })})}));
     // Run
-    menus.push_back(submenu("Run", {item("Play", "Mod+P", [this] { m_ctx.playing ? stop() : play(); }, {},
+    menus.push_back(submenu("Run", {item("Play", "Mod+P", [this] { m_ctx.playing ? stop() : askPlay(); }, {},
                                          [this] { return m_ctx.playing; }),
                                     item("Pause", "Mod+Shift+P", [this] { togglePause(); },
                                          [this] { return m_ctx.playing; }, [this] { return m_ctx.paused; }),
                                     item("Step Frame", "Mod+Alt+P", [this] { stepFrame(); }),
-                                    sep(), item("Play From Camera", {}, [this] { playFromCamera(); }, [this] { return !m_ctx.playing; }),
+                                    sep(), item("Play From Camera", {}, [this] { askPlay(true); }, [this] { return !m_ctx.playing; }),
                                     submenu("Players", [&] {
                                         std::vector<MenuItem> n;
                                         for (int i = 1; i <= 4; ++i)
@@ -207,9 +207,9 @@ std::vector<MenuItem> EditorApp::buildMenuModel() {
                                     }()),
                                     sep(),
                                     item("Simulate Physics", {}, [this] { play(false); }, [this] { return !m_ctx.playing; }),
-                                    item("Compile C# Scripts", {}, [this] { compileCSharp(true); },
+                                    item("Compile C# Scripts", {}, [this] { startCSharpBuild(); },
                                          [this] { return !m_ctx.playing && projectHasCSharp(); }),
-                                    item("Build C++ Module", {}, [this] { compileCpp(true); },
+                                    item("Build C++ Module", {}, [this] { startCppBuild(); },
                                          [this] { return !m_ctx.playing && projectHasCpp(); }),
                                     item("Hot Reload Scripts", {}, [this] { m_scripts.reloadAll(); },
                                          [this] { return m_ctx.playing && !m_ctx.simulating; }),

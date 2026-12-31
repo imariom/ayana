@@ -40,6 +40,8 @@ jobs:
           cmake --build --preset macos-release
       - name: Packaged games' size and startup (TODO 4.9; the table is in the job summary)
         run: python3 tools/perf/measure_package.py build/macos-release .
+      - name: The editor's start (TODO F.6; the table is in the job summary)
+        run: python3 tools/perf/measure_editor.py build/macos-release/bin/ayana-editor .
 
   linux:
     name: Linux (Vulkan via lavapipe) - build + test

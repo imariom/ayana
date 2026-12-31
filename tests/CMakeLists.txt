@@ -356,6 +356,8 @@ ayana_editor_check(resize ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST resize_ui2 
 # What's done before the first frame, with the splash for it and without (D-434).
 ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/Sandbox)
 ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/Sandbox TEST startup_splash ARGS --splash)
+# A project that opens in a running editor, from its menu and from the Hub (D-436).
+ayana_editor_check(opening ${PROJECT_SOURCE_DIR}/samples/Sandbox ARGS --splash)
 # One whose first frame makes pipelines of its own, with the splash still there.
 ayana_editor_check(startup ${PROJECT_SOURCE_DIR}/samples/NightWatch TEST startup_splash_3d ARGS --splash)
 # New Project from the Hub's templates, into a scratch folder.
@@ -368,7 +370,7 @@ endif()
 
 # GPU integration tests (real device, pixel checks). Label "gpu": CI skips them.
 if(TARGET ayana_render)
-    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_rays_gpu.cpp gpu/test_traced_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp gpu/test_shader_reload_gpu.cpp gpu/test_lit_sprites_gpu.cpp gpu/test_particles3d_gpu.cpp gpu/test_virtual_geometry_gpu.cpp gpu/test_global_illumination_gpu.cpp gpu/test_hair_gpu.cpp gpu/test_gi2d_gpu.cpp gpu/test_pixel_world_gpu.cpp gpu/test_cloth_gpu.cpp gpu/test_fluid_gpu.cpp gpu/test_sprite_mesh_gpu.cpp gpu/test_shapes_gpu.cpp gpu/test_custom_shaders_gpu.cpp gpu/test_atmosphere2d_gpu.cpp gpu/test_reflections_gpu.cpp gpu/test_mist_gpu.cpp gpu/test_decals_gpu.cpp gpu/test_surfaces_gpu.cpp gpu/test_virtual_models_gpu.cpp gpu/test_terrain_gpu.cpp gpu/test_weather_gpu.cpp
+    add_executable(ayana_gpu_tests gpu/main.cpp gpu/test_render2d_gpu.cpp gpu/test_large_views_gpu.cpp gpu/test_water2d_gpu.cpp gpu/test_preload_gpu.cpp gpu/test_timings_gpu.cpp gpu/test_render3d_gpu.cpp gpu/test_textures_gpu.cpp gpu/test_shadow_map_gpu.cpp gpu/test_vertex_streams_gpu.cpp gpu/test_materials_gpu.cpp gpu/test_compute_gpu.cpp gpu/test_rays_gpu.cpp gpu/test_traced_gpu.cpp gpu/test_occlusion_gpu.cpp gpu/test_screen_gpu.cpp gpu/test_shader_reload_gpu.cpp gpu/test_lit_sprites_gpu.cpp gpu/test_particles3d_gpu.cpp gpu/test_virtual_geometry_gpu.cpp gpu/test_global_illumination_gpu.cpp gpu/test_hair_gpu.cpp gpu/test_gi2d_gpu.cpp gpu/test_pixel_world_gpu.cpp gpu/test_cloth_gpu.cpp gpu/test_fluid_gpu.cpp gpu/test_sprite_mesh_gpu.cpp gpu/test_shapes_gpu.cpp gpu/test_custom_shaders_gpu.cpp gpu/test_atmosphere2d_gpu.cpp gpu/test_reflections_gpu.cpp gpu/test_mist_gpu.cpp gpu/test_decals_gpu.cpp gpu/test_surfaces_gpu.cpp gpu/test_virtual_models_gpu.cpp gpu/test_terrain_gpu.cpp gpu/test_weather_gpu.cpp gpu/test_pipeline_cache_gpu.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/ShaderGraph.cpp)
     target_include_directories(ayana_gpu_tests PRIVATE ${PROJECT_SOURCE_DIR}/editor/app)
     ayana_add_shaders(ayana_gpu_tests SOURCES gpu/shaders/texture_kinds.slang gpu/shaders/shadow_map.slang gpu/shaders/vertex_streams.slang gpu/shaders/compute.slang gpu/shaders/compute_textures.slang gpu/shaders/compute_draws.slang RAYS gpu/shaders/rays.slang)
@@ -490,6 +492,8 @@ if(TARGET ayana_dotnet)
                  --size 1440x900)
     endforeach()
     ayana_editor_check(debugger ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics FIXTURES csharp_project ARGS --size 1440x900)
+    # What's made ready while the Hub shows, for the project that was open last (D-437).
+    ayana_editor_check(prepare ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics FIXTURES csharp_project ARGS --hub)
     # The first run on a clean account copies Emberwood and opens it (D-087, D-158). Its template is C#.
     add_test(NAME editor_first_run
         COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/editor/test_first_run.py $<TARGET_FILE:ayana-editor>)
@@ -614,6 +618,14 @@ if(TARGET ayana_scripting)
     foreach(_check cpp cpp-hotreload)
         ayana_editor_check(${_check} ${CMAKE_BINARY_DIR}/test-projects/CppBasics FIXTURES cpp_project ARGS --size 1440x900)
     endforeach()
+    # Both languages compile in the background as a project opens (D-435).
+    if(TARGET ayana_dotnet_tests)
+        ayana_editor_check(open-scripts ${CMAKE_BINARY_DIR}/test-projects/CppBasics FIXTURES cpp_project csharp_project
+            ARGS --add ${CMAKE_BINARY_DIR}/test-projects/CSharpBasics/Assets/Scripts/Spinner.cs Assets/Scripts/Spinner.cs
+                 --background-scripts --size 1440x900)
+    else()
+        ayana_editor_check(open-scripts ${CMAKE_BINARY_DIR}/test-projects/CppBasics FIXTURES cpp_project ARGS --background-scripts --size 1440x900)
+    endif()
 endif()
 if(TARGET ayana_scripting AND TARGET ayana-player)
     add_test(NAME playtest_cpp

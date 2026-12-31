@@ -210,8 +210,10 @@ int main(int argc, char** argv) {
     desc.height = 720;
     bool fullscreen = false;
     std::string icon;
+    rhi::DeviceDesc deviceDesc;
     if (const auto project = assets::openProject(options.projectPath)) { // as Build Game's window says (D-333)
         if (packaged) desc.title = project->name;
+        if (packaged && !scripted && options.playtest.saveDir.empty()) deviceDesc.cacheFolder = scripting::SaveData::userFolder(project->name) / "Cache";
         if (!scripted) {
             desc.width = static_cast<i32>(project->windowWidth);
             desc.height = static_cast<i32>(project->windowHeight);
@@ -232,7 +234,7 @@ int main(int argc, char** argv) {
 
     // One that was asked for by name is the only one that will do.
     const char* named = std::getenv("AYANA_RHI");
-    auto device = !options.rhi.empty() || (named && *named) ? rhi::createDevice(*backend) : rhi::createDeviceOrAnother(*backend);
+    auto device = !options.rhi.empty() || (named && *named) ? rhi::createDevice(*backend, deviceDesc) : rhi::createDeviceOrAnother(*backend, deviceDesc);
     if (!device) return 1; // the backend logged why (no loader, no Vulkan 1.3 device, ...)
     i32 pw = 0, ph = 0;
     window->sizeInPixels(pw, ph);

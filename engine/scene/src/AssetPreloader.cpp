@@ -62,7 +62,7 @@ void AssetPreloader::init(const assets::AssetDatabase& database, JobSystem& jobs
     m_modelTextures.clear();
 }
 
-bool AssetPreloader::start(std::string_view path, std::string& error) {
+bool AssetPreloader::start(std::string_view path, std::string& error, const Scene* opened) {
     const assets::AssetInfo* asset = m_database ? m_database->find(path) : nullptr;
     if (!asset || asset->type == assets::AssetType::Folder) {
         error = "no such asset";
@@ -89,8 +89,9 @@ bool AssetPreloader::start(std::string_view path, std::string& error) {
             refs.push_back(parseClip(readTextFile(source).value_or(std::string()), ignored).texture);
         } else {
             std::string why;
-            const std::optional<Scene> scene = loadSceneFile(source, &why, m_database, &ignored);
-            if (scene) {
+            const bool here = i == 0 && opened;
+            const std::optional<Scene> read = here ? std::nullopt : loadSceneFile(source, &why, m_database, &ignored);
+            if (const Scene* scene = here ? opened : read ? &*read : nullptr) {
                 refs = assetReferences(*scene);
                 for (const EntityId e : scene->all())
                     if (const MeshRenderer* m = scene->get<MeshRenderer>(e); m && !m->model.empty())
@@ -137,6 +138,11 @@ bool AssetPreloader::ready(const std::string& path) const {
         return false;
     return !(m_textures && m_textures->loading(path)) && !(m_models && m_models->loading(path)) &&
            !(m_materials && (m_materials->loading(path) || m_materials->skies.loading(path)));
+}
+
+usize AssetPreloader::count(std::string_view path) const {
+    const auto it = m_started.find(std::string(path));
+    return it == m_started.end() ? 0 : it->second.size();
 }
 
 float AssetPreloader::progress(std::string_view path) const {

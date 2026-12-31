@@ -1845,6 +1845,7 @@ AYANA_BEHAVIOUR(Spinner, AYANA_PROPERTY(Spinner, speed), AYANA_PROPERTY(Spinner,
   changes, and before Play (Run > Build C++ Module forces it).
   * It needs CMake and a C++ compiler; the editor uses the ones it was built with.
   * Compile errors are located in the Console, and Play waits until they're fixed.
+  * Opening a project compiles it in the background, and Play waits for that (D-435); C# does the same.
   * **Hot reload:** a build that finishes while playing replaces the running module.
     * Every script keeps its registered fields: `AYANA_PROPERTY`, plus `AYANA_STATE(Type, field)` for state
       the Inspector shouldn't show.

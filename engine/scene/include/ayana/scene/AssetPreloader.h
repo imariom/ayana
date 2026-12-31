@@ -28,7 +28,10 @@ public:
               render::ModelCache* models, render::MaterialCache* materials = nullptr);
 
     // Starts loading `path` and what it names. False, with `error` set, if there's no such asset or a scene can't be read.
-    bool start(std::string_view path, std::string& error);
+    // `open`: the scene at `path`, if it has been read already.
+    bool start(std::string_view path, std::string& error, const Scene* open = nullptr);
+    // How many files start(path) asked for.
+    usize count(std::string_view path) const;
     // How much of what start(path) asked for is ready, 0 to 1. 0 for a path never started.
     float progress(std::string_view path) const;
     // Once a frame: hands finished work to the GPU, a limited amount each time.

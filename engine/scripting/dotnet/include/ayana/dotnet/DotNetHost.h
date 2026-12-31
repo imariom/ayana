@@ -21,6 +21,7 @@ public:
     // Ayana.Engine.dll and Ayana.Runtime.runtimeconfig.json). False and `error` on failure.
     bool start(const std::filesystem::path& managedDir, std::string& error);
     bool started() const { return m_started; }
+    static bool running(); // the runtime, whichever Host started it
     const std::filesystem::path& managedDir() const { return m_managedDir; }
 
     // A static C# method marked [UnmanagedCallersOnly], e.g. ("Ayana.Runtime.Host, Ayana.Runtime", "Ping") from

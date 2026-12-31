@@ -86,7 +86,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "prepare", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -590,13 +590,131 @@ void EditorApp::debugWorkflow() {
     if (name == "startup") { // what the editor does before its first frame, and the splash for it (D-434)
         w.then(2, [this, expect] {
             const auto took = [this](std::string_view step) { return std::ranges::any_of(m_startup.times, [&](const auto& t) { return t.first.starts_with(step) && t.second >= 0.0; }); };
-            expect(m_startup.done && took("Opening the window") && took("Preparing graphics") && took("Opening " + m_project->name) && took("Compiling scripts") && took("Opening the scene") && took("First picture"), "every step was timed");
+            expect(m_startup.done && took("Opening the window") && took("Preparing graphics") && took("Opening " + m_project->name) && took("Loading scripts") && took("Opening the scene") && took("First picture"), "every step was timed");
             if (m_options.splash) expect(m_startup.pictures >= 5, std::format("the splash was drawn while they ran: {} times", m_startup.pictures));
             else expect(m_startup.pictures == 0, "no splash that wasn't asked for");
             expect(m_windowMode == WindowMode::Editor && !m_showHub, "and the editor took its place");
             const auto [ready, total] = m_renderer.pipelineStatus();
             expect(ready == total && total >= render::Renderer::kStartPipelines * 8 / 10, std::format("{} pipelines, about what the splash counts on", total));
         });
+    }
+    if (name == "opening") { // a project opens behind a picture that shows its steps, and comes with its scene's pictures and models (D-436)
+        static std::filesystem::path project, picture;
+        const auto opened = [this, expect](const std::string& from) {
+            const auto took = [this](std::string_view step) { return std::ranges::any_of(m_startup.times, [&](const auto& t) { return t.first.starts_with(step); }); };
+            const std::string scene = m_assets.assetPath(m_scenePath);
+            expect(m_startup.done && m_startup.opening && took("Opening ") && took("Loading scripts") && took("Opening the scene") && took("Loading pictures and models"), from + ": every step was timed");
+            expect(m_startup.pictures >= 4, std::format("{}: and shown: {} pictures", from, m_startup.pictures));
+            expect(m_preloader.count(scene) > 0 && m_preloader.progress(scene) >= 1.0f, std::format("{}: the scene's {} files are loaded", from, m_preloader.count(scene)));
+            expect(!m_showHub && m_project && m_project->root == project, from + ": the editor shows it");
+            std::error_code ec;
+            expect(std::filesystem::file_size(picture, ec) > 10000 && !ec, from + ": its picture was saved");
+        };
+        w.then(2, [this] {
+            project = m_project->root;
+            m_options.splashPath = (picture = project / "opening-editor.png").string();
+            openProjectFromHub(project);
+        });
+        w.then(6, [this, expect, opened] {
+            opened("from the editor");
+            expect(m_windowMode == WindowMode::Editor, "in the editor's own window");
+            m_showHub = true;
+        });
+        w.then(10, [this, expect] {
+            expect(m_windowMode == WindowMode::Hub, "back in the Hub");
+            m_options.splashPath = (picture = project / "opening-hub.png").string();
+            openProjectFromHub(project);
+        });
+        w.then(6, [this, expect, opened] {
+            opened("from the Hub");
+            expect(m_windowMode == WindowMode::Editor, "whose window grows once it's there");
+        });
+    }
+    if (name == "prepare") { // while the Hub shows, what a project will need is made ready, and nothing of the project itself (D-437)
+        for (int i = 0; i < 4; ++i) w.until([this] { return m_thumbnailsRendered && m_gameRendererReady && m_modelThumbRendererReady; });
+        w.then(2, [this, expect] {
+            expect(m_showHub && !m_project, "the Hub shows");
+            expect(m_thumbnailsRendered && m_ctx.thumbnailMaterial && m_gameRendererReady && m_modelThumbRendererReady, "the thumbnails and the other renderers are ready");
+            expect(!m_soundStart.valid(), "sound was started");
+#if AYANA_HAS_DOTNET
+            if (m_dotnetStart.valid()) m_dotnetStart.wait();
+            expect(dotnet::Host::running() && !m_dotnet.started() && !m_csharp && !m_csharpBuild.valid(), "so was .NET, without the project's scripts");
+#endif
+            openProjectFromHub(m_options.projectPath);
+        });
+        w.then(4, [this, expect] {
+            expect(m_project && !m_showHub, "the project opens");
+#if AYANA_HAS_DOTNET
+            expect(m_dotnet.started() && !m_ctx.csharpClasses.empty(), "and its C# is there");
+#endif
+        });
+    }
+    if (name == "open-scripts") { // a project's C# and C++ compile in the background as it opens, and Play waits for them (D-435)
+        for (int i = 0; i < 4; ++i) w.until([this] { return !scriptsCompile(); }); // as it opened with the editor, which may have been quicker than the first frame
+        w.then(2, [this, expect] {
+            // Opened again with everything to compile, so that it takes a while on any machine.
+            const std::filesystem::path root = m_project->root;
+            closeProject();
+            std::error_code ec;
+            std::filesystem::remove_all(root / "Library" / "Build" / "Native", ec);
+            std::filesystem::remove(scripting::nativeModuleLibrary(root), ec);
+            std::ofstream(root / "Assets/Scripts/Spinner.cs", std::ios::app) << "// changed\n";
+            openProjectFromHub(root);
+            expect(scriptsCompile() && m_cppBuild.valid() && m_ctx.nativeClasses.empty() && m_ctx.nativeStatus.starts_with("Compiling"), "the editor is there while the C++ module compiles");
+#if AYANA_HAS_DOTNET
+            expect(m_csharpBuild.valid() && m_ctx.csharpClasses.empty() && m_ctx.csharpStatus.starts_with("Compiling"), "and the C# scripts");
+            expect(compilingText() == "Compiling C# scripts and C++ module…", "the status bar names both");
+#endif
+        });
+        click("bar.play");
+        w.then(2, [this, expect] { expect(!m_ctx.playing && m_waitingPlay == WaitingPlay::Play && compilingText().ends_with("then Play"), "Play waits for them"); });
+        click("bar.play");
+        w.then(2, [this, expect] { expect(!m_ctx.playing && m_waitingPlay == WaitingPlay::No, "pressed again, it doesn't any more"); });
+        click("bar.play");
+        w.then(2, [this, expect] { expect(!m_ctx.playing && m_waitingPlay == WaitingPlay::Play && scriptsCompile(), "and once more, it does"); });
+        for (int i = 0; i < 4; ++i) w.until([this] { return m_ctx.playing; }); // a C++ build can take minutes on a busy machine
+        w.then(10, [this, expect] {
+            expect(m_ctx.playing && !scriptsCompile() && !m_ctx.nativeClasses.empty(), "then the game plays, with its C++ classes");
+#if AYANA_HAS_DOTNET
+            expect(!m_ctx.csharpClasses.empty() && m_ctx.csharpStatus.empty(), "and its C# ones");
+#endif
+            stop();
+        });
+        w.then(5, [] {});
+        click("bar.play");
+        w.then(2, [this, expect] {
+            expect(m_ctx.playing, "with nothing to compile, Play starts at once");
+            stop();
+        });
+        // Its files go while it compiles, as when the script that began it is undone: no error, and once they're back it compiles.
+        const auto away = [this] { return m_project->root / "SourceAway"; };
+        w.then(3, [this, expect, away] {
+            startCppBuild();
+            std::error_code ec;
+            std::filesystem::rename(m_project->root / "Source", away(), ec);
+            expect(m_cppBuild.valid() && !ec && !projectHasCpp(), "the module's files go during a build");
+        });
+        w.until([this] { return !scriptsCompile(); });
+        w.then(45, [this, expect, away] {
+            expect(!m_cppFailed && !m_cppModule.loaded(), "which isn't an error in them");
+            std::error_code ec;
+            std::filesystem::rename(away(), m_project->root / "Source", ec);
+            expect(!ec && projectHasCpp(), "they're brought back");
+        });
+        for (int i = 0; i < 4; ++i) w.until([this] { return !scriptsCompile() && !m_ctx.nativeClasses.empty(); });
+        w.then(2, [this, expect] { expect(m_cppModule.loaded() && !m_ctx.nativeClasses.empty(), "and compiled again"); });
+        // Another project opens while this one's still compiles: nothing of it comes along.
+        w.then(3, [this, expect] {
+            assets::Project other;
+            other.root = m_project->root.parent_path() / "Other";
+            other.name = "Other";
+            std::filesystem::create_directories(other.root / "Assets");
+            assets::saveProject(other);
+            startCppBuild();
+            expect(m_cppBuild.valid() && openProjectAt(other.root), "another project opens during a build");
+        });
+        w.until([this] { return !scriptsCompile(); });
+        w.then(5, [this, expect] { expect(m_project->name == "Other" && m_ctx.nativeClasses.empty() && !m_cppModule.loaded() && m_ctx.csharpClasses.empty(), "without the classes of the one before"); });
     }
     if (name == "code-look") { // the Code panel's tabs, its counts and what Preferences > Code Editor sets (D-433)
         static float wideCounts = 0.0f, high = 0.0f;

@@ -144,6 +144,11 @@ bool Host::start(const std::filesystem::path& managedDir, std::string& error) {
     return true;
 }
 
+bool Host::running() {
+    std::scoped_lock lock(g_runtime.mutex);
+    return g_runtime.started;
+}
+
 void* Host::function(std::string_view typeName, std::string_view method, std::string& error,
                      const std::filesystem::path& assembly) {
     if (!m_started || !g_runtime.load) {

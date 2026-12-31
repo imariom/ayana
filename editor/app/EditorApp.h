@@ -87,6 +87,7 @@ struct EditorOptions {
     bool defaultLayout = false;          // --default-layout (ignore saved layout)
     i32 width = 0, height = 0;           // --size WxH (points)
     bool noSplash = false;               // --no-splash: straight to the Project Hub (checks and screenshots skip it anyway)
+    bool backgroundScripts = false;      // --background-scripts: a check in which scripts compile as for a person (D-435)
     bool splash = false;                 // --splash: the splash from the first moment, also in checks (D-434)
     std::string splashPath;              // --splash-screenshot <file.png>: the splash halfway through its work
     bool hubMotion = false;              // --hub-motion: the Hub's animations even in checks and screenshots (D-304)
@@ -290,6 +291,15 @@ private:
     bool compileCSharp(bool force = false);
     bool projectHasCSharp() const;
     void startCSharpBuild(); // background build (a .cs file changed)
+    // Opening a project, and Play as a person asks for it (D-435): what's stale compiles in the background, and Play comes after it.
+    void openScripts();
+    bool scriptsCompile() const;
+    std::string compilingText() const; // for the status bar: what compiles now, "" for nothing
+    bool compileStaleScripts(); // starts what's needed; true if anything compiles
+    void askPlay(bool fromCamera = false); // asked again while it waits: not any more
+    void updateWaitingPlay();
+    enum class WaitingPlay : u8 { No, Play, FromCamera } m_waitingPlay = WaitingPlay::No;
+    std::filesystem::path m_csharpBuildOf, m_cppBuildOf; // the project a background build is for
     void pollCSharpBuild();  // applies a finished background build (every frame)
     // C++ module: like C#. compileCpp builds synchronously if stale (false: errors), startCppBuild in the
     // background (Source/ changed), pollCppBuild applies it.
@@ -576,6 +586,9 @@ private:
         float progress = 0.0f;                             // 0 to 1
         u32 pictures = 0;                                  // of the splash; 0: it wasn't needed
         bool allowed = false, done = false, quit = false;
+        bool opening = false;             // a project, with the editor running (D-436)
+        float from = 0.0f;                // where the project's part of the line begins
+        bool loading = false;             // the scene's files
     };
     Startup m_startup;
     void startStep(std::string step, float progress);
@@ -583,6 +596,18 @@ private:
     bool splashNeeded() const;
     void drawStartup();
     void endStartup(); // after the first frame
+    // A project with everything its first scene shows, behind the same picture (D-436).
+    void openStep(std::string step, float progress) { startStep(std::move(step), m_startup.from + (1.0f - m_startup.from) * progress); }
+    void openProjectNow(const std::filesystem::path& dir);
+    // What a project will need, before there is one (D-437): sound and .NET on other threads, the other renderers while the Hub shows.
+    void prepareSound();
+    void prepareDotnet();
+    void finishSound(); // m_audio is another thread's until this
+    void prepareRenderers(rhi::CommandList& cmd);
+    double m_preparedAt = 0.0; // the last renderer
+    void loadSceneAssets();
+    std::filesystem::path m_openNext;            // to open once this frame has been drawn
+    std::vector<platform::Event> m_heldEvents;   // keys let go of meanwhile, and the like: for the next frame
     static constexpr float kSplashAfter = 0.3f; // a start that's quicker than this has no splash
     static constexpr float kSplashW = 644.0f, kSplashH = 420.0f;
     void drawSplash();
@@ -663,6 +688,8 @@ private:
     std::unique_ptr<scene::Physics3D> m_physics3D = scene::createPhysics3D(); // null in a build without it
     scene::Simulation m_simulation; // every kind of physics Play runs: those two (D-240)
     audio::AudioEngine m_audio;
+    std::future<void> m_soundStart; // after m_audio, so that it's waited for first
+    std::future<void> m_dotnetStart;
     scripting::ScriptSystem m_scripts;     // Play mode scripts
     class ConsolePanel* m_consolePanel = nullptr; // owned by m_panels
     class CodePanel* m_codePanel = nullptr;       // this too
@@ -684,6 +711,7 @@ private:
         scripting::BuildResult result;
         std::unique_ptr<scripting::NativeModule::Prepared> prepared; // opened on the build thread (D-061)
         std::string prepareError;
+        bool outdated = false; // it failed, but files it began with are gone: that says nothing about the code
     };
     std::future<CppBuildJob> m_cppBuild;
     std::future<packaging::Result> m_gameBuild;

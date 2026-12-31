@@ -54,6 +54,9 @@ Last checked against the code on 2026-12-31.
 | Linux | Editor, player and packaged games, on Vulkan | | Tested with software rendering; Wayland, the Steam Deck and real graphics cards untested |
 | Metal, Vulkan and Direct3D 12 backends | One rendering interface with compute, indirect draws, GPU timings and compressed textures. Direct3D 12 is a choice on Windows, and steps in when Vulkan can't start | D-029, D-268, D-381, D-387 | WebGPU |
 | Background loading | Textures, models and scenes load on worker threads; scripts can load ahead and follow the progress | D-206 | |
+| Projects open complete | The first scene's pictures and models load on all cores before the editor shows; a project that takes long has a loading screen | D-436 | |
+| Ready before you open | Sound, .NET and the Game view's renderer are prepared while the window opens and the Hub shows | D-437 | |
+| Pipelines kept on disk | On Vulkan, for the editor and for built games; Metal's are kept by the system | D-438 | Direct3D 12, if a real card shows it helps |
 | Fast first launch | Metal shaders are compiled when the engine is built. A start that takes long shows the splash with what's being done, and the log has each step's time | D-371, D-434 | All pipelines are made at startup, also unused ones |
 
 ## Editor
@@ -188,6 +191,7 @@ Last checked against the code on 2026-12-31.
 | Feature | What it does | More | Still missing |
 |---|---|---|---|
 | Lua, C# and C++ | One set of functions in all three, any number of scripts on an object | [docs/SCRIPTING.md](docs/SCRIPTING.md) | |
+| Compiling in the background | C# and C++ compile while you work, also when a project opens; Play waits for them. Lua needs none | D-435 | |
 | Hot reload while playing | All three languages keep their values | D-058, D-060 | C# static fields start over |
 | Input | Keyboard, mouse and gamepads, named actions, rebinding and rumble | D-181, D-182 | More than one finger on a touch screen; actions for each player |
 | Timers, events and waiting | `wait` in Lua, `await` in C# | D-176 | |
