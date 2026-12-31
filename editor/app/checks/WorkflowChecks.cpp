@@ -83,7 +83,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -558,6 +558,32 @@ void EditorApp::debugWorkflow() {
         w.then(2, [this, expect] { expect(m_materials.shaders.errors(path).empty(), "which compiles: " + m_materials.shaders.errors(path)); });
     }
 
+    if (name == "scroll-files") { // what's scrolled stays there, whatever the mouse does next
+        static float before = 0.0f;
+        const auto rowY = [] {
+            const auto r = std::ranges::find_if(w.rects, [](const ui::DebugRect& d) { return d.name.starts_with("file.Assets/") && d.max.y - d.min.y > 20.0f; });
+            return r == w.rects.end() ? 0.0f : r->min.y + static_cast<float>(std::hash<std::string>{}(r->name) % 100000); // which row, and where
+        };
+        w.then(1, [this] {
+            for (const char* in : {"Assets/Scripts", "Assets/Scenes"})
+                for (int i = 0; i < 20; ++i) std::ofstream(m_project->root / in / std::format("scrolled_{}.txt", i)) << "text";
+            showPanel("FileSystem");
+        });
+        for (const char* in : {"Scripts", "Scenes"})
+            w.then(6, [this, in] { m_ctx.fileSystemReveal = (m_project->root / "Assets" / in / "scrolled_19.txt").string(); });
+        w.then(10, [expect] { expect(w.find("file.Assets/Scenes/scrolled_19.txt") && !w.find("file."), "a file that's shown comes into view, far down"); });
+        hover("file.Assets/Scenes/scrolled_19.txt");
+        w.then(3, [] { ImGui::GetIO().AddMouseWheelEvent(0.0f, 400.0f); });
+        w.then(10, [expect] { expect(w.find("file.") != nullptr, "the wheel goes back to the top"); });
+        for (int i = 0; i < 3; ++i) w.then(3, [] { ImGui::GetIO().AddMouseWheelEvent(0.0f, -3.0f); });
+        w.then(10, [expect, rowY] {
+            before = rowY();
+            expect(!w.find("file.") && before != 0.0f, "and down");
+        });
+        w.then(40, [expect, rowY] { expect(rowY() == before, "the files stay where they were scrolled to"); });
+        w.then(1, [] { ImGui::GetIO().AddMousePosEvent(900.0f, 300.0f); });
+        w.then(90, [expect, rowY] { expect(rowY() == before, "and when the mouse has left"); }); // longer than the folders take to be read again
+    }
     if (name == "code") { // the Code panel (D-418): the same in Lua, C# and C++
         static usize steps = 0;
         const auto root = [this] { return m_project->root; };
