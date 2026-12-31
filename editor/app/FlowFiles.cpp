@@ -3,6 +3,7 @@
 
 #include "EditorApp.h"
 
+#include "assist/GraphHelp.h"
 #include "flow/FlowOwn.h"
 #include "flow/FlowScript.h"
 #include "../panels/FlowPanel.h"
@@ -168,6 +169,25 @@ void EditorApp::installFlowOps() {
         applyAssetChanges(m_assets.refresh());
         m_flowSaved.clear();
         return out;
+    };
+    ops.put = [this](const std::string& from, const std::string& text) -> std::string {
+        if (!m_project) return "no project";
+        const fs::path file = (m_project->root / from).lexically_normal();
+        const std::string path = m_assets.assetPath(file), name = file.filename().string();
+        const flow::ReadGraph read = flow::readGraph(text);
+        if (!read.problems.empty()) return read.problems.front().text;
+        std::error_code ec;
+        if (fs::exists(file, ec)) return flowTrouble(m_ctx.flow.save(path, read.graph, "Change " + name, false));
+        fs::create_directories(file.parent_path(), ec);
+        if (!put(file, flow::write(read.graph))) return "it couldn't be written";
+        m_commands.beginStep("Make " + name);
+        m_commands.recordCreated(file);
+        const auto written = writeFlowScript(file, read.graph, false);
+        m_commands.endStep();
+        m_flowSaved = path;
+        applyAssetChanges(m_assets.refresh());
+        m_flowSaved.clear();
+        return flowTrouble(written);
     };
     ops.nodeFile = [this](std::string_view kind) {
         const auto at = m_ownFiles.find(kind);
@@ -349,6 +369,25 @@ bool EditorApp::warnOfUsers(const std::string& wanted, const std::string& script
     }
     if (!files.empty()) log::warn("{} may still be used in {}: open them, and choose the script again", script, files);
     return !files.empty();
+}
+
+assist::GraphLook EditorApp::lookAtGraph(const std::string& file, const std::string& text) {
+    assist::GraphLook out;
+    if (!m_project || !m_assets.isOpen()) {
+        out.error = "no project is open";
+        return out;
+    }
+    const fs::path path = (m_project->root / file).lexically_normal();
+    assist::GraphRead read = assist::readProposed(file, text, flowCatalog());
+    std::error_code ec;
+    out.there = fs::exists(path, ec);
+    out.error = std::move(read.error), out.script = std::move(read.script), out.nodes = read.nodes;
+    if (!out.error.empty() || read.part) return out;
+    const auto there = m_ctx.flow.look(m_assets.assetPath(path), flow::readGraph(text).graph);
+    out.error = flowTrouble(there);
+    out.scriptFile = there.script.lexically_relative(m_project->root).generic_string();
+    out.before = readTextFile(there.script);
+    return out;
 }
 
 bool EditorApp::findOwnNodes() {

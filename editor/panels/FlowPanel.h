@@ -56,6 +56,8 @@ private:
     std::set<int> m_making; // nodes that are to be one
     std::string m_nodeName, m_whyNot;
     void drawMakeNode(EditorContext& ctx);
+    std::string m_asking; // what Assist is to change
+    void drawAsk(EditorContext& ctx);
     bool m_copy = false; // the script here is the copy that's watched
     int m_shownNode = 0; // the one whose lines the code came to
 

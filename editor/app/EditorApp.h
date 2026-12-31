@@ -717,6 +717,7 @@ private:
     std::unique_ptr<flow::Catalog> m_flowCatalog;
     FlowPanel* m_flowPanel = nullptr;
     std::string m_flowSaved; // the graph that's being saved
+    assist::GraphLook lookAtGraph(const std::string& file, const std::string& text); // that a Proposal would make (D-431)
     void updateOwnNodes(); // a graph changed: the project's own nodes (D-430), and the scripts of what uses them
     bool findOwnNodes();   // true: they aren't what they were
     void dropFlowScript(const std::filesystem::path& file, flow::Language language); // nothing writes it any more

@@ -8,6 +8,8 @@
 
 #include "AssistApply.h"
 #include "EditorApp.h"
+
+#include "assist/GraphHelp.h"
 #include "Fonts.h"
 #include "Icons.h"
 #include "Widgets.h"
@@ -97,8 +99,8 @@ void EditorApp::rebuildAssist() {
     m_assist = std::make_unique<assist::AssistSession>(
         assist::AssistSession::Env{
             [this] { return toolContext(); },
-            [this](const assist::Proposal& p) { return assist::check(p, m_scene, &m_prefabs, m_ctx.scriptTexts.read); },
-            [this](const assist::Proposal& p) { return assist::describe(p, m_scene); },
+            [this](const assist::Proposal& p) { return assist::check(p, m_scene, &m_prefabs, m_ctx.scriptTexts.read, [this](const std::string& f, const std::string& t) { return lookAtGraph(f, t); }); },
+            [this](const assist::Proposal& p) { return assist::describe(p, m_scene, [this](const std::string& f, const std::string& t) { return lookAtGraph(f, t); }); },
             [this](const assist::Proposal& p) {
                 if (m_ctx.playing) return assist::ApplyResult{"The game is running: changes wait until Stop.", {}};
                 return applyProposal(m_ctx, m_commands, p, "Assist: " + (p.title.empty() ? std::string("Change") : p.title));
@@ -143,6 +145,12 @@ void EditorApp::installScriptHelp() {
         if (!m_assist) return std::string();
         if (!m_assist->submit(assist::requestText(q), assist::attachedText(q))) return std::string("Assist is busy with another request");
         return std::string();
+    };
+    m_ctx.flow.ask = [this](const std::string& path, const std::string& text, const std::string& wanted) {
+        showPanel("Assist");
+        const assist::GraphQuestion q{"Assets/" + path, wanted, text};
+        if (!m_assist) return std::string(); // the panel says what's missing
+        return m_assist->submit(assist::requestText(q), assist::attachedText(q)) ? std::string() : std::string("Assist is busy with another request");
     };
     m_codePanel->onSuggestion = [this](u64 card, bool accept) {
         if (!m_assist) return;

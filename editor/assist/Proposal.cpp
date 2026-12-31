@@ -62,6 +62,8 @@ const char* opName(Operation::Kind k) {
     case Operation::Kind::Set: return "set";
     case Operation::Kind::RemoveComponent: return "remove_component";
     case Operation::Kind::EditScript: return "edit_script";
+    case Operation::Kind::Graph: return "graph";
+    case Operation::Kind::AddScript: return "add_script";
     }
     return "?";
 }
@@ -83,6 +85,8 @@ const std::set<std::string>& keysOf(Operation::Kind k) {
         {Operation::Kind::Set, {"target", "component", "fields"}},
         {Operation::Kind::RemoveComponent, {"target", "component"}},
         {Operation::Kind::EditScript, {"file", "old", "new"}},
+        {Operation::Kind::Graph, {"file", "text"}},
+        {Operation::Kind::AddScript, {"target", "file"}},
     };
     return keys.at(k);
 }
@@ -96,10 +100,11 @@ std::string parseOperation(const Json& j, Operation& op, std::set<std::string>& 
         {"delete", Operation::Kind::Delete},   {"rename", Operation::Kind::Rename},
         {"reparent", Operation::Kind::Reparent}, {"set", Operation::Kind::Set},
         {"remove_component", Operation::Kind::RemoveComponent}, {"edit_script", Operation::Kind::EditScript},
+        {"graph", Operation::Kind::Graph}, {"add_script", Operation::Kind::AddScript},
     };
     const auto it = ops.find(kind);
     if (it == ops.end())
-        return "unknown op '" + kind + "' (ops: create, instantiate, delete, rename, reparent, set, remove_component, edit_script)";
+        return "unknown op '" + kind + "' (ops: create, instantiate, delete, rename, reparent, set, remove_component, edit_script, graph, add_script)";
     op.kind = it->second;
     const std::set<std::string>& allowed = keysOf(op.kind);
     for (const auto& [key, _] : j.items())
@@ -144,6 +149,15 @@ std::string parseOperation(const Json& j, Operation& op, std::set<std::string>& 
         if (!mayEditScript(op.file)) return "'" + op.file + "' isn't a script of this project: name one in Assets/ or Source/ (.lua, .cs, .cpp, .h, .slang)";
         if (op.from.empty()) return "\"old\" can't be empty: it says where the change goes";
         if (op.from == op.to) return "\"old\" and \"new\" are the same";
+        break;
+    case Operation::Kind::Graph:
+        for (const auto& [key, out] : {std::pair{"file", &op.file}, std::pair{"text", &op.to}})
+            if (!(error = string(key, *out, true)).empty()) return error;
+        if (!mayMakeGraph(op.file)) return "'" + op.file + "' can't be a graph of this project: name a .flow file in Assets/";
+        break;
+    case Operation::Kind::AddScript:
+        if (!(error = string("file", op.file, true)).empty()) return error;
+        if (!mayAddScript(op.file)) return "'" + op.file + "' can't be given to an object: name a .flow, .lua, .cs or .cpp file in Assets/ or Source/";
         break;
     default: break;
     }
@@ -288,10 +302,24 @@ std::string withoutReturns(std::string s) {
 
 } // namespace
 
-bool mayEditScript(const std::string& file) {
+namespace {
+// A file of the project's own, that doesn't lead out of it.
+bool ownFile(const std::string& file) {
     if ((!file.starts_with("Assets/") && !file.starts_with("Source/")) || file.find('\\') != std::string::npos || file.find('\0') != std::string::npos) return false;
-    if (("/" + file + "/").find("/../") != std::string::npos) return false;
-    return isScript(file);
+    return ("/" + file + "/").find("/../") == std::string::npos;
+}
+} // namespace
+
+bool mayEditScript(const std::string& file) { return ownFile(file) && isScript(file); }
+
+bool mayMakeGraph(const std::string& file) {
+    const std::string name = file.substr(file.find_last_of('/') + 1);
+    return ownFile(file) && file.starts_with("Assets/") && file.ends_with(".flow") && name.size() > 5 && name.front() != '.' && file.find_first_of(":*?\"<>|\n\r\t") == std::string::npos;
+}
+
+bool mayAddScript(const std::string& file) {
+    if (file.ends_with(".flow")) return mayMakeGraph(file);
+    return ownFile(file) && (file.ends_with(".cpp") ? file.starts_with("Source/") : file.starts_with("Assets/") && (file.ends_with(".lua") || file.ends_with(".cs")));
 }
 
 std::string editText(std::string& text, std::string from, std::string to) {
@@ -317,6 +345,26 @@ std::string SceneExecutor::editScript(const Operation& op) {
         it = m_texts.emplace(op.file, *text).first;
     }
     return editText(it->second, op.from, op.to);
+}
+
+std::string Executor::makeGraph(const Operation&) { return "graphs can't be made here"; }
+std::string Executor::addScript(EntityId, const std::string&) { return "scripts can't be given to objects here"; }
+
+std::string SceneExecutor::makeGraph(const Operation& op) {
+    if (!m_look) return Executor::makeGraph(op);
+    const GraphLook look = m_look(op.file, op.to);
+    if (look.error.empty()) m_graphs[op.file] = !look.scriptFile.empty();
+    return look.error;
+}
+
+std::string SceneExecutor::addScript(EntityId, const std::string& file) {
+    constexpr const char* kPart = "it's a node that other graphs use, so it has no script";
+    if (const auto made = m_graphs.find(file); made != m_graphs.end()) return made->second ? "" : kPart;
+    const std::optional<std::string> text = m_read ? m_read(file) : std::nullopt;
+    if (!text) return "there's no such file";
+    if (!file.ends_with(".flow")) return {};
+    const GraphLook look = m_look ? m_look(file, *text) : GraphLook{"graphs can't be read here", {}, {}, {}, 0, false};
+    return !look.error.empty() ? look.error : look.scriptFile.empty() ? kPart : "";
 }
 
 std::vector<ScriptChange> scriptChanges(const Proposal& proposal, const ReadScript& read, int around) {
@@ -431,18 +479,24 @@ ApplyResult apply(const Proposal& proposal, scene::Scene& scene, Executor& execu
         case Operation::Kind::EditScript:
             if (!(error = executor.editScript(op)).empty()) return fail(op.file + ": " + error);
             break;
+        case Operation::Kind::Graph:
+            if (!(error = executor.makeGraph(op)).empty()) return fail(op.file + ": " + error);
+            break;
+        case Operation::Kind::AddScript:
+            if (!(error = executor.addScript(target, op.file)).empty()) return fail(op.file + ": " + error);
+            break;
         }
     }
     return result;
 }
 
-std::string check(const Proposal& proposal, const scene::Scene& scene, scene::PrefabLibrary* prefabs, const ReadScript& read) {
+std::string check(const Proposal& proposal, const scene::Scene& scene, scene::PrefabLibrary* prefabs, const ReadScript& read, const LookAtGraph& look) {
     scene::Scene copy = scene;
-    SceneExecutor executor(copy, prefabs, read);
+    SceneExecutor executor(copy, prefabs, read, look);
     return apply(proposal, copy, executor).error;
 }
 
-std::vector<std::string> describe(const Proposal& proposal, const scene::Scene& scene) {
+std::vector<std::string> describe(const Proposal& proposal, const scene::Scene& scene, const LookAtGraph& look) {
     std::map<std::string, std::string> made; // "as" -> the new object's name
     auto nameOf = [&](const std::string& ref) -> std::string {
         if (ref.starts_with('$')) {
@@ -497,6 +551,28 @@ std::vector<std::string> describe(const Proposal& proposal, const scene::Scene& 
                 if (!text->empty())
                     for (const std::string_view l : linesOf(*text)) lines.push_back(std::format("\t{} {}", sign, l));
             break;
+        case Operation::Kind::Graph: {
+            const GraphLook g = look ? look(op.file, op.to) : GraphLook{};
+            const std::string does = g.scriptFile.empty() ? "a node for other graphs" : "it writes " + g.scriptFile;
+            lines.push_back(std::format("{} {}, {} node{}: {}", g.there ? "Change" : "Make", op.file, g.nodes, g.nodes == 1 ? "" : "s", does));
+            // What's the same from the start and from the end stays; the first line only says that Flow wrote it.
+            const std::string before = g.before.value_or(std::string());
+            const std::vector<std::string_view> a = before.empty() ? std::vector<std::string_view>{} : linesOf(before), b = linesOf(g.script);
+            usize head = a.empty() ? 0 : 1, tail = 0;
+            if (a.empty() && !b.empty() && b[0].find("Written by Flow") != std::string_view::npos) head = 1;
+            const usize first = head;
+            while (!a.empty() && head < a.size() && head < b.size() && a[head] == b[head]) ++head;
+            while (tail + head < a.size() && tail + head < b.size() && a[a.size() - 1 - tail] == b[b.size() - 1 - tail]) ++tail;
+            for (usize i = std::max(first, head - std::min<usize>(head, 2)); i < head; ++i)
+                if (!(b[i].empty() && i == first)) lines.push_back(std::format("\t  {}", b[i]));
+            for (usize i = head; i + tail < a.size(); ++i) lines.push_back(std::format("\t- {}", a[i]));
+            for (usize i = head; i + tail < b.size(); ++i)
+                if (!(b[i].empty() && (i == first || i + 1 == b.size()))) lines.push_back(std::format("\t+ {}", b[i]));
+            for (usize i = b.size() - tail; i < std::min(b.size(), b.size() - tail + 2); ++i)
+                if (!b[i].empty()) lines.push_back(std::format("\t  {}", b[i]));
+            break;
+        }
+        case Operation::Kind::AddScript: lines.push_back(std::format("Add {} to {}", op.file, nameOf(op.target))); break;
         }
     }
     return lines;

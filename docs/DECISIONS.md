@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-431 Assist makes and changes Flow graphs (2026-12-31, TODO 8.8; follows D-044, D-165, D-424, D-426)
+
+* **A Proposal can hold a graph** (`graph`), as the whole text of its file. A graph is short, and a text that's replaced in one place, as in a script, would leave wires that lead nowhere.
+* **It's checked as the editor would write it:** every node, wire and value, and that its script can be written without going over a file that isn't the graph's or was changed by hand. What's wrong goes back
+  to the AI by node, before anyone sees a card.
+* **The card shows the script, not the graph's text:** that's what the game runs, and what one can read. For a change it shows the lines that go and come.
+* **`add_script` gives an object a graph or a script,** in Lua, C# or C++, in the same Proposal. Accepting is one undo step for the graph, its script and the object.
+* **The AI learns the nodes from `get_api`** (`nodes`), which is made from the same list as the panel's menu, so a new engine function is there with nothing written for it.
+* **A graph is sent only when one asks about it,** with the button in the Flow panel, as with scripts (D-424). There's no tool that reads graphs.
+* **The mock provider makes a coin pickup, and writes what's asked as a note,** so the whole way can be tried and tested without a key.
+
 ## D-430 Nodes of one's own in Flow (2026-12-31, TODO 8.8; follows D-426 to D-429)
 
 * **A node is a graph in a file of its own.** Its Input and Output nodes are the pins, and When It Runs is where its steps begin. The file's name is the node's: `Bounce Back.flow` is `own.bounce_back` in a graph.

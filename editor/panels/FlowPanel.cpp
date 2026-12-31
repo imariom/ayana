@@ -317,6 +317,10 @@ void FlowPanel::drawTop(EditorContext& ctx, bool wide) {
         ui::debugRect("flow.watch");
         ImGui::SameLine(0.0f, 10.0f);
     }
+    if (ctx.flow.ask) {
+        drawAsk(ctx);
+        ImGui::SameLine(0.0f, 10.0f);
+    }
     ImGui::SetNextItemWidth(72.0f);
     ImGui::BeginDisabled(locked(ctx));
     {
@@ -576,6 +580,34 @@ void FlowPanel::add(EditorContext& ctx, const NodeKind& kind, const std::string&
     m_canvas.show(id);
     save(ctx, "Add " + kind.title);
     ImGui::CloseCurrentPopup();
+}
+
+// What it should do instead, in one's own words: Assist answers with a Proposal (D-431). The graph is sent only by this.
+void FlowPanel::drawAsk(EditorContext& ctx) {
+    const ThemeMetrics& m = metrics();
+    ImGui::BeginDisabled(locked(ctx));
+    if (ui::iconButton("##ask", icons::kSparkles, m.inputHeight, "Change it with AI: say what it should do", false, true)) ImGui::OpenPopup("##askAssist");
+    ui::debugRect("flow.ask");
+    ImGui::EndDisabled();
+    if (!ui::beginPopup("##askAssist", 320.0f)) return;
+    wrapped("What should this graph do?", colors().textSecondary);
+    char text[512];
+    std::snprintf(text, sizeof text, "%s", m_asking.c_str());
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    const bool enter = ImGui::InputTextWithHint("##wanted", "Such as: wait a second first", text, sizeof text, ImGuiInputTextFlags_EnterReturnsTrue);
+    m_asking = text;
+    ui::debugRect("flow.ask-text");
+    wrapped("You see the change before it's made.", colors().textMuted);
+    const bool send = ui::primaryButton("##send", icons::kSparkles, "Ask Assist", {110.0f, m.inputHeight}) || enter;
+    ui::debugRect("flow.ask-send");
+    if (send && m_asking.find_first_not_of(' ') != std::string::npos) {
+        flush(ctx);
+        if (const std::string why = ctx.flow.ask(m_path, flow::write(m_graph), m_asking); !why.empty()) tell(why);
+        else m_asking.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ui::endPopup();
 }
 
 // Its name, and then the selected nodes are one, in a file of its own.

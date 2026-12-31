@@ -108,6 +108,7 @@ private:
     char m_input[4096] = {};
     bool m_focusInput = false;
     bool m_scrollToEnd = false;
+    int m_atEnd = 0; // frames that it has been there
     usize m_seenEntries = 0;
     usize m_seenText = 0;
     bool m_reduceMotion = false;
