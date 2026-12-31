@@ -32,9 +32,9 @@ struct RenderStats {
     u64 virtualBytes = 0;        // of the GPU's memory that virtual meshes take, with the levels they've needed
     u32 tracedObjects = 0, tracedTriangles = 0; // what rays go through (D-385); 0: nothing is traced
     // Fluid particles (D-294), as the GPU last told (some frames ago), of the first fluid: how many there are, how many are
-    // in its basin, and the highest and the lowest of them.
+    // in its basin, the highest and the lowest of them, and how far above the floor they are on average: half as deep as still water is.
     u32 fluidParticles = 0, fluidInside = 0;
-    float fluidTop = 0.0f, fluidBottom = 0.0f;
+    float fluidTop = 0.0f, fluidBottom = 0.0f, fluidMiddle = 0.0f;
 };
 
 // Simple forward renderer. Each view is a list of passes (PassList.h), which are in src/passes, a file each:

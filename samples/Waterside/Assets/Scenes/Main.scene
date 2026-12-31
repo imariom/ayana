@@ -69,49 +69,109 @@ entity 77df661f3946d775351c99750bad3ae4 {
 
 entity d0b42acd638844b0e3ac29c63fb9634a {
   EntityInfo { name "Basin Floor" }
-  Transform { position (10 0.1 -2) rotation (0 0 0 1) scale (2.4 0.2 2.4) }
+  Transform { position (10 0.12 -2) rotation (0 0 0 1) scale (2.4 0.2 2.4) }
   MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
   Collider3D { size (1 1 1) }
 }
 
 entity 0a796385ccd525a61992fe881b7252f3 {
   EntityInfo { name "Basin North" }
-  Transform { position (10 0.65 -3.1) rotation (0 0 0 1) scale (2.4 0.9 0.2) }
+  Transform { position (10 0.67 -3.1) rotation (0 0 0 1) scale (2.4 0.9 0.2) }
   MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
   Collider3D { size (1 1 1) }
 }
 
 entity 187b65f6fcbd069f33e862d851ce36ec {
   EntityInfo { name "Basin South" }
-  Transform { position (10 0.65 -0.9) rotation (0 0 0 1) scale (2.4 0.9 0.2) }
+  Transform { position (10 0.67 -0.9) rotation (0 0 0 1) scale (2.4 0.9 0.2) }
   MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
   Collider3D { size (1 1 1) }
 }
 
 entity bc994f3c1d4171e40bc0f4cd2bce3b2d {
   EntityInfo { name "Basin West" }
-  Transform { position (8.9 0.65 -2) rotation (0 0 0 1) scale (0.2 0.9 2) }
+  Transform { position (8.9 0.67 -2) rotation (0 0 0 1) scale (0.2 0.9 2) }
   MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
   Collider3D { size (1 1 1) }
 }
 
 entity 66c6a6d0b4c4e94716c0b1e9856e58dc {
   EntityInfo { name "Basin East" }
-  Transform { position (11.1 0.65 -2) rotation (0 0 0 1) scale (0.2 0.9 2) }
+  Transform { position (11.1 0.67 -2) rotation (0 0 0 1) scale (0.2 0.9 2) }
   MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
   Collider3D { size (1 1 1) }
 }
 
 entity 6b78d49ca311e85ce8f42dc99bb9c741 {
   EntityInfo { name "Water" }
-  Transform { position (10 0.2 -2) rotation (0 0 0 1) scale (1 1 1) }
-  Fluid { basin (2 0.9 2) maxParticles 50000 particleSize 0.018 pourRate 8000 spout (-0.4 1.9 0.3) spoutRadius 0.18 pourVelocity (0.8 -3 0) color (0.25 0.55 0.75) }
+  Transform { position (10 0.22 -2) rotation (0 0 0 1) scale (1 1 1) }
+  Fluid { basin (2 0.9 2) maxParticles 50000 particleSize 0.018 pourRate 3000 spout (-0.4 1.9 0.3) spoutRadius 0.13 pourVelocity (0.8 -3 0) color (0.25 0.55 0.75) colliders true }
 }
 
 entity 74b29840ba25b8a90aa6ccb7425e9fbe {
   EntityInfo { name "Spout" }
-  Transform { position (9.25 2.2 -1.7) rotation (0 0 0 1) scale (0.5 0.12 0.12) }
+  Transform { position (9.25 2.22 -1.7) rotation (0 0 0 1) scale (0.5 0.12 0.12) }
   MeshRenderer { mesh Cube material { baseColor (0.62 0.6 0.56) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 6be168c65dee1427264883eadcf4faa3 {
+  EntityInfo { name "Bucket" }
+  Transform { position (9.75 1.37 -1.7) rotation (0 0 0 1) scale (1 1 1) }
+  Scripts { entries [ { id 3bf90df7d7d6ddf8afa5113e77c9c561 language Lua path @9927258938afdf531ca33d3f71b11d84 "Scripts/bucket.lua" className "" enabled true properties [ ] } ] }
+}
+
+entity 261e3db0a5b27da9323b2bd6e099f61b {
+  parent 6be168c65dee1427264883eadcf4faa3
+  EntityInfo { name "Bucket Floor" }
+  Transform { position (0 -0.27 0) rotation (0 0 0 1) scale (0.68 0.04 0.68) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 0f43a82e9d337b29970f36fa6b4dedf1 {
+  parent 6be168c65dee1427264883eadcf4faa3
+  EntityInfo { name "Bucket West" }
+  Transform { position (-0.32 0 0) rotation (0 0 0 1) scale (0.04 0.5 0.68) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 0900c7f8c83ade51a849d6fda1105b9f {
+  parent 6be168c65dee1427264883eadcf4faa3
+  EntityInfo { name "Bucket East" }
+  Transform { position (0.32 0 0) rotation (0 0 0 1) scale (0.04 0.5 0.68) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 7603d90918dd4226eddbe56df2a94f36 {
+  parent 6be168c65dee1427264883eadcf4faa3
+  EntityInfo { name "Bucket North" }
+  Transform { position (0 0 -0.32) rotation (0 0 0 1) scale (0.6 0.5 0.04) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity cd9b5975cd5a0e91b5840b1aaf082b78 {
+  parent 6be168c65dee1427264883eadcf4faa3
+  EntityInfo { name "Bucket South" }
+  Transform { position (0 0 0.32) rotation (0 0 0 1) scale (0.6 0.5 0.04) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 934bd89ccaf0ebf37d0b503a6326659b {
+  EntityInfo { name "Post North" }
+  Transform { position (9.75 0.82 -2.1) rotation (0 0 0 1) scale (0.08 1.2 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.95 } }
+  Collider3D { size (1 1 1) }
+}
+
+entity 854a899d5f25aaa4151737fe9038f024 {
+  EntityInfo { name "Post South" }
+  Transform { position (9.75 0.82 -1.3) rotation (0 0 0 1) scale (0.08 1.2 0.08) }
+  MeshRenderer { mesh Cube material { baseColor (0.45 0.3 0.16) roughness 0.95 } }
   Collider3D { size (1 1 1) }
 }
 

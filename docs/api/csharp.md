@@ -988,6 +988,7 @@ Fluid particles (TODO 4.19, D-294): water poured from a spout into a basin, tens
 | `SpoutRadius` | `float` | get, set |  |
 | `PourVelocity` | `Vector3` | get, set |  |
 | `Color` | `Vector3` | get, set |  |
+| `Colliders` | `bool` | get, set |  |
 
 ### Foliage
 

@@ -182,7 +182,7 @@ Last checked against the code on 2026-12-31.
 | GPU particles | Hundreds of thousands, bouncing off the scene | D-287 | Light from lamps; shadows |
 | Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |
-| Water and fluids | Lakes that ripple, with foam at their shores and behind what moves, and liquid that pours | D-294, D-443, [Waterside](docs/samples/waterside.md) | Floating bodies; spray; fluids meeting colliders |
+| Water and fluids | Lakes that ripple, with foam at their shores and behind what moves, and liquid that pours, fills cups and tips out | D-294, D-443, D-444, [Waterside](docs/samples/waterside.md) | Floating bodies; spray; fluids meeting models and landscapes |
 | Hair | Tens of thousands of strands | D-295, [Breeze](docs/samples/breeze.md) | Shadows on and from hair; meeting the body |
 | Cutscenes | Cameras, movement, animation, sound and events on a timeline | D-365, [Threshold](docs/samples/threshold.md) | |
 

@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-444 Fluids that meet colliders, and keep their depth (2027-01-01, TODO 9.2 b; follows D-294)
+
+* **Fluid's Meets Colliders,** off by default. The water then flows around and rests on what has a Collider 3D in its basin: a Box, a Sphere or a Capsule, still or moving, up to 64 of them (the nearest to its middle). Triggers aren't met, nor are Convex,
+  Mesh and Terrain colliders: a cup is made of boxes.
+* **The basin is where the water can be,** as before. For water that runs over a floor, make it as large as the place. What only touches its edge, such as the walls built around it, isn't met: the basin keeps the water off it, and drops would stand on
+  its rim.
+* **Nothing goes through a thin or a moving wall.** Each solid is kept with where it was a frame ago, and a particle's way is followed in the solid's own space, so it stops at the face it came to and slides along it. A wall 0.02 thick holds. What moves
+  pushes the water: a bucket carries it, and tips it out. Water doesn't push back.
+* **Fixed: water sank into one flat layer.** One step of four rounds a frame couldn't carry a deep basin's weight, so 50,000 particles ended at the height of the floor. D-294's "settled, its top 0.47 above its floor" had measured the last drops
+  still falling. Now each frame has steps of about 1/180 s (4 at most) with two rounds each, and they settle 0.57 deep, where filling it exactly would be 0.58. Existing fluids stand deeper than they did. The renderer's numbers have the average height
+  now, which the tests check.
+* **Cost** on an M5, Release, 50,000 particles: 3.8 ms a frame to move them (3.2 ms before the fix, measured the same way), 3.9 ms with 8 colliders, 5.4 ms with 64.
+* Not done: Convex, Mesh and Terrain colliders, and bodies that float in a Fluid.
+
 ## D-443 Foam on water (2026-12-31, TODO 9.2 a; follows D-294)
 
 * **Water 3D's Foam,** 0 by default, so existing lakes look as they did. **Foam Width** says how far it reaches from a shore, and **Foam Time** how long it stays behind what moves.
@@ -6151,7 +6165,7 @@ The old note that the SVGs avoid filters no longer holds, and programs that igno
   shaded from the normals of the blurred distances (the sun, the sky in it by Fresnel, the water's color) over the
   scene, which hides it where the scene's depth is nearer (the scene pass keeps its depth when there are fluids).
 * **Measured** on an Apple M5, Release, 1280 x 720: 50,000 particles poured into a basin, 4.6 ms a frame to move them and
-  3.2 ms to draw their surface. All of them end in the basin, settled, its top 0.47 above its floor (the renderer
+  3.2 ms to draw their surface. All of them end in the basin. (It said "settled, its top 0.47 above its floor"; they weren't, see D-444.) (The renderer
   reports how many, how many are in their basin, and the highest and lowest, a few frames late).
 * Tested: the lake is still until something goes in, waves spread from there and die down, and it's drawn see-through
   (no GPU); a pour of 6,000 stays in its basin, on its floor, below its rim, and shows in its color (Metal and Vulkan).

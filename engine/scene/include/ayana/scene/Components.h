@@ -1713,6 +1713,8 @@ struct Fluid {
     math::vec3 pourVelocity{0.0f, -3.0f, 0.0f};
     AYANA_FIELD(Color)
     math::vec3 color{0.2f, 0.45f, 0.65f};
+    AYANA_FIELD(DisplayName = "Meets Colliders", Tooltip = "It flows around and rests on what has a Collider 3D (Box, Sphere or Capsule) in the basin, still or moving: up to 64 of them. Make the basin as large as the place it may flow in")
+    bool colliders = false;
     // While it runs (runtime): how many there are, how many start this frame, and a new generation when it starts again.
     AYANA_IGNORE()
     u32 active = 0, emit = 0, generation = 0;

@@ -112,3 +112,46 @@ TEST_CASE("water: foam where something stands in it, and left behind what moves;
     look();
     CHECK(seen(-1, -2).x < before * 0.3f); // Foam Time later it's all but gone
 }
+
+TEST_CASE("fluid: which colliders it meets: solid ones in its basin, not the walls around it, only when it's asked to (D-444)") {
+    scene::Scene s;
+    const EntityId water = s.create("Water");
+    s.set(water, scene::Fluid{.basin = {2, 1, 2}, .spout = {0, 1.8f, 0}});
+    const auto put = [&](const char* name, math::vec3 at, math::vec3 scale, scene::Collider3D c) {
+        const EntityId e = s.create(name);
+        s.transform(e).position = at;
+        s.transform(e).scale = scale;
+        s.set(e, c);
+        return e;
+    };
+    put("Wall", {-1.1f, 0.5f, 0}, {0.2f, 1, 2}, {});     // the basin's own: it touches its edge
+    put("Floor", {0, -0.1f, 0}, {2.4f, 0.2f, 2.4f}, {}); // and its floor
+    put("Far", {5, 0, 0}, {1, 1, 1}, {});
+    put("Trigger", {0, 0.5f, 0}, {1, 1, 1}, {.sensor = true});
+    put("Mesh", {0, 0.5f, 0}, {1, 1, 1}, {.shape = scene::ColliderShape3D::Mesh});
+    const EntityId crate = put("Crate", {0.5f, 0.3f, 0}, {0.4f, 0.2f, 0.6f}, {.offset = {0, 1, 0}});
+    s.transform(crate).rotation = math::quat::fromAxisAngle({0, 0, 1}, math::radians(90.0f));
+    const EntityId pill = put("Pill", {0, 0.4f, 0.5f}, {0.5f, 0.5f, 0.5f}, {.shape = scene::ColliderShape3D::Capsule, .radius = 0.4f, .height = 2.0f});
+    s.update(1.0f / 60.0f); // it pours
+    render::RenderWorld world;
+    s.buildRenderWorld(world);
+    REQUIRE(world.fluids.size() == 1);
+    CHECK(world.fluids[0].solids.empty());
+    s.get<scene::Fluid>(water)->colliders = true;
+    world.clear();
+    s.buildRenderWorld(world);
+    REQUIRE(world.fluids[0].solids.size() == 2);
+    const auto& met = world.fluids[0].solids;
+    const auto& box = met[0].id == crate.bits() ? met[0] : met[1];
+    const auto& round = met[0].id == crate.bits() ? met[1] : met[0];
+    CHECK(box.id == crate.bits());
+    CHECK(box.radius == 0.0f);
+    CHECK(box.half.x == doctest::Approx(0.2f));
+    CHECK(box.half.z == doctest::Approx(0.3f));
+    // Turned a quarter round z, what's above it in its own space is on its left: its middle is 0.2 to the left of its place.
+    const math::vec4 middle{0.3f, 0.3f, 0, 1};
+    for (int a = 0; a < 3; ++a) CHECK(math::dot(box.toLocal[a], middle) == doctest::Approx(0.0f).epsilon(0.001));
+    CHECK(round.id == pill.bits());
+    CHECK(round.radius == doctest::Approx(0.2f));
+    CHECK(round.half.y == doctest::Approx(0.3f)); // 1 from end to end, less its round ends
+}

@@ -696,6 +696,46 @@ void Scene::update(float dt, bool simulate, bool particles) {
     });
 }
 
+void Scene::fluidSolids(EntityId id, render::FluidDraw& out) const {
+    std::vector<std::pair<float, render::FluidSolid>> found;
+    const vec3 middle = (out.low + out.high) * 0.5f;
+    const_cast<ecs::World&>(m_world).view<Collider3D>().each([&](EntityId other, const Collider3D& c) { // only read
+        if (!c.enabled || c.sensor || other == id || !isActiveInHierarchy(other)) return;
+        const bool box = c.shape == ColliderShape3D::Box, ball = c.shape == ColliderShape3D::Sphere;
+        if (!box && !ball && c.shape != ColliderShape3D::Capsule) return;
+        const mat4 m = worldMatrix(other);
+        const vec3 scale{length(m.cols[0].xyz()), length(m.cols[1].xyz()), length(m.cols[2].xyz())};
+        if (scale.x < 1e-6f || scale.y < 1e-6f || scale.z < 1e-6f) return;
+        const vec3 at = transformPoint(m, c.offset);
+        render::FluidSolid s;
+        s.id = other.bits();
+        vec3 around{}; // half of the box around it, along the world's axes
+        if (box) {
+            s.half = vec3(c.size.x * scale.x, c.size.y * scale.y, c.size.z * scale.z) * 0.5f;
+        } else {
+            s.radius = std::max(c.radius * (ball ? std::max({scale.x, scale.y, scale.z}) : std::max(scale.x, scale.z)), 1e-4f);
+            s.half.y = ball ? 0.0f : std::max(0.5f * c.height * scale.y - s.radius, 0.0f);
+            around = vec3(s.radius);
+        }
+        const float halves[] = {s.half.x, s.half.y, s.half.z}, scales[] = {scale.x, scale.y, scale.z};
+        for (int a = 0; a < 3; ++a) {
+            const vec3 axis = m.cols[a].xyz() / scales[a];
+            s.toLocal[a] = vec4(axis, -dot(axis, at));
+            around += vec3{std::abs(axis.x), std::abs(axis.y), std::abs(axis.z)} * halves[a];
+        }
+        const vec3 low = at - around, high = at + around;
+        // What only touches the basin's edge, such as the walls built around it, isn't met: the basin keeps the water off it already.
+        const vec3 inLow = out.low + vec3(out.radius), inHigh = out.high - vec3(out.radius);
+        if (low.x > inHigh.x || low.y > inHigh.y || low.z > inHigh.z || high.x < inLow.x || high.y < inLow.y || high.z < inLow.z) return;
+        found.push_back({length(math::max(math::max(low - middle, middle - high), vec3{})), s});
+    });
+    if (found.size() > render::FluidSolid::kMost) { // the nearest to its middle
+        std::ranges::stable_sort(found, {}, [](const auto& f) { return f.first; });
+        found.resize(render::FluidSolid::kMost);
+    }
+    for (const auto& [away, s] : found) out.solids.push_back(s);
+}
+
 void Scene::waterSolids(EntityId id, const Water3D& w, u32 n, std::vector<float>& sunk, std::vector<u8>& stands) const {
     const mat4 world = worldMatrix(id);
     const vec3 middle = world.cols[3].xyz();
@@ -1287,7 +1327,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             d.radius = std::clamp(f->particleSize, 0.005f, 0.2f);
             d.dt = f->dt;
             d.color = {srgbToLinear(f->color.x), srgbToLinear(f->color.y), srgbToLinear(f->color.z)};
-            out.fluids.push_back(d);
+            if (f->colliders) fluidSolids(id, d);
+            out.fluids.push_back(std::move(d));
         }
         if (const PixelWorld* p = get<PixelWorld>(id); p && p->enabled && !p->cells.empty()) {
             const mat4 w = worldMatrix(id);

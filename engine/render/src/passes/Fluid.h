@@ -33,6 +33,7 @@ private:
         rhi::BufferHandle position, predicted, velocity, cellCount, cellStart, sorted, placed, lambdas, deltas, stats, ordered;
         rhi::DescriptorSetHandle simSet, sphereSet;
         u64 simulated = ~0ull;
+        std::unordered_map<u64, FluidSolid> before; // where what it meets was the last time it moved
         u32 sphereOffset = 0; // this view's Surface uniforms
     };
     State& stateOf(const FluidDraw& f);

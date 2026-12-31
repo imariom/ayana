@@ -218,6 +218,15 @@ struct ClothDraw {
 };
 
 // Fluid particles (TODO 4.19, D-294): kept on the GPU by `id`, moved there; `emit` start this frame at the spout.
+// Something solid that a fluid meets (D-444): a box, or a capsule along its own Y (a ball is one without a length).
+struct FluidSolid {
+    static constexpr usize kMost = 64;
+    u64 id = 0;
+    math::vec4 toLocal[3]{}; // the world to its own space, without a scale: each row's axis, and in w how far along it the world's middle is
+    math::vec3 half{};       // a box: half its size; a capsule: y, half the line its ends are around
+    float radius = 0.0f;     // a capsule's; 0: a box
+};
+
 struct FluidDraw {
     u64 id = 0;
     u32 generation = 0; // changed: it starts again, empty
@@ -229,6 +238,7 @@ struct FluidDraw {
     float radius = 0.03f;
     float dt = 0.0f;
     math::vec3 color{0.2f, 0.45f, 0.65f};
+    std::vector<FluidSolid> solids; // what it meets, kMost at most
 };
 
 // A simulated pixel world (TODO 4.23, D-298): its cells' colors, kept on the GPU by `id` as one texture, and the chunks

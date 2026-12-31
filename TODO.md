@@ -1052,14 +1052,14 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - [x] b. Right-to-left and complex scripts: joined and combined letters, lines that run either way, fonts found for what a font lacks, carets and selections that follow (D-441)
   - [x] c. Color emoji, from a font the game brings: both of the ways fonts keep them, untinted, one step for the caret (D-442)
 
-- [ ] **9.2 Water: foam, and fluids that meet colliders** `[3D]` `[L]`
+- [x] **9.2 Water: foam, and fluids that meet colliders** `[3D]` `[L]`
   - Why: shores that look alive, and liquid that fills a cup
-  - Current state: Water 3D and Fluid (D-294), foam on Water 3D (D-443)
+  - Current state: done (D-443, D-444)
   - Done when: foam shows at a shore and behind what moves, and a poured fluid stays in a cup made of colliders
   - Depends on: none
   - Approach: foam kept on the water's own grid; colliders as distances in the fluid's shaders
   - [x] a. Foam: around what stands in the water, along any shore, and behind what moves (D-443)
-  - [ ] b. Fluids and colliders
+  - [x] b. Fluids and colliders: boxes, balls and capsules, still or moving; a deep basin no longer sinks into a flat layer (D-444)
 
 - [ ] **9.3 Weather: tracks in snow, drops on windows, weather in 2D** `[2D]` `[3D]` `[M]`
   - Why: a world that reacts to its weather
