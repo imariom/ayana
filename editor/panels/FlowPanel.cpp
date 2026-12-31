@@ -1,5 +1,6 @@
 #include "FlowPanel.h"
 
+#include "../app/CodeTheme.h"
 #include "../app/FlowWatch.h"
 #include "flow/FlowOwn.h"
 
@@ -985,6 +986,7 @@ void FlowPanel::drawVariables(EditorContext& ctx) {
 void FlowPanel::drawCode(EditorContext& ctx) {
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
+    const CodePalette& k = codeColors(); // as in the Code panel
     ImGui::BeginGroup();
     const std::filesystem::path file = ctx.flow.look ? ctx.flow.look(m_path, m_graph).script : std::filesystem::path();
     if (ui::secondaryButton("##openCode", icons::kFileCode, "Open", {76.0f, m.inputHeight}, file.empty() || !ctx.openFile)) ctx.openFile(file.string());
@@ -998,13 +1000,13 @@ void FlowPanel::drawCode(EditorContext& ctx) {
     } else {
         ImGui::TextColored(c.statusError.vec4(), "%s", "Not written: see Settings");
     }
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, c.bgInput.vec4());
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, k.background.vec4());
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, m.radiusButton);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.0f, 8.0f});
     ImGui::BeginChild("##code", {0.0f, 0.0f}, ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
-    ImFont* font = fonts().mono;
+    ImFont* font = fonts().code;
     const float fs = m.fontCaption + 1.0f, letter = ui::textSize(font, fs, "0").x, row = std::round(fs * 1.55f);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     usize longest = 0;
@@ -1036,22 +1038,22 @@ void FlowPanel::drawCode(EditorContext& ctx) {
         const float y = at.y + row * static_cast<float>(i);
         if (y + row < lo.y || y > hi.y) continue;
         const int number = static_cast<int>(i) + 1, node = m_script.nodeAt(number);
-        if (node && m_canvas.selected.contains(node)) dl->AddRectFilled({lo.x, y}, {hi.x, y + row}, c.codeSelection.u32());
-        else if (number == under && node) dl->AddRectFilled({lo.x, y}, {hi.x, y + row}, c.codeLine.u32());
+        if (node && m_canvas.selected.contains(node)) dl->AddRectFilled({lo.x, y}, {hi.x, y + row}, k.selection.u32());
+        else if (number == under && node) dl->AddRectFilled({lo.x, y}, {hi.x, y + row}, k.line.u32());
         const float ty = y + (row - fs) * 0.5f;
         const std::string digits = std::to_string(number);
-        ui::drawText(dl, font, fs, {at.x + letter * (3.0f - static_cast<float>(digits.size())), ty}, c.textMuted.u32(), digits);
+        ui::drawText(dl, font, fs, {at.x + letter * (3.0f - static_cast<float>(digits.size())), ty}, k.lineNumber.u32(), digits);
         const std::string& line = m_lines[i];
         const auto part = [&](int a, int b, const Color& color) {
             if (b > a) dl->AddText(font, fs, {at.x + gutter + letter * static_cast<float>(a), ty}, color.u32(), line.data() + a, line.data() + b);
         };
         int done = 0;
         for (const CodeSpan& s : m_colors.of(m_lines, static_cast<int>(i))) {
-            part(done, s.from, c.textPrimary);
+            part(done, s.from, k.text);
             part(s.from, s.to, CodePanel::tokenColor(s.token));
             done = s.to;
         }
-        part(done, static_cast<int>(line.size()), c.textPrimary);
+        part(done, static_cast<int>(line.size()), k.text);
         ui::debugRect(std::format("flow.code.{}", number), {at.x + gutter, y}, {at.x + gutter + letter * static_cast<float>(line.size()), y + row});
     }
     ImGui::EndChild();

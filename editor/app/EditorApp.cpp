@@ -1,5 +1,7 @@
 #include "EditorApp.h"
 
+#include "CodeTheme.h"
+
 #include "BuiltinAssets.h"
 
 #include "../panels/AssetsPanel.h"
@@ -1263,6 +1265,8 @@ void EditorApp::frame(f32 dt) {
     updateTrail();
 
     // UI
+    setCodeFont(m_ctx.codeLook.font);
+    setCodeTheme(m_ctx.codeLook.theme);
     m_imgui->newFrame();
     if (m_options.debugDragSplitter) debugDragSplitter(m_timer.frameIndex());
     if (m_options.debugPaint) debugPaint(m_timer.frameIndex());

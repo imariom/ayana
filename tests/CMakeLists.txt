@@ -326,7 +326,7 @@ foreach(_check palette topbar tabs inspector context sliders preferences menus f
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # What people do in the panels, with the mouse (checks/WorkflowChecks.cpp, D-326).
-foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior flow-files flow flow-watch flow-own flow-assist scroll-files code code-search code-assist maps tile-grids spine shapes)
+foreach(_check scene-editing first-steps browse engine-assets about asset-info move-assets edit-files create-all shortcuts console-search shading git packages extensions graph assist-type project-settings scroll-tabs cutscene ground material-graph behavior flow-files flow flow-watch flow-own flow-assist scroll-files code-look code code-search code-assist maps tile-grids spine shapes)
     ayana_editor_check(${_check} ${PROJECT_SOURCE_DIR}/samples/Sandbox --size 1440x900)
 endforeach()
 # The package of the Workbench sample: its panel and its Inspector section (D-409).
@@ -427,11 +427,14 @@ if(TARGET ayana-editor)
         editor/test_game_mouse.cpp
         editor/test_code_buffer.cpp
         editor/test_code_help.cpp
+        editor/test_code_look.cpp
         editor/test_code_search.cpp
         editor/test_shader_graph.cpp
         editor/test_shader_reload.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Recovery.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/Layouts.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/Theme.cpp
+        ${PROJECT_SOURCE_DIR}/editor/app/CodeTheme.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/UiKinds.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/AssistApply.cpp
         ${PROJECT_SOURCE_DIR}/editor/app/BuiltinAssets.cpp

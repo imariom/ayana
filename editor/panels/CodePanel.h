@@ -183,6 +183,7 @@ private:
     void setLanguage(File& f, CodeLanguage language, bool chosen);
     CodeLanguage languageForHelp(const File& f) const;
     static int widthOf(std::string_view line, int tab); // in letters
+    static float textTop(ImFont* font, float size, float middle); // where a line of it goes so that its capitals and digits are in the middle
 
     // --- The map, and the size of the letters (D-422; CodePanelMap.cpp) ---
     float mapWidth(const EditorContext& ctx, float room) const;

@@ -78,22 +78,24 @@ void CodePanel::drawFoot(File& f) {
         return std::pair{click, over};
     };
 
-    // At the left: how many mistakes there are.
+    // At the left: how many mistakes there are. Each number has room for three digits, so nothing moves as they come and go.
     const auto errors = static_cast<usize>(std::ranges::count_if(f.problems, [](const CodeProblem& p) { return p.error; }));
-    const std::string e = std::to_string(errors), w = std::to_string(f.problems.size() - errors);
-    const float ew = ui::textSize(font, m.fontCaption, e).x, ww = ui::textSize(font, m.fontCaption, w).x;
-    const float icon = m.fontCaption + 1.0f, room = 6.0f + icon + 4.0f + ew + 8.0f + icon + 4.0f + ww + 6.0f;
+    const float icon = m.fontCaption + 1.0f, digits = std::ceil(ui::textSize(font, m.fontCaption, "000").x);
+    constexpr float kEdge = 6.0f, kGap = 5.0f;
+    const float room = std::round(kEdge * 2.0f + (icon + digits) * 2.0f + kGap * 3.0f);
     const auto [toProblems, overProblems] = button("##problems", from.x, room, "Errors and warnings in this file");
     if (toProblems) openPick(f, Pick::Problems);
-    const float ty = std::round(y + (high - m.fontCaption) * 0.5f - 1.0f), cy = y + high * 0.5f;
-    float x = from.x + 6.0f;
-    const auto count = [&](const char* glyph, const std::string& n, float nw, bool any, const Color& color) {
-        ui::drawIcon(dl, glyph, {x + icon * 0.5f, cy}, icon, (any ? color : c.textMuted).u32());
-        ui::drawText(dl, font, m.fontCaption, {x + icon + 4.0f, ty}, (any || overProblems ? c.textPrimary : c.textMuted).u32(), n);
-        x += icon + 4.0f + nw + 8.0f;
+    const float cy = y + high * 0.5f;
+    const float ty = textTop(font, m.fontCaption, cy);
+    float x = from.x + kEdge;
+    const auto count = [&](const char* id, const char* glyph, usize n, const Color& color) {
+        ui::drawIcon(dl, glyph, {x + icon * 0.5f, cy}, icon, (n ? color : c.textMuted).u32());
+        ui::drawText(dl, font, m.fontCaption, {x + icon + kGap, ty}, (n || overProblems ? c.textPrimary : c.textMuted).u32(), n < 1000 ? std::to_string(n) : "1k+");
+        ui::debugRect(id, {x, y}, {x + icon + kGap + digits, y + high});
+        x += icon + kGap + digits + kGap;
     };
-    count(icons::kCircleX, e, ew, errors > 0, c.statusError);
-    count(icons::kTriangleAlert, w, ww, f.problems.size() > errors, c.statusWarning);
+    count("code.foot.errors", icons::kCircleX, errors, c.statusError);
+    count("code.foot.warnings", icons::kTriangleAlert, f.problems.size() - errors, c.statusWarning);
 
     // At the right: where the cursor is, and how the file is written. When it's narrow, the first ones go.
     const CodePos p = t.main().head;

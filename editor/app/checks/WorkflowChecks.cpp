@@ -24,6 +24,9 @@
 #include <ayana/core/Paths.h>
 #include <ayana/scene/Animation2D.h>
 
+#include "../CodeTheme.h"
+#include "../Fonts.h"
+
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -83,7 +86,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
 
 } // namespace
 
@@ -583,6 +586,97 @@ void EditorApp::debugWorkflow() {
         w.then(40, [expect, rowY] { expect(rowY() == before, "the files stay where they were scrolled to"); });
         w.then(1, [] { ImGui::GetIO().AddMousePosEvent(900.0f, 300.0f); });
         w.then(90, [expect, rowY] { expect(rowY() == before, "and when the mouse has left"); }); // longer than the folders take to be read again
+    }
+    if (name == "code-look") { // the Code panel's tabs, its counts and what Preferences > Code Editor sets (D-433)
+        static float wideCounts = 0.0f, high = 0.0f;
+        const auto file = [this](const std::string& f) { return m_project->root / "Assets/Scripts" / f; };
+        const auto pick = [click](const char* row, const char* item) {
+            w.then(2, [row] { if (const ui::DebugRect* r = w.find(std::string("pref.") + row)) ImGui::GetIO().AddMousePosEvent(r->min.x + 60.0f, (r->min.y + r->max.y) * 0.5f); });
+            w.then(3, [] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, true); });
+            w.then(3, [] { ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false); });
+            w.then(8, [] {});
+            click(std::string("combo.") + item);
+            w.then(6, [] {});
+        };
+        w.then(1, [this, file] {
+            for (int i = 0; i < 14; ++i) std::ofstream(file(std::format("look_{}.lua", i))) << "local value = " << i << "\nprint(value)\n";
+            std::string wrong;
+            for (int i = 0; i < 140; ++i) wrong += std::format("nothing_{}.x = 1\n", i);
+            std::ofstream(file("wrong.lua")) << wrong;
+            requestLayout("Scripting");
+        });
+        w.then(10, [this, expect, file] {
+            const auto selected = [this](std::string_view id) { return std::ranges::any_of(m_panels, [&](const auto& p) { return p->id() == id && p->open && p->tabSelected(); }); };
+            expect(selected("Code") && selected("FileSystem") && selected("Console") && selected("Assist"), "Scripting shows the code, the files, the Console and Assist");
+            for (int i = 0; i < 14; ++i) m_codePanel->openFile(file(std::format("look_{}.lua", i)));
+        });
+        const auto joined = [expect](const std::string& tab, const std::string& what) {
+            w.then(8, [expect, tab, what] {
+                const ui::DebugRect *t = w.find("code.tab." + tab), *text = w.find("code.text"), *strip = w.find("code.tabs");
+                expect(t && text && strip && t->max.y == text->min.y && strip->max.y == text->min.y, what + ": nothing between the tab and its text");
+                expect(t && strip && t->min.x >= strip->min.x && t->max.x <= strip->max.x, what + ": the shown file's tab is in view");
+            });
+        };
+        joined("look_13.lua", "the last of many");
+        w.then(1, [this, file] { m_codePanel->openFile(file("look_0.lua")); });
+        joined("look_0.lua", "the first again");
+        click("code.tab.look_1.lua");
+        joined("look_1.lua", "chosen with the mouse");
+        click("code.close.look_1.lua");
+        w.then(8, [this, expect] { expect(m_codePanel->files() == 13 && !w.find("code.tab.look_1.lua"), "closing one leaves the others"); });
+        // The counts: in one row, where they were, however many there are.
+        w.then(2, [expect] {
+            const ui::DebugRect *e = w.find("code.foot.errors"), *n = w.find("code.foot.warnings"), *all = w.find("code.foot.problems");
+            expect(e && n && all && e->min.y == n->min.y && e->max.y == n->max.y && e->max.x < n->min.x && n->max.x <= all->max.x, "errors and warnings are in one row");
+            if (all) wideCounts = all->max.x - all->min.x;
+        });
+        w.then(1, [this, file] { m_codePanel->openFile(file("wrong.lua")); });
+        w.until([this] { return m_codePanel->problems() >= 100; });
+        w.then(6, [this, expect] {
+            const ui::DebugRect* all = w.find("code.foot.problems");
+            expect(m_codePanel->problems() >= 100 && all && all->max.x - all->min.x == wideCounts, "and take the same room with three digits");
+        });
+        // Preferences: at once, in what's open.
+        w.then(1, [this] {
+            m_codePanel->openFile(m_project->root / "Assets/Scripts/look_0.lua");
+            openPreferences(4);
+        });
+        w.then(10, [] { if (const ui::DebugRect* l = w.find("code.line-1")) high = l->max.y - l->min.y; });
+        pick("Editor theme", "Gruvbox Light");
+        w.then(1, [this, expect] { expect(m_ctx.codeLook.theme == "gruvbox-light" && codeColors().background.u32() == Color::hex(0xFBF1C7).u32() && colors().bgInput.u32() != codeColors().background.u32(), "the code has a theme of its own, at once"); });
+        pick("Cursor style", "block-outline");
+        pick("Cursor animation", "expand");
+        w.then(1, [this, expect] { expect(m_ctx.codeLook.cursor == CodeCursorStyle::BlockOutline && m_ctx.codeLook.motion == CodeCursorMotion::Expand, "the cursor's style and animation"); });
+        pick("Font size", "15");
+        w.then(4, [this, expect] {
+            const ui::DebugRect* l = w.find("code.line-1");
+            expect(m_ctx.codeLook.size == 15.0f && l && l->max.y - l->min.y > high, "a larger font makes the lines higher");
+            m_ctx.codeLook.lineHeight = 2.0f;
+            m_ctx.codeLook.font = "No Such Font";
+        });
+        w.until([] { return codeFontState() == CodeFontState::Missing; });
+        w.then(4, [this, expect] {
+            const ui::DebugRect* l = w.find("code.line-1");
+            expect(l && std::abs(l->max.y - l->min.y - 30.0f) < 0.5f, "the line height is the one that's set");
+            expect(codeFontState() == CodeFontState::Missing && fonts().code == fonts().mono, "a font that isn't here: JetBrains Mono");
+            for (const FontFile& f : codeFontChoices())
+                if (f.family != CodeLook::kUsualFont) m_ctx.codeLook.font = f.family; // the last one, if this computer has any
+        });
+        w.then(6, [this, expect] {
+            if (codeFontChoices().size() > 1) expect(codeFontState() == CodeFontState::Used && fonts().code != fonts().mono, "one that is: " + m_ctx.codeLook.font);
+            // Kept, and read back; what can't be is as at first.
+            Preferences p, q;
+            p.codeLook = m_ctx.codeLook;
+            const std::filesystem::path f = m_project->root / "Library/look-settings.txt";
+            expect(p.save(f), "the settings are written");
+            q.load(f);
+            expect(q.codeLook == m_ctx.codeLook, "and are the same when they're read again");
+            Preferences bad;
+            for (const char* line : {"code_panel_size=900", "code_line_height=0.1", "code_theme=nothing", "code_cursor=round", "code_cursor_motion=", "code_font="}) bad.set(line);
+            expect(bad.codeLook.size == CodeLook::kLargest && bad.codeLook.lineHeight == CodeLook::kLowest && bad.codeLook.theme == "ayana" && bad.codeLook.cursor == CodeCursorStyle::Line && bad.codeLook.motion == CodeCursorMotion::Blink && bad.codeLook.font == CodeLook::kUsualFont, "values out of range, or unknown ones, are put right");
+        });
+        click("prefs.reset-code");
+        w.then(4, [this, expect] { expect(m_ctx.codeLook == CodeLook{} && fonts().code == fonts().mono, "Reset to Defaults"); });
     }
     if (name == "code") { // the Code panel (D-418): the same in Lua, C# and C++
         static usize steps = 0;

@@ -205,11 +205,19 @@ Layout builtinLayout(const std::string& name) {
         root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_Y, S::Second, 220.0f, std::move(top), std::move(bottom)),
                      side());
     } else if (name == "Scripting") {
-        // Assets (scripts) under the Hierarchy, a tall Console under the viewport.
-        auto left = split(ImGuiAxis_Y, S::Ratio, 0.45f, hierarchy(), leaf({"Assets", "FileSystem", "TilePalette"}));
-        auto center = split(ImGuiAxis_Y, S::Second, 320.0f, viewport(), leaf({"Console", "History", "Animator", "Timeline", "Profiler", "Network"}));
-        root = split(ImGuiAxis_X, S::Second, 320.0f, split(ImGuiAxis_X, S::First, 280.0f, std::move(left), std::move(center)),
-                     side());
+        // Writing (D-433): the script in the middle, the files beside it, the Console under it and Assist at the right. What the scene
+        // needs is one tab away.
+        std::erase(l.closed, "Code");
+        auto files = leaf({"FileSystem", "Assets", "Hierarchy", "UiElements", "AddElement", "TilePalette"});
+        files->selected = "FileSystem";
+        auto code = viewport();
+        code->selected = "Code";
+        auto console = leaf({"Console", "History", "Animator", "Timeline", "Profiler", "Network"});
+        console->selected = "Console";
+        auto assist = leaf({"Assist", "Inspector", "SourceControl", "Packages"});
+        assist->selected = "Assist";
+        root = split(ImGuiAxis_X, S::First, 260.0f, std::move(files),
+                     split(ImGuiAxis_X, S::Second, 330.0f, split(ImGuiAxis_Y, S::Second, 230.0f, std::move(code), std::move(console)), std::move(assist)));
     } else if (name == "2 by 3") {
         // The Scene view over the Game view, then a column each for the Hierarchy, the files and the Inspector.
         auto views = split(ImGuiAxis_Y, S::Ratio, 0.5f, leaf({"Scene", "UiDesigner", "SpriteSlicer", "MaterialGraph", "Behavior", "Flow", "Code"}, true), leaf({"Game"}));
