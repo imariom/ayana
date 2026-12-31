@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-434 The splash shows what the editor is doing, and only when that takes long (2026-12-31, the owner's request; follows D-303, D-304, D-306)
+
+* **It came after all the work,** as Dear ImGui was only set up then, and stayed for 1.6 s: the Hub was ready in 0.25 s and shown after 1.85. Dear ImGui now starts first, and the splash is drawn between the steps of `init()`:
+  what's being done, and a line for how far it is. It goes when the work is done.
+* **A start under 0.3 s has none,** nor one that's nearly done by then: it would only flash by. The owner chose this over always showing it. It shows on a first start, when the graphics driver compiles some hundred pipelines,
+  and on slower computers. A project that's opened directly gets a screen of its own (TODO F.2).
+* **Its frames are drawn by the main thread,** between two pipelines and at most every 40 ms, rather than with the work on another thread: the devices aren't made to be used by two at once. A single long step still holds
+  the picture still.
+* **Each step's time is in the log,** in one line after the first frame, on every computer: "Started in 240 ms: Opening the window 98, Preparing graphics 20, ...". `--splash` asks for the splash, `--no-splash` for none, and
+  `--splash-screenshot` takes its picture.
+* **What comes before Ayana's own code isn't ours to show:** about 1.1 s of a first start on macOS.
+
 ## D-433 How the Code panel looks: themes, fonts, cursors, and one surface with its tab (2026-12-31, TODO 8.10; follows D-418, D-421, D-422)
 
 * **A script's colors are a theme of their own** (`editor/app/CodeTheme`), chosen in Preferences > Code Editor: Same as Ayana (the usual one), Ayana Dark, Ayana Light, Gruvbox Dark and Gruvbox Light. It covers

@@ -174,6 +174,7 @@ void EditorApp::closeProject() {
 bool EditorApp::openProjectAt(const fs::path& dir) {
     std::optional<assets::Project> project = assets::openProject(dir);
     if (!project) return false;
+    startStep("Opening " + project->name, 0.82f);
     closeProject();
     m_project = std::move(project);
     if (!m_assets.open(m_project->assetsDir(), m_project->packagesDir())) {
@@ -218,6 +219,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_ctx.assetsFolderRequest = m_options.assetsFolder;
     m_window->setTitle("Ayana Editor - " + m_project->name);
     log::info("Opened project {} ({})", m_project->name, m_project->root.string());
+    startStep("Compiling scripts", 0.86f);
     compileCSharp(); // C# game code (D-057): built if it changed, loaded for the Inspector
     compileCpp();    // C++ gameplay module (D-060)
     startAgents();   // Ayana MCP, if Project Settings > AI is on here (D-167)
@@ -794,22 +796,11 @@ fs::path projectFolderOf(const fs::path& dropped) {
 
 } // namespace
 
-// The window: the editor's own size, which starts as all of the screen but its menu bar and Dock or taskbar (D-389); the splash (644 x 420, no window buttons) when the editor starts with the Hub;
-// then the Hub, 920 x 600 points and fixed. Both are centered on the screen (D-300, D-303).
+// The window: the editor's own size, which starts as all of the screen but its menu bar and Dock or taskbar (D-389); the splash (644 x 420, no window buttons) while a start takes long;
+// the Hub, 920 x 600 points and fixed. Both are centered on the screen (D-300, D-303).
 void EditorApp::syncHubWindow() {
     WindowMode want = m_showHub ? WindowMode::Hub : WindowMode::Editor;
-    if (m_windowMode == WindowMode::Unset) {
-        // The splash only when a person starts the editor into the Hub: never for checks, screenshots or timed runs.
-        const bool splash = m_showHub && !m_options.noSplash && m_options.screenshotPath.empty() &&
-                            m_options.checkName.empty() && m_options.maxFrames == 0 && m_options.frameStatsPath.empty();
-        if (splash) {
-            want = WindowMode::Splash;
-            m_splashStart = std::chrono::steady_clock::now();
-        }
-    } else if (m_windowMode == WindowMode::Splash && m_showHub) {
-        const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - m_splashStart).count();
-        if (t < kSplashSeconds) want = WindowMode::Splash;
-    }
+    if (!m_startup.done && m_startup.pictures > 0) want = WindowMode::Splash; // while the editor starts (D-434)
     if (want == m_windowMode) return;
     const WindowMode was = m_windowMode;
     m_windowMode = want;
@@ -870,11 +861,6 @@ void EditorApp::drawSplash() {
     const float W = vp->Size.x, H = vp->Size.y;
     if (m_integratedTitle || m_customChrome) setTitleDragRegion({0.0f, 0.0f, W, H}, {}); // the whole card moves it
     g_hubMotion = hubMotionOn();
-    // It fades out over its last moments, then the Hub fades in (D-304).
-    const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - m_splashStart).count();
-    const float out = g_hubMotion ? easeOut((elapsed - (kSplashSeconds - kHubMotion.splashOut)) / kHubMotion.splashOut) : 0.0f;
-    std::optional<AlphaScope> fade;
-    fade.emplace(1.0f - out);
     rhi::TextureHandle& art = m_logos[0x40000000u]; // made once, with the logos
     if (!art) {
         if (const std::optional<assets::ImageData> image = assets::decodeImage(embedded::splash_backgroundCode()))
@@ -898,9 +884,14 @@ void EditorApp::drawSplash() {
     const std::string version = std::format("Version {}", versionString());
     const float verSize = std::max(13.0f * sy, 11.0f); // readable when small
     const ImVec2 vs = ui::textSize(fonts().regular, verSize, version);
-    ui::drawText(dl, fonts().regular, verSize, {IM_ROUND(o.x + W - 24.0f * sx - vs.x), IM_ROUND(o.y + 567.0f * sy)},
+    ui::drawText(dl, fonts().regular, verSize, {IM_ROUND(o.x + W - 24.0f * sx - vs.x), IM_ROUND(o.y + 556.0f * sy)},
                  col(h.splashVersion), version);
-    fade.reset();
+    // What's being done, across from the version, and under both how far it is (D-434).
+    ui::drawText(dl, fonts().regular, verSize, {IM_ROUND(o.x + 24.0f * sx), IM_ROUND(o.y + 556.0f * sy)}, col(h.splashVersion), m_startup.step);
+    const ImVec2 bar{IM_ROUND(o.x + 24.0f * sx), IM_ROUND(o.y + 582.0f * sy)};
+    const float barW = W - 48.0f * sx;
+    dl->AddRectFilled(bar, {bar.x + barW, bar.y + 2.0f}, col(h.splashVersion.withAlpha(0.2f)));
+    dl->AddRectFilled(bar, {bar.x + barW * m_startup.progress, bar.y + 2.0f}, col(h.accent));
     hubWindowBorder(m_window ? m_window->cornerRadius() : 0.0f);
     ImGui::End();
 }
@@ -975,10 +966,6 @@ void EditorApp::hubRenameProject(const fs::path& dir, const std::string& name) {
 }
 
 void EditorApp::drawHub() {
-    if (m_windowMode == WindowMode::Splash) {
-        drawSplash();
-        return;
-    }
     const HubColors& h = hubColors();
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);

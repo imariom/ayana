@@ -57,6 +57,7 @@ void EditorApp::setScene(scene::Scene scene, std::string absolutePath) {
 }
 
 void EditorApp::loadStartScene() {
+    startStep("Opening the scene", 0.92f);
     // Debug scripts were written against the built-in demo scene.
     if (m_options.debugEdit || m_options.debugPaint || m_options.debugTerrain || m_options.debugPlay || m_options.debugTimeTravel) {
         setScene(scene::Scene::makeDefault(), {});

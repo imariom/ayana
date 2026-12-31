@@ -22,8 +22,8 @@ struct Renderer::Impl {
     Output output;
     SceneTarget scene, small; // `small`: what a 3D view is drawn into when it's upscaled (D-363)
 
-    Impl(rhi::Device& device, rhi::Format format)
-        : ctx(device, format), sprites(ctx), scene3D(ctx, sprites), scene2D(ctx, sprites), bloom(ctx), shafts(ctx), output(ctx) {}
+    Impl(rhi::Device& device, rhi::Format format, std::function<void()> made = {})
+        : ctx(device, format, std::move(made)), sprites(ctx), scene3D(ctx, sprites), scene2D(ctx, sprites), bloom(ctx), shafts(ctx), output(ctx) {}
     ~Impl() {
         destroyTarget(scene);
         destroyTarget(small);
@@ -75,9 +75,9 @@ struct Renderer::Impl {
 Renderer::Renderer() = default;
 Renderer::~Renderer() = default;
 
-bool Renderer::init(rhi::Device& device, rhi::Format outputFormat) {
+bool Renderer::init(rhi::Device& device, rhi::Format outputFormat, std::function<void()> made) {
     AYANA_PROFILE_FUNCTION();
-    m_impl = std::make_unique<Impl>(device, outputFormat);
+    m_impl = std::make_unique<Impl>(device, outputFormat, std::move(made));
     const auto [ready, total] = pipelineStatus();
     if (ready == total) return true;
     log::error("Renderer: failed to create {} of {} pipelines", total - ready, total);

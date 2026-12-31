@@ -9,7 +9,7 @@
 
 namespace ayana::render {
 
-Context::Context(rhi::Device& d, rhi::Format format) : device(d), outputFormat(format) {
+Context::Context(rhi::Device& d, rhi::Format format, std::function<void()> made) : device(d), outputFormat(format), m_made(std::move(made)) {
     m_uniformRing = d.createBuffer({.size = u64{kRingBytesPerFrame} * rhi::kMaxFramesInFlight,
                                     .usage = rhi::BufferUsage::Uniform,
                                     .memory = rhi::MemoryType::Upload,
@@ -132,6 +132,7 @@ rhi::PipelineHandle Context::counted(rhi::PipelineHandle p) {
     } else {
         ++m_failed;
     }
+    if (m_made) m_made();
     return p;
 }
 

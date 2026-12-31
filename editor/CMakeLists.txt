@@ -147,6 +147,7 @@ add_executable(ayana-editor
     app/Extensions.cpp
     app/Packages.cpp
     app/SourceControl.cpp
+    app/Startup.cpp
     app/SystemInfo.cpp
     app/Theme.cpp
     app/Timeline.cpp
