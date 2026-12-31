@@ -631,7 +631,16 @@ void EditorApp::debugWorkflow() {
         });
     }
     if (name == "open-scripts") { // a project's C# and C++ compile in the background as it opens, and Play waits for them (D-435)
-        w.then(1, [this, expect] {
+        for (int i = 0; i < 4; ++i) w.until([this] { return !scriptsCompile(); }); // as it opened with the editor, which may have been quicker than the first frame
+        w.then(2, [this, expect] {
+            // Opened again with everything to compile, so that it takes a while on any machine.
+            const std::filesystem::path root = m_project->root;
+            closeProject();
+            std::error_code ec;
+            std::filesystem::remove_all(root / "Library" / "Build" / "Native", ec);
+            std::filesystem::remove(scripting::nativeModuleLibrary(root), ec);
+            std::ofstream(root / "Assets/Scripts/Spinner.cs", std::ios::app) << "// changed\n";
+            openProjectFromHub(root);
             expect(scriptsCompile() && m_cppBuild.valid() && m_ctx.nativeClasses.empty() && m_ctx.nativeStatus.starts_with("Compiling"), "the editor is there while the C++ module compiles");
 #if AYANA_HAS_DOTNET
             expect(m_csharpBuild.valid() && m_ctx.csharpClasses.empty() && m_ctx.csharpStatus.starts_with("Compiling"), "and the C# scripts");
@@ -658,6 +667,23 @@ void EditorApp::debugWorkflow() {
             expect(m_ctx.playing, "with nothing to compile, Play starts at once");
             stop();
         });
+        // Its files go while it compiles, as when the script that began it is undone: no error, and once they're back it compiles.
+        const auto away = [this] { return m_project->root / "SourceAway"; };
+        w.then(3, [this, expect, away] {
+            startCppBuild();
+            std::error_code ec;
+            std::filesystem::rename(m_project->root / "Source", away(), ec);
+            expect(m_cppBuild.valid() && !ec && !projectHasCpp(), "the module's files go during a build");
+        });
+        w.until([this] { return !scriptsCompile(); });
+        w.then(45, [this, expect, away] {
+            expect(!m_cppFailed && !m_cppModule.loaded(), "which isn't an error in them");
+            std::error_code ec;
+            std::filesystem::rename(away(), m_project->root / "Source", ec);
+            expect(!ec && projectHasCpp(), "they're brought back");
+        });
+        for (int i = 0; i < 4; ++i) w.until([this] { return !scriptsCompile() && !m_ctx.nativeClasses.empty(); });
+        w.then(2, [this, expect] { expect(m_cppModule.loaded() && !m_ctx.nativeClasses.empty(), "and compiled again"); });
         // Another project opens while this one's still compiles: nothing of it comes along.
         w.then(3, [this, expect] {
             assets::Project other;
