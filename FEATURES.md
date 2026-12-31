@@ -161,7 +161,7 @@ Last checked against the code on 2026-12-31.
 | World streaming | Worlds of cells that load around the player | D-288, [Expanse](docs/samples/expanse.md) | Simpler cells far away |
 | Terrain | Sculpted ground with four painted layers, collision and step sounds | D-367, [Highland](docs/samples/highland.md) | Caves and holes, more than four layers, changing it while playing |
 | Foliage | A hundred thousand plants that sway and bend away | D-368 | Plants on other things than a Terrain |
-| Weather and time of day | Rain, storms, snow with tracks in it, fog, wet ground, sunrise to night | D-369, D-445, [Lookout](docs/samples/lookout.md) | Weather in 2D; drops on windows |
+| Weather and time of day | Rain, storms, drops on windows, snow with tracks in it, fog, wet ground, sunrise to night | D-369, D-445, D-446, [Lookout](docs/samples/lookout.md) | Weather in 2D |
 | Procedural content | Forests, meadows, roads and fences placed by rules | D-296, [Countryside](docs/samples/countryside.md) | Keeping plants off roads |
 
 ## 3D: movement and effects

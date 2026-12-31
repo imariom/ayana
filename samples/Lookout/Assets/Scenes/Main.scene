@@ -194,6 +194,34 @@ entity 315b6c17048b3788112bcea7f5d60eec {
   Scripts { entries [ { id aa862774e13529b6ea4cb52987d35c0a language Lua path @5a73b74806e6d09ce358bbf4fd323692 "Scripts/lamp.lua" className "" enabled true properties [ ] } ] }
 }
 
+entity b76fd7d585af6c3c7868c645085c8173 {
+  EntityInfo { name "Glass" }
+  Transform { position (3.1 1 6.1) rotation (0 0 0 1) scale (1.7 1.7 0.03) }
+  MeshRenderer { mesh Cube castShadows false materialAsset @45b114c8555bd25c8f1afb309bb2b699 "Materials/glass.material" }
+  Collider3D { size (1 1 1) }
+}
+
+entity 3c68b6b7c3ca359a2ffe7a41f5afac47 {
+  EntityInfo { name "Glass Left" }
+  Transform { position (2.2 0.95 6.1) rotation (0 0 0 1) scale (0.1 1.9 0.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.6 metallic 0 } }
+  Collider3D { }
+}
+
+entity 1585bc07b73e224e4a21b6706ca0f686 {
+  EntityInfo { name "Glass Right" }
+  Transform { position (4 0.95 6.1) rotation (0 0 0 1) scale (0.1 1.9 0.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.6 metallic 0 } }
+  Collider3D { }
+}
+
+entity 9d02c72c5e79fbcf469a72d654f57c19 {
+  EntityInfo { name "Glass Sill" }
+  Transform { position (3.1 0.12 6.1) rotation (0 0 0 1) scale (1.7 0.08 0.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.2 0.12 0.07) roughness 0.6 metallic 0 } }
+  Collider3D { }
+}
+
 entity 679c62b25def3d4de8c0d6d5b6c8d7ad {
   EntityInfo { name "Rain Sound" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }

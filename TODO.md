@@ -1063,12 +1063,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
 
 - [ ] **9.3 Weather: tracks in snow, drops on windows, weather in 2D** `[2D]` `[3D]` `[M]`
   - Why: a world that reacts to its weather
-  - Current state: Weather and Time (D-369), in 3D only; tracks in the snow (D-445)
+  - Current state: Weather and Time (D-369), in 3D only; tracks in the snow (D-445); drops on windows (D-446)
   - Done when: who walks through snow leaves tracks that fill again, drops run down glass, and a 2D scene has rain, snow and fog
   - Depends on: none
   - Approach: to be planned with each part
   - [x] a. Tracks in the snow: footprints and furrows that new snow fills (D-445)
-  - [ ] b. Drops on windows
+  - [x] b. Drops on windows: a material's Rain Drops hang there when it is wet and run down when it rains (D-446)
   - [ ] c. Weather in 2D
 
 - [ ] **9.4 Fog on particles, hair and unlit sprites** `[3D]` `[S]`

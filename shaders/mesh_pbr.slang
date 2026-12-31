@@ -523,6 +523,7 @@ float sunlight(float3 worldPos, float3 N) {
 
 #ifdef RICH // a clear coat, sheen, and light that passes through (D-361), of the surface being drawn
 static float4 richCoat, richSheen;
+static float richDrops; // D-446
 static float3 richThrough, richFace, richAlbedo; // the last: before what passes through is taken off
 
 // How much a sheen of this roughness gives back of light from all around: a curve through the sums of the lobe below, within 0.015 on average.
@@ -970,6 +971,7 @@ void rich(VSOut i) {
     richCoat = float4(i.coat.x, clamp(i.coat.y, 0.04, 1.0), i.coat.zw);
     richSheen = float4(i.sheen.rgb, clamp(i.sheen.a, 0.25, 1.0));
     richThrough = i.through.rgb;
+    richDrops = i.through.a;
 #endif
 }
 
@@ -1021,6 +1023,95 @@ float foamAt(float2 pixel, float3 worldPos, float left, float beside, float widt
     return smoothstep(1.0 - share, 1.0 - share + 0.3, pattern * 0.92 + share * 0.2);
 }
 
+// --- Rain drops on windows (D-446) ---
+#ifdef RICH
+struct Drops {
+    float2 lean;  // how its surface leans, across and up: 1 at its edge
+    float cover;  // how much of this place is a drop
+    float film;   // a wet trail
+    float wiped;  // what hung here, a drop took along
+};
+
+// Drops that hang there, in cells of `size` units: each grows, stays a while and goes, then comes somewhere else.
+void hang(float2 p, float size, float share, float salt, inout Drops d) {
+    const float2 q = p / size, cell = floor(q);
+    const float own = weatherChance(cell + salt), t = frame.params.x * (0.03 + 0.05 * own) + own * 17.0, turn = floor(t), age = t - turn;
+    const float2 a = cell + turn * 0.731 + salt;
+    if (weatherChance(a + 3.7) > share) return;
+    const float reach = lerp(0.13, 0.3, weatherChance(a + 9.1)) * smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.9, 1.0, age));
+    const float2 from = q - cell - 0.5 - 0.2 * (float2(weatherChance(a), weatherChance(a + 5.3)) * 2.0 - 1.0);
+    const float away = length(from) / max(reach, 1e-3);
+    if (away >= 1.0) return;
+    d.cover = max(d.cover, 1.0 - smoothstep(0.8, 1.0, away));
+    d.lean = from / max(reach, 1e-3);
+}
+
+// Drops that run down, each in a lane of its own, on a way that winds, and what they leave behind.
+void run(float2 p, float lane, float share, float salt, inout Drops d) {
+    const float column = floor(p.x / lane), own = weatherChance(float2(column, salt)), tall = 0.7;
+    const float t = frame.params.x * (0.22 + 0.4 * own) + own * 9.0;
+    const float down = p.y / tall + t + 0.12 * sin(t * 7.0 + own * 40.0); // it slows down and goes on
+    const float row = floor(down), y = (down - row) * tall; // a drop is at the same place in each
+    if (weatherChance(float2(column * 1.7 + salt, row)) > share) return;
+    const float way = lane * (0.5 + 0.17 * sin(p.y * 13.0 + own * 50.0) + 0.09 * sin(p.y * 37.0 + own * 90.0)), x = p.x - column * lane - way;
+    const float head = 0.18, wide = lerp(0.006, 0.011, weatherChance(float2(row, column)));
+    const float2 from = float2(x, (y - head) * (y > head ? 0.55 : 0.85)) / wide; // drawn out upwards
+    const float away = length(from);
+    if (away < 1.0) {
+        d.cover = max(d.cover, 1.0 - smoothstep(0.8, 1.0, away));
+        d.lean = from;
+        return;
+    }
+    if (y < head) return;
+    const float old = saturate((y - head) / (tall - head)); // of the trail
+    if (abs(x) < wide * 1.5 && old < 0.85) d.wiped = 1.0;
+    d.film = max(d.film, (1.0 - smoothstep(0.5, 1.0, abs(x) / (wide * 0.8))) * (1.0 - old) * 0.7);
+    // Small ones stay behind on it, where they are.
+    const float bead = p.y / 0.021, k = floor(bead), small = wide * lerp(0.2, 0.5, weatherChance(float2(k, column + salt))) * (1.0 - old * 0.7);
+    const float2 left = float2(x, (bead - k - 0.5) * 0.021);
+    if (length(left) < small && d.cover <= 0.0) {
+        d.cover = 1.0 - smoothstep(0.7, 1.0, length(left) / small);
+        d.lean = left / small;
+    }
+}
+
+// Returns the light that comes through the drops: each is a small lens that shows what's around upside down.
+float3 wetGlass(float3 worldPos, float3 face, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness, inout float opacity) {
+    const float steep = 1.0 - smoothstep(0.6, 0.85, abs(face.y));
+    if (richDrops <= 0.0 || frame.weather.w <= 0.0 || frame.weather.x <= 0.0 || steep <= 0.0) return float3(0.0);
+    const float3 across = normalize(cross(float3(0.0, 1.0, 0.0), face)), up = cross(face, across);
+    float3 flat = across;
+    if (abs(flat.x) > abs(flat.z) ? flat.x < 0.0 : flat.z < 0.0) flat = -flat; // the same drops from both sides of a pane
+    const float2 p = float2(dot(worldPos, flat), worldPos.y);
+    const float pixel = max(length(ddx(p)), length(ddy(p))), clear = saturate(2.0 - pixel / 0.0045);
+    const float open = max(openAbove(worldPos + face * 0.35, face), openAbove(worldPos - face * 0.35, -face)); // rain on either side
+    const float wet = frame.weather.x * open * steep * richDrops;
+    if (wet <= 0.0) return float3(0.0);
+    Drops d = { float2(0.0), 0.0, 0.0, 0.0 };
+    if (clear > 0.0) {
+        run(p, 0.075, saturate(frame.rain.w * 1.2) * wet, 5.0, d);
+        run(p + 0.031, 0.11, saturate(frame.rain.w * 1.2) * wet * 0.7, 61.0, d);
+        if (d.cover <= 0.0 && d.wiped <= 0.0) {
+            hang(p, 0.022, wet * 0.6, 1.0, d);
+            hang(p + 0.37, 0.047, wet * 0.6, 23.0, d);
+        }
+    }
+    const float cover = d.cover * clear;
+    const float3 lean = across * (d.lean.x * sign(dot(flat, across))) + up * d.lean.y;
+    const float3 through = aroundRich(worldPos, face, normalize(-face - lean * 2.2));
+    N = normalize(N + lean * (cover * 1.3));
+    albedo *= 1.0 - cover * 0.9;
+    metallic *= 1.0 - cover;
+    const float film = max(d.film * clear, wet * (1.0 - clear) * 0.25); // far away: a haze of drops too small to see
+    roughness = lerp(lerp(roughness, 0.25, film), 0.04, cover);
+    opacity = lerp(lerp(opacity, max(opacity, 0.35), film), max(opacity, 0.8), cover);
+    const float rim = smoothstep(0.55, 1.0, length(d.lean)) * cover; // its edge bends away what comes from behind
+    return through * (cover * (0.85 - 0.6 * rim) + film * 0.12);
+}
+#else
+float3 wetGlass(float3 worldPos, float3 face, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness, inout float opacity) { return float3(0.0); }
+#endif
+
 float4 plain(VSOut i, bool front) {
     rich(i);
     float3 N = facing(i, front);
@@ -1037,6 +1128,7 @@ float4 plain(VSOut i, bool front) {
     } else {
         glow += i.emissive.rgb;
     }
+    glow += wetGlass(i.worldPos, face, N, albedo, metallic, roughness, opacity);
     float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face)) + glow;
     return float4(throughFog(color, i.worldPos, i.occlusion.y), opacity);
 }
@@ -1055,8 +1147,10 @@ float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     float3 albedo = base.rgb;
     float metallic = i.material.x * mr.b, roughness = i.material.y * mr.g;
     glow += paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
+    float opacity = base.a;
+    glow += wetGlass(i.worldPos, face, N, albedo, metallic, roughness, opacity);
     float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face), open) + glow;
-    return float4(throughFog(color, i.worldPos, i.occlusion.y), base.a);
+    return float4(throughFog(color, i.worldPos, i.occlusion.y), opacity);
 }
 
 float4 withPictures(VSOut i, bool front) {

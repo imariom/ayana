@@ -180,3 +180,54 @@ TEST_CASE("weather: what tracks in the snow cost (D-445)" * doctest::skip()) {
     r.run(60, 1920, 1080, &with);
     MESSAGE("without " << without << " ms, with tracks all over " << with << " ms");
 }
+
+namespace {
+// A dark pane in the open, seen from before it.
+render::GpuMaterial& pane(Room& r, float drops, vec3 size = {4, 4, 0.05f}) {
+    render::GpuMaterial& m = *r.glows.emplace_back(std::make_unique<render::GpuMaterial>());
+    m.asset.baseColor = {0.02f, 0.02f, 0.02f};
+    m.asset.roughness = 0.5f;
+    m.asset.rainDrops = drops;
+    r.world.skyAmbient = r.world.groundAmbient = {0.5f, 0.5f, 0.5f};
+    r.box({0, 2, 0}, size).gpuMaterial = &m;
+    r.camera.position = {0, 2, 1.2f};
+    r.camera.lookAt({0, 2, 0});
+    return m;
+}
+} // namespace
+
+TEST_CASE("weather: drops on a window when it rains, that move, and none where a roof keeps it dry (D-446)") {
+    Room r;
+    REQUIRE(r.ok);
+    render::GpuMaterial& glass = pane(r, 1.0f);
+    const Picture dry = r.run(2, 512, 512);
+    r.world.weather.wet = 1.0f; // after the rain: they hang there
+    const Picture wet = r.run(2, 512, 512);
+    const usize hang = differ(dry, wet, 0.0f, 1.0f);
+    CHECK(hang > 5000);
+    CHECK(hang < 512 * 512 / 2); // drops, not a coat
+    CHECK(differ(wet, r.run(2, 512, 512), 0.0f, 1.0f) == 0); // the same at the same time
+    r.world.time += 7.0f;
+    CHECK(differ(wet, r.run(2, 512, 512), 0.0f, 1.0f) > hang / 4); // some have gone and others have come
+    r.world.time -= 7.0f;
+    glass.asset.rainDrops = 0.3f;
+    CHECK(differ(dry, r.run(2, 512, 512), 0.0f, 1.0f) < hang * 2 / 3);
+    glass.asset.rainDrops = 1.0f;
+    // A slab wide enough for no rain to come in beside it.
+    r.box({0, 5, 0}, {30, 0.2f, 30});
+    const Picture under = r.run(2, 512, 512);
+    r.world.weather.wet = 0.0f;
+    CHECK(differ(under, r.run(2, 512, 512), 0.0f, 1.0f) == 0);
+}
+
+TEST_CASE("weather: what drops on a window cost (D-446)" * doctest::skip()) {
+    Room r;
+    REQUIRE(r.ok);
+    render::GpuMaterial& glass = pane(r, 0.0f);
+    r.world.weather.wet = r.world.weather.rain = 1.0f;
+    double without = 0, with = 0;
+    r.run(60, 1920, 1080, &without);
+    glass.asset.rainDrops = 1.0f;
+    r.run(60, 1920, 1080, &with);
+    MESSAGE("a whole picture of glass: without " << without << " ms, with drops " << with << " ms");
+}

@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-446 Rain drops on windows (2027-01-01, TODO 9.3 b; follows D-369)
+
+* **A material's Rain Drops,** 0 by default: how many drops hang on it and run down. It's a setting of the material, not of the weather, because only the maker knows which surfaces are glass. Windows, windscreens, bottles and wet metal take it.
+* **They follow Weather and Time.** Drops hang there while the ground is wet, and dry with it; they run while it rains, more of them the harder it does. A running drop takes along those in its way and leaves a trail.
+* **Only where rain gets to.** The map from above that keeps a porch dry is asked a little before and behind the pane, so a window in an outer wall has drops, one in a room or under a roof doesn't. Only steep surfaces have them: the ground has its puddles.
+* **Each drop is a small lens:** the light through it is the sky's and the ground's upside down, not what's really behind it. Lamps and the sun glint on them. On a transparent material they are less see-through than the glass.
+* **They are drawn, not simulated,** from the place in the world and the time. So they don't stay on glass that moves: a car's windscreen has drops that slide over it as it drives.
+* From further than about 5 millimeters a pixel, drops are too small to see and become a faint haze, so they don't flicker.
+* **Cost** on an M5 at 1920 x 1080, when glass fills the whole picture: 1.0 ms of the GPU. Nothing at 0, where a material without the other rich settings keeps its simpler shader.
+* Not done: drops on the camera's lens, a real picture of what's behind in each drop, drops that go along with a moving vehicle, and drops on Foliage.
+
 ## D-445 Tracks in the snow (2027-01-01, TODO 9.3 a; follows D-369)
 
 * **Weather and Time's Track Depth,** 0 by default: how deep the snow gives way. **Track Time** says how many seconds of the heaviest snow fill a track. Tracks stay while none falls, and go when the snow has melted.

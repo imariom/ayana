@@ -1,0 +1,5 @@
+base_color = 0.75 0.88 0.92
+roughness = 0.05
+rain_drops = 1
+blend = transparent
+opacity = 0.12

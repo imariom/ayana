@@ -76,6 +76,8 @@ struct MaterialAsset {
     math::vec3 throughColor{1.0f, 1.0f, 1.0f};
     AYANA_FIELD(Min = 0, Step = 0.01, DisplayName = "Through Depth", Tooltip = "World units after which a third of the light is left. Shadows tell how thick a thing is, so the light must cast them")
     float throughDepth = 0.1f;
+    AYANA_FIELD(Min = 0, Max = 1, DisplayName = "Rain Drops", Tooltip = "How many drops hang on it and run down when Weather and Time makes it rain: for windows and other steep, smooth surfaces under the open sky")
+    float rainDrops = 0.0f; // D-446
     AYANA_FIELD(Step = 0.05, Tooltip = "How often the textures repeat")
     math::vec2 tiling{1.0f, 1.0f};
     AYANA_FIELD(DisplayName = "Blend Mode")
@@ -88,7 +90,7 @@ struct MaterialAsset {
     bool doubleSided = false;
     AYANA_FIELD(Asset = Shader, Tooltip = "Slang code of the project's that says how it looks, on sprites and meshes. None: the engine's own")
     std::string shader;
-    bool rich() const { return clearCoat > 0.0f || lightThrough > 0.0f || sheen.x > 0.0f || sheen.y > 0.0f || sheen.z > 0.0f; }
+    bool rich() const { return clearCoat > 0.0f || lightThrough > 0.0f || rainDrops > 0.0f || sheen.x > 0.0f || sheen.y > 0.0f || sheen.z > 0.0f; }
     AYANA_IGNORE()
     std::vector<MaterialSetting> settings; // the shader's that aren't as it has them: `set.<name> = ...` in the file
 

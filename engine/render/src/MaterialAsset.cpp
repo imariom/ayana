@@ -41,6 +41,7 @@ template <typename F> void eachSetting(MaterialAsset& m, F&& f) {
     f("light_through", std::span<float>(&m.lightThrough, 1), 0.0f, 1.0f);
     f("through_color", std::span<float>(&m.throughColor.x, 3), 0.0f, 1.0f);
     f("through_depth", std::span<float>(&m.throughDepth, 1), 0.0f, 1000.0f);
+    f("rain_drops", std::span<float>(&m.rainDrops, 1), 0.0f, 1.0f);
     f("tiling", std::span<float>(&m.tiling.x, 2), -10000.0f, 10000.0f);
     f("blend", &m.blend);
     f("opacity", std::span<float>(&m.opacity, 1), 0.0f, 1.0f);

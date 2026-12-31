@@ -42,8 +42,12 @@ TEST_CASE("materials: a file reads back as it was written") {
     m.lightThrough = 0.6f;
     m.throughColor = {1, 0.4f, 0.3f};
     m.throughDepth = 0.02f;
+    m.rainDrops = 0.7f;
     CHECK(m.rich());
     CHECK_FALSE(MaterialAsset{}.rich());
+    MaterialAsset window;
+    window.rainDrops = 0.5f;
+    CHECK(window.rich()); // the drops are in that shader only
     std::vector<std::string> errors;
     CHECK(render::parseMaterial(render::writeMaterial(m, nullptr), nullptr, errors) == m);
     CHECK(render::parseMaterial(render::writeMaterial({}, nullptr), nullptr, errors) == MaterialAsset{});
