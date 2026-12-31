@@ -123,6 +123,7 @@ struct Environment {
     float fogLight = 0.0f, fogLightRange = 60.0f;
     float fogPatches = 0.0f, fogPatchSize = 6.0f; // how uneven it is there, 0 to 1, and how large its patches are
     math::vec3 fogDrift{0.4f, 0.0f, 0.1f};        // where to, in units a second
+    bool fogOnEffects = false; // particles, hair and unlit sprites fade into it too (D-448)
     // A picture of all that's around (D-259), in place of the colors and clouds above, and of skyAmbient and groundAmbient.
     const GpuSky* picture = nullptr;
     float pictureTurn = 0.0f;     // radians, to the left

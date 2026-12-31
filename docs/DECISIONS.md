@@ -4150,6 +4150,16 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-448 Fog on particles, hair and unlit sprites (2027-01-01, TODO 9.4; follows D-359)
+
+* **Sky and Fog's Fog on Effects:** particles, hair and unlit sprites fade into the fog as a mesh at the same place does, with the lamps' beams before them. It's off in scenes made before, so they look the same, and on in the ones that
+  Create > Light > Sky and Fog makes from now on.
+* **What's added to the picture** (a glow, a spark) only gets fainter. It doesn't take the fog's color, as the fog behind it is in the picture already.
+* The fog is worked out for each pixel in a module of its own, `air.slang`. Sprites in fog have their own shaders, built when the first one is drawn, so 2D games don't pay for it.
+* **Cost** on an M5 at 1920 x 1080, with 400 clouds of smoke over the whole picture, about the worst there is: 1.2 ms, or 2.2 ms with Light in Fog on. Next to nothing with ordinary effects.
+* Caravan and Dust Relay have it on.
+* Not done: sprites with a project's own shader, and the surface of a Fluid.
+
 ## D-447 Weather in 2D (2027-01-01, TODO 9.3 c; follows D-369, D-356)
 
 * **The same component,** Weather and Time, works in a scene with a 2D camera. So scripts, the kinds of weather and how one goes into another are the same in 2D and 3D. A 2D scene with one looked as if it had none before.

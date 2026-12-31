@@ -1462,7 +1462,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                            .fogColor = linear(e->fogColor), .fogDensity = std::max(e->fogDensity, 0.0f), .fogStart = std::max(e->fogStart, 0.0f),
                            .fogFloor = e->fogFloor, .fogFalloff = std::max(e->fogFalloff, 0.0f), .sunGlow = std::max(e->sunGlow, 0.0f),
                            .sunShafts = std::max(e->sunShafts, 0.0f), .fogLight = std::max(e->fogLight, 0.0f), .fogLightRange = std::max(e->fogLightRange, 1.0f),
-                           .fogPatches = clamp(e->fogPatches, 0.0f, 1.0f), .fogPatchSize = std::max(e->fogPatchSize, 0.01f), .fogDrift = e->fogDrift};
+                           .fogPatches = clamp(e->fogPatches, 0.0f, 1.0f), .fogPatchSize = std::max(e->fogPatchSize, 0.01f), .fogDrift = e->fogDrift,
+                           .fogOnEffects = e->fogOnEffects};
         if (materials && !e->skyPicture.empty()) out.environment.picture = materials->skies.get(e->skyPicture);
         out.environment.pictureTurn = radians(e->pictureTurn);
         out.environment.pictureStrength = std::max(e->pictureStrength, 0.0f);

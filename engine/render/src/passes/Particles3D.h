@@ -19,7 +19,7 @@ public:
     void simulate(PassList& passes, const RenderWorld& world, rhi::TextureHandle depth, u32 depthWidth, u32 depthHeight,
                   const math::mat4& viewProjBefore, u32 frame);
     // Draws one emitter into the open pass (the see-through part of a view).
-    void draw(rhi::CommandList& cmd, const ParticleDraw3D& emitter, u32 frame, bool samples);
+    void draw(rhi::CommandList& cmd, const ParticleDraw3D& emitter, u32 frame, rhi::DescriptorSetHandle mist, bool samples);
     // Emitters gone since the last frame let go of their buffers.
     void forgetOthers(const RenderWorld& world);
 

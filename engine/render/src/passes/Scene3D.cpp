@@ -211,6 +211,7 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_shadowSampler);
     if (m_skySet) m_ctx.device.destroy(m_skySet);
     if (m_mistSet) m_ctx.device.destroy(m_mistSet);
+    if (m_airSet) m_ctx.device.destroy(m_airSet);
     m_ctx.device.destroy(m_noSky);
     m_ctx.device.destroy(m_skySampler);
     m_ctx.device.destroy(m_viewLayout);
@@ -499,7 +500,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, opens, m_temporal, focuses);
     if (!m_capture) m_screen.prepareBefore(full.width, full.height, reflects);
     const bool pictured = reflects && m_screen.hasBefore();
-    fu.reflect = vec4(0.0f, reflects ? mirrors : 0.0f, pictured ? 1.0f : 0.0f, 0.0f);
+    fu.reflect = vec4(0.0f, reflects ? mirrors : 0.0f, pictured ? 1.0f : 0.0f, world.environment.fogOnEffects && world.shading == Shading::Lit ? 1.0f : 0.0f);
     fu.reflectBefore = m_reflectBefore;
     if (reflects) m_reflectBefore = fu.steady;
     if (pictured) passes.keep(m_screen.before(), rhi::ResourceState::ShaderRead);
@@ -509,6 +510,10 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     if (mist != m_mistSetFor) {
         if (m_mistSet) m_ctx.device.destroy(m_mistSet);
         m_mistSet = m_ctx.textureSet(mist, m_ctx.linearClamp);
+        if (m_airSet) m_ctx.device.destroy(m_airSet);
+        m_airSet = m_ctx.device.createDescriptorSet(m_sprites.airLayout());
+        const rhi::DescriptorWrite air[] = {m_ctx.uniformWrite(0, sizeof(FrameUniforms)), {.binding = 1, .texture = mist}, {.binding = 2, .sampler = m_ctx.linearClamp}};
+        m_ctx.device.updateDescriptorSet(m_airSet, air);
         m_mistSetFor = mist;
     }
     m_gi.update(passes, world, m_draws, fu); // global illumination's probes (D-290), before the view set: it may make them again
@@ -630,8 +635,9 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         }
         m_virtual.draw(cmd, frame, set);
         if (plants) drawPlants(cmd, 0, samples ? Foliage::Into::Samples : Foliage::Into::Scene, frame, set, world.shading == Shading::Wireframe);
-        if (!m_capture) m_hair.draw(cmd, world, frame, samples); // D-295
-        drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true}, blendedFrame, set,
+        if (!m_capture) m_hair.draw(cmd, world, frame, mistSet, samples); // D-295
+        drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true, false,
+                    world.environment.fogOnEffects && world.environment.fogDensity > 0.0f && world.shading == Shading::Lit ? m_airSet : rhi::DescriptorSetHandle{}, blendedFrame}, blendedFrame, set,
                     samples);
         if (m_open && !m_capture) m_weather.draw(cmd, world.weather, frame, m_frameSet, m_shadowMap.texture, samples); // D-369
         if (grid && !gridAfter) fullscreen(cmd, m_grid, frame);
@@ -763,7 +769,7 @@ void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const
     std::ranges::sort(emitters, std::greater<>{}, &std::pair<float, const ParticleDraw3D*>::first);
     usize emitter = 0;
     const auto emittersBeyond = [&](float away) {
-        for (; emitter < emitters.size() && emitters[emitter].first > away; ++emitter) m_particles3D.draw(cmd, *emitters[emitter].second, frame, samples);
+        for (; emitter < emitters.size() && emitters[emitter].first > away; ++emitter) m_particles3D.draw(cmd, *emitters[emitter].second, frame, m_mistSet, samples);
     };
     const auto awayOf = [&](usize i) { return length(middle(m_blended[i]) - camera.position); };
     const auto drawRange = [&](usize from, usize to) { // the meshes, with the emitters between them

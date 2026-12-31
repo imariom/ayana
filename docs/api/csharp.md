@@ -965,6 +965,7 @@ What's around a 3D scene (D-255): the sky's colors and clouds, the light that co
 | `FogStart` | `float` | get, set |  |
 | `FogFloor` | `float` | get, set |  |
 | `FogFalloff` | `float` | get, set |  |
+| `FogOnEffects` | `bool` | get, set | D-448; new ones have it on |
 | `SunGlow` | `float` | get, set |  |
 | `FogLight` | `float` | get, set | D-359 |
 | `FogLightRange` | `float` | get, set |  |

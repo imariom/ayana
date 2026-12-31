@@ -38,7 +38,7 @@ EmitterUniforms uniformsOf(const ParticleDraw3D& e, const mat4& viewProjBefore, 
     u.seeds[0] = static_cast<u32>(e.emitted);
     u.seeds[1] = static_cast<u32>(e.emitted >> 32);
     u.seeds[2] = e.seed;
-    u.seeds[3] = (e.collide ? 1u : 0u) | (e.lit ? 2u : 0u) | (e.texture ? 4u : 0u);
+    u.seeds[3] = (e.collide ? 1u : 0u) | (e.lit ? 2u : 0u) | (e.texture ? 4u : 0u) | (e.blend == SpriteBlend::Additive ? 8u : 0u);
     u.spawnSize = vec4(e.spawnSize, e.dt);
     u.lifeSpeed = {e.lifetime.x, e.lifetime.y, e.speed.x, e.speed.y};
     u.direction = vec4(e.direction, std::cos(radians(e.spread)));
@@ -69,9 +69,10 @@ Particles3D::Particles3D(Context& ctx) : m_ctx(ctx) {
     const rhi::BlendState alpha[] = {{.enable = true}};
     const rhi::BlendState added[] = {{.enable = true, .srcColor = rhi::BlendFactor::SrcAlpha, .dstColor = rhi::BlendFactor::One,
                                       .srcAlpha = rhi::BlendFactor::Zero, .dstAlpha = rhi::BlendFactor::One}};
+    const rhi::DescriptorSetLayoutHandle drawn[] = {m_layout, ctx.textureLayout}; // and the fog (D-448)
     rhi::GraphicsPipelineDesc desc{.vertexShader = shader(ShaderStage::Vertex, "vsMain"),
                                    .fragmentShader = shader(ShaderStage::Fragment, "fsMain"),
-                                   .setLayouts = {&m_layout, 1},
+                                   .setLayouts = drawn,
                                    .cullMode = rhi::CullMode::None,
                                    .depth = {true, false, rhi::CompareOp::GreaterEqual}, // hidden by what's in front; they don't hide anything
                                    .colorFormats = kHdrFormats,
@@ -159,13 +160,14 @@ void Particles3D::simulate(PassList& passes, const RenderWorld& world, rhi::Text
     }});
 }
 
-void Particles3D::draw(rhi::CommandList& cmd, const ParticleDraw3D& e, u32 frame, bool samples) {
+void Particles3D::draw(rhi::CommandList& cmd, const ParticleDraw3D& e, u32 frame, rhi::DescriptorSetHandle mist, bool samples) {
     const auto it = m_states.find(e.id);
     if (it == m_states.end() || !it->second.buffer) return;
     const State& s = it->second;
     const u32 offsets[] = {frame, s.emitterOffset};
     cmd.setPipeline(m_draw[(e.blend == SpriteBlend::Additive ? 1u : 0u) + (samples ? 2u : 0u)]);
     cmd.bindDescriptorSet(0, s.set, offsets);
+    cmd.bindDescriptorSet(1, mist);
     cmd.draw(6 * s.max);
     ++m_ctx.stats.drawCalls;
 }

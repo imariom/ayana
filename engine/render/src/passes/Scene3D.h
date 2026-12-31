@@ -144,6 +144,7 @@ private:
     Reflections m_reflections;
     Mist m_mist;              // light in the fog (D-359)
     rhi::DescriptorSetHandle m_mistSet; // for the sky
+    rhi::DescriptorSetHandle m_airSet; // the same with the view's numbers, for sprites (D-448)
     Decals m_decals;                    // D-360
     PixelWorlds m_tracks;               // the one picture of the tracks in the snow (D-445)
     rhi::TextureHandle m_mistSetFor;

@@ -3,6 +3,7 @@
 // and the draw makes each a quad that faces the camera. A dead particle has a lifetime of 0.
 
 import common;
+import air;
 
 struct Particle {
     float4 posAge;   // xyz where it is, w how old (seconds)
@@ -30,6 +31,8 @@ struct Emitter {
 [[vk::binding(3, 0)]] Texture2D<float> depths;
 [[vk::binding(4, 0)]] Texture2D picture;
 [[vk::binding(5, 0)]] SamplerState pictureSampler;
+[[vk::binding(0, 1)]] Texture2D mistPicture; // when it's drawn
+[[vk::binding(1, 1)]] SamplerState mistSampler;
 
 uint hash(uint x) {
     x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16;
@@ -169,5 +172,6 @@ float4 fsMain(VSOut i) : SV_Target {
     }
     float4 c = texel * i.color;
     if (c.a <= 0.002) discard;
+    if (foggy(frame)) c.rgb = throughAir(frame, mistPicture, mistSampler, placeOfPixel(frame, i.position), c.rgb, (emitter.seeds.w & 8u) != 0 ? 1.0 : 0.0);
     return c;
 }

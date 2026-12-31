@@ -236,6 +236,8 @@ struct Environment3D {
     float fogFloor = 0.0f;
     AYANA_FIELD(Advanced, Min = 0, Max = 10, Step = 0.01, Tooltip = "How fast it thins above that, for mist that lies low. 0: the same at every height")
     float fogFalloff = 0.0f;
+    AYANA_FIELD(DisplayName = "Fog on Effects", Tooltip = "Particles, hair and unlit sprites fade into the fog too, as everything else does. Off in scenes made before there was this")
+    bool fogOnEffects = false; // D-448; new ones have it on
     AYANA_FIELD(Advanced, DisplayName = "Sun Glow", Min = 0, Max = 4, Step = 0.05, Tooltip = "How much of the sun's color the fog takes when looking towards it")
     float sunGlow = 0.5f;
     AYANA_FIELD(DisplayName = "Light in Fog", Min = 0, Max = 20, Step = 0.05, Tooltip = "How strongly the sun and the lamps light the fog, with their shadows in it. 0: the fog has only its own color")

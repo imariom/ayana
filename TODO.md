@@ -1071,9 +1071,9 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - [x] b. Drops on windows: a material's Rain Drops hang there when it is wet and run down when it rains (D-446)
   - [x] c. Weather in 2D: rain and snow that lamps light, dry places under what is solid, snow on ledges, the light of the hour (D-447)
 
-- [ ] **9.4 Fog on particles, hair and unlit sprites** `[3D]` `[S]`
+- [x] **9.4 Fog on particles, hair and unlit sprites** `[3D]` `[S]`
   - Why: nothing stands out of the mist
-  - Current state: fog and beams on meshes (D-359)
+  - Current state: on meshes (D-359), and on particles, hair and unlit sprites (D-448)
   - Done when: each is as foggy as a mesh at the same place
   - Depends on: none
   - Approach: the same lookup in their shaders

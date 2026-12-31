@@ -676,7 +676,7 @@ def scene(heights):
                    "  Collider3D { shape Terrain friction 0.8 }")
     yield s.entity("Game", "  NetworkObject { movement false }", s.script("game", minutes=5))
     yield s.entity("Sun", "  Light { color (1 0.78 0.55) intensity 2.6 shadowDistance 90 }", rot=aim((-0.6, -0.55, 0.45)))
-    yield s.entity("Sky", "  Environment3D { skyTop (0.5 0.42 0.38) skyHorizon (0.84 0.64 0.46) skyGround (0.6 0.42 0.3) clouds 0.5 cloudColor (0.86 0.7 0.56) ambientSky (0.68 0.56 0.48) ambientGround (0.42 0.3 0.22) ambientStrength 0.95 fogColor (0.8 0.59 0.41) fogDensity 0.013 sunGlow 0.8 }")
+    yield s.entity("Sky", "  Environment3D { skyTop (0.5 0.42 0.38) skyHorizon (0.84 0.64 0.46) skyGround (0.6 0.42 0.3) clouds 0.5 cloudColor (0.86 0.7 0.56) ambientSky (0.68 0.56 0.48) ambientGround (0.42 0.3 0.22) ambientStrength 0.95 fogColor (0.8 0.59 0.41) fogDensity 0.013 fogOnEffects true sunGlow 0.8 }")
     yield s.entity("Post Processing", "  PostProcessing3D { ambientOcclusion 0.7 contrast 1.05 saturation 1.05 vignette 0.22 }")
     yield s.entity("Storm", '  ParticleEmitter3D { rate 160 maxParticles 4000 shape Box spawnSize (24 12 44) lifetime (1.6 2.6) speed (12 19) direction (1 0 0.22) spread 7 '
                    "startColor (0.86 0.65 0.46 0.13) endColor (0.86 0.65 0.46 0) startSize 0.5 endSize 2.4 blend Alpha }",
