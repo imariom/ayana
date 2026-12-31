@@ -128,6 +128,7 @@ public:
     rhi::ShaderHandle shader(const shaders::ShaderCodes& codes, rhi::ShaderStage stage, std::string_view entry, std::string_view name);
     rhi::PipelineHandle pipeline(const rhi::GraphicsPipelineDesc& desc);
     rhi::PipelineHandle computePipeline(const rhi::ComputePipelineDesc& desc);
+    void started() { m_made = nullptr; }
     u32 pipelinesReady() const { return m_ready; }
     u32 pipelinesTotal() const { return static_cast<u32>(m_pipelines.size()) + m_failed; }
 
@@ -179,7 +180,7 @@ private:
     std::vector<rhi::ShaderHandle> m_shaders;
     std::vector<rhi::PipelineHandle> m_pipelines;
     u32 m_ready = 0, m_failed = 0;
-    std::function<void()> m_made;
+    std::function<void()> m_made; // called after each pipeline, until started()
 };
 
 } // namespace ayana::render
