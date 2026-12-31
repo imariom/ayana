@@ -4200,6 +4200,7 @@ tooltip could open as a separate window with a dark background, which made it un
 * **Which font:** a character comes from a font of letters where one has it, as emoji fonts have digits too. U+FE0F after a character asks for the emoji and U+FE0E for the text's look, as Unicode says. The project's default font is never the emoji one
   if there's another.
 * **One emoji, one step:** flags, skin tones, keycaps and people joined with U+200D are one glyph when the font has it. The caret, Delete and Backspace take them whole.
+* **Every game is 1.2 MB larger** for HarfBuzz and its rasterizer: 24.6 MB on disk for Meadow Dash, 36.4 for The Lost Gate. The limits of D-276 are 20% over that again. Building it for size would save 0.16 MB of it, at the cost of speed.
 * Tests and Market Day use a few emoji cut out of Noto Color Emoji (OFL) with hb-subset: 57 KB. The editor's own fields don't show emoji in color.
 
 ## D-441 Text in every script (2026-12-31, TODO 9.1; follows D-101, D-111, D-191)
