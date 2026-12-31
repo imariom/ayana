@@ -599,7 +599,16 @@ void EditorApp::debugWorkflow() {
         });
     }
     if (name == "open-scripts") { // a project's C# and C++ compile in the background as it opens, and Play waits for them (D-435)
-        w.then(1, [this, expect] {
+        for (int i = 0; i < 4; ++i) w.until([this] { return !scriptsCompile(); }); // as it opened with the editor, which may have been quicker than the first frame
+        w.then(2, [this, expect] {
+            // Opened again with everything to compile, so that it takes a while on any machine.
+            const std::filesystem::path root = m_project->root;
+            closeProject();
+            std::error_code ec;
+            std::filesystem::remove_all(root / "Library" / "Build" / "Native", ec);
+            std::filesystem::remove(scripting::nativeModuleLibrary(root), ec);
+            std::ofstream(root / "Assets/Scripts/Spinner.cs", std::ios::app) << "// changed\n";
+            openProjectFromHub(root);
             expect(scriptsCompile() && m_cppBuild.valid() && m_ctx.nativeClasses.empty() && m_ctx.nativeStatus.starts_with("Compiling"), "the editor is there while the C++ module compiles");
 #if AYANA_HAS_DOTNET
             expect(m_csharpBuild.valid() && m_ctx.csharpClasses.empty() && m_ctx.csharpStatus.starts_with("Compiling"), "and the C# scripts");
