@@ -17,6 +17,9 @@ import common;
 #define FOLIAGE_FIRST 1
 #include "foliage.slangh"
 
+#define FAR_CARD
+#include "far.slangh"
+
 struct VSIn {
     [[vk::location(0)]] float3 position : POSITION;
     [[vk::location(1)]] float3 normal : NORMAL;
@@ -81,4 +84,34 @@ float2 fsMain(VSOut i) : SV_Target { return motion(i); }
 float2 fsCutout(VSOut i) : SV_Target {
     if (baseColorMap.SampleBias(mapSampler, i.uv, frame.post.w).a * i.opacity.x < i.opacity.y) discard;
     return motion(i);
+}
+
+// A far model's picture (D-464).
+struct VSOutFar {
+    float4 position : SV_Position;
+    float3 now : TEXCOORD1;
+    float3 then : TEXCOORD2;
+    float3 at : TEXCOORD3;
+    nointerpolation float3 way : TEXCOORD4;
+    nointerpolation float4 cell : TEXCOORD5;
+};
+[shader("vertex")]
+VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    FarCard c = farCard(corner, object, frame, object.emissive);
+    float4 local = float4(object.emissive.xyz + c.at * object.emissive.w, 1.0), world = mul(object.model, local);
+    VSOutFar o;
+    o.position = mul(frame.viewProj, world);
+    o.now = mul(frame.steady, world).xyw;
+    o.then = mul(frame.before, mul(object.before, local)).xyw;
+    o.at = c.at;
+    o.way = c.way;
+    o.cell = float4(float2(c.cell), c.in);
+    return o;
+}
+[shader("fragment")]
+float2 fsFar(VSOutFar i) : SV_Target {
+    FarLook l = farLook(i.at, i.way, int2(i.cell.xy), i.cell.zw, farWide(i.at), false);
+    if (farCovers(l.there, i.position.xy, 1, frame.turn.zw) == 0) discard;
+    return (i.now.xy / i.now.z - i.then.xy / i.then.z) * float2(0.5, -0.5);
 }

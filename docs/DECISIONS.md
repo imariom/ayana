@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-464 Far models are pictures of them (2027-01-01, TODO 9.15)
+
+* **Far Pictures in Post Processing 3D:** models that are that many pixels high or less are drawn as a card with a picture of them. 0, and so off, unless a scene asks for it. 64 is the most, as the pictures are 64 pixels wide and high.
+* **Pictures from 144 sides,** taken by the graphics card the first time a model is far enough, one model a frame; until then it's drawn as it is. Nothing is imported or saved, and a model whose material changes gets new ones. They take about 12 MB
+  for each model, for 48 models at most, and are let go of ten seconds or so after they were last seen.
+* **Not only colors:** also which way the surface faces, how deep it is, how rough and how much like metal, and its glow. So a card is lit by the sun, lamps, shadows and fog as the model would be, and takes each copy's own color.
+* **The three nearest sides are blended,** each looked up where the line from the eye meets what that picture shows, which is what its depth is for. So nothing jumps as the camera goes round. The nearest counts far more than its share, and the outline is sharpened
+  again: blended evenly, crowns turned soft and their edges speckled.
+* **One card for all parts of a model** (`DrawItem::parts`), so a trunk and its leaves can't be in front of each other the wrong way round.
+* **Edges** cover as many of a pixel's four samples as the picture says; with temporal smoothing, another part of it in each picture.
+* **Shadows are still the model's.** Few far things are within the reach of the sun's shadows, and those draw at a simple level.
+* **Measured** on an Apple M5 at 2560 x 1440: of 10,000 maples 100 to 900 units away, 9,354 are pictures, and drawing all of them takes 6.5 ms in place of 47. 10,000 pines: 1.9 in place of 4.1.
+* **Not for** animated characters (next), the project's own shaders, models with morph targets, what's see-through, and below 32 triangles, where a card isn't quicker.
+
 ## D-463 Far away, first measured: what's seen is copied by many threads (2027-01-01, TODO 9.15)
 
 * **A test that says what distance costs.** `far away: what forests and crowds cost` (a skipped one, like the other cost tests) spreads the samples' own trees and walkers over a plain and times the graphics card, as they

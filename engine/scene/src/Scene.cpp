@@ -1217,6 +1217,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                             out.draws.back().shapeCount = static_cast<u32>(out.shapes.size() - firstShape);
                         }
                     }
+                    if (out.draws.size() > firstDraw && firstJoint < 0) out.draws[firstDraw].parts = static_cast<u32>(out.draws.size() - firstDraw);
                     if (animator && m_world.count<Decal>() > 0) skins.emplace(id, Skin{model, firstJoint, firstDraw, out.draws.size(), animator->joints.size() == model->joints.size()});
                 }
             }
@@ -1638,6 +1639,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     }
 
     out.post = {};
+    out.farPictures = 0.0f;
     for (const EntityId id : all()) {
         const PostProcessing3D* p = get<PostProcessing3D>(id);
         if (!p || !p->enabled || !isActiveInHierarchy(id)) continue;
@@ -1652,6 +1654,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     .curve = p->toneCurve, .vignette = clamp(p->vignette, 0.0f, 1.0f), .vignetteSoftness = clamp(p->vignetteSoftness, 0.05f, 1.0f),
                     .vignetteColor = {srgbToLinear(p->vignetteColor.x), srgbToLinear(p->vignetteColor.y), srgbToLinear(p->vignetteColor.z)},
                     .grain = clamp(p->grain, 0.0f, 1.0f), .fringes = clamp(p->fringes, 0.0f, 2.0f)};
+        out.farPictures = clamp(p->farPictures, 0.0f, 64.0f); // D-464
         // The look's strip: as many squares side by side as each is high (D-353). Another shape isn't one.
         const auto strip = [&](const std::string& path, float amount) -> render::PostProcess::FadingLook {
             const render::CachedTexture* t = textures && !path.empty() && amount > 0.0f ? textures->get(path) : nullptr;

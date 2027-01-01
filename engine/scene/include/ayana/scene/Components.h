@@ -442,6 +442,8 @@ struct PostProcessing3D {
     float targetFps = 0.0f; // D-459
     AYANA_FIELD(DisplayName = "Smallest Size", Min = 0.5, Max = 1, Step = 0.05, Tooltip = "With a Target FPS: it's never drawn smaller than this")
     float smallestSize = 0.5f;
+    AYANA_FIELD(Category = "Far Away", DisplayName = "Far Pictures", Min = 0, Max = 64, Step = 1, Tooltip = "Models that are this many pixels high or less are drawn as pictures of them, taken from all sides: many times faster for forests and other models with many triangles. Not for animated ones, nor those with a shader of the project's. 48 is a good start. 0: off")
+    float farPictures = 0.0f; // D-464
     AYANA_FIELD(Category = "Focus", DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")
     float depthOfField = 0.0f; // D-281
     AYANA_FIELD(DisplayName = "Focus Distance", Min = 0, Step = 0.1, Tooltip = "World units from the camera to what's sharpest")

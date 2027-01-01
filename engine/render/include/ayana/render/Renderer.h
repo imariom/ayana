@@ -22,6 +22,7 @@ struct RenderStats {
     u32 shadowMeshes = 0;   // drawn into shadow maps, once for each one they reach
     u32 plants = 0;         // of landscapes (D-368), as the GPU last told, some frames ago (`triangles` counts theirs)
     u32 lampMaps = 0;       // shadow maps of point and spot lights drawn again, as something in them changed
+    u32 farPictures = 0;    // models drawn as pictures (D-464), among `meshes`
     u32 meshesOutside = 0;  // and those left out, as the view doesn't reach them
     // Left out on the GPU, as others hide them (D-269), some frames ago: that's when it's known. `meshes` and `triangles` count them as if they were drawn.
     u32 meshesHidden = 0, trianglesHidden = 0;

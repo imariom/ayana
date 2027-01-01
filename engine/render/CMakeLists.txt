@@ -47,7 +47,7 @@ add_library(ayana_render STATIC
     src/passes/Fluid.cpp
     src/passes/Hair.cpp
     src/passes/Lamplight.cpp
-    src/passes/Foliage.cpp
+    src/passes/Foliage.cpp src/passes/FarPictures.cpp
     src/PlantShapes.cpp
     src/passes/Gi2D.cpp
     src/passes/PixelWorlds.cpp
@@ -102,6 +102,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/fluid_surface.slang
         ${PROJECT_SOURCE_DIR}/shaders/hair.slang
         ${PROJECT_SOURCE_DIR}/shaders/foliage.slang
+        ${PROJECT_SOURCE_DIR}/shaders/far.slang
         ${PROJECT_SOURCE_DIR}/shaders/gi2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/sky.slang
         ${PROJECT_SOURCE_DIR}/shaders/weather.slang

@@ -1,0 +1,110 @@
+// A far object as a picture (D-464): a card that turns to the eye, showing pictures that were taken of the model from kFarSides x kFarSides sides. They lie in one texture,
+// by the octahedron's map of all directions, with +y in its middle. Each has the ball around the model in it, and its colors are times how much of the pixel it covers.
+static const int kFarSides = 12; // render::FarPictures has these two too
+static const float kFarPixels = 64.0;
+
+float3 farWay(int2 side) { // from the model to where that picture was taken from
+    float2 at = float2(side) / float(kFarSides - 1) * 2.0 - 1.0;
+    float y = 1.0 - abs(at.x) - abs(at.y), back = max(-y, 0.0);
+    return normalize(float3(at.x + (at.x >= 0.0 ? -back : back), y, at.y + (at.y >= 0.0 ? -back : back)));
+}
+float2 farPlace(float3 way) { // the other way round, in pictures
+    float3 n = way / (abs(way.x) + abs(way.y) + abs(way.z));
+    float2 at = n.y >= 0.0 ? n.xz : (1.0 - abs(n.zx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.z >= 0.0 ? 1.0 : -1.0);
+    return (at * 0.5 + 0.5) * float(kFarSides - 1);
+}
+void farAxes(float3 way, out float3 right, out float3 up) {
+    right = normalize(cross(abs(way.y) > 0.99 ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0), way));
+    up = cross(way, right);
+}
+
+#ifdef FAR_CARD
+struct FarCard {
+    float3 at;       // the corner, in the model's space from its middle, in radii
+    float3 way;      // to the eye, in that space
+    int2 cell;       // the nearest four pictures' first
+    float2 in;       // and where among them it is
+};
+// `inner`: a model's middle and radius.
+FarCard farCard(uint corner, ObjectData object, FrameData frame, float4 inner) {
+    FarCard c;
+    float3x3 back = transpose(float3x3(object.normalMatrix)); // the model's space, from the world's
+    float3 middle = mul(object.model, float4(inner.xyz, 1.0)).xyz;
+    float3 eye = frame.cameraPos.w > 0.5 ? frame.view[2].xyz : frame.cameraPos.xyz - middle;
+    c.way = normalize(mul(back, eye));
+    float3 right, up;
+    farAxes(c.way, right, up);
+    float2 side = float2((corner & 1) != 0 ? 1.0 : -1.0, (corner & 2) != 0 ? 1.0 : -1.0);
+    c.at = right * side.x + up * side.y;
+    float2 place = farPlace(c.way);
+    c.cell = clamp(int2(floor(place)), 0, kFarSides - 2);
+    c.in = place - float2(c.cell);
+    return c;
+}
+
+struct FarLook {
+    float there; // how much of the pixel is covered
+    float3 color, normal, glow;
+    float metallic, roughness;
+    float nearer; // than the card, in radii
+};
+// `wide`: how far apart two pixels are, in radii.
+FarLook farLook(float3 at, float3 way, int2 cell, float2 in, float wide, bool shaded) {
+    // The three pictures around that way, the nearest counting most.
+    int2 sides[3] = { in.x + in.y < 1.0 ? cell : cell + 1, cell + int2(1, 0), cell + int2(0, 1) };
+    float3 share = in.x + in.y < 1.0 ? float3(1.0 - in.x - in.y, in.x, in.y) : float3(in.x + in.y - 1.0, 1.0 - in.y, 1.0 - in.x);
+    float level = clamp(log2(max(wide * 0.5 * kFarPixels, 1e-4)) + frame.post.w, 0.0, 3.0);
+    share *= share * share; // what two of them show differently is less of a blur then
+    share /= share.x + share.y + share.z;
+    FarLook o;
+    o.there = 0.0;
+    o.nearer = 0.0;
+    o.color = o.normal = o.glow = float3(0.0);
+    float2 surface = float2(0.0);
+    for (int i = 0; i < 3; ++i) {
+        if (share[i] < 0.01) continue;
+        float3 from = farWay(sides[i]), right, up;
+        farAxes(from, right, up);
+        // Where the line from the eye meets what that picture shows: first the plane through its middle, then as deep as it is there.
+        float slope = max(dot(way, from), 0.2), far = -dot(at, from) / slope;
+        float2 uv = float2(0.0);
+        float4 facing = float4(0.0);
+        float inside = 0.0;
+        for (int step = 0; step < 3; ++step) {
+            float3 x = at + way * far;
+            float2 p = float2(dot(x, right), dot(x, up));
+            inside = all(abs(p) < 0.99) ? 1.0 : 0.0;
+            uv = (float2(sides[i]) + clamp(float2(p.x, -p.y) * 0.5 + 0.5, 0.5 / kFarPixels, 1.0 - 0.5 / kFarPixels)) / float(kFarSides);
+            if (step == 2) break;
+            float4 deep = normalMap.SampleLevel(mapSampler, uv, level);
+            float there = baseColorMap.SampleLevel(mapSampler, uv, level).a;
+            if (there < 0.05) break;
+            far = (deep.a / there * 2.0 - 1.0 - dot(at, from)) / slope;
+        }
+        float4 color = baseColorMap.SampleLevel(mapSampler, uv, level);
+        float w = share[i] * inside;
+        o.there += color.a * w;
+        o.nearer += far * color.a * w;
+        if (!shaded) continue;
+        o.color += color.rgb * w;
+        o.normal += (normalMap.SampleLevel(mapSampler, uv, level).xyz * 2.0 - color.a) * w;
+        surface += metallicRoughnessMap.SampleLevel(mapSampler, uv, level).gb * w;
+        o.glow += emissiveMap.SampleLevel(mapSampler, uv, level).rgb * w;
+    }
+    float whole = 1.0 / max(o.there, 1e-3);
+    o.color *= whole;
+    o.glow *= whole;
+    o.nearer *= whole;
+    o.roughness = surface.x * whole;
+    o.metallic = surface.y * whole;
+    o.there = saturate((o.there - 0.5) * 1.6 + 0.5); // their outlines differ a little: an edge is as sharp as one of them's
+    return o;
+}
+float farWide(float3 at) { return max(length(ddx(at)), length(ddy(at))); }
+// Which of a pixel's samples it covers. Without them, all or nothing; where pictures are blended over time, each time another part of it.
+uint farCovers(float there, float2 pixel, uint samples, float2 jitter) {
+    float noise = frac(52.9829189 * frac(dot(floor(pixel), float2(0.06711056, 0.00583715))));
+    if (samples == 1) return there >= (any(jitter != 0.0) ? clamp(frac(noise + jitter.x * 3.0 + jitter.y * 5.0), 0.02, 0.98) : 0.5) ? 1 : 0;
+    return (1u << min(uint(there * float(samples) + noise), samples)) - 1;
+}
+#endif
