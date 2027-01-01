@@ -193,7 +193,7 @@ Last checked against the code on 2026-12-31.
 | Lua, C# and C++ | One set of functions in all three, any number of scripts on an object | [docs/SCRIPTING.md](docs/SCRIPTING.md) | |
 | Compiling in the background | C# and C++ compile while you work, also when a project opens; Play waits for them. Lua needs none | D-435 | |
 | Hot reload while playing | All three languages keep their values | D-058, D-060 | C# static fields start over |
-| Input | Keyboard, mouse and gamepads, named actions, rebinding and rumble | D-181, D-182 | More than one finger on a touch screen; actions for each player |
+| Input | Keyboard, mouse and gamepads, named actions, for each of up to 4 players, rebinding and rumble | D-181, D-182, D-453 | More than one finger on a touch screen |
 | Timers, events and waiting | `wait` in Lua, `await` in C# | D-176 | |
 | Scenes and objects | Load, add and unload scenes, prefabs by path, objects that survive | D-178, D-179 | |
 | Save data | By key or by file, never half written | D-180 | |

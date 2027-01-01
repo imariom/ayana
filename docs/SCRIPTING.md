@@ -920,11 +920,16 @@ action with the same name replaces one.
   positive); a *vector* a stick (`"pad_left_stick"`) or four controls (`"a/d/s/w"`: left / right / down / up).
 * **Bindings:** key names as above, `"mouse_left"` ..., `"pad_a"` ..., pad axes `"pad_left_x"` ...
   (`"-pad_left_y"` flips one: stick y points down), `"pad_left_stick"` / `"pad_right_stick"`. A trigger bound to a
-  button counts past half. Gamepad controls read any pad.
+  button counts past half. Gamepad controls read any pad, or those of one player.
 * **Reading:** `input.action_down(name)`, `action_pressed`, `action_released` (any kind: an axis or vector counts
   past half), `input.action_axis(name)` (-1 to 1; a button reads 0 or 1) and `input.action_vector(name)` (at most 1
   long, so a keyboard diagonal is no faster than a straight line; y up). An action has several bindings and reads
   the one pushed farthest. `input.axis(name)` is `action_axis`.
+* **Several players on one machine** (D-453): each of these takes a player's number (1 to 4) last, and then only reads their devices:
+  `input.action_vector("move", 2)`. At first each has the gamepad of their number, and the first one the keyboard and the mouse too.
+  `input.set_devices(player, devices)` changes it: `"keyboard"`, `"keyboard_left"` and `"keyboard_right"` (two on one keyboard), `"mouse"`, `"pad1"` to
+  `"pad4"`, or several with commas. `input.devices(player)` gives them back, and `input.last_device()` where something was pressed this frame, for a
+  screen where players join.
 * **Rebinding** (a controls menu): `input.binding_count(name)`, `input.binding(name, slot)` (slots from 1),
   `input.rebind(name, slot, binding)` (`binding_count + 1` adds one, `""` removes it),
   `input.reset_bindings(name?)`, and `input.last_pressed()`: the binding of the key, mouse button or pad button
@@ -966,6 +971,8 @@ first enabled camera. C# `Camera.SetMain`, `Screen.Fade`, ...; C++ `camera::set_
   local t = -ray.origin.y / ray.direction.y            -- where it meets the ground, y = 0
   if t > 0 then marker.position = ray.origin + ray.direction * t end
   ```
+* **On a split screen** (D-452: cameras with a Screen Size less than all of it), the functions that take a point of the screen go through the camera
+  whose part it's in. `camera.at(pixels)` is that camera's object. `camera.world_to_screen(point, camera)` goes through one of them.
 * `camera.set_zoom(z)` / `camera.zoom()`: a zoom on top of the camera's own View Height (2 shows half as much); it
   lasts across scene loads. A pixel-perfect camera zooms in whole art-pixel steps.
 * `camera.shake(strength, seconds)`: shakes up to `strength` world units, easing out over `seconds` of game time

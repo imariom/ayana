@@ -9,12 +9,13 @@
 //   two, for an axis  "a/d"          negative / positive
 //   four, for a vector "a/d/s/w"     left / right / down / up
 // Button actions take one control (a pad axis counts past 0.5); axis actions one control or two; vector actions a
-// stick or four controls. Gamepad controls read any pad. Sticks and pad axes have a dead zone of 0.2.
+// stick or four controls. Gamepad controls read any pad, or those of the player who's asked about. Sticks and pad axes have a dead zone of 0.2.
 
 #include "ayana/core/Types.h"
 #include "ayana/math/Math.h"
 #include "ayana/platform/Input.h"
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -64,14 +65,34 @@ public:
     // Back to the definition's bindings.
     void reset(std::string_view name);
 
+    // --- Players on one machine (TODO 9.6, D-453) ---
+
+    // What one plays with: the keyboard, or half of it, the mouse and any of the gamepads.
+    struct Devices {
+        bool left = false, right = false, mouse = false; // the keyboard's halves
+        u8 pads = 0;                                     // a bit for each slot
+        bool operator==(const Devices&) const = default;
+    };
+    static constexpr int kPlayers = 4;
+    static constexpr Devices kEverything{true, true, true, 0xff};
+    // "keyboard" (with the mouse), "keyboard_left", "keyboard_right", "mouse", "pad1" to "pad4", several with commas between; "" for nothing. Why not in `error`.
+    static std::optional<Devices> devicesFrom(std::string_view text, std::string& error);
+    static std::string devicesText(const Devices& devices);
+    // "keyboard", "mouse" or "pad2": where something was pressed this frame, or "". For "press a button to join".
+    static std::string lastDevice(const InputState& in);
+    // Players are 1 to kPlayers. At first each has the gamepad of the same number, and the first one the keyboard and the mouse too.
+    const Devices& devices(int player) const { return m_players[static_cast<usize>(player - 1)]; }
+    void setDevices(int player, const Devices& devices, const InputState* in); // what's held on them already isn't "pressed"
+
     // Reading. `in` null reads as nothing held. Any kind is down past 0.5 (an axis's size, a vector's length).
-    bool down(std::string_view name, const InputState* in) const;
-    bool pressed(std::string_view name, const InputState* in) const;  // down now, not at the last endFrame
-    bool released(std::string_view name, const InputState* in) const; // down at the last endFrame, not now
+    // `player` 0: on any device, whoever's it is.
+    bool down(std::string_view name, const InputState* in, int player = 0) const;
+    bool pressed(std::string_view name, const InputState* in, int player = 0) const;  // down now, not at the last endFrame
+    bool released(std::string_view name, const InputState* in, int player = 0) const; // down at the last endFrame, not now
     // A button reads 0 or 1; an axis -1 to 1 (the binding pushed farthest); a vector its x.
-    float axis(std::string_view name, const InputState* in) const;
+    float axis(std::string_view name, const InputState* in, int player = 0) const;
     // A vector action's value, at most 1 long (the binding pushed farthest); an axis gives (value, 0).
-    math::vec2 vector(std::string_view name, const InputState* in) const;
+    math::vec2 vector(std::string_view name, const InputState* in, int player = 0) const;
     // Remembers what's down, for the next frame's pressed / released. Call once a frame, after the scripts ran.
     void endFrame(const InputState* in);
 
@@ -103,18 +124,21 @@ private:
         Definition definition;
         std::vector<std::string> bindings;
         std::vector<Binding> parsed;
-        bool wasDown = false;
+        std::array<bool, kPlayers + 1> wasDown{}; // for anyone, then for each player
         std::optional<math::vec2> given;
     };
 
     static std::optional<Binding> parse(Kind kind, std::string_view text, std::string& error);
-    static float value(const Control& c, const InputState& in);
-    static math::vec2 stick(const Control& c, const InputState& in);
-    static math::vec2 read(const Action& a, const InputState* in); // x only for buttons and axes
+    static float value(const Control& c, const InputState& in, const Devices& of);
+    static math::vec2 stick(const Control& c, const InputState& in, const Devices& of);
+    static math::vec2 read(const Action& a, const InputState* in, const Devices& of = kEverything); // x only for buttons and axes
     const Action* find(std::string_view name) const;
     Action* find(std::string_view name);
 
+    const Devices& of(int player) const;
+
     std::vector<Action> m_actions;
+    std::array<Devices, kPlayers> m_players{Devices{true, true, true, 1}, Devices{.pads = 2}, Devices{.pads = 4}, Devices{.pads = 8}};
 };
 
 } // namespace ayana::platform

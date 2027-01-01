@@ -1940,46 +1940,72 @@ bool action(Context& ctx, const char* what, std::string_view name) {
     return false;
 }
 const platform::InputState* actionInput(const Context& ctx) { return inputActive(ctx) ? ctx.input : nullptr; }
+// 1 to 4, 0 for anyone; nullopt (an error) for another number.
+std::optional<int> playerOf(Context& ctx, const char* what, std::optional<i32> player) {
+    if (!player) return 0;
+    if (*player >= 1 && *player <= platform::InputActions::kPlayers) return *player;
+    ctx.fail(std::format("input.{}: players are numbered 1 to {}, not {}", what, platform::InputActions::kPlayers, *player));
+    return std::nullopt;
+}
 constexpr const char* kRebindKey = "@input."; // save data's reserved keys: the rebinds
 } // namespace
 
-float input_axis(Context& ctx, std::string_view axis) {
-    if (!action(ctx, "axis", axis)) return 0.0f;
+float input_axis(Context& ctx, std::string_view axis, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "axis", player);
+    if (!who || !action(ctx, "axis", axis)) return 0.0f;
     if (ctx.actions->kind(axis) == platform::InputActions::Kind::Vector) {
         ctx.fail(std::format("input.axis: '{}' is a vector action; read it with input.action_vector", axis));
         return 0.0f;
     }
-    return ctx.actions->axis(axis, actionInput(ctx));
+    return ctx.actions->axis(axis, actionInput(ctx), *who);
 }
 
-bool input_action_down(Context& ctx, std::string_view name) {
-    return action(ctx, "action_down", name) && ctx.actions->down(name, actionInput(ctx));
+bool input_action_down(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_down", player);
+    return who && action(ctx, "action_down", name) && ctx.actions->down(name, actionInput(ctx), *who);
 }
-bool input_action_pressed(Context& ctx, std::string_view name) {
-    return action(ctx, "action_pressed", name) && ctx.actions->pressed(name, actionInput(ctx));
+bool input_action_pressed(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_pressed", player);
+    return who && action(ctx, "action_pressed", name) && ctx.actions->pressed(name, actionInput(ctx), *who);
 }
-bool input_action_released(Context& ctx, std::string_view name) {
-    return action(ctx, "action_released", name) && ctx.actions->released(name, actionInput(ctx));
+bool input_action_released(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_released", player);
+    return who && action(ctx, "action_released", name) && ctx.actions->released(name, actionInput(ctx), *who);
 }
 
-float input_action_axis(Context& ctx, std::string_view name) {
-    if (!action(ctx, "action_axis", name)) return 0.0f;
+float input_action_axis(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_axis", player);
+    if (!who || !action(ctx, "action_axis", name)) return 0.0f;
     if (ctx.actions->kind(name) == platform::InputActions::Kind::Vector) {
         ctx.fail(std::format("input.action_axis: '{}' is a vector action; read it with input.action_vector", name));
         return 0.0f;
     }
-    return ctx.actions->axis(name, actionInput(ctx));
+    return ctx.actions->axis(name, actionInput(ctx), *who);
 }
 
-math::vec2 input_action_vector(Context& ctx, std::string_view name) {
-    if (!action(ctx, "action_vector", name)) return {};
+math::vec2 input_action_vector(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_vector", player);
+    if (!who || !action(ctx, "action_vector", name)) return {};
     if (ctx.actions->kind(name) != platform::InputActions::Kind::Vector) {
         ctx.fail(std::format("input.action_vector: '{}' is a {} action; read it with input.action_axis", name,
                              platform::InputActions::kindName(*ctx.actions->kind(name))));
         return {};
     }
-    return ctx.actions->vector(name, actionInput(ctx));
+    return ctx.actions->vector(name, actionInput(ctx), *who);
 }
+
+void input_set_devices(Context& ctx, i32 player, std::string_view devices) {
+    const auto who = playerOf(ctx, "set_devices", player);
+    if (!who || !ctx.actions) return;
+    std::string error;
+    if (const auto d = platform::InputActions::devicesFrom(devices, error)) ctx.actions->setDevices(*who, *d, actionInput(ctx));
+    else ctx.fail("input.set_devices: " + error);
+}
+std::string input_devices(Context& ctx, i32 player) {
+    const auto who = playerOf(ctx, "devices", player);
+    return who && ctx.actions ? platform::InputActions::devicesText(ctx.actions->devices(*who)) : std::string();
+}
+std::string input_last_device(Context& ctx) { return inputActive(ctx) ? platform::InputActions::lastDevice(*ctx.input) : std::string(); }
 
 bool input_has_action(Context& ctx, std::string_view name) { return ctx.actions && ctx.actions->has(name); }
 

@@ -1085,12 +1085,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: motion for the blur; the look as tiles in one texture
 
-- [ ] **9.6 A camera into a texture, split screen, input for each player** `[2D]` `[3D]` `[M]`
+- [x] **9.6 A camera into a texture, split screen, input for each player** `[2D]` `[3D]` `[M]`
   - Why: security screens, portals, minimaps, and two players on one screen
-  - Current state: a camera draws into a Camera Picture, which materials, sprites and UI show (D-451); cameras share the screen (D-452)
+  - Current state: a camera draws into a Camera Picture, which materials, sprites and UI show (D-451); cameras share the screen (D-452); actions are read for each player (D-453)
   - [x] a. A camera into a texture (D-451)
   - [x] b. Split screen (D-452)
-  - [ ] c. Input for each player
+  - [x] c. Input for each player (D-453)
   - Done when: a screen in the world shows another camera, and two players play with two gamepads, each in half the window
   - Depends on: none
   - Approach: several views in one frame

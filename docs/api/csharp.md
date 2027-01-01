@@ -350,19 +350,21 @@ Plus two hand-written in `managed/Ayana.Engine/Ai.cs` (D-411), for any `Value`: 
 
 | Method | Returns | Description |
 |---|---|---|
-| `ActionAxis(string action)` | `float` | An axis action's value, -1 to 1 (the binding pushed farthest); a button action reads 0 or 1. |
-| `ActionDown(string action)` | `bool` | Whether an input action (Project Settings > Input) is held: a button, or an axis or vector pushed past half. |
-| `ActionPressed(string action)` | `bool` | Whether an input action went down this frame. |
-| `ActionReleased(string action)` | `bool` | Whether an input action went up this frame. |
-| `ActionVector(string action)` | `Vector2` | A vector action's value ("move" is built in), at most 1 long, y up. |
+| `ActionAxis(string action, int? player = null)` | `float` | An axis action's value, -1 to 1 (the binding pushed farthest), for `player` or anyone; a button action reads 0 or 1. |
+| `ActionDown(string action, int? player = null)` | `bool` | Whether an input action (Project Settings > Input) is held: a button, or an axis or vector pushed past half. With `player` (1 to 4), on that player's devices (input.set_devices); without, on anyone's. |
+| `ActionPressed(string action, int? player = null)` | `bool` | Whether an input action went down this frame, for `player` or anyone. |
+| `ActionReleased(string action, int? player = null)` | `bool` | Whether an input action went up this frame, for `player` or anyone. |
+| `ActionVector(string action, int? player = null)` | `Vector2` | A vector action's value ("move" is built in), at most 1 long, y up, for `player` or anyone. |
 | `AnyPressed()` | `bool` | Whether any key, mouse button or gamepad button went down this frame ("press any key"). |
-| `Axis(string axis)` | `float` | An axis action's value, -1 to 1 (`action_axis`): "horizontal" and "vertical" are built in (the arrows, WASD, the left stick and the d-pad); Project Settings > Input defines more. |
+| `Axis(string axis, int? player = null)` | `float` | An axis action's value, -1 to 1 (`action_axis`): "horizontal" and "vertical" are built in (the arrows, WASD, the left stick and the d-pad); Project Settings > Input defines more. With `player` (1 to 4), on that player's devices. |
 | `Binding(string action, int slot)` | `string` | An input action's binding `slot` (1 to binding_count): "space", "pad_a", "a/d", ...; "" past the last. |
 | `BindingCount(string action)` | `int` | How many bindings an input action has now. |
 | `CursorLocked()` | `bool` | Whether the game asked for the cursor to be locked. |
 | `CursorVisible()` | `bool` | Whether the game asked for the cursor to show (true unless hidden). |
+| `Devices(int player)` | `string` | What a player (1 to 4) plays with, as set_devices takes it. |
 | `Down(string key)` | `bool` | Whether a key is held: "a" .. "z", "0" .. "9", "f1" .. "f12", "space", "enter", "escape", "tab", "backspace", "delete", "insert", "home", "end", "page_up", "page_down", "left", "right", "up", "down", "shift", "ctrl", "alt", "super" (either side; "left_shift", "right_shift", ... for one), "minus", "equals", "left_bracket", "right_bracket", "backslash", "semicolon", "apostrophe", "comma", "period", "slash", "grave", "caps_lock", "num_lock", "scroll_lock", "print_screen", "pause", and the numpad: "kp0" .. "kp9", "kp_period", "kp_divide", "kp_multiply", "kp_minus", "kp_plus", "kp_enter". An error for any other name. |
 | `HasAction(string action)` | `bool` | Whether there's an input action by this name. |
+| `LastDevice()` | `string` | Where something was pressed this frame: "keyboard", "mouse" or "pad2", or "": for a screen where players join. |
 | `LastPressed()` | `string` | The binding for the key, mouse button or gamepad button that went down this frame ("k", "mouse_right", "pad_y"), or "": for a controls menu's "press a key". |
 | `MouseDelta()` | `Vector2` | How far the mouse moved this frame, in pixels (x right, y down); it keeps counting while the cursor is locked. |
 | `MouseDown(string button)` | `bool` | Whether a mouse button is held: "left", "right", "middle", "x1", "x2". |
@@ -384,6 +386,7 @@ Plus two hand-written in `managed/Ayana.Engine/Ai.cs` (D-411), for any `Value`: 
 | `Rumble(float low, float high, float seconds, int? pad = null)` | `bool` | Rumbles gamepad `pad` (or every pad): `low` and `high` are the two motors' strengths (0 to 1), for `seconds` (0 stops it). False if no pad could rumble. |
 | `SetCursorLocked(bool locked)` | `void` | Locks the cursor in the game window, hidden, for mouse look: `mouse_delta` keeps counting. In the editor's Play mode it's locked while the Game view has focus: Escape frees it, and a click on the Game view locks it again. |
 | `SetCursorVisible(bool visible)` | `void` | Shows or hides the mouse cursor over the game. |
+| `SetDevices(int player, string devices)` | `void` | What a player (1 to 4) plays with: "keyboard" (with the mouse), "keyboard_left" and "keyboard_right" (half of it each, for two on one keyboard), "mouse", "pad1" to "pad4", or several with commas between; "" for nothing. At first each has the gamepad of their number, and the first one the keyboard too. |
 | `Wheel()` | `Vector2` | The mouse wheel's turn this frame: y up / away from you, x right (trackpads and tilting wheels). |
 
 ## Levels

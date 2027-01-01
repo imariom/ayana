@@ -22,6 +22,29 @@ float deadZone(float v) {
     return v < 0.0f ? -scaled : scaled;
 }
 
+// The keys under a left hand, when two share a keyboard; the others are the right half's.
+bool isLeft(Key k) {
+    switch (k) {
+    case Key::Q: case Key::W: case Key::E: case Key::R: case Key::T:
+    case Key::A: case Key::S: case Key::D: case Key::F: case Key::G:
+    case Key::Z: case Key::X: case Key::C: case Key::V: case Key::B:
+    case Key::Num1: case Key::Num2: case Key::Num3: case Key::Num4: case Key::Num5:
+    case Key::Escape: case Key::Tab: case Key::CapsLock: case Key::Grave: case Key::Space:
+    case Key::LeftShift: case Key::LeftCtrl: case Key::LeftAlt: case Key::LeftSuper: return true;
+    default: return false;
+    }
+}
+// Keys that are there twice: an action on Shift is on the other one for the right half.
+Key atTheRight(Key k) {
+    switch (k) {
+    case Key::LeftShift: return Key::RightShift;
+    case Key::LeftCtrl: return Key::RightCtrl;
+    case Key::LeftAlt: return Key::RightAlt;
+    case Key::LeftSuper: return Key::RightSuper;
+    default: return k;
+    }
+}
+
 float size2(math::vec2 v) { return std::sqrt(v.x * v.x + v.y * v.y); }
 
 std::vector<std::string_view> split(std::string_view text, char by) {
@@ -270,28 +293,92 @@ void InputActions::reset(std::string_view name) {
     setBindings(name, a->definition.bindings);
 }
 
-float InputActions::value(const Control& c, const InputState& in) {
+const InputActions::Devices& InputActions::of(int player) const {
+    static constexpr Devices everything = kEverything;
+    return player >= 1 && player <= kPlayers ? m_players[static_cast<usize>(player - 1)] : everything;
+}
+
+void InputActions::setDevices(int player, const Devices& devices, const InputState* in) {
+    if (player < 1 || player > kPlayers) return;
+    m_players[static_cast<usize>(player - 1)] = devices;
+    for (Action& a : m_actions) a.wasDown[static_cast<usize>(player)] = size2(read(a, in, devices)) > kDownAt;
+}
+
+std::optional<InputActions::Devices> InputActions::devicesFrom(std::string_view text, std::string& error) {
+    Devices out;
+    const std::string plain = normalize(text);
+    if (plain.empty()) return out;
+    for (const std::string_view part : split(plain, ',')) {
+        if (part == "keyboard") out.left = out.right = out.mouse = true;
+        else if (part == "keyboard_left") out.left = true;
+        else if (part == "keyboard_right") out.right = true;
+        else if (part == "mouse") out.mouse = true;
+        else if (part.size() == 4 && part.starts_with("pad") && part[3] >= '1' && part[3] < '1' + InputState::kMaxPads) out.pads |= static_cast<u8>(1 << (part[3] - '1'));
+        else {
+            error = std::format("'{}' isn't a device (keyboard, keyboard_left, keyboard_right, mouse, pad1 to pad{})", part, InputState::kMaxPads);
+            return std::nullopt;
+        }
+    }
+    return out;
+}
+
+std::string InputActions::devicesText(const Devices& d) {
+    std::string out;
+    const auto add = [&](std::string_view name) { out += (out.empty() ? "" : ", ") + std::string(name); };
+    if (d.left && d.right && d.mouse) add("keyboard");
+    else {
+        if (d.left) add("keyboard_left");
+        if (d.right) add("keyboard_right");
+        if (d.mouse) add("mouse");
+    }
+    for (int i = 0; i < InputState::kMaxPads; ++i)
+        if (d.pads >> i & 1) add(std::format("pad{}", i + 1));
+    return out;
+}
+
+std::string InputActions::lastDevice(const InputState& in) {
+    for (int i = 0; i < InputState::kMaxPads; ++i)
+        for (usize b = 0; b < static_cast<usize>(GamepadButton::Count); ++b)
+            if (in.padPressed(i, static_cast<GamepadButton>(b))) return std::format("pad{}", i + 1);
+    for (usize k = 1; k < static_cast<usize>(Key::Count); ++k)
+        if (in.keyPressed(static_cast<Key>(k))) return "keyboard";
+    for (usize b = 0; b < static_cast<usize>(MouseButton::Count); ++b)
+        if (in.mousePressed(static_cast<MouseButton>(b))) return "mouse";
+    return {};
+}
+
+float InputActions::value(const Control& c, const InputState& in, const Devices& of) {
     switch (c.type) {
-    case Control::Type::Key: return in.keyDown(c.key) ? 1.0f : 0.0f;
-    case Control::Type::Mouse: return in.mouseDown(c.mouse) ? 1.0f : 0.0f;
-    case Control::Type::PadButton: return in.padDown(-1, c.button) ? 1.0f : 0.0f;
+    case Control::Type::Key: {
+        if (of.left && of.right) return in.keyDown(c.key) ? 1.0f : 0.0f;
+        const Key k = of.right ? atTheRight(c.key) : c.key;
+        return (isLeft(k) ? of.left : of.right) && in.keyDown(k) ? 1.0f : 0.0f;
+    }
+    case Control::Type::Mouse: return of.mouse && in.mouseDown(c.mouse) ? 1.0f : 0.0f;
+    case Control::Type::PadButton:
+        for (int i = 0; i < InputState::kMaxPads; ++i)
+            if ((of.pads >> i & 1) && in.padDown(i, c.button)) return 1.0f;
+        return 0.0f;
     case Control::Type::PadAxis: {
-        const float v = deadZone(in.padAxis(-1, c.axis));
+        float farthest = 0.0f;
+        for (int i = 0; i < InputState::kMaxPads; ++i)
+            if (const float v = of.pads >> i & 1 ? in.padAxis(i, c.axis) : 0.0f; std::abs(v) > std::abs(farthest)) farthest = v;
+        const float v = deadZone(farthest);
         return c.flip ? -v : v;
     }
-    case Control::Type::Stick: return size2(stick(c, in));
+    case Control::Type::Stick: return size2(stick(c, in, of));
     }
     return 0.0f;
 }
 
-math::vec2 InputActions::stick(const Control& c, const InputState& in) {
+math::vec2 InputActions::stick(const Control& c, const InputState& in, const Devices& of) {
     // The pad whose stick is pushed farthest; y up.
     const GamepadAxis ax = c.rightStick ? GamepadAxis::RightX : GamepadAxis::LeftX;
     const GamepadAxis ay = c.rightStick ? GamepadAxis::RightY : GamepadAxis::LeftY;
     math::vec2 best{};
     float bestLength = 0.0f;
     for (int i = 0; i < InputState::kMaxPads; ++i) {
-        if (!in.padConnected(i)) continue;
+        if (!(of.pads >> i & 1) || !in.padConnected(i)) continue;
         const math::vec2 v{in.padAxis(i, ax), -in.padAxis(i, ay)};
         if (const float l = size2(v); l > bestLength) {
             bestLength = l;
@@ -303,7 +390,7 @@ math::vec2 InputActions::stick(const Control& c, const InputState& in) {
     return {best.x / bestLength * scaled, best.y / bestLength * scaled};
 }
 
-math::vec2 InputActions::read(const Action& a, const InputState* in) {
+math::vec2 InputActions::read(const Action& a, const InputState* in, const Devices& of) {
     if (!in) return {};
     if (a.given) return *a.given;
     math::vec2 best{};
@@ -311,13 +398,13 @@ math::vec2 InputActions::read(const Action& a, const InputState* in) {
     for (const Binding& b : a.parsed) {
         math::vec2 v{};
         const auto& p = b.parts;
-        if (p.size() == 1 && p[0].type == Control::Type::Stick) v = stick(p[0], *in);
-        else if (p.size() == 1) v = {std::clamp(value(p[0], *in), -1.0f, 1.0f), 0.0f};
+        if (p.size() == 1 && p[0].type == Control::Type::Stick) v = stick(p[0], *in, of);
+        else if (p.size() == 1) v = {std::clamp(value(p[0], *in, of), -1.0f, 1.0f), 0.0f};
         else if (p.size() == 2) {
-            const float neg = std::max(0.0f, value(p[0], *in)), pos = std::max(0.0f, value(p[1], *in));
+            const float neg = std::max(0.0f, value(p[0], *in, of)), pos = std::max(0.0f, value(p[1], *in, of));
             v = {std::clamp(pos - neg, -1.0f, 1.0f), 0.0f};
         } else if (p.size() == 4) {
-            const auto part = [&](usize i) { return std::max(0.0f, value(p[i], *in)); };
+            const auto part = [&](usize i) { return std::max(0.0f, value(p[i], *in, of)); };
             v = {part(1) - part(0), part(3) - part(2)};
             if (const float l = size2(v); l > 1.0f) v = {v.x / l, v.y / l}; // diagonals are as fast as straight
         }
@@ -330,29 +417,29 @@ math::vec2 InputActions::read(const Action& a, const InputState* in) {
     return best;
 }
 
-bool InputActions::down(std::string_view name, const InputState* in) const {
+bool InputActions::down(std::string_view name, const InputState* in, int player) const {
     const Action* a = find(name);
-    return a && size2(read(*a, in)) > kDownAt;
+    return a && size2(read(*a, in, of(player))) > kDownAt;
 }
 
-bool InputActions::pressed(std::string_view name, const InputState* in) const {
+bool InputActions::pressed(std::string_view name, const InputState* in, int player) const {
     const Action* a = find(name);
-    return a && !a->wasDown && down(name, in);
+    return a && !a->wasDown[static_cast<usize>(std::clamp(player, 0, kPlayers))] && down(name, in, player);
 }
 
-bool InputActions::released(std::string_view name, const InputState* in) const {
+bool InputActions::released(std::string_view name, const InputState* in, int player) const {
     const Action* a = find(name);
-    return a && a->wasDown && !down(name, in);
+    return a && a->wasDown[static_cast<usize>(std::clamp(player, 0, kPlayers))] && !down(name, in, player);
 }
 
-float InputActions::axis(std::string_view name, const InputState* in) const {
+float InputActions::axis(std::string_view name, const InputState* in, int player) const {
     const Action* a = find(name);
-    return a ? read(*a, in).x : 0.0f;
+    return a ? read(*a, in, of(player)).x : 0.0f;
 }
 
-math::vec2 InputActions::vector(std::string_view name, const InputState* in) const {
+math::vec2 InputActions::vector(std::string_view name, const InputState* in, int player) const {
     const Action* a = find(name);
-    return a ? read(*a, in) : math::vec2{};
+    return a ? read(*a, in, of(player)) : math::vec2{};
 }
 
 std::vector<math::vec2> InputActions::values(const InputState* in) const {
@@ -364,7 +451,8 @@ void InputActions::give(const std::vector<math::vec2>& values) {
     for (usize i = 0; i < m_actions.size(); ++i) m_actions[i].given = i < values.size() ? values[i] : math::vec2{};
 }
 void InputActions::endFrame(const InputState* in) {
-    for (Action& a : m_actions) a.wasDown = size2(read(a, in)) > kDownAt;
+    for (Action& a : m_actions)
+        for (int player = 0; player <= kPlayers; ++player) a.wasDown[static_cast<usize>(player)] = size2(read(a, in, of(player))) > kDownAt;
 }
 
 std::string InputActions::lastPressed(const InputState& in) {

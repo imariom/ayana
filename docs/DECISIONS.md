@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-453 Input for each player (2027-01-01, TODO 9.6)
+
+* **The same actions, and a player's number after them:** `input.action_down("jump", 2)`. So a game for one becomes one for two without actions of another name. Without a number they read everyone's, as before.
+* **A player has devices:** the keyboard, half of it, the mouse, gamepads. At first each has the gamepad of their number, and the first one the keyboard and the mouse too. `input.set_devices` changes it, and
+  `input.last_device` tells where something was pressed, for a screen where players join. Up to 4 players, as there are 4 gamepads.
+* **Two on one keyboard:** the keys under the left hand (with Space, Tab, Escape and the modifiers on that side) are one half, all others the other. `move` has WASD and the arrows already, so it works for both. What's
+  bound to Shift, Ctrl or Alt is on the right one of them for the right half.
+* **Bindings are everyone's.** Two with a gamepad each have the same buttons.
+* The devices aren't saved: who sits where is another matter each time. In an online game a player's number is ignored for the objects of others, whose actions come over the network.
+* Not done: a menu of the game's UI is moved through by everyone.
+
 ## D-452 Split screen (2027-01-01, TODO 9.6)
 
 * **A camera has a place and a size on the screen,** from 0 to 1, in place of a "two players" switch: halves, quarters and a map in the corner are all the same thing. While every camera has all of the screen, one
