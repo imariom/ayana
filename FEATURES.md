@@ -79,7 +79,7 @@ Last checked against the code on 2027-01-01.
 | Tile Palette | Brushes, blocks of tiles, terrains and areas | D-341 | |
 | UI Designer | Build game screens by eye, with aligning and previews of screen sizes | D-342 | |
 | Timeline panel | Cutscenes on tracks, previewed as you drag | D-365 | Recording by moving objects, selecting several keys, curves drawn by hand |
-| Terrain and plant brushes | Raise, dig, smooth and paint the ground, and sow plants | D-367, D-368 | |
+| Terrain and plant brushes | Raise, lower, smooth and paint the ground, cut holes, dig caves, and sow plants | D-367, D-368, D-468 | |
 | Profiler | CPU and GPU time by frame, with a tree to read | D-208, D-339 | |
 | Console | Search, filters, clickable errors, and running Lua | D-335 | |
 | Git panel | Changed files, commits, branches, pull and push | D-337 | Merging, which it leaves to Git itself |
@@ -159,7 +159,7 @@ Last checked against the code on 2027-01-01.
 | Culling, instancing and levels of detail | Only what's seen is drawn, far things are simpler, and very far ones can be pictures | D-246, D-267, D-269, D-463, D-464, D-466 | |
 | Virtualized geometry | Your own models of millions of triangles | D-289, D-362, [Boulders](docs/samples/boulders.md) | Animated models; shadows from its fine parts |
 | World streaming | Worlds of cells that load around the player | D-288, D-467, [Expanse](docs/samples/expanse.md) | |
-| Terrain | Sculpted ground with four painted layers, collision and step sounds | D-367, [Highland](docs/samples/highland.md) | Caves and holes, more than four layers, changing it while playing |
+| Terrain | Sculpted ground with eight painted layers, holes, caves one can walk into, collision and step sounds | D-367, D-468, [Highland](docs/samples/highland.md) | Changing it while playing |
 | Foliage | A hundred thousand plants that sway and bend away | D-368 | Plants on other things than a Terrain |
 | Weather and time of day | Rain, storms, drops on windows, snow with tracks in it, fog, wet ground, sunrise to night | D-369, D-445 to D-447, [Lookout](docs/samples/lookout.md), [Lamplight](docs/samples/lamplight.md) | |
 | Procedural content | Forests, meadows, roads and fences placed by rules | D-296, [Countryside](docs/samples/countryside.md) | Keeping plants off roads |

@@ -2248,7 +2248,12 @@ std::string entity_terrain_layer(Context& ctx, EntityId e, math::vec3 point) {
     const assets::TerrainData* ground = groundOf(ctx, e, "terrain_layer", point, t);
     const std::optional<math::vec2> place = ground ? scene::placeOn(ctx.scene->worldMatrix(e), *t, point) : std::nullopt;
     if (!place) return {};
-    const usize layer = ground->layerAt(*place);
+    usize layer = ground->layerAt(*place);
+    if (!ground->caves.empty()) { // in a cave, what its walls are
+        const render::TerrainShape shape = scene::terrainShape(*t);
+        const float up = (math::transformPoint(math::inverse(ctx.scene->worldMatrix(e)), point).y - shape.lowest) / shape.size.y, above = 1.5f / static_cast<float>(ground->caves.levels);
+        if (up + above < ground->heightAt(*place) && !ground->solidAt(*place, up + above)) layer = scene::wallsOf(*t);
+    }
     return layer < t->layers.size() ? t->layers[layer].name : std::string();
 }
 

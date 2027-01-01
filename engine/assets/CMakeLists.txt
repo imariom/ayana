@@ -13,6 +13,7 @@ add_library(ayana_assets STATIC
     src/SpineFile.cpp
     src/Slicing.cpp
     src/Tangents.cpp
+    src/Caves.cpp
     src/Planting.cpp
     src/Terrain.cpp
     src/Model.cpp

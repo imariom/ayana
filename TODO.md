@@ -25,7 +25,7 @@ estimates. New libraries must be permissively licensed and pinned in `cmake/Depe
 | [Milestone 6](#milestone-6-tools-and-reach) | Tools and reach: making levels and materials, more platforms and players | Done 2026-12-28 |
 | [Milestone 7](#milestone-7-together-and-extended) | Together and extended: multiplayer, packages and mods, enemies that think, gameplay parts | Done 2026-12-30 |
 | [Milestone 8](#milestone-8-writing-games-in-ayana) | Writing games in Ayana: a code editor for Lua, C# and C++, and visual scripting | Done 2026-12-31 |
-| [Milestone 9](#milestone-9-what-is-seen) | What is seen: the visual gaps of FEATURES.md, in UI, water, weather, light, characters and terrain | Started 2026-12-31 |
+| [Milestone 9](#milestone-9-what-is-seen) | What is seen: the visual gaps of FEATURES.md, in UI, water, weather, light, characters and terrain | Done 2027-01-01 |
 | [Backlog](#backlog-good-to-have-features) | Good to have, not planned in detail | In [FEATURES.md](FEATURES.md#part-2-still-to-build) |
 
 **One feature, one task, one place.** When a feature of FEATURES.md is started, its tasks go in a milestone here. Each task says:
@@ -1158,12 +1158,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: 9.6
   - Approach: pictures of a model from many sides
 
-- [ ] **9.16 Terrain: more layers, holes and caves** `[3D]` `[L]`
+- [x] **9.16 Terrain: more layers, holes and caves** `[3D]` `[L]` (D-468)
   - Why: richer landscapes
-  - Current state: four layers, no holes (D-367)
+  - Current state: was four layers, no holes (D-367)
   - Done when: a hillside has a cave one can walk into, and eight layers
   - Depends on: none
-  - Approach: to be planned; terrains saved before open as they are
+  - Docs: manual 3d/terrain, tutorial a-cave-in-the-hill, docs/samples/highland
 
 ## Backlog: good-to-have features
 

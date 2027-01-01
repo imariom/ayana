@@ -233,7 +233,7 @@ void RayTracing::prepare(PassList& passes, std::span<const Item> items, vec3 eye
             if (look->shaderFor(ShaderUse::Mesh)) { // a project's: nobody but it knows its color, so about that of its first picture
                 holes = false;
                 layers[0] = layerOf(look->textures[0] ? look->textures[0] : look->baseColor);
-                if (a.shader == terrainStyle().path) o.color = vec4(look->values[0].xyz() * item.tint, 1.0f), o.toWorld[1].w = 0.0f, o.toWorld[2].w = 0.9f; // a landscape's first layer
+                if (a.shader == terrainStyle().path || a.shader == terrainStyle(true).path) o.color = vec4(look->values[0].xyz() * item.tint, 1.0f), o.toWorld[1].w = 0.0f, o.toWorld[2].w = 0.9f; // a landscape's first layer
                 o.uv = {};
             } else {
                 o.toWorld[1].w = a.metallic;

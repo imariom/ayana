@@ -1,0 +1,154 @@
+// What terrain.shader and terrain_eight.shader share: the build puts this after each.
+// look: a layer's color, and how often its pictures repeat in a unit. more: the points along a side, how softly layers meet, how uneven the color is,
+// and the layer that caves show (D-468).
+// The material's own color texture says how much of each layer there is, and its other four are the first four layers' normal maps.
+
+struct Way { float2 at, dx, dy; }; // a place in the pictures, and how fast it changes from pixel to pixel
+Way way(float2 at) {
+    Way w;
+    float grow = exp2(frame.post.w); // D-363
+    w.at = at, w.dx = ddx(at) * grow, w.dy = ddy(at) * grow;
+    return w;
+}
+Way times(Way w, float by) { w.at *= by, w.dx *= by, w.dy *= by; return w; }
+
+float4 lookOf(int layer) {
+    switch (layer) {
+    case 0: return settings.look0;
+    case 1: return settings.look1;
+    case 2: return settings.look2;
+#ifndef EIGHT_LAYERS
+    default: return settings.look3;
+#else
+    case 3: return settings.look3;
+    case 4: return settings.look4;
+    case 5: return settings.look5;
+    case 6: return settings.look6;
+    default: return settings.look7;
+#endif
+    }
+}
+float3 colorOf(int layer, Way w) {
+    switch (layer) {
+    case 0: return color0.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+    case 1: return color1.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+    case 2: return color2.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+#ifndef EIGHT_LAYERS
+    default: return color3.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+#else
+    case 3: return color3.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+    case 4: return color4.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+    case 5: return color5.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+    case 6: return color6.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+    default: return color7.SampleGrad(customSampler, w.at, w.dx, w.dy).rgb;
+#endif
+    }
+}
+float2 bumpOf(int layer, Way w) { // right and up
+    float2 n;
+    switch (layer) {
+    case 0: n = metallicRoughnessMap.SampleGrad(mapSampler, w.at, w.dx, w.dy).rg; break;
+    case 1: n = normalMap.SampleGrad(mapSampler, w.at, w.dx, w.dy).rg; break;
+    case 2: n = emissiveMap.SampleGrad(mapSampler, w.at, w.dx, w.dy).rg; break;
+#ifndef EIGHT_LAYERS
+    default: n = occlusionMap.SampleGrad(mapSampler, w.at, w.dx, w.dy).rg; break;
+#else
+    case 3: n = occlusionMap.SampleGrad(mapSampler, w.at, w.dx, w.dy).rg; break;
+    case 4: n = bump4.SampleGrad(customSampler, w.at, w.dx, w.dy).rg; break;
+    case 5: n = bump5.SampleGrad(customSampler, w.at, w.dx, w.dy).rg; break;
+    case 6: n = bump6.SampleGrad(customSampler, w.at, w.dx, w.dy).rg; break;
+    default: n = bump7.SampleGrad(customSampler, w.at, w.dx, w.dy).rg; break;
+#endif
+    }
+    return n * 2.0 - 1.0;
+}
+
+void surface(inout Surface s) {
+    float points = settings.more.x;
+    int walls = int(settings.more.w + 0.5);
+    bool wall = s.uv.x > 1.5; // of a cave: its uv says how dark it is
+    float2 at = (s.uv * (points - 1.0) + 0.5) / points;
+    float there[4] = {0.0, 0.0, 0.0, 0.0};
+#ifdef EIGHT_LAYERS
+    // The four that there's most of at this place. Two halves of a picture say how much there is, the last four below.
+    int which[4] = {0, 1, 2, 3};
+    if (wall) {
+        which[0] = walls, there[0] = 1.0;
+    } else {
+        float4 a = baseColorMap.SampleLevel(mapSampler, float2(at.x, at.y * 0.5), 0.0), b = baseColorMap.SampleLevel(mapSampler, float2(at.x, at.y * 0.5 + 0.5), 0.0);
+        there[0] = a.x, there[1] = a.y, there[2] = a.z, there[3] = a.w;
+        for (int l = 0; l < 4; ++l) {
+            if (b[l] < 0.004) continue;
+            int least = 0;
+            for (int m = 1; m < 4; ++m)
+                if (there[m] < there[least]) least = m;
+            if (b[l] > there[least]) there[least] = b[l], which[least] = l + 4;
+        }
+    }
+#else
+    float4 a = baseColorMap.SampleLevel(mapSampler, at, 0.0);
+    if (wall) a = float4(walls == 0 ? 1.0 : 0.0, walls == 1 ? 1.0 : 0.0, walls == 2 ? 1.0 : 0.0, walls == 3 ? 1.0 : 0.0);
+    there[0] = a.x, there[1] = a.y, there[2] = a.z, there[3] = a.w;
+#endif
+    float3 N = s.normal, p = s.worldPos;
+    // From above on the flat, and from the sides where it's steep, so that nothing is stretched down a cliff.
+    float3 side = pow(abs(N), float3(6.0));
+    side = side / (side.x + side.y + side.z);
+    float cliff = smoothstep(0.02, 0.2, 1.0 - side.y);
+    Way top = way(p.xz), east = way(float2(p.z, -p.y)), south = way(float2(p.x, -p.y));
+
+    float3 colors[4], bends[4];
+    float heights[4], roughs[4], highest = 0.0;
+    for (int i = 0; i < 4; ++i) {
+        colors[i] = float3(0.0), bends[i] = float3(0.0), heights[i] = 0.0, roughs[i] = 0.0;
+        if (there[i] < 0.004) continue;
+#ifdef EIGHT_LAYERS
+        int layer = which[i];
+        float bump = layer < 4 ? settings.bumps0[layer] : settings.bumps1[layer - 4];
+        roughs[i] = layer < 4 ? settings.rough0[layer] : settings.rough1[layer - 4];
+#else
+        int layer = i; // known beforehand, which is faster
+        float bump = settings.bumps0[i];
+        roughs[i] = settings.rough0[i];
+#endif
+        float4 look = lookOf(layer);
+        float often = look.w;
+        Way t = times(top, often);
+        float3 c = colorOf(layer, t), bend = float3(0.0);
+        if (bump > 0.0) {
+            float2 b = bumpOf(layer, t);
+            bend = float3(b.x, 0.0, -b.y);
+        }
+        if (cliff > 0.0) {
+            Way e = times(east, often), o = times(south, often);
+            float3 weights = lerp(float3(0.0, 1.0, 0.0), side, cliff);
+            c = c * weights.y + colorOf(layer, e) * weights.x + colorOf(layer, o) * weights.z;
+            if (bump > 0.0) {
+                float2 b = bumpOf(layer, e), q = bumpOf(layer, o);
+                bend = bend * weights.y + float3(0.0, b.y, b.x) * weights.x + float3(q.x, q.y, 0.0) * weights.z;
+            }
+        }
+        colors[i] = c * look.rgb;
+        bends[i] = bend * bump;
+        // Brighter parts of a picture stand higher, so that stones show through the grass before the soil does.
+        heights[i] = there[i] + brightness(c) * 0.5 * min(there[i] * 4.0, 1.0);
+        highest = max(highest, heights[i]);
+    }
+    float depth = lerp(0.04, 0.9, settings.more.y), sum = 0.0, rough = 0.0;
+    float3 color = float3(0.0), bend = float3(0.0);
+    for (int k = 0; k < 4; ++k) {
+        if (there[k] < 0.004) continue;
+        float part = max(heights[k] - highest + depth, 0.0) * there[k];
+        color += colors[k] * part, bend += bends[k] * part, rough += roughs[k] * part;
+        sum += part;
+    }
+    sum = max(sum, 1e-5);
+    float uneven = (clouds(p.xz * 0.045) - 0.5) * 2.0 * settings.more.z;
+    s.color = color / sum * (1.0 + uneven);
+    s.normal = normalize(N + bend / sum);
+    s.metallic = 0.0;
+    s.roughness = rough / sum;
+    s.occlusion = wall ? 1.0 - 0.92 * saturate(s.uv.x - 2.0) : 1.0; // little of the sky gets in
+    s.emissive = float3(0.0);
+    s.alpha = 1.0;
+}

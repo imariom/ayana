@@ -2296,7 +2296,7 @@ struct TerrainLayer {
     bool operator==(const TerrainLayer&) const = default;
 };
 
-// A landscape's ground (TODO 5.16, D-367): hills shaped with brushes, and up to four layers painted on them. Its middle is where the object is.
+// A landscape's ground (TODO 5.16, D-367): hills shaped with brushes, and up to eight layers painted on them. Its middle is where the object is.
 AYANA_COMPONENT(DisplayName = "Terrain", Category = "Rendering", Icon = "mountain",
                 Tooltip = "The ground of a landscape. Shape its hills and paint its layers with brushes in the Scene view.")
 struct Terrain3D {
@@ -2309,13 +2309,15 @@ struct Terrain3D {
     float height = 50.0f;
     AYANA_FIELD(Min = 0, Step = 1, Tooltip = "How far below the object it can be dug. Changing it stretches it")
     float depth = 10.0f;
-    AYANA_FIELD(Tooltip = "The first four count. The brushes paint them")
+    AYANA_FIELD(Tooltip = "The first eight count. The brushes paint them")
     std::vector<TerrainLayer> layers{{.name = "Grass", .color = {0.36f, 0.48f, 0.2f}}, {.name = "Rock", .color = {0.45f, 0.42f, 0.39f}, .roughness = 0.8f},
                                      {.name = "Snow", .color = {0.93f, 0.95f, 0.98f}, .roughness = 0.6f}, {.name = "Sand", .color = {0.76f, 0.66f, 0.46f}}};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "How softly layers meet. 0: along the bright parts of their pictures, such as stones in the grass")
     float blend = 0.5f;
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "Large lighter and darker patches, which hide that the pictures repeat")
     float variation = 0.12f;
+    AYANA_FIELD(DisplayName = "Cave Walls", Tooltip = "The layer that caves show inside, by its name. Empty, or none of that name: the second")
+    std::string caveWalls = "Rock";
     AYANA_FIELD(DisplayName = "Cast Shadows")
     bool castShadows = true;
 };

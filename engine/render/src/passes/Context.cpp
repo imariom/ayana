@@ -79,16 +79,23 @@ rhi::PipelineHandle CustomPipelines::get(const std::shared_ptr<const GpuShader>&
     return it->second;
 }
 
-std::array<rhi::DescriptorBinding, 6> Context::customBindings() {
+std::array<rhi::DescriptorBinding, ShaderAsset::kMaxTextures + 2> Context::customBindings() {
     using enum rhi::DescriptorType;
     const auto fragment = rhi::ShaderStage::Fragment;
-    return {{{6, UniformBufferDynamic, rhi::ShaderStage::AllGraphics}, {7, SampledTexture, fragment}, {8, SampledTexture, fragment}, {9, SampledTexture, fragment}, {10, SampledTexture, fragment}, {11, Sampler, fragment}}};
+    std::array<rhi::DescriptorBinding, ShaderAsset::kMaxTextures + 2> out;
+    out[0] = {6, UniformBufferDynamic, rhi::ShaderStage::AllGraphics};
+    for (u32 i = 0; i < ShaderAsset::kMaxTextures; ++i) out[1 + i] = {7 + i, SampledTexture, fragment};
+    out.back() = {7 + ShaderAsset::kMaxTextures, Sampler, fragment};
+    return out;
 }
 
-std::array<rhi::DescriptorWrite, 6> Context::customWrites(const std::array<rhi::TextureHandle, ShaderAsset::kMaxTextures>& textures) const {
+std::array<rhi::DescriptorWrite, ShaderAsset::kMaxTextures + 2> Context::customWrites(const std::array<rhi::TextureHandle, ShaderAsset::kMaxTextures>& textures) const {
     const auto or_ = [&](rhi::TextureHandle t) { return t ? t : white; };
-    return {{uniformWrite(6, (ShaderAsset::kMaxValues + 1) * sizeof(math::vec4)), {.binding = 7, .texture = or_(textures[0])}, {.binding = 8, .texture = or_(textures[1])},
-             {.binding = 9, .texture = or_(textures[2])}, {.binding = 10, .texture = or_(textures[3])}, {.binding = 11, .sampler = repeat}}};
+    std::array<rhi::DescriptorWrite, ShaderAsset::kMaxTextures + 2> out;
+    out[0] = uniformWrite(6, (ShaderAsset::kMaxValues + 1) * sizeof(math::vec4));
+    for (u32 i = 0; i < ShaderAsset::kMaxTextures; ++i) out[1 + i] = {.binding = 7 + i, .texture = or_(textures[i])};
+    out.back() = {.binding = 7 + ShaderAsset::kMaxTextures, .sampler = repeat};
+    return out;
 }
 
 u32 Context::customBlock(const GpuMaterial& material, const std::vector<MaterialSetting>* values, math::vec2 textureSize) {

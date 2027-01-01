@@ -27,7 +27,7 @@ struct PlantRule {
     bool operator==(const PlantRule&) const = default;
 };
 
-inline constexpr usize kPlantKinds = TerrainData::kLayers; // as many as a ground has places to paint them
+inline constexpr usize kPlantKinds = TerrainData::kPlants;
 
 // Those of one chunk. `size`: the ground's, y from its lowest to its highest, which is `lowest` from the object.
 std::vector<Plant> growPlants(const TerrainData& t, math::vec3 size, float lowest, std::span<const PlantRule> rules, u32 seed, u32 cx, u32 cz);

@@ -28,11 +28,17 @@ MeshData terrainChunk(const TerrainData& t, const TerrainShape& shape, u32 cx, u
             out.vertices.push_back({{(u - 0.5f) * shape.size.x, height(x, z), (v - 0.5f) * shape.size.z}, math::normalize(normal), {u, v}});
         }
     const auto at = [](u32 x, u32 z) { return static_cast<u16>(z * kSide + x); };
+    const std::vector<assets::TerrainSquare> squares = assets::squaresOf(t, cx, cz);
     const auto surface = [&](u32 step, auto& to) {
         for (u32 z = 0; z < TerrainData::kChunk; z += step)
             for (u32 x = 0; x < TerrainData::kChunk; x += step) { // split as TerrainData::heightAt says
+                using enum assets::TerrainSquare;
+                const assets::TerrainSquare kind = squares.empty() ? Ground : squares[static_cast<usize>(z) * TerrainData::kChunk + x];
                 const u16 a = at(x, z), b = at(x + step, z), c = at(x, z + step), d = at(x + step, z + step);
-                for (const u16 i : {a, c, d, a, d, b}) to.push_back(i);
+                if (kind == Ground || kind == Left)
+                    for (const u16 i : {a, c, d}) to.push_back(i);
+                if (kind == Ground || kind == Right)
+                    for (const u16 i : {a, d, b}) to.push_back(i);
             }
     };
     // How far each simpler version is from the ground, at its points.
@@ -60,12 +66,24 @@ MeshData terrainChunk(const TerrainData& t, const TerrainShape& shape, u32 cx, u
     for (u32 side = 0; side < 4; ++side)
         for (u32 i = 0; i < kSide; ++i) {
             Vertex v = out.vertices[along(side, i)];
-            v.position.y -= drop;
+            float down = drop;
+            if (!t.caves.empty()) { // not into a cave below (D-468)
+                const u32 k = along(side, i), x = x0 + k % kSide, z = z0 + k / kSide;
+                const float levels = static_cast<float>(t.caves.levels), step = shape.size.y / levels, top = t.height(x, z) * levels;
+                down = 0.0f;
+                for (i32 y = static_cast<i32>(std::floor(top)); down < drop && t.caves.at(static_cast<i32>(x), y, static_cast<i32>(z)) > 0.75f; --y) down = (top - static_cast<float>(y)) * step;
+                down = std::min(down, drop);
+            }
+            v.position.y -= down;
             out.vertices.push_back(v);
         }
     const auto skirts = [&](u32 step, auto& to) {
         for (u32 side = 0; side < 4; ++side)
             for (u32 i = 0; i < kEnd; i += step) {
+                if (!squares.empty()) { // where the ground is cut, its other side is as fine
+                    const u32 k = std::min(i, kEnd - 1), x = side == 0 ? k : side == 1 ? kEnd - 1 : side == 2 ? kEnd - 1 - k : 0, z = side == 0 ? 0 : side == 1 ? k : side == 2 ? kEnd - 1 : kEnd - 1 - k;
+                    if (squares[static_cast<usize>(z) * kEnd + x] != assets::TerrainSquare::Ground) continue;
+                }
                 const u16 a = along(side, i), b = along(side, i + step);
                 const u16 c = static_cast<u16>(below + side * kSide + i), d = static_cast<u16>(below + side * kSide + i + step);
                 for (const u16 k : {a, b, d, a, d, c}) to.push_back(k);
@@ -73,13 +91,48 @@ MeshData terrainChunk(const TerrainData& t, const TerrainShape& shape, u32 cx, u
     };
     surface(1, out.indices);
     skirts(1, out.indices);
-    for (u32 step = 2, k = 0; k < errors.size(); step *= 2, ++k) {
+    for (u32 step = 2, k = 0; squares.empty() && k < errors.size(); step *= 2, ++k) {
         assets::ModelLevel level{.indices = {}, .error = std::max(errors[k], 1e-4f)};
         surface(step, level.indices);
         skirts(step, level.indices);
         out.levels.push_back(std::move(level));
     }
     return out;
+}
+
+std::vector<MeshData> terrainCaves(const TerrainData& t, const TerrainShape& shape, u32 cx, u32 cz) {
+    const assets::CaveMesh caves = assets::caveMesh(t, shape.size, shape.lowest, cx, cz);
+    std::vector<MeshData> out;
+    constexpr usize kMost = 65000;
+    std::vector<u32> at(caves.corners.size(), ~0u); // in the last piece
+    for (usize i = 0; i + 2 < caves.indices.size(); i += 3) {
+        if (out.empty() || out.back().vertices.size() + 3 > kMost) {
+            out.emplace_back();
+            std::ranges::fill(at, ~0u);
+        }
+        MeshData& m = out.back();
+        for (usize k = 0; k < 3; ++k) {
+            const u32 from = caves.indices[i + k];
+            if (at[from] == ~0u) {
+                at[from] = static_cast<u32>(m.vertices.size());
+                const assets::CaveMesh::Corner& c = caves.corners[from];
+                m.vertices.push_back({c.position, c.normal, c.uv});
+            }
+            m.indices.push_back(static_cast<u16>(at[from]));
+        }
+    }
+    return out;
+}
+
+void TerrainCache::make(CachedTerrain& t, usize i) {
+    const u32 cx = static_cast<u32>(i) % t.data->chunks, cz = static_cast<u32>(i) / t.data->chunks;
+    t.chunks[i].mesh = terrainChunk(*t.data, t.shape, cx, cz);
+    ++t.chunks[i].revision;
+    std::vector<MeshData> caves = terrainCaves(*t.data, t.shape, cx, cz);
+    std::vector<CachedTerrain::Chunk>& there = t.caves[i];
+    while (there.size() < caves.size()) there.push_back({.mesh = {}, .key = m_nextKey++ | 0x7E00000000000000ull});
+    there.resize(caves.size());
+    for (usize k = 0; k < caves.size(); ++k) there[k].mesh = std::move(caves[k]), ++there[k].revision;
 }
 
 void TerrainCache::init(rhi::Device* device, const assets::AssetDatabase& database, MaterialCache& materials) {
@@ -129,20 +182,27 @@ const CachedTerrain* TerrainCache::get(u64 who, std::string_view path, const Ter
         const usize count = static_cast<usize>(data->chunks) * data->chunks;
         if (t.chunks.size() != count) {
             t.chunks.assign(count, {});
+            t.caves.assign(count, {});
             for (CachedTerrain::Chunk& c : t.chunks) c.key = m_nextKey++ | 0x7E00000000000000ull; // apart from a broken object's
         }
         t.painted = t.painted && t.data == data;
         t.data = data;
         t.shape = shape;
-        for (usize i = 0; i < count; ++i) {
-            t.chunks[i].mesh = terrainChunk(*data, shape, static_cast<u32>(i) % data->chunks, static_cast<u32>(i) / data->chunks);
-            ++t.chunks[i].revision;
-        }
+        for (usize i = 0; i < count; ++i) make(t, i);
     }
-    if (!t.painted) {
+    const bool last = look.walls >= 4 && !data->caves.empty(); // the caves show one of the last four
+    if (!t.painted || (last && !t.eight)) {
         if (t.layers) m_device->destroy(t.layers);
-        t.layers = m_device->createTexture({.width = data->points(), .height = data->points(), .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled,
-                                            .initialData = data->layers.data(), .debugName = "Terrain layers"});
+        // Four to a picture; the other four, where any were painted, below the first.
+        t.eight = std::ranges::any_of(data->layers, [](const TerrainData::Weights& w) { return (w[4] | w[5] | w[6] | w[7]) != 0; }) || last;
+        std::vector<std::array<u8, 4>> pixels(data->layers.size() * (t.eight ? 2 : 1));
+        for (usize i = 0; i < data->layers.size(); ++i) {
+            const TerrainData::Weights& w = data->layers[i];
+            pixels[i] = {w[0], w[1], w[2], w[3]};
+            if (t.eight) pixels[data->layers.size() + i] = {w[4], w[5], w[6], w[7]};
+        }
+        t.layers = m_device->createTexture({.width = data->points(), .height = data->points() * (t.eight ? 2 : 1), .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled,
+                                            .initialData = pixels.data(), .debugName = "Terrain layers"});
         t.painted = true;
         isNew = true;
     }
@@ -201,10 +261,7 @@ void TerrainCache::changed(std::string_view path, const TerrainArea& area, What 
         if (key.second != path || !t.data) continue;
         if (what == What::Layers) t.painted = false;
         if (what == What::Heights)
-            touched(*t.data, [&](u32 x, u32 z, usize i) {
-                t.chunks[i].mesh = terrainChunk(*t.data, t.shape, x, z);
-                ++t.chunks[i].revision;
-            });
+            touched(*t.data, [&](u32, u32, usize i) { make(t, i); });
     }
 }
 
@@ -223,7 +280,7 @@ void TerrainCache::onAssetsChanged(std::span<const assets::AssetChange> changes)
         }
         // The same size: only what differs is made again. After a brush's stroke, which was shown already, that's nothing.
         TerrainArea heights, layers, plants;
-        const std::vector<TerrainData::Weights> none(now->plants.size() != it->second->plants.size() ? now->heights.size() : 0, {128, 128, 128, 128});
+        const std::vector<TerrainData::Grown> none(now->plants.size() != it->second->plants.size() ? now->heights.size() : 0, {128, 128, 128, 128});
         const u32 n = now->points();
         for (u32 z = 0; z < n; ++z) {
             const auto differs = [&](const auto& a, const auto& b, TerrainArea& area) {
@@ -237,6 +294,7 @@ void TerrainCache::onAssetsChanged(std::span<const assets::AssetChange> changes)
             const auto& b = it->second->plants.empty() ? none : it->second->plants;
             if (!a.empty() && !b.empty()) differs(a, b, plants);
         }
+        if (now->holes != it->second->holes || now->caves != it->second->caves) heights = {0, 0, n, n};
         *it->second = std::move(*now);
         changed(c.path, heights, What::Heights);
         changed(c.path, layers, What::Layers);

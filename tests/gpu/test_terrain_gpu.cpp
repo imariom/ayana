@@ -10,7 +10,11 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <random>
 
@@ -149,6 +153,69 @@ TEST_CASE("terrain: no gap shows between chunks of different detail, near or far
     }
 }
 
+TEST_CASE("terrain: eight layers are each drawn, and four still are beside them (D-468)") {
+    TerrainData t = TerrainData::flat(2, 0.5f);
+    using enum assets::TerrainBrush::Kind;
+    Land land(t);
+    REQUIRE(land.ok);
+    land.terrain().layers = {{.name = "A", .color = {1, 0, 0}}, {.name = "B", .color = {0, 1, 0}}, {.name = "C", .color = {0, 0, 1}}, {.name = "D", .color = {1, 1, 1}},
+                             {.name = "E", .color = {0, 1, 0}}, {.name = "F", .color = {0, 0, 1}}, {.name = "G", .color = {1, 1, 1}}, {.name = "H", .color = {1, 0, 0}}};
+    CHECK(most(land.look().at(0.5f, 0.5f)) == 'r');
+    render::TerrainCache& cache = *land.materials.terrains;
+    const std::shared_ptr<TerrainData> live = cache.data("Ground.terrain");
+    REQUIRE(live);
+    for (u32 i = 0; i < 8; ++i)
+        cache.changed("Ground.terrain", assets::dab(*live, {.kind = Paint, .place = {0.125f + 0.25f * static_cast<float>(i % 4), i < 4 ? 0.25f : 0.75f}, .radius = 0.1f, .soft = 0.0f, .amount = 1.0f, .layer = i}), render::TerrainCache::What::Layers);
+    const Picture p = land.look();
+    std::string seen;
+    for (u32 i = 0; i < 8; ++i) seen += most(p.at(0.125f + 0.25f * static_cast<float>(i % 4), i < 4 ? 0.25f : 0.75f));
+    CHECK(seen == "rgbwgbwr");
+    CHECK(most(p.at(0.5f, 0.5f)) == 'r'); // between them
+    CHECK(most(p.at(0.02f, 0.02f)) == 'r'); // the two halves of their picture don't run into each other
+    CHECK(most(p.at(0.5f, 0.98f)) == 'r');
+}
+
+TEST_CASE("terrain: a cave has walls, and no gap shows where it meets the hills (D-468)") {
+    TerrainData t = TerrainData::flat(2, 0.3f);
+    for (u32 z = 0; z < t.points(); ++z)
+        for (u32 x = 0; x < t.points(); ++x) t.heights[t.at(x, z)] = static_cast<u16>(33000 + x * 160 + (x * 53 + z * 37) % 17 * 50);
+    for (int i = 0; i < 34; ++i) assets::dig(t, {.place = {0.06f + static_cast<float>(i) * 0.02f, 0.49f, 0.5f}, .radius = 6.0f, .rough = 0.4f}, 0.5f);
+    REQUIRE(!t.caves.empty());
+    Land land(t);
+    REQUIRE(land.ok);
+    land.terrain().layers = {{.name = "Grass", .color = {0, 1, 0}}, {.name = "Rock", .color = {0, 0, 1}}};
+    usize walls = 0;
+    const auto look = [&](vec3 eye, vec3 at, float wide) {
+        land.r.camera.position = eye;
+        land.r.camera.lookAt(at);
+        land.r.camera.fovY = math::radians(wide);
+        land.scene.buildRenderWorld(land.r.world, nullptr, nullptr, nullptr, nullptr, &land.materials);
+        land.r.world.drawGrid = land.r.world.drawSky = false;
+        land.r.world.clearColor = {1, 0, 0};
+        const Picture p = land.r.run(2, 256, 256);
+        if (const char* to = std::getenv("AYANA_ROOM_DUMP")) {
+            static int n = 0;
+            std::ofstream f(std::format("{}/cave{}.ppm", to, n++), std::ios::binary);
+            f << "P6 256 256 255\n";
+            for (const auto& c : p.p) f << c[2] << c[1] << c[0];
+        }
+        usize gaps = 0;
+        for (const auto& c : p.p) gaps += c[2] > 60 && c[2] > c[1] + 30 && c[2] > c[0] + 30, walls += c[0] > c[1] * 2 + 8;
+        return gaps;
+    };
+    CHECK(look({0, 30, 0.01f}, {0, 0, 0}, 50.0f) == 0);   // from above
+    CHECK(look({-19, 9, 0}, {-12, 0, 0}, 30.0f) == 0);     // towards its mouth
+    CHECK(look({-14, 20, 10}, {-12, 0, 0}, 30.0f) == 0);   // over its edge
+    CHECK(walls > 500);
+    walls = 0;
+    CHECK(look({0, -0.2f, 0}, {5, -0.2f, 0}, 60.0f) == 0); // inside, towards its end
+    CHECK(look({0, -0.2f, 0}, {0, 2, 0.5f}, 90.0f) == 0);  // and its roof
+    land.terrain().caveWalls = "Grass";
+    walls = 0;
+    look({-19, 9, 0}, {-12, 0, 0}, 30.0f);
+    CHECK(walls == 0);
+}
+
 TEST_CASE("terrain: what it costs to draw" * doctest::skip()) {
     TerrainData t = TerrainData::flat(16, 0.2f);
     assets::makeHills(t, {});
@@ -167,6 +234,40 @@ TEST_CASE("terrain: what it costs to draw" * doctest::skip()) {
     land.r.world.draws.clear();
     land.r.run(40, 1920, 1080, &without);
     MESSAGE("1025 points a side at 1920 x 1080: " << cost << " ms, " << without << " ms without it:" << parts);
+}
+
+TEST_CASE("terrain: what caves and eight layers cost" * doctest::skip()) {
+    for (const bool caves : {false, true}) {
+        TerrainData t = TerrainData::flat(4, 0.2f);
+        assets::makeHills(t, {});
+        assets::layersByShape(t, 0.3f);
+        const auto now = [] { return std::chrono::steady_clock::now(); };
+        const auto ms = [&](auto from) { return std::chrono::duration<double, std::milli>(now() - from).count(); };
+        if (caves) {
+            for (int i = 0; i < 60; ++i) assets::dig(t, {.place = {0.3f + static_cast<float>(i) * 0.006f, t.heightAt({0.3f, 0.5f}), 0.5f + 0.03f * std::sin(static_cast<float>(i) * 0.3f)}, .radius = 6.0f, .rough = 0.3f}, 0.25f);
+            for (u32 i = 4; i < 8; ++i) assets::dab(t, {.kind = assets::TerrainBrush::Kind::Paint, .place = {0.2f * static_cast<float>(i - 3), 0.5f}, .radius = 0.1f, .amount = 1.0f, .layer = i});
+        }
+        Land land(t);
+        REQUIRE(land.ok);
+        land.terrain().layers.resize(8, scene::TerrainLayer{.color = {0.5f, 0.5f, 0.5f}});
+        land.terrain().size = {256, 256};
+        land.terrain().height = 64;
+        land.terrain().depth = 0;
+        land.r.camera.position = {0, 60, 140};
+        land.r.camera.lookAt({0, 10, 0});
+        land.r.camera.fovY = math::radians(60.0f);
+        land.look();
+        double cost = 0.0;
+        land.r.run(40, 1920, 1080, &cost);
+        usize triangles = 0;
+        const render::CachedTerrain* c = land.materials.terrains->get(land.ground.bits(), "Ground.terrain", scene::terrainShape(land.terrain()), scene::terrainLook(land.terrain()));
+        for (const auto& k : c->caves)
+            for (const auto& m : k) triangles += m.mesh.indices.size() / 3;
+        const auto live = land.materials.terrains->data("Ground.terrain");
+        const auto from = now();
+        if (caves) land.materials.terrains->changed("Ground.terrain", assets::dig(*live, {.place = {0.66f, live->heightAt({0.3f, 0.5f}), 0.5f}, .radius = 8.0f, .rough = 0.3f}, 0.25f), render::TerrainCache::What::Heights);
+        MESSAGE((caves ? "with" : "without") << ": " << cost << " ms, " << triangles << " triangles in caves, " << assets::writeTerrain(t).size() / 1024 << " KB; digging once more " << ms(from) << " ms");
+    }
 }
 
 namespace {

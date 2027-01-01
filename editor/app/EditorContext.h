@@ -240,9 +240,13 @@ struct EditorContext {
     float scatterBrush = 2.0f; // and how far, in world units
     // 3D: dragging in the Scene view shapes the selected Terrain's ground, or paints a layer on it (D-367).
     struct GroundTool {
-        enum class Kind : u8 { None, Raise, Smooth, Flatten, Paint, Plant } kind = Kind::None; // Raise with Alt: lower. Plant (D-368) with Alt: clear
+        enum class Kind : u8 { None, Raise, Smooth, Flatten, Paint, Plant, Hole, Cave } kind = Kind::None; // Raise with Alt: lower. Plant (D-368): clear. Hole (D-468): close. Cave: fill
         float size = 12.0f;    // the brush's radius, in units
         float strength = 0.5f; // 0 to 1
+        float rough = 0.3f;    // Cave: how uneven its walls are, 0 to 1
+        float since = 0.0f;    // Cave: seconds since it dug last
+        math::vec3 face;       // and where the ground was then, under the mouse
+        float reach = 0.0f;    // and how far behind it that ball went
         i32 layer = 1;         // Paint
         i32 plant = 0;         // Plant: which kind
         assets::TerrainHills hills; // Make Hills' settings

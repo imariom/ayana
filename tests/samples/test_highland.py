@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The Highland sample (TODO 5.16, D-367): its files are what tools/samples/gen_highland.py writes, and played headless the explorer
-walks from the gravel onto the grass and back, without falling through the ground or an error.
+walks from the gravel onto the grass and back, and into the cave and out again, without falling through the ground or an error.
 
     test_highland.py PLAYER REPO_DIR
 """
@@ -27,13 +27,15 @@ def main(player: str, repo: str) -> int:
                     raise SystemExit(f"FAILED: samples/Highland/{rel} isn't what gen_highland.py writes: run it again")
         project = os.path.join(tmp, "Highland")
         shutil.copytree(sample, project)
-        r = subprocess.run([player, "--project", project, "--headless", "--max-seconds", "24"],
+        r = subprocess.run([player, "--project", project, "--headless", "--max-seconds", "60"],
                            capture_output=True, text=True, timeout=180, errors="replace")
         log = r.stdout + r.stderr
         if r.returncode != 0 or " ERROR " in log or " WARN " in log:
             raise SystemExit(f"FAILED: exit {r.returncode}\n{log[-3000:]}")
         if not 0 < log.find("On Gravel") < log.find("On Grass") < log.rfind("On Gravel"):
             raise SystemExit(f"FAILED: the explorer didn't walk over gravel, grass and gravel\n{log[-3000:]}")
+        if not 0 < log.find("Into the cave") < log.find("Out of the cave"):
+            raise SystemExit(f"FAILED: the explorer didn't walk into the cave and out\n{log[-3000:]}")
     print("ok")
     return 0
 

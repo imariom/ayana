@@ -21,6 +21,12 @@ render::TerrainShape terrainShape(const Terrain3D& t) {
     return {.size = {std::max(t.size.x, 0.1f), std::max(up + down, 0.01f), std::max(t.size.y, 0.1f)}, .lowest = -down};
 }
 
+u32 wallsOf(const Terrain3D& t) {
+    const auto it = std::ranges::find(t.layers, t.caveWalls, &TerrainLayer::name);
+    const auto i = static_cast<usize>(it - t.layers.begin());
+    return !t.caveWalls.empty() && i < std::min(t.layers.size(), assets::TerrainData::kLayers) ? static_cast<u32>(i) : 1;
+}
+
 render::TerrainLook terrainLook(const Terrain3D& t) {
     render::TerrainLook out;
     for (usize i = 0; i < std::min(t.layers.size(), out.layers.size()); ++i) {
@@ -28,6 +34,7 @@ render::TerrainLook terrainLook(const Terrain3D& t) {
         out.layers[i] = {.color = l.texture, .normal = l.normalMap, .tint = {srgbToLinear(l.color.x), srgbToLinear(l.color.y), srgbToLinear(l.color.z)},
                          .size = std::max(l.size, 0.01f), .roughness = std::clamp(l.roughness, 0.0f, 1.0f), .bump = std::max(l.bump, 0.0f)};
     }
+    out.walls = wallsOf(t);
     out.soft = std::clamp(t.blend, 0.0f, 1.0f);
     out.uneven = std::clamp(t.variation, 0.0f, 1.0f);
     return out;
@@ -77,7 +84,20 @@ std::optional<vec3> groundAt(const mat4& world, const Terrain3D& t, const assets
     const std::optional<vec2> place = placeOn(world, t, point);
     if (!place) return std::nullopt;
     const render::TerrainShape shape = terrainShape(t);
-    return math::transformPoint(world, {(place->x - 0.5f) * shape.size.x, shape.lowest + data.heightAt(*place) * shape.size.y, (place->y - 0.5f) * shape.size.z});
+    float up = data.heightAt(*place);
+    if (!data.caves.empty() || !data.holes.empty()) { // in a cave, its floor
+        const float step = 0.5f / static_cast<float>(std::max(data.caves.levels, 1u));
+        float from = (math::transformPoint(math::inverse(world), point).y - shape.lowest) / shape.size.y + step;
+        if (from < up && !data.solidAt(*place, from)) up = from;
+        if (data.openAt(*place) || up == from) {
+            if (data.caves.empty()) return std::nullopt; // a hole
+            while (up > 0.0f && !data.solidAt(*place, up)) up -= step;
+            if (up <= 0.0f) return std::nullopt;
+            float above = up + step; // between the last two
+            for (int i = 0; i < 10; ++i) (data.solidAt(*place, (up + above) * 0.5f) ? up : above) = (up + above) * 0.5f;
+        }
+    }
+    return math::transformPoint(world, {(place->x - 0.5f) * shape.size.x, shape.lowest + up * shape.size.y, (place->y - 0.5f) * shape.size.z});
 }
 
 std::optional<float> hitGround(const mat4& world, const Terrain3D& t, const assets::TerrainData& data, vec3 origin, vec3 dir, vec3* normal) {
@@ -96,10 +116,17 @@ std::optional<float> hitGround(const mat4& world, const Terrain3D& t, const asse
         !within(o.y, d.y, shape.lowest - 0.01f, shape.lowest + shape.size.y + 0.01f))
         return std::nullopt;
     const auto height = [&](float x, float z) { return shape.lowest + data.heightAt({x / shape.size.x + 0.5f, z / shape.size.z + 0.5f}) * shape.size.y; };
-    const auto above = [&](float s) { return o.y + d.y * s - height(o.x + d.x * s, o.z + d.z * s); };
+    const bool whole = data.caves.empty() && data.holes.empty();
+    const auto above = [&](float s) { // less than 0 in the ground
+        const vec3 p = o + d * s;
+        const float over = p.y - height(p.x, p.z);
+        if (whole || over > 0.0f) return over;
+        return data.solidAt({p.x / shape.size.x + 0.5f, p.z / shape.size.z + 0.5f}, (p.y - shape.lowest) / shape.size.y) ? std::min(over, -1e-4f) : 1e-4f;
+    };
     // Steps of half a square, and then closer between the two that it went through the ground.
     const float square = std::min(shape.size.x, shape.size.z) / static_cast<float>(data.points() - 1), flat = std::sqrt(d.x * d.x + d.z * d.z);
-    const float step = std::max(flat > 1e-9f ? square * 0.5f / flat : to - from, (to - from) / 20000.0f);
+    const float along = whole ? flat : math::length(d); // straight down there may be a cave too
+    const float step = std::max(along > 1e-9f ? square * 0.5f / along : to - from, (to - from) / 20000.0f);
     const float start = above(from);
     float before = from, last = start;
     for (float s = from; before < to; before = s) {

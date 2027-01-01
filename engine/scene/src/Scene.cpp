@@ -959,6 +959,21 @@ void Scene::emitParticles(EntityId id, i32 count) {
 // DrawItem::id for a part of what an object shows.
 static u64 drawId(EntityId e, u32 part) { return ((u64{e.generation} << 32 | e.index) * 1024 + part) | u64{1} << 63; }
 
+static void appendTerrain(render::RenderWorld& out, const render::CachedTerrain& ground, const mat4& place, bool shadows, EntityId id) { // D-367
+    u32 number = 0;
+    const auto add = [&](const render::CachedTerrain::Chunk& c) {
+        render::DrawItem d{render::MeshId::None, nullptr, place, {}, &ground.material, vec3{1, 1, 1}, shadows};
+        d.shape = &c.mesh;
+        d.shapeKey = c.key;
+        d.shapeRevision = c.revision;
+        d.id = drawId(id, ++number);
+        out.draws.push_back(d);
+    };
+    for (const render::CachedTerrain::Chunk& c : ground.chunks) add(c);
+    for (const auto& caves : ground.caves) // D-468
+        for (const render::CachedTerrain::Chunk& c : caves) add(c);
+}
+
 void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* textures, render::ModelCache* models,
                              const math::vec4* tileView, const ParallaxView* parallax, render::MaterialCache* materials) const {
     AYANA_PROFILE_SCOPE_IN(Render, "Gather the scene");
@@ -1231,14 +1246,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
         if (const Terrain3D* t = get<Terrain3D>(id); t && t->enabled && materials && !t->asset.empty()) // D-367
             if (const render::CachedTerrain* ground = materials->terrains->get(id.bits(), t->asset, terrainShape(*t), terrainLook(*t)))
-                for (usize k = 0; k < ground->chunks.size(); ++k) {
-                    render::DrawItem d{render::MeshId::None, nullptr, worldMatrix(id), {}, &ground->material, vec3{1, 1, 1}, t->castShadows};
-                    d.shape = &ground->chunks[k].mesh;
-                    d.shapeKey = ground->chunks[k].key;
-                    d.shapeRevision = ground->chunks[k].revision;
-                    d.id = drawId(id, static_cast<u32>(k + 1));
-                    out.draws.push_back(d);
-                }
+                appendTerrain(out, *ground, worldMatrix(id), t->castShadows, id);
         if (const Foliage* f = get<Foliage>(id); f && f->enabled && materials) // D-368
             if (const Terrain3D* t = get<Terrain3D>(id); t && t->enabled && !t->asset.empty())
                 if (const render::GrownPlants* grown = materials->terrains->plants(id.bits(), t->asset, terrainShape(*t), plantRules(*f, *t), f->seed)) {
@@ -1596,14 +1604,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             }
             for (const FarCell::Ground& g : cell->grounds)
                 if (const render::CachedTerrain* ground = materials ? materials->terrains->get(g.id.bits(), g.look.asset, terrainShape(g.look), terrainLook(g.look)) : nullptr)
-                    for (usize k = 0; k < ground->chunks.size(); ++k) {
-                        render::DrawItem d{render::MeshId::None, nullptr, g.place, {}, &ground->material, vec3{1, 1, 1}, g.look.castShadows};
-                        d.shape = &ground->chunks[k].mesh;
-                        d.shapeKey = ground->chunks[k].key;
-                        d.shapeRevision = ground->chunks[k].revision;
-                        d.id = drawId(g.id, static_cast<u32>(k + 1));
-                        out.draws.push_back(d);
-                    }
+                    appendTerrain(out, *ground, g.place, g.look.castShadows, g.id);
         }
     }
     std::ranges::stable_sort(worn, {}, [](const Own& o) { return std::pair(o.on.character.bits(), o.draw.order); });

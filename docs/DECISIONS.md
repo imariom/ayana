@@ -4150,6 +4150,25 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-468 Terrains with eight layers, holes and caves (2027-01-01, TODO 9.16)
+
+* **Caves are in the terrain's own file,** dug with a brush, in place of models that are placed in a hole: one drags in the Scene view and walks in. The file keeps, in blocks of 16 x 16 x 16 points and only near a cave, how far each point is outside it. Highland's
+  file, with four more layers and a cave 50 units long, is 26 KB larger.
+* **Only where a cave comes near is the ground made another way.** The rest stays a field of heights, with its simpler levels, and is as fast as before. By a cave, the hills and the cave's wall are found in tetrahedra, six to a cube. They're split as the
+  ground's squares are, so in each both are flat, and each is cut by the other exactly: the hills keep their shape to the last point, the cave's mouth has a clean edge, and a test finds every edge of the surface shared by two triangles.
+  Cutting the smaller of the two distances, as is usual, gave a mouth with teeth.
+* **Physics has the same triangles:** Jolt's height field leaves those squares out, and a mesh beside it has the cave. Navigation, rays, the editor's brushes, `terrain_point` (the cave's floor, for a point inside it; none in a hole) and
+  `terrain_layer` (the walls' layer) go by them too, and plants don't grow in an opening.
+* **A hole** is for what a cave isn't: a well, or the place where a model of a dungeon begins. It's a mark on a point; the triangles at it are left out.
+* **Cave walls show one layer** (Cave Walls, "Rock" unless chosen), with its pictures from three sides. Their uv says how far below the hills they are, and the sky's light fades with it: 5 units below, a little less than half is left.
+* **Eight layers with a second shader** ("engine:Terrain Eight"), used only where more than four were painted. One shader for both made grounds with four layers about 15% of a frame slower. At each place the four with the most count.
+  For it, a material's shader may now have 12 textures, 4 before; projects' own too.
+* **Files from before are read as they are, and a ground without any of this is written as before,** byte for byte, so older Ayanas open it. One with it has a new mark ("AYTERR2"), and an older Ayana says that it's of a newer one.
+* **Measured** on an Apple M5: four layers, no change (12.9 ms a frame in Highland at 2560 x 1440, before and after). Eight layers, a third kind of flower and the cave: 1.5 ms more. Another ground with eight layers and 53,000 triangles of cave: 0.15 ms more at 1920 x 1080.
+  Each ball that the Cave brush digs takes 8 to 17 ms, 25 times a second at most.
+* **The Cave brush goes further in when nothing moved.** A weak one on a steep hill takes slices thinner than the distance between the ground's points, which changed nothing, however long it was held.
+* **Not while playing:** as before, a terrain can't be changed by scripts. FEATURES.md has it among what's left.
+
 ## D-467 World cells that are seen but not loaded (2027-01-01, TODO 9.15)
 
 * **Far Distance in the World Streamer:** cells beyond Load Distance, up to this far, show their models and terrains. They aren't in the scene: no objects, scripts, bodies, lights, sounds or particles, and scripts can't find them. 0, and so off, unless a

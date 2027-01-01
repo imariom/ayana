@@ -28,7 +28,7 @@ using Tool = EditorContext::GroundTool::Kind;
 namespace {
 
 constexpr const char* toolName(Tool t) {
-    return t == Tool::Raise ? "Raise Ground" : t == Tool::Smooth ? "Smooth Ground" : t == Tool::Flatten ? "Flatten Ground" : t == Tool::Plant ? "Grow Plants" : "Paint Ground";
+    return t == Tool::Raise ? "Raise Ground" : t == Tool::Smooth ? "Smooth Ground" : t == Tool::Flatten ? "Flatten Ground" : t == Tool::Plant ? "Grow Plants" : t == Tool::Hole ? "Cut Hole" : t == Tool::Cave ? "Dig Cave" : "Paint Ground";
 }
 
 // Writes the ground to its file, as a named step.
@@ -89,16 +89,19 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const math::vec3 at = ray.origin + ray.dir * *hit;
 
     // The brush's circle, lying on the ground.
-    const bool lower = (tool.kind == Tool::Raise || tool.kind == Tool::Plant) && ImGui::GetIO().KeyAlt;
+    const bool lower = (tool.kind == Tool::Raise || tool.kind == Tool::Plant || tool.kind == Tool::Hole || tool.kind == Tool::Cave) && ImGui::GetIO().KeyAlt;
     const ThemeColors& c = colors();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(min, max, true);
+    const math::vec3 side = math::normalize(math::cross(ray.dir, std::abs(ray.dir.y) > 0.9f ? math::vec3{1, 0, 0} : math::vec3{0, 1, 0}));
     const auto ring = [&](float radius, ImU32 ink, float width) {
         ImVec2 last{};
         bool was = false;
         for (int k = 0; k <= 64; ++k) {
             const float a = static_cast<float>(k) / 64.0f * math::kTwoPi;
-            const auto p = scene::groundAt(world, *t, *ground, at + math::vec3{std::cos(a), 0.0f, std::sin(a)} * radius);
+            std::optional<math::vec3> p;
+            if (tool.kind == Tool::Cave) p = at + (side * std::cos(a) + math::cross(side, ray.dir) * std::sin(a)) * radius; // a ball, which looks round from everywhere
+            else p = scene::groundAt(world, *t, *ground, at + math::vec3{std::cos(a), 0.0f, std::sin(a)} * radius);
             ImVec2 s;
             const bool is = p && v.toScreen(*p, s);
             if (is && was) dl->AddLine(last, s, ink, width);
@@ -106,7 +109,7 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         }
     };
     ring(tool.size, (lower ? c.statusError : c.accent).u32(), 2.0f);
-    ring(tool.size * 0.3f, (lower ? c.statusError : c.accent).u32(), 1.0f); // where it's strongest
+    if (tool.kind != Tool::Hole && tool.kind != Tool::Cave) ring(tool.size * 0.3f, (lower ? c.statusError : c.accent).u32(), 1.0f); // where it's strongest
     dl->PopClipRect();
 
     if (!held) return false;
@@ -116,11 +119,29 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         tool.stroke = t->asset;
         tool.before = readTextFile(ctx.assets->absolutePath(t->asset)).value_or(std::string());
         tool.goal = ground->heightAt(place);
+        tool.since = 1.0f;
+        tool.reach = 0.0f;
     }
     // How much it does goes by time, so it's the same however fast the editor draws.
     const float seconds = std::min(ImGui::GetIO().DeltaTime, 0.1f), strength = std::clamp(tool.strength, 0.01f, 1.0f);
     const render::TerrainShape shape = scene::terrainShape(*t);
     const float scale = std::max(math::length(world.cols[0].xyz()), 1e-4f);
+    using What = render::TerrainCache::What;
+    if (tool.kind == Tool::Cave) { // a ball at a time, each a little further in than the last
+        constexpr float kEvery = 0.04f;
+        if (tool.since += seconds; tool.since < kEvery) return true;
+        const float passed = std::min(tool.since, 0.1f), squares = static_cast<float>(ground->points() - 1) / (shape.size.x * scale);
+        tool.since = 0.0f;
+        const float step = std::max(strength * 4.0f * tool.size * passed, 0.15f / squares);
+        // On a steep hill a thin slice can fall between the ground's points, and nothing moves. So the next ball goes further in, until something does.
+        const bool stuck = tool.reach > 0.0f && math::length(at - tool.face) < step * 0.25f;
+        const float deep = tool.reach = std::min(stuck ? tool.reach + step : step, tool.size);
+        tool.face = at;
+        const math::vec3 middle = math::transformPoint(math::inverse(world), at + ray.dir * (deep - tool.size) * (lower ? -1.0f : 1.0f));
+        const assets::TerrainDig ball{.place = {middle.x / shape.size.x + 0.5f, (middle.y - shape.lowest) / shape.size.y, middle.z / shape.size.z + 0.5f}, .radius = tool.size * squares, .rough = lower ? 0.0f : tool.rough, .fill = lower};
+        cache->changed(t->asset, assets::dig(*ground, ball, shape.size.y / shape.size.x), What::Heights);
+        return true;
+    }
     TerrainBrush b{.place = place, .radius = tool.size / (shape.size.x * scale), .stretch = shape.size.x / shape.size.z, .goal = tool.goal, .layer = static_cast<u32>(std::max(tool.layer, 0))};
     using Kind = TerrainBrush::Kind;
     switch (tool.kind) {
@@ -137,10 +158,10 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         b.layer = static_cast<u32>(std::clamp(tool.plant, 0, static_cast<i32>(count) - 1));
         break;
     }
+    case Tool::Hole: b.kind = lower ? Kind::Close : Kind::Hole, b.amount = 1.0f; break;
     default: b.kind = Kind::Paint, b.amount = 1.0f - std::exp(-strength * 14.0f * seconds); break;
     }
     const assets::TerrainArea changed = assets::dab(*ground, b);
-    using What = render::TerrainCache::What;
     cache->changed(t->asset, changed, b.kind == Kind::Paint ? What::Layers : b.kind == Kind::Plant || b.kind == Kind::Clear ? What::Plants : What::Heights);
     return true;
 }
@@ -175,6 +196,8 @@ void drawTerrainExtras(EditorContext& ctx, scene::EntityId id, const scene::Terr
     pick("##smooth", icons::kWaves, "Smooth", Tool::Smooth);
     pick("##flatten", icons::kMinus, "Flatten to the height where you start", Tool::Flatten);
     pick("##paint", icons::kPaintbrush, "Paint a layer", Tool::Paint);
+    pick("##hole", icons::kCircleDashed, "Hole: cut the ground away (Alt closes it)", Tool::Hole);
+    pick("##cave", icons::kPickaxe, "Cave: dig where you look (Alt fills it). Hold, and it goes on into the hill", Tool::Cave);
     ImGui::NewLine();
     if (tool.kind != Tool::None && tool.kind != Tool::Plant) {
         if (tool.kind == Tool::Paint) {
@@ -191,7 +214,8 @@ void drawTerrainExtras(EditorContext& ctx, scene::EntityId id, const scene::Terr
             ui::debugRect("ground.layer");
         }
         floatRow("Brush Size", tool.size, 0.1f, 0.5f, 100.0f, "%.1f", "Its radius, in units");
-        floatRow("Strength", tool.strength, 0.01f, 0.01f, 1.0f, "%.2f");
+        if (tool.kind != Tool::Hole) floatRow("Strength", tool.strength, 0.01f, 0.01f, 1.0f, "%.2f");
+        if (tool.kind == Tool::Cave) floatRow("Uneven", tool.rough, 0.01f, 0.0f, 1.0f, "%.2f", "How rough the walls are. 0: smooth");
     }
     propertyLabel("Make");
     const float half = (ImGui::GetContentRegionAvail().x - 4.0f) * 0.5f;
@@ -211,7 +235,7 @@ void drawTerrainExtras(EditorContext& ctx, scene::EntityId id, const scene::Terr
         floatRow("Lowest", h.floor, 0.01f, 0.0f, 1.0f, "%.2f", "Where the lowest place is, as a part of what's possible");
         floatRow("Roughness", h.rough, 0.01f, 0.0f, 1.0f, "%.2f");
         floatRow("Ridges", h.ridges, 0.01f, 0.0f, 1.0f, "%.2f", "0: round hills. 1: sharp mountains");
-        propertyLabel("Paint by Shape", "Grass on the flat, rock on slopes, snow on the heights and sand low down: the four layers in that order");
+        propertyLabel("Paint by Shape", "Grass on the flat, rock on slopes, snow on the heights and sand low down: the first four layers in that order");
         ui::checkboxField("##by-shape", tool.byShape);
         ImGui::Dummy({0.0f, 4.0f});
         if (ui::primaryButton("##make-hills", icons::kMountain, "Make Hills", {-1.0f, 0.0f})) {

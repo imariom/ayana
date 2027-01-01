@@ -42,7 +42,7 @@ struct ShaderSetting {
 //   //@ cutout          an opaque material is drawn as Cutout: where alpha is low there's a hole
 //   //@ shell           a mesh is drawn once more, inside out, where shell() is true
 struct ShaderAsset {
-    static constexpr usize kMaxValues = 15, kMaxTextures = 4;
+    static constexpr usize kMaxValues = 15, kMaxTextures = 12;
     bool sprite = true, mesh = true;
     bool vertex = false, light = false; // whether it has those functions
     bool moves = false;                 // it asks for the time, so it's another picture each frame

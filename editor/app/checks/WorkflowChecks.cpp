@@ -2650,6 +2650,56 @@ node 4 vector 240 160
         w.then(2, [this] { m_ctx.ground.layer = 2; });
         stroke(30);
         w.then(4, [expect, ground] { expect(ground().layerAt({0.5f, 0.5f}) == 2 && ground().layerAt({0.1f, 0.1f}) == 0, "dragging with Paint puts the chosen layer there"); });
+        click("ground.hole"); // D-468
+        stroke(4);
+        w.then(4, [this, expect, ground] {
+            expect(ground().openAt({0.5f, 0.5f}) && !ground().openAt({0.1f, 0.1f}), "dragging with Hole cuts one there");
+            m_commands.undo();
+        });
+        w.then(4, [expect, ground] { expect(ground().holes.empty(), "undo closes it"); });
+        click("ground.cave");
+        // Weak, so that a slow computer, whose frames count for more, doesn't dig through to the bottom; and held in one place, the one that's looked at.
+        // On a steep hill, where such thin slices once fell between the ground's points and it dug nothing.
+        w.then(2, [this, expect] {
+            m_ctx.ground.size = 5.0f, m_ctx.ground.strength = 0.05f;
+            const std::string path = m_scene.get<scene::Terrain3D>(land)->asset;
+            const std::shared_ptr<assets::TerrainData> g = m_materials.terrains->data(path);
+            const float more = 26.0f / 60.0f - g->heightAt({0.5f, 0.5f});
+            if (more > 0.0f) m_materials.terrains->changed(path, assets::dab(*g, {.kind = assets::TerrainBrush::Kind::Raise, .place = {0.5f, 0.5f}, .radius = 12.0f / 256.0f, .amount = more}), render::TerrainCache::What::Heights);
+            expect(g->heightAt({0.5f, 0.5f}) > 25.0f / 60.0f, "a steep hill to dig in");
+        });
+        const auto hold = [aim, mouse](int frames) {
+            aim(0.5f, 0.5f);
+            mouse(true);
+            w.then(frames, [] {});
+            mouse(false);
+        };
+        hold(40);
+        w.then(4, [this, expect, ground] {
+            const assets::TerrainData g = ground();
+            const float top = g.heightAt({0.5f, 0.5f});
+            expect(!g.caves.empty() && g.openAt({0.5f, 0.5f}) && !g.solidAt({0.5f, 0.5f}, top - 0.5f / 60.0f) && g.solidAt({0.5f, 0.5f}, 2.5f / 60.0f), "holding with Cave digs into the ground there, and not out at the bottom");
+            m_commands.undo();
+        });
+        w.then(4, [this, expect, ground] {
+            expect(ground().caves.empty() && m_materials.terrains->data(m_scene.get<scene::Terrain3D>(land)->asset)->caves.empty(), "undo fills it, in the file and in the view");
+            m_commands.redo();
+        });
+        w.then(4, [this, expect, ground] {
+            expect(!ground().caves.empty(), "redo digs it again");
+            ImGui::GetIO().AddKeyEvent(ImGuiMod_Alt, true);
+            m_ctx.ground.strength = 0.5f;
+        });
+        hold(60);
+        w.then(4, [this, expect, ground] {
+            ImGui::GetIO().AddKeyEvent(ImGuiMod_Alt, false);
+            const assets::TerrainData g = ground();
+            expect(g.solidAt({0.5f, 0.5f}, g.heightAt({0.5f, 0.5f}) - 0.5f / 60.0f), "with Alt it fills");
+            m_commands.undo();
+            m_commands.undo();
+            m_ctx.ground.size = 12.0f;
+        });
+        w.then(4, [] {});
         click("ground.hills");
         w.then(4, [] {});
         click("ground.make-hills");

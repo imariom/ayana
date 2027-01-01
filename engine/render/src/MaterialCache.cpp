@@ -250,7 +250,9 @@ const GpuMaterial* MaterialCache::ofModel(const std::string& model, u32 index, c
 void MaterialCache::terrain(CachedTerrain& t) {
     GpuMaterial& m = t.material;
     m = {};
-    m.asset.shader = terrainStyle().path;
+    const u32 walls = std::min<u32>(t.look.walls, static_cast<u32>(t.look.layers.size()) - 1);
+    const bool eight = t.eight;
+    m.asset.shader = terrainStyle(eight).path;
     m.asset.roughness = 1.0f;
     m.shader = shaders.get(m.asset.shader);
     const auto& layers = t.look.layers;
@@ -261,14 +263,16 @@ void MaterialCache::terrain(CachedTerrain& t) {
     }
     m.baseColor = t.layers;
     rhi::TextureHandle* const bumps[] = {&m.metallicRoughness, &m.normal, &m.emissive, &m.occlusion};
-    for (usize i = 0; i < layers.size(); ++i) {
+    const usize count = eight ? 8 : 4; // values: a look for each, then how rough, how bumpy, and the rest
+    for (usize i = 0; i < count; ++i) {
         m.textures[i] = texture({layers[i].color, Color});
-        *bumps[i] = texture({layers[i].normal, Normal});
+        rhi::TextureHandle& bump = i < 4 ? *bumps[i] : m.textures[4 + i];
+        bump = texture({layers[i].normal, Normal});
         m.values[i] = {layers[i].tint.x, layers[i].tint.y, layers[i].tint.z, 1.0f / std::max(layers[i].size, 0.01f)};
-        (&m.values[4].x)[i] = layers[i].roughness;
-        (&m.values[5].x)[i] = *bumps[i] ? layers[i].bump : 0.0f;
+        (&m.values[count + i / 4].x)[i % 4] = layers[i].roughness;
+        (&m.values[count + count / 4 + i / 4].x)[i % 4] = bump ? layers[i].bump : 0.0f;
     }
-    m.values[6] = {static_cast<float>(t.data->points()), t.look.soft, t.look.uneven, 0.0f};
+    m.values[count + count / 2] = {static_cast<float>(t.data->points()), t.look.soft, t.look.uneven, static_cast<float>(walls)};
 }
 
 void MaterialCache::preview(const std::string& path, const MaterialAsset* asset) {
