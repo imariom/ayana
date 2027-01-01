@@ -9,6 +9,7 @@ Three star maps are kept in an old observatory at night, and three guards walk a
 * The bars at the bottom left say how well you're seen, and how sure the guards are that they see someone.
 * In the dark and crouching you're harder to see. Crouching behind a hedge or a crate, they can't see you at all.
 * Running is heard from far away, walking only from near, and crouching not at all.
+* The picture at the top right is what an owl sees, high above the grounds.
 * A pebble makes whoever hears it go and look. You have five.
 * A guard's lantern turns amber when it wonders about something, and red when it's after you. It then calls the others who are near.
 * Whoever is caught is back at the gate. The maps taken so far are kept.
@@ -22,6 +23,7 @@ Three star maps are kept in an old observatory at night, and three guards walk a
 * **`Scripts/guard.lua`** has what only this game knows: `call` and `catch`, which the tree does with `do`, and the lantern's color from `senses.how` and `senses.target`.
 * **`Scripts/explorer.lua`** makes the noises of steps with `senses.noise`, and sets `Noticeable` from the light where the explorer is (`lighting.at`) and whether they crouch.
 * **`Scripts/game.lua`** has the rules, the pebble and the words on the screen.
+* **The owl** is a second Camera, that looks straight down and draws into `Textures/owl.picture` ten times a second. A UI Image shows it like any texture (D-451).
 * **Navigation** has no file: the map of where one can walk is made from the scene's colliders when the game starts.
 
 To change how the guards behave, change the file: `cooldown`, the speeds, `chance`, or a step of your own. To make them easier or harder, change their Senses.

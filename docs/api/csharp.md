@@ -808,6 +808,10 @@ A game camera. 3D cameras, perspective or orthographic, use the entity's transfo
 | `AmbientColor` | `Vector3` | get, set | sRGB |
 | `BloomStrength` | `float` | get, set |  |
 | `BloomSpread` | `float` | get, set |  |
+| `DrawsInto` | `string` | get, set | D-451 |
+| `PictureWidth` | `int` | get, set |  |
+| `PictureHeight` | `int` | get, set |  |
+| `PicturesPerSecond` | `float` | get, set |  |
 
 ### CameraFollow2D
 

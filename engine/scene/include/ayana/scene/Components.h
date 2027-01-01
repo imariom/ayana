@@ -451,6 +451,14 @@ struct CameraComponent {
     float bloomStrength = 0.0f;
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "How far the halo reaches")
     float bloomSpread = 0.7f;
+    AYANA_FIELD(Category = "Picture", Asset = Texture, DisplayName = "Draws Into", Tooltip = "A Camera Picture that this camera draws into, in place of the screen. Materials, sprites and UI Images show it like any texture. Assets > New > Camera Picture makes one")
+    std::string drawsInto; // D-451
+    AYANA_FIELD(DisplayName = "Picture Width", Min = 16, Max = 4096, Tooltip = "Pixels")
+    i32 pictureWidth = 512;
+    AYANA_FIELD(DisplayName = "Picture Height", Min = 16, Max = 4096, Tooltip = "Pixels")
+    i32 pictureHeight = 288;
+    AYANA_FIELD(DisplayName = "Pictures a Second", Min = 0, Max = 120, Step = 1, Tooltip = "How often it's drawn. A few are enough for a security camera, and cost less. 0: every frame")
+    float picturesPerSecond = 0.0f;
 };
 
 // Moves a 2D camera after an object (TODO 1.8, D-218), once scripts and physics have moved it.

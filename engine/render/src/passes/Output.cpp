@@ -2,6 +2,7 @@
 
 #include <ayana/shaders/color_filter.h>
 #include <ayana/shaders/meter.h>
+#include <ayana/shaders/picture.h>
 #include <ayana/shaders/tonemap.h>
 
 #include <cmath>
@@ -76,6 +77,7 @@ Output::Output(Context& ctx) : m_ctx(ctx) {
 Output::~Output() {
     rhi::Device& d = m_ctx.device;
     dropFilter();
+    if (m_pictureSet) d.destroy(m_pictureSet);
     d.destroy(m_filterParams);
     d.destroy(m_gradeSet);
     if (m_meterSet) d.destroy(m_meterSet);
@@ -124,6 +126,28 @@ void Output::addFilter(PassList& passes, rhi::TextureHandle target, const std::a
         cmd.setPipeline(m_filter);
         cmd.bindDescriptorSet(0, m_unfilteredSet);
         cmd.bindDescriptorSet(1, m_filterParams, offsets);
+        cmd.draw(3);
+        ++m_ctx.stats.drawCalls;
+    }});
+}
+
+void Output::addPicture(PassList& passes, rhi::TextureHandle drawn, rhi::TextureHandle picture, u32 width, u32 height) {
+    if (!m_picture) { // most views are for a screen
+        const auto shader = [&](rhi::ShaderStage stage, const char* entry) { return m_ctx.shader(shaders::picture::codes(), stage, entry, entry); };
+        const rhi::Format format[] = {rhi::Format::RGBA8UnormSrgb};
+        m_picture = m_ctx.pipeline({.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain"), .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsMain"), .setLayouts = {&m_ctx.textureLayout, 1},
+                                    .cullMode = rhi::CullMode::None, .colorFormats = format, .debugName = "Picture"});
+    }
+    if (drawn != m_pictureSetFor) {
+        if (m_pictureSet) m_ctx.device.destroy(m_pictureSet);
+        m_pictureSet = m_ctx.textureSet(drawn, m_ctx.linearClamp);
+        m_pictureSetFor = drawn;
+    }
+    passes.keep(drawn, rhi::ResourceState::RenderTarget);
+    passes.keep(picture, rhi::ResourceState::ShaderRead);
+    passes.add({.name = "Picture", .reads = {drawn}, .color = {picture, rhi::LoadOp::DontCare}, .width = width, .height = height, .record = [this](rhi::CommandList& cmd) {
+        cmd.setPipeline(m_picture);
+        cmd.bindDescriptorSet(0, m_pictureSet);
         cmd.draw(3);
         ++m_ctx.stats.drawCalls;
     }});

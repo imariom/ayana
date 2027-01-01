@@ -100,6 +100,10 @@ struct ImportedTexture {
 // The 128-bit hash (MurmurHash3) of some bytes, as 32 hex digits.
 std::string contentHash(std::span<const u8> bytes, u32 seed = 0);
 
+// A picture that a camera draws into (D-451) has nothing in its file: a game makes the texture, and anyone else gets a dark one in its place.
+bool isCameraPicture(std::string_view path);
+constexpr u32 kPictureWidth = 512, kPictureHeight = 288; // until its camera says
+
 // `cache`: the folder for results; empty: none is kept. Nullopt, and why in `error`, when the source can't be used.
 std::optional<ImportedTexture> importTexture(const std::filesystem::path& source, const TextureImport& settings,
                                              const std::filesystem::path& cache, std::string* error = nullptr);

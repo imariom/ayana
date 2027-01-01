@@ -17,6 +17,7 @@
 #include "SourceControl.h"
 #include "SystemInfo.h"
 
+#include <ayana/scene/CameraPictures.h>
 #include <ayana/scene/Ui.h>
 #include <ayana/scene/DebugDraw.h>
 #include <ayana/scene/Recorder.h>
@@ -652,6 +653,7 @@ private:
     f64 m_assetPollTimer = 0.0;
     render::Renderer m_renderer;
     render::Renderer m_thumbnailRenderer; // used once at startup, then shut down
+    scene::CameraPictures m_cameraPictures; // D-451
     render::Renderer m_gameRenderer;      // the Game view (own targets: it is sized differently)
     render::Renderer m_uiRenderer; // the UI Designer's canvas (D-105)
     render::RenderWorld m_uiWorld;

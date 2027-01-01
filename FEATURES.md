@@ -35,11 +35,11 @@ Last checked against the code on 2026-12-31.
 | [3D: picture](#3d-picture) | 16 | 7 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
 | [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
-| [Scripting](#scripting) | 21 | 13 |
+| [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **144** | **74** |
+| **All** | **144** | **73** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -150,7 +150,7 @@ Last checked against the code on 2026-12-31.
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too. Looks from `.cube` files, which fade into each other. Motion blur | D-353, D-281, D-449, D-450 | |
 | Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture | D-249, D-363 | A scale that follows the frame time |
 | HD-2D | Lit pixel-art sprites in 3D scenes | D-280, [Glade](docs/samples/glade.md) | |
-| Cameras | Perspective and orthographic | D-245 | Split screen; a camera drawing into a texture |
+| Cameras | Perspective and orthographic; a camera that draws into a texture, for monitors, portals and maps, in 2D too | D-245, D-451, [Night Watch](docs/samples/night-watch.md) | Split screen |
 
 ## 3D: large scenes
 
@@ -206,7 +206,7 @@ Last checked against the code on 2026-12-31.
 | Quests | A package: things to do in steps that wait for items or any event | D-416, [Caravan](docs/samples/caravan.md) | Called from C# and C++; an editor to write them in, and not only read them |
 | Dialogue | A package: conversations with choices as text files, translated, with a box that shows them | D-416, [Caravan](docs/samples/caravan.md) | Voices and pictures; called from C# and C++ |
 | Data files | Scripts read the project's JSON, CSV and text files, in the packaged game too | D-375 | |
-| Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | A camera that draws into a texture |
+| Textures from scripts | A script draws a picture, for a sprite, a UI image or particles: minimaps, fog of war | D-375, [Sketchbook](docs/samples/sketchbook.md) | |
 | Pause and slow motion | Time scale, pause and unscaled time | | |
 | Code editor | The Code panel writes Lua, C# and C++ with colors, completion, help and underlined mistakes, find and replace, a map of the file, and a search in all of a project's scripts, in the font and theme you choose (Gruvbox too). An error leads to its line, and Assist explains it or suggests a fix | D-418, D-420 to D-424, D-433 | clangd isn't included: C++ help needs one on the computer |
 | Visual scripting (Flow) | Graphs that write a readable script in Lua, C# or C++, lit up with their values while the game plays; nodes of your own; Assist makes and changes them | D-425 to D-432, [Fireflies](docs/samples/fireflies.md) | |

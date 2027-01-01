@@ -376,6 +376,8 @@ CRATES = [(-7, 6.6), (6.6, 5.9), (17.8, 9.2), (-17.8, 9.4), (17.9, -17.8), (-17.
 
 def scene():
     yield s.entity("Main Camera", "  CameraComponent { mode Perspective fovYDegrees 58 farPlane 200 bloomStrength 0.35 }", s.script("follow", distance=5.6, height=1.5, speed=0.12), pos=(0, 17, 25), rot=look(0, -34))
+    # What an owl sees of the grounds, ten times a second: a camera that draws into a picture, which the interface shows (D-451).
+    yield s.entity("Owl", f"  CameraComponent {{ mode Orthographic3D viewHeight 42 farPlane 80 drawsInto {s.asset('Textures/owl.picture')} pictureWidth 320 pictureHeight 320 picturesPerSecond 10 }}", pos=(0, 40, 0), rot=look(0, -90))
     yield s.entity("Game", s.script("game"))
     yield s.entity("Moon", "  Light { color (0.55 0.68 1) intensity 1.1 shadowDistance 60 }", rot=aim((0.5, -0.8, 0.35)))
     yield s.entity("Sky", "  Environment3D { skyTop (0.05 0.08 0.19) skyHorizon (0.16 0.22 0.38) skyGround (0.01 0.012 0.02) ambientSky (0.24 0.31 0.5) ambientGround (0.13 0.13 0.17) ambientStrength 0.75 fogColor (0.13 0.18 0.31) fogDensity 0.012 clouds 0.15 cloudColor (0.05 0.07 0.13) sunGlow 0.2 }")
@@ -458,6 +460,8 @@ def interface():
     yield s.entity("Maps", rect((0, 20), (400, 34), top, top), words("", 24, "Center", GOLD), parent="Play")
     yield s.entity("Pebbles", rect((0, 52), (400, 26), top, top), words("", 16), parent="Play")
     yield s.entity("Alarm", rect((0, 92), (600, 34), top, top), words("", 22, "Center", (1, 0.5, 0.35, 1)), parent="Play")
+    yield s.entity("Owl's Frame", rect((-20, 20), (188, 188), (1, 0), (1, 0)), image(INK), parent="Play")
+    yield s.entity("Owl's Eye", whole.replace("size (0 0)", "size (-8 -8)"), f"  UiImage {{ texture {s.asset('Textures/owl.picture')} color (1 1 1 1) }}", parent="Owl's Frame")
     yield from bar("Seen", "How well you're seen", -84, PALE)
     yield from bar("Sure", "How sure they are", -42, (1, 0.42, 0.25, 1))
     yield s.entity("Hint", rect((0, -90), (900, 40), (0.5, 1), (0.5, 1)), words("", 22), parent="Play")
@@ -540,6 +544,7 @@ def main() -> None:
     material("brass", "base_color = 0.75 0.55 0.25\nroughness = 0.35\nmetallic = 0.9\n")
     material("glow", "base_color = 1 0.8 0.5\nroughness = 0.5\nemissive = 1 0.68 0.32\nemissive_strength = 5\n")
     material("map", "base_color = 0.8 0.85 1\nroughness = 0.6\nemissive = 0.35 0.55 1\nemissive_strength = 1.6\n")
+    s.file("Textures/owl.picture", "# What the owl above the grounds sees: its camera draws into it.\n")
     s.file("Guard.behavior", GUARD_TREE)
     s.file("Scripts/game.lua", GAME % {"start": ", ".join(num(v) for v in START)})
     for name, text in (("guard", GUARD), ("explorer", THIEF), ("follow", FOLLOW)):

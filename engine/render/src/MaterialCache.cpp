@@ -2,6 +2,7 @@
 
 #include "ayana/render/Styles.h"
 #include "ayana/render/TerrainCache.h"
+#include "ayana/render/TextureCache.h"
 #include "ayana/assets/Image.h"
 #include "ayana/assets/Import.h"
 #include "ayana/core/Files.h"
@@ -17,7 +18,8 @@ namespace ayana::render {
 MaterialCache::MaterialCache() : terrains(std::make_unique<TerrainCache>()) {}
 MaterialCache::~MaterialCache() = default;
 
-void MaterialCache::init(rhi::Device& device, const assets::AssetDatabase& database) {
+void MaterialCache::init(rhi::Device& device, const assets::AssetDatabase& database, TextureCache* pictures) {
+    m_pictures = pictures;
     m_device = &device;
     m_database = &database;
     shaders.init(database, rhi::shaderTarget(device));
@@ -159,6 +161,10 @@ void MaterialCache::finish(const Key& key, Imports::Result result) {
 
 rhi::TextureHandle MaterialCache::texture(const Key& key) {
     if (key.first.empty()) return {};
+    if (assets::isCameraPicture(key.first)) { // not kept here: its size may change
+        const CachedTexture* t = m_pictures ? m_pictures->get(key.first) : nullptr;
+        return t ? t->texture : rhi::TextureHandle{};
+    }
     if (const auto it = m_textures.find(key); it != m_textures.end()) return it->second;
     const Reader read = readerOf(key);
     if (!read) {
@@ -283,7 +289,7 @@ void MaterialCache::preloadModel(const std::string& model, u32 index, const asse
 
 void MaterialCache::preloadTextures(const MaterialAsset& material, JobSystem& jobs) {
     for (const Key& key : texturesOf(material, shaders.asset(material.shader))) {
-        if (key.first.empty() || m_textures.contains(key) || m_imports.pending(taskName(key))) continue;
+        if (key.first.empty() || assets::isCameraPicture(key.first) || m_textures.contains(key) || m_imports.pending(taskName(key))) continue;
         Reader read = readerOf(key);
         if (!read) continue;
         m_tasks[taskName(key)] = key;

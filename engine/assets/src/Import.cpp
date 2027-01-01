@@ -694,9 +694,18 @@ std::optional<ImportedTexture> importLook(std::span<const u8> bytes, const fs::p
 }
 } // namespace
 
+bool isCameraPicture(std::string_view path) { return path.ends_with(".picture"); }
+
 std::optional<ImportedTexture> importTexture(const fs::path& source, const TextureImport& settings, const fs::path& cache,
                                              std::string* error) {
     const LoadTime counted;
+    if (isCameraPicture(source.generic_string())) {
+        ImportedTexture t{.image = {kPictureWidth, kPictureHeight, std::vector<u8>(usize{kPictureWidth} * kPictureHeight * 4, 24)}};
+        for (usize i = 3; i < t.image.rgba.size(); i += 4) t.image.rgba[i] = 255;
+        t.sourceWidth = kPictureWidth;
+        t.sourceHeight = kPictureHeight;
+        return t;
+    }
     std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
         fail(error, "the file can't be read");

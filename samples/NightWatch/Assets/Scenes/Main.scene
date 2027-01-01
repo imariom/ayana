@@ -10,6 +10,12 @@ entity c45757a4c5b41b64ca9d89e8ca1f4850 {
   Scripts { entries [ { id e2a7f9c3d51142ef488948d4036caa54 language Lua path "Scripts/follow.lua" className "" enabled true properties [ { name "distance" type Number number 5.6 } { name "height" type Number number 1.5 } { name "speed" type Number number 0.12 } ] } ] }
 }
 
+entity 4eea5715127189df2607c166072b486a {
+  EntityInfo { name "Owl" }
+  Transform { position (0 40 0) rotation (-0.7071 0 0 0.7071) scale (1 1 1) }
+  CameraComponent { mode Orthographic3D viewHeight 42 farPlane 80 drawsInto @a0227f1e8a3da9be5ee9bf552e8cde38 "Textures/owl.picture" pictureWidth 320 pictureHeight 320 picturesPerSecond 10 }
+}
+
 entity 9850ca8022922cc545579ac810ebfb18 {
   EntityInfo { name "Game" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
@@ -997,6 +1003,22 @@ entity 260a1d68ee0976911f2119dd31fee18e {
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 92) size (600 34) }
   UiText { text "" size 22 color (1 0.5 0.35 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 2fd4a4a716b76b4508b89c3185a9d9d7 {
+  parent 9cf5c643d2f3e6bb1c3b40d647cf8741
+  EntityInfo { name "Owl's Frame" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (1 0) anchorMax (1 0) pivot (1 0) position (-20 20) size (188 188) }
+  UiImage { color (0.05 0.06 0.1 0.88) }
+}
+
+entity 1e4f374ee57274af86231ad3a18fa886 {
+  parent 2fd4a4a716b76b4508b89c3185a9d9d7
+  EntityInfo { name "Owl's Eye" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (-8 -8) }
+  UiImage { texture @a0227f1e8a3da9be5ee9bf552e8cde38 "Textures/owl.picture" color (1 1 1 1) }
 }
 
 entity daaf1dc9fa4764c931563dcab85337e3 {

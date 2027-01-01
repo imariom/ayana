@@ -100,7 +100,7 @@ FileSystemPanel::FileIcon FileSystemPanel::iconFor(const std::string& name) {
         return {icons::kSparkles, nullptr, c.iconCpp.u32()};
     // Media.
     if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "tga" || ext == "bmp" || ext == "psd" || ext == "gif" ||
-        ext == "webp" || ext == "hdr" || ext == "ktx2" || ext == "svg" || ext == "cube")
+        ext == "webp" || ext == "hdr" || ext == "ktx2" || ext == "svg" || ext == "cube" || ext == "picture")
         return {icons::kImage, nullptr, c.kindSprite.u32()};
     if (ext == "wav" || ext == "ogg" || ext == "mp3" || ext == "flac") return {icons::kVolume, nullptr, c.kindAudio.u32()};
     if (ext == "gltf" || ext == "glb" || ext == "obj" || ext == "fbx") return {icons::kBox, nullptr, c.kindMesh.u32()};

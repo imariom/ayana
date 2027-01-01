@@ -164,6 +164,9 @@ void EditorApp::installAssetOps() {
         const scene::Terrain3D t;
         return newText(folder, "New Terrain", ".terrain", assets::writeTerrain(assets::TerrainData::flat(4, t.depth / (t.height + t.depth))), "Terrain");
     };
+    ops.newPicture = [newText](const std::string& folder) {
+        return newText(folder, "New Picture", ".picture", "# A picture that a camera draws into: pick it in the Camera's Draws Into, and wherever it's to be seen.\n", "Camera Picture");
+    };
     ops.newLook = [newText](const std::string& folder) {
         const std::vector<u8> png = render::encodePng(render::neutralLook());
         return newText(folder, "New Look", ".png", std::string(png.begin(), png.end()), "Look");

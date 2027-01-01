@@ -198,7 +198,7 @@ bool EditorApp::openProjectAt(const fs::path& dir) {
     m_fonts.init(m_device.get(), &m_assets);
     m_models.init(*m_device, m_assets);
     m_models.keepShapes = true; // the Scene view picks by triangle
-    m_materials.init(*m_device, m_assets);
+    m_materials.init(*m_device, m_assets, &m_textures);
     m_materials.shaders.background = true; // the window stays quick while one compiles (D-354)
     m_preloader.init(m_assets, m_jobs, &m_textures, &m_models, &m_materials);
     const bool tried = m_soundStart.valid();
