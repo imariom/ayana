@@ -131,7 +131,7 @@ float4 fsMain(VSOut i) : SV_Target { return spriteColor(i, 0.0); }
 float4 fsAdded(VSOut i) : SV_Target { return spriteColor(i, 1.0); }
 #endif
 
-// Shapes (D-379): a shape is two records, the sprite's and this one. vsShape draws a quad around it and fsShape works out how far each
+// Shapes (D-379): a shape is three records, the sprite's, this one and its gradient. vsShape draws a quad around it and fsShape works out how far each
 // pixel is from its edge; a path's corners follow its records, and say it themselves.
 struct ShapeData {
     float4 outlineColor;
@@ -164,7 +164,15 @@ struct ShapeOut {
     float2 local : TEXCOORD0; // vsShape: from its middle; vsPath: `across`
     float2 uv : TEXCOORD1;
     nointerpolation uint first : TEXCOORD2;
+    float2 change : TEXCOORD3; // where in its gradient (D-461)
 };
+
+// The third record: where the gradient's middle is, how fast it changes, and which kind.
+float2 changeAt(uint record, float2 at) {
+    const SpriteData g = sprites[record];
+    const float2 off = (at - g.center) * g.size;
+    return g.uvRect.x < 1.5 ? float2(off.x + off.y + 0.5, 0.0) : off;
+}
 
 float2 placed(SpriteData inst, float2 local) {
     const float2 p = local * inst.size;
@@ -174,7 +182,7 @@ float2 placed(SpriteData inst, float2 local) {
 
 [shader("vertex")]
 ShapeOut vsShape(uint vid : SV_VulkanVertexID, uint first : SV_VulkanInstanceID) {
-    const uint at = first + (vid / 6) * 2;
+    const uint at = first + (vid / 6) * 3;
     const SpriteData inst = sprites[at];
     const ShapeData shape = shapeAt(at + 1);
     const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
@@ -186,6 +194,7 @@ ShapeOut vsShape(uint vid : SV_VulkanVertexID, uint first : SV_VulkanInstanceID)
     o.local = corners[vid % 6] * (shape.extent + room);
     o.position = mul(frame.viewProj, float4(placed(inst, o.local), inst.rotDepth.y, 1.0));
     o.uv = o.local * float2(shape.tiles.x, -shape.tiles.y);
+    o.change = changeAt(at + 2, o.local);
     o.first = at;
     return o;
 }
@@ -206,6 +215,7 @@ ShapeOut vsPath(uint vid : SV_VulkanVertexID, uint first : SV_VulkanInstanceID) 
         o.uv = two.rotDepth;
     }
     o.position = mul(frame.viewProj, float4(placed(inst, at), inst.rotDepth.y, 1.0));
+    o.change = changeAt(first + 2, at);
     o.first = first;
     return o;
 }
@@ -243,7 +253,9 @@ float4 shapeColor(ShapeOut i) {
     const float2 dx = ddx(i.local), dy = ddy(i.local);
     // The texture, over and over inside its part of the page.
     const float2 sheet = inst.uvRect.zw - inst.uvRect.xy;
-    float4 fill = spriteTexture.SampleGrad(spriteSampler, inst.uvRect.xy + frac(i.uv) * sheet, ddx(i.uv) * sheet, ddy(i.uv) * sheet) * inst.color;
+    const SpriteData g = sprites[i.first + 2];
+    const float4 color1 = g.uvRect.x < 0.5 ? inst.color : lerp(inst.color, g.color, saturate(g.uvRect.x < 1.5 ? i.change.x : length(i.change)));
+    float4 fill = spriteTexture.SampleGrad(spriteSampler, inst.uvRect.xy + frac(i.uv) * sheet, ddx(i.uv) * sheet, ddy(i.uv) * sheet) * color1;
     if (s.kind > 2.5 && s.kind < 3.5) { // a path's inside, or a strip: it ends over the pixel past its edge
         const float d = i.local.x, w = max(abs(dx.x) + abs(dy.x), 1e-9);
         const float glow = s.glow > 0.0 ? saturate(1.0 - d / s.glow) : 0.0;
@@ -252,9 +264,10 @@ float4 shapeColor(ShapeOut i) {
     }
     float w = max(max(length(dx), length(dy)), 1e-9);
     if (s.kind > 3.5) { // a line, with round ends
-        const float d = length(float2(i.local.x, max(i.local.y, 0.0))) - s.outline;
+        const float d = length(float2(i.local.x, max(i.local.y, 0.0))) - i.uv.x; // half its width, here
         const float glow = s.glow > 0.0 && !(s.noInnerGlow > 0.5 && i.local.x < 0.0) ? saturate(1.0 - d / s.glow) : 0.0;
-        return float4(s.outlineColor.rgb, s.outlineColor.a * max(saturate(0.5 - d / w), glow * glow));
+        const float thin = i.uv.y > 0.5 ? saturate(2.0 * i.uv.x / w) : 1.0; // one that ends in a tip
+        return float4(s.outlineColor.rgb, s.outlineColor.a * max(saturate(0.5 - d / w) * thin, glow * glow));
     }
     const float d = shapeDistance(s, i.local), past = d - s.outline;
     if (s.kind > 1.5) // a star is measured before it's stretched

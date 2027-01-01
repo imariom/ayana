@@ -31,7 +31,7 @@ Last checked against the code on 2027-01-01.
 | [Platforms and rendering base](#platforms-and-rendering-base) | 9 | 6 |
 | [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
-| [2D](#2d) | 26 | 8 |
+| [2D](#2d) | 26 | 7 |
 | [3D: picture](#3d-picture) | 16 | 2 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
 | [3D: movement and effects](#3d-movement-and-effects) | 18 | 12 |
@@ -39,7 +39,7 @@ Last checked against the code on 2027-01-01.
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **145** | **68** |
+| **All** | **145** | **67** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -116,7 +116,7 @@ Last checked against the code on 2027-01-01.
 | Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Keying a pose in the view |
 | Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378, [Inkwood](docs/samples/inkwood.md) | |
 | Characters from Spine | Placed like prefabs: animations with events, meshes, constraints and outfits; exporting again updates the scene | D-378 | Clipping, physics constraints, a second atlas page, `.skel` files |
-| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379, [Inkwood](docs/samples/inkwood.md) | Holes; lines that change width; gradients |
+| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with holes, gradients, textures, outlines that change width, glows, grass on their edges, collision and shadows; scripts move things along them | D-379, D-461, [Inkwood](docs/samples/inkwood.md) | |
 | Levels made by rules | Rooms with corridors, caves, noise and rules drawn as small pictures, from scripts; the same level for a seed on every platform | D-380, [Hexfield](docs/samples/hexfield.md) | In the editor; wave function collapse; 3D levels |
 | Physics | Bodies, polygon colliders, triggers, joints, forces, one-way platforms, rays and shape casts | D-187, D-212 | |
 | Character controller | Slopes, steps and moving platforms | D-215 | |

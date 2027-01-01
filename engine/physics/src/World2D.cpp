@@ -260,10 +260,12 @@ bool World2D::addOutline(BodyId body, std::span<const math::vec2> loop, const Sh
     return true;
 }
 
-bool World2D::addPolygon(BodyId body, std::span<const math::vec2> outline, const ShapeDef& def) {
+bool World2D::addPolygon(BodyId body, std::span<const math::vec2> outline, const ShapeDef& def) { return addPieces(body, convexPieces(outline, B2_MAX_POLYGON_VERTICES), def); }
+
+bool World2D::addPieces(BodyId body, std::span<const std::vector<math::vec2>> pieces, const ShapeDef& def) {
     const b2ShapeDef s = shapeDef(def);
     bool added = false;
-    for (const std::vector<math::vec2>& piece : convexPieces(outline, B2_MAX_POLYGON_VERTICES)) {
+    for (const std::vector<math::vec2>& piece : pieces) {
         std::vector<b2Vec2> points;
         for (const math::vec2 p : piece) points.push_back(v2(p));
         const b2Hull hull = b2ComputeHull(points.data(), static_cast<int>(points.size()));

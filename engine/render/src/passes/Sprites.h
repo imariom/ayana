@@ -21,7 +21,7 @@ struct SpriteInstance {
 };
 static_assert(sizeof(SpriteInstance) == 64);
 
-// The second record of a shape (D-379), after the one it has as a sprite. A path's corners follow, two to a record. Mirrors `ShapeData`.
+// The second record of a shape (D-379), after the one it has as a sprite. Its gradient follows, and a path's corners, two to a record. Mirrors `ShapeData`.
 struct ShapeInstance {
     float outlineColor[4];
     float kind, rounding, tips, inner;
@@ -29,6 +29,7 @@ struct ShapeInstance {
     float half[2], noInnerGlow, pad;
 };
 static_assert(sizeof(ShapeInstance) == sizeof(SpriteInstance));
+inline constexpr u32 kShapeRecords = 3; // these two and its gradient (D-461)
 
 struct alignas(16) SpriteFrameUniforms {
     math::mat4 viewProj;

@@ -767,6 +767,10 @@ struct SpriteRenderer {
 AYANA_ENUM()
 enum class ShapeKind : u8 { Rectangle, Ellipse, Star, Path };
 
+// How a shape's color changes into its second one (D-461): not, along a direction, or from its middle outwards.
+AYANA_ENUM()
+enum class ShapeGradient : u8 { None, Linear, Radial };
+
 // How a path goes through one of its points.
 AYANA_ENUM()
 enum class PathJoint : u8 {
@@ -785,6 +789,8 @@ struct PathPoint {
     math::vec2 handleIn{};
     AYANA_FIELD(Advanced, Tooltip = "Free: from the point, where the curve goes to")
     math::vec2 handleOut{};
+    AYANA_FIELD(Min = 0, Max = 100, Step = 0.05, Tooltip = "How wide the outline is here, times Outline: 0 ends it in a tip. In between it changes evenly")
+    float width = 1.0f; // D-461
     bool operator==(const PathPoint&) const = default;
 };
 
@@ -804,7 +810,8 @@ struct PathEdge {
     bool operator==(const PathEdge&) const = default;
 };
 
-struct ShapeMesh; // Shape2D.h
+struct ShapeMesh;   // Shape2D.h
+struct ShapeRegion; // the same
 
 // A shape drawn from its description, not from a picture (TODO 6.6, D-379): sharp however large it's seen. A path can be the ground of
 // a level: filled with a texture, with grass along its top, and solid with a Collider 2D of the shape Outline.
@@ -826,8 +833,16 @@ struct Shape2D {
     AYANA_FIELD(Tooltip = "A path that ends where it starts, and can be filled")
     bool closed = true;
     bool filled = true;
+    AYANA_FIELD(DisplayName = "Cuts a Hole", Tooltip = "For a shape right under another one: it isn't drawn, but cut out of that one, which needs to be filled. Its collision and its shadow have the hole too")
+    bool hole = false; // D-461
     AYANA_FIELD(Color)
     math::vec4 color{1, 1, 1, 1}; // sRGB
+    AYANA_FIELD(Tooltip = "Linear: the color changes along a direction. Radial: from the middle outwards")
+    ShapeGradient gradient = ShapeGradient::None;
+    AYANA_FIELD(Color, DisplayName = "Second Color", Tooltip = "What the color changes into")
+    math::vec4 gradientColor{0, 0, 0, 1}; // sRGB
+    AYANA_FIELD(DisplayName = "Direction", Step = 5, Tooltip = "Which way it goes from Color to Second Color, degrees: 0 is right, 90 up, -90 down")
+    float gradientAngle = -90.0f;
     AYANA_FIELD(Asset = Texture, Tooltip = "Repeats over the inside, times the color")
     std::string texture;
     AYANA_FIELD(DisplayName = "Texture Size", Min = 0.01, Step = 0.1, Tooltip = "How large the texture is each time, in units")
@@ -855,6 +870,8 @@ struct Shape2D {
 
     AYANA_IGNORE()
     mutable std::shared_ptr<const ShapeMesh> mesh; // runtime: a path's triangles, made again when it changes
+    AYANA_IGNORE()
+    mutable std::shared_ptr<const ShapeRegion> regions[2]; // what's left of it by its holes: as it's drawn, and as it collides
 };
 
 // A bone of a Sprite Skin, as it lies at rest on the picture: in the sprite's own units (its pixels over Pixels/Unit),
@@ -1426,6 +1443,10 @@ struct Collider2D {
     bool oneWay = false; // D-134
     AYANA_FIELD(PhysicsMaterial, Tooltip = "A physics material from Project Settings: its friction, bounciness and density instead of these")
     std::string material; // M3-G step 15, D-187: "" uses the fields above
+    AYANA_IGNORE()
+    std::shared_ptr<const ShapeRegion> region; // colliderAsMade: of a shape with holes (D-461), in place of `points`
+    AYANA_IGNORE()
+    std::vector<float> radii; // colliderAsMade: an Outline's at each of `points`, when they aren't all `radius`
 };
 
 // Joins this object's body to another's, or to a point in the world (M3-G step 15, D-187). Both need a Rigidbody 2D

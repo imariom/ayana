@@ -53,6 +53,12 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
                 const ImVec2 center = toScreen(f.toWorld(o));
                 const ImVec2 edge = toScreen(f.toWorld(o) + vec2{r, 0.0f});
                 dl->AddCircle(center, std::abs(edge.x - center.x), color, 32, thick);
+            } else if (col.shape == scene::ColliderShape2D::Polygon && col.region) { // with holes (D-461)
+                for (const std::vector<vec2>& ring : col.region->rings) {
+                    ImVector<ImVec2> pts;
+                    for (const vec2 p : ring) pts.push_back(toScreen(f.toWorld(o + p)));
+                    dl->AddPolyline(pts.Data, pts.Size, color, thick, ImDrawFlags_Closed);
+                }
             } else if (col.shape == scene::ColliderShape2D::Polygon) {
                 ImVector<ImVec2> pts;
                 for (const vec2 p : col.points) pts.push_back(toScreen(f.toWorld(o + p)));

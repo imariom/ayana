@@ -1137,12 +1137,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: the decal lies on the skin as the model was made, which each vertex passes on
 
-- [ ] **9.13 2D shapes: holes, gradients, lines that change width** `[2D]` `[M]`
+- [x] **9.13 2D shapes: holes, gradients, lines that change width** `[2D]` `[M]`
   - Why: more varied vector art
-  - Current state: Shape 2D (D-379)
+  - Current state: a shape under another can cut a hole in it, colors go from one to another, and an outline has a width at each point (D-461). Inkwood shows all three
   - Done when: each shows in the Inspector, and collision follows the holes
   - Depends on: none
-  - Approach: to be planned
+  - Approach: holes are shapes of their own, cut out on the CPU; drawing, physics and shadows take what's left
 
 - [ ] **9.14 Cloth from a model's own mesh, and tearing** `[3D]` `[L]`
   - Why: real clothes

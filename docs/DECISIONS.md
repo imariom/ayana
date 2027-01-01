@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-461 2D shapes: holes, gradients, lines that change width (2027-01-01, TODO 9.13)
+
+* **A hole is a shape of its own,** right under the one it's cut out of, with Cuts a Hole on. So it's moved, turned, animated and scripted like any object, can be any kind of shape, and the Edit Shape tool edits it. A second ring of points inside
+  a path would have been shorter to store, but only for paths and with tools of its own.
+* **Holes may lie anyhow:** over the edge, on it, over each other, or so that they cut the shape in two. What's left is worked out again only when a shape or hole changes. Where edges touch, a hole is larger by up to 0.03% of the shape's size:
+  sides that lie exactly on each other are neither in nor out.
+* **Everything follows:** the outline, glow, grass strips, collision, shadows and roofs. A shape that stays in place keeps its smooth edge for what rolls on it, now around its holes as well. Only a filled shape can have holes.
+* **A gradient has two colors,** along a direction or from the middle outwards, over the shape's box. They're mixed as they're seen (sRGB), with their opacity, and times the texture. More colors: lay shapes over each other.
+* **A path's outline has a width at each point,** times Outline; 0 is a tip. On curves it eases from one to the next, on straight pieces it's even. An open line is as solid as it looks: wedges with round joints.
+* **Scripts** have `path_width` and `set_path_width`; the rest are fields of Shape 2D. All of it works the same in Lua, C# and C++.
+* **Cost:** each shape sends 64 bytes more to the GPU. To gather 500 stars takes 0.04 ms with or without gradients, 0.24 ms with a hole each, and 1.5 ms when all 500 holes move (M5, one thread). One shape with 200 holes that overlap is cut anew in less than 5 ms.
+
 ## D-460 Decals on animated characters (2027-01-01, TODO 9.12)
 
 * **A decal has On Character,** off at first. On, it goes on the animated model it's under, bends with its skin, and lands on nothing else. The model may also be beside it, under an object above both: scripts and physics often move a parent.

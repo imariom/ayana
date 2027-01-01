@@ -167,6 +167,8 @@ public:
     void addBox(BodyId body, math::vec2 halfExtents, math::vec2 offset, float angle, const ShapeDef& def);
     void addCircle(BodyId body, float radius, math::vec2 offset, const ShapeDef& def);
     void addCapsule(BodyId body, math::vec2 a, math::vec2 b, float radius, const ShapeDef& def);
+    // Convex pieces as they are (convexPieces): a polygon with holes (D-461).
+    bool addPieces(BodyId body, std::span<const std::vector<math::vec2>> pieces, const ShapeDef& def);
     // A polygon, convex or not (convexPieces). False, and no shape, when its outline can't be used.
     bool addPolygon(BodyId body, std::span<const math::vec2> outline, const ShapeDef& def);
     // A closed outline that bodies glide and roll along without catching on its corners (D-216). Only its right side is

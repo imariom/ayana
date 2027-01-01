@@ -137,3 +137,70 @@ entity 00000000000000000000000000000a05 {
     radius 0.5
   }
 }
+
+entity 00000000000000000000000000000a06 {
+  EntityInfo {
+    name "Plate"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (-20 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Shape2D {
+    enabled true
+    kind Rectangle
+    size (6 6)
+  }
+  Collider2D {
+    enabled true
+    shape Outline
+  }
+}
+
+entity 00000000000000000000000000000a07 {
+  parent 00000000000000000000000000000a06
+  EntityInfo {
+    name "Window"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Shape2D {
+    enabled true
+    kind Rectangle
+    size (3 3)
+    hole true
+  }
+}
+
+entity 00000000000000000000000000000a08 {
+  EntityInfo {
+    name "Drop"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (-20 0.5 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  RigidBody2D {
+    enabled true
+    type Dynamic
+  }
+  Collider2D {
+    enabled true
+    shape Circle
+    radius 0.5
+  }
+}

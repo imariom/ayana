@@ -4,7 +4,7 @@ local function r(x: number): number return math.floor(x * 100 + 0.5) end
 local function fails(fn): boolean return not pcall(fn) end
 local function p(v): string return `({r(v.x)},{r(v.y)})` end
 
-local track, ring, ground, ball
+local track, ring, ground, ball, window, drop
 
 function on_start(self)
     track, ring, ground, ball = scene.find("Track"), scene.find("Ring"), scene.find("Ground"), scene.find("Ball")
@@ -25,18 +25,27 @@ function on_start(self)
     print(`parity: a curve is longer than its corners {track:path_length() > 11.32}, at its middle going {p(track:path_direction(track:path_length() / 2))}`)
     ring.Shape2D.rounding = 0.5
     print(`parity: rounded corners make it shorter, x100 {r(ring:path_length())}`)
+    window, drop = scene.find("Window"), scene.find("Drop")
+    track:set_path_width(2, 2.5)
+    track:set_path_width(3, -1)
+    print(`parity: widths x100 {r(track:path_width(1))}, {r(track:path_width(2))}, {r(track:path_width(3))}, point 4 fails {fails(function() track:path_width(4) end)}`)
+    ring.Shape2D.gradientAngle = 45
+    print(`parity: the gradient's direction {r(ring.Shape2D.gradientAngle)}, a hole {window.Shape2D.hole}`)
 end
 
 function on_update(self, dt)
     local f = game.frame()
     if f == 60 then
         print(`parity: frame 60 ball on the ground at y x100 {r(ball.position.y)}`)
+        print(`parity: frame 60 the drop rests in the hole at y x100 {r(drop.position.y)}`)
+        window.local_position = vec(0, -2, 0) -- now open at the bottom
         ground:set_path_point(3, vec(4, 3, 0))
         ground:set_path_point(4, vec(-4, 3, 0))
         ball.position = vec(0, 5, 0)
     end
     if f == 140 then
         print(`parity: frame 140 the ground rose, ball at y x100 {r(ball.position.y)}`)
+        print(`parity: frame 140 the drop fell out {drop.position.y < -4}`)
         game.quit()
     end
 end

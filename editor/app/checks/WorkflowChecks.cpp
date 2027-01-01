@@ -18,6 +18,7 @@
 
 #include <ayana/render/TerrainCache.h>
 #include <ayana/scene/ScriptList.h>
+#include <ayana/scene/Shape2D.h>
 #include <ayana/scene/Terrain3D.h>
 #include <ayana/core/Files.h>
 #include <ayana/core/Log.h>
@@ -2395,6 +2396,39 @@ node 4 vector 240 160
         press(false);
         w.then(2, [this, expect] {
             expect(m_ctx.selected == scene::kNoEntity, "and one above it doesn't");
+            m_ctx.selectOnly(ground);
+        });
+        // A shape under it that cuts a hole (D-461), by the Inspector.
+        static scene::EntityId hole;
+        const auto collides = [this](math::vec2 at) {
+            const scene::Collider2D c = scene::colliderAsMade(m_scene, ground, *m_scene.get<scene::Collider2D>(ground));
+            return !c.region || scene::inRegion(*c.region, at);
+        };
+        w.then(2, [this] {
+            hole = m_commands.create(EditorCommands::Create::Shape2D, ground, math::vec3{0.0f, -1.0f, 0.0f});
+            m_scene.get<scene::Shape2D>(hole)->size = {1.0f, 1.0f};
+            m_commands.markEdit("Make It Small");
+        });
+        w.then(6, [] {});
+        click("check.hole");
+        w.then(4, [this, expect, collides] {
+            const scene::Shape2D* s = m_scene.get<scene::Shape2D>(hole);
+            expect(s && s->hole && !collides({0.0f, -1.0f}) && collides({1.5f, -1.0f}), "Cuts a Hole makes one in the shape above it, and in its collision");
+            m_ctx.selectOnly(scene::kNoEntity);
+        });
+        aim([] { return math::vec2{0.0f, -1.0f}; });
+        press(true);
+        press(false);
+        w.then(2, [this, expect] { expect(m_ctx.selected == hole, "a click in the hole selects what cuts it"); });
+        aim([] { return math::vec2{-1.5f, -1.0f}; }); // (not where the Move tool's arrow is)
+        press(true);
+        press(false);
+        w.then(2, [this, expect] { expect(m_ctx.selected == ground, "and one beside it the ground"); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(2, [this, expect, collides] { expect(m_scene.exists(hole) && !m_scene.get<scene::Shape2D>(hole)->hole && collides({0.0f, -1.0f}), "undone, it's whole again"); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(2, [this, expect] {
+            expect(!m_scene.exists(hole) && m_scene.exists(ground), "and then without the shape");
             m_ctx.selectOnly(ground);
         });
         click("scene.task.shape");

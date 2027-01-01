@@ -22,7 +22,7 @@ template <typename F> bool fails(F f) {
 } // namespace
 
 struct Driver : Behaviour {
-    Entity track, ring, ground, ball;
+    Entity track, ring, ground, ball, window, drop;
 
     void onStart() override {
         track = *scene::find("Track");
@@ -48,18 +48,29 @@ struct Driver : Behaviour {
         engine::print("parity: a curve is longer than its corners " + b(track.path_length() > 11.32) + ", at its middle going " + p(track.path_direction(track.path_length() / 2)));
         if (const auto shape = ring.getShape2D()) shape->set_rounding(0.5f);
         engine::print("parity: rounded corners make it shorter, x100 " + r(ring.path_length()));
+        window = *scene::find("Window");
+        drop = *scene::find("Drop");
+        track.set_path_width(2, 2.5f);
+        track.set_path_width(3, -1);
+        engine::print("parity: widths x100 " + r(track.path_width(1)) + ", " + r(track.path_width(2)) + ", " + r(track.path_width(3)) + ", point 4 fails " + b(fails([this] { track.path_width(4); })));
+        const auto look = ring.getShape2D();
+        look->set_gradientAngle(45);
+        engine::print("parity: the gradient's direction " + r(look->gradientAngle()) + ", a hole " + b(window.getShape2D()->hole()));
     }
 
     void onUpdate(float) override {
         const auto f = game::frame();
         if (f == 60) {
             engine::print("parity: frame 60 ball on the ground at y x100 " + r(ball.position().y));
+            engine::print("parity: frame 60 the drop rests in the hole at y x100 " + r(drop.position().y));
+            window.set_local_position({0, -2, 0}); // now open at the bottom
             ground.set_path_point(3, {4, 3, 0});
             ground.set_path_point(4, {-4, 3, 0});
             ball.set_position({0, 5, 0});
         }
         if (f == 140) {
             engine::print("parity: frame 140 the ground rose, ball at y x100 " + r(ball.position().y));
+            engine::print("parity: frame 140 the drop fell out " + b(drop.position().y < -4));
             game::quit();
         }
     }

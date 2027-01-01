@@ -1,5 +1,5 @@
 {
-  "about": "Shapes and paths from scripts (6.6, D-379): how long a path is, places, directions and the nearest place along it through a moved and scaled object, a closed one that goes round, its points read, moved, added and taken out, what fails, and an Outline collider that follows: a ball rests on the ground, which then rises.",
+  "about": "Shapes and paths from scripts (6.6, D-379): how long a path is, places, directions and the nearest place along it through a moved and scaled object, a closed one that goes round, its points read, moved, added and taken out, what fails, and an Outline collider that follows: a ball rests on the ground, which then rises; an outline's widths, a gradient's direction, and a hole that a ball rests in until it's moved (9.13, D-461).",
   "seconds": 3,
   "watch": [
     "=scene.find('Track'):path_length()",

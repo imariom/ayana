@@ -36,6 +36,14 @@ std::vector<vec2> polygonOf(const Collider2D& c, vec2 scale) {
     return out;
 }
 
+// What a shape with holes (D-461) is made of, in the body's space: the edges, and the convex pieces between them.
+std::vector<vec2> scaled(std::span<const vec2> points, vec2 by) {
+    std::vector<vec2> out;
+    for (const vec2 p : points) out.push_back({p.x * by.x, p.y * by.y});
+    return out;
+}
+std::vector<std::vector<vec2>> piecesOf(const ShapeRegion& region, vec2 scale) { return physics::convexPieces(scaled(region.points, scale), region.triangles); }
+
 void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale, physics::ShapeDef def,
                  const PhysicsSettings2D& settings) {
     def = materialOf(c, def, settings);
@@ -55,10 +63,29 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
         world.addCapsule(body, {offset.x, offset.y - half}, {offset.x, offset.y + half}, r, def);
         break;
     }
-    case ColliderShape2D::Polygon: world.addPolygon(body, polygonOf(c, scale), def); break;
+    case ColliderShape2D::Polygon:
+        if (c.region) world.addPieces(body, piecesOf(*c.region, scale), def);
+        else world.addPolygon(body, polygonOf(c, scale), def);
+        break;
     case ColliderShape2D::Outline: { // the line of a shape without an inside (colliderAsMade): a rounded piece from each point to the next
         const std::vector<vec2> p = polygonOf(c, scale);
-        for (usize i = 0; i + 1 < p.size(); ++i) world.addCapsule(body, p[i], p[i + 1], c.radius * std::max(scale.x, scale.y), def);
+        const float by = std::max(scale.x, scale.y);
+        const auto radius = [&](usize i) { return (c.radii.size() == p.size() ? c.radii[i] : c.radius) * by; };
+        for (usize i = 0; i + 1 < p.size(); ++i) {
+            const float from = radius(i), to = radius(i + 1);
+            const vec2 way = p[i + 1] - p[i];
+            const float l = length(way);
+            if (std::abs(from - to) < 1e-4f || !(l > 1e-4f)) {
+                world.addCapsule(body, p[i], p[i + 1], std::max(from, to), def);
+                continue;
+            }
+            // One that changes width (D-461) is a wedge, round at its ends.
+            const vec2 side{-way.y / l, way.x / l};
+            const std::vector<vec2> wedge{p[i] - side * from, p[i + 1] - side * to, p[i + 1] + side * to, p[i] + side * from};
+            world.addPieces(body, {&wedge, 1}, def);
+            world.addCircle(body, from, p[i], def);
+            if (i + 2 == p.size() || std::abs(to - radius(i + 2)) < 1e-4f) world.addCircle(body, to, p[i + 1], def);
+        }
         break;
     }
     }
@@ -67,8 +94,22 @@ void addCollider(physics::World2D& world, physics::BodyId body, const Collider2D
 // A shape that stays where it is (D-379): what rolls or walks over it follows its edge, as with tiles, and doesn't catch where the pieces
 // that it's cut into meet. Those are for queries.
 void addGround(physics::World2D& world, physics::BodyId body, const Collider2D& c, vec2 scale, physics::ShapeDef def, const PhysicsSettings2D& settings) {
-    const std::vector<vec2> p = polygonOf(c, scale);
     def = materialOf(c, def, settings);
+    if (c.region) {
+        bool all = true;
+        for (const std::vector<vec2>& ring : c.region->rings) {
+            std::vector<vec2> edge; // physics takes no corners closer than a centimeter
+            for (const vec2 p : scaled(ring, scale))
+                if (edge.empty() || length(p - edge.back()) >= 0.03f) edge.push_back(p);
+            while (edge.size() > 3 && length(edge.front() - edge.back()) < 0.03f) edge.pop_back();
+            if (edge.size() == 3) edge.push_back((edge[2] + edge[0]) * 0.5f); // it takes four or more
+            all = world.addOutline(body, edge, def) && all;
+        }
+        if (all) def.use = physics::ShapeUse::Queries;
+        world.addPieces(body, piecesOf(*c.region, scale), def);
+        return;
+    }
+    const std::vector<vec2> p = polygonOf(c, scale);
     if (!world.addOutline(body, p, def)) {
         world.addPolygon(body, p, def);
         return;
@@ -147,7 +188,7 @@ physics::RoundShape characterShape(const Collider2D& c, vec2 scale, float angle)
     }
     case ColliderShape2D::Outline:
     case ColliderShape2D::Polygon:
-        if (const std::vector<vec2> points = polygonOf(c, scale); !points.empty()) {
+        if (const std::vector<vec2> points = c.region ? scaled(c.region->points, scale) : polygonOf(c, scale); !points.empty()) {
             vec2 lo = points[0], hi = points[0];
             for (const vec2 p : points) {
                 lo = {std::min(lo.x, p.x), std::min(lo.y, p.y)};
@@ -196,7 +237,7 @@ bool sameBody(const RigidBody2D& a, const RigidBody2D& b) {
 }
 bool sameGeometry(const Collider2D& a, const Collider2D& b) {
     return a.shape == b.shape && a.size == b.size && a.radius == b.radius && a.offset == b.offset && a.sensor == b.sensor &&
-           a.oneWay == b.oneWay && ((a.shape != ColliderShape2D::Polygon && a.shape != ColliderShape2D::Outline) || a.points == b.points);
+           a.oneWay == b.oneWay && ((a.shape != ColliderShape2D::Polygon && a.shape != ColliderShape2D::Outline) || (a.points == b.points && a.region == b.region && a.radii == b.radii));
 }
 bool sameMaterial(const Collider2D& a, const Collider2D& b) {
     return a.friction == b.friction && a.restitution == b.restitution && a.density == b.density && a.material == b.material;
@@ -219,6 +260,7 @@ const char* sizeProblem(const Collider2D& c, vec2 scale) {
         return nullptr;
     }
     if (c.shape == ColliderShape2D::Outline) return c.points.size() < 2 ? "its Outline collider needs a Shape 2D on the same object, with a size" : nullptr;
+    if (c.shape == ColliderShape2D::Polygon && c.region) return c.region->triangles.empty() ? "its holes leave nothing of it" : nullptr;
     if (c.shape == ColliderShape2D::Polygon)
         return physics::convexPieces(polygonOf(c, scale)).empty()
                    ? "its polygon collider can't be used: it needs three corners or more, and edges that don't cross"

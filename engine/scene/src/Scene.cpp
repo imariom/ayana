@@ -198,7 +198,7 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
 }
 
 // A Shape 2D (D-379): what's inside it, the strips along its edge, and the line around it.
-void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCache& textures, const mat4& w, vec2 period, const vec4* view) {
+void appendShape(render::RenderWorld& out, const Scene& scene, EntityId id, const Shape2D& s, render::TextureCache& textures, const mat4& w, vec2 period, const vec4* view) {
     const std::optional<vec4> bounds = shapeBounds(s);
     if (!bounds) return;
     const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
@@ -208,17 +208,18 @@ void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCach
     const vec2 facing{scale.x, w.cols[0].x * w.cols[1].y - w.cols[0].y * w.cols[1].x < 0.0f ? -scale.y : scale.y};
     const vec2 at{w.cols[3].x, w.cols[3].y}, mid{(bounds->x + bounds->z) * 0.5f * facing.x, (bounds->y + bounds->w) * 0.5f * facing.y};
     const vec2 middle = at + vec2{mid.x * cs - mid.y * sn, mid.x * sn + mid.y * cs}, seen{(bounds->z - bounds->x) * scale.x, (bounds->w - bounds->y) * scale.y};
-    const bool path = s.kind == ShapeKind::Path;
     std::shared_ptr<const ShapeMesh> mesh;
+    const float across = view ? view->z - view->x : 8.0f * std::max(seen.x, seen.y);
+    const float tolerance = shapeTolerance(across / 8000.0f / std::max(scale.x, scale.y)); // a quarter of a pixel off at most, if the view is 2000 pixels wide; without a view, a thousandth of its size
+    const std::shared_ptr<const ShapeRegion> region = shapeRegion(scene, id, tolerance, false); // D-461
+    const bool path = s.kind == ShapeKind::Path || region;
     if (path) {
-        // A quarter of a pixel off at most, if the view is 2000 pixels wide; without a view, a thousandth of its size.
-        const float across = view ? view->z - view->x : 8.0f * std::max(seen.x, seen.y);
         std::vector<float> aspects;
         for (const PathEdge& e : s.edges) {
             const render::CachedTexture* t = e.texture.empty() ? nullptr : textures.get(e.texture);
             aspects.push_back(t && !t->failed && t->height > 0 ? static_cast<float>(t->width) / static_cast<float>(t->height) : 1.0f);
         }
-        mesh = shapeMesh(s, across / 8000.0f / std::max(scale.x, scale.y), aspects);
+        mesh = shapeMesh(s, tolerance, aspects, region);
     }
     const float k = std::max(0.0f, s.brightness);
     const auto linear = [&](const vec4& c) { return vec4{srgbToLinear(c.x) * k, srgbToLinear(c.y) * k, srgbToLinear(c.z) * k, c.w}; };
@@ -249,6 +250,17 @@ void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCach
         shape.outline = std::max(0.0f, s.outline);
         shape.glow = std::max(0.0f, s.glow);
         shape.tiles = {1.0f / std::max(0.001f, s.textureSize.x), 1.0f / std::max(0.001f, s.textureSize.y)};
+        if (s.gradient != ShapeGradient::None && std::isfinite(s.gradientAngle)) { // D-461
+            const vec4 box = mesh ? mesh->box : vec4{s.size.x * -0.5f, s.size.y * -0.5f, s.size.x * 0.5f, s.size.y * 0.5f};
+            const vec2 half{std::max(std::abs(box.z - box.x) * 0.5f, 1e-6f), std::max(std::abs(box.w - box.y) * 0.5f, 1e-6f)};
+            shape.gradient = s.gradient == ShapeGradient::Linear ? render::SpriteShape::Gradient::Linear : render::SpriteShape::Gradient::Radial;
+            shape.second = linear(s.gradientColor);
+            if (!s.filled) shape.second.w = 0.0f;
+            shape.gradientMid = {(box.x + box.z) * 0.5f, (box.y + box.w) * 0.5f};
+            const vec2 way{std::cos(radians(s.gradientAngle)), std::sin(radians(s.gradientAngle))};
+            const float reaches = 2.0f * (std::abs(way.x) * half.x + std::abs(way.y) * half.y); // from one end of it to the other, that way
+            shape.gradientPer = s.gradient == ShapeGradient::Linear ? way * (1.0f / reaches) : vec2{1.0f / half.x, 1.0f / half.y};
+        }
         if (!path) {
             shape.kind = s.kind == ShapeKind::Rectangle ? render::SpriteShape::Kind::Rectangle : s.kind == ShapeKind::Ellipse ? render::SpriteShape::Kind::Ellipse : render::SpriteShape::Kind::Star;
             shape.units = {std::abs(s.size.x), std::abs(s.size.y)};
@@ -261,10 +273,12 @@ void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCach
             return;
         }
         shape.noInnerGlow = shapeCloses(s) && s.filled;
+        const render::SpriteShape::Gradient gradient = shape.gradient;
         for (const ShapeMesh::Part& part : mesh->parts) {
             render::SpriteDraw piece = d;
             shape.kind = part.outline ? render::SpriteShape::Kind::Line : render::SpriteShape::Kind::Inside;
             shape.corners = part.corners;
+            shape.gradient = part.outline || part.strip >= 0 ? render::SpriteShape::Gradient::None : gradient;
             shape.glow = part.strip >= 0 || (!part.outline && s.outline > 0.0f) ? 0.0f : std::max(0.0f, s.glow);
             if (part.strip >= 0) {
                 const render::CachedTexture* t = textures.get(s.edges[static_cast<usize>(part.strip)].texture);
@@ -1136,7 +1150,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 }
             }
         }
-        if (const Shape2D* s = get<Shape2D>(id); s && s->enabled && textures) appendShape(out, *s, *textures, moved(worldMatrix(id), layered.shift), layered.period, tileView);
+        if (const Shape2D* s = get<Shape2D>(id); s && s->enabled && !s->hole && textures) appendShape(out, *this, id, *s, *textures, moved(worldMatrix(id), layered.shift), layered.period, tileView);
         if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
             e && e->enabled && textures && !e->state.particles.empty()) {
             const render::CachedTexture* tex = e->texture.empty() ? textures->white() : textures->get(e->texture);

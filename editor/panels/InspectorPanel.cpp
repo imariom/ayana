@@ -62,6 +62,12 @@ bool colliderFieldVisible(const reflect::FieldInfo& f, const void* object) {
 bool shapeFieldVisible(const reflect::FieldInfo& f, const void* object) { // D-379
     const auto& s = *static_cast<const scene::Shape2D*>(object);
     using Kind = scene::ShapeKind;
+    if (s.hole && (f.name == "filled" || f.name == "color" || f.name == "outline" || f.name == "glow" || f.name == "edges" || f.name == "gradient" || f.name == "texture" || f.name == "sortingLayer" || f.name == "order" ||
+                   f.name == "ySortOffset" || f.name == "blend" || f.name == "emissive" || f.name == "brightness" || f.name == "gradientColor" || f.name == "gradientAngle" || f.name == "textureSize" || f.name == "outlineColor"))
+        return false; // none of it is drawn (D-461)
+    if (f.name == "gradient") return s.filled && scene::shapeCloses(s);
+    if (f.name == "gradientColor") return s.filled && scene::shapeCloses(s) && s.gradient != scene::ShapeGradient::None;
+    if (f.name == "gradientAngle") return s.filled && scene::shapeCloses(s) && s.gradient == scene::ShapeGradient::Linear;
     if (f.name == "size") return s.kind != Kind::Path;
     if (f.name == "rounding") return s.kind == Kind::Rectangle || s.kind == Kind::Star;
     if (f.name == "tips" || f.name == "inner") return s.kind == Kind::Star;

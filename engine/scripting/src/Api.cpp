@@ -876,6 +876,16 @@ void entity_add_path_point(Context& ctx, EntityId e, math::vec3 point, bool smoo
     if (const auto at = toPath(ctx, e, "add_path_point", point)) s->points.push_back({.at = *at, .joint = smooth ? scene::PathJoint::Smooth : scene::PathJoint::Corner});
 }
 
+float entity_path_width(Context& ctx, EntityId e, i32 index) {
+    const scene::PathPoint* p = pathPointOf(ctx, e, "path_width", index);
+    return p ? p->width : 0.0f;
+}
+
+void entity_set_path_width(Context& ctx, EntityId e, i32 index, float width) {
+    if (!finite(ctx, "set_path_width", {width})) return;
+    if (scene::PathPoint* p = pathPointOf(ctx, e, "set_path_width", index)) p->width = std::clamp(width, 0.0f, 100.0f);
+}
+
 void entity_remove_path_point(Context& ctx, EntityId e, i32 index) {
     if (const scene::PathPoint* p = pathPointOf(ctx, e, "remove_path_point", index)) {
         std::vector<scene::PathPoint>& points = ctx.scene->get<scene::Shape2D>(e)->points;

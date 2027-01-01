@@ -654,6 +654,14 @@ void entity_set_path_point(Context& ctx, EntityId e, i32 index, math::vec3 point
 AYANA_FUNCTION(Group = Entity, Method = add_path_point)
 void entity_add_path_point(Context& ctx, EntityId e, math::vec3 point, bool smooth = false);
 
+/// How wide the outline of the object's path is at point `index` (1 to path_points), times the Outline of its Shape 2D.
+AYANA_FUNCTION(Group = Entity, Method = path_width)
+float entity_path_width(Context& ctx, EntityId e, i32 index);
+
+/// Makes the outline of the object's path this wide at point `index` (1 to path_points), times the Outline of its Shape 2D: 1 as it is, 0 a tip.
+AYANA_FUNCTION(Group = Entity, Method = set_path_width)
+void entity_set_path_width(Context& ctx, EntityId e, i32 index, float width);
+
 /// Takes point `index` (1 to path_points) out of the object's path.
 AYANA_FUNCTION(Group = Entity, Method = remove_path_point)
 void entity_remove_path_point(Context& ctx, EntityId e, i32 index);

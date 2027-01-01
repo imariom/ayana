@@ -49,10 +49,15 @@ struct SpriteShape {
     math::vec2 units{1.0f, 1.0f};        // a formula's shape: how large it is before the object's scale
     math::vec2 tiles{1.0f, 1.0f};
     bool noInnerGlow = false;            // Line: around an inside that's drawn
+    // The inside's color changes into `second` (D-461), from `gradientMid`: along `gradientPer`, by its length for each unit, half of it there
+    // already; or with it the same way out in all directions, that much for each unit of x and y.
+    enum class Gradient : u8 { None, Linear, Radial } gradient = Gradient::None;
+    math::vec4 second{}; // linear, straight alpha
+    math::vec2 gradientMid{}, gradientPer{};
     struct Corner {
         math::vec2 at;     // in the shape's units
         math::vec2 across; // how far it is out from the edge, or from the line's middle; and how far past its end
-        math::vec2 uv;     // in the repeating texture
+        math::vec2 uv;     // in the repeating texture. Line: half its width here, and 1 if that changes along it
     };
     std::shared_ptr<const std::vector<Corner>> corners; // three to a triangle
 };

@@ -146,6 +146,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `PathPoint(int index)` | `Vector3` | Where point `index` (1 to path_points) of the object's path is in the world. |
 | `PathPoints()` | `int` | How many points the path of the object's Shape 2D has. |
 | `PathPosition(float distance)` | `Vector3` | With a Shape 2D: the point in the world that's `distance` along its path from the start. Past its end it's the end; a closed one goes round again. |
+| `PathWidth(int index)` | `float` | How wide the outline of the object's path is at point `index` (1 to path_points), times the Outline of its Shape 2D. |
 | `PixelAt(Vector2 point)` | `string` | What its Pixel World's cell at a point in the world is made of, as paint_cells names it; empty outside the world. |
 | `Play(int first, int count = 1, float? fps = null)` | `void` | Plays a sprite animation: frames first .. first + count - 1 at `fps` (default: the sprite's). It restarts only when the frames change, so calling it every frame is fine. |
 | `PlayAnim(string state)` | `void` | Puts the object's Animator 2D in a state now, from the start of its clip; an Animator 3D fades to it. |
@@ -165,6 +166,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `SetMorph(string name, float value)` | `void` | Changes the shape of its model: how much of one of its morph targets ("Smile") there is, from 0 to 1, in its Morph Targets. It counts in place of what its animations say of that one, until `clear_morph`. More than 1 exaggerates. |
 | `SetParent(Entity? parent = null)` | `void` | Moves the object under `parent` (nothing: to the top of the Hierarchy), keeping where it is in the world. An error if `parent` is the object itself or one of its children. |
 | `SetPathPoint(int index, Vector3 point)` | `void` | Moves point `index` (1 to path_points) of the object's path to a point in the world. What's drawn and an Outline collider follow. |
+| `SetPathWidth(int index, float width)` | `void` | Makes the outline of the object's path this wide at point `index` (1 to path_points), times the Outline of its Shape 2D: 1 as it is, 0 a tip. |
 | `SetTerrain(int x, int y, string terrain, string? layer = null)` | `void` | Makes cell (x, y) a terrain of the tileset's ("" erases it): picks the tile that fits, and fits the cells around it. |
 | `SetTile(int x, int y, int tile, string? layer = null)` | `void` | Sets the tile at cell (x, y) (-1 erases it). A collision layer's colliders follow before the next physics step. |
 | `SoundPlaying()` | `bool` | Whether the object's Audio Source is playing. Its volume and pitch apply as they change. |
@@ -1596,7 +1598,11 @@ A shape drawn from its description, not from a picture (TODO 6.6, D-379): sharp 
 | `Inner` | `float` | get, set |  |
 | `Closed` | `bool` | get, set |  |
 | `Filled` | `bool` | get, set |  |
+| `Hole` | `bool` | get, set | D-461 |
 | `Color` | `Vector4` | get, set | sRGB |
+| `Gradient` | `ShapeGradient` | get, set |  |
+| `GradientColor` | `Vector4` | get, set | sRGB |
+| `GradientAngle` | `float` | get, set |  |
 | `Texture` | `string` | get, set |  |
 | `TextureSize` | `Vector2` | get, set |  |
 | `Outline` | `float` | get, set |  |
@@ -2161,6 +2167,12 @@ What becomes of a player's objects when they leave the game.
 ### Shape
 
 `Point`, `Sphere`, `Box`
+
+### ShapeGradient
+
+How a shape's color changes into its second one (D-461): not, along a direction, or from its middle outwards.
+
+`None`, `Linear`, `Radial`
 
 ### ShapeKind
 

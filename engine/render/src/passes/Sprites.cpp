@@ -222,7 +222,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     for (usize i = 0; i < m_order.size(); ++i) {
         m_slots[i] = records;
         const SpriteDraw& s = sprites[m_order[i]];
-        records += s.shape ? 2u + (s.shape->corners ? static_cast<u32>((s.shape->corners->size() + 1) / 2) : 0u)
+        records += s.shape ? kShapeRecords + (s.shape->corners ? static_cast<u32>((s.shape->corners->size() + 1) / 2) : 0u)
                    : s.mesh ? static_cast<u32>(s.mesh->corners.size()) : 1u;
     }
     u32 count = records;
@@ -238,7 +238,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
         if (s.shape) {
             const SpriteShape& shape = *s.shape;
             const usize corners = shape.corners ? shape.corners->size() : 0;
-            if (at + 2 + (corners + 1) / 2 > count) break;
+            if (at + kShapeRecords + (corners + 1) / 2 > count) break;
             out[at] = {{shape.origin.x, shape.origin.y},
                        {shape.scale.x, shape.scale.y},
                        {s.uvRect.x, s.uvRect.y, s.uvRect.z, s.uvRect.w},
@@ -251,6 +251,13 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
                                     shape.outline * 0.5f, shape.glow, {shape.tiles.x, shape.tiles.y},
                                     {shape.units.x * 0.5f, shape.units.y * 0.5f}, shape.noInnerGlow ? 1.0f : 0.0f, 0.0f};
             std::memcpy(&out[at + 1], &how, sizeof(how));
+            out[at + 2] = {{shape.gradientMid.x, shape.gradientMid.y}, // D-461
+                           {shape.gradientPer.x, shape.gradientPer.y},
+                           {static_cast<float>(shape.gradient), 0.0f, 0.0f, 0.0f},
+                           {shape.second.x, shape.second.y, shape.second.z, shape.second.w},
+                           {},
+                           0.0f,
+                           0.0f};
             struct Packed {
                 float at[2], across[2], uv[2], pad[2];
             };
@@ -258,7 +265,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
             for (usize k = 0; k < corners; ++k) {
                 const SpriteShape::Corner& c = (*shape.corners)[k];
                 const Packed packed{{c.at.x, c.at.y}, {c.across.x, c.across.y}, {c.uv.x, c.uv.y}, {}};
-                std::memcpy(reinterpret_cast<u8*>(&out[at + 2]) + k * sizeof(Packed), &packed, sizeof(packed));
+                std::memcpy(reinterpret_cast<u8*>(&out[at + kShapeRecords]) + k * sizeof(Packed), &packed, sizeof(packed));
             }
             continue;
         }
@@ -333,12 +340,12 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
         if (b.shape) { // the first record goes along as the instance's number (D-379)
             const SpriteShape& shape = *sprites[m_order[b.first]].shape;
             const u32 corners = shape.corners ? static_cast<u32>(shape.corners->size()) : 0u;
-            if (slot + 2 + (corners + 1) / 2 > count) break;
+            if (slot + kShapeRecords + (corners + 1) / 2 > count) break;
             cmd.bindDescriptorSet(0, ring.set, offsets);
             cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
             beside(view.normals ? m_ctx.whiteSet : view.light);
-            const u32 shapes = std::min(b.count, (count - slot) / 2);
-            if (shape.corners) cmd.draw(corners, 1, 2 * (first + 2), first);
+            const u32 shapes = std::min(b.count, (count - slot) / kShapeRecords);
+            if (shape.corners) cmd.draw(corners, 1, 2 * (first + kShapeRecords), first);
             else cmd.draw(6 * shapes, 1, 0, first);
             ++m_ctx.stats.drawCalls;
             m_ctx.stats.triangles += shape.corners ? corners / 3 : 2 * shapes;

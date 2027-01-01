@@ -1272,6 +1272,7 @@ end
 | `e:path_nearest(point)` | how far along the place nearest to a point is |
 | `e:path_points()`, `e:path_point(i)` | how many points a Path has, and where one is (from 1) |
 | `e:set_path_point(i, point)`, `e:add_path_point(point, smooth)` | moves one; adds one at the end |
+| `e:path_width(i)`, `e:set_path_width(i, width)` | how wide the outline is there, times Outline: 1 as it is, 0 a tip |
 | `e:remove_path_point(i)`, `e:clear_path()` | takes one or all of them out |
 
 The first four work on every kind of shape, the others on a **Path**. What's drawn, an **Outline** collider and shadows follow a change by themselves. The rest is in the component: `e.Shape2D.rounding = 0.2`.

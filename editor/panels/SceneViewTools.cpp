@@ -137,6 +137,12 @@ std::optional<scene::DrawOrder> shapeOrderAt(const EditorContext& ctx, scene::En
     if (!shape || !shape->enabled) return std::nullopt;
     const ColliderFrame f = ColliderFrame::of(*ctx.scene, e);
     if (!scene::shapeHit(*shape, f.toCollider(p), reach / std::max({f.scale.x, f.scale.y, 1e-6f}))) return std::nullopt;
+    if (shape->hole) { // it isn't drawn: just over what it's cut out of (D-461)
+        const scene::EntityId up = ctx.scene->parent(e);
+        const scene::Shape2D* whole = ctx.scene->exists(up) ? ctx.scene->get<scene::Shape2D>(up) : nullptr;
+        if (!whole) return std::nullopt;
+        return scene::drawOrder(sortingLayers(ctx), whole->sortingLayer, whole->order + 1, ColliderFrame::of(*ctx.scene, up).position.y + whole->ySortOffset);
+    }
     return scene::drawOrder(sortingLayers(ctx), shape->sortingLayer, shape->order, f.position.y + shape->ySortOffset * f.scale.y);
 }
 
