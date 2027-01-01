@@ -2659,7 +2659,15 @@ node 4 vector 240 160
         w.then(4, [expect, ground] { expect(ground().holes.empty(), "undo closes it"); });
         click("ground.cave");
         // Weak, so that a slow computer, whose frames count for more, doesn't dig through to the bottom; and held in one place, the one that's looked at.
-        w.then(2, [this] { m_ctx.ground.size = 5.0f, m_ctx.ground.strength = 0.05f; });
+        // On a steep hill, where such thin slices once fell between the ground's points and it dug nothing.
+        w.then(2, [this, expect] {
+            m_ctx.ground.size = 5.0f, m_ctx.ground.strength = 0.05f;
+            const std::string path = m_scene.get<scene::Terrain3D>(land)->asset;
+            const std::shared_ptr<assets::TerrainData> g = m_materials.terrains->data(path);
+            const float more = 26.0f / 60.0f - g->heightAt({0.5f, 0.5f});
+            if (more > 0.0f) m_materials.terrains->changed(path, assets::dab(*g, {.kind = assets::TerrainBrush::Kind::Raise, .place = {0.5f, 0.5f}, .radius = 12.0f / 256.0f, .amount = more}), render::TerrainCache::What::Heights);
+            expect(g->heightAt({0.5f, 0.5f}) > 25.0f / 60.0f, "a steep hill to dig in");
+        });
         const auto hold = [aim, mouse](int frames) {
             aim(0.5f, 0.5f);
             mouse(true);

@@ -245,6 +245,8 @@ struct EditorContext {
         float strength = 0.5f; // 0 to 1
         float rough = 0.3f;    // Cave: how uneven its walls are, 0 to 1
         float since = 0.0f;    // Cave: seconds since it dug last
+        math::vec3 face;       // and where the ground was then, under the mouse
+        float reach = 0.0f;    // and how far behind it that ball went
         i32 layer = 1;         // Paint
         i32 plant = 0;         // Plant: which kind
         assets::TerrainHills hills; // Make Hills' settings

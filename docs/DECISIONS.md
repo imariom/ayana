@@ -4166,6 +4166,7 @@ tooltip could open as a separate window with a dark background, which made it un
 * **Files from before are read as they are, and a ground without any of this is written as before,** byte for byte, so older Ayanas open it. One with it has a new mark ("AYTERR2"), and an older Ayana says that it's of a newer one.
 * **Measured** on an Apple M5: four layers, no change (12.9 ms a frame in Highland at 2560 x 1440, before and after). Eight layers, a third kind of flower and the cave: 1.5 ms more. Another ground with eight layers and 53,000 triangles of cave: 0.15 ms more at 1920 x 1080.
   Each ball that the Cave brush digs takes 8 to 17 ms, 25 times a second at most.
+* **The Cave brush goes further in when nothing moved.** A weak one on a steep hill takes slices thinner than the distance between the ground's points, which changed nothing, however long it was held.
 * **Not while playing:** as before, a terrain can't be changed by scripts. FEATURES.md has it among what's left.
 
 ## D-467 World cells that are seen but not loaded (2027-01-01, TODO 9.15)

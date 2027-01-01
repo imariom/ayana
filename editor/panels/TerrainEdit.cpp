@@ -120,6 +120,7 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         tool.before = readTextFile(ctx.assets->absolutePath(t->asset)).value_or(std::string());
         tool.goal = ground->heightAt(place);
         tool.since = 1.0f;
+        tool.reach = 0.0f;
     }
     // How much it does goes by time, so it's the same however fast the editor draws.
     const float seconds = std::min(ImGui::GetIO().DeltaTime, 0.1f), strength = std::clamp(tool.strength, 0.01f, 1.0f);
@@ -131,7 +132,11 @@ bool handleGroundTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (tool.since += seconds; tool.since < kEvery) return true;
         const float passed = std::min(tool.since, 0.1f), squares = static_cast<float>(ground->points() - 1) / (shape.size.x * scale);
         tool.since = 0.0f;
-        const float deep = std::max(strength * 4.0f * tool.size * passed, 0.15f / squares);
+        const float step = std::max(strength * 4.0f * tool.size * passed, 0.15f / squares);
+        // On a steep hill a thin slice can fall between the ground's points, and nothing moves. So the next ball goes further in, until something does.
+        const bool stuck = tool.reach > 0.0f && math::length(at - tool.face) < step * 0.25f;
+        const float deep = tool.reach = std::min(stuck ? tool.reach + step : step, tool.size);
+        tool.face = at;
         const math::vec3 middle = math::transformPoint(math::inverse(world), at + ray.dir * (deep - tool.size) * (lower ? -1.0f : 1.0f));
         const assets::TerrainDig ball{.place = {middle.x / shape.size.x + 0.5f, (middle.y - shape.lowest) / shape.size.y, middle.z / shape.size.z + 0.5f}, .radius = tool.size * squares, .rough = lower ? 0.0f : tool.rough, .fill = lower};
         cache->changed(t->asset, assets::dig(*ground, ball, shape.size.y / shape.size.x), What::Heights);
