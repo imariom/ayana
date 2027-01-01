@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Accessibility.h"
 #include "ayana/scene/Shape2D.h"
 #include "ayana/scene/SpriteSkin.h"
 
@@ -1251,7 +1252,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         // The ambient light comes from the 2D game camera (the first one, as in mainCamera2D), so the Scene
         // view shows the same night.
         if (const CameraComponent* cam = get<CameraComponent>(id);
-            !haveAmbient && cam && cam->enabled && cam->mode == CameraComponent::Mode::Orthographic2D) {
+            !haveAmbient && cam && cam->enabled && cam->drawsInto.empty() && cam->mode == CameraComponent::Mode::Orthographic2D) {
             out.ambient2D = {srgbToLinear(cam->ambientColor.x), srgbToLinear(cam->ambientColor.y),
                              srgbToLinear(cam->ambientColor.z)};
             out.bloomStrength = std::max(0.0f, cam->bloomStrength);
@@ -1259,7 +1260,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             haveAmbient = true;
         }
         // The 3D view's bloom: its game camera's (the chosen one, else the first), so the Scene view shows it too.
-        if (const CameraComponent* cam = get<CameraComponent>(id); cam && (cam->enabled || id == shown) && cam->mode != CameraComponent::Mode::Orthographic2D &&
+        if (const CameraComponent* cam = get<CameraComponent>(id); cam && (cam->enabled || id == shown) && cam->drawsInto.empty() && cam->mode != CameraComponent::Mode::Orthographic2D &&
                                                                    (!haveCamera3D || id == shown || (id == m_cameraEffects.main && shown == kNoEntity))) {
             out.bloomStrength3D = std::max(0.0f, cam->bloomStrength);
             out.bloomSpread3D = cam->bloomSpread;
@@ -1535,6 +1536,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .reflections = clamp(p->screenReflections, 0.0f, 1.0f), .tracedReflections = clamp(p->tracedReflections, 0.0f, 1.0f), .temporal = p->temporalSmoothing,
                     .scale = clamp(p->renderScale, 0.5f, 1.0f), .sharpness = clamp(p->sharpness, 0.0f, 1.0f),
                     .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f),
+                    .motionBlur = accessibility().reduceMotion ? 0.0f : clamp(p->motionBlur, 0.0f, 2.0f),
                     .curve = p->toneCurve, .vignette = clamp(p->vignette, 0.0f, 1.0f), .vignetteSoftness = clamp(p->vignetteSoftness, 0.05f, 1.0f),
                     .vignetteColor = {srgbToLinear(p->vignetteColor.x), srgbToLinear(p->vignetteColor.y), srgbToLinear(p->vignetteColor.z)},
                     .grain = clamp(p->grain, 0.0f, 1.0f), .fringes = clamp(p->fringes, 0.0f, 2.0f)};
@@ -1598,7 +1600,7 @@ EntityId Scene::mainCamera() const {
     if (const EntityId shown = shotCamera(*this); shown != kNoEntity) return shown;
     const auto usable = [this](EntityId id) {
         const CameraComponent* cam = exists(id) ? get<CameraComponent>(id) : nullptr;
-        return cam && cam->enabled && isActiveInHierarchy(id);
+        return cam && cam->enabled && cam->drawsInto.empty() && isActiveInHierarchy(id);
     };
     if (usable(m_cameraEffects.main)) return m_cameraEffects.main;
     for (const EntityId id : all())
@@ -1619,7 +1621,7 @@ EntityId mainCameraOf(const Scene& scene, bool flat, bool shots = true) {
         return (scene.get<CameraComponent>(shown)->mode == CameraComponent::Mode::Orthographic2D) == flat ? shown : kNoEntity;
     const auto usable = [&](EntityId id) {
         const CameraComponent* cam = scene.exists(id) ? scene.get<CameraComponent>(id) : nullptr;
-        return cam && cam->enabled && (cam->mode == CameraComponent::Mode::Orthographic2D) == flat && scene.isActiveInHierarchy(id);
+        return cam && cam->enabled && cam->drawsInto.empty() && (cam->mode == CameraComponent::Mode::Orthographic2D) == flat && scene.isActiveInHierarchy(id);
     };
     if (usable(scene.cameraEffects().main)) return scene.cameraEffects().main;
     for (const EntityId id : scene.all())
@@ -1655,10 +1657,14 @@ bool Scene::camera2D(EntityId id, render::Camera2D& out, float viewportHeightPoi
     const CameraComponent* cam = exists(id) ? get<CameraComponent>(id) : nullptr;
     if (!cam || cam->mode != CameraComponent::Mode::Orthographic2D) return false;
     const mat4 w = worldMatrix(id);
-    out.position = {w.cols[3].x + m_cameraEffects.offset.x, w.cols[3].y + m_cameraEffects.offset.y};
+    const bool screens = cam->drawsInto.empty(); // shakes and zooms are for what the player looks through (D-451)
+    const vec2 offset = screens ? vec2{m_cameraEffects.offset.x, m_cameraEffects.offset.y} : vec2{};
+    out.position = {w.cols[3].x + offset.x, w.cols[3].y + offset.y};
     out.pixelsPerUnit = cam->pixelsPerUnit;
     out.pixelPerfect = cam->pixelPerfect;
-    out.zoom = std::max(1.0f, viewportHeightPoints / std::max(0.5f, cam->viewHeight)) * std::max(0.01f, m_cameraEffects.zoom);
+    // On the screen the art never is smaller than it was drawn; a picture, such as a map, may be.
+    out.zoom = std::max(screens ? 1.0f : 0.01f, viewportHeightPoints / std::max(0.5f, cam->viewHeight)) * (screens ? std::max(0.01f, m_cameraEffects.zoom) : 1.0f);
+    if (!screens && out.zoom < cam->pixelsPerUnit) out.pixelPerfect = false; // whole pixels would leave out what doesn't fit
     return true;
 }
 
@@ -1687,14 +1693,15 @@ void Scene::camera3D(EntityId id, render::Camera& camera) const {
     const CameraComponent* cam = get<CameraComponent>(id);
     const mat4 w = worldMatrix(id);
     // The shake moves the camera along its own right and up; zoom narrows the view.
-    camera.position = transformPoint(w, {m_cameraEffects.offset.x, m_cameraEffects.offset.y, 0});
+    const bool screens = cam->drawsInto.empty(); // not those of a camera that draws a picture
+    camera.position = screens ? transformPoint(w, {m_cameraEffects.offset.x, m_cameraEffects.offset.y, 0}) : w.cols[3].xyz();
     // Its full turn, roll too. The axes are squared up: a parent's scale can skew them.
     const vec3 back = transformDir(w, {0, 0, 1}), up = transformDir(w, {0, 1, 0});
     if (const vec3 side = cross(up, back); length(back) > 1e-6f && length(side) > 1e-6f) {
         const vec3 z = normalize(back), x = normalize(side);
         camera.rotation = quat::fromBasis(x, cross(z, x), z);
     }
-    const float zoom = std::max(0.01f, m_cameraEffects.zoom);
+    const float zoom = screens ? std::max(0.01f, m_cameraEffects.zoom) : 1.0f;
     camera.fovY = radians(cam->fovYDegrees) / zoom;
     camera.orthoHeight = cam->mode == CameraComponent::Mode::Orthographic3D ? std::max(0.001f, cam->viewHeight) / zoom : 0.0f;
     camera.nearPlane = cam->nearPlane;

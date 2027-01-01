@@ -4150,6 +4150,32 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-451 A camera that draws into a texture (2027-01-01, TODO 9.6)
+
+* **The picture is an asset:** a `.picture` file, **Camera Picture** in the Create menu. The camera picks it in Draws Into, and anything that takes a texture shows it: materials, sprites, particles, UI Images. So no
+  script is needed, and no handles of textures in any language. The file has nothing in it; the size belongs to the camera. Until a camera has drawn it, it's dark.
+* **Such a camera never is the screen's,** and shakes, zooms and blends of the screen's camera don't touch it. Of two cameras with one picture, one has it.
+* **A renderer for each picture,** as temporal smoothing, particles and exposure remember the frame before, which is another view's. It draws before the views that show it, so a picture is of this frame; one
+  that's seen in another picture, or in its own, is of the last.
+* **Without what lies over the screen:** the game's UI, debug lines and the filter for color vision. UI in the world is in it.
+* **Pictures a Second** draws it less often. Particles then take the time they missed in one step. Hair and fluids take short steps only, so they're slow in such a picture.
+* **2D cameras show all of their View Height** in a picture, also when that's less than a pixel for each of the art's. On the screen it stays as it was, never below 1.
+* **Cost:** that of a view of its size. Night Watch's, 320 x 320, takes less than what one run differs from the next (1 ms of 10 on an M5 in Release, 2560 x 1440). Making the renderer takes 10 ms on Metal and 85 on
+  Vulkan, once.
+* Night Watch has an owl's view of its grounds in the corner.
+
+## D-450 Motion blur (2027-01-01, TODO 9.5)
+
+* **As long as a shutter is open, not as long as a frame:** Motion Blur at 1 is a film camera's 1/48 of a second, whatever the frame rate. So a trail is as long at 120 frames per second as at 60.
+* **From each pixel's motion** in the early pass, which temporal smoothing already had (D-271); it's drawn now for either. The fastest motion is found for tiles of 1/27 of the picture's height, which is
+  also the longest half of a trail. Then each pixel is mixed along two ways: its own, for what shows behind it as it passes, and the fastest near it, for what passes before it. One way for both, as
+  McGuire's filter has it, left a hard edge in the middle of a trail.
+* **Not in the Scene view,** where one looks around to see; **not for players who asked for less motion** (D-382); and not on the frame after the picture was cut to another place.
+* **Upscaling left ghosts** of fast bright things on a still background, about five frames long: pixels are believed for that long where nothing moves (D-363). One that showed something moving isn't any more.
+* **Cost** on an M5 in Release at 1920 x 1080: 0.5 ms when nothing moves, 1.7 ms when all of the picture does.
+* Rubble has it on, for its cannonballs.
+* Not done: shadows, particles, hair, sprites and see-through meshes take the motion of what's behind them; 2D views have none.
+
 ## D-449 `.cube` looks, and looks that fade (2027-01-01, TODO 9.5; follows D-353)
 
 * **A `.cube` file is a texture asset,** read into the strip of squares that a Look already was, so pickers, packages, mods and the shader treat both alike. Our own reader, after

@@ -4,6 +4,8 @@
 
 #include <ayana/shaders/ambient_occlusion.h>
 #include <ayana/shaders/depth_of_field.h>
+#include <ayana/shaders/motion_blur.h>
+#include <ayana/shaders/motion_tiles.h>
 #include <ayana/shaders/temporal.h>
 #include <ayana/shaders/upscale.h>
 
@@ -39,6 +41,14 @@ Screen::Screen(Context& ctx) : m_ctx(ctx) {
     desc.fragmentShader = ctx.shader(shaders::depth_of_field::codes(), ShaderStage::Fragment, "fsMain", "depth_of_field.fs");
     desc.debugName = "DepthOfField";
     m_focus = ctx.pipeline(desc);
+    desc.fragmentShader = ctx.shader(shaders::motion_blur::codes(), ShaderStage::Fragment, "fsMain", "motion_blur.fs");
+    desc.debugName = "MotionBlur";
+    m_motionBlur = ctx.pipeline(desc);
+    const auto tiles = [&](const char* entry) {
+        return ctx.computePipeline({.shader = ctx.shader(shaders::motion_tiles::codes(), kCompute, entry, entry), .setLayouts = {&m_openLayout, 1}, .groupX = 8, .groupY = 8, .debugName = entry});
+    };
+    m_tilesPipeline = tiles("csTiles");
+    m_aroundPipeline = tiles("csAround");
 
     // Upscaling (D-363).
     const rhi::DescriptorBinding upscale[] = {{0, DescriptorType::UniformBufferDynamic, kCompute}, {1, DescriptorType::SampledTexture, kCompute}, {2, DescriptorType::SampledTexture, kCompute},
@@ -69,14 +79,14 @@ void Screen::drop(rhi::DescriptorSetHandle& s) {
 }
 
 Screen::~Screen() {
-    for (rhi::TextureHandle* t : {&m_depth, &m_motion, &m_rough, &m_smooth, &m_history[0], &m_history[1], &m_focused, &m_before, &m_ages[0], &m_ages[1]}) drop(*t);
-    for (rhi::DescriptorSetHandle* s : {&m_roughSet, &m_smoothSet, &m_temporalSets[0], &m_temporalSets[1], &m_copySets[0], &m_copySets[1], &m_focusSet, &m_focusCopySet, &m_beforeSet, &m_upscaleSets[0], &m_upscaleSets[1], &m_sharpenSets[0], &m_sharpenSets[1], &m_depthUpSet}) drop(*s);
+    for (rhi::TextureHandle* t : {&m_depth, &m_motion, &m_rough, &m_smooth, &m_history[0], &m_history[1], &m_focused, &m_tiles, &m_around, &m_before, &m_ages[0], &m_ages[1]}) drop(*t);
+    for (rhi::DescriptorSetHandle* s : {&m_roughSet, &m_smoothSet, &m_temporalSets[0], &m_temporalSets[1], &m_copySets[0], &m_copySets[1], &m_focusSet, &m_focusCopySet, &m_tilesSet, &m_aroundSet, &m_blurSet, &m_beforeSet, &m_upscaleSets[0], &m_upscaleSets[1], &m_sharpenSets[0], &m_sharpenSets[1], &m_depthUpSet}) drop(*s);
     m_ctx.device.destroy(m_openLayout);
     m_ctx.device.destroy(m_temporalLayout);
     m_ctx.device.destroy(m_upscaleLayout);
 }
 
-void Screen::prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool occlusion, bool temporal, bool focus) {
+void Screen::prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool occlusion, bool temporal, bool focus, bool blurs) {
     rhi::Device& d = m_ctx.device;
     using Usage = rhi::TextureUsage;
     const bool fresh = width != m_width || height != m_height;
@@ -128,6 +138,28 @@ void Screen::prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool 
         m_temporalFor = {};
         m_upscaleFor = {};
     }
+    if (fresh || freshFull || blurs != m_tiles.valid()) {
+        drop(m_tiles);
+        drop(m_around);
+        drop(m_tilesSet);
+        drop(m_aroundSet);
+        drop(m_blurSet);
+        m_blurFor = {};
+        if (blurs) {
+            const u32 tile = blurTile(fullHeight);
+            for (rhi::TextureHandle* t : {&m_tiles, &m_around})
+                *t = d.createTexture({.width = (fullWidth + tile - 1) / tile, .height = (fullHeight + tile - 1) / tile, .format = kMotionFormat, .usage = Usage::Storage | Usage::Sampled, .debugName = "MotionTiles"});
+            const auto set = [&](rhi::TextureHandle from, rhi::TextureHandle to) {
+                const rhi::DescriptorSetHandle s = d.createDescriptorSet(m_openLayout);
+                const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(FrameUniforms)), {.binding = 1, .texture = from}, {.binding = 2, .texture = m_depth}, {.binding = 3, .texture = to}};
+                d.updateDescriptorSet(s, writes);
+                return s;
+            };
+            m_tilesSet = set(m_motion, m_tiles);
+            m_aroundSet = set(m_tiles, m_around);
+        }
+    }
+    focus = focus || blurs; // they share the picture they're drawn into
     if (fresh || freshFull || focus != m_focused.valid()) {
         drop(m_focused);
         drop(m_focusSet);
@@ -218,6 +250,54 @@ void Screen::addDepthOfField(PassList& passes, const SceneTarget& scene, u32 fra
     };
     pass("DepthOfField", m_focus, m_focusSet, {scene.hdr, m_depth, m_motion}, m_focused);
     pass("DepthOfFieldCopy", m_copy, m_focusCopySet, {m_focused}, scene.hdr);
+}
+
+rhi::DescriptorSetHandle Screen::screenSet(rhi::TextureHandle from, rhi::TextureHandle second) {
+    const rhi::DescriptorSetHandle s = m_ctx.device.createDescriptorSet(m_temporalLayout);
+    const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(FrameUniforms)), {.binding = 1, .texture = from}, {.binding = 2, .texture = second},
+                                           {.binding = 3, .texture = m_motion}, {.binding = 4, .texture = m_depth}, {.binding = 5, .sampler = m_ctx.linearClamp}};
+    m_ctx.device.updateDescriptorSet(s, writes);
+    return s;
+}
+
+void Screen::addMotionBlur(PassList& passes, const SceneTarget& scene, u32 frame) {
+    if (m_blurFor != scene.hdr) {
+        m_blurFor = scene.hdr;
+        drop(m_blurSet);
+        m_blurSet = screenSet(scene.hdr, m_around);
+    }
+    if (m_focusFor != scene.hdr) { // depth of field's sets, of which the second is needed here too
+        m_focusFor = scene.hdr;
+        drop(m_focusSet);
+        drop(m_focusCopySet);
+        m_focusSet = screenSet(scene.hdr, m_ctx.white);
+        m_focusCopySet = screenSet(m_focused, m_ctx.white);
+    }
+    passes.add({.name = "MotionTiles", .reads = {m_motion, m_depth}, .color = {}, .depth = {}, .compute = true, .record = [this, frame](rhi::CommandList& cmd) {
+        const u32 offsets[] = {frame}, tile = blurTile(m_fullHeight), x = ((m_fullWidth + tile - 1) / tile + 7) / 8, y = ((m_fullHeight + tile - 1) / tile + 7) / 8;
+        const rhi::TextureBarrier start[] = {{m_tiles, ResourceState::Undefined, ResourceState::ShaderWrite}, {m_around, ResourceState::Undefined, ResourceState::ShaderWrite}},
+                                  next[] = {{m_tiles, ResourceState::ShaderWrite, ResourceState::ShaderRead}}, done[] = {{m_around, ResourceState::ShaderWrite, ResourceState::ShaderRead}};
+        cmd.barrier(start);
+        cmd.setPipeline(m_tilesPipeline);
+        cmd.bindDescriptorSet(0, m_tilesSet, offsets);
+        cmd.dispatch(x, y);
+        cmd.barrier(next);
+        cmd.setPipeline(m_aroundPipeline);
+        cmd.bindDescriptorSet(0, m_aroundSet, offsets);
+        cmd.dispatch(x, y);
+        cmd.barrier(done);
+    }});
+    const auto pass = [&](const char* name, rhi::PipelineHandle pipeline, rhi::DescriptorSetHandle set, std::vector<rhi::TextureHandle> reads, rhi::TextureHandle target) {
+        passes.add({.name = name, .reads = std::move(reads), .color = {target, rhi::LoadOp::DontCare}, .width = scene.width, .height = scene.height, .record = [this, pipeline, set, frame](rhi::CommandList& cmd) {
+            const u32 offsets[] = {frame};
+            cmd.setPipeline(pipeline);
+            cmd.bindDescriptorSet(0, set, offsets);
+            cmd.draw(3);
+            ++m_ctx.stats.drawCalls;
+        }});
+    };
+    pass("MotionBlur", m_motionBlur, m_blurSet, {scene.hdr, m_depth, m_motion}, m_focused);
+    pass("MotionBlurCopy", m_copy, m_focusCopySet, {m_focused}, scene.hdr);
 }
 
 void Screen::prepareBefore(u32 width, u32 height, bool wanted) {

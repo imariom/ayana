@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace ayana;
@@ -425,4 +426,107 @@ TEST_CASE("game UI: an emoji on the screen has its font's own colors (D-442)") {
     s.world.ui.clear();
     s.device->waitIdle();
     fonts.shutdown();
+}
+
+TEST_CASE("motion blur: what moves leaves a trail as long as the shutter was open, and what stands still stays sharp (D-450)") {
+    float scale = 1.0f;
+    SUBCASE("at full size") {}
+    SUBCASE("drawn at half the size") { scale = 0.5f; }
+    CAPTURE(scale);
+    Stage s;
+    if (!s.ok) return;
+    s.world.post.scale = scale;
+    s.camera.orthoHeight = 6.0f; // 60 pixels a unit
+    s.camera.position = {0, 0, 5};
+    s.camera.rotation = {};
+    for (int i = 0; i < 9; ++i) s.box({-4.0f + static_cast<float>(i), -1.5f, -1}, {0.3f, 2.0f, 0.3f}, {0.9f, 0.9f, 0.9f}); // bars, below where it passes
+    const usize mover = s.world.draws.size();
+    s.box({0, 1.2f, 0}, {1, 1, 1}, {1, 1, 1});
+    constexpr u32 kW = 600, kH = 360;
+    float clock = 1.0f;
+    // `perSecond`: units; drawn at `rate` pictures a second.
+    const auto moving = [&](float blur, float perSecond, float rate, bool camera = false) {
+        constexpr int kFrames = 12;
+        s.world.post.motionBlur = blur;
+        return s.draw(kW, kH, kFrames, [&](int i) {
+            s.world.time = clock += 1.0f / rate;
+            const float x = perSecond * static_cast<float>(i - kFrames + 1) / rate;
+            s.world.draws[mover].model = math::translation({camera ? 0.0f : x, 1.2f, 0});
+            s.camera.position.x = camera ? x : 0.0f;
+        });
+    };
+    const auto between = [](const Picture& p, u32 y) { // pixels that are neither the ground's dark nor the box's white
+        int dark = 255, light = 0, n = 0;
+        for (u32 x = 0; x < p.w; ++x) dark = std::min(dark, p.green(x, y)), light = std::max(light, p.green(x, y));
+        for (u32 x = 0; x < p.w; ++x) n += p.green(x, y) > dark + 25 && p.green(x, y) < light - 25;
+        return n;
+    };
+    const u32 row = 108, bars = 270; // through the box, and through the bars
+    const Picture still = moving(0.0f, 0.0f, 60), stillBlurred = moving(1.0f, 0.0f, 60);
+    CHECK(apart(still, stillBlurred) < (scale < 1.0f ? 0.5 : 0.05)); // nothing moves: nothing changes, but for where in the pixels upscaling is
+    const Picture plain = moving(0.0f, 10.0f, 60), blurred = moving(1.0f, 10.0f, 60);
+    CHECK(between(plain, row) <= 6);
+    // 10 units in a second are 600 pixels, and a 48th of them 12.5 on each side of the box: half of it inside, half outside. Nearly all is between dark and white.
+    CHECK(between(blurred, row) >= 14);
+    CHECK(between(blurred, row) <= 30);
+    // It fades evenly, on both sides of where the box's edge is: no step is a large part of the way.
+    int step = 0, ghosts = 0;
+    for (u32 x = 200; x < 400; ++x) step = std::max(step, std::abs(blurred.green(x, row) - blurred.green(x - 1, row)));
+    CHECK(step < 95); // of 171, and the darkest ones take the most in sRGB
+    u32 edge = 200;
+    while (edge < 400 && plain.green(edge, row) < 100) ++edge;
+    const int middle = (blurred.green(edge - 1, row) + blurred.green(edge, row)) / 2;
+    CHECK(middle > 110); // half of the light
+    CHECK(middle < 175);
+    for (u32 x = 150; x < 262; ++x) ghosts += plain.green(x, row) > 45; // nor does upscaling leave anything where it has been
+    CHECK(ghosts == 0);
+    int worst = 0;
+    for (u32 x = 0; x < kW; ++x) worst = std::max(worst, std::abs(blurred.green(x, bars) - plain.green(x, bars)));
+    CHECK(worst <= (scale < 1.0f ? 12 : 3)); // the bars stand still
+    // As long a trail at 120 pictures a second, and a longer one from a longer time.
+    CHECK(std::abs(between(moving(1.0f, 10.0f, 120), row) - between(blurred, row)) <= 4);
+    CHECK(between(moving(0.5f, 10.0f, 60), row) < between(blurred, row) - 3);
+    // The camera moves: the bars too.
+    CHECK(between(moving(1.0f, 10.0f, 60, true), bars) > between(plain, bars) + 20);
+    // A cut to another place has no trail.
+    s.world.post.motionBlur = 1.0f;
+    const auto cut = [&](int i) {
+        s.world.time = clock += 1.0f / 60.0f;
+        s.camera.position.x = i == 0 ? -40.0f : 0.0f;
+        s.world.draws[mover].model = math::translation({0, 1.2f, 0});
+    };
+    s.world.post.scale = 1.0f; // one picture can't be brought to full size well
+    const Picture after = s.draw(kW, kH, 2, cut);
+    s.world.post.motionBlur = 0.0f;
+    CHECK(apart(after, s.draw(kW, kH, 2, cut)) < 0.05);
+}
+
+TEST_CASE("motion blur: what it costs" * doctest::skip()) { // run in Release: --no-skip
+    Stage s;
+    REQUIRE(s.ok);
+    for (int y = -10; y < 10; ++y)
+        for (int x = -16; x < 16; ++x) s.box({static_cast<float>(x), static_cast<float>(y), -static_cast<float>((x * 7 + y * 13) & 7)}, {0.7f, 0.7f, 0.7f}, {0.5f, 0.6f, 0.7f});
+    s.camera.position = {0, 0, 14};
+    s.camera.rotation = {};
+    const auto cost = [&](bool moves) {
+        double tiles = 0, blur = 0, early = 0;
+        int n = 0;
+        s.device->setTimings(true);
+        s.world.post.motionBlur = 1.0f;
+        for (int part = 0; part < 4; ++part)
+            (void)s.draw(1920, 1080, 30, [&](int i) {
+                s.world.time += 1.0f / 60.0f;
+                s.camera.position.x = moves ? static_cast<float>(i) * 0.3f : 0.0f;
+                if (part == 0) return;
+                for (const rhi::GpuPassTime& p : s.device->gpuTimes().passes) {
+                    if (p.name == "MotionTiles") tiles += p.ms, ++n;
+                    if (p.name == "MotionBlur" || p.name == "MotionBlurCopy") blur += p.ms;
+                    if (p.name == "Early") early += p.ms;
+                }
+            });
+        const std::string what = moves ? "all of it moves: " : "nothing moves: ";
+        MESSAGE(what << early / n << " ms early pass, " << tiles / n << " ms tiles, " << blur / n << " ms blur");
+    };
+    cost(false);
+    cost(true);
 }

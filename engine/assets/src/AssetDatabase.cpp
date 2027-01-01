@@ -99,6 +99,7 @@ AssetType typeFromExtension(std::string_view extension) {
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "tga" || ext == "bmp") return AssetType::Texture;
     if (ext == "aseprite" || ext == "ase") return AssetType::Texture; // its frames as a sheet (D-282)
+    if (ext == "picture") return AssetType::Texture; // what a camera draws into (D-451)
     if (ext == "cube") return AssetType::Texture; // a look (D-449)
     if (ext == "gltf" || ext == "glb") return AssetType::Model;
     if (ext == "lua" || ext == "luau" || ext == "cs") return AssetType::Script; // C# (D-057)

@@ -74,6 +74,9 @@ public:
     // The pictures that scripts draw (D-375), which get() finds by name: uploads those that changed, and drops those that are gone.
     void setMade(const MadePictures& pictures);
 
+    // A picture that a camera draws into (D-451), at this size: a new texture when it was another. Whether it is.
+    bool sizePicture(const std::string& path, u32 width, u32 height);
+
     // Reloads modified textures and drops removed ones (call after AssetDatabase::refresh()).
     void onAssetsChanged(std::span<const assets::AssetChange> changes);
 

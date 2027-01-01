@@ -68,6 +68,9 @@ public:
     // A view with a look of its own; `flat`: a 2D one. `time`: the world's, in seconds.
     void addGraded(PassList& passes, const SceneTarget& scene, rhi::TextureHandle target, const PostProcess& look, float time, bool flat = false);
 
+    // `drawn` as a texture that encodes its colors itself (D-451).
+    void addPicture(PassList& passes, rhi::TextureHandle drawn, rhi::TextureHandle picture, u32 width, u32 height);
+
     // Everything before it is drawn into this, when the world's colors are filtered (D-382), and then through the filter into the caller's texture.
     rhi::TextureHandle beforeFilter(u32 width, u32 height);
     void addFilter(PassList& passes, rhi::TextureHandle target, const std::array<math::vec3, 3>& rows);
@@ -78,9 +81,10 @@ private:
     void useLooks(const Looks& looks);
     void addMeter(PassList& passes, const SceneTarget& scene, const PostProcess& look, float time);
     Context& m_ctx;
-    rhi::PipelineHandle m_filmic, m_plain, m_graded, m_meter, m_filter;
+    rhi::PipelineHandle m_filmic, m_plain, m_graded, m_meter, m_filter, m_picture;
     rhi::TextureHandle m_unfiltered;
-    rhi::DescriptorSetHandle m_unfilteredSet, m_filterParams;
+    rhi::DescriptorSetHandle m_unfilteredSet, m_filterParams, m_pictureSet;
+    rhi::TextureHandle m_pictureSetFor;
     u32 m_filterWidth = 0, m_filterHeight = 0;
     rhi::DescriptorSetLayoutHandle m_gradeLayout, m_meterLayout;
     rhi::DescriptorSetHandle m_gradeSet, m_meterSet;

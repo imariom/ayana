@@ -2,6 +2,7 @@
 
 #include "Context.h"
 
+#include <algorithm>
 #include <array>
 
 namespace ayana::render {
@@ -17,7 +18,7 @@ public:
 
     static constexpr rhi::Format kMotionFormat = rhi::Format::RG32Float;
     // `fullWidth`, `fullHeight`: what it's upscaled to (D-363); else the same.
-    void prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool occlusion, bool temporal, bool focus = false); // makes the textures there's need for
+    void prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool occlusion, bool temporal, bool focus = false, bool blurs = false); // makes the textures there's need for
     rhi::TextureHandle depth() const { return m_depth; }
     rhi::TextureHandle motion() const { return m_motion; }
     rhi::TextureHandle occlusion() const { return m_smooth; }
@@ -39,17 +40,24 @@ public:
     void keepBefore(PassList& passes, const SceneTarget& scene, u32 frame);
     // Depth of field (TODO 4.1, D-281): the scene blurred by each pixel's distance from the focus, back into it.
     void addDepthOfField(PassList& passes, const SceneTarget& scene, u32 frame);
+    // Motion blur (D-450): the scene along each pixel's motion, back into it. Its tiles are this wide, in pixels.
+    static u32 blurTile(u32 height) { return std::clamp((height + 26) / 27, 4u, 96u); }
+    void addMotionBlur(PassList& passes, const SceneTarget& scene, u32 frame);
 
 private:
     void drop(rhi::TextureHandle& t);
     void drop(rhi::DescriptorSetHandle& s);
+    rhi::DescriptorSetHandle screenSet(rhi::TextureHandle from, rhi::TextureHandle second); // the temporal layout
 
     Context& m_ctx;
     rhi::DescriptorSetLayoutHandle m_openLayout, m_temporalLayout;
-    rhi::PipelineHandle m_roughPipeline, m_smoothPipeline, m_temporal, m_copy, m_focus;
-    rhi::TextureHandle m_focused;                       // depth of field's picture, copied back
+    rhi::PipelineHandle m_roughPipeline, m_smoothPipeline, m_temporal, m_copy, m_focus, m_motionBlur, m_tilesPipeline, m_aroundPipeline;
+    rhi::TextureHandle m_focused;                       // depth of field's picture, and motion blur's, copied back
     rhi::DescriptorSetHandle m_focusSet, m_focusCopySet; // from the scene, and from m_focused
     rhi::TextureHandle m_focusFor;                      // the scene's picture they read
+    rhi::TextureHandle m_tiles, m_around;               // the fastest motion in each tile, and near it
+    rhi::DescriptorSetHandle m_tilesSet, m_aroundSet, m_blurSet;
+    rhi::TextureHandle m_blurFor;
     rhi::TextureHandle m_depth, m_motion, m_rough, m_smooth;
     std::array<rhi::TextureHandle, 2> m_history;
     rhi::DescriptorSetHandle m_roughSet, m_smoothSet;

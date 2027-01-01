@@ -43,7 +43,9 @@ class MaterialCache {
 public:
     MaterialCache();
     ~MaterialCache();
-    void init(rhi::Device& device, const assets::AssetDatabase& database);
+    // `pictures`: where the pictures are that cameras draw into (D-451), which a material can show.
+    void init(rhi::Device& device, const assets::AssetDatabase& database, class TextureCache* pictures = nullptr);
+    void picturesChanged() { m_materials.clear(); } // some have another texture now
     void shutdown();
 
     // Loads on demand. Nullptr if `path` is not a material asset. Good until the next call that isn't get().
@@ -91,6 +93,7 @@ private:
     void forgetTextures(const std::function<bool(const std::string&)>& which);
     void finish(const Key& key, Imports::Result result);
 
+    class TextureCache* m_pictures = nullptr;
     rhi::Device* m_device = nullptr;
     const assets::AssetDatabase* m_database = nullptr;
     std::map<std::string, std::unique_ptr<GpuMaterial>, std::less<>> m_materials;

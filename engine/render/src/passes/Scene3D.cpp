@@ -410,7 +410,25 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     m_temporal = temporal(world) && !m_capture;
     fu.steady = fu.proj * fu.view;
     const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, scene.width != full.width || scene.height != full.height);
-    fu.before = history ? m_viewProjBefore : fu.steady;
+    // Motion blur (D-450): half of what each thing moved since the last picture, times how much of that time the shutter was open. None when it was
+    // long ago, when no time went by, or when the picture was cut to another place.
+    const bool blurs = world.post.motionBlur > 0.0f && !m_capture;
+    m_moves = m_temporal || blurs;
+    const bool known = m_moves && m_movedFrame != 0 && m_ctx.device.frameNumber() <= m_movedFrame + 4;
+    const vec3 forward = camera.forward();
+    const float passed = world.time - m_movedTime;
+    const bool cut = dot(forward, m_movedForward) < 0.85f || length(camera.position - m_movedFrom) > std::max(3.0f, 300.0f * passed);
+    fu.blur = vec4(blurs && known && !cut && passed > 1e-5f && passed < 0.25f ? 0.5f * std::min(world.post.motionBlur / 48.0f / passed, 8.0f) : 0.0f, static_cast<float>(Screen::blurTile(full.height)), static_cast<float>(full.width), static_cast<float>(full.height));
+    fu.before = history || (known && blurs) ? m_viewProjBefore : fu.steady;
+    if (m_moves) {
+        m_viewProjBefore = fu.steady;
+        m_movedFrame = m_ctx.device.frameNumber();
+        m_movedForward = forward;
+        m_movedFrom = camera.position;
+        m_movedTime = world.time;
+    } else if (!m_capture) {
+        m_movedFrame = 0;
+    }
     fu.post = vec4(m_capture ? 0.0f : world.post.occlusion, world.post.occlusionRadius, history ? 1.0f : 0.0f, upscales ? -std::log2(up) : 0.0f); // as sharp textures as at full size
     fu.focus = vec4(world.post.focusDistance, world.post.focusRange, world.post.blur * static_cast<float>(full.height) / 100.0f, world.post.sharpness); // D-281
     math::vec2 jitter{};
@@ -423,7 +441,6 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_jitter = m_jitter % static_cast<u32>(std::lround(8.0f * up * up)) + 1; // the smaller, the more places there are to fill
         jitter = {halton(m_jitter, 2) - 0.5f, halton(m_jitter, 3) - 0.5f};
         fu.proj = math::translation({jitter.x * 2.0f / width, jitter.y * 2.0f / height, 0.0f}) * fu.proj;
-        m_viewProjBefore = fu.steady;
     } else if (!m_capture) {
         m_screen.forgetHistory();
         m_jitter = 0; // the same pictures each time it starts
@@ -494,10 +511,10 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool focuses = world.post.blur > 0.0f && !m_capture; // depth of field (D-281): it needs the early pass's depth too
     const bool bounces = !m_capture && std::ranges::any_of(world.particles3D, [](const ParticleDraw3D& p) { return p.collide; }); // and particles (D-287)
     const bool foams = !m_capture && world.shading == Shading::Lit && std::ranges::any_of(world.cloths, [](const ClothDraw& c) { return c.foam > 0.0f; }); // water finds its shores in it (D-443)
-    const bool early = opens || m_temporal || focuses || bounces || reflects || foams;
+    const bool early = opens || m_moves || focuses || bounces || reflects || foams;
     // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
     const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
-    if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, opens, m_temporal, focuses);
+    if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, opens, m_temporal, focuses, blurs);
     if (!m_capture) m_screen.prepareBefore(full.width, full.height, reflects);
     const bool pictured = reflects && m_screen.hasBefore();
     fu.reflect = vec4(0.0f, reflects ? mirrors : 0.0f, pictured ? 1.0f : 0.0f, world.environment.fogOnEffects && world.shading == Shading::Lit ? 1.0f : 0.0f);
@@ -648,6 +665,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     else if (m_temporal) m_screen.addTemporal(passes, scene, frame);
     if (reflects) m_screen.keepBefore(passes, full, frame); // what the next picture's surfaces mirror (D-358)
     if (focuses) m_screen.addDepthOfField(passes, full, frame); // and bloom spreads the blurred light
+    if (fu.blur.x > 0.0f) m_screen.addMotionBlur(passes, full, frame);
     if (shines) shafts.add(passes, full, world, camera);
     // Bloom comes before the grid, so editor lines don't glow. The scene still hides them.
     if (blooms) bloom.add(passes, full, world.bloomStrength3D, world.bloomSpread3D);
@@ -685,13 +703,13 @@ bool Scene3D::traces(const RenderWorld& world) const { return world.post.tracedR
 bool Scene3D::temporal(const RenderWorld& world) const { return world.post.smooths() || (world.antiAlias && traces(world)); }
 
 void Scene3D::finish(const RenderWorld& world) {
-    if (m_temporal) rememberObjects(world);
+    if (m_moves) rememberObjects(world);
     else m_before.clear();
 }
 
 ObjectBefore Scene3D::beforeOf(const DrawItem& item) const {
     ObjectBefore now{item.model, item.firstJoint >= 0 ? m_firstJoint + static_cast<u32>(item.firstJoint) : 0};
-    if (!m_temporal || item.id == 0) return now;
+    if (!m_moves || item.id == 0) return now;
     const auto it = m_before.find(item.id);
     if (it == m_before.end()) return now;
     now.model = it->second.model;
@@ -709,7 +727,7 @@ void Scene3D::rememberObjects(const RenderWorld& world) {
 
 void Scene3D::writeJoints(const RenderWorld& world) {
     m_firstJoint = m_firstJointBefore = 0;
-    const usize past = m_temporal ? m_jointsBefore.size() : 0;
+    const usize past = m_moves ? m_jointsBefore.size() : 0;
     auto count = static_cast<u32>(world.joints.size() + past);
     if (count == 0) return;
     void* cpu = nullptr;

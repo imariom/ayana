@@ -25,6 +25,7 @@
 #include "Mods.h"
 #include "Packaged.h"
 
+#include <ayana/scene/CameraPictures.h>
 #include <ayana/scene/Ui.h>
 #include <ayana/core/CrashReport.h>
 #include <ayana/core/Paths.h>
@@ -282,7 +283,7 @@ int main(int argc, char** argv) {
         fonts.init(device.get(), &assetDb);
         models.init(*device, assetDb);
         if (!packaged) scripting::useShaderCompiler(); // the project's own shaders (D-354); a package has them compiled
-        materials.init(*device, assetDb);
+        materials.init(*device, assetDb, &textures);
         preloader.init(assetDb, jobs, &textures, &models, &materials);
         if (sound.init()) {
             sound.setAssetFinder([&assetDb](std::string_view path) { return assetDb.absolutePath(path); });
@@ -396,6 +397,7 @@ int main(int argc, char** argv) {
     startGame();
     FrameTimer timer;
     render::ScreenshotCapture screenshot;
+    scene::CameraPictures cameraPictures;
 
     std::vector<platform::Event> events;
     int exitCode = 0;
@@ -505,6 +507,7 @@ int main(int argc, char** argv) {
         if (gameProject) world.sortingLayers = gameProject->sortingLayers;
         world.antiAlias = !gameProject || gameProject->antiAlias;
         scripts.showPictures(textures);
+        if (assetDb.isOpen()) cameraPictures.prepare(scene, textures, &materials);
         scene.buildRenderWorld(world, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &models : nullptr,
                                tileView, haveGameCam ? &parallax : nullptr, assetDb.isOpen() ? &materials : nullptr);
         world.drawGrid = false; // that's for building
@@ -525,6 +528,9 @@ int main(int argc, char** argv) {
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
             rhi::CommandList* cmd = device->beginCommandList();
+            if (assetDb.isOpen()) // what other cameras see (D-451), before it's shown
+                cameraPictures.draw(*device, *cmd, scene, {.textures = textures, .models = &models, .materials = &materials, .fonts = &fonts, .sortingLayers = world.sortingLayers, .antiAlias = world.antiAlias, .time = world.time},
+                                    haveGameCam || options.view2D ? nullptr : &world);
             if (haveGameCam) {
                 const float ppuPts = gameCam.screenPixelsPerUnit(density) / density;
                 scripts.setViewSize({static_cast<float>(swapchain->width()) / density / ppuPts,
@@ -577,6 +583,7 @@ int main(int argc, char** argv) {
     scripts.shutdown();
     sound.shutdown();
     simulation.stop(scene);
+    cameraPictures.shutdown();
     models.shutdown();
     materials.shutdown();
     fonts.shutdown();

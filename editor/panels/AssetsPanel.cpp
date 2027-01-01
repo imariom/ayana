@@ -727,6 +727,9 @@ void AssetsPanel::createItems(EditorContext& ctx) {
     make("Animation Clip", static_cast<bool>(ops.newClip), [&ops, folder] {
         if (ops.newClip(folder).empty()) log::error("Couldn't create the animation clip");
     });
+    make("Camera Picture", static_cast<bool>(ops.newPicture), [&ops, folder] {
+        if (ops.newPicture(folder).empty()) log::error("Couldn't create the camera picture");
+    });
     make("Look", static_cast<bool>(ops.newLook), [&ops, folder] {
         if (ops.newLook(folder).empty()) log::error("Couldn't create the look");
     });

@@ -171,4 +171,10 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     passes.run(cmd);
 }
 
+void Renderer::makePicture(rhi::CommandList& cmd, rhi::TextureHandle drawn, rhi::TextureHandle picture, u32 width, u32 height) {
+    PassList passes;
+    m_impl->output.addPicture(passes, drawn, picture, width, height);
+    passes.run(cmd);
+}
+
 } // namespace ayana::render

@@ -244,6 +244,7 @@ EditorApp::~EditorApp() {
     if (m_device) m_device->waitIdle();
     if (m_sceneView) m_sceneView->releaseTarget(m_ctx);
     if (m_gamePanel) m_gamePanel->releaseTarget(m_ctx);
+    m_cameraPictures.shutdown();
     if (m_gameRendererReady) m_gameRenderer.shutdown();
     if (m_uiDesigner) m_uiDesigner->releaseTarget(m_ctx);
     if (m_uiRendererReady) m_uiRenderer.shutdown();
@@ -1550,6 +1551,12 @@ void EditorApp::renderFrame() {
     renderShaderPreview(*cmd);
 
     m_timelinePreview.begin(m_ctx, m_scene); // the scene as a timeline has it, until the views are drawn (D-365)
+    if (m_assets.isOpen() && !m_showHub) { // what other cameras see (D-451), before it's shown
+        m_cameraPictures.prepare(m_scene, m_textures, &m_materials);
+        m_cameraPictures.draw(*m_device, *cmd, m_scene, {.textures = m_textures, .models = &m_models, .materials = &m_materials, .fonts = &m_fonts,
+                                                         .sortingLayers = m_project ? std::span<const assets::SortingLayer>(m_project->sortingLayers) : std::span<const assets::SortingLayer>(),
+                                                         .antiAlias = !m_project || m_project->antiAlias, .time = static_cast<f32>(m_timer.totalSeconds())});
+    }
     if (m_ctx.viewportTexture) {
         const math::vec4 view = m_camera2D.visibleRect(m_ctx.viewportWidth, m_ctx.viewportHeight, m_ctx.framebufferScale);
         if (m_project) m_world.sortingLayers = m_project->sortingLayers;
@@ -1564,6 +1571,7 @@ void EditorApp::renderFrame() {
         // The art's pixels, from 6 points each on and fully from 10 (D-220).
         const float artPixel = m_camera2D.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale / m_camera2D.pixelsPerUnit;
         m_world.pixelGrid2D = m_ctx.showPixelGrid ? std::clamp((artPixel - 6.0f) / 4.0f, 0.0f, 1.0f) : 0.0f;
+        m_world.post.motionBlur = 0.0f; // one looks around here, and wants to see (D-450)
         m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
         // UI in the world (3.27) shows in the Scene view too.
         scene::drawWorldUi(m_scene, m_world, m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr);
@@ -3271,6 +3279,7 @@ void EditorApp::pollShaders() {
     std::vector<render::Renderer*> renderers;
     for (render::Renderer* each : {&m_renderer, &m_gameRenderer, &m_uiRenderer, &m_modelThumbRenderer})
         if (each->pipelineStatus().second > 0) renderers.push_back(each); // the ones in use
+    for (render::Renderer* each : m_cameraPictures.renderers()) renderers.push_back(each);
     usize made = 0;
     while (made < renderers.size() && renderers[made]->reloadShaders()) ++made;
     if (made < renderers.size()) { // back to the code before, in the ones already made again

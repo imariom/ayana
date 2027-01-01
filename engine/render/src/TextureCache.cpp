@@ -198,7 +198,30 @@ assets::TextureImport TextureCache::settingsOf(std::string_view path) const {
     return info ? assets::TextureImport::from(info->settings) : assets::TextureImport{};
 }
 
+bool TextureCache::sizePicture(const std::string& path, u32 width, u32 height) {
+    if (!assets::isCameraPicture(path) || !get(path)) return false;
+    CachedTexture& t = m_textures.at(path);
+    if (t.texture && t.width == width && t.height == height) return false;
+    if (t.texture) releaseTexture(t.texture);
+    std::vector<u8> dark(usize{width} * height * 4, 0);
+    for (usize i = 3; i < dark.size(); i += 4) dark[i] = 255;
+    t.width = width;
+    t.height = height;
+    t.filter = SpriteFilter::Linear;
+    t.texture = m_device->createTexture({.width = width, .height = height, .format = rhi::Format::RGBA8UnormSrgb,
+                                         .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled, .initialData = dark.data(), .debugName = path});
+    t.failed = !t.texture;
+    ++t.revision;
+    return true;
+}
+
 void TextureCache::load(const std::string& path, CachedTexture& out) {
+    if (assets::isCameraPicture(path)) {
+        if (!out.texture) sizePicture(path, assets::kPictureWidth, assets::kPictureHeight);
+        if (m_previews && !out.preview)
+            if (const auto t = assets::importTexture(m_database->absolutePath(path), {}, {})) makePreview(path, out, t->image);
+        return;
+    }
     if (const BuiltAtlas::Entry* e = builtEntry(path)) return useBuiltPage(*e, path, out);
     Imports::Result r;
     r.value = assets::importTexture(m_database->absolutePath(path), settingsOf(path), m_database->cacheFolder(), &r.error);
@@ -206,7 +229,7 @@ void TextureCache::load(const std::string& path, CachedTexture& out) {
 }
 
 void TextureCache::preload(const std::string& path, JobSystem& jobs) {
-    if (!m_device || !m_database || m_textures.contains(path)) return;
+    if (!m_device || !m_database || m_textures.contains(path) || assets::isCameraPicture(path)) return;
     if (const BuiltAtlas::Entry* e = builtEntry(path)) { // its page, once for all the images in it
         if (!m_builtPages.contains(e->page))
             m_imports.start(std::string(kPageKey) + e->page, jobs,
