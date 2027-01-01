@@ -10,7 +10,7 @@ import common;
 [[vk::binding(3, 0)]] Texture2D<float2> motions;       // small
 [[vk::binding(4, 0)]] Texture2D<float> depths;         // small
 [[vk::binding(5, 0)]] SamplerState linearSampler;
-[[vk::binding(6, 0)]] Texture2D<float2> agesBefore;    // how many samples' worth each pixel of `history` has gathered, and for how many frames on end it hasn't fitted
+[[vk::binding(6, 0)]] Texture2D<float2> agesBefore;    // how many samples' worth each pixel of `history` has gathered, and for how many frames on end it hasn't fitted (100: what it showed was moving)
 [[vk::binding(7, 0)]] [format("rgba16f")] RWTexture2D<float4> result;
 [[vk::binding(8, 0)]] [format("rg32f")] RWTexture2D<float2> ages;
 
@@ -82,7 +82,7 @@ void csMain(uint2 id : SV_DispatchThreadID) {
     age = min(age, lerp(4.0, 12.0, saturate(1.0 - speed * 0.1)));
     const float share = best / (age + best);
     result[id] = float4(unpack(lerp(past, current.rgb, share)), lerp(history.SampleLevel(linearSampler, then, 0).a, current.a, share));
-    ages[id] = float2(age + best, doubt);
+    ages[id] = float2(age + best, speed > 0.5 ? 100.0 : doubt); // once what moves here has gone, it isn't believed any longer
 }
 
 struct VSOut {
