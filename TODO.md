@@ -1097,7 +1097,7 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
 
 - [x] **9.7 Morph targets** `[3D]` `[M]`
   - Why: faces that talk, blink and feel
-  - Current state: a glTF face changes shape from its clips, the Inspector and scripts (D-454)
+  - Current state: a glTF face changes shape from its clips, the Inspector and scripts (D-454). Berry Bump, a split-screen game for two in Lua, C# and C++, shows it with 9.6 (D-455)
   - Done when: a glTF face changes shape from its clip, the Inspector and a script
   - Depends on: none
   - Approach: a vertex buffer for each changed object, written when its shape changes

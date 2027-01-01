@@ -299,6 +299,7 @@ samples/Reef      kelp and fish that bend on their bones: Sprite Skins played by
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
 samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)
+samples/BerryBump     a game for two on a split screen, in Lua, C# and C++; the creatures' faces and bodies are morph targets (docs/samples/berry-bump.md)
 tools/            generators for the sample art, sounds and models
 tests/            doctest unit tests, GPU and smoke tests, scripted editor checks, perf budgets
 docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), milestones/, design/

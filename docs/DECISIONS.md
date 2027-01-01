@@ -4150,6 +4150,14 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-455 Berry Bump, a game for two (2027-01-01, TODO 9.6, 9.7)
+
+* **One sample for both:** split screen, input for each player and morph targets. None of the older samples could show them: they're for one player, and their models have no such shapes.
+* **In Lua, C# and C++,** as Meadow Dash, with the same test that compares the three. All have the same priority.
+* **Few scripts.** `Garden` has every rule and `Pip` only moves and looks, so the three versions stay easy to compare.
+* **No chance in it.** Berries grow on a clock and fly apart in a ring, so a round played with the same keys always ends the same.
+* **The models are made by the generator,** with the new `tools/samples/gltf.py`: parts of one material, with morph targets that are given as the points' other places.
+
 ## D-454 Morph targets (2027-01-01, TODO 9.7)
 
 * **Shapes belong to the model, by name.** Meshes with a target by the same name share it, so "Smile" moves the lips and the teeth. Nameless ones are called "Shape 1". Only the vertices that a shape moves are kept.

@@ -150,7 +150,7 @@ Last checked against the code on 2026-12-31.
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too. Looks from `.cube` files, which fade into each other. Motion blur | D-353, D-281, D-449, D-450 | |
 | Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture | D-249, D-363 | A scale that follows the frame time |
 | HD-2D | Lit pixel-art sprites in 3D scenes | D-280, [Glade](docs/samples/glade.md) | |
-| Cameras | Perspective and orthographic; a camera that draws into a texture, for monitors, portals and maps; split screen. In 2D too | D-245, D-451, D-452, [Night Watch](docs/samples/night-watch.md) | |
+| Cameras | Perspective and orthographic; a camera that draws into a texture, for monitors, portals and maps; split screen. In 2D too | D-245, D-451, D-452, [Night Watch](docs/samples/night-watch.md), [Berry Bump](docs/samples/berry-bump.md) | |
 
 ## 3D: large scenes
 
@@ -172,7 +172,7 @@ Last checked against the code on 2026-12-31.
 | Joints | Doors, chains, lifts, springs and motors; axes locked one by one | D-364, [Contraption](docs/samples/contraption.md) | Ragdolls; two joints on one object |
 | Character controller | Walks, climbs steps and jumps | D-253, [The Lost Gate](docs/samples/lost-gate.md) | |
 | Animated characters | Blends, layers, events, state machines and root motion | D-261, D-262 | |
-| Faces and other shapes | Morph targets, moved by clips, in the Inspector and by scripts | D-454 | The change itself in motion blur |
+| Faces and other shapes | Morph targets, moved by clips, in the Inspector and by scripts | D-454, [Berry Bump](docs/samples/berry-bump.md) | The change itself in motion blur |
 | Feet, hands and heads | Feet on uneven ground, hands that reach, heads that look | D-263 | |
 | Motion matching | Natural starts, turns and stops | D-291, [Stroll](docs/samples/stroll.md) | A library from motion capture files |
 | Navigation | A map of where characters can walk, finding the way, and keeping out of each other's | D-264 | Links to jump across, areas that cost more, moving obstacles |
