@@ -38,6 +38,20 @@ struct Material {
     float roughness = 0.5f;
 };
 
+// An animation as pictures of it need it (D-465): how the joints are at some moments of it, one after the other, and the box around all of them.
+struct ClipMoments {
+    u64 id = 0; // no other's
+    u32 count = 0, joints = 0;
+    bool loop = true;
+    std::vector<math::mat4> places; // `joints` for each
+    math::vec3 boxMin{}, boxMax{};
+    u32 at(float phase) const { // the nearest one. `phase`: how often it has gone round
+        if (count < 2) return 0;
+        if (!loop) return static_cast<u32>(std::lround(math::clamp(phase, 0.0f, 1.0f) * static_cast<float>(count - 1)));
+        return static_cast<u32>(std::lround((phase - std::floor(phase)) * static_cast<float>(count))) % count;
+    }
+};
+
 struct DrawItem {
     MeshId mesh = MeshId::None;
     const GpuMesh* gpuMesh = nullptr; // an uploaded mesh (e.g. from ModelCache); overrides `mesh`
@@ -74,6 +88,8 @@ struct DrawItem {
     std::shared_ptr<const MeshMorph> morph;
     u32 firstShape = 0, shapeCount = 0;
     std::shared_ptr<const std::vector<MaterialSetting>> values; // this object's own, for its material's shader (D-354)
+    std::shared_ptr<const ClipMoments> moments; // a posed one that only plays a clip: what its pictures are of, and which of them shows it now
+    u32 moment = 0;
     u32 parts = 0; // on the first of a model's, how many it has, one after the other: far away, one picture may stand for all of them (D-464). 0: none does
 };
 

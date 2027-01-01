@@ -8,6 +8,7 @@
 #include "ayana/scene/Animation2D.h"
 #include "ayana/scene/Scene.h"
 
+#include <array>
 #include <future>
 #include <memory>
 #include <optional>
@@ -90,6 +91,9 @@ OnSkin onSkin(const Scene& scene, EntityId decal);
 math::mat4 placeOnSkin(const Scene& scene, EntityId decal, const OnSkin& on, std::span<const assets::ModelNode> nodes, std::span<const assets::ModelJoint> joints,
                        std::span<const math::mat4> pose);
 
+// A clip at evenly spread moments, for pictures of it (D-465): 24 a second, and 24 at most.
+render::ClipMoments momentsOf(const Rig& rig, const assets::ModelClip& clip, bool loop);
+
 // Runs the Animator 3D components. Reads models itself, not through the renderer, so that headless games move the same.
 class AnimatorSystem3D {
 public:
@@ -133,6 +137,7 @@ private:
     const assets::AssetDatabase* m_assets = nullptr;
     const Physics3D* m_physics = nullptr;
     std::unordered_map<std::string, std::unique_ptr<Rig>> m_rigs; // null: can't be used
+    std::unordered_map<const Rig*, std::vector<std::array<std::shared_ptr<const render::ClipMoments>, 2>>> m_moments; // for each clip, played once and round and round
 };
 
 } // namespace ayana::scene

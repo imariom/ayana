@@ -1244,7 +1244,8 @@ struct VSOutFar {
     nointerpolation float3 normalY : TEXCOORD5;
     nointerpolation float3 normalZ : TEXCOORD6;
     nointerpolation float3 color : COLOR;
-    nointerpolation float2 more : TEXCOORD7; // how strong its glow is, and ObjectData's uvScale.w
+    nointerpolation float4 more : TEXCOORD7; // how strong its glow is, ObjectData's uvScale.w, and how much like metal and how rough it is, times what its pictures say
+    nointerpolation uint2 sheet : TEXCOORD11;
 #ifdef RICH
     nointerpolation float4 coat : TEXCOORD8;
     nointerpolation float4 sheen : TEXCOORD9;
@@ -1254,7 +1255,7 @@ struct VSOutFar {
 VERTEX
 VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
-    FarCard c = farCard(corner, object, frame, object.emissive);
+    FarCard c = farCard(farSheet(object.joints.xy), corner, object, frame, object.emissive);
     VSOutFar o;
     float4 world = mul(object.model, float4(object.emissive.xyz + c.at * object.emissive.w, 1.0));
     o.position = mul(frame.viewProj, world);
@@ -1267,7 +1268,8 @@ VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     o.normalY = mul(object.normalMatrix, float4(0.0, 1.0, 0.0, 0.0)).xyz;
     o.normalZ = mul(object.normalMatrix, float4(0.0, 0.0, 1.0, 0.0)).xyz;
     o.color = object.baseColor.rgb;
-    o.more = float2(object.material.z, object.uvScale.w);
+    o.more = float4(object.material.z, object.uvScale.w, object.material.xy);
+    o.sheet = object.joints.xy;
 #ifdef RICH
     o.coat = object.coat;
     o.sheen = object.sheen;
@@ -1277,7 +1279,7 @@ VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
 }
 
 float4 farColor(VSOutFar i, uint samples, out uint covered) {
-    FarLook l = farLook(i.at, i.way, int2(i.cell.xy), i.cell.zw, farWide(i.at), true);
+    FarLook l = farLook(farSheet(i.sheet), i.at, i.way, int2(i.cell.xy), i.cell.zw, farWide(i.at), true);
     covered = farCovers(l.there, i.position.xy, samples, frame.turn.zw);
     if (covered == 0) discard;
     VSOut o = (VSOut)0;
@@ -1290,7 +1292,7 @@ float4 farColor(VSOutFar i, uint samples, out uint covered) {
     const float3 at = i.worldPos + i.toEye * l.nearer;
     float3 N = normalize(i.normalX * l.normal.x + i.normalY * l.normal.y + i.normalZ * l.normal.z + i.toEye * 1e-5), face = N;
     float3 albedo = i.color * l.color, glow = l.glow * i.more.x;
-    float metallic = l.metallic, roughness = l.roughness;
+    float metallic = l.metallic * i.more.z, roughness = l.roughness * i.more.w;
     glow += paint(i.position.xy, at, float3(0.0), face, i.more.y, N, albedo, metallic, roughness);
     const float3 color = shade(i.position.xy, at, face, N, albedo, metallic, roughness, sunlight(at, face), 1.0) + glow;
     return float4(throughFog(color, at, i.more.y), 1.0);

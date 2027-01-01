@@ -1217,7 +1217,9 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                             out.draws.back().shapeCount = static_cast<u32>(out.shapes.size() - firstShape);
                         }
                     }
-                    if (out.draws.size() > firstDraw && firstJoint < 0) out.draws[firstDraw].parts = static_cast<u32>(out.draws.size() - firstDraw);
+                    if (out.draws.size() > firstDraw) out.draws[firstDraw].parts = static_cast<u32>(out.draws.size() - firstDraw);
+                    if (animator && animator->moments && animator->onlyClip >= 0 && firstJoint >= 0 && animator->moments->joints == model->joints.size())
+                        for (usize i = firstDraw; i < out.draws.size(); ++i) out.draws[i].moments = animator->moments, out.draws[i].moment = animator->moments->at(animator->onlyPhase);
                     if (animator && m_world.count<Decal>() > 0) skins.emplace(id, Skin{model, firstJoint, firstDraw, out.draws.size(), animator->joints.size() == model->joints.size()});
                 }
             }
