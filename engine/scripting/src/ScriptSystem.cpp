@@ -1,5 +1,6 @@
 #include "ayana/scripting/ScriptSystem.h"
 
+#include "ayana/scene/FarCells.h"
 #include "ayana/scene/Behavior.h"
 #include "ayana/scene/Senses.h"
 #include "ayana/scene/Procedural.h"
@@ -302,11 +303,82 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
     };
     std::unordered_map<std::string, Cell> cells;
     StreamingStats streaming;
+    // What's seen of the cells that aren't in, up to Far Distance (D-467), by their scene's path too.
+    struct FarRead {
+        std::future<std::optional<scene::FarCell>> reading;
+        std::shared_ptr<const scene::FarCell> seen; // null: not read yet, or it can't be
+    };
+    std::unordered_map<std::string, FarRead> farCells;
+    struct FarPlan { // of a World Streamer: which cells there are, and which are near enough, the nearest first
+        struct Place {
+            i32 x, z;
+            std::string path;
+            float away;
+        };
+        std::string folder;
+        std::vector<Place> there, wanted;
+        math::vec3 from{};
+        float reach = -1.0f, size = 0.0f;
+    };
+    std::unordered_map<u64, FarPlan> farPlans;
+    static constexpr usize kFarReads = 4; // at once, so that those to be loaded don't wait for them
+
+    void showFarCells(EntityId id, const scene::WorldStreamer& w, math::vec3 c, float load) {
+        const std::string prefix = w.folder + "/cell_";
+        FarPlan& plan = farPlans[id.bits()];
+        if (plan.reach < 0.0f || plan.folder != w.folder) {
+            plan = {.folder = w.folder, .there = {}, .wanted = {}};
+            for (const assets::AssetInfo* a : assets->all()) {
+                i32 x = 0, z = 0;
+                if (a->path.starts_with(prefix) && a->path.ends_with(".scene") && std::sscanf(a->path.c_str() + prefix.size(), "%d_%d", &x, &z) == 2) plan.there.push_back({x, z, a->path, 0.0f});
+            }
+        }
+        if (plan.reach != w.farDistance || plan.size != w.cellSize || math::length(c - plan.from) > w.cellSize * 0.25f) {
+            plan.reach = w.farDistance;
+            plan.size = w.cellSize;
+            plan.from = c;
+            plan.wanted.clear();
+            for (FarPlan::Place& p : plan.there) {
+                p.away = math::length(math::vec2{(static_cast<float>(p.x) + 0.5f) * w.cellSize - c.x, (static_cast<float>(p.z) + 0.5f) * w.cellSize - c.z});
+                if (p.away <= w.farDistance) plan.wanted.push_back(p);
+                else if (p.away > w.farDistance + w.cellSize * 2.0f)
+                    if (const auto it = farCells.find(p.path); it != farCells.end() && !it->second.reading.valid()) farCells.erase(it);
+            }
+            std::ranges::sort(plan.wanted, {}, &FarPlan::Place::away);
+        }
+        auto reads = static_cast<usize>(std::ranges::count_if(farCells, [](const auto& f) { return f.second.reading.valid(); }));
+        for (const FarPlan::Place& p : plan.wanted) {
+            const auto cell = cells.find(p.path);
+            auto far = farCells.find(p.path);
+            if (far != farCells.end() && far->second.reading.valid() && far->second.reading.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                if (std::optional<scene::FarCell> read = far->second.reading.get()) far->second.seen = std::make_shared<const scene::FarCell>(std::move(*read));
+            if (cell != cells.end() && cell->second.state == Cell::State::In) {
+                if (far != farCells.end() && !far->second.reading.valid()) farCells.erase(far);
+                continue;
+            }
+            if (far == farCells.end()) {
+                if (p.away <= load || reads >= kFarReads) continue; // it's about to come in itself
+                far = farCells.emplace(p.path, FarRead{}).first;
+                ++reads;
+                if (cell != cells.end() && cell->second.kept) { // as it was left
+                    far->second.seen = std::make_shared<const scene::FarCell>(scene::farCellOf(*cell->second.kept));
+                } else {
+                    far->second.reading = std::async(std::launch::async, [db = assets, file = assets->absolutePath(p.path)]() -> std::optional<scene::FarCell> {
+                        std::string error;
+                        const std::optional<scene::Scene> read = scene::loadSceneFile(file, &error, db);
+                        return read ? std::optional(scene::farCellOf(*read)) : std::nullopt;
+                    });
+                }
+            }
+            if (far->second.seen) scene->farCells().push_back(far->second.seen);
+        }
+    }
 
     bool streamWorlds() { // whether a cell came in or went
         if (!assets) return false;
         bool merged = false; // one cell into the scene a frame, so no frame does much
         bool changed = false;
+        scene->farCells().clear();
         scene->world().view<scene::WorldStreamer>().each([&](EntityId id, scene::WorldStreamer& w) {
             if (!w.enabled || !(w.cellSize > 0.0f) || !scene->isActiveInHierarchy(id)) return;
             // What it streams around: the object named, else the main camera, else itself.
@@ -368,14 +440,17 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
                 scene::Scene keep;
                 for (const auto& [root, from] : addedBy)
                     if (from == path && scene->exists(EntityId::fromBits(root))) keep.instantiate(scene->subtree(EntityId::fromBits(root)), kNoEntity);
+                if (w.farDistance > load) farCells[path] = {{}, std::make_shared<const scene::FarCell>(scene::farCellOf(keep))}; // still seen, in the same frame
                 cell.kept = std::move(keep);
                 cell.state = Cell::State::Out;
                 sceneRequests.push_back({SceneRequest::Kind::Unload, path, scene::Scene()});
                 ++streaming.unloaded;
                 changed = true;
             }
+            if (w.farDistance > load) showFarCells(id, w, c, load);
         });
         streaming.in = 0;
+        streaming.seen = static_cast<u32>(scene->farCells().size());
         for (const auto& [path, cell] : cells) streaming.in += cell.state == Cell::State::In;
         return changed || merged;
     }
@@ -457,6 +532,9 @@ struct ScriptSystem::Impl final : api::Host, OnlineGame {
                 flushDestroyed();
                 addedBy.clear();
                 cells.clear(); // a world's cells went with the scene (D-288)
+                farCells.clear();
+                farPlans.clear();
+                scene->farCells().clear();
                 mainScene = r.path;
                 scene->setName(r.scene.name());
                 scene->cameraEffects().main = kNoEntity; // camera.set_main lasts until the scene changes
@@ -2811,6 +2889,7 @@ void ScriptSystem::shutdown(bool restarting) {
         m->audio->setEcho(audio::Echo{});
     }
     if (m->L) lua_close(m->L);
+    m->scene->farCells().clear();
     m.reset();
 }
 

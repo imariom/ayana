@@ -6,7 +6,7 @@ name "Main"
 entity d458d64778eb414b8347b6644340ceef {
   EntityInfo { name "World" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  WorldStreamer { folder "World" cellSize 32 loadDistance 90 unloadDistance 120 }
+  WorldStreamer { folder "World" cellSize 32 loadDistance 90 unloadDistance 120 farDistance 400 }
 }
 
 entity 46cc7a74215fce8fdd2ce321f79139c0 {
@@ -18,7 +18,7 @@ entity 46cc7a74215fce8fdd2ce321f79139c0 {
 entity 424dc4af8ffdc16b3014c6445038743c {
   EntityInfo { name "Sky" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  Environment3D { skyTop (0.2 0.4 0.75) skyHorizon (0.75 0.8 0.85) fogColor (0.7 0.75 0.82) fogDensity 0.008 fogStart 40 }
+  Environment3D { skyTop (0.2 0.4 0.75) skyHorizon (0.75 0.8 0.85) fogColor (0.7 0.75 0.82) fogDensity 0.003 fogStart 40 }
 }
 
 entity c2ec971b1c09e65a5b2fd6e7e8c24e7a {

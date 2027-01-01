@@ -1151,9 +1151,9 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: the same soft bodies, made from the mesh's points and triangles, and made again with more points when it's torn
 
-- [ ] **9.15 Simple far models, crowds and world cells** `[3D]` `[L]`
+- [x] **9.15 Simple far models, crowds and world cells** `[3D]` `[L]`
   - Why: longer views at the same speed
-  - Current state: D-267, D-288, D-386; done: still models (D-464), characters (D-465) and plants of a landscape (D-466). Left: world cells
+  - Current state: with Far Pictures on, small models (D-464), characters that play one clip (D-465) and plants of a landscape (D-466) are drawn as pictures of them, and a World Streamer's Far Distance shows cells that aren't loaded (D-467). D-463 says what each cost before
   - Done when: the far part of each costs a fraction of what it does now, and the change isn't seen
   - Depends on: 9.6
   - Approach: pictures of a model from many sides

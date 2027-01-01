@@ -1155,6 +1155,8 @@ struct WorldStreamer {
     float loadDistance = 150.0f;
     AYANA_FIELD(DisplayName = "Unload Distance", Min = 0, Step = 1, Tooltip = "Cells further go; more than Load Distance, so one at the edge doesn't come and go")
     float unloadDistance = 200.0f;
+    AYANA_FIELD(DisplayName = "Far Distance", Min = 0, Step = 10, Tooltip = "Cells beyond Load Distance and up to this far are seen, but not loaded: only their models and terrains are shown, without scripts, physics, lights or sounds. Turn on Far Pictures in Post Processing 3D as well. 0: off")
+    float farDistance = 0.0f; // D-467
     AYANA_FIELD(Tooltip = "The object it streams around, by name; empty: the main camera")
     std::string around;
 };

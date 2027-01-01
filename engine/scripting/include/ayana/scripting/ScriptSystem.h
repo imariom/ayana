@@ -53,6 +53,7 @@ struct DisplaySettings;
 struct StreamingStats {
     u64 loaded = 0, unloaded = 0;
     u32 in = 0;
+    u32 seen = 0; // not in, but shown far away (D-467)
     double longestMs = 0.0; // the most a frame spent on it: deciding, and putting a cell in or taking one out
 };
 

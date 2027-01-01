@@ -2051,6 +2051,7 @@ World streaming (TODO 4.13, D-288): a world too large to load whole, in square c
 | `CellSize` | `float` | get, set |  |
 | `LoadDistance` | `float` | get, set |  |
 | `UnloadDistance` | `float` | get, set |  |
+| `FarDistance` | `float` | get, set | D-467 |
 | `Around` | `string` | get, set |  |
 
 ## Structs and enums

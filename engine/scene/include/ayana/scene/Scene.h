@@ -34,6 +34,8 @@ enum class EntityKind : u8 { Empty, Folder, Camera, Light, Mesh, Sprite, Tilemap
 struct ParticleOrigin;
 struct ParallaxView;
 
+struct FarCell; // FarCells.h
+
 class Scene {
 public:
     explicit Scene(std::string name = "Untitled");
@@ -179,6 +181,8 @@ public:
             bool on = false;
         } shot;
     };
+    // Cells of a large world that are seen but not loaded (D-467). Only while a game runs; not saved.
+    std::vector<std::shared_ptr<const FarCell>>& farCells() { return m_farCells; }
     CameraEffects& cameraEffects() { return m_cameraEffects; }
     const CameraEffects& cameraEffects() const { return m_cameraEffects; }
     // The game camera: cameraEffects().main when it's an enabled camera in an active object, else the first
@@ -274,6 +278,7 @@ private:
     mutable WorldMatrices m_matrices;
     std::vector<EntityId> m_finishedEffects;
     CameraEffects m_cameraEffects;
+    std::vector<std::shared_ptr<const FarCell>> m_farCells;
 };
 
 } // namespace ayana::scene
