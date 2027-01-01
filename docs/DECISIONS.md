@@ -4150,6 +4150,15 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-463 Far away, first measured: what's seen is copied by many threads (2027-01-01, TODO 9.15)
+
+* **A test that says what distance costs.** `far away: what forests and crowds cost` (a skipped one, like the other cost tests) spreads the samples' own trees and walkers over a plain and times the graphics card, as they
+  are and as pictures of two triangles in the same places, which is the least that they could cost. The samples themselves run at the display's limit, so they can't tell.
+* **What it said,** on an Apple M5 at 2560 x 1440: 10,000 maples 100 to 900 units away take 48 ms and as pictures 0.8; 10,000 pines 4.0 and 0.7; 4,000 walkers 3.3 and 0.7. A maple's leaves are loose, so its simplest level still has half
+  of its triangles: that's what pictures are for.
+* **Occlusion culling (D-269) took 5 to 8 ms of 10,000 objects, hidden or not,** as one thread copied all the visible ones of a kind. Now each group of 64 counts its own, the counts are added up, and then every object knows its place and is
+  copied by itself: 0.4 to 1.0 ms. They keep the order they came in, which is why one thread did it before, so surfaces in one place still don't flicker.
+
 ## D-462 Cloth from a model's own mesh, and tearing (2027-01-01, TODO 9.14)
 
 * **A Cloth can take a Model,** or a part of one, instead of its plain sheet. With only Part set, it's a part of the animated character that it's under: a cape or a skirt made in the same file. That part then hangs from the character's skin,
