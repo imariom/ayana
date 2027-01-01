@@ -131,7 +131,10 @@ void EditorApp::pollCSharpBuild() {
     const dotnet::BuildResult r = m_csharpBuild.get();
     // Of a project that was closed meanwhile: nothing of it goes into this one.
     const bool mine = m_project && m_project->root == m_csharpBuildOf;
-    const bool again = std::exchange(m_csharpBuildQueued, false);
+    // A file went while it ran, and it failed before that was noticed here (CS2001: no such source file): once more, and then it's said.
+    const bool gone = !r.ok && r.output.find("CS2001") != std::string::npos && !m_csharpFileGone;
+    m_csharpFileGone = gone;
+    const bool again = std::exchange(m_csharpBuildQueued, false) || gone;
     // Files changed while it ran (one was renamed, or saved again): what it found wrong may not be there any more, and the next one says.
     if (mine && (r.ok || !again)) applyCSharpBuild(r);
     if (again) startCSharpBuild();
