@@ -1061,15 +1061,15 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - [x] a. Foam: around what stands in the water, along any shore, and behind what moves (D-443)
   - [x] b. Fluids and colliders: boxes, balls and capsules, still or moving; a deep basin no longer sinks into a flat layer (D-444)
 
-- [ ] **9.3 Weather: tracks in snow, drops on windows, weather in 2D** `[2D]` `[3D]` `[M]`
+- [x] **9.3 Weather: tracks in snow, drops on windows, weather in 2D** `[2D]` `[3D]` `[M]`
   - Why: a world that reacts to its weather
-  - Current state: Weather and Time (D-369), in 3D only; tracks in the snow (D-445)
+  - Current state: Weather and Time (D-369), in 3D and in 2D (D-447); tracks in the snow (D-445); drops on windows (D-446)
   - Done when: who walks through snow leaves tracks that fill again, drops run down glass, and a 2D scene has rain, snow and fog
   - Depends on: none
   - Approach: to be planned with each part
   - [x] a. Tracks in the snow: footprints and furrows that new snow fills (D-445)
-  - [ ] b. Drops on windows
-  - [ ] c. Weather in 2D
+  - [x] b. Drops on windows: a material's Rain Drops hang there when it is wet and run down when it rains (D-446)
+  - [x] c. Weather in 2D: rain and snow that lamps light, dry places under what is solid, snow on ledges, the light of the hour (D-447)
 
 - [ ] **9.4 Fog on particles, hair and unlit sprites** `[3D]` `[S]`
   - Why: nothing stands out of the mist

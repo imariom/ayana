@@ -22,6 +22,12 @@ entity ab09f6ef04b388f63fda3954d55d97f9 {
   PostProcessing3D { exposure 0.1 contrast 1.08 saturation 1.1 toneCurve Soft vignette 0.55 vignetteSoftness 0.8 grain 0.12 }
 }
 
+entity 15b8b87a171f2bd4600b836ff9f8da33 {
+  EntityInfo { name "Weather" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Weather { hour 12 kind Rain strength 0.6 wind (4 0 0) }
+}
+
 entity f48630acd9ba6fcff2c833f70f351b17 {
   EntityInfo { name "Sky" }
   Transform { position (0 2 0) rotation (0 0 0 1) scale (60 40 1) }

@@ -71,7 +71,7 @@ public struct ObjectData {
     public float4x4 before;       // its model matrix in the last picture
     public float4 coat;           // x = a clear coat's strength, y = its roughness; z = how much light passes through, w = how deep it gets (D-361)
     public float4 sheen;          // rgb, a = its roughness
-    public float4 through;        // rgb = the color of the light that has passed through
+    public float4 through;        // rgb = the color of the light that has passed through, a = how many rain drops it takes (D-446)
 };
 
 public static const float PI = 3.14159265359;

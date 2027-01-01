@@ -1587,7 +1587,7 @@ rain_sound.AudioSource.volume = sky.raining             -- also snowing, wetness
 if sky.flash > 0.5 then thunder_soon() end              -- lightning, for a moment
 ```
 
-In C#: `sky.Kind = WeatherKind.Storm`, `sky.Daylight`.
+In C#: `sky.Kind = WeatherKind.Storm`, `sky.Daylight`. In C++: `sky->set_kind(5)`, `sky->daylight()`. It works in a 2D scene too (D-447).
 
 ## When something goes wrong (D-092, D-098)
 

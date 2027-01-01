@@ -24,6 +24,7 @@ struct Night {
     render::RenderWorld world;
     rhi::TextureHandle white, halves; // halves: red on the left, clear on the right
     u32 w = 64, h = 64;
+    float zoom = 8.0f;
     bool ok = false;
 
     Night() {
@@ -69,7 +70,7 @@ struct Night {
     // 8 units high and wide: a unit is 8 pixels, and (0, 0) the pixel (32, 32).
     std::vector<RGB> draw() {
         render::Camera2D camera;
-        camera.pixelsPerUnit = camera.zoom = 8.0f;
+        camera.pixelsPerUnit = camera.zoom = zoom;
         rhi::Device& d = *device;
         const auto target = d.createTexture({.width = w, .height = h, .format = rhi::Format::BGRA8Unorm, .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::CopySrc});
         const auto readback = d.createBuffer({.size = u64{w} * h * 4, .usage = rhi::BufferUsage::CopyDst, .memory = rhi::MemoryType::Readback});
@@ -244,4 +245,117 @@ TEST_CASE("atmosphere: cost" * doctest::skip()) {
     best("and even haze");
     n.world.haze2D[0].patches = 1.0f;
     best("and patchy haze");
+}
+
+// --- Weather (D-447) ---
+
+namespace {
+render::Weather2DDraw side(float roof) { // the ground at y = -2, and over the left half a roof
+    render::Weather2DDraw w;
+    w.heights.assign(1024, {-2, -2, -2, 0});
+    for (usize i = 0; i < 512; ++i) w.heights[i] = {roof, roof, roof, 0};
+    w.from = {-4, -4, -4};
+    w.columnsPerUnit = {128, 128, 128};
+    w.order = 10;
+    w.groundOrder = 5;
+    return w;
+}
+int brighter(const std::vector<RGB>& a, const std::vector<RGB>& b, u32 w, u32 x0, u32 x1, u32 y0, u32 y1) { // how many pixels of b are other than a's
+    int n = 0;
+    for (u32 y = y0; y < y1; ++y)
+        for (u32 x = x0; x < x1; ++x) {
+            const RGB &p = a[y * w + x], &q = b[y * w + x];
+            n += std::abs(p[0] - q[0]) + std::abs(p[1] - q[1]) + std::abs(p[2] - q[2]) > 6;
+        }
+    return n;
+}
+} // namespace
+
+TEST_CASE("2D weather: rain and snow fall where nothing is above, in the light there is (D-447)") {
+    Night n;
+    REQUIRE(n.ok);
+    n.w = n.h = 512; // 64 pixels a unit
+    n.zoom = 64.0f;
+    n.world.ambient2D = {1, 1, 1};
+    const std::vector<RGB> dry = n.draw();
+    for (const bool snow : {false, true}) {
+        INFO((snow ? "snow" : "rain"));
+        n.world.weather2D = side(3.0f);
+        (snow ? n.world.weather2D.snow : n.world.weather2D.rain) = 1.0f;
+        const std::vector<RGB> wet = n.draw();
+        const int outside = brighter(dry, wet, 512, 260, 512, 0, 380), above = brighter(dry, wet, 512, 0, 250, 0, 60), under = brighter(dry, wet, 512, 0, 250, 70, 380), below = brighter(dry, wet, 512, 260, 512, 390, 512);
+        INFO("outside ", outside, ", above the roof ", above, ", under it ", under, ", in the ground ", below);
+        CHECK(outside > 400);
+        CHECK(above > 40);
+        CHECK(under == 0);
+        CHECK(below == 0);
+        // They fall.
+        (snow ? n.world.weather2D.snowCome : n.world.weather2D.rainCome).y = 17.0f;
+        CHECK(brighter(wet, n.draw(), 512, 260, 512, 0, 380) > outside / 2);
+        // In the dark they're not seen, but for where a lamp is.
+        n.world.ambient2D = {0, 0, 0};
+        const int dark = brighter(dry, n.draw(), 512, 260, 512, 0, 380);
+        n.light({2, 1}, 3.0f);
+        CHECK(brighter(dry, n.draw(), 512, 260, 512, 0, 380) > dark + 100);
+        n.world.lights2D.clear();
+        n.world.ambient2D = {1, 1, 1};
+        // From above there's no roof.
+        n.world.weather2D.above = true;
+        CHECK(brighter(dry, n.draw(), 512, 0, 250, 70, 380) > 100);
+    }
+}
+
+TEST_CASE("2D weather: snow lies on the ground and the roof, before the sprites up to its order (D-447)") {
+    Night n;
+    REQUIRE(n.ok);
+    n.w = n.h = 512;
+    n.zoom = 64.0f;
+    n.world.ambient2D = {1, 1, 1};
+    n.sprite({0, -3}, {8, 2}, {0.2f, 0.1f, 0.0f, 1}, 0);       // the ground
+    n.sprite({2, -1.9f}, {0.5f, 0.6f}, {1, 0, 0, 1}, 8);       // somebody on it
+    const std::vector<RGB> bare = n.draw();
+    n.world.weather2D = side(3.0f);
+    n.world.weather2D.white = 1.0f;
+    const std::vector<RGB> white = n.draw();
+    const auto at = [&](float x, float y) { return white[static_cast<usize>(256 - y * 64) * 512 + static_cast<usize>(256 + x * 64)]; };
+    CHECK(at(3.0f, -1.97f)[2] > 180);   // on the ground
+    CHECK(at(-2.0f, 3.03f)[2] > 180);   // on the roof
+    CHECK(at(-2.0f, -1.97f)[2] < 60);   // not under it
+    CHECK(at(3.0f, -2.6f)[2] < 60);     // nor in the ground
+    CHECK(at(2.0f, -1.97f)[0] > 200);   // who stands there is before it
+    CHECK(at(2.0f, -1.97f)[2] < 60);
+    n.world.weather2D.white = 0.0f;
+    n.world.weather2D.wet = 1.0f;
+    const std::vector<RGB> wet = n.draw();
+    CHECK(brighter(bare, wet, 512, 300, 512, 380, 420) > 500);
+    CHECK(brighter(bare, wet, 512, 300, 512, 440, 512) == 0);
+    n.world.weather2D = {};
+    CHECK(brighter(bare, n.draw(), 512, 0, 512, 0, 512) == 0);
+}
+
+TEST_CASE("2D weather: what it costs" * doctest::skip()) {
+    Night n;
+    REQUIRE(n.ok);
+    n.w = 1920, n.h = 1080;
+    n.zoom = 108.0f; // ten units high
+    n.world.ambient2D = {0.9f, 0.9f, 0.9f};
+    const auto took = [&](const char* what) {
+        double best = 1e9;
+        for (int i = 0; i < 30; ++i) {
+            n.device->setTimings(true);
+            n.draw();
+            double sum = 0.0;
+            for (const auto& p : n.device->gpuTimes().passes) sum += p.ms;
+            if (sum > 0.0 && i >= 8) best = std::min(best, sum);
+        }
+        std::printf("%s: %.2f ms\n", what, best);
+    };
+    n.world.weather2D = side(3.0f);
+    n.world.weather2D.heights.assign(1024, {-4, -4, -4, 0});
+    took("none");
+    n.world.weather2D.rain = n.world.weather2D.wet = 1.0f;
+    took("a storm");
+    n.world.weather2D.rain = 0.0f;
+    n.world.weather2D.snow = n.world.weather2D.white = 1.0f;
+    took("snow");
 }

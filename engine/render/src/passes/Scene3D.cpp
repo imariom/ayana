@@ -67,7 +67,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.uvScale = vec4(m.tiling.x * part.x, m.tiling.y * part.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : plain);
     o.coat = vec4(m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth);
     o.sheen = vec4(m.sheen, m.sheenRoughness);
-    o.through = vec4(m.throughColor, 0.0f);
+    o.through = vec4(m.throughColor, m.rainDrops);
     if (item.foam.x > 0.0f) { // water with foam: it gives off no light, so that's where the shader finds it
         o.uvScale.w = -3.0f;
         o.emissive = vec4(item.foam.x, item.foam.y, 0.0f, m.cutoff);

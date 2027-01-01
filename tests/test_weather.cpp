@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 using namespace ayana;
@@ -289,4 +290,150 @@ TEST_CASE("weather: the map of the tracks goes along with the camera, and keeps 
     s.transform(camera).position.x = 64; // the same points are another place's now
     s.update(1.0f / 60.0f);
     CHECK_FALSE(there());
+}
+
+// --- In 2D (D-447) ---
+
+namespace {
+struct Side { // a 2D scene seen from the side: ground, a roof over its left half, and a wall that nobody sees
+    scene::Scene s;
+    scene::EntityId weather, roof, wall, camera;
+    math::vec4 seen{-8, -2, 8, 8};
+    Side() {
+        camera = s.create("Camera");
+        s.set<scene::CameraComponent>(camera, {.mode = scene::CameraComponent::Mode::Orthographic2D});
+        weather = s.create("Weather");
+        s.set<Weather>(weather, {.hour = 12, .kind = WeatherKind::Rain, .wind = {0, 0, 0}});
+        solid("Ground", {0, -0.5f}, {40, 1});
+        roof = solid("Roof", {-4, 3}, {4, 0.5f});
+        wall = s.create("Wall");
+        s.transform(wall).position = {6, 50, 0};
+        s.set<scene::Collider2D>(wall, {.size = {2, 4}});
+    }
+    scene::EntityId solid(const char* name, math::vec2 at, math::vec2 size) {
+        const scene::EntityId id = s.create(name);
+        s.transform(id).position = {at.x, at.y, 0};
+        s.set<scene::Collider2D>(id, {.size = size});
+        s.set<scene::SpriteRenderer>(id, {});
+        return id;
+    }
+    render::RenderWorld draw() {
+        s.update(0.3f, false, true); // tiles are looked at every quarter of a second
+        render::RenderWorld out;
+        s.buildRenderWorld(out, nullptr, nullptr, &seen);
+        return out;
+    }
+};
+float heightAt(const render::Weather2DDraw& w, int line, float along) { return w.heights[static_cast<usize>((along - w.from[line]) * w.columnsPerUnit[line])][line]; }
+} // namespace
+
+TEST_CASE("weather in 2D: what's solid and seen keeps dry what's below it (D-447)") {
+    Side t;
+    render::RenderWorld out = t.draw();
+    const render::Weather2DDraw& w = out.weather2D;
+    REQUIRE(w.heights.size() > 100);
+    CHECK(w.rain > 0.5f);
+    for (const int line : {0, 2}) {
+        CHECK(heightAt(w, line, -4.0f) == doctest::Approx(3.25f));
+        CHECK(heightAt(w, line, -1.9f) == doctest::Approx(0.0f));
+        CHECK(heightAt(w, line, 6.0f) == doctest::Approx(0.0f)); // the wall isn't seen
+    }
+    t.s.set<scene::SpriteRenderer>(t.wall, {});
+    out = t.draw();
+    CHECK(heightAt(w, 0, 6.0f) == doctest::Approx(52.0f)); // however high above the view
+    t.s.get<scene::Collider2D>(t.wall)->sensor = true;
+    out = t.draw();
+    CHECK(heightAt(w, 0, 6.0f) == doctest::Approx(0.0f));
+    // What moves stops the rain, but no snow lies on it.
+    t.s.set<scene::RigidBody2D>(t.roof, {});
+    out = t.draw();
+    CHECK(heightAt(w, 0, -4.0f) == doctest::Approx(3.25f));
+    CHECK(heightAt(w, 2, -4.0f) == doctest::Approx(0.0f));
+    // In the wind the dry place lies to the side: a drop keeps x + lean * y.
+    t.s.get<Weather>(t.weather)->wind = {6, 0, 0};
+    out = t.draw();
+    CHECK(w.rainLean > 0.2f);
+    CHECK(heightAt(w, 0, -4.0f + w.rainLean * 3.25f) == doctest::Approx(3.25f));
+    CHECK(heightAt(w, 0, -5.9f) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("weather in 2D: slopes, turned boxes and tiles") {
+    Side t;
+    t.s.destroy(t.roof);
+    const scene::EntityId ramp = t.s.create("Ramp");
+    t.s.set<scene::SpriteRenderer>(ramp, {});
+    t.s.set<scene::Collider2D>(ramp, {.shape = scene::ColliderShape2D::Polygon, .points = {{-6, 0}, {-2, 0}, {-2, 2}}});
+    const scene::EntityId map = t.s.create("Map");
+    scene::Tilemap tiles;
+    if (tiles.layers.empty()) tiles.layers.emplace_back();
+    tiles.layers[0].collision = true;
+    for (i32 x = 2; x < 5; ++x) tiles.layers[0].set(x, 4, 0);
+    t.s.set<scene::Tilemap>(map, tiles);
+    render::RenderWorld out = t.draw();
+    const render::Weather2DDraw& w = out.weather2D;
+    CHECK(heightAt(w, 2, -4.0f) == doctest::Approx(1.0f).epsilon(0.03));
+    CHECK(heightAt(w, 2, -2.5f) == doctest::Approx(1.75f).epsilon(0.03));
+    CHECK(heightAt(w, 2, 3.5f) == doctest::Approx(5.0f));
+    CHECK(heightAt(w, 2, 5.2f) == doctest::Approx(0.0f));
+    t.s.get<scene::Tilemap>(map)->layers[0].collision = false;
+    out = t.draw();
+    CHECK(heightAt(w, 2, 3.5f) == doctest::Approx(0.0f));
+}
+
+TEST_CASE("weather in 2D: the hour and the clouds change the ambient light, and only when there's a Weather") {
+    Side t;
+    const auto ambient = [&](float hour, WeatherKind kind) {
+        Weather& w = *t.s.get<Weather>(t.weather);
+        w.hour = hour;
+        w.kind = kind;
+        return t.draw().ambient2D;
+    };
+    const vec3 noon = ambient(12, WeatherKind::Clear), rain = ambient(12, WeatherKind::Rain), night = ambient(0, WeatherKind::Clear), dusk = ambient(18, WeatherKind::Clear);
+    CHECK(light(noon) == doctest::Approx(3.0f).epsilon(0.01));
+    CHECK(light(rain) < light(noon) * 0.8f);
+    CHECK(light(night) < light(noon) * 0.4f);
+    CHECK(night.z > night.x * 1.5f); // blue
+    CHECK(dusk.x > dusk.z * 1.3f);   // and orange
+    CHECK(t.draw().haze2D.empty());
+    ambient(12, WeatherKind::Fog);
+    REQUIRE(t.draw().haze2D.size() == 1);
+    CHECK(t.draw().haze2D[0].color.w > 0.3f);
+    // From above, nothing is a roof.
+    t.s.get<Weather>(t.weather)->view2D = scene::WeatherView::Above;
+    ambient(12, WeatherKind::Rain);
+    CHECK(t.draw().weather2D.above);
+    CHECK(t.draw().weather2D.heights.empty());
+    t.s.get<Weather>(t.weather)->enabled = false;
+    const render::RenderWorld none = t.draw();
+    CHECK(none.ambient2D == vec3{1, 1, 1});
+    CHECK_FALSE(none.weather2D.falls());
+    CHECK_FALSE(none.lit2D());
+}
+
+TEST_CASE("weather in 2D: what the dry places cost" * doctest::skip()) {
+    Side t;
+    for (int i = 0; i < 2000; ++i) t.solid("Stone", {static_cast<float>(i % 200) - 100.0f, static_cast<float>(i / 200) * 3.0f}, {0.8f, 0.8f});
+    scene::Tilemap tiles;
+    if (tiles.layers.empty()) tiles.layers.emplace_back();
+    tiles.layers[0].collision = true;
+    for (i32 y = 0; y < 100; ++y)
+        for (i32 x = 0; x < 400; ++x)
+            if ((x * 7 + y * 13) % 5) tiles.layers[0].set(x - 200, y - 100, 0);
+    t.s.set<scene::Tilemap>(t.s.create("Map"), tiles);
+    const auto took = [&](const char* what) {
+        double all = 0.0, most = 0.0;
+        for (int i = 0; i < 60; ++i) {
+            render::RenderWorld out;
+            const auto from = std::chrono::steady_clock::now();
+            t.s.update(1.0f / 60.0f, false, true);
+            t.s.buildRenderWorld(out, nullptr, nullptr, &t.seen);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+            all += ms;
+            most = std::max(most, ms);
+        }
+        MESSAGE(what << ": " << all / 60.0 << " ms a frame, at most " << most);
+    };
+    took("raining");
+    t.s.get<Weather>(t.weather)->enabled = false;
+    took("without");
 }

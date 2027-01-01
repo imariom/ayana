@@ -6,6 +6,7 @@
 
 #include "Post.h"
 #include "Water2D.h"
+#include "Weather2D.h"
 
 namespace ayana::render {
 
@@ -31,6 +32,7 @@ private:
     std::vector<SpriteDraw> m_withWorlds; // the sprites and the pixel worlds, when there are some
     Water2D m_water;
     Haze2D m_haze; // D-356
+    Weather2D m_weather; // D-447
     Lights2D::Target m_light;   // the main view's
     Lights2D::Target m_normals; // its normal buffer, while a sprite has a normal map (D-278)
     std::vector<const Water2DDraw*> m_waters; // this view's visible surfaces, in draw order

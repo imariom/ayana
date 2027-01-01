@@ -33,6 +33,7 @@ add_library(ayana_render STATIC
     src/passes/Sprites.cpp
     src/passes/Water2D.cpp
     src/passes/Haze2D.cpp
+    src/passes/Weather2D.cpp
     src/passes/Mist.cpp
     src/passes/Decals.cpp
     src/passes/RayTracing.cpp
@@ -110,6 +111,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/grid2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/water2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/haze2d.slang
+        ${PROJECT_SOURCE_DIR}/shaders/weather2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/reflection_probe.slang
         ${PROJECT_SOURCE_DIR}/shaders/mist_light.slang
         ${PROJECT_SOURCE_DIR}/shaders/decal_picture.slang

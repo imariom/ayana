@@ -19,7 +19,7 @@ struct alignas(16) Grid2DUniforms {
 };
 } // namespace
 
-Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_gi(ctx, sprites), m_pixelWorlds(ctx), m_water(ctx, sprites, m_lights), m_haze(ctx) {
+Scene2D::Scene2D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_lights(ctx, sprites), m_gi(ctx, sprites), m_pixelWorlds(ctx), m_water(ctx, sprites, m_lights), m_haze(ctx), m_weather(ctx) {
     const auto vs = ctx.shader(shaders::grid2d::codes(), rhi::ShaderStage::Vertex, "vsMain", "grid2d.vs");
     const auto fs = ctx.shader(shaders::grid2d::codes(), rhi::ShaderStage::Fragment, "fsMain", "grid2d.fs");
     const rhi::DescriptorSetLayoutHandle layouts[] = {ctx.uniformLayout};
@@ -77,6 +77,9 @@ void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& ca
         for (usize i = 0; i < m_waters.size(); ++i) reads.push_back(m_water.reflection(i));
     }
 
+    if (world.weather2D.falls() || world.weather2D.lies())
+        m_weather.prepare(world.weather2D, viewProj, camera.visibleRect(scene.width, scene.height, framebufferScale), camera.screenPixelsPerUnit(framebufferScale), scene.width, scene.height);
+
     const bool grid = world.drawGrid || world.pixelGrid2D > 0.0f;
     const bool blooms = world.lighting2D && world.bloomStrength > 0.0f;
     const u32 gridUniforms =
@@ -113,10 +116,10 @@ void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& ca
 
 void Scene2D::drawScene(rhi::CommandList& cmd, const RenderWorld& world, const Sprites::View& view) {
     const std::vector<SpriteDraw>& sprites = m_withWorlds.empty() ? world.sprites : m_withWorlds; // with the pixel worlds (D-298)
-    // What lies between the sprites: over those up to its order, water first, then haze, then beams.
+    // What lies between the sprites: over those up to its order, water first, then what the weather leaves on the ground, haze, beams and what falls.
     struct Between {
         i64 order;
-        enum { Water, Haze, Beams } kind;
+        enum { Water, Ground, Haze, Beams, Falls } kind;
         usize index = 0;
     };
     std::vector<Between> between;
@@ -127,6 +130,8 @@ void Scene2D::drawScene(rhi::CommandList& cmd, const RenderWorld& world, const S
         for (const Light2DDraw& l : world.lights2D)
             if (l.beam > 0.0f && std::ranges::none_of(between, [&](const Between& b) { return b.kind == Between::Beams && b.order == l.beamOrder; }))
                 between.push_back({l.beamOrder, Between::Beams});
+    if (world.weather2D.lies()) between.push_back({world.weather2D.groundOrder, Between::Ground});
+    if (world.weather2D.falls()) between.push_back({world.weather2D.order, Between::Falls});
     if (between.empty()) {
         m_sprites.draw(cmd, sprites, world.chunks, view);
         return;
@@ -146,6 +151,8 @@ void Scene2D::drawScene(rhi::CommandList& cmd, const RenderWorld& world, const S
         drawnUpTo = std::max(drawnUpTo, b.order);
         if (b.kind == Between::Water) m_water.draw(cmd, world, *m_waters[b.index], b.index, view.viewProj);
         else if (b.kind == Between::Haze) m_haze.draw(cmd, world.haze2D[b.index], view.viewProj, view.light, view.width, view.height);
+        else if (b.kind == Between::Ground) m_weather.drawGround(cmd, world.weather2D, view.light);
+        else if (b.kind == Between::Falls) m_weather.drawFalling(cmd, world.weather2D, view.light);
         else m_lights.drawBeams(cmd, world, b.order, view.viewProj);
     }
     drawGroup(drawnUpTo, std::numeric_limits<i64>::max());

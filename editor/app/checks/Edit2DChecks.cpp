@@ -530,8 +530,23 @@ void EditorApp::debugLighting(u64 frame) {
     if (frame == 94) check(m_world.haze2D.empty(), "lighting: undo removes the haze");
     if (frame == 96) m_commands.redo();
     if (frame == 98) check(m_world.haze2D.size() == 1, "lighting: redo brings it back");
-    if (frame == 99) m_ctx.selectOnly(find("Lamp"));
-    if (frame == 104) endCheck();
+    if (frame == 99) { // the weather, in 2D (D-447)
+        before = m_commands.undoCount();
+        m_commands.create(EditorCommands::Create::Weather);
+    }
+    if (frame == 100) {
+        m_scene.get<scene::Weather>(m_ctx.selected)->kind = scene::WeatherKind::Rain;
+        m_commands.markEdit("Edit Weather");
+    }
+    if (frame == 102) {
+        check(added() == 2, std::format("lighting: Weather and Time and its rain are an undo step each ({})", added()));
+        check(m_world.weather2D.rain > 0.5f && !m_world.weather2D.heights.empty(), "lighting: it rains in the 2D scene, and what's solid keeps dry what's below it");
+        m_commands.undo();
+        m_commands.undo();
+    }
+    if (frame == 104) check(!m_world.weather2D.falls(), "lighting: undo clears it up");
+    if (frame == 105) m_ctx.selectOnly(find("Lamp"));
+    if (frame == 108) endCheck();
 }
 
 // --debug-effects (D-139; the Sandbox; --frames 140, with --screenshot to see the card and the chip): Create >

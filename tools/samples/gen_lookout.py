@@ -132,6 +132,9 @@ def scene() -> str:
         box("Crate", (-3, 0.6, -2.2), (0.7, 0.7, 0.7), (0.5, 0.35, 0.2), 0.8, rot=g.turn((0, 1, 0), 18)),
         entity("Barrel", "  MeshRenderer { mesh Cylinder material { baseColor (0.16 0.2 0.24) roughness 0.4 metallic 0.8 } }", "  Collider3D { shape Capsule }", pos=(4.7, 0.45, 0.4), scale=(0.7, 0.9, 0.7)),
         box("Lamp Post", (5.4, 1.25, 3.6), (0.12, 2.5, 0.12), (0.06, 0.06, 0.07), 0.4), lamp("Yard Lamp", (5.4, 2.6, 3.6), 13), lamp("Porch Lamp", (-1.9, 2.5, -1.4), 9),
+        # A pane of glass before the yard, in the open: rain runs down it (D-446).
+        entity("Glass", f"  MeshRenderer {{ mesh Cube castShadows false materialAsset {asset('Materials/glass.material')} }}", "  Collider3D { size (1 1 1) }", pos=(3.1, 1.0, 6.1), scale=(1.7, 1.7, 0.03)),
+        box("Glass Left", (2.2, 0.95, 6.1), (0.1, 1.9, 0.1), DARK, 0.6), box("Glass Right", (4, 0.95, 6.1), (0.1, 1.9, 0.1), DARK, 0.6), box("Glass Sill", (3.1, 0.12, 6.1), (1.7, 0.08, 0.1), DARK, 0.6),
         entity("Rain Sound", f"  AudioSource {{ clip {asset('Sounds/rain.wav')} volume 0 loop true }}"),
         entity("Thunder", f"  AudioSource {{ clip {asset('Sounds/thunder.wav')} volume 0.8 playOnStart false }}"),
         entity("Hud", "  UiCanvas { resolution (1280 720) order 0 }"),
@@ -194,6 +197,7 @@ def main() -> None:
     files = {
         "Scripts/walk.lua": WALK, "Scripts/follow.lua": FOLLOW, "Scripts/weather.lua": WEATHER, "Scripts/lamp.lua": LAMP, "Scenes/Main.scene": scene(),
         "Materials/lamp.material": "base_color = 1 0.85 0.6\nroughness = 1\nemissive = 1 0.7 0.35\nemissive_strength = 1.5\n",
+        "Materials/glass.material": "base_color = 0.75 0.88 0.92\nroughness = 0.05\nrain_drops = 1\nblend = transparent\nopacity = 0.12\n",
         "Materials/window.material": "base_color = 0.05 0.05 0.05\nroughness = 0.1\nemissive = 1 0.6 0.25\nemissive_strength = 0.35\n",
         "Sounds/rain.wav": rain(), "Sounds/thunder.wav": thunder(),
         "Sounds/step.wav": t.rush(6, 0.14, 0.05, 0.5, lambda at: min(1, at * 20) * (1 - at) ** 3),
