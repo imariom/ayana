@@ -1,17 +1,40 @@
-// A far object as a picture (D-464): a card that turns to the eye, showing pictures that were taken of the model from kFarSides x kFarSides sides. They lie in one texture,
+// A far object as a picture (D-464): a card that turns to the eye, showing pictures that were taken of the model from `sides` x `sides` sides. They lie in one texture,
 // by the octahedron's map of all directions, with +y in its middle. Each has the ball around the model in it, and its colors are times how much of the pixel it covers.
-static const int kFarSides = 12; // render::FarPictures has these two too
-static const float kFarPixels = 64.0;
+// An animated one (D-465) has such a square for each moment of its clip, side by side, and only of the directions from level to straight down.
+struct FarSheet { // render::FarPictures::Sheet::packed
+    int sides;
+    float pixels; // of a picture, wide and high
+    bool above;   // only those directions
+    bool plain;   // no pictures of how rough it is and how it glows
+    int2 square;  // which one
+    float2 squares;
+};
+FarSheet farSheet(uint2 packed) {
+    FarSheet s;
+    s.sides = int(packed.x & 0xff);
+    s.pixels = float((packed.x >> 8) & 0xff);
+    s.above = (packed.x & 0x10000) != 0;
+    s.plain = (packed.x & 0x20000) != 0;
+    int columns = int(packed.x >> 24), moment = int(packed.y & 0xffff);
+    s.square = int2(moment % columns, moment / columns);
+    s.squares = float2(columns, packed.y >> 16);
+    return s;
+}
 
-float3 farWay(int2 side) { // from the model to where that picture was taken from
-    float2 at = float2(side) / float(kFarSides - 1) * 2.0 - 1.0;
+float3 farWay(FarSheet s, int2 side) { // from the model to where that picture was taken from
+    float2 at = float2(side) / float(s.sides - 1) * 2.0 - 1.0;
+    if (s.above) {
+        at = float2(at.x + at.y, at.x - at.y) * 0.5;
+        return normalize(float3(at.x, 1.0 - abs(at.x) - abs(at.y), at.y));
+    }
     float y = 1.0 - abs(at.x) - abs(at.y), back = max(-y, 0.0);
     return normalize(float3(at.x + (at.x >= 0.0 ? -back : back), y, at.y + (at.y >= 0.0 ? -back : back)));
 }
-float2 farPlace(float3 way) { // the other way round, in pictures
+float2 farPlace(FarSheet s, float3 way) { // the other way round, in pictures
+    if (s.above) way.y = max(way.y, 0.0);
     float3 n = way / (abs(way.x) + abs(way.y) + abs(way.z));
-    float2 at = n.y >= 0.0 ? n.xz : (1.0 - abs(n.zx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.z >= 0.0 ? 1.0 : -1.0);
-    return (at * 0.5 + 0.5) * float(kFarSides - 1);
+    float2 at = s.above ? float2(n.x + n.z, n.x - n.z) : n.y >= 0.0 ? n.xz : (1.0 - abs(n.zx)) * float2(n.x >= 0.0 ? 1.0 : -1.0, n.z >= 0.0 ? 1.0 : -1.0);
+    return (at * 0.5 + 0.5) * float(s.sides - 1);
 }
 void farAxes(float3 way, out float3 right, out float3 up) {
     right = normalize(cross(abs(way.y) > 0.99 ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0), way));
@@ -26,7 +49,7 @@ struct FarCard {
     float2 in;       // and where among them it is
 };
 // `inner`: a model's middle and radius.
-FarCard farCard(uint corner, ObjectData object, FrameData frame, float4 inner) {
+FarCard farCard(FarSheet sheet, uint corner, ObjectData object, FrameData frame, float4 inner) {
     FarCard c;
     float3x3 back = transpose(float3x3(object.normalMatrix)); // the model's space, from the world's
     float3 middle = mul(object.model, float4(inner.xyz, 1.0)).xyz;
@@ -36,8 +59,8 @@ FarCard farCard(uint corner, ObjectData object, FrameData frame, float4 inner) {
     farAxes(c.way, right, up);
     float2 side = float2((corner & 1) != 0 ? 1.0 : -1.0, (corner & 2) != 0 ? 1.0 : -1.0);
     c.at = right * side.x + up * side.y;
-    float2 place = farPlace(c.way);
-    c.cell = clamp(int2(floor(place)), 0, kFarSides - 2);
+    float2 place = farPlace(sheet, c.way);
+    c.cell = clamp(int2(floor(place)), 0, sheet.sides - 2);
     c.in = place - float2(c.cell);
     return c;
 }
@@ -49,11 +72,11 @@ struct FarLook {
     float nearer; // than the card, in radii
 };
 // `wide`: how far apart two pixels are, in radii.
-FarLook farLook(float3 at, float3 way, int2 cell, float2 in, float wide, bool shaded) {
+FarLook farLook(FarSheet sheet, float3 at, float3 way, int2 cell, float2 in, float wide, bool shaded) {
     // The three pictures around that way, the nearest counting most.
     int2 sides[3] = { in.x + in.y < 1.0 ? cell : cell + 1, cell + int2(1, 0), cell + int2(0, 1) };
     float3 share = in.x + in.y < 1.0 ? float3(1.0 - in.x - in.y, in.x, in.y) : float3(in.x + in.y - 1.0, 1.0 - in.y, 1.0 - in.x);
-    float level = clamp(log2(max(wide * 0.5 * kFarPixels, 1e-4)) + frame.post.w, 0.0, 3.0);
+    float level = clamp(log2(max(wide * 0.5 * sheet.pixels, 1e-4)) + frame.post.w, 0.0, 3.0);
     share *= share * share; // what two of them show differently is less of a blur then
     share /= share.x + share.y + share.z;
     FarLook o;
@@ -63,7 +86,7 @@ FarLook farLook(float3 at, float3 way, int2 cell, float2 in, float wide, bool sh
     float2 surface = float2(0.0);
     for (int i = 0; i < 3; ++i) {
         if (share[i] < 0.01) continue;
-        float3 from = farWay(sides[i]), right, up;
+        float3 from = farWay(sheet, sides[i]), right, up;
         farAxes(from, right, up);
         // Where the line from the eye meets what that picture shows: first the plane through its middle, then as deep as it is there.
         float slope = max(dot(way, from), 0.2), far = -dot(at, from) / slope;
@@ -74,7 +97,7 @@ FarLook farLook(float3 at, float3 way, int2 cell, float2 in, float wide, bool sh
             float3 x = at + way * far;
             float2 p = float2(dot(x, right), dot(x, up));
             inside = all(abs(p) < 0.99) ? 1.0 : 0.0;
-            uv = (float2(sides[i]) + clamp(float2(p.x, -p.y) * 0.5 + 0.5, 0.5 / kFarPixels, 1.0 - 0.5 / kFarPixels)) / float(kFarSides);
+            uv = (float2(sheet.square) + (float2(sides[i]) + clamp(float2(p.x, -p.y) * 0.5 + 0.5, 0.5 / sheet.pixels, 1.0 - 0.5 / sheet.pixels)) / float(sheet.sides)) / sheet.squares;
             if (step == 2) break;
             float4 deep = normalMap.SampleLevel(mapSampler, uv, level);
             float there = baseColorMap.SampleLevel(mapSampler, uv, level).a;
@@ -88,6 +111,7 @@ FarLook farLook(float3 at, float3 way, int2 cell, float2 in, float wide, bool sh
         if (!shaded) continue;
         o.color += color.rgb * w;
         o.normal += (normalMap.SampleLevel(mapSampler, uv, level).xyz * 2.0 - color.a) * w;
+        if (sheet.plain) continue;
         surface += metallicRoughnessMap.SampleLevel(mapSampler, uv, level).gb * w;
         o.glow += emissiveMap.SampleLevel(mapSampler, uv, level).rgb * w;
     }
@@ -95,8 +119,8 @@ FarLook farLook(float3 at, float3 way, int2 cell, float2 in, float wide, bool sh
     o.color *= whole;
     o.glow *= whole;
     o.nearer *= whole;
-    o.roughness = surface.x * whole;
-    o.metallic = surface.y * whole;
+    o.roughness = sheet.plain ? 1.0 : surface.x * whole;
+    o.metallic = sheet.plain ? 1.0 : surface.y * whole;
     o.there = saturate((o.there - 0.5) * 1.6 + 0.5); // their outlines differ a little: an edge is as sharp as one of them's
     return o;
 }

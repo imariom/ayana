@@ -179,7 +179,7 @@ Last checked against the code on 2027-01-01.
 | Senses | Characters see, hear and feel harm, take a moment to be sure, and remember where someone was, in 2D and 3D | D-410, [Night Watch](docs/samples/night-watch.md) | |
 | Behavior trees | What a character does, as steps in a readable file: chase, search, patrol, and calls to scripts in any language | D-411, D-413 | One tree as a step of another |
 | Behavior panel | A tree as boxes to add, drag and set, and what runs shown while playing | D-412 | Folding part of a large tree |
-| Crowds | Thousands of animated characters that find their ways and keep apart | D-386, [Market Day](docs/samples/market-day.md) | Flat pictures for the furthest; steering on several threads |
+| Crowds | Thousands of animated characters that find their ways and keep apart | D-386, D-465, [Market Day](docs/samples/market-day.md) | Steering on several threads |
 | GPU particles | Hundreds of thousands, bouncing off the scene, lit by lamps, taking and casting shadows | D-287, D-456 | |
 | Cloth | Capes, flags and curtains, as sheets or from a model's own mesh, that tear and can be cut | D-292, D-462, [Windswept](docs/samples/windswept.md) | |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |

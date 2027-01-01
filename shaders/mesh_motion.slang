@@ -94,11 +94,12 @@ struct VSOutFar {
     float3 at : TEXCOORD3;
     nointerpolation float3 way : TEXCOORD4;
     nointerpolation float4 cell : TEXCOORD5;
+    nointerpolation uint2 sheet : TEXCOORD6;
 };
 [shader("vertex")]
 VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
-    FarCard c = farCard(corner, object, frame, object.emissive);
+    FarCard c = farCard(farSheet(object.joints.xy), corner, object, frame, object.emissive);
     float4 local = float4(object.emissive.xyz + c.at * object.emissive.w, 1.0), world = mul(object.model, local);
     VSOutFar o;
     o.position = mul(frame.viewProj, world);
@@ -107,11 +108,12 @@ VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     o.at = c.at;
     o.way = c.way;
     o.cell = float4(float2(c.cell), c.in);
+    o.sheet = object.joints.xy;
     return o;
 }
 [shader("fragment")]
 float2 fsFar(VSOutFar i) : SV_Target {
-    FarLook l = farLook(i.at, i.way, int2(i.cell.xy), i.cell.zw, farWide(i.at), false);
+    FarLook l = farLook(farSheet(i.sheet), i.at, i.way, int2(i.cell.xy), i.cell.zw, farWide(i.at), false);
     if (farCovers(l.there, i.position.xy, 1, frame.turn.zw) == 0) discard;
     return (i.now.xy / i.now.z - i.then.xy / i.then.z) * float2(0.5, -0.5);
 }

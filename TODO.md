@@ -1153,7 +1153,7 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
 
 - [ ] **9.15 Simple far models, crowds and world cells** `[3D]` `[L]`
   - Why: longer views at the same speed
-  - Current state: D-267, D-288, D-386
+  - Current state: D-267, D-288, D-386; done: still models (D-464) and characters (D-465). Left: plants of a landscape, world cells
   - Done when: the far part of each costs a fraction of what it does now, and the change isn't seen
   - Depends on: 9.6
   - Approach: pictures of a model from many sides

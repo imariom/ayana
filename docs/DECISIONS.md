@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-465 Far characters are pictures of their clip (2027-01-01, TODO 9.15)
+
+* **Far Pictures (D-464) now holds for animated models too,** for those of 40 pixels or less: their pictures are smaller. No other setting, and nothing to prepare.
+* **Pictures of a clip, not of a character:** the first time one is far enough, its model is taken at 24 moments of a second of its clip, 24 at most, each from 64 sides, 32 pixels wide and high. All that play this clip share them, each at its own step.
+  From level to straight down only, as crowds are hardly ever seen from below. A walk of 0.7 seconds takes 13 MB. A test compares walkers with their pictures, and with those of the other foot in front, which are much further off.
+* **Only who plays one clip and nothing else** is a picture. While one fades into another clip, blends two, aims, places its feet, moves by root motion, is moved by a timeline, or wears decals of its own, it's drawn as the model.
+* **More sides or larger pictures didn't help:** 256 sides in place of 64 came 8% closer, at four times the memory. What's lost is what's thinner than a pixel of the picture, such as the edge of a collar.
+* **A model that's as rough all over and doesn't glow** has no pictures of these, still ones included, which halves what they take. And the limit is now 256 MB for all pictures in place of 48 models; what comes after stays a model.
+* **Measured** on an Apple M5 at 2560 x 1440: of 4,000 walkers 40 to 200 units away, 3,804 are pictures, and drawing all of them takes the graphics card 2.1 ms in place of 3.4. That's less of a gain than for trees, as a character has far fewer
+  triangles. They're still posed each frame (about 2 ms for 4,000, over several threads), since scripts may ask where a hand is, and their shadows are the model's.
+
 ## D-464 Far models are pictures of them (2027-01-01, TODO 9.15)
 
 * **Far Pictures in Post Processing 3D:** models that are that many pixels high or less are drawn as a card with a picture of them. 0, and so off, unless a scene asks for it. 64 is the most, as the pictures are 64 pixels wide and high.
@@ -4169,8 +4180,8 @@ tooltip could open as a separate window with a dark background, which made it un
 
 * **A test that says what distance costs.** `far away: what forests and crowds cost` (a skipped one, like the other cost tests) spreads the samples' own trees and walkers over a plain and times the graphics card, as they
   are and as pictures of two triangles in the same places, which is the least that they could cost. The samples themselves run at the display's limit, so they can't tell.
-* **What it said,** on an Apple M5 at 2560 x 1440: 10,000 maples 100 to 900 units away take 48 ms and as pictures 0.8; 10,000 pines 4.0 and 0.7; 4,000 walkers 3.3 and 0.7. A maple's leaves are loose, so its simplest level still has half
-  of its triangles: that's what pictures are for.
+* **What it said,** on an Apple M5 at 2560 x 1440: 10,000 maples 100 to 900 units away take 48 ms and as pictures 0.8; 10,000 pines 4.0 and 0.7; 4,000 walkers 3.3 and 0.7. A maple is 98 separate pieces of some 30 triangles, which
+  simplifying doesn't join, so its simplest level still has half of its triangles: that's what pictures are for.
 * **Occlusion culling (D-269) took 5 to 8 ms of 10,000 objects, hidden or not,** as one thread copied all the visible ones of a kind. Now each group of 64 counts its own, the counts are added up, and then every object knows its place and is
   copied by itself: 0.4 to 1.0 ms. They keep the order they came in, which is why one thread did it before, so surfaces in one place still don't flicker.
 

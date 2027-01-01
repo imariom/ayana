@@ -197,9 +197,9 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     m_objects = {.what = "meshes", .stride = sizeof(ObjectInstance), .perFrame = 1024, .maxPerFrame = 1u << 18,
                  .uniformRange = sizeof(FrameUniforms)};
     ctx.createRing(m_objects, m_objects.perFrame);
-    m_far = std::make_unique<FarPictures>(ctx, m_mapsLayout, m_mapSampler);
     const rhi::DescriptorBinding posing[] = {{0, DescriptorType::StorageBuffer, ShaderStage::Vertex}};
     m_jointLayout = ctx.device.createDescriptorSetLayout({posing});
+    m_far = std::make_unique<FarPictures>(ctx, m_mapsLayout, m_jointLayout, m_mapSampler);
     m_joints = {.what = "joints", .stride = sizeof(mat4), .perFrame = 1024, .maxPerFrame = 1u << 17};
     ctx.createRing(m_joints, m_joints.perFrame);
     for (const auto& [id, name] : kShapes) m_shapes[static_cast<usize>(id)] = uploadMesh(ctx.device, shapeOf(id), name);
@@ -587,7 +587,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     releaseStaleTextureSets();
     m_custom.sweep();
     m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f,
-                world.farPictures * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height};
+                world.farPictures * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height,
+                std::min(1.0f, FarPictures::kLargestPosed / std::max(world.farPictures, 1.0f))};
     if (!m_capture) m_foliage.begin(world); // D-368
     if (!m_capture) m_hair.simulate(passes, world); // D-295: once a frame, before anything draws it, its shadows too
     fu.shadow = {};
@@ -955,7 +956,8 @@ u32 Scene3D::writeObjects(std::span<const Drawn> meshes, u32& count) {
     for (u32 i = 0; i < count; ++i) {
         const Drawn& d = meshes[i];
         objects[i] = objectOf(*d.item, d.key.shadow && !d.key.shader, m_firstJoint, beforeOf(*d.item));
-        if (d.key.far) objects[i].emissive = vec4((d.mesh->boundsMin + d.mesh->boundsMax) * 0.5f, std::max(length(d.mesh->boundsMax - d.mesh->boundsMin) * 0.5f, 1e-5f)); // far.slangh: the ball that's in its pictures
+        if (d.key.far) objects[i].emissive = vec4((d.mesh->boundsMin + d.mesh->boundsMax) * 0.5f, std::max(length(d.mesh->boundsMax - d.mesh->boundsMin) * 0.5f, 1e-5f)); // far.slangh: the ball that's in its pictures, and which they are
+        if (d.key.far) objects[i].joints[0] = d.item->firstShape, objects[i].joints[1] = d.item->shapeCount;
     }
     return first;
 }
@@ -1572,27 +1574,32 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
         if (!(m_detail.far > 0.0f) || m_capture || world.shading != Shading::Lit) return false;
         const DrawItem& first = parts.front();
         if (!std::ranges::all_of(parts, FarPictures::can)) return false;
-        vec3 low = first.gpuMesh->boundsMin, high = first.gpuMesh->boundsMax;
+        const bool posed = first.firstJoint >= 0;
+        vec3 low = posed ? first.moments->boxMin : first.gpuMesh->boundsMin, high = posed ? first.moments->boxMax : first.gpuMesh->boundsMax;
         u32 triangles = 0;
         for (const DrawItem& p : parts) {
-            low = math::min(low, p.gpuMesh->boundsMin);
-            high = math::max(high, p.gpuMesh->boundsMax);
+            if (!posed) low = math::min(low, p.gpuMesh->boundsMin), high = math::max(high, p.gpuMesh->boundsMax);
             triangles += p.gpuMesh->level(levelOf(p, *p.gpuMesh)).indexCount / 3;
         }
         if (triangles < FarPictures::kFewest) return false;
         const float scale = std::max({length(first.model.cols[0].xyz()), length(first.model.cols[1].xyz()), length(first.model.cols[2].xyz())}), across = length(high - low) * scale;
         const float away = m_detail.flat ? 1.0f : length(transformPoint(first.model, (low + high) * 0.5f) - m_detail.eye);
-        if (!(across > 0.0f) || across > m_detail.far * away) return false;
+        if (!(across > 0.0f) || across > m_detail.far * (posed ? m_detail.farPosed : 1.0f) * away) return false;
         if (!view.sees(first.model, low, high)) return m_ctx.stats.meshesOutside += static_cast<u32>(parts.size()), true;
         const FarPictures::Picture* picture = m_far->of(parts);
         if (!picture) return false;
         DrawItem card = first;
         card.gpuMesh = &picture->card;
         card.gpuMaterial = &picture->material;
+        card.firstJoint = -1;
+        if (posed) card.decals = false; // as on the character: only its own, and it has none
         if (!first.gpuMaterial) card.tint = {1, 1, 1}; // it's in the pictures
         Drawn d{nullptr, &picture->card, {.blend = MaterialBlend::Cutout, .doubleSided = true, .textured = true, .samples = samples, .rich = picture->material.asset.rich(), .far = true}};
         d.textures = texturesOf(picture->material);
         d.distance = away;
+        const std::array<u32, 2> sheet = picture->sheet.packed(card.moment); // which pictures: kept where a card has nothing else
+        card.firstShape = sheet[0];
+        card.shapeCount = sheet[1];
         m_farItems.push_back(card);
         m_solid.push_back(d);
         return true;

@@ -56,6 +56,11 @@ struct Plain {
             scene.transform(e).rotation = math::quat::fromAxisAngle({0, 1, 0}, static_cast<float>(i) * 2.4f);
         }
     }
+    void far(bool on) { // as the scene's settings say: clips are only taken apart when they do
+        for (const scene::EntityId e : scene.all())
+            if (scene::PostProcessing3D* p = scene.get<scene::PostProcessing3D>(e)) return void(p->farPictures = on ? 64.0f : 0.0f);
+        scene.set<scene::PostProcessing3D>(scene.create("Look"), {.farPictures = on ? 64.0f : 0.0f});
+    }
     void gather(bool shadows) {
         scene.buildRenderWorld(r.world, nullptr, &models);
         r.world.drawSky = r.world.drawGrid = false;
@@ -137,7 +142,10 @@ TEST_CASE("far away: what forests and crowds cost" * doctest::skip()) {
         const rhi::TextureHandle picture = disc(*p.r.device);
         for (const bool shadows : {false, true}) {
             const std::string more = shadows ? " with shadows" : "";
+            p.far(c.clip != nullptr);
+            p.animators.update(p.scene, 1.0f / 60.0f);
             p.gather(shadows);
+            p.r.world.farPictures = 0.0f;
             p.measure("as they are" + more);
             p.r.world.farPictures = 64.0f;
             p.measure("as real pictures" + more);
@@ -272,4 +280,61 @@ TEST_CASE("far away: the change to a picture is no more than what moving a littl
         CHECK(swap < turning);
         CHECK(pictures < turning * 1.2);
     }
+}
+
+TEST_CASE("far away: walkers are pictures of their clip, at the step they're at") {
+    Plain p("MarketDay/Assets/Models/person1.glb");
+    REQUIRE(p.r.ok);
+    render::ClipMoments m;
+    m.count = 10;
+    CHECK(m.at(0.0f) == 0);
+    CHECK(m.at(3.52f) == 5);
+    CHECK(m.at(0.99f) == 0); // the next round's first is nearer
+    m.loop = false;
+    CHECK(m.at(0.99f) == 9);
+    CHECK(m.at(7.0f) == 9);
+    p.r.world.antiAlias = true;
+    p.r.camera.position = {0, 3, 0};
+    p.r.camera.lookAt({0, 0.8f, -22});
+    p.spread(40, 20, 26, "Walk");
+    p.far(true);
+    for (int i = 0; i < 25; ++i) p.animators.update(p.scene, 1.0f / 60.0f);
+    p.gather(false);
+    const auto draw = [&](float pixels) {
+        p.r.world.farPictures = pixels;
+        return p.r.run(3, 640, 360);
+    };
+    const test::Picture as = draw(0), far = draw(64);
+    CHECK(p.r.renderer.stats().farPictures > 30);
+    CHECK(p.r.renderer.stats().drawCalls < 8); // whatever step each is at
+    for (render::DrawItem& d : p.r.world.draws)
+        if (d.moments) d.moment = (d.moment + d.moments->count / 2) % d.moments->count;
+    const test::Picture other = draw(64); // the other foot in front
+    p.r.world.draws.clear();
+    const auto between = [](const test::Picture& a, const test::Picture& b) {
+        double off = 0.0;
+        for (u32 y = 0; y + 2 <= a.h; y += 2)
+            for (u32 x = 0; x + 2 <= a.w; x += 2) {
+                vec3 d{};
+                for (u32 k = 0; k < 4; ++k)
+                    for (int c = 0; c < 3; ++c) d[c] += (static_cast<float>(a.p[(y + k / 2) * a.w + x + k % 2][static_cast<usize>(c)]) - static_cast<float>(b.p[(y + k / 2) * a.w + x + k % 2][static_cast<usize>(c)])) / 4.0f;
+                off += static_cast<double>(math::length(d));
+            }
+        return off;
+    };
+    const double off = between(as, far), wrong = between(as, other);
+    MESSAGE("a picture differs by " << off << ", and one of half a round on by " << wrong);
+    CHECK(off < wrong * 0.7);
+    // One that changes its clip is drawn as it is until it has.
+    std::string error;
+    for (const scene::EntityId e : p.scene.all())
+        if (p.scene.has<scene::Animator3D>(e)) CHECK(p.animators.play(p.scene, e, "Idle", 0.5f, error));
+    p.animators.update(p.scene, 1.0f / 60.0f);
+    p.gather(false);
+    (void)draw(64);
+    CHECK(p.r.renderer.stats().farPictures == 0);
+    for (int i = 0; i < 40; ++i) p.animators.update(p.scene, 1.0f / 60.0f);
+    p.gather(false);
+    (void)draw(64);
+    CHECK(p.r.renderer.stats().farPictures > 30);
 }

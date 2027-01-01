@@ -128,6 +128,7 @@ private:
         float pixel = 0.0f; // how many world units the allowed error is, one unit away; in a flat view, everywhere
         bool flat = false;
         float far = 0.0f; // and how many units what's drawn as a picture is wide and high at most (D-464), as `pixel`
+        float farPosed = 1.0f; // times `far`, for an animated one
     } m_detail;
     u32 levelOf(const DrawItem& item, const GpuMesh& mesh) const;
 

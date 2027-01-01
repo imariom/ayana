@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cfloat>
 #include <cmath>
@@ -169,6 +170,24 @@ Skinning skinning(const Rig& rig, std::span<const mat4> places) {
 
 // --- Decals on the skin (D-460) ---
 
+render::ClipMoments momentsOf(const Rig& rig, const assets::ModelClip& clip, bool loop) {
+    static std::atomic<u64> ids{0};
+    render::ClipMoments m;
+    m.id = ++ids;
+    m.loop = loop;
+    m.count = static_cast<u32>(std::clamp(std::lround(clip.seconds * 24.0f), 1l, 24l));
+    m.joints = static_cast<u32>(rig.joints.size());
+    for (u32 i = 0; i < m.count; ++i) {
+        Pose p = restPose(rig);
+        sampleClip(clip, clip.seconds * static_cast<float>(i) / static_cast<float>(loop ? m.count : std::max(m.count - 1, 1u)), p);
+        const Skinning s = skinning(rig, nodePlaces(rig, p));
+        m.places.insert(m.places.end(), s.joints.begin(), s.joints.end());
+        m.boxMin = i == 0 ? s.boxMin : math::min(m.boxMin, s.boxMin);
+        m.boxMax = i == 0 ? s.boxMax : math::max(m.boxMax, s.boxMax);
+    }
+    return m;
+}
+
 OnSkin onSkin(const Scene& scene, EntityId decal) {
     const auto animated = [&](EntityId e) {
         const MeshRenderer* m = scene.get<MeshRenderer>(e);
@@ -304,6 +323,7 @@ void lookToward(const Rig& rig, Pose& pose, i32 joint, vec3 target, float weight
 // --- The system ---
 
 void AnimatorSystem3D::invalidate(std::string_view path) {
+    m_moments.clear();
     if (path.empty()) {
         m_rigs.clear();
         m_animators.clear();
@@ -448,6 +468,8 @@ float shortWay(float angle) { return std::remainder(angle, math::kTwoPi); }
 } // namespace
 
 void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& rig, float dt, std::vector<Event>& events) {
+    a.onlyClip = -1;
+    const bool only = a.shown.empty() && a.aims.empty() && !a.rootMotion;
     // While a timeline shows another clip all the way (D-365), its own waits.
     const std::vector<Animator3D::Shown> held = std::exchange(a.shown, {});
     const float passing = dt;
@@ -596,7 +618,16 @@ void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& 
         }
     }
 
-    if (FootPlacement* feet = scene.get<FootPlacement>(e); feet && feet->enabled) placeFeet(scene, e, *feet, rig, out, passing);
+    if (only && a.runs.size() == 1 && a.runs[0].tracks.size() == 1) {
+        const Animator3D::Track& t = a.runs[0].tracks[0];
+        const Mix mix = mixOf(rig, a, ctrl ? &ctrl->states : nullptr, t.name);
+        if (const assets::ModelClip* clip = mix.clip[1] && mix.second > 0.98f ? mix.clip[1] : mix.clip[1] && mix.second > 0.02f ? nullptr : mix.clip[0]; clip && t.part >= 1.0f) {
+            a.onlyClip = static_cast<i32>(clip - rig.clips.data());
+            a.onlyPhase = t.phase;
+            a.onlyLoop = mix.loop;
+        }
+    }
+    if (FootPlacement* feet = scene.get<FootPlacement>(e); feet && feet->enabled) a.onlyClip = -1, placeFeet(scene, e, *feet, rig, out, passing);
     if (!a.aims.empty()) {
         const mat4 toModel = math::inverse(scene.worldMatrix(e));
         for (const Animator3D::Aim& aim : a.aims) {
@@ -704,7 +735,10 @@ const Rig* AnimatorSystem3D::ready(Scene& scene, EntityId e) {
 
 void AnimatorSystem3D::show(Scene& scene, EntityId e) {
     std::vector<Event> ignored;
-    if (const Rig* r = ready(scene, e)) pose(scene, e, *scene.get<Animator3D>(e), *r, 0.0f, ignored);
+    if (const Rig* r = ready(scene, e)) {
+        scene.get<Animator3D>(e)->moments = nullptr;
+        pose(scene, e, *scene.get<Animator3D>(e), *r, 0.0f, ignored);
+    }
 }
 
 std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, float dt) {
@@ -725,6 +759,7 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
         const Rig* r = ready(scene, e);
         if (!r) continue;
         Animator3D* a = scene.get<Animator3D>(e);
+        a->moments = nullptr;
         if (MotionMatcher* m = scene.get<MotionMatcher>(e); m && m->enabled && a->shown.empty() && match(scene, e, *a, *m, *r, dt)) continue;
         if (!a->rootMotion && a->aims.empty() && !scene.get<FootPlacement>(e)) {
             if (!a->animator.empty()) start(*a);
@@ -737,6 +772,22 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
         for (u32 i = begin; i < end; ++i) pose(scene, own[i].entity, *own[i].animator, *own[i].rig, dt, own[i].events);
     });
     for (Own& o : own) events.insert(events.end(), std::make_move_iterator(o.events.begin()), std::make_move_iterator(o.events.end()));
+    bool pictures = false; // whether far ones may be (D-464)
+    if (scene.world().count<PostProcessing3D>() > 0)
+        for (const EntityId e : scene.all())
+            if (const PostProcessing3D* p = scene.get<PostProcessing3D>(e); p && p->enabled && p->farPictures > 0.0f) pictures = true;
+    for (const Own& o : own) {
+        Animator3D& a = *o.animator;
+        if (!pictures || a.onlyClip < 0) {
+            a.moments = nullptr;
+            continue;
+        }
+        auto& clips = m_moments[o.rig];
+        clips.resize(o.rig->clips.size());
+        auto& m = clips[static_cast<usize>(a.onlyClip)][a.onlyLoop ? 1 : 0];
+        if (!m) m = std::make_shared<const render::ClipMoments>(momentsOf(*o.rig, o.rig->clips[static_cast<usize>(a.onlyClip)], a.onlyLoop));
+        a.moments = m;
+    }
     followJoints(scene);
     stickDecals(scene, true);
     return events;
