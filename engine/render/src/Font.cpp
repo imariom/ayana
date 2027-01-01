@@ -56,6 +56,8 @@ struct Font::Info {
     stbtt_fontinfo font{};
     u32 numGlyphs = 0;
     std::vector<u8> badGlyph; // TrueType glyphs that failed the check: drawn as nothing
+    bool outlines = true;     // false: pictures only
+    bool colored = false;
     std::once_flag shaping;
     hb_font_t* shaper = nullptr; // made when it's first needed
     ~Info() {
@@ -122,12 +124,13 @@ struct Span {
 };
 
 struct FontTables {
-    Span cmap, head, hhea, hmtx, maxp, loca, glyf, kern, gpos, cff;
+    Span cmap, head, hhea, hmtx, maxp, loca, glyf, kern, gpos, cff, pictures; // the last: glyphs as PNG (CBDT, sbix)
 };
 
 class FontChecker {
 public:
     FontChecker(u8* data, usize size) : m_data(data), m_size(size) {}
+    bool colored() const { return m_colored; } // may have emoji
 
     // The face's tables, each inside the file; false (with `why`) if the container itself is broken.
     bool tables(u32 fontstart, FontTables& t, std::string& why) {
@@ -142,7 +145,8 @@ public:
             const auto is = [&](const char* tag) { return std::memcmp(m_data + rec, tag, 4) == 0; };
             Span* slot = is("cmap") ? &t.cmap : is("head") ? &t.head : is("hhea") ? &t.hhea : is("hmtx") ? &t.hmtx
                        : is("maxp") ? &t.maxp : is("loca") ? &t.loca : is("glyf") ? &t.glyf : is("kern") ? &t.kern
-                       : is("GPOS") ? &t.gpos : is("CFF ") ? &t.cff : nullptr;
+                       : is("GPOS") ? &t.gpos : is("CFF ") ? &t.cff : is("CBDT") || is("sbix") ? &t.pictures : nullptr;
+            if (is("COLR") || is("CBDT") || is("sbix")) m_colored = true;
             if (slot && !*slot) *slot = span; // the first of a duplicated tag, as stb's lookup finds it
         }
         return true;
@@ -173,8 +177,8 @@ public:
                 if (at < previous || at > t.glyf.len) return fail(why, "the glyph locations are out of order");
                 previous = at;
             }
-        } else if (!t.cff) {
-            return fail(why, "the font has neither TrueType (glyf) nor CFF outlines");
+        } else if (!t.cff && !t.pictures) {
+            return fail(why, "the font has neither TrueType (glyf) nor CFF outlines, nor pictures");
         }
         return true;
     }
@@ -291,6 +295,7 @@ public:
 
 private:
     u8* m_data;
+    bool m_colored = false;
     usize m_size;
 
     u16 u16at(u64 at) const { return readU16(m_data + at); }
@@ -446,7 +451,7 @@ bool initFont(stbtt_fontinfo* info, u8* data, u32 fontstart, const FontTables& t
     info->vhea = info->vmtx = 0;
     info->kern = static_cast<int>(t.kern.off);
     info->gpos = static_cast<int>(t.gpos.off);
-    if (!t.glyf) {
+    if (!t.glyf && t.cff) {
         stbtt__buf b, topdict, topdictidx;
         stbtt_uint32 cstype = 2, charstrings = 0, fdarrayoff = 0, fdselectoff = 0;
         info->fontdicts = stbtt__new_buf(nullptr, 0);
@@ -621,6 +626,8 @@ std::shared_ptr<const Font> Font::fromMemory(std::vector<u8> data, std::string* 
     if (!check.positioningTable(tables)) tables.gpos = {};
     if (tables.glyf) check.glyphs(tables, font->m_info->numGlyphs, font->m_info->badGlyph);
     if (!initFont(&font->m_info->font, font->m_data.data(), offset, tables)) return refuse("its CFF outlines can't be read");
+    font->m_info->outlines = tables.glyf || tables.cff;
+    font->m_info->colored = check.colored() && hasColorGlyphs(font->shaper());
     const FontFace face = describeFace(src, offset, 0);
     font->m_fsType = face.fsType;
     font->m_family = face.family;
@@ -667,9 +674,13 @@ hb_font_t* Font::shaper() const {
     return m_info->shaper;
 }
 
+bool Font::colored() const { return m_info->colored; }
+
 Font::Bitmap Font::rasterize(u32 glyph, float px) const {
     Bitmap b;
     if (glyph >= m_info->numGlyphs || (!m_info->badGlyph.empty() && m_info->badGlyph[glyph])) return b;
+    if (m_info->colored) b = colorGlyph(shaper(), glyph, px);
+    if (!b.rgba.empty() || !m_info->outlines) return b;
     const float scale = stbtt_ScaleForMappingEmToPixels(&m_info->font, px);
     int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     stbtt_GetGlyphBitmapBox(&m_info->font, static_cast<int>(glyph), scale, scale, &x0, &y0, &x1, &y1);

@@ -8,6 +8,7 @@ A cabin in the hills, where a day takes four minutes and the weather changes by 
 * **Under the porch it stays dry.** Whatever casts shadows is a roof: neither rain nor snow falls below it, and the ground there isn't wet or white.
 * **The lamps** are lit by `Scripts/lamp.lua`, when `Daylight` is low or it pours.
 * **The sound of the rain** is as loud as `Raining` says, and thunder follows when `Flash` jumps up, a little later, as it's further away.
+* **Tracks in the snow** (D-445): press **7**, wait until the ground is white, and walk. The Weather object's Track Depth is 0.1. Wait longer, and the snow fills them.
 * **The explorer** doesn't get white in the snow: weather stays off animated characters, as decals do.
 
 It's written by `tools/samples/gen_lookout.py`; the `sample_lookout` test checks the files are what it writes, that the explorer walks, and that it rains.

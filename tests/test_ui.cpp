@@ -1345,6 +1345,52 @@ TEST_CASE("ui: right-to-left text: its font is found, and a text field's caret, 
     CHECK(world.ui[0].rect.x + world.ui[0].rect.z == doctest::Approx(300));
 }
 
+TEST_CASE("ui: emoji keep their colors, with a shadow of their shape; the arrows and Backspace take a whole one") {
+    Project p;
+    std::filesystem::copy_file(std::string(AYANA_SOURCE_DIR) + "/tests/fonts/NotoColorEmoji-Few.ttf", p.dir / "Fonts" / "Emoji.ttf"); // before Inter by name
+    REQUIRE(p.db.open(p.dir));
+    render::FontCache fonts;
+    fonts.init(nullptr, &p.db);
+    std::filesystem::rename(p.dir / "Fonts" / "Inter-Regular.ttf", p.dir / "Fonts" / "Text.ttf");
+    REQUIRE(p.db.open(p.dir));
+    REQUIRE(fonts.defaultFont());
+    CHECK(fonts.defaultFont()->font->family() == "Inter"); // not the emoji
+    CHECK(fonts.fontsFor(*fonts.defaultFont(), "123").size() == 1);
+    CHECK(fonts.fontsFor(*fonts.defaultFont(), "1\uFE0F\u20E3").size() == 2);
+    Scene s;
+    const EntityId canvas = s.create("Canvas");
+    UiCanvas c;
+    c.scaleMode = UiScaleMode::ConstantPixels;
+    s.set(canvas, c);
+    const EntityId label = s.create("Label", canvas);
+    s.set(label, rect({0, 0}, {0, 0}, {0, 0}, {100, 100}, {200, 40}));
+    UiText t;
+    t.size = 20;
+    t.text = "a\U0001F34E";
+    t.color = {1, 0, 0, 0.5f};
+    t.shadowColor = {0, 0, 1, 1};
+    s.set(label, t);
+    render::RenderWorld world;
+    updateUi(s, {800, 600}, &world, nullptr, &fonts);
+    REQUIRE(world.ui.size() == 4); // two shadows, then the letter and the apple
+    CHECK(world.ui[1].color.z == doctest::Approx(1));
+    CHECK(world.ui[1].color.x == doctest::Approx(0));
+    CHECK(world.ui[2].color.y == doctest::Approx(0));
+    CHECK(near(world.ui[3].color, {1, 1, 1, 0.5f})); // not tinted, but as see-through as the text
+
+    UiTextInput input;
+    input.text = "x\U0001F469\u200D\U0001F680";
+    input.editing = true;
+    input.caret = input.anchor = 1;
+    s.set<UiButton>(label);
+    s.set(label, input);
+    UiTextInput& ti = *s.get<UiTextInput>(label);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.right = true; }));
+    CHECK(ti.caret == 4);
+    updateUiInput(s, editKeys([](UiInput::Edit& e) { e.backspace = true; }));
+    CHECK(ti.text == "x");
+}
+
 TEST_CASE("ui: a text field's caret keeps to what's typed when the player asked for larger text") {
     Project p;
     render::FontCache fonts;

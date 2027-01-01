@@ -4150,6 +4150,59 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-445 Tracks in the snow (2027-01-01, TODO 9.3 a; follows D-369)
+
+* **Weather and Time's Track Depth,** 0 by default: how deep the snow gives way. **Track Time** says how many seconds of the heaviest snow fill a track. Tracks stay while none falls, and go when the snow has melted.
+* **Characters leave footprints,** by how far they've walked and as large as they're tall; only while they stand on the ground. What has a Rigidbody 3D and a Box, Sphere or Capsule leaves the furrow of its own underside. What stands still leaves none.
+  Nothing has to be set up on them.
+* **Nobody asks how high the ground is.** A map from above, 64 units wide at 32 points a unit, keeps for each place how high the lowest thing was that went over it, and when. The shader compares that with the height of what it draws. So it works on
+  a Terrain, a model and a cube alike, and a track on a bridge doesn't show on the road below.
+* **Nothing fades by itself:** a point keeps the time it was pressed, counted in how much snow has fallen since. So the map is only written where something moves.
+* **The map goes along with the camera,** a little ahead of it. Tracks more than about 30 units from its middle are forgotten.
+* **Only a look:** the snow's normals and shade change, not the ground's shape. The map takes 16 MB of memory and as much of the GPU's, while there are tracks.
+* **Cost** on an M5 at 1920 x 1080: 0.26 ms of the GPU with tracks on all of the ground in sight. Nothing at 0.
+* It uses the pixel worlds' way of copying only the parts that changed (D-298).
+* Not done: footprints placed by the feet of an animation, tracks in mud and sand, tracks of Convex and Mesh colliders, snow with a thickness.
+
+## D-444 Fluids that meet colliders, and keep their depth (2027-01-01, TODO 9.2 b; follows D-294)
+
+* **Fluid's Meets Colliders,** off by default. The water then flows around and rests on what has a Collider 3D in its basin: a Box, a Sphere or a Capsule, still or moving, up to 64 of them (the nearest to its middle). Triggers aren't met, nor are Convex,
+  Mesh and Terrain colliders: a cup is made of boxes.
+* **The basin is where the water can be,** as before. For water that runs over a floor, make it as large as the place. What only touches its edge, such as the walls built around it, isn't met: the basin keeps the water off it, and drops would stand on
+  its rim.
+* **Nothing goes through a thin or a moving wall.** Each solid is kept with where it was a frame ago, and a particle's way is followed in the solid's own space, so it stops at the face it came to and slides along it. A wall 0.02 thick holds. What moves
+  pushes the water: a bucket carries it, and tips it out. Water doesn't push back.
+* **Fixed: water sank into one flat layer.** One step of four rounds a frame couldn't carry a deep basin's weight, so 50,000 particles ended at the height of the floor. D-294's "settled, its top 0.47 above its floor" had measured the last drops
+  still falling. Now each frame has steps of about 1/180 s (4 at most) with two rounds each, and they settle 0.57 deep, where filling it exactly would be 0.58. Existing fluids stand deeper than they did. The renderer's numbers have the average height
+  now, which the tests check.
+* **Cost** on an M5, Release, 50,000 particles: 3.8 ms a frame to move them (3.2 ms before the fix, measured the same way), 3.9 ms with 8 colliders, 5.4 ms with 64.
+* Not done: Convex, Mesh and Terrain colliders, and bodies that float in a Fluid.
+
+## D-443 Foam on water (2026-12-31, TODO 9.2 a; follows D-294)
+
+* **Water 3D's Foam,** 0 by default, so existing lakes look as they did. **Foam Width** says how far it reaches from a shore, and **Foam Time** how long it stays behind what moves.
+* **Three places have it.** Around a collider that comes out of the water, found on the water's own grid; along any other shore, a landscape's or a model's, where the early depth pass shows something close below the surface; and where something went in,
+  out or across, kept on the grid and fading.
+* **Only boxes, balls and capsules** count as standing in the water. Other shapes are taken for boxes there, so a landscape's would be foam all over; its shore comes from the depth instead.
+* **The pattern is made in the shader,** bubbles of two sizes that drift, and evens out far away. There's no texture to choose. Foam hides what's under it and is rough.
+* The depth is of what's seen on the screen: something in front of the water at a shore can hide a little of its foam's edge. Reflection probes show only the foam of the grid.
+* **Water with foam doesn't glow:** its two settings use the place of the glow in the object's data. Lava keeps its glow with Foam at 0.
+* **Cost** on an M5, water filling a 2560 x 1440 view: about 0.5 ms on the GPU, 0.15 of it the early depth, which many games draw already; 0.3 to 0.5 ms on the CPU for a grid of 128 x 128. Nothing at 0.
+* Not done: spray, and foam on a Fluid.
+
+## D-442 Emoji in color (2026-12-31, TODO 9.1; follows D-441)
+
+* **The game brings the font.** None is bundled: a whole one is 5 to 10 MB. Any font in Assets that has emoji is found, as for other scripts.
+* **Both ways fonts keep them:** shapes with colors and gradients (COLR, versions 0 and 1), painted at the text's size by HarfBuzz's own rasterizer, and PNG pictures (CBDT, sbix), scaled. SVG in fonts isn't read. A font of pictures alone, without outlines,
+  is accepted now.
+* **Pages of their own in the glyph atlas,** in sRGB with alpha. Letters keep theirs, so text without emoji costs what it did.
+* **The text's color doesn't tint them,** but its alpha fades them. A shadow and an outline are drawn from the emoji's shape, in their own colors.
+* **Which font:** a character comes from a font of letters where one has it, as emoji fonts have digits too. U+FE0F after a character asks for the emoji and U+FE0E for the text's look, as Unicode says. The project's default font is never the emoji one
+  if there's another.
+* **One emoji, one step:** flags, skin tones, keycaps and people joined with U+200D are one glyph when the font has it. The caret, Delete and Backspace take them whole.
+* **Every game is 1.2 MB larger** for HarfBuzz and its rasterizer: 24.6 MB on disk for Meadow Dash, 36.4 for The Lost Gate. The limits of D-276 are 20% over that again. Building it for size would save 0.16 MB of it, at the cost of speed.
+* Tests and Market Day use a few emoji cut out of Noto Color Emoji (OFL) with hb-subset: 57 KB. The editor's own fields don't show emoji in color.
+
 ## D-441 Text in every script (2026-12-31, TODO 9.1; follows D-101, D-111, D-191)
 
 * **Two libraries, both in the player:** HarfBuzz (which glyphs, and where; MIT, old style) and SheenBidi (which way each part runs, Unicode's bidirectional algorithm; Apache-2.0). HarfBuzz is built as one file without what isn't used:
@@ -6127,7 +6180,7 @@ The old note that the SVGs avoid filters no longer holds, and programs that igno
   shaded from the normals of the blurred distances (the sun, the sky in it by Fresnel, the water's color) over the
   scene, which hides it where the scene's depth is nearer (the scene pass keeps its depth when there are fluids).
 * **Measured** on an Apple M5, Release, 1280 x 720: 50,000 particles poured into a basin, 4.6 ms a frame to move them and
-  3.2 ms to draw their surface. All of them end in the basin, settled, its top 0.47 above its floor (the renderer
+  3.2 ms to draw their surface. All of them end in the basin. (It said "settled, its top 0.47 above its floor"; they weren't, see D-444.) (The renderer
   reports how many, how many are in their basin, and the highest and lowest, a few frames late).
 * Tested: the lake is still until something goes in, waves spread from there and die down, and it's drawn see-through
   (no GPU); a pour of 6,000 stays in its basin, on its floor, below its rim, and shows in its color (Metal and Vulkan).

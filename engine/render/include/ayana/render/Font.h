@@ -44,8 +44,10 @@ public:
         i32 width = 0, height = 0;
         i32 left = 0, top = 0;   // offset of the bitmap's top-left from the pen at the baseline (y down)
         std::vector<u8> coverage; // width * height, 0..255
+        std::vector<u8> rgba;     // instead, for a glyph in its own colors: four times that, sRGB, alpha not multiplied in
     };
     Bitmap rasterize(u32 glyph, float px) const;
+    bool colored() const; // has emoji, or other glyphs in their own colors (D-442)
 
     // The OS/2 table's fsType: 0 = installable (may be embedded), bit 1 = restricted (may not be embedded),
     // bit 2 = preview & print, bit 3 = editable; bit 9 = bitmap embedding only. Absent: 0.
@@ -97,10 +99,10 @@ enum class Embedding : u8 { Installable, Editable, PreviewAndPrint, Restricted }
 Embedding embeddingOf(u16 fsType);
 const char* toString(Embedding e);
 
-// The next code point of UTF-8 text (advancing `i`); invalid bytes become U+FFFD.
-// Whether `c` belongs to the character before it: an accent, a vowel sign, a joiner. Carets pass both at once.
-bool joinsPrevious(char32_t c);
+// Whether character `i` belongs to the one before it: an accent, a vowel sign, the rest of an emoji. Carets pass both at once.
+bool joinsPrevious(std::span<const char32_t> text, usize i);
 
+// The next code point of UTF-8 text (advancing `i`); invalid bytes become U+FFFD.
 char32_t nextCodepoint(std::string_view text, usize& i);
 
 AYANA_ENUM()

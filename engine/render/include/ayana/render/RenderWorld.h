@@ -58,6 +58,7 @@ struct DrawItem {
     math::vec4 uvRect{0, 0, 1, 1};
     bool pixelated = true;
     bool faceCamera = false;
+    math::vec2 foam{}; // water's (D-443): how much, and how far from a shore; its uv are ClothDraw::foamAt
     bool thin = false; // a sheet, a cloth (D-292): global illumination doesn't take it for a solid block
     // A mesh made while the game runs (a broken object's piece, D-293), uploaded the first time it's seen and kept by
     // `shapeKey` while it's drawn; it must stay as it is while it has that key. Used when there's no gpuMesh.
@@ -211,9 +212,21 @@ struct ClothDraw {
     Material material;
     bool castsShadow = true;
     float opacity = 1.0f; // below 1: see-through (water, D-294)
+    // Water's foam (D-443): how much, how far from a shore, and for each point what was left there and how near something is that stands in it (0 to 1).
+    float foam = 0.0f, foamWidth = 0.5f;
+    std::vector<math::vec2> foamAt;
 };
 
 // Fluid particles (TODO 4.19, D-294): kept on the GPU by `id`, moved there; `emit` start this frame at the spout.
+// Something solid that a fluid meets (D-444): a box, or a capsule along its own Y (a ball is one without a length).
+struct FluidSolid {
+    static constexpr usize kMost = 64;
+    u64 id = 0;
+    math::vec4 toLocal[3]{}; // the world to its own space, without a scale: each row's axis, and in w how far along it the world's middle is
+    math::vec3 half{};       // a box: half its size; a capsule: y, half the line its ends are around
+    float radius = 0.0f;     // a capsule's; 0: a box
+};
+
 struct FluidDraw {
     u64 id = 0;
     u32 generation = 0; // changed: it starts again, empty
@@ -225,6 +238,7 @@ struct FluidDraw {
     float radius = 0.03f;
     float dt = 0.0f;
     math::vec3 color{0.2f, 0.45f, 0.65f};
+    std::vector<FluidSolid> solids; // what it meets, kMost at most
 };
 
 // A simulated pixel world (TODO 4.23, D-298): its cells' colors, kept on the GPU by `id` as one texture, and the chunks
@@ -294,6 +308,11 @@ struct WeatherDraw {
     float wet = 0.0f, white = 0.0f, rain = 0.0f, snow = 0.0f, stars = 0.0f;
     math::vec3 rainWay{0, -13, 0}, snowWay{0, -1.4f, 0};  // units a second
     math::vec3 rainCome{}, snowCome{};                    // how far it has fallen, around the box
+    // Tracks in the snow (D-445): the ground around `tracksMiddle` (x, z), 32 points a unit, each at its place in the world around the picture's sides. A pixel's
+    // lower half is how high the lowest thing was that went over it, in 1/1024 units around every 64; its upper half when, 1 to 65535 (0: nothing), 256 to a filling.
+    PixelWorldDraw tracks;
+    math::vec2 tracksMiddle{};
+    float trackDepth = 0.0f, trackTime = 0.0f; // units; what time it is now
     bool any() const { return wet > 0.0f || white > 0.0f || rain > 0.0f || snow > 0.0f; }
 };
 

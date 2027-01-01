@@ -114,7 +114,7 @@ def lamp(name, pos, reach):
 def scene() -> str:
     things = [
         entity("Main Camera", "  CameraComponent { mode Perspective fovYDegrees 48 farPlane 300 bloomStrength 0.3 }", script("follow"), pos=(1.2, 2.5, 10.4), rot=look(4, -8)),
-        entity("Weather", "  Weather { hour 9 dayLength 4 changeTime 6 soakTime 8 dryTime 25 noonHeight 48 sunTurn -35 }", script("weather")),
+        entity("Weather", "  Weather { hour 9 dayLength 4 changeTime 6 soakTime 8 dryTime 25 noonHeight 48 sunTurn -35 trackDepth 0.1 }", script("weather")),
         entity("Sun", "  Light { color (1 0.95 0.86) intensity 2.6 shadowDistance 45 }"),
         entity("Sky", "  Environment3D { clouds 0.25 fogDensity 0.004 sunShafts 0.5 }"),
         entity("Post Processing", "  PostProcessing3D { ambientOcclusion 1 screenReflections 0.8 autoExposure true autoRange 1.2 vignette 0.2 }"),

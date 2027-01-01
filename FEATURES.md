@@ -161,7 +161,7 @@ Last checked against the code on 2026-12-31.
 | World streaming | Worlds of cells that load around the player | D-288, [Expanse](docs/samples/expanse.md) | Simpler cells far away |
 | Terrain | Sculpted ground with four painted layers, collision and step sounds | D-367, [Highland](docs/samples/highland.md) | Caves and holes, more than four layers, changing it while playing |
 | Foliage | A hundred thousand plants that sway and bend away | D-368 | Plants on other things than a Terrain |
-| Weather and time of day | Rain, storms, snow, fog, wet ground, sunrise to night | D-369, [Lookout](docs/samples/lookout.md) | Weather in 2D; tracks in the snow; drops on windows |
+| Weather and time of day | Rain, storms, snow with tracks in it, fog, wet ground, sunrise to night | D-369, D-445, [Lookout](docs/samples/lookout.md) | Weather in 2D; drops on windows |
 | Procedural content | Forests, meadows, roads and fences placed by rules | D-296, [Countryside](docs/samples/countryside.md) | Keeping plants off roads |
 
 ## 3D: movement and effects
@@ -182,7 +182,7 @@ Last checked against the code on 2026-12-31.
 | GPU particles | Hundreds of thousands, bouncing off the scene | D-287 | Light from lamps; shadows |
 | Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |
-| Water and fluids | Lakes that ripple and liquid that pours | D-294, [Waterside](docs/samples/waterside.md) | Floating bodies; foam; fluids meeting colliders |
+| Water and fluids | Lakes that ripple, with foam at their shores and behind what moves, and liquid that pours, fills cups and tips out | D-294, D-443, D-444, [Waterside](docs/samples/waterside.md) | Floating bodies; spray; fluids meeting models and landscapes |
 | Hair | Tens of thousands of strands | D-295, [Breeze](docs/samples/breeze.md) | Shadows on and from hair; meeting the body |
 | Cutscenes | Cameras, movement, animation, sound and events on a timeline | D-365, [Threshold](docs/samples/threshold.md) | |
 
@@ -219,7 +219,7 @@ Last checked against the code on 2026-12-31.
 | Game UI | Text, images, buttons, toggles, sliders, bars, text inputs, scroll views, rows, columns and grids, each turned as you like | [docs/UI.md](docs/UI.md), D-440, [Market Day](docs/samples/market-day.md) | |
 | UI input | Mouse, one touch, keyboard and gamepad, with an on-screen keyboard | [docs/UI.md](docs/UI.md) | |
 | UI animation | Tweens that move, turn, scale, fade and tint, played on events | [docs/UI.md](docs/UI.md) | |
-| Several languages | Texts in a table, changed while playing; every script, from right to left too, with fonts found for what a font lacks | D-191, D-441, [Market Day](docs/samples/market-day.md) | Color emoji; Thai, Lao and Khmer wrap only at spaces |
+| Several languages | Texts in a table, changed while playing; every script, from right to left too, with fonts found for what a font lacks; emoji in color | D-191, D-441, D-442, [Market Day](docs/samples/market-day.md) | Thai, Lao and Khmer wrap only at spaces |
 | Sounds and music | Volume groups, crossfades and streaming | D-185 | |
 | Placed sound | In 2D and 3D, with distance and pan | D-209 | |
 | Sound with space | Walls that muffle, and rooms that echo | D-366, [Hollow](docs/samples/hollow.md) | Sound around corners; different wall materials |

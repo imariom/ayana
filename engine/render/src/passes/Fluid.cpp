@@ -4,6 +4,7 @@
 #include <ayana/shaders/fluid_surface.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <vector>
@@ -19,16 +20,28 @@ struct alignas(16) SimUniforms {
     vec4 low, high, spout, pour, cell;
     u32 counts[4];
     u32 grid[4];
-    vec4 tune;
+    vec4 tune, frame;
     u32 flags[4];
 };
-static_assert(sizeof(SimUniforms) == 144);
+static_assert(sizeof(SimUniforms) == 160);
+
+struct alignas(16) SolidUniform {
+    vec4 now[3], before[3];
+    vec4 shape; // half its size, and a capsule's radius
+};
+struct alignas(16) SolidsUniforms {
+    SolidUniform solids[FluidSolid::kMost];
+};
+static_assert(sizeof(SolidsUniforms) == 112 * FluidSolid::kMost);
 
 struct alignas(16) SurfaceUniforms {
     vec4 look, blur, size;
 };
 
-constexpr int kSubsteps = 1, kIterations = 4;
+// Short steps hold water up better than many rounds do (Macklin and others, "Small Steps in Physics Simulation", 2019): with one step of four rounds a deep
+// basin sank into a flat layer (D-444). A step is about 1/180 of a second.
+constexpr int kMostSubsteps = 4, kIterations = 2;
+int substepsFor(float dt) { return std::clamp(static_cast<int>(std::ceil(dt * 180.0f - 0.01f)), 1, kMostSubsteps); }
 constexpr u32 kMaxCells = 1024u * 256u; // what the scan's one group can sum
 constexpr float kPi = 3.14159265f;
 
@@ -71,6 +84,7 @@ FluidPass::FluidPass(Context& ctx) : m_ctx(ctx) {
     const auto c = ShaderStage::Compute;
     std::vector<rhi::DescriptorBinding> sim = {{0, DescriptorType::UniformBufferDynamic, c}};
     for (u32 b = 1; b <= 11; ++b) sim.push_back({b, DescriptorType::StorageBuffer, c, true});
+    sim.push_back({12, DescriptorType::UniformBufferDynamic, c});
     m_simLayout = d.createDescriptorSetLayout({sim});
     const auto g = ShaderStage::Vertex | ShaderStage::Fragment;
     const rhi::DescriptorBinding surface[] = {{0, DescriptorType::UniformBufferDynamic, g}, {1, DescriptorType::UniformBufferDynamic, g},
@@ -169,7 +183,7 @@ FluidPass::State& FluidPass::stateOf(const FluidDraw& f) {
     s.lambdas = make(u64{s.max} * 4, "FluidLambdas");
     s.deltas = make(u64{s.max} * 16, "FluidDeltas");
     s.ordered = make(u64{s.max} * 16, "FluidOrdered");
-    const std::vector<u32> none(4 * rhi::kMaxFramesInFlight, 0);
+    const std::vector<u32> none(8 * rhi::kMaxFramesInFlight, 0);
     s.stats = d.createBuffer({.size = none.size() * 4, .usage = rhi::BufferUsage::Storage, .memory = rhi::MemoryType::Readback, .initialData = none.data(), .debugName = "FluidStats"});
     s.simSet = d.createDescriptorSet(m_simLayout);
     const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(SimUniforms)),
@@ -183,7 +197,8 @@ FluidPass::State& FluidPass::stateOf(const FluidDraw& f) {
                                            {.binding = 8, .buffer = s.lambdas},
                                            {.binding = 9, .buffer = s.deltas},
                                            {.binding = 10, .buffer = s.stats},
-                                           {.binding = 11, .buffer = s.ordered}};
+                                           {.binding = 11, .buffer = s.ordered},
+                                           m_ctx.uniformWrite(12, sizeof(SolidsUniforms))};
     d.updateDescriptorSet(s.simSet, writes);
     return s;
 }
@@ -205,7 +220,8 @@ void FluidPass::simulate(PassList& passes, const RenderWorld& world) {
     const u64 now = m_ctx.device.frameNumber();
     struct Work {
         State* s;
-        u32 offset, last, count, emit; // the uniforms of the sub-steps, and of the last
+        std::vector<std::array<u32, 2>> steps; // each sub-step's uniforms, and those of what it meets then
+        u32 count, emit;
         rhi::BufferHandle buffers[11];
     };
     std::vector<Work> work;
@@ -214,12 +230,13 @@ void FluidPass::simulate(PassList& passes, const RenderWorld& world) {
         State& s = stateOf(f);
         if (first) { // what the GPU said of this frame's slot, kMaxFramesInFlight frames ago
             first = false;
-            if (const auto* said = static_cast<const u32*>(m_ctx.device.mappedPointer(s.stats)); said && said[m_ctx.device.frameIndex() * 4 + 3] > 0) {
-                const u32* slot = said + m_ctx.device.frameIndex() * 4;
+            if (const auto* said = static_cast<const u32*>(m_ctx.device.mappedPointer(s.stats)); said && said[m_ctx.device.frameIndex() * 8 + 3] > 0) {
+                const u32* slot = said + m_ctx.device.frameIndex() * 8;
                 m_ctx.stats.fluidInside = slot[0];
                 m_ctx.stats.fluidTop = std::bit_cast<float>(slot[1]) - 1000.0f;
                 m_ctx.stats.fluidBottom = std::bit_cast<float>(slot[2]) - 1000.0f;
                 m_ctx.stats.fluidParticles = slot[3];
+                m_ctx.stats.fluidMiddle = static_cast<float>(slot[4]) / 1000.0f / static_cast<float>(slot[3]);
             }
         }
         if (s.simulated == now) continue;
@@ -238,7 +255,9 @@ void FluidPass::simulate(PassList& passes, const RenderWorld& world) {
         u.low = vec4(low, f.radius);
         u.high = vec4(high, t.rest);
         u.spout = vec4(f.spout, f.spoutRadius);
-        u.pour = vec4(f.velocity, std::min(f.dt, 1.0f / 30.0f) / static_cast<float>(kSubsteps));
+        const float seconds = std::min(f.dt, 1.0f / 30.0f);
+        const int substeps = substepsFor(seconds);
+        u.pour = vec4(f.velocity, seconds / static_cast<float>(substeps));
         u.cell = vec4(low - vec3(t.h), t.h);
         u.counts[0] = s.active;
         u.counts[1] = std::min(before, s.active);
@@ -249,17 +268,44 @@ void FluidPass::simulate(PassList& passes, const RenderWorld& world) {
         u.grid[2] = n[2];
         u.grid[3] = ++m_frameNumber;
         u.tune = {t.epsilon, 0.0f, 0.01f, -9.81f}; // no tensile term: its constant is for other units, and it pushed them apart
+        u.frame.x = seconds;
         u.flags[1] = m_ctx.device.frameIndex();
         u.flags[2] = std::bit_cast<u32>(f.rim);
-        const u32 steps = m_ctx.uniforms(u);
-        u.flags[0] = 1; // the last sub-step counts for the statistics
-        work.push_back({&s, steps, m_ctx.uniforms(u), s.active, u.counts[2],
-                        {s.position, s.predicted, s.velocity, s.cellCount, s.cellStart, s.sorted, s.placed, s.lambdas, s.deltas, s.stats, s.ordered}});
+        std::unordered_map<u64, FluidSolid> seen;
+        std::vector<FluidSolid> was; // where each was when the frame began
+        const usize many = std::min(f.solids.size(), FluidSolid::kMost);
+        for (usize k = 0; k < many; ++k) {
+            const FluidSolid& solid = f.solids[k];
+            const auto middle = [](const FluidSolid& o) { return -(o.toLocal[0].xyz() * o.toLocal[0].w + o.toLocal[1].xyz() * o.toLocal[1].w + o.toLocal[2].xyz() * o.toLocal[2].w); };
+            // One that jumped further than it could have moved is only where it is now, and sweeps nothing along.
+            const auto last = s.before.find(solid.id);
+            was.push_back(last != s.before.end() && length(middle(solid) - middle(last->second)) < 0.5f ? last->second : solid);
+            seen.emplace(solid.id, solid);
+        }
+        s.before = std::move(seen);
+        u.flags[3] = static_cast<u32>(many);
+        Work w{&s, {}, s.active, u.counts[2], {s.position, s.predicted, s.velocity, s.cellCount, s.cellStart, s.sorted, s.placed, s.lambdas, s.deltas, s.stats, s.ordered}};
+        for (int step = 0; step < substeps; ++step) {
+            // What it meets moves along with the sub-steps, in a straight line: a frame turns it by a few degrees at most.
+            SolidsUniforms met{};
+            const float from = static_cast<float>(step) / static_cast<float>(substeps), to = static_cast<float>(step + 1) / static_cast<float>(substeps);
+            for (usize k = 0; k < many; ++k) {
+                for (int a = 0; a < 3; ++a) {
+                    met.solids[k].before[a] = was[k].toLocal[a] * (1.0f - from) + f.solids[k].toLocal[a] * from;
+                    met.solids[k].now[a] = was[k].toLocal[a] * (1.0f - to) + f.solids[k].toLocal[a] * to;
+                }
+                met.solids[k].shape = vec4(f.solids[k].half, f.solids[k].radius);
+            }
+            u.flags[0] = step == substeps - 1; // the last one counts for the statistics
+            const u32 own = m_ctx.uniforms(u);
+            w.steps.push_back({own, many == 0 && step > 0 ? w.steps[0][1] : m_ctx.uniforms(met)});
+        }
+        work.push_back(std::move(w));
     }
     if (work.empty()) return;
     passes.add({.name = "Fluid", .color = {}, .depth = {}, .compute = true, .record = [this, work](rhi::CommandList& cmd) {
         for (const Work& w : work) {
-            u32 offsets[] = {w.offset};
+            std::array<u32, 2> offsets = w.steps.front();
             std::vector<rhi::BufferBarrier> all;
             for (const rhi::BufferHandle b : w.buffers) all.push_back({b, ResourceState::ShaderWrite, ResourceState::ShaderWrite});
             const auto run = [&](rhi::PipelineHandle p, u32 groups) {
@@ -271,8 +317,8 @@ void FluidPass::simulate(PassList& passes, const RenderWorld& world) {
             const u32 particles = (w.count + 63) / 64, cells = (w.s->cells + 63) / 64;
             run(m_stats, 1);
             if (w.emit > 0) run(m_emit, (w.emit + 63) / 64);
-            for (int step = 0; step < kSubsteps; ++step) {
-                if (step == kSubsteps - 1) offsets[0] = w.last;
+            for (const std::array<u32, 2>& step : w.steps) {
+                offsets = step;
                 run(m_predict, particles);
                 run(m_clear, cells);
                 run(m_count, particles);

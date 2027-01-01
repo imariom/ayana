@@ -126,3 +126,57 @@ TEST_CASE("weather: what it costs" * doctest::skip()) {
     r.world.weather = {.white = 1.0f, .snow = 0.8f};
     took("snow");
 }
+
+TEST_CASE("weather: tracks in the snow are darker than what's beside them, at their own height only, and fade (D-445)") {
+    Room r;
+    REQUIRE(r.ok);
+    yard(r);
+    r.world.weather.white = 1.0f;
+    const Picture fresh = r.run(2);
+    std::vector<u32> points(2048 * 2048, 0u), changed(32 * 32, 1u);
+    // A broad one across the open half, at the ground's height, made at time 100.
+    for (u32 z = 0; z < 48; ++z)
+        for (u32 x = 64; x < 160; ++x) points[z * 2048 + x] = 100u << 16;
+    render::WeatherDraw& w = r.world.weather;
+    w.tracks.id = 1;
+    w.tracks.width = w.tracks.height = 2048;
+    w.tracks.pixels = points.data();
+    w.tracks.chunkCounts = changed.data();
+    w.trackDepth = 0.1f;
+    w.trackTime = 100.0f;
+    const auto across = [&](const Picture& p, float x) { // the ground there, where it's seen
+        const math::vec4 at = r.camera.projection(1.0f) * r.camera.view() * math::vec4(x, 0, 0.75f, 1);
+        return light(p.at(at.x / at.w * 0.5f + 0.5f, 0.5f - at.y / at.w * 0.5f));
+    };
+    const Picture made = r.run(2);
+    CHECK(across(made, 3.5f) < across(fresh, 3.5f) - 10.0f);
+    CHECK(across(made, 6.5f) == doctest::Approx(across(fresh, 6.5f)).epsilon(0.02));
+    w.trackTime = 100.0f + 256.0f; // filled
+    CHECK(across(r.run(2), 3.5f) == doctest::Approx(across(fresh, 3.5f)).epsilon(0.02));
+    // Only the points that changed are copied: a chunk that says so, not one that doesn't.
+    w.trackTime = 100.0f;
+    for (u32& p : points)
+        if (p) p = 0;
+    CHECK(across(r.run(2), 3.5f) < across(fresh, 3.5f) - 10.0f);
+    for (u32& c : changed) ++c;
+    CHECK(across(r.run(2), 3.5f) == doctest::Approx(across(fresh, 3.5f)).epsilon(0.02));
+}
+
+TEST_CASE("weather: what tracks in the snow cost (D-445)" * doctest::skip()) {
+    Room r;
+    REQUIRE(r.ok);
+    yard(r);
+    r.world.weather.white = 1.0f;
+    double without = 0, with = 0;
+    r.run(60, 1920, 1080, &without);
+    const std::vector<u32> points(2048 * 2048, 100u << 16), changed(32 * 32, 1u);
+    render::WeatherDraw& w = r.world.weather;
+    w.tracks.id = 1;
+    w.tracks.width = w.tracks.height = 2048;
+    w.tracks.pixels = points.data();
+    w.tracks.chunkCounts = changed.data();
+    w.trackDepth = 0.1f;
+    w.trackTime = 100.0f;
+    r.run(60, 1920, 1080, &with);
+    MESSAGE("without " << without << " ms, with tracks all over " << with << " ms");
+}

@@ -172,7 +172,7 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
         return at;
     };
     // One character on or back, its accents with it (D-441).
-    const auto joined = [&](i32 at) { return at > 0 && at < static_cast<i32>(t.size()) && render::joinsPrevious(t[static_cast<usize>(at)]); };
+    const auto joined = [&](i32 at) { return at > 0 && render::joinsPrevious(t, static_cast<usize>(at)); };
     const auto before = [&](i32 at) {
         do --at;
         while (joined(at));
@@ -182,6 +182,10 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
         do ++at;
         while (joined(at));
         return at;
+    };
+    const auto emoji = [&](i32 at) { // whether one ends there
+        const i32 from = before(at);
+        return t[static_cast<usize>(from)] >= 0x1F000 || std::find(t.begin() + from, t.begin() + at, char32_t{0xFE0F}) != t.begin() + at;
     };
     const auto moveTo = [&](i32 at) {
         in.caret = std::clamp(at, 0, static_cast<i32>(t.size()));
@@ -211,7 +215,7 @@ bool editText(UiTextInput& in, const UiInput::Edit& k, UiFrame& out) {
     if (!k.typed.empty()) insert(k.typed);
     if (k.backspace) {
         if (lo() < hi()) erase(lo(), hi());
-        else if (in.caret > 0) erase(k.word ? wordLeft(in.caret) : in.caret - 1, in.caret);
+        else if (in.caret > 0) erase(k.word ? wordLeft(in.caret) : emoji(in.caret) ? before(in.caret) : in.caret - 1, in.caret); // an accent alone, but a whole emoji
     }
     if (k.del) {
         if (lo() < hi()) erase(lo(), hi());
@@ -832,27 +836,34 @@ struct Drawer {
         for (const render::TextLayout::Glyph& g : layout.glyphs)
             glyphs.push_back(&used[g.font]->atlas.glyph(*used[g.font]->font, g.glyph, style.size));
         const render::SpriteFilter filter = t.smooth ? render::SpriteFilter::Linear : render::SpriteFilter::Nearest;
-        const auto pass = [&](vec2 offset, vec4 color) {
-            for (usize i = 0; i < glyphs.size(); ++i) {
-                const render::AtlasGlyph& a = *glyphs[i];
+        // A shadow and an outline are of an emoji's shape, not its picture (D-442).
+        std::vector<const render::AtlasGlyph*> shapes;
+        if ((t.shadow && t.shadowColor.w > 0.0f) || (t.outline && t.outlineColor.w > 0.0f)) {
+            shapes = glyphs;
+            for (usize i = 0; i < shapes.size(); ++i)
+                if (const render::TextLayout::Glyph& g = layout.glyphs[i]; shapes[i]->color) shapes[i] = &used[g.font]->atlas.glyph(*used[g.font]->font, g.glyph, style.size, true);
+        }
+        const auto pass = [&](const std::vector<const render::AtlasGlyph*>& from, vec2 offset, vec4 color) {
+            for (usize i = 0; i < from.size(); ++i) {
+                const render::AtlasGlyph& a = *from[i];
                 if (!a.visible) continue;
                 const vec2 pen = layout.glyphs[i].pen;
                 // Whole pixels: the atlas glyph is rasterized at a whole-pixel origin.
                 const vec4 r{std::round(px.x + pen.x + offset.x) + a.offset.x,
                              std::round(px.y + pen.y + offset.y) + a.offset.y, a.size.x, a.size.y};
-                quad(fonts->page(*used[layout.glyphs[i].font], a.page), r, a.uv, color, filter);
+                quad(fonts->page(*used[layout.glyphs[i].font], a.page), r, a.uv, a.color ? vec4{1.0f, 1.0f, 1.0f, color.w} : color, filter);
             }
         };
-        if (t.shadow && t.shadowColor.w > 0.0f) pass(t.shadowOffset * scale, toLinear(t.shadowColor));
+        if (t.shadow && t.shadowColor.w > 0.0f) pass(shapes, t.shadowOffset * scale, toLinear(t.shadowColor));
         // The outline: the glyphs drawn around each one, eight ways.
         if (t.outline && t.outlineColor.w > 0.0f && t.outlineWidth > 0.0f) {
             const float w = std::max(1.0f, std::round(t.outlineWidth * scale));
             const vec4 col = toLinear(t.outlineColor);
             for (const vec2 d : {vec2{-1, 0}, vec2{1, 0}, vec2{0, -1}, vec2{0, 1}, vec2{-0.7071f, -0.7071f},
                                  vec2{0.7071f, -0.7071f}, vec2{-0.7071f, 0.7071f}, vec2{0.7071f, 0.7071f}})
-                pass(d * w, col);
+                pass(shapes, d * w, col);
         }
-        pass({}, toLinear(t.color));
+        pass(glyphs, {}, toLinear(t.color));
         clip = saved;
     }
 };

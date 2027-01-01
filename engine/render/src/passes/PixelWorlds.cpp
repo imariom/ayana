@@ -13,23 +13,23 @@ PixelWorlds::~PixelWorlds() {
     if (m_staging) m_ctx.device.destroy(m_staging);
 }
 
-void PixelWorlds::upload(PassList& passes, const RenderWorld& world) {
+void PixelWorlds::upload(PassList& passes, std::span<const PixelWorldDraw> worlds) {
     rhi::Device& d = m_ctx.device;
     for (auto it = m_states.begin(); it != m_states.end();) {
-        if (std::ranges::any_of(world.pixelWorlds, [&](const PixelWorldDraw& p) { return p.id == it->first; })) {
+        if (std::ranges::any_of(worlds, [&](const PixelWorldDraw& p) { return p.id == it->first; })) {
             ++it;
             continue;
         }
         if (it->second.texture) d.destroy(it->second.texture);
         it = m_states.erase(it);
     }
-    if (world.pixelWorlds.empty()) return;
+    if (worlds.empty()) return;
     if (const u64 frame = d.frameNumber(); frame != m_stagingFrame) {
         m_stagingFrame = frame;
         m_stagingHead = 0;
     }
     constexpr u32 kChunk = PixelWorldDraw::kChunk;
-    for (const PixelWorldDraw& p : world.pixelWorlds) {
+    for (const PixelWorldDraw& p : worlds) {
         if (!p.pixels || !p.chunkCounts || p.width == 0 || p.height == 0) continue;
         State& s = m_states[p.id];
         const u32 cx = (p.width + kChunk - 1) / kChunk, cy = (p.height + kChunk - 1) / kChunk;

@@ -2,6 +2,7 @@
 
 #include "Context.h"
 
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -15,7 +16,7 @@ public:
     ~PixelWorlds();
 
     // Copies what changed; adds the copy passes. Worlds gone since let go of their textures.
-    void upload(PassList& passes, const RenderWorld& world);
+    void upload(PassList& passes, std::span<const PixelWorldDraw> worlds);
     // Their textures, which the pass that draws them reads.
     std::vector<rhi::TextureHandle> textures() const;
     // The worlds as sprites, to draw with the others.

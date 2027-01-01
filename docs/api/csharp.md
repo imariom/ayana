@@ -988,6 +988,7 @@ Fluid particles (TODO 4.19, D-294): water poured from a spout into a basin, tens
 | `SpoutRadius` | `float` | get, set |  |
 | `PourVelocity` | `Vector3` | get, set |  |
 | `Color` | `Vector3` | get, set |  |
+| `Colliders` | `bool` | get, set |  |
 
 ### Foliage
 
@@ -1951,6 +1952,9 @@ A lake (TODO 4.19, D-294): a height field of water across the entity's X and Z, 
 | `Damping` | `float` | get, set |  |
 | `Push` | `float` | get, set |  |
 | `Opacity` | `float` | get, set |  |
+| `Foam` | `float` | get, set |  |
+| `FoamWidth` | `float` | get, set |  |
+| `FoamTime` | `float` | get, set |  |
 
 ### Weather
 
@@ -1970,6 +1974,8 @@ The time of day and the weather (TODO 5.18, D-369): it turns the sun, and change
 | `Lightning` | `bool` | get, set |  |
 | `WetGround` | `float` | get, set |  |
 | `SnowOnGround` | `float` | get, set |  |
+| `TrackDepth` | `float` | get, set |  |
+| `TrackTime` | `float` | get, set |  |
 | `SoakTime` | `float` | get, set |  |
 | `DryTime` | `float` | get, set |  |
 | `Daylight` | `float` | get |  |

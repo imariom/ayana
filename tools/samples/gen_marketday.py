@@ -178,6 +178,7 @@ SHOPPER = """-- The shopper: WASD or the arrows. It walks on the Navigation Mesh
 properties = { speed = 2.8 }
 
 local LIST = { "Green apples", "Bread", "Flowers", "Fish", "Cheese" }
+local PICTURES = { ["Green apples"] = "🍏", Bread = "🍞", Flowers = "💐", Fish = "🐟", Cheese = "🧀" } -- from the emoji font in Fonts (D-442)
 local map, stalls, bought, near, language = nil, nil, {}, nil, ""
 
 -- A stall's text in the player's language: "stall.red_apples" is its name, "call.red_apples" what its keeper calls.
@@ -187,7 +188,7 @@ local function say(what: string?, thing: string?) ui.set_text("Say", what and st
 
 local function show_list()
     local lines = {}
-    for _, thing in LIST do table.insert(lines, (bought[thing] and "✓  " or "○  ") .. text.get(key("stall", thing))) end
+    for _, thing in LIST do table.insert(lines, (bought[thing] and "✓  " or "○  ") .. PICTURES[thing] .. "  " .. text.get(key("stall", thing))) end
     ui.set_text("List", table.concat(lines, "\\n"))
 end
 
@@ -648,7 +649,7 @@ def main() -> None:
     for i, language in enumerate(("en", "ar", "hi")):
         s.file(f"Localization/{language}.strings", "".join(f"{key} = {said[i]}\n" for key, said in TEXTS.items()))
     s.font()
-    for font in ("NotoSansArabic-Regular.ttf", "NotoSansDevanagari-Regular.ttf", "Noto-OFL.txt"):  # for the characters that Inter doesn't have
+    for font in ("NotoSansArabic-Regular.ttf", "NotoSansDevanagari-Regular.ttf", "Noto-OFL.txt", "NotoColorEmoji-Few.ttf", "NotoColorEmoji-OFL.txt"):  # for the characters that Inter doesn't have
         with open(os.path.join(ROOT, "tests", "fonts", font), "rb") as fh:
             s.file(f"Fonts/{font}", fh.read())
     s.project()

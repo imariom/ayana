@@ -12,6 +12,7 @@
 #include "RayTracing.h"
 #include "Reflections.h"
 #include "Particles3D.h"
+#include "PixelWorlds.h"
 #include "VirtualGeometry.h"
 #include "Post.h"
 #include "ayana/render/Cascades.h"
@@ -144,6 +145,7 @@ private:
     Mist m_mist;              // light in the fog (D-359)
     rhi::DescriptorSetHandle m_mistSet; // for the sky
     Decals m_decals;                    // D-360
+    PixelWorlds m_tracks;               // the one picture of the tracks in the snow (D-445)
     rhi::TextureHandle m_mistSetFor;
     RayTracing m_rays;                  // D-385
     bool m_traced = false;
@@ -211,7 +213,7 @@ private:
         rhi::TextureHandle sky, local, open;
         rhi::BufferHandle views;
         rhi::TextureHandle probes, early, before; // for reflections
-        rhi::TextureHandle mist, decalPictures;
+        rhi::TextureHandle mist, decalPictures, tracks;
         rhi::BufferHandle decals, decalCells;
         rhi::AccelerationHandle traced;
         rhi::BufferHandle tracedObjects, tracedTriangles;

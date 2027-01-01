@@ -39,7 +39,7 @@ void emitText(render::RenderWorld& world, const std::string& text, vec4 color, v
         q.texture = fonts->page(*used[layout.glyphs[i].font], a.page);
         q.rect = {std::round(at.x + pen.x) + a.offset.x, std::round(at.y + pen.y) + a.offset.y, a.size.x, a.size.y};
         q.uv = a.uv;
-        q.color = color;
+        q.color = a.color ? vec4{1.0f, 1.0f, 1.0f, color.w} : color;
         q.filter = render::SpriteFilter::Linear;
         world.ui.push_back(q);
     }

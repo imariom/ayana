@@ -256,6 +256,7 @@ AYANA_ENUM()
 enum class WeatherKind : u8 { Clear, Cloudy, Overcast, Fog, Rain, Storm, Snow };
 
 // Where a Weather is while the game runs (Weather.h).
+class SnowTracks;
 struct WeatherState {
     struct Now {
         float clouds = 0.0f, dark = 0.0f; // how much of the sky they cover, and how much of the light they take
@@ -269,6 +270,7 @@ struct WeatherState {
     math::vec3 rainCome{}, snowCome{}; // how far it has fallen
     u32 seed = 7;
     bool started = false;
+    std::shared_ptr<SnowTracks> tracks; // while the game runs (D-445)
 };
 
 // The time of day and the weather (TODO 5.18, D-369): it turns the sun, and changes the light, the sky and the fog that the scene set. The first one counts. For 3D scenes.
@@ -298,6 +300,10 @@ struct Weather {
     float wetGround = 0.0f;
     AYANA_FIELD(DisplayName = "Snow on Ground", Min = 0, Max = 1, Step = 0.05, Tooltip = "At least this white, whatever the weather: in winter")
     float snowOnGround = 0.0f;
+    AYANA_FIELD(DisplayName = "Track Depth", Min = 0, Max = 1, Step = 0.01, Tooltip = "How deep what walks and rolls sinks into the snow, in units: characters leave footprints, bodies with a Rigidbody 3D furrows. 0: no tracks")
+    float trackDepth = 0.0f;
+    AYANA_FIELD(Advanced, DisplayName = "Track Time", Min = 1, Step = 5, Tooltip = "Seconds of the heaviest snow until a track is filled. It stays while no snow falls")
+    float trackTime = 60.0f;
     AYANA_FIELD(Advanced, DisplayName = "Soak Time", Min = 0, Step = 1, Tooltip = "Seconds of the heaviest rain or snow until the ground is wet, or white")
     float soakTime = 15.0f;
     AYANA_FIELD(Advanced, DisplayName = "Dry Time", Min = 0, Step = 1, Tooltip = "Seconds until it's dry again, or the snow has melted")
@@ -1677,9 +1683,15 @@ struct Water3D {
     render::Material material{.baseColor = {0.08f, 0.24f, 0.3f}, .metallic = 0.0f, .roughness = 0.06f};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of what's under it it hides")
     float opacity = 0.8f;
-    // Its surface (runtime): each point's height and how fast it moves, and how deep things were in it at each.
+    AYANA_FIELD(Min = 0, Max = 1, Step = 0.05, Tooltip = "White water along shores and around what stands in it, and behind what moves through it. 0: none")
+    float foam = 0.0f;
+    AYANA_FIELD(Min = 0.01, Max = 20, Step = 0.05, Tooltip = "How far foam reaches from a shore, in units")
+    float foamWidth = 0.6f;
+    AYANA_FIELD(Min = 0.1, Max = 30, Step = 0.1, Tooltip = "How long the foam behind what moves lasts, in seconds")
+    float foamTime = 3.0f;
+    // Its surface (runtime): each point's height and how fast it moves, how deep things were in it at each, and the foam left there.
     AYANA_IGNORE()
-    std::vector<float> heights, speeds, sunk;
+    std::vector<float> heights, speeds, sunk, left;
     AYANA_IGNORE()
     u32 grid = 0; // points along a side that those are for
 };
@@ -1707,6 +1719,8 @@ struct Fluid {
     math::vec3 pourVelocity{0.0f, -3.0f, 0.0f};
     AYANA_FIELD(Color)
     math::vec3 color{0.2f, 0.45f, 0.65f};
+    AYANA_FIELD(DisplayName = "Meets Colliders", Tooltip = "It flows around and rests on what has a Collider 3D (Box, Sphere or Capsule) in the basin, still or moving: up to 64 of them. Make the basin as large as the place it may flow in")
+    bool colliders = false;
     // While it runs (runtime): how many there are, how many start this frame, and a new generation when it starts again.
     AYANA_IGNORE()
     u32 active = 0, emit = 0, generation = 0;

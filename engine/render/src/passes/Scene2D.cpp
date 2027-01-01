@@ -58,7 +58,7 @@ void Scene2D::add(PassList& passes, const RenderWorld& world, const Camera2D& ca
     }
 
     // Pixel worlds (D-298): what changed copied in, and drawn among the sprites by their order.
-    m_pixelWorlds.upload(passes, world);
+    m_pixelWorlds.upload(passes, world.pixelWorlds);
     m_withWorlds.clear();
     if (!world.pixelWorlds.empty()) {
         m_withWorlds = world.sprites;

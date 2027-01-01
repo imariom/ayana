@@ -409,6 +409,15 @@ Arabic, Hebrew, Hindi, Thai and the others are written as they should be: letter
 * **Letter** spacing is left out of scripts whose letters join.
 * Thai, Lao and Khmer wrap only at spaces, so put a zero-width space (U+200B) where a line may end.
 
+### Emoji in color (D-442)
+
+Copy an emoji font into Assets, such as [Noto Color Emoji](https://fonts.google.com/noto/specimen/Noto+Color+Emoji) (SIL Open Font License), and write emoji in any text. They're found as other missing characters are, keep their colors whatever the text's,
+and fade with it. A shadow and an outline follow their shape.
+
+* The font may keep them as shapes (COLR), which stay sharp at any size, or as pictures (CBDT, sbix). SVG fonts aren't read.
+* A whole emoji font is 5 to 10 MB. HarfBuzz's `hb-subset` cuts out the ones you use: `hb-subset Noto-COLRv1.ttf --text="🍏🍞" -o Emoji.ttf`.
+* A symbol that the text's own font has too, such as ❤, shows in color with U+FE0F after it, which emoji keyboards add.
+
 ## Not yet
 
-* Color emoji, variable-font styles.
+* Variable-font styles.

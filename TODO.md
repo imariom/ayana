@@ -1042,32 +1042,32 @@ waits 0.3 to 1 s for C# and 1.9 s for C++, with the window frozen. Lua, C# and C
 Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees, the first five in the owner's order. The order, and what was decided:
 [docs/milestones/seen-plan.md](docs/milestones/seen-plan.md).
 
-- [ ] **9.1 Game UI: turned elements, complex scripts, color emoji** `[2D]` `[3D]` `[L]`
+- [x] **9.1 Game UI: turned elements, complex scripts, color emoji** `[2D]` `[3D]` `[L]`
   - Why: livelier screens, and games in any language
-  - Current state: a and b are done (D-440, D-441). Glyphs are gray
+  - Current state: done (D-440, D-441, D-442)
   - Done when: a menu in Arabic and one in Hindi read right, an emoji shows in color, and a turned button is clicked where it's seen
   - Depends on: none
   - Approach: a turn in UI Rect; HarfBuzz and SheenBidi; the font's own color pictures
   - [x] a. Turned elements: Rotation, a Rotate track in UI Tween, clicks and clipping that follow, and turning by hand in the UI Designer (D-440)
   - [x] b. Right-to-left and complex scripts: joined and combined letters, lines that run either way, fonts found for what a font lacks, carets and selections that follow (D-441)
-  - [ ] c. Color emoji, from a font the game brings
+  - [x] c. Color emoji, from a font the game brings: both of the ways fonts keep them, untinted, one step for the caret (D-442)
 
-- [ ] **9.2 Water: foam, and fluids that meet colliders** `[3D]` `[L]`
+- [x] **9.2 Water: foam, and fluids that meet colliders** `[3D]` `[L]`
   - Why: shores that look alive, and liquid that fills a cup
-  - Current state: Water 3D and Fluid (D-294)
+  - Current state: done (D-443, D-444)
   - Done when: foam shows at a shore and behind what moves, and a poured fluid stays in a cup made of colliders
   - Depends on: none
   - Approach: foam kept on the water's own grid; colliders as distances in the fluid's shaders
-  - [ ] a. Foam
-  - [ ] b. Fluids and colliders
+  - [x] a. Foam: around what stands in the water, along any shore, and behind what moves (D-443)
+  - [x] b. Fluids and colliders: boxes, balls and capsules, still or moving; a deep basin no longer sinks into a flat layer (D-444)
 
 - [ ] **9.3 Weather: tracks in snow, drops on windows, weather in 2D** `[2D]` `[3D]` `[M]`
   - Why: a world that reacts to its weather
-  - Current state: Weather and Time (D-369), in 3D only
+  - Current state: Weather and Time (D-369), in 3D only; tracks in the snow (D-445)
   - Done when: who walks through snow leaves tracks that fill again, drops run down glass, and a 2D scene has rain, snow and fog
   - Depends on: none
   - Approach: to be planned with each part
-  - [ ] a. Tracks in the snow
+  - [x] a. Tracks in the snow: footprints and furrows that new snow fills (D-445)
   - [ ] b. Drops on windows
   - [ ] c. Weather in 2D
 

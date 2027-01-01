@@ -19,6 +19,7 @@ add_library(ayana_render STATIC
     src/SkyCache.cpp
     src/Sprite.cpp
     src/Styles.cpp
+    src/ColorGlyphs.cpp
     src/TextShaping.cpp
     src/TextureCache.cpp
     src/passes/Bloom.cpp src/passes/Shafts.cpp
