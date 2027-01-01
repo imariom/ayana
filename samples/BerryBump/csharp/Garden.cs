@@ -59,7 +59,7 @@ public class Garden : Behaviour
         if (GameState.Two) return false;
         string device = Input.LastDevice();
         if (Input.Pressed("enter")) Join("keyboard_left", "keyboard_right");
-        else if (device.StartsWith("pad") && Input.Pressed("pad_start")) Join("keyboard", device);
+        else if (device.StartsWith("pad") && Input.PadPressed("start")) Join("keyboard", device);
         else return false;
         return true;
     }

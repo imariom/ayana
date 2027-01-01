@@ -64,7 +64,7 @@ struct Garden : Behaviour {
         if (game_state::two) return false;
         const std::string device = input::last_device();
         if (input::pressed("enter")) join("keyboard_left", "keyboard_right");
-        else if (device.starts_with("pad") && input::pressed("pad_start")) join("keyboard", device);
+        else if (device.starts_with("pad") && input::pad_pressed("start")) join("keyboard", device);
         else return false;
         return true;
     }

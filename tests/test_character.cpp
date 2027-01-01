@@ -120,6 +120,34 @@ TEST_CASE("character: a wall of tiles stops it, and it falls along it without ca
     }
 }
 
+TEST_CASE("character: pressed against a corner or a steep slope in the air, it falls") {
+    for (const RoundShape& shape : kShapes) {
+        for (const float speed : {0.5f, 1.5f, 4.0f, 9.0f}) {
+            for (const float side : {-1.0f, 1.0f}) {
+                for (int i = 0; i <= 30; ++i) { // however it meets the corner: it slides down the side or gets on top
+                    Stage s(shape);
+                    s.floor();
+                    s.box({side * 5, 0.6f}, {4, 0.6f});
+                    s.state.position = {side * 0.65f, 0.75f + 0.02f * static_cast<float>(i) + kHalfHeight};
+                    s.state.velocity.y = 0.5f;
+                    s.walk(side * speed, 120);
+                    CAPTURE(speed);
+                    CAPTURE(i);
+                    CHECK(s.state.onGround);
+                }
+            }
+            Stage s(shape);
+            s.floor();
+            s.box({5, 0}, {6, 1}, 70.0f);
+            s.state.position = {-1, 3};
+            s.walk(speed, 240);
+            CAPTURE(speed);
+            CHECK(s.state.onGround);
+            CHECK(s.feet() < 0.1f);
+        }
+    }
+}
+
 TEST_CASE("character: climbs a slope up to the maximum, stays on it going down, and doesn't slide") {
     for (const RoundShape& shape : kShapes)
         for (const float angle : {20.0f, 45.0f}) {

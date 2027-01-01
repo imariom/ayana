@@ -4150,6 +4150,11 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-469 Nobody hangs on a corner in 2D (2027-01-01)
+
+* **In the air, what's too steep to stand on stops a push as a wall does.** The Character Controller 2D turned the push along the surface. On a crate's corner that lifted as much as gravity pulled, so someone who jumped a little late
+  and held the key stayed there. Found by making a game with Ayana, in which one jumps onto crates all the time.
+
 ## D-468 Terrains with eight layers, holes and caves (2027-01-01, TODO 9.16)
 
 * **Caves are in the terrain's own file,** dug with a brush, in place of models that are placed in a hole: one drags in the Scene view and walks in. The file keeps, in blocks of 16 x 16 x 16 points and only near a cave, how far each point is outside it. Highland's
