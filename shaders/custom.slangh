@@ -4,7 +4,7 @@
 
 struct CustomBlock {
     float4 values[15]; // the settings, in their order
-    float4 info;       // x = the time in seconds, y = the margin around a sprite in its picture's pixels, zw = the size of its texture
+    float4 info;       // x = the time in seconds, y = the margin around a sprite in its picture's pixels, zw = the size of its texture; a mesh's: z = 1 in its shell, w = the seconds since the last picture
 };
 [[vk::binding(6, CUSTOM_SET)]] ConstantBuffer<CustomBlock> custom;
 [[vk::binding(7, CUSTOM_SET)]] Texture2D customTexture0;
@@ -44,7 +44,8 @@ struct Light {
     float metallic, roughness;
 };
 
-float time() { return custom.info.x; }
+static float ago = 0.0; // so many seconds before now: where a vertex was in the last picture (custom_mesh.slangh)
+float time() { return custom.info.x - ago; }
 // Whether this is a mesh's shell: with `//@ shell` it's drawn once more, only the faces that look away and without light, for an outline.
 bool shell() {
 #ifdef CUSTOM_SHELL

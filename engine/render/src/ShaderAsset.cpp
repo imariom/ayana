@@ -218,6 +218,10 @@ ShaderAsset parseShader(std::string_view text, std::vector<std::string>& errors)
     const std::string code = withoutComments(text);
     out.vertex = hasFunction(code, "void", "vertex");
     out.light = hasFunction(code, "float3", "light");
+    for (usize at = code.find("time"); at != std::string::npos && !out.moves; at = code.find("time", at + 4)) {
+        const bool whole = at == 0 || !(std::isalnum(static_cast<unsigned char>(code[at - 1])) || code[at - 1] == '_');
+        out.moves = whole && trim(std::string_view(code).substr(at + 4)).starts_with('(');
+    }
     if (!hasFunction(code, "void", "surface")) errors.push_back("there's no `void surface(inout Surface s)`");
     return out;
 }
@@ -255,7 +259,7 @@ void setShaderCompiler(ShaderCompiler c) { compiler() = std::move(c); }
 std::string compiledShaderName(std::string_view program, std::string_view target) {
     // What the engine puts around the project's code counts too: its compiled shaders, and the wrappers, whose number goes up with them.
     static const u64 engine = [] {
-        constexpr std::string_view kWrapper = "4"; // custom*.slangh: raise it when they change
+        constexpr std::string_view kWrapper = "5"; // custom*.slangh: raise it when they change
         const auto mix = [](std::span<const u8> code, u64 h) { return hashOf({reinterpret_cast<const char*>(code.data()), code.size()}, h); };
         return mix(shaders::mesh_pbr::spirvCode(), mix(shaders::sprite::spirvCode(), hashOf(kWrapper)));
     }();

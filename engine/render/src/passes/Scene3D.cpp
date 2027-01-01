@@ -45,6 +45,9 @@ bool casts(const DrawItem& item) { // what's see-through doesn't
 
 bool mirrored(const mat4& m) { return dot(cross(m.cols[0].xyz(), m.cols[1].xyz()), m.cols[2].xyz()) < 0.0f; }
 
+// Whether the project's shader gives it another shape or holes (D-457): then its shadow and the early pass are drawn with it too.
+bool reshaped(const DrawItem& item, MaterialBlend blend) { return item.gpuMaterial->shader->asset.vertex || blend == MaterialBlend::Cutout; }
+
 ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const ObjectBefore& before) {
     const float side = mirrored(item.model) ? 1.0f : 0.0f;
     ObjectInstance o{item.model, shadow ? mat4{} : transpose(inverse(item.model)), // a shadow has no use for normals
@@ -481,6 +484,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool known = m_moves && m_movedFrame != 0 && m_ctx.device.frameNumber() <= m_movedFrame + 4;
     const vec3 forward = camera.forward();
     const float passed = world.time - m_movedTime;
+    m_passed = known && passed > 0.0f && passed < 0.25f ? passed : 0.0f;
     const bool cut = dot(forward, m_movedForward) < 0.85f || length(camera.position - m_movedFrom) > std::max(3.0f, 300.0f * passed);
     fu.blur = vec4(blurs && known && !cut && passed > 1e-5f && passed < 0.25f ? 0.5f * std::min(world.post.motionBlur / 48.0f / passed, 8.0f) : 0.0f, static_cast<float>(Screen::blurTile(full.height)), static_cast<float>(full.width), static_cast<float>(full.height));
     fu.before = history || (known && blurs) ? m_viewProjBefore : fu.steady;
@@ -903,7 +907,7 @@ u32 Scene3D::writeObjects(std::span<const Drawn> meshes, u32& count) {
         m_warnedObjects = true;
     }
     auto* objects = static_cast<ObjectInstance*>(cpu);
-    for (u32 i = 0; i < count; ++i) objects[i] = objectOf(*meshes[i].item, meshes[i].key.shadow, m_firstJoint, beforeOf(*meshes[i].item));
+    for (u32 i = 0; i < count; ++i) objects[i] = objectOf(*meshes[i].item, meshes[i].key.shadow && !meshes[i].key.shader, m_firstJoint, beforeOf(*meshes[i].item));
     return first;
 }
 
@@ -1055,7 +1059,13 @@ Scene3D::Drawn Scene3D::shadowOf(const DrawItem& item, const GpuMesh& gm) {
     const PipelineKey look = keyOf(item, gm);
     const bool holes = look.blend == MaterialBlend::Cutout;
     Drawn d{&item, &gm, {.blend = look.blend, .doubleSided = look.doubleSided, .textured = holes, .mirrored = look.mirrored, .shadow = true, .posed = look.posed}};
-    if (holes) d.textures = texturesOf(*item.gpuMaterial);
+    if (look.shader && reshaped(item, look.blend)) {
+        d.key.shader = look.shader;
+        d.key.colored = look.colored;
+        d.key.textured = true;
+        d.block = blockOf(item, false);
+    }
+    if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial, d.key.shader != 0);
     d.level = levelOf(item, gm);
     return d;
 }
@@ -1136,6 +1146,10 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
                     const MaterialAsset& m = item.gpuMaterial->asset;
                     const float holes[] = {m.opacity, m.cutoff, m.tiling.x, m.tiling.y};
                     content[s] = mixHash(content[s], holes, sizeof(holes));
+                    if (d.key.shader) {
+                        const auto block = item.gpuMaterial->block(item.values ? std::span(*item.values) : std::span<const MaterialSetting>(), item.gpuMaterial->shader->asset.moves ? world.time : 0.0f, {});
+                        content[s] = mixHash(content[s], block.data(), sizeof(block));
+                    }
                 }
             }
         }
@@ -1152,6 +1166,7 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
         FrameUniforms view{};
         view.viewProj = m_localShadows.viewProj(map);
         view.params.y = static_cast<float>(LocalShadows::kSize);
+        view.cameraPos = vec4(m_detail.eye, m_detail.flat ? 1.0f : 0.0f);
         passes.add({.name = "LampShadow",
                     .color = {},
                     .depth = {.texture = m_localMaps.texture, .store = rhi::StoreOp::Store, .layer = map},
@@ -1212,6 +1227,7 @@ void Scene3D::addAbove(PassList& passes, const Camera& camera, FrameUniforms& fu
     m_ctx.stats.shadowMeshes += static_cast<u32>(m_roofs.size());
     FrameUniforms light{};
     light.viewProj = view;
+    light.cameraPos = vec4(camera.position, camera.orthoHeight > 0.0f ? 1.0f : 0.0f);
     passes.add({.name = "Above",
                 .color = {},
                 .depth = {.texture = m_shadowMap.texture, .store = rhi::StoreOp::Store, .layer = layer},
@@ -1272,6 +1288,7 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
         FrameUniforms light{};
         light.viewProj = cascades[i].viewProj;
         light.params.y = static_cast<float>(kShadowSize);
+        light.cameraPos = vec4(camera.position, camera.orthoHeight > 0.0f ? 1.0f : 0.0f);
         const bool plants = !m_capture && m_foliage.any(); // D-368: slot 0 is the view's
         if (plants) m_foliage.cull(passes, world, i + 1, {.frustum = view, .eye = camera.position, .flat = m_detail.flat, .pixel = m_detail.pixel, .furthest = world.sun.shadowDistance, .shadows = true});
         passes.add({.name = "SunShadow",
@@ -1336,8 +1353,19 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     };
     const bool cutout = key.blend == MaterialBlend::Cutout;
     const VertexInput input = vertexInput(key.streams());
+    const rhi::DescriptorSetLayoutHandle customLayouts[] = {m_ctx.ringLayout, m_customLayout, m_viewLayout, m_jointLayout};
     const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_mapsLayout, m_viewLayout, m_jointLayout}, shadowLayouts[] = {m_ctx.ringLayout, m_mapsLayout, m_jointLayout};
     const rhi::CullMode cull = key.shell ? (key.mirrored ? rhi::CullMode::Back : rhi::CullMode::Front) : key.doubleSided ? rhi::CullMode::None : key.mirrored ? rhi::CullMode::Front : rhi::CullMode::Back;
+    if (key.shadow && key.shader) // D-457: where the project's shader puts it
+        return m_custom.get(material->shader, ShaderUse::Mesh, key.value(),
+                            {.vertexAttributes = input.attributes,
+                             .vertexBuffers = input.buffers,
+                             .setLayouts = std::span(customLayouts).first(key.posed ? 4 : 2),
+                             .cullMode = cull,
+                             .depth = {.testEnable = true, .writeEnable = true, .biasSlope = -1.5f},
+                             .depthFormat = rhi::Format::D32Float,
+                             .debugName = "MeshCustomShadow"},
+                            key.posed ? (key.colored ? "vsPosedColored" : "vsPosed") : key.colored ? "vsColored" : "vsMain", cutout ? "fsCustomShadow" : "");
     if (key.shadow) {
         const auto depthOnly = [&](rhi::ShaderStage stage, std::string_view entry) {
             return m_ctx.shader(shaders::mesh_shadow::codes(), stage, entry, entry);
@@ -1357,6 +1385,17 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     if (key.early) {
         const auto early = [&](rhi::ShaderStage stage, std::string_view entry) { return m_ctx.shader(shaders::mesh_motion::codes(), stage, entry, entry); };
         const rhi::Format motion[] = {Screen::kMotionFormat};
+        if (key.shader)
+            return m_custom.get(material->shader, ShaderUse::Mesh, key.value(),
+                                {.vertexAttributes = input.attributes,
+                                 .vertexBuffers = input.buffers,
+                                 .setLayouts = std::span(customLayouts).first(key.posed ? 4 : 2),
+                                 .cullMode = cull,
+                                 .depth = {true, true, rhi::CompareOp::Greater},
+                                 .colorFormats = motion,
+                                 .depthFormat = kDepthFormat,
+                                 .debugName = "MeshCustomEarly"},
+                                key.posed ? (key.colored ? "vsEarlyPosedColored" : "vsEarlyPosed") : key.colored ? "vsEarlyColored" : "vsEarly", cutout ? "fsEarlyCutout" : "fsEarly");
         return it->second = m_ctx.pipeline({.vertexShader = early(rhi::ShaderStage::Vertex, key.posed ? "vsPosed" : "vsMain"),
                                             .fragmentShader = early(rhi::ShaderStage::Fragment, cutout ? "fsCutout" : "fsMain"),
                                             .vertexAttributes = input.attributes,
@@ -1392,9 +1431,14 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     if (key.blend == MaterialBlend::Transparent) desc.blend = mixed;
     if (key.blend == MaterialBlend::Additive) desc.blend = added;
     if (key.shader) {
-        const rhi::DescriptorSetLayoutHandle custom[] = {m_ctx.ringLayout, m_customLayout, m_viewLayout, m_jointLayout};
-        desc.setLayouts = std::span(custom).first(key.posed ? 4 : 3);
+        desc.setLayouts = std::span(customLayouts).first(key.posed ? 4 : 3);
         desc.debugName = "MeshCustom";
+        if (key.cover) {
+            const rhi::BlendState nothing[] = {{.enable = true, .srcColor = rhi::BlendFactor::Zero, .dstColor = rhi::BlendFactor::One, .srcAlpha = rhi::BlendFactor::Zero, .dstAlpha = rhi::BlendFactor::One}};
+            desc.blend = nothing;
+            desc.depth.writeEnable = true;
+            return m_custom.get(material->shader, ShaderUse::Mesh, key.value(), desc, entry, "fsNothing");
+        }
         return m_custom.get(material->shader, ShaderUse::Mesh, key.value(), desc, entry, key.normalMapped ? (cutout ? "fsCustomMappedCutout" : "fsCustomMapped") : cutout ? "fsCustomCutout" : "fsCustom");
     }
     desc.vertexShader = shader(rhi::ShaderStage::Vertex, entry);
@@ -1432,6 +1476,12 @@ u32 Scene3D::texturesOf(const GpuMaterial& m, bool custom) {
     return at->second;
 }
 
+u32 Scene3D::blockOf(const DrawItem& item, bool shell) { // a sprite has its texture's size where a mesh has these two
+    const auto [block, isNew] = m_blocks.try_emplace({item.gpuMaterial, item.values.get(), shell});
+    if (isNew) block->second = m_ctx.customBlock(*item.gpuMaterial, item.values.get(), {shell ? 1.0f : 0.0f, m_passed});
+    return block->second;
+}
+
 void Scene3D::releaseStaleTextureSets() {
     const usize before = m_textureSets.size();
     std::erase_if(m_textureSets, [&](const auto& entry) { // a reloaded texture's
@@ -1460,17 +1510,12 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
             ++m_ctx.stats.meshesOutside;
             continue;
         }
-        const auto blockOf = [&](bool shell) { // 1 in a shell's third number, which a sprite has its texture's size in
-            const auto [block, isNew] = m_blocks.try_emplace({item.gpuMaterial, item.values.get(), shell});
-            if (isNew) block->second = m_ctx.customBlock(*item.gpuMaterial, item.values.get(), {shell ? 1.0f : 0.0f, 0.0f});
-            return block->second;
-        };
         Drawn d{&item, gm, keyOf(item, *gm)};
         d.key.samples = samples;
         d.key.wire = world.shading == Shading::Wireframe;
         if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial, d.key.shader != 0);
         if (d.key.shader) {
-            d.block = blockOf(false);
+            d.block = blockOf(item, false);
         }
         d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
@@ -1478,10 +1523,19 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
         // Its clusters (D-289, D-362), but for what only the ordinary mesh can do: holes, blending, a pose, the project's shaders.
         const bool virtualized = gm->clusters && d.key.blend == MaterialBlend::Opaque && !d.key.posed && !d.key.shader;
         (virtualized ? m_virtualDraws : d.key.blended() ? m_blended : m_solid).push_back(d);
-        if (d.key.shader && item.gpuMaterial->shader->asset.shell && !d.key.blended() && !d.key.wire && world.shading == Shading::Lit) {
+        if (d.key.shader && item.gpuMaterial->shader->asset.shell && !d.key.wire && world.shading == Shading::Lit) {
+            // A see-through mesh doesn't hide the inside of its shell, so its depth does, once it's drawn itself (D-457). All three at
+            // one distance, they stay together and in this order.
+            std::vector<Drawn>& into = d.key.blended() ? m_blended : m_solid;
+            if (d.key.blended()) {
+                Drawn cover = d;
+                cover.key.cover = true;
+                into.push_back(cover);
+                d.key.blend = MaterialBlend::Opaque;
+            }
             d.key.shell = true;
-            d.block = blockOf(true);
-            m_solid.push_back(d);
+            d.block = blockOf(item, true);
+            into.push_back(d);
         }
     }
     // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
@@ -1584,7 +1638,8 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             i = end;
             continue;
         }
-        if (early) key = {.blend = key.blend, .doubleSided = key.doubleSided, .textured = key.blend == MaterialBlend::Cutout, .mirrored = key.mirrored, .posed = key.posed, .early = true};
+        const bool own = key.shader && reshaped(*d.item, key.blend); // in its shader's shape
+        if (early) key = {.blend = key.blend, .doubleSided = key.doubleSided, .textured = own || key.blend == MaterialBlend::Cutout, .mirrored = key.mirrored, .colored = own && key.colored, .posed = key.posed, .early = true, .shader = own ? key.shader : 0};
         if (bound != key.value()) {
             bound = key.value();
             textures.reset();
@@ -1598,10 +1653,10 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             cmd.setPipeline(pipeline);
             cmd.bindDescriptorSet(0, culled ? m_occlusion.visible() : m_objects.set, offsets);
             if (view) cmd.bindDescriptorSet(2, view);
-            if (key.posed) cmd.bindDescriptorSet(key.shadow || key.early ? 2 : 3, m_jointSet);
+            if (key.posed) cmd.bindDescriptorSet((key.shadow || key.early) && !key.shader ? 2 : 3, m_jointSet);
         }
-        // The early pass draws the project's shaders as the engine would, so with its own kind of set.
-        if (const std::pair set{early && d.key.shader && key.textured ? texturesOf(*d.item->gpuMaterial) : d.textures, d.block}; key.textured && textures != set) {
+        // What the early pass draws as the engine would takes the engine's kind of set.
+        if (const std::pair set{early && d.key.shader && !key.shader && key.textured ? texturesOf(*d.item->gpuMaterial) : d.textures, d.block}; key.textured && textures != set) {
             textures = set;
             const u32 block[1] = {set.second};
             cmd.bindDescriptorSet(1, m_textureSets[set.first].second, key.shader ? std::span<const u32>(block) : std::span<const u32>());
@@ -1612,7 +1667,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         if (culled) cmd.drawIndexedIndirect(m_occlusion.draws(), std::exchange(arguments, arguments + sizeof(rhi::DrawIndexedArguments)), 1, m_occlusion.objectRoom());
         else cmd.drawIndexed(level.indexCount, count, level.firstIndex, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
         ++m_ctx.stats.drawCalls;
-        if (!key.shadow && !key.early && !key.shell) m_ctx.stats.meshes += count;
+        if (!key.shadow && !key.early && !key.shell && !key.cover) m_ctx.stats.meshes += count;
         m_ctx.stats.triangles += level.indexCount / 3 * count;
         i = end;
     }

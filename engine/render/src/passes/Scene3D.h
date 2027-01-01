@@ -72,8 +72,9 @@ private:
         bool shell = false;        // once more, inside out (D-355)
         bool rich = false;         // a clear coat, sheen or light that passes through (D-361)
         bool rays = false;         // its reflections are traced (D-385)
+        bool cover = false;        // only its depth, over what's see-through (D-457)
         u32 shader = 0;            // the project's that draws it (GpuShader::id, D-354); 0: the engine's
-        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u) | (rays ? 16384u : 0u); }
+        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u) | (rays ? 16384u : 0u) | (cover ? 32768u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -133,6 +134,8 @@ private:
     std::unordered_map<u64, rhi::PipelineHandle> m_meshes; // by PipelineKey::value()
     CustomPipelines m_custom;                              // those of the project's shaders
     rhi::DescriptorSetLayoutHandle m_customLayout;         // m_mapsLayout and what such a shader has
+    u32 blockOf(const DrawItem& item, bool shell); // its shader's numbers
+    float m_passed = 0.0f;                         // seconds since the last picture, for what its shader moves
     std::map<std::tuple<const GpuMaterial*, const std::vector<MaterialSetting>*, bool>, u32> m_blocks; // this view's numbers
     rhi::DescriptorSetLayoutHandle m_mapsLayout; // a material's four textures and their sampler
     rhi::SamplerHandle m_mapSampler;

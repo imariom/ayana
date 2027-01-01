@@ -1109,9 +1109,9 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: 9.4
   - Approach: the lights' lists and shadow maps
 
-- [ ] **9.9 Shadows of custom shaders, outlines on see-through meshes** `[3D]` `[S]`
+- [x] **9.9 Shadows of custom shaders, outlines on see-through meshes** `[3D]` `[S]`
   - Why: no visible errors
-  - Current state: shadows follow the mesh without its shader (D-354, D-355)
+  - Current state: shadows and the pass before the picture have the shader's shape and holes, and a see-through mesh has its outline (D-457)
   - Done when: a mesh that its shader bends has a bent shadow, and glass has an outline
   - Depends on: none
   - Approach: the shader's vertex part in the shadow pass

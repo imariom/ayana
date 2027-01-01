@@ -13,7 +13,8 @@ float2 onePixel() {
 // How large one pixel of the screen is at a place in the world.
 float pixelSize(float3 position) { return abs(mul(frame.viewProj, float4(position, 1.0)).w) * 2.0 / (abs(frame.proj[1][1]) * frame.params.z); }
 
-float4 customSurface(VSOut i, float3 N, float3 face, bool cutout) {
+// The surface as the project's shader leaves it, with its holes.
+Surface customised(VSOut i, float3 N, bool cutout) {
     float4 base = i.baseColor * i.color * baseColorMap.SampleBias(mapSampler, i.uv, frame.post.w);
     float4 mr = metallicRoughnessMap.SampleBias(mapSampler, i.uv, frame.post.w);
     Surface s;
@@ -32,6 +33,11 @@ float4 customSurface(VSOut i, float3 N, float3 face, bool cutout) {
     s.tint = i.baseColor;
     surface(s);
     if (cutout && s.alpha < i.emissive.a) discard;
+    return s;
+}
+
+float4 customSurface(VSOut i, float3 N, float3 face, bool cutout) {
+    Surface s = customised(i, N, cutout);
     s.normal = normalize(s.normal);
     if (!shell()) s.emissive += paint(i.position.xy, i.worldPos, face, i.occlusion.y, s.normal, s.color, s.metallic, s.roughness); // decals (D-360)
     float3 color = s.color + s.emissive;
@@ -58,3 +64,54 @@ float4 fsCustomMapped(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
 float4 fsCustomMappedCutout(VSOutMapped i, bool front : SV_IsFrontFace) : SV_Target {
     return customSurface(i.base, mappedNormal(i, front), facing(i.base, front), true);
 }
+
+// --- Into a shadow map (D-457): the vertices are the ones above, so only the holes are left to do ---
+[shader("fragment")]
+void fsCustomShadow(VSOut i) { customised(i, normalize(i.normal), true); }
+
+// --- Before the picture: how far away it is, and where it was in the last one (mesh_motion.slang's) ---
+struct VSOutEarly {
+    VSOut base;
+    float3 now : TEXCOORD8; // x, y and w in the picture, without the jitter
+    float3 then : TEXCOORD9;
+};
+VSOutEarly early(VSIn now, VSIn then, float4 color, ObjectData object) {
+    VSOutEarly o;
+    o.base = transform(now, color, object);
+    o.now = mul(frame.steady, float4(o.base.worldPos, 1.0)).xyw;
+    object.model = object.before;
+    ago = custom.info.w;
+    o.then = mul(frame.before, float4(transform(then, color, object).worldPos, 1.0)).xyw;
+    return o;
+}
+[shader("vertex")]
+VSOutEarly vsEarly(VSIn i, uint instance : SV_VulkanInstanceID) { return early(i, i, float4(1.0), objects[instance]); }
+[shader("vertex")]
+VSOutEarly vsEarlyColored(VSInColored i, uint instance : SV_VulkanInstanceID) {
+    VSIn v = {i.position, i.normal, i.uv};
+    return early(v, v, i.color, objects[instance]);
+}
+[shader("vertex")]
+VSOutEarly vsEarlyPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    VSIn v = {i.position, i.normal, i.uv};
+    return early(pose(v, i.joints, i.weights, object.joints.x), pose(v, i.joints, i.weights, object.joints.y), float4(1.0), object);
+}
+[shader("vertex")]
+VSOutEarly vsEarlyPosedColored(VSInPosedColored i, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    VSIn v = {i.position, i.normal, i.uv};
+    return early(pose(v, i.joints, i.weights, object.joints.x), pose(v, i.joints, i.weights, object.joints.y), i.color, object);
+}
+float2 motionOf(VSOutEarly i) { return (i.now.xy / i.now.z - i.then.xy / i.then.z) * float2(0.5, -0.5); }
+[shader("fragment")]
+float2 fsEarly(VSOutEarly i) : SV_Target { return motionOf(i); }
+[shader("fragment")]
+float2 fsEarlyCutout(VSOutEarly i) : SV_Target {
+    customised(i.base, normalize(i.base.normal), true);
+    return motionOf(i);
+}
+
+// A see-through mesh's depth alone, so that its shell shows only around it (D-457).
+[shader("fragment")]
+float4 fsNothing(VSOut i) : SV_Target { return float4(0.0); }

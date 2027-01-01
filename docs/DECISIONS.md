@@ -4150,6 +4150,17 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-457 A project's shader in shadows, and outlines on glass (2027-01-01, TODO 9.9)
+
+* **A mesh's shadow is drawn with its project's shader** when that has a `vertex()` or the material is Cutout: the same vertices, and `surface()` run for its holes. Nothing to turn on: the old shadow was an error, not a look. Others
+  keep the engine's faster way.
+* **The pass before the picture too** (depth and motion, for ambient occlusion, smoothing and depth of field). A mesh that its shader moved left a dark print where it would have been. Its motion is `vertex()` now less `vertex()` with
+  the time of the last picture, so what sways is smoothed and blurred right.
+* **A lamp's map is drawn again when the shader's numbers change,** and each frame only if the shader asks for `time()`. What looks at the camera in `vertex()` keeps the shadow it had in a lamp's map until something else moves.
+* **A see-through mesh's outline** is three draws: the mesh, its depth alone, and its shell, which then shows only around it. So what's behind the mesh but drawn after it, as two see-through things in each other, is hidden by it: only
+  for those with an outline.
+* **Cost** on an M5, 400 spheres in the sun's maps at 1080p: 1.7 ms for plain ones and for bent ones, 2.4 ms with holes.
+
 ## D-456 Light and shadows for particles and hair (2027-01-01, TODO 9.8)
 
 * **Two settings each, off at first,** so a game made before looks the same. **Scene Lights**: lamps light it, and it's dark where something stands in the light. **Shadow** (particles) and **Casts Shadows** (hair): it

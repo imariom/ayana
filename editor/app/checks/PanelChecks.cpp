@@ -1202,6 +1202,7 @@ void EditorApp::debugInspector(u64 frame) {
         m_ctx.selectOnly(walker);
     }
     clickOn("add", 120);
+    if (frame == 128) io.AddInputCharactersUTF8("Camera Follow");
     clickOn("add.Camera Follow 2D", 132);
     if (frame <= 142) buttons.clear(); // only this frame's
     if (frame >= 74 && frame <= 142) ui::collectDebugRects(&buttons);

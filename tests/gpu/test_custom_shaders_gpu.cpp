@@ -472,6 +472,127 @@ TEST_CASE("styles: on meshes, over the object's own look") {
     CHECK(s.at(s.deep(), 32, 32)[1] > 60);
 }
 
+// TODO 9.9, D-457. A wall behind, and light from the left: what's at -0.8 throws its shadow on the wall at 0.2.
+TEST_CASE("custom shaders: a mesh's shadow has the shape and the holes that its shader gives it") {
+    Studio s;
+    REQUIRE(s.ok);
+    s.w = s.h = 128;
+    s.world.skyAmbient = s.world.groundAmbient = {0.05f, 0.05f, 0.05f};
+    s.write("bend.shader", "//@ mesh\n//@ float up = 0\n//@ float gone = 0\n//@ float sway = 0\n"
+                           "void vertex(inout Vertex v) { v.position.y += settings.up + settings.sway * time(); }\n"
+                           "void surface(inout Surface s) { if (settings.gone > 0.5) s.alpha = 0.0; }\n");
+    s.write("still.shader", "//@ mesh\n//@ float up = 0\nvoid vertex(inout Vertex v) { v.position.y += settings.up; }\nvoid surface(inout Surface s) {}\n");
+    s.write("bend.material", "shader = bend.shader\nblend = cutout\n");
+    s.write("still.material", "shader = still.shader\n");
+    render::Camera camera;
+    camera.position = {0, 0, 3};
+    camera.lookAt({0, 0, 0});
+    const auto wall = [&](const std::vector<RGB>& p, float x, float y) { // how bright it is there
+        const math::vec4 c = camera.projection(1.0f) * camera.view() * math::vec4(x, y, -1.0f, 1.0f);
+        return int{s.at(p, static_cast<u32>((c.x / c.w * 0.5f + 0.5f) * 128.0f), static_cast<u32>((0.5f - c.y / c.w * 0.5f) * 128.0f))[1]};
+    };
+    const auto picture = [&](const char* material, std::vector<render::MaterialSetting> own) {
+        s.world.draws.clear();
+        s.world.draws.push_back({.mesh = render::MeshId::Cube, .model = math::translation({0, 0, -1.5f}) * math::scaling({8, 8, 1}), .material = {{0.5f, 0.5f, 0.5f}, 0.0f, 1.0f}});
+        s.world.draws.push_back({.mesh = render::MeshId::Cube, .model = math::translation({-0.8f, 0, 0}) * math::scaling({0.4f, 0.4f, 0.4f}), .gpuMaterial = s.materials.get(material)});
+        s.world.draws.back().values = std::make_shared<const std::vector<render::MaterialSetting>>(std::move(own));
+        return s.deep();
+    };
+    for (const bool lamp : {false, true}) {
+        CAPTURE(lamp);
+        s.world.lights.clear();
+        s.world.sun.intensity = lamp ? 0.0f : 3.0f;
+        s.world.sun.direction = math::normalize(math::vec3{1, 0, -1});
+        s.world.sun.shadows = true;
+        if (lamp) {
+            render::LocalLight l;
+            l.id = 3;
+            l.position = {-2.8f, 0, 2.0f};
+            l.range = 12.0f;
+            l.color = {30, 30, 30};
+            l.shadows = true;
+            s.world.lights.push_back(l);
+        }
+        for (const char* material : {"bend.material", "still.material"}) {
+            CAPTURE(material);
+            const std::vector<RGB> plain = picture(material, {});
+            CHECK(wall(plain, 0.2f, 0.0f) < wall(plain, 0.2f, -0.8f) / 2);
+            const float up = lamp ? 0.6f : 0.7f, at = lamp ? 0.9f : 0.7f; // a lamp's shadow is larger, and further off
+            const std::vector<RGB> bent = picture(material, {{"up", {up, 0, 0, 0}, {}}});
+            CHECK(wall(bent, 0.2f, 0.0f) > wall(plain, 0.2f, 0.0f) * 2);
+            CHECK(wall(bent, 0.2f, at) < wall(plain, 0.2f, at) / 2);
+        }
+        const std::vector<RGB> gone = picture("bend.material", {{"gone", {1, 0, 0, 0}, {}}});
+        CHECK(wall(gone, 0.2f, 0.0f) > wall(gone, 0.2f, -0.8f) * 3 / 4);
+        // What moves by the time has its lamp's map drawn again when time goes by, and only then.
+        s.world.time = 0.0f;
+        const std::vector<RGB> before = picture("bend.material", {{"sway", {0.6f, 0, 0, 0}, {}}});
+        s.world.time = 1.0f;
+        const std::vector<RGB> after = picture("bend.material", {{"sway", {0.6f, 0, 0, 0}, {}}});
+        CHECK(wall(after, 0.2f, 0.0f) > wall(before, 0.2f, 0.0f) * 2);
+        if (lamp) {
+            CHECK(s.renderer.stats().lampMaps > 0);
+            (void)picture("bend.material", {{"sway", {0.6f, 0, 0, 0}, {}}});
+            CHECK(s.renderer.stats().lampMaps == 0);
+            (void)picture("still.material", {});
+            s.world.time = 2.0f;
+            (void)picture("still.material", {});
+            CHECK(s.renderer.stats().lampMaps == 0);
+        }
+    }
+}
+
+TEST_CASE("custom shaders: the pass before the picture finds a mesh where its shader puts it") {
+    Studio s;
+    REQUIRE(s.ok);
+    s.world.skyAmbient = s.world.groundAmbient = {0.3f, 0.3f, 0.3f};
+    s.w = s.h = 192;
+    s.world.sun.intensity = 0.0f;
+    s.world.post.occlusion = 3.0f;
+    s.world.post.occlusionRadius = 1.0f;
+    s.write("away.shader", "//@ mesh\nvoid vertex(inout Vertex v) { v.position.y += 50.0; }\nvoid surface(inout Surface s) {}\n");
+    s.write("away.material", "shader = away.shader\n");
+    s.write("gone.shader", "//@ mesh\n//@ cutout\nvoid surface(inout Surface s) { s.alpha = 0.0; }\n");
+    s.write("gone.material", "shader = gone.shader\n");
+    const auto darkest = [&](const char* material) {
+        s.world.draws.clear();
+        s.world.draws.push_back({.mesh = render::MeshId::Cube, .model = math::translation({0, 0, -0.5f}) * math::scaling({8, 8, 1}), .material = {{0.8f, 0.8f, 0.8f}, 0.0f, 1.0f}});
+        if (material) s.world.draws.push_back({.mesh = render::MeshId::Cube, .model = math::translation({0, 0, 0.2f}) * math::scaling({0.5f, 0.5f, 0.4f}), .gpuMaterial = *material ? s.materials.get(material) : nullptr});
+        std::vector<RGB> p;
+        for (int i = 0; i < 3; ++i) p = s.deep();
+        int least = 255;
+        for (u32 x = 36; x < 156; ++x) least = std::min(least, int{s.at(p, x, 96)[1]});
+        return least;
+    };
+    const int alone = darkest(nullptr);
+    CHECK(darkest("") < alone - 10); // one that's there darkens the wall about it
+    CHECK(darkest("away.material") >= alone - 2);
+    CHECK(darkest("gone.material") >= alone - 2);
+}
+
+TEST_CASE("styles: a see-through mesh has its outline around it, and not through it") {
+    Studio s;
+    REQUIRE(s.ok);
+    s.world.sun.intensity = 0.0f;
+    s.world.skyAmbient = s.world.groundAmbient = {1, 1, 1};
+    for (const char* blend : {"transparent", "additive"})
+        for (const char* more : {"", "double_sided = true\n"}) {
+            CAPTURE(blend);
+            CAPTURE(more);
+            s.write("glass.material", std::string("shader = engine:Outline\nbase_color = 0 0 0\nopacity = 0.3\nset.line = 1 0 0\nset.width = 3\nblend = ") + blend + "\n" + more);
+            s.world.draws.clear();
+            s.world.draws.push_back({.mesh = render::MeshId::Quad, .model = math::translation({0, 0, -2}) * math::scaling({9, 9, 1}), .material = {{0.0f, 0.0f, 0.9f}, 0.0f, 1.0f}});
+            s.world.draws.push_back({.mesh = render::MeshId::Sphere, .gpuMaterial = s.materials.get("glass.material")});
+            const std::vector<RGB> p = s.deep();
+            int line = 0;
+            for (u32 x = 0; x < s.w; ++x) line += s.at(p, x, 32)[0] > 150 && s.at(p, x, 32)[2] < 90;
+            CHECK(line >= 4);
+            CHECK(line <= 7);
+            CHECK(s.at(p, 32, 32)[0] < 60);  // no line in the middle
+            CHECK(s.at(p, 32, 32)[2] > 90);  // but the wall behind
+        }
+}
+
 TEST_CASE("styles: cost" * doctest::skip()) {
     Studio s;
     REQUIRE(s.ok);
@@ -500,6 +621,37 @@ TEST_CASE("styles: cost" * doctest::skip()) {
         for (int i = 0; i < 400; ++i)
             s.world.draws.push_back({.mesh = render::MeshId::Sphere, .model = math::translation({static_cast<float>(i % 20) * 0.2f - 2.0f, static_cast<float>(i / 20) * 0.1f - 1.0f, 0.0f}) * math::scaling({0.2f, 0.2f, 0.2f}), .gpuMaterial = *style ? s.materials.get(style) : nullptr});
         std::printf("400 spheres, %s: %.3f ms\n", style, best([&] { (void)s.deep(); }));
+    }
+}
+
+// Shadows in a shader's own shape (D-457): 400 spheres in the sun's maps.
+TEST_CASE("custom shaders: cost of shadows" * doctest::skip()) {
+    Studio s;
+    REQUIRE(s.ok);
+    s.w = 1920;
+    s.h = 1080;
+    s.world.sun.intensity = 3.0f;
+    s.world.sun.shadows = true;
+    s.write("plain.shader", "//@ mesh\nvoid surface(inout Surface s) {}\n");
+    s.write("bent.shader", "//@ mesh\nvoid vertex(inout Vertex v) { v.position.x += sin(v.position.y * 4.0) * 0.1; }\nvoid surface(inout Surface s) {}\n");
+    s.write("holes.shader", "//@ mesh\n//@ cutout\nvoid surface(inout Surface s) { if (clouds(s.uv * 8.0) < 0.5) s.alpha = 0.0; }\n");
+    for (const char* name : {"plain", "bent", "holes"}) s.write(std::string(name) + ".material", std::string("shader = ") + name + ".shader\n");
+    for (const char* name : {"plain", "bent", "holes"}) {
+        s.world.draws.clear();
+        for (int i = 0; i < 400; ++i)
+            s.world.draws.push_back({.mesh = render::MeshId::Sphere, .model = math::translation({static_cast<float>(i % 20) * 0.2f - 2.0f, static_cast<float>(i / 20) * 0.1f - 1.0f, 0.0f}) * math::scaling({0.2f, 0.2f, 0.2f}), .gpuMaterial = s.materials.get(std::string(name) + ".material")});
+        s.device->setTimings(true);
+        double shadows = 1e9, all = 1e9;
+        for (int i = 0; i < 40; ++i) {
+            (void)s.deep();
+            double in = 0.0, sum = 0.0;
+            for (const auto& t : s.device->gpuTimes().passes) {
+                sum += t.ms;
+                if (std::string_view(t.name) == "SunShadow") in += t.ms;
+            }
+            if (i >= 8 && sum > 0.0) shadows = std::min(shadows, in), all = std::min(all, sum);
+        }
+        std::printf("400 spheres, %s: shadows %.3f ms of %.3f\n", name, shadows, all);
     }
 }
 

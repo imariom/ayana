@@ -71,8 +71,8 @@ rhi::PipelineHandle CustomPipelines::get(const std::shared_ptr<const GpuShader>&
     const std::span<const u8> code = shader->code[static_cast<usize>(use)];
     const auto make = [&](rhi::ShaderStage stage, std::string_view entry) { return m_device.createShader({.stage = stage, .format = m_device.info().shaderFormat, .code = code, .entryPoint = entry, .debugName = shader->path}); };
     desc.vertexShader = make(rhi::ShaderStage::Vertex, vertex);
-    desc.fragmentShader = make(rhi::ShaderStage::Fragment, fragment);
-    if (desc.vertexShader && desc.fragmentShader) it->second = m_device.createGraphicsPipeline(desc);
+    if (!fragment.empty()) desc.fragmentShader = make(rhi::ShaderStage::Fragment, fragment);
+    if (desc.vertexShader && (desc.fragmentShader || fragment.empty())) it->second = m_device.createGraphicsPipeline(desc);
     if (!it->second) log::error("Shader {}: the graphics driver doesn't take it", shader->path);
     if (desc.vertexShader) m_device.destroy(desc.vertexShader); // the pipeline has what it needs
     if (desc.fragmentShader) m_device.destroy(desc.fragmentShader);

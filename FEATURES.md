@@ -32,7 +32,7 @@ Last checked against the code on 2027-01-01.
 | [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 10 |
-| [3D: picture](#3d-picture) | 16 | 6 |
+| [3D: picture](#3d-picture) | 16 | 4 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
 | [3D: movement and effects](#3d-movement-and-effects) | 18 | 12 |
 | [Scripting](#scripting) | 21 | 12 |
@@ -137,9 +137,9 @@ Last checked against the code on 2027-01-01.
 |---|---|---|---|
 | Materials | Textured, realistic surfaces, with see-through and cutout | D-238, D-258 | |
 | Rich surfaces | Clear coat, velvet, and light passing through wax and leaves | D-361, [Surfaces](docs/samples/surfaces.md) | |
-| Your own shaders | A few lines of Slang, with settings in the Inspector; for sprites too | D-354 | Shadows follow the mesh without its shader |
+| Your own shaders | A few lines of Slang, with settings in the Inspector; for sprites too. A mesh's shadow has the shape and the holes they give it | D-354, D-457 | |
 | Materials made of nodes | A graph that writes a shader you can read, with a live preview; for sprites too | D-374, [Curios](docs/samples/curios.md) | Groups, graphs inside graphs, a preview on each node |
-| Ready-made styles | Outline, Dissolve, Flash, Glow, Palette Swap, Toon and Rim Light | D-355 | Outlines on see-through meshes |
+| Ready-made styles | Outline, Dissolve, Flash, Glow, Palette Swap, Toon and Rim Light | D-355, D-457 | |
 | Lights and shadows | Sun, point and spot lights, all with shadows | D-247, D-248, D-260 | |
 | Sky and image lighting | A sky of colors and clouds, or a picture that lights the scene | D-255, D-259 | |
 | Global illumination | Light that bounces, and follows as things move | D-290, [Atrium](docs/samples/atrium.md) | |
