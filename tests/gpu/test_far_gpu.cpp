@@ -56,6 +56,26 @@ struct Plain {
             scene.transform(e).rotation = math::quat::fromAxisAngle({0, 1, 0}, static_cast<float>(i) * 2.4f);
         }
     }
+    void grow(int count, float from, float to) { // as a landscape's plants
+        const render::CachedModel* m = models.get("it.glb");
+        REQUIRE(m);
+        render::FoliageDraw f;
+        f.id = 7;
+        f.revision = 1;
+        f.model = math::mat4::identity();
+        auto plants = std::make_shared<std::vector<assets::Plant>>();
+        for (int i = 0; i < count; ++i) {
+            const float a = std::fmod(static_cast<float>(i) * 0.61803f, 1.0f), b = (static_cast<float>(i) + 0.5f) / static_cast<float>(count), away = std::sqrt(from * from + b * (to * to - from * from)), turn = (a - 0.5f) * 1.1f;
+            plants->push_back({.at = {std::sin(turn) * away, 0, -std::cos(turn) * away}, .size = 0.8f + 0.4f * std::fmod(a * 7.0f, 1.0f), .turn = a * 40.0f, .slope = {0.1f * a, -0.05f}, .kind = static_cast<u32>(i * 211) << 16 | static_cast<u32>(i % 256) << 8});
+        }
+        f.plants = plants;
+        render::FoliageDraw::Kind k;
+        k.distance = 5000.0f;
+        k.leans = true;
+        for (const render::CachedModel::Part& part : m->parts) k.parts.push_back({&part.mesh, nullptr, part.material});
+        f.kinds.push_back(k);
+        r.world.foliage.push_back(f);
+    }
     void far(bool on) { // as the scene's settings say: clips are only taken apart when they do
         for (const scene::EntityId e : scene.all())
             if (scene::PostProcessing3D* p = scene.get<scene::PostProcessing3D>(e)) return void(p->farPictures = on ? 64.0f : 0.0f);
@@ -156,6 +176,20 @@ TEST_CASE("far away: what forests and crowds cost" * doctest::skip()) {
         }
         p.r.device->waitIdle();
         p.r.device->destroy(picture);
+    }
+}
+
+TEST_CASE("far away: what a landscape's plants cost" * doctest::skip()) {
+    for (const char* model : {"LostGate/Assets/Models/tree_maple_orange.glb", "LostGate/Assets/Models/pine_tall.glb"}) {
+        Plain p(model);
+        REQUIRE(p.r.ok);
+        p.gather(false);
+        p.grow(20000, 60, 1200);
+        std::printf("== 20000 of %s\n", model);
+        for (const float pixels : {0.0f, 48.0f, 64.0f}) {
+            p.r.world.farPictures = pixels;
+            p.measure("pictures from " + std::to_string(static_cast<int>(pixels)) + " pixels down");
+        }
     }
 }
 
@@ -337,4 +371,40 @@ TEST_CASE("far away: walkers are pictures of their clip, at the step they're at"
     p.gather(false);
     (void)draw(64);
     CHECK(p.r.renderer.stats().farPictures > 30);
+}
+
+TEST_CASE("far away: a landscape's plants are pictures too, and lean in the wind") {
+    for (const char* model : {"LostGate/Assets/Models/tree_maple_orange.glb", "LostGate/Assets/Models/pine_tall.glb"}) {
+        CAPTURE(model);
+        Plain p(model);
+        REQUIRE(p.r.ok);
+        p.gather(false);
+        p.r.camera.position = {0, 12, 0};
+        p.r.camera.lookAt({0, 6, -120});
+        p.grow(300, 110, 200);
+        p.r.world.foliage[0].gusts = 0.0f;
+        const auto draw = [&](float pixels, float wind) {
+            p.r.world.farPictures = pixels;
+            p.r.world.foliage[0].wind = {wind, 0, 0};
+            return p.r.run(6, 640, 360);
+        };
+        const auto between = [](const test::Picture& a, const test::Picture& b) {
+            double off = 0.0;
+            for (usize i = 0; i < a.p.size(); ++i)
+                for (usize c = 0; c < 3; ++c) off += std::abs(static_cast<double>(a.p[i][c]) - static_cast<double>(b.p[i][c]));
+            return off / static_cast<double>(a.p.size());
+        };
+        p.r.world.antiAlias = true;
+        const test::Picture as = draw(0, 0);
+        const u32 triangles = p.r.renderer.stats().triangles;
+        const test::Picture far = draw(64, 0);
+        CHECK(p.r.renderer.stats().triangles < triangles / 10);
+        const test::Picture blown = draw(0, 9), farBlown = draw(64, 9);
+        const auto bare = std::exchange(p.r.world.foliage, {});
+        const test::Picture none = p.r.run(6, 640, 360);
+        const double off = between(as, far), seen = between(as, none), moved = between(as, blown), leans = between(blown, farBlown);
+        MESSAGE(model << ": a picture differs by " << off << " where the plants themselves are " << seen << "; wind moves them by " << moved << ", and their pictures in it differ by " << leans);
+        CHECK(off < seen * 0.35);
+        CHECK(leans < moved * 0.8);
+    }
 }

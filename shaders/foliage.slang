@@ -8,7 +8,7 @@ struct Plant { // as in foliage.slangh
     float slopeX, slopeZ;
     uint kind;
 };
-static const uint kKinds = 4, kLevels = 4, kLists = 16;
+static const uint kKinds = 4, kLevels = 4, kSteps = 5, kLists = 20; // the last step: a picture of it (D-466)
 struct Cull {
     float4x4 ground;
     float4 planes[6];
@@ -20,6 +20,7 @@ struct Cull {
     uint count, first, base, draws; // plants; and where this view's lists, and its draws' templates, start; how many of those
     uint pushing, lists, args, slot;
     uint4 casts;          // of each kind
+    float4 cards;         // from how far away on a picture will do, one unit large. 0: never
 };
 struct Template { uint list, indexCount, firstIndex, pad; };
 struct Draw {
@@ -57,10 +58,11 @@ uint listOf(Plant p, out float grown, out float3 base) {
     float around = scale * (k.y * 0.5 + k.z) * 1.2;
     for (int i = 0; i < 6; ++i)
         if (dot(cull.planes[i].xyz, middle) + cull.planes[i].w < -around) return kLists;
+    if (cull.cards[kind] > 0.0 && cull.cards[kind] * scale <= away) return kind * kSteps + kLevels;
     float allowed = cull.detail.x * away / max(scale, 1e-5);
     uint level = 0;
     while (level < kLevels - 1 && cull.errors[kind][level] > 0.0 && cull.errors[kind][level] <= allowed) ++level;
-    return kind * kLevels + level;
+    return kind * kSteps + level;
 }
 
 float2 pushed(float3 base, float tall, float bends) {

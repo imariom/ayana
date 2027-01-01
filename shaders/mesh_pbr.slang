@@ -86,6 +86,7 @@ struct VirtualCluster {
 [[vk::binding(4, 3)]] StructuredBuffer<uint2> virtualVisible;
 [[vk::binding(5, 3)]] StructuredBuffer<ObjectData> virtualObjects; // the same as `objects`, for the fragment shader
 #ifndef CUSTOM_SET
+#define FAR_CARD
 #define FOLIAGE_SET 3
 #define FOLIAGE_FIRST 6
 #include "foliage.slangh" // D-368
@@ -158,13 +159,16 @@ VSOut vsMain(VSIn i, uint instance : SV_VulkanInstanceID) {
 }
 
 #ifndef CUSTOM_SET
-VERTEX
-VSOut vsPlant(VSIn i, uint instance : SV_VulkanInstanceID) { // a landscape's (D-368)
+VSOut plant(VSIn i, float4 color, uint instance) {
     PlantVertex v = plantVertex(i.position, i.normal, instance, plantPart.now.xyz);
     ObjectData object = plantPart.look;
     object.model = object.normalMatrix = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-    return transform({v.position, v.normal, i.uv}, v.color, object);
+    return transform({v.position, v.normal, i.uv}, v.color * color, object);
 }
+VERTEX
+VSOut vsPlant(VSIn i, uint instance : SV_VulkanInstanceID) { return plant(i, float4(1.0), instance); } // a landscape's (D-368)
+VERTEX
+VSOut vsPlantColored(VSIn i, [[vk::location(6)]] float4 color : COLOR, uint instance : SV_VulkanInstanceID) { return plant(i, color, instance); }
 #endif
 
 // A cluster of a virtual mesh for each instance, its corners by number: 384 of them, as many as the largest has. Little
@@ -1230,7 +1234,6 @@ float4 fsTexturedCutout(VSOut i, bool front : SV_IsFrontFace) : SV_Target {
 
 // --- A far model's picture (D-464) ---
 #ifndef CUSTOM_SET
-#define FAR_CARD
 #include "far.slangh"
 
 struct VSOutFar {
@@ -1252,12 +1255,8 @@ struct VSOutFar {
     nointerpolation float4 through : TEXCOORD10;
 #endif
 };
-VERTEX
-VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
-    ObjectData object = objects[instance];
-    FarCard c = farCard(farSheet(object.joints.xy), corner, object, frame, object.emissive);
+VSOutFar farVertex(FarCard c, ObjectData object, float4 world) {
     VSOutFar o;
-    float4 world = mul(object.model, float4(object.emissive.xyz + c.at * object.emissive.w, 1.0));
     o.position = mul(frame.viewProj, world);
     o.worldPos = world.xyz;
     o.at = c.at;
@@ -1276,6 +1275,20 @@ VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
     o.through = object.through;
 #endif
     return o;
+}
+
+VERTEX
+VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    FarCard c = farCard(farSheet(object.joints.xy), corner, object, frame, object.emissive);
+    return farVertex(c, object, mul(object.model, float4(object.emissive.xyz + c.at * object.emissive.w, 1.0)));
+}
+VERTEX
+VSOutFar vsFarPlant(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) { // D-466
+    ObjectData object = plantObject(instance);
+    FarCard c = farCard(farSheet(object.joints.xy), corner, object, frame, object.emissive);
+    float4 world = mul(object.model, float4(object.emissive.xyz + c.at * object.emissive.w, 1.0));
+    return farVertex(c, object, world + float4(plantShift(instance, object, world.xyz, plantPart.now.xyz), 0.0));
 }
 
 float4 farColor(VSOutFar i, uint samples, out uint covered) {

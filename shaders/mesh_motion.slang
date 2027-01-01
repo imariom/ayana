@@ -13,11 +13,11 @@ import common;
 [[vk::binding(5, 1)]] SamplerState mapSampler;
 
 [[vk::binding(0, 2)]] StructuredBuffer<float4x4> joints; // this frame's, and the last one's
+#define FAR_CARD
 #define FOLIAGE_SET 2
 #define FOLIAGE_FIRST 1
 #include "foliage.slangh"
 
-#define FAR_CARD
 #include "far.slangh"
 
 struct VSIn {
@@ -96,20 +96,30 @@ struct VSOutFar {
     nointerpolation float4 cell : TEXCOORD5;
     nointerpolation uint2 sheet : TEXCOORD6;
 };
-[shader("vertex")]
-VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
-    ObjectData object = objects[instance];
-    FarCard c = farCard(farSheet(object.joints.xy), corner, object, frame, object.emissive);
-    float4 local = float4(object.emissive.xyz + c.at * object.emissive.w, 1.0), world = mul(object.model, local);
+VSOutFar farVertex(FarCard c, ObjectData object, float4 now, float4 then) {
     VSOutFar o;
-    o.position = mul(frame.viewProj, world);
-    o.now = mul(frame.steady, world).xyw;
-    o.then = mul(frame.before, mul(object.before, local)).xyw;
+    o.position = mul(frame.viewProj, now);
+    o.now = mul(frame.steady, now).xyw;
+    o.then = mul(frame.before, then).xyw;
     o.at = c.at;
     o.way = c.way;
     o.cell = float4(float2(c.cell), c.in);
     o.sheet = object.joints.xy;
     return o;
+}
+[shader("vertex")]
+VSOutFar vsFar(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) {
+    ObjectData object = objects[instance];
+    FarCard c = farCard(farSheet(object.joints.xy), corner, object, frame, object.emissive);
+    float4 local = float4(object.emissive.xyz + c.at * object.emissive.w, 1.0);
+    return farVertex(c, object, mul(object.model, local), mul(object.before, local));
+}
+[shader("vertex")]
+VSOutFar vsFarPlant(uint corner : SV_VertexID, uint instance : SV_VulkanInstanceID) { // D-466
+    ObjectData object = plantObject(instance);
+    FarCard c = farCard(farSheet(object.joints.xy), corner, object, frame, object.emissive);
+    float4 world = mul(object.model, float4(object.emissive.xyz + c.at * object.emissive.w, 1.0));
+    return farVertex(c, object, world + float4(plantShift(instance, object, world.xyz, plantPart.now.xyz), 0.0), world + float4(plantShift(instance, object, world.xyz, plantPart.before.xyz), 0.0));
 }
 [shader("fragment")]
 float2 fsFar(VSOutFar i) : SV_Target {

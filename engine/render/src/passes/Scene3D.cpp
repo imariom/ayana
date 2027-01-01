@@ -671,10 +671,11 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     other.params.z = static_cast<float>(full.height);
     const u32 steadyFrame = m_temporal ? m_ctx.uniforms(other) : frame;
     sortMeshes(world, camera, Frustum(fu.viewProj), scene.hdrSamples.valid());
-    if (!m_capture) m_far->make(passes); // those that were asked for
     const bool plants = !m_capture && m_foliage.any();
     if (plants)
-        m_foliage.cull(passes, world, 0, {.frustum = Frustum(fu.viewProj), .eye = camera.position, .flat = camera.orthoHeight > 0.0f, .pixel = m_detail.pixel, .fresh = !history});
+        m_foliage.cull(passes, world, 0, {.frustum = Frustum(fu.viewProj), .eye = camera.position, .flat = camera.orthoHeight > 0.0f, .pixel = m_detail.pixel,
+                                       .pictures = world.shading == Shading::Lit ? m_far.get() : nullptr, .far = m_detail.far, .fresh = !history});
+    if (!m_capture) m_far->make(passes); // those that were asked for
     m_virtual.begin(passes);
     if (!m_virtualDraws.empty()) { // which of their clusters to draw (D-289, D-362)
         std::vector<VirtualGeometry::Instance> instances;

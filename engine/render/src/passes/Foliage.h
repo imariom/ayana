@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Context.h"
+#include "FarPictures.h"
 #include "ayana/render/Cascades.h"
 #include "ayana/render/Frustum.h"
 #include "ayana/render/MaterialCache.h"
@@ -36,6 +37,8 @@ public:
         float pixel = 0.0f;      // how far off a plant may be, in units, one unit away; in a flat view, anywhere
         float furthest = 1e9f;
         bool shadows = false;    // only what casts them
+        FarPictures* pictures = nullptr; // for those that are small enough (D-466)
+        float far = 0.0f;        // that is, at most as large as this, one unit away
         bool fresh = false;      // there's no last picture to compare with
     };
     void begin(const RenderWorld& world); // of a view: new plants go to the GPU, and what's gone lets go of its memory
@@ -52,7 +55,7 @@ private:
         const GpuMaterial* look;
         u32 part;     // its uniform block
         u32 argument; // in State::draws
-        bool rich, textured, cutout, doubleSided;
+        bool rich, textured, cutout, doubleSided, far = false, colored = false;
     };
     struct State {
         u64 revision = 0;
