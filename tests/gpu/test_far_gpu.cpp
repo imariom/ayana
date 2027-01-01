@@ -230,3 +230,46 @@ TEST_CASE("far away: pictures take a copy's color, and are blended over time as 
         CHECK(math::length(as - far) < 30.0f);
     }
 }
+
+TEST_CASE("far away: the change to a picture is no more than what moving a little changes") {
+    const auto between = [](const test::Picture& a, const test::Picture& b) { // the average of what differs, in squares of 4 pixels where anything does
+        double off = 0.0;
+        int squares = 0;
+        for (u32 y = 0; y + 4 <= a.h; y += 4)
+            for (u32 x = 0; x + 4 <= a.w; x += 4) {
+                vec3 d{};
+                for (u32 k = 0; k < 16; ++k) {
+                    const usize i = (y + k / 4) * a.w + x + k % 4;
+                    for (int c = 0; c < 3; ++c) d[c] += (static_cast<float>(a.p[i][static_cast<usize>(c)]) - static_cast<float>(b.p[i][static_cast<usize>(c)])) / 16.0f;
+                }
+                if (math::length(d) < 1.0f) continue;
+                off += static_cast<double>(math::length(d));
+                ++squares;
+            }
+        return off / std::max(squares, 1);
+    };
+    for (const char* model : {"LostGate/Assets/Models/tree_maple_orange.glb", "LostGate/Assets/Models/pine_tall.glb"}) {
+        Plain p(model);
+        REQUIRE(p.r.ok);
+        p.r.world.antiAlias = true;
+        p.spread(24, 60, 75);
+        p.gather(false);
+        const auto from = [&](float turn, float pixels) { // round the middle of them, as far away in each
+            p.r.camera.position = {std::sin(turn) * 70, 5, std::cos(turn) * 70 - 70};
+            p.r.camera.lookAt({0, 2, -70});
+            p.r.world.farPictures = pixels;
+            return p.r.run(pixels > 0.0f ? 3 : 2, 640, 360);
+        };
+        double swap = 0.0, turning = 0.0, pictures = 0.0;
+        for (int i = 0; i < 6; ++i) {
+            const float a = static_cast<float>(i) * 0.37f, step = 0.005f; // less than a pixel, for most of them
+            const test::Picture mesh = from(a, 0), card = from(a, 64);
+            swap += between(mesh, card) / 6;
+            turning += between(mesh, from(a + step, 0)) / 6;
+            pictures += between(card, from(a + step, 64)) / 6;
+        }
+        MESSAGE(std::string(model) << ": " << swap << " from model to picture; a small step changes the models by " << turning << " and the pictures by " << pictures);
+        CHECK(swap < turning);
+        CHECK(pictures < turning * 1.2);
+    }
+}

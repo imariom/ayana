@@ -4162,6 +4162,7 @@ tooltip could open as a separate window with a dark background, which made it un
 * **Edges** cover as many of a pixel's four samples as the picture says; with temporal smoothing, another part of it in each picture.
 * **Shadows are still the model's.** Few far things are within the reach of the sun's shadows, and those draw at a simple level.
 * **Measured** on an Apple M5 at 2560 x 1440: of 10,000 maples 100 to 900 units away, 9,354 are pictures, and drawing all of them takes 6.5 ms in place of 47. 10,000 pines: 1.9 in place of 4.1.
+* **The change itself doesn't stand out:** a test goes round a wood, and a model turning into its picture changes less of what's seen than moving the camera by less than a pixel does (11 and 16 of 255 for maples, 7 and 16 for pines).
 * **Not for** animated characters (next), the project's own shaders, models with morph targets, what's see-through, and below 32 triangles, where a card isn't quicker.
 
 ## D-463 Far away, first measured: what's seen is copied by many threads (2027-01-01, TODO 9.15)
