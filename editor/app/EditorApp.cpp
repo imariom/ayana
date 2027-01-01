@@ -1224,9 +1224,7 @@ void EditorApp::frame(f32 dt) {
             ui.released = m_uiMouseWasDown && !ui.down;
             m_uiMouseWasDown = ui.down;
             // World canvases (3.27) are hit through the game's 2D camera.
-            if (render::Camera2D cam; m_scene.mainCamera2D(cam, m_ctx.gameViewSize.y))
-                ui.world = {true, cam.renderPosition(m_ctx.framebufferScale), cam.screenPixelsPerUnit(m_ctx.framebufferScale),
-                            {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)}};
+            scene::lookThroughPointer(m_scene, ui, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)}, m_ctx.framebufferScale);
             ui.dt = step;
             scene::readUiKeys(m_input, m_uiPad, ui);
             if (ui.edit.paste) ui.edit.pasteText = m_platform->clipboardText();
@@ -1636,8 +1634,10 @@ void EditorApp::renderFrame() {
     if (m_ctx.gameVisible && m_ctx.gameTexture) {
         if (!m_gameRendererReady) m_gameRendererReady = m_gameRenderer.init(*m_device, rhi::Format::BGRA8Unorm);
         render::Camera2D cam2;
-        const bool game2D = m_gameRendererReady && m_scene.mainCamera2D(cam2, m_ctx.gameViewSize.y);
-        const math::vec4 view = cam2.visibleRect(m_ctx.gameWidth, m_ctx.gameHeight, m_ctx.framebufferScale);
+        const auto parts = m_gameRendererReady && m_assets.isOpen() ? m_scene.screenParts() : std::vector<scene::Scene::ScreenPart>(); // a split screen (D-452)
+        const math::vec4 gamePart = (parts.empty() ? scene::Scene::ScreenPart{} : m_scene.screenPartOf(m_scene.mainCamera())).pixels({static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)});
+        const bool game2D = m_gameRendererReady && m_scene.mainCamera2D(cam2, parts.empty() ? m_ctx.gameViewSize.y : gamePart.w / m_ctx.framebufferScale);
+        const math::vec4 view = cam2.visibleRect(static_cast<u32>(gamePart.z), static_cast<u32>(gamePart.w), m_ctx.framebufferScale);
         const scene::ParallaxView parallax = scene::ParallaxView::of(cam2, m_ctx.framebufferScale); // D-219
         if (m_project) m_gameWorld.sortingLayers = m_project->sortingLayers;
         m_gameWorld.antiAlias = !m_project || m_project->antiAlias;
@@ -1652,7 +1652,7 @@ void EditorApp::renderFrame() {
         if (m_ctx.playing && m_scripts.initialized()) // screen.fade (D-183), over the game and its UI
             m_scripts.drawScreenFade(m_gameWorld, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                                      m_assets.isOpen() ? &m_textures : nullptr);
-        if (m_ctx.playing && m_scripts.initialized() && game2D) // draw.* (D-186)
+        if (m_ctx.playing && m_scripts.initialized() && game2D && parts.empty()) // draw.* (D-186)
             m_scripts.drawDebug(m_gameWorld, cam2, {static_cast<float>(m_ctx.gameWidth), static_cast<float>(m_ctx.gameHeight)},
                                 m_ctx.framebufferScale, m_assets.isOpen() ? &m_textures : nullptr,
                                 m_assets.isOpen() ? &m_fonts : nullptr);
@@ -1661,7 +1661,15 @@ void EditorApp::renderFrame() {
                                      m_assets.isOpen() ? &m_textures : nullptr, m_assets.isOpen() ? &m_fonts : nullptr, m_ctx.seenAs);
         };
         render::Camera cam3;
-        if (game2D) {
+        if (!parts.empty()) {
+            accessible();
+            const auto debug = [&] { return m_ctx.playing && m_scripts.initialized(); };
+            m_cameraPictures.drawParts(*m_device, *cmd, m_scene, {.textures = m_textures, .models = &m_models, .materials = &m_materials, .fonts = &m_fonts, .sortingLayers = m_gameWorld.sortingLayers,
+                                                                  .antiAlias = m_gameWorld.antiAlias, .time = m_gameWorld.time, .density = m_ctx.framebufferScale,
+                                                                  .debug2D = [&](render::RenderWorld& w, const render::Camera2D& c, math::vec2 size) { if (debug()) m_scripts.drawDebug(w, c, size, m_ctx.framebufferScale, &m_textures, &m_fonts); },
+                                                                  .debug3D = [&](render::RenderWorld& w, const render::Camera& c, math::vec2 size) { if (debug()) m_scripts.drawDebug(w, c, size, m_ctx.framebufferScale, &m_fonts); }},
+                                       parts, m_gameRenderer, rhi::Format::BGRA8Unorm, m_gameWorld, game2D ? nullptr : &m_gameWorld, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight);
+        } else if (game2D) {
             accessible();
             m_gameWorld.clearColor = {0.030f, 0.040f, 0.075f};
             m_gameRenderer.render2D(*cmd, m_gameWorld, cam2, m_ctx.gameTexture, m_ctx.gameWidth, m_ctx.gameHeight,
@@ -1729,7 +1737,8 @@ void EditorApp::updateGameView() {
     // The game camera's visible size, for scripts (game.view_size) and the Game view.
     render::Camera camera3D;
     const bool has3D = m_scene.applyMainCamera(camera3D);
-    const math::vec2 viewPts = m_ctx.gameVisible ? m_ctx.gameViewSize : m_ctx.viewportSize;
+    const math::vec4 part = m_scene.screenPartOf(m_scene.mainCamera()).area; // of a split screen (D-452)
+    const math::vec2 whole = m_ctx.gameVisible ? m_ctx.gameViewSize : m_ctx.viewportSize, viewPts{whole.x * part.z, whole.y * part.w};
     render::Camera2D cam;
     if (viewPts.y > 1.0f && m_scene.mainCamera2D(cam, viewPts.y)) {
         const float ppuPts = cam.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale;

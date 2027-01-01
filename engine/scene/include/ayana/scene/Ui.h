@@ -698,6 +698,10 @@ void drawWorldUi(Scene& scene, render::RenderWorld& out, render::TextureCache* t
 
 // --- Input (D-107) ---
 
+struct UiInput;
+// World canvases are hit through the 2D camera whose part of the screen the pointer is in (D-452). `pointer` and `screen` in pixels.
+void lookThroughPointer(const Scene& scene, UiInput& input, math::vec2 screen, float density);
+
 // What the player asked for (Accessibility.h), on the game's picture: the captions there are now, over everything, and the color filter. Call it
 // last. `seenAs`: the picture as someone with that color vision sees it, for the editor.
 void drawAccessibility(render::RenderWorld& out, math::vec2 screen, render::TextureCache* textures, render::FontCache* fonts, ColorVision seenAs = ColorVision::Normal);

@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <span>
 #include <utility>
 
 namespace ayana::render {
@@ -72,6 +73,14 @@ public:
     // What render() drew, `drawn`, as a picture that materials and sprites show (D-451): into an RGBA8UnormSrgb texture of the same size, which is
     // ready to be read before and after.
     void makePicture(rhi::CommandList& cmd, rhi::TextureHandle drawn, rhi::TextureHandle picture, u32 width, u32 height);
+
+    // A split screen (D-452): each part is what a renderer with this one's output format drew, as large as its rectangle (x, y, width, height). Then the world's UI
+    // and its filter, over all of them. Where there's no part it's black.
+    struct Part {
+        rhi::TextureHandle drawn; // in the RenderTarget state, before and after
+        math::vec4 pixels{};
+    };
+    void putTogether(rhi::CommandList& cmd, const RenderWorld& world, std::span<const Part> parts, rhi::TextureHandle target, u32 width, u32 height);
 
     const RenderStats& stats() const;
 

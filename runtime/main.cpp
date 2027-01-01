@@ -437,9 +437,7 @@ int main(int argc, char** argv) {
             previousDown = ui.down;
             ui.dt = dt;
             // World canvases (3.27) are hit through the game's 2D camera.
-            if (render::Camera2D cam; scene.mainCamera2D(cam, static_cast<float>(swapchain->height()) / density))
-                ui.world = {true, cam.renderPosition(density), cam.screenPixelsPerUnit(density),
-                            {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}};
+            scene::lookThroughPointer(scene, ui, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())}, density);
             scene::readUiKeys(input, pad, ui);
             if (ui.edit.paste) ui.edit.pasteText = platform->clipboardText();
             const scene::UiFrame frame = scene::updateUiInput(scene, ui);
@@ -494,12 +492,14 @@ int main(int argc, char** argv) {
         // The 2D camera first, so only the tiles it can see are drawn (D-140).
         const float density = window->pixelDensity();
         render::Camera2D gameCam;
-        const bool haveGameCam =
-            game2D && scene.mainCamera2D(gameCam, static_cast<float>(swapchain->height()) / density);
+        const math::vec2 screenSize{static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())};
+        const auto parts = options.view2D ? std::vector<scene::Scene::ScreenPart>() : scene.screenParts(); // a split screen (D-452)
+        const math::vec4 gamePart = parts.empty() ? math::vec4{0.0f, 0.0f, screenSize.x, screenSize.y} : scene.screenPartOf(scene.mainCamera()).pixels(screenSize);
+        const bool haveGameCam = game2D && scene.mainCamera2D(gameCam, gamePart.w / density);
         math::vec4 view{};
         const math::vec4* tileView = nullptr;
         if (haveGameCam || options.view2D) {
-            view = (haveGameCam ? gameCam : camera2D).visibleRect(swapchain->width(), swapchain->height(), density);
+            view = (haveGameCam ? gameCam : camera2D).visibleRect(static_cast<u32>(gamePart.z), static_cast<u32>(gamePart.w), density);
             tileView = &view;
         }
         scene::ParallaxView parallax;
@@ -516,7 +516,8 @@ int main(int argc, char** argv) {
                         assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
         scripts.drawScreenFade(world, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
                                assetDb.isOpen() ? &textures : nullptr);
-        if (haveGameCam) // draw.* (D-186), over everything
+        if (!parts.empty()) {} // each has its own
+        else if (haveGameCam) // draw.* (D-186), over everything
             scripts.drawDebug(world, gameCam, {static_cast<float>(swapchain->width()), static_cast<float>(swapchain->height())},
                               density, assetDb.isOpen() ? &textures : nullptr, assetDb.isOpen() ? &fonts : nullptr);
         else if (!options.view2D)
@@ -528,13 +529,19 @@ int main(int argc, char** argv) {
         device->beginFrame();
         if (rhi::TextureHandle backbuffer = swapchain->acquireNextImage()) {
             rhi::CommandList* cmd = device->beginCommandList();
-            if (assetDb.isOpen()) // what other cameras see (D-451), before it's shown
-                cameraPictures.draw(*device, *cmd, scene, {.textures = textures, .models = &models, .materials = &materials, .fonts = &fonts, .sortingLayers = world.sortingLayers, .antiAlias = world.antiAlias, .time = world.time},
-                                    haveGameCam || options.view2D ? nullptr : &world);
+            const scene::CameraPictures::With with{
+                .textures = textures, .models = &models, .materials = &materials, .fonts = &fonts, .sortingLayers = world.sortingLayers, .antiAlias = world.antiAlias, .time = world.time, .density = density,
+                .debug2D = [&](render::RenderWorld& w, const render::Camera2D& c, math::vec2 size) { scripts.drawDebug(w, c, size, density, &textures, &fonts); },
+                .debug3D = [&](render::RenderWorld& w, const render::Camera& c, math::vec2 size) { scripts.drawDebug(w, c, size, density, &fonts); }};
+            render::RenderWorld* const world3D = haveGameCam || options.view2D ? nullptr : &world;
+            if (assetDb.isOpen()) cameraPictures.draw(*device, *cmd, scene, with, world3D); // what other cameras see (D-451), before it's shown
             if (haveGameCam) {
                 const float ppuPts = gameCam.screenPixelsPerUnit(density) / density;
-                scripts.setViewSize({static_cast<float>(swapchain->width()) / density / ppuPts,
-                                     static_cast<float>(swapchain->height()) / density / ppuPts});
+                scripts.setViewSize({gamePart.z / density / ppuPts, gamePart.w / density / ppuPts});
+            }
+            if (!parts.empty() && assetDb.isOpen()) {
+                cameraPictures.drawParts(*device, *cmd, scene, with, parts, renderer, kBackbufferFormat, world, world3D, backbuffer, swapchain->width(), swapchain->height());
+            } else if (haveGameCam) {
                 world.clearColor = {0.030f, 0.040f, 0.075f};
                 renderer.render2D(*cmd, world, gameCam, backbuffer, swapchain->width(), swapchain->height(), density);
             } else if (options.view2D) {

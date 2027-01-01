@@ -1,0 +1,77 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# A parity template (tests/gameplay/run_parity.py): {{script Name}} becomes the language's script entry.
+ayana-scene 2
+name "Main"
+
+entity 00000000000000000000000000000c01 {
+  EntityInfo {
+    name "Main Camera"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 10)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  CameraComponent {
+    enabled true
+    mode Perspective
+    viewHeight 11
+    pixelsPerUnit 16
+    pixelPerfect true
+    fovYDegrees 60
+    nearPlane 0.05
+    farPlane 500
+    ambientColor (1 1 1)
+    bloomStrength 0
+    bloomSpread 0.7
+  }
+}
+
+entity 00000000000000000000000000000c02 {
+  EntityInfo {
+    name "Flat Camera"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (10 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  CameraComponent {
+    enabled true
+    mode Orthographic3D
+    viewHeight 10.8
+    pixelsPerUnit 16
+    pixelPerfect true
+    fovYDegrees 60
+    nearPlane 0.05
+    farPlane 500
+    ambientColor (1 1 1)
+    bloomStrength 0
+    bloomSpread 0.7
+  }
+}
+
+entity 00000000000000000000000000000a01 {
+  EntityInfo {
+    name "Driver"
+    tag ""
+    active true
+    layer 0
+  }
+  Transform {
+    position (0 0 0)
+    rotation (0 0 0 1)
+    scale (1 1 1)
+  }
+  Scripts {
+    entries [
+{{script Driver}}
+    ]
+  }
+}

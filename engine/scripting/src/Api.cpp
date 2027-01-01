@@ -1672,60 +1672,100 @@ bool input_mouse_released(Context& ctx, std::string_view button) {
 math::vec2 input_mouse_position(Context& ctx) { return ctx.pointer; }
 
 namespace {
-// The game's 2D camera for the screen scripts see, with the viewport in points; without a 2D camera, the view size
-// around the origin.
-render::Camera2D screenCamera(const Context& ctx, math::vec2& viewPoints, float& density) {
+// A camera and its part of the screen that scripts see, in pixels (D-452).
+struct Seen {
+    EntityId camera = scene::kNoEntity;
+    math::vec4 pixels{};
+    bool main = true; // the game's, with a timeline's blend; all of the screen
+};
+Seen seenAt(const Context& ctx, math::vec2 pixels) {
+    if (!ctx.scene || !(ctx.screenSize.x > 0.0f) || !(ctx.screenSize.y > 0.0f)) return {.pixels = {0, 0, ctx.screenSize.x, ctx.screenSize.y}};
+    const scene::Scene::ScreenPart part = ctx.scene->screenPartAt({pixels.x / ctx.screenSize.x, pixels.y / ctx.screenSize.y});
+    return {part.camera, part.pixels(ctx.screenSize), part.camera == ctx.scene->mainCamera()};
+}
+Seen seenThrough(const Context& ctx, EntityId camera) {
+    return {camera, ctx.scene->screenPartOf(camera).pixels(ctx.screenSize), camera == ctx.scene->mainCamera()};
+}
+
+// As a 2D camera, with its part in points; without a 2D camera, the view size around the origin.
+render::Camera2D camera2DOf(const Context& ctx, const Seen& seen, math::vec2& viewPoints, float& density) {
     density = ctx.screenDensity > 0.0f ? ctx.screenDensity : 1.0f;
-    viewPoints = {ctx.screenSize.x / density, ctx.screenSize.y / density};
+    viewPoints = {seen.pixels.z / density, seen.pixels.w / density};
     render::Camera2D camera;
-    if (!ctx.scene || !ctx.scene->mainCamera2D(camera, viewPoints.y)) {
+    if (!ctx.scene || !(seen.main ? ctx.scene->mainCamera2D(camera, viewPoints.y) : ctx.scene->camera2D(seen.camera, camera, viewPoints.y))) {
         camera.position = {0.0f, 0.0f};
         camera.zoom = ctx.viewSize.y > 0.0f ? viewPoints.y / ctx.viewSize.y * ctx.cameraZoom : 1.0f;
         camera.pixelPerfect = false;
     }
     return camera;
 }
-// The game's 3D camera; false when it shows a 2D one, which wins, or has none.
-bool screenCamera3D(const Context& ctx, render::Camera& camera, float& aspect) {
-    aspect = ctx.screenSize.x / std::max(1.0f, ctx.screenSize.y);
-    return ctx.scene && !ctx.scene->hasCamera2D() && aspect > 0.0f && ctx.scene->applyMainCamera(camera);
+// As a 3D camera; false when it's a 2D one, which wins for the game's, or there's none.
+bool camera3DOf(const Context& ctx, const Seen& seen, render::Camera& camera, float& aspect) {
+    aspect = seen.pixels.z / std::max(1.0f, seen.pixels.w);
+    if (!ctx.scene || !(aspect > 0.0f)) return false;
+    if (seen.main) return !ctx.scene->hasCamera2D() && ctx.scene->applyMainCamera(camera);
+    const scene::CameraComponent* c = ctx.scene->get<scene::CameraComponent>(seen.camera);
+    if (!c || c->mode == scene::CameraComponent::Mode::Orthographic2D) return false;
+    ctx.scene->camera3D(seen.camera, camera);
+    return true;
+}
+constexpr math::vec2 kNotSeen{-1.0f, -1.0f};
+math::vec2 onScreen(const Context& ctx, const Seen& seen, math::vec3 point) {
+    const math::vec4& px = seen.pixels;
+    render::Camera camera3D;
+    if (float aspect = 1.0f; camera3DOf(ctx, seen, camera3D, aspect)) {
+        const math::vec4 clip = camera3D.projection(aspect) * camera3D.view() * math::vec4(point, 1.0f);
+        if (clip.w <= 1e-6f || (camera3D.orthoHeight > 0.0f && math::dot(point - camera3D.position, camera3D.forward()) < 0.0f)) return kNotSeen;
+        return {px.x + (clip.x / clip.w * 0.5f + 0.5f) * px.z, px.y + (0.5f - clip.y / clip.w * 0.5f) * px.w};
+    }
+    math::vec2 view;
+    float density = 1.0f;
+    const render::Camera2D camera = camera2DOf(ctx, seen, view, density);
+    const math::vec2 p = camera.worldToScreen({point.x, point.y}, view, density);
+    return {px.x + p.x * density, px.y + p.y * density};
 }
 } // namespace
 
 ScreenRay camera_screen_ray(Context& ctx, math::vec2 pixels) {
     if (!finite(ctx, "camera.screen_ray", {pixels.x, pixels.y})) return {};
+    const Seen seen = seenAt(ctx, pixels);
     render::Camera camera;
     float aspect = 1.0f;
-    if (!screenCamera3D(ctx, camera, aspect)) {
+    if (!camera3DOf(ctx, seen, camera, aspect)) {
         ctx.fail("camera.screen_ray: the game's camera isn't a 3D one");
         return {};
     }
-    const render::ViewRay ray = camera.ray({pixels.x / ctx.screenSize.x * 2.0f - 1.0f, 1.0f - pixels.y / ctx.screenSize.y * 2.0f}, aspect);
+    const render::ViewRay ray = camera.ray({(pixels.x - seen.pixels.x) / seen.pixels.z * 2.0f - 1.0f, 1.0f - (pixels.y - seen.pixels.y) / seen.pixels.w * 2.0f}, aspect);
     return {ray.origin, ray.direction};
 }
 
 math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels) {
     if (!finite(ctx, "camera.screen_to_world", {pixels.x, pixels.y})) return {};
+    const Seen seen = seenAt(ctx, pixels);
     math::vec2 view;
     float density = 1.0f;
-    const render::Camera2D camera = screenCamera(ctx, view, density);
-    const math::vec2 w = camera.screenToWorld({pixels.x / density, pixels.y / density}, view, density);
+    const render::Camera2D camera = camera2DOf(ctx, seen, view, density);
+    const math::vec2 w = camera.screenToWorld({(pixels.x - seen.pixels.x) / density, (pixels.y - seen.pixels.y) / density}, view, density);
     return {w.x, w.y, 0.0f};
 }
 
-math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point) {
+math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point, std::optional<EntityId> camera) {
     if (!finite(ctx, "camera.world_to_screen", point)) return {};
-    render::Camera camera3D;
-    if (float aspect = 1.0f; screenCamera3D(ctx, camera3D, aspect)) {
-        const math::vec4 clip = camera3D.projection(aspect) * camera3D.view() * math::vec4(point, 1.0f);
-        if (clip.w <= 1e-6f || (camera3D.orthoHeight > 0.0f && math::dot(point - camera3D.position, camera3D.forward()) < 0.0f)) return {-1.0f, -1.0f};
-        return {(clip.x / clip.w * 0.5f + 0.5f) * ctx.screenSize.x, (0.5f - clip.y / clip.w * 0.5f) * ctx.screenSize.y};
+    if (!ctx.scene) return onScreen(ctx, {.pixels = {0, 0, ctx.screenSize.x, ctx.screenSize.y}}, point);
+    if (!camera) return onScreen(ctx, seenThrough(ctx, ctx.scene->mainCamera()), point);
+    if (!alive(ctx, *camera) || !ctx.scene->has<scene::CameraComponent>(*camera)) {
+        ctx.fail("camera.world_to_screen: that object has no Camera");
+        return {};
     }
-    math::vec2 view;
-    float density = 1.0f;
-    const render::Camera2D camera = screenCamera(ctx, view, density);
-    const math::vec2 p = camera.worldToScreen({point.x, point.y}, view, density);
-    return {p.x * density, p.y * density};
+    const Seen seen = seenThrough(ctx, *camera);
+    const math::vec2 p = onScreen(ctx, seen, point);
+    const math::vec4& px = seen.pixels;
+    return p.x < px.x || p.y < px.y || p.x > px.x + px.z || p.y > px.y + px.w ? kNotSeen : p;
+}
+
+std::optional<EntityId> camera_at(Context& ctx, math::vec2 pixels) {
+    if (!finite(ctx, "camera.at", {pixels.x, pixels.y}) || !ctx.scene) return std::nullopt;
+    return some(seenAt(ctx, pixels).camera);
 }
 
 math::vec3 input_mouse_world(Context& ctx) { return ctx.pointerWorld ? *ctx.pointerWorld : camera_screen_to_world(ctx, ctx.pointer); }

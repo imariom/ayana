@@ -2322,4 +2322,17 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
 
 } // namespace
 
+void lookThroughPointer(const Scene& scene, UiInput& input, math::vec2 screen, float density) {
+    if (!(screen.x > 0.0f) || !(screen.y > 0.0f)) return;
+    const Scene::ScreenPart part = scene.screenPartAt({input.pointer.x / screen.x, input.pointer.y / screen.y});
+    const math::vec4 px = part.pixels(screen);
+    const bool whole = px.z >= screen.x && px.w >= screen.y;
+    render::Camera2D camera;
+    if (!(whole ? scene.mainCamera2D(camera, px.w / density) : scene.camera2D(part.camera, camera, px.w / density))) return;
+    const float scale = camera.screenPixelsPerUnit(density);
+    // The camera is in the middle of its part: where in the world the middle of the screen would be, then.
+    const math::vec2 middle{px.x + px.z * 0.5f - screen.x * 0.5f, px.y + px.w * 0.5f - screen.y * 0.5f}, at = camera.renderPosition(density);
+    input.world = {true, {at.x - middle.x / scale, at.y + middle.y / scale}, scale, screen};
+}
+
 } // namespace ayana::scene

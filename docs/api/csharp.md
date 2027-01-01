@@ -267,14 +267,15 @@ Plus two hand-written in `managed/Ayana.Engine/Ai.cs` (D-411), for any `Value`: 
 
 | Method | Returns | Description |
 |---|---|---|
+| `At(Vector2 pixels)` | `Entity?` | The camera that's seen at a point of the screen (pixels from the top left): on a split screen, the one whose part it is. |
 | `Main()` | `Entity?` | The camera the game shows (the one set_main picked, else the first enabled camera), or nothing. |
-| `ScreenRay(Vector2 pixels)` | `ScreenRay` | The ray into a 3D scene from a screen point (pixels from the top left), through the game's 3D camera: for finding what's under the mouse. Fails without a 3D camera. |
-| `ScreenToWorld(Vector2 pixels)` | `Vector3` | The world point at a screen point (pixels from the top left), through the game's 2D camera. In 3D, see camera.screen_ray. |
+| `ScreenRay(Vector2 pixels)` | `ScreenRay` | The ray into a 3D scene from a screen point (pixels from the top left), through the game's 3D camera: for finding what's under the mouse. On a split screen, through the camera whose part the point is in. Fails without a 3D camera. |
+| `ScreenToWorld(Vector2 pixels)` | `Vector3` | The world point at a screen point (pixels from the top left), through the game's 2D camera: on a split screen, the one whose part the point is in. In 3D, see camera.screen_ray. |
 | `SetMain(Entity? camera = null)` | `void` | Makes this object's camera the one the game shows (nil: the first enabled camera again). Lasts until the scene changes. |
 | `SetZoom(float zoom)` | `void` | Sets the zoom (more than 0); it lasts across scene loads. |
 | `Shake(float strength, float seconds)` | `void` | Shakes the camera up to `strength` world units, fading out over `seconds` of game time (0 stops a shake). |
 | `Shaking()` | `bool` | Whether the camera is shaking. |
-| `WorldToScreen(Vector3 point)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's camera. A point behind a 3D camera isn't on it: (-1, -1). |
+| `WorldToScreen(Vector3 point, Entity? camera = null)` | `Vector2` | Where a world point is on the screen, in pixels from the top left, through the game's camera. A point behind a 3D camera isn't on it: (-1, -1). With `camera`, through that one: on a split screen, where each has a part. What's outside its part isn't on it either. |
 | `Zoom()` | `float` | The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much. |
 
 ## Captions
@@ -808,6 +809,8 @@ A game camera. 3D cameras, perspective or orthographic, use the entity's transfo
 | `AmbientColor` | `Vector3` | get, set | sRGB |
 | `BloomStrength` | `float` | get, set |  |
 | `BloomSpread` | `float` | get, set |  |
+| `ScreenPosition` | `Vector2` | get, set | D-452 |
+| `ScreenSize` | `Vector2` | get, set |  |
 | `DrawsInto` | `string` | get, set | D-451 |
 | `PictureWidth` | `int` | get, set |  |
 | `PictureHeight` | `int` | get, set |  |

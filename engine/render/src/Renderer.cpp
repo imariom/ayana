@@ -171,6 +171,21 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     passes.run(cmd);
 }
 
+void Renderer::putTogether(rhi::CommandList& cmd, const RenderWorld& world, std::span<const Part> parts, rhi::TextureHandle target, u32 width, u32 height) {
+    AYANA_PROFILE_SCOPE_IN(Render, "Record drawing");
+    if (width == 0 || height == 0) return;
+    Impl& r = *m_impl;
+    r.ctx.stats = {};
+    PassList passes;
+    const rhi::TextureHandle shown = target;
+    if (world.colorFilter) target = r.output.beforeFilter(width, height);
+    else r.output.dropFilter();
+    r.output.addParts(passes, parts, target, width, height);
+    r.sprites.addUi(passes, world, target, width, height);
+    if (world.colorFilter) r.output.addFilter(passes, shown, *world.colorFilter);
+    passes.run(cmd);
+}
+
 void Renderer::makePicture(rhi::CommandList& cmd, rhi::TextureHandle drawn, rhi::TextureHandle picture, u32 width, u32 height) {
     PassList passes;
     m_impl->output.addPicture(passes, drawn, picture, width, height);
