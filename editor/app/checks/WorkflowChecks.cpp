@@ -87,7 +87,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "prepare", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "prepare", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "cloth", "network"};
 
 } // namespace
 
@@ -2491,6 +2491,50 @@ node 4 vector 240 160
         press(true);
         press(false);
         w.then(6, [] {});
+    }
+
+    if (name == "cloth") { // a part of a character picked as cloth, and what's pinned (D-462), in the Windswept sample
+        static scene::EntityId cape;
+        static usize whole = 0; // triangles of the character as it's drawn
+        static const auto cloth = [this]() -> scene::Cloth& {
+            static scene::Cloth none;
+            scene::Cloth* c = m_scene.exists(cape) ? m_scene.get<scene::Cloth>(cape) : nullptr;
+            return c ? *c : none;
+        };
+        const auto drawn = [this] { // of the explorer: its parts that it draws itself
+            render::RenderWorld world;
+            m_scene.buildRenderWorld(world, &m_textures, &m_models, nullptr, nullptr, &m_materials);
+            usize n = 0;
+            for (const render::DrawItem& d : world.draws)
+                if (d.firstJoint >= 0 && d.gpuMesh) n += d.gpuMesh->indexCount / 3;
+            return std::pair(n, world.cloths.size());
+        };
+        w.then(1, [this] {
+            for (const scene::EntityId e : m_scene.all())
+                if (m_scene.name(e) == "Cape") cape = e;
+            m_ctx.selectOnly(cape);
+            showPanel("Inspector");
+        });
+        w.then(8, [expect, drawn] {
+            whole = drawn().first;
+            expect(whole > 0 && drawn().second == 4 && cloth().part == "Cape", std::format("the explorer, its cape, a flag, a screen and a curtain ({} triangles, {} cloths)", whole, drawn().second));
+            expect(w.find("combo.Cape") != nullptr && w.find("combo.Painted") != nullptr, "the Inspector names the part, and how it's pinned");
+        });
+        click("combo.Cape");
+        w.then(3, [expect] { expect(w.find("menu.Figure") != nullptr && w.find("menu.Hips") == nullptr, "it offers the model's parts, and not its joints"); });
+        click("menu.None");
+        w.then(4, [expect, drawn] {
+            expect(cloth().part.empty(), "None: a plain sheet again");
+            expect(drawn().first == whole + 14 * 14 * 2 && drawn().second == 4, std::format("and the explorer draws its cape itself ({} triangles)", drawn().first));
+        });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(4, [expect, drawn] { expect(cloth().part == "Cape" && drawn().first == whole, "undone, it's cloth"); });
+        click("combo.Painted");
+        click("menu.TopEdge");
+        w.then(4, [expect] { expect(cloth().pin == scene::Cloth::Pin::TopEdge, "its top edge can hold it too"); });
+        w.then(2, [this] { m_commands.undo(); });
+        w.then(4, [expect] { expect(cloth().pin == scene::Cloth::Pin::Painted, "which undoes"); });
+        w.then(4, [] {});
     }
 
     if (name == "spine") { // a character made in Spine: placed, dressed, given an animator of its own, and saved again (D-378)

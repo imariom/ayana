@@ -34,12 +34,12 @@ Last checked against the code on 2027-01-01.
 | [2D](#2d) | 26 | 7 |
 | [3D: picture](#3d-picture) | 16 | 2 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
-| [3D: movement and effects](#3d-movement-and-effects) | 18 | 12 |
+| [3D: movement and effects](#3d-movement-and-effects) | 18 | 11 |
 | [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **145** | **67** |
+| **All** | **145** | **66** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -181,7 +181,7 @@ Last checked against the code on 2027-01-01.
 | Behavior panel | A tree as boxes to add, drag and set, and what runs shown while playing | D-412 | Folding part of a large tree |
 | Crowds | Thousands of animated characters that find their ways and keep apart | D-386, [Market Day](docs/samples/market-day.md) | Flat pictures for the furthest; steering on several threads |
 | GPU particles | Hundreds of thousands, bouncing off the scene, lit by lamps, taking and casting shadows | D-287, D-456 | |
-| Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
+| Cloth | Capes, flags and curtains, as sheets or from a model's own mesh, that tear and can be cut | D-292, D-462, [Windswept](docs/samples/windswept.md) | |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |
 | Water and fluids | Lakes that ripple, with foam at their shores and behind what moves, and liquid that pours, fills cups and tips out | D-294, D-443, D-444, [Waterside](docs/samples/waterside.md) | Floating bodies; spray; fluids meeting models and landscapes |
 | Hair | Tens of thousands of strands, lit by lamps, taking and casting shadows | D-295, D-456, [Breeze](docs/samples/breeze.md) | Meeting the body |

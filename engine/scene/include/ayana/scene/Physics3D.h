@@ -64,6 +64,8 @@ public:
     // Breaks a Breakable (D-293) at a point in the world, its loose pieces pushed by `push` (units a second). False when
     // it has none, or no body to break. Broken already: the pieces still standing near the point come loose.
     virtual bool breakAt(Scene& scene, EntityId id, math::vec3 point, math::vec3 push = {}) = 0;
+    // Cuts a Cloth (D-462) along the line between two points in the world. False when it has none, or the line doesn't cross it.
+    virtual bool cutCloth(Scene& scene, EntityId id, math::vec3 from, math::vec3 to) = 0;
     virtual float mass(EntityId id) const = 0;
     // A Joint 3D's (D-364): how far a Hinge has turned from where it started, in radians; how far a Slider has moved, or how far apart the others' anchors are.
     virtual float jointAngle(EntityId id) const = 0;

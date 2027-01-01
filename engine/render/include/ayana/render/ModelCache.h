@@ -3,6 +3,7 @@
 #include "ayana/assets/AssetDatabase.h"
 #include "ayana/assets/Import.h"
 #include "ayana/render/BackgroundImports.h"
+#include "ayana/render/ClothMesh.h"
 #include "ayana/render/Mesh.h"
 #include "ayana/render/RenderWorld.h"
 
@@ -52,6 +53,10 @@ public:
     const CachedModel* get(std::string_view path, std::string_view part);
     // With a skin, for playing its animations on (D-261).
     const CachedModel* animated(std::string_view path);
+    // The same without some of its parts, which are cloth (D-462).
+    const CachedModel* animated(std::string_view path, const std::vector<std::string>& without);
+    // A model or a part of it as cloth (loadClothMesh); null when it can't be.
+    std::shared_ptr<const ClothMesh> cloth(const std::string& path, const std::string& part, bool worn);
     // Its parts, parents first. Loads them all: asked for only when they're used.
     std::span<const assets::ModelNode> parts(std::string_view path);
 
@@ -88,6 +93,8 @@ private:
     const assets::AssetDatabase* m_database = nullptr;
     std::unordered_map<std::string, CachedModel> m_models;
     std::unordered_map<std::string, CachedModel> m_animated;
+    std::unordered_map<std::string, CachedModel> m_dressed; // by path, then the parts it's without, a line each
+    std::unordered_map<std::string, std::shared_ptr<const ClothMesh>> m_cloths; // the same
     std::unordered_map<std::string, Parts> m_parts;
     Imports m_imports;
     JobSystem* m_jobs = nullptr; // as preload() was last given

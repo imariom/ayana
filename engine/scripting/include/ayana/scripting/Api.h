@@ -448,6 +448,10 @@ void entity_apply_impulse(Context& ctx, EntityId e, math::vec3 impulse, std::opt
 /// isn't running.
 AYANA_FUNCTION(Group = Entity, Method = break_at, Step)
 bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<math::vec3> push = std::nullopt);
+/// Cuts its Cloth (D-462) along the line between two points in the world near it, such as where a sword went in and where
+/// it came out. What's no longer held falls. True when something came apart; switching the Cloth off and on mends it.
+AYANA_FUNCTION(Group = Entity, Method = cut_cloth, Step)
+bool entity_cut_cloth(Context& ctx, EntityId e, math::vec3 from, math::vec3 to);
 /// Makes every cell of its Pixel World (D-298) within `radius` of a point in the world into `material`: "empty", "stone",
 /// "sand", "water", "wood", "fire" or "smoke". Returns how many cells changed.
 AYANA_FUNCTION(Group = Entity, Method = paint_cells, Step)

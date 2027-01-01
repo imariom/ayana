@@ -272,13 +272,20 @@ private:
     rhi::SamplerHandle m_spritePixelated, m_spriteSmooth;
     void resolveDraws(const RenderWorld& world, const Camera& camera);
     // Cloths (D-292): a mesh each, its vertices written again each frame from where physics left its points.
-    struct ClothMesh {
-        std::array<GpuMesh, rhi::kMaxFramesInFlight> frames; // a vertex buffer for each frame on the way, one index buffer
+    struct ClothBuffers {
+        struct Look { // what has one material
+            rhi::BufferHandle indices;
+            std::array<GpuMesh, rhi::kMaxFramesInFlight> frames;
+            GpuMaterial material;
+        };
+        std::array<rhi::BufferHandle, rhi::kMaxFramesInFlight> vertices; // one for each frame on the way
+        std::vector<Look> looks;
         u32 columns = 0, rows = 0;
+        u64 revision = 0;    // of its mesh (D-462); 0: a sheet
         u64 written = ~0ull; // the device frame
-        GpuMaterial material;
+        std::vector<math::vec3> normals; // while they're worked out
     };
-    std::unordered_map<u64, ClothMesh> m_clothMeshes;
+    std::unordered_map<u64, ClothBuffers> m_clothMeshes;
     // Meshes made while the game runs (DrawItem::shape: a broken object's pieces, D-293), by their key, and the frame
     // each was last drawn in: let go of when they haven't been for a while.
     struct ShapeMesh {
@@ -308,8 +315,8 @@ private:
     MorphMesh* morphMesh(const DrawItem& item, std::span<const float> shapes); // null: there's no memory for it. Asks for what's to be written
     void showMorphs(const RenderWorld& world); // in m_resolved
     void sweepMorphMeshes(bool all);
-    const GpuMesh* clothMesh(const ClothDraw& cloth);
-    void dropClothMesh(ClothMesh& m);
+    ClothBuffers* clothMesh(const ClothDraw& cloth); // null: there's nothing of it
+    void dropClothMesh(ClothBuffers& m);
 };
 
 } // namespace ayana::render

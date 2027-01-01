@@ -80,7 +80,7 @@ constexpr std::array<u16, 4> kWhite{65535, 65535, 65535, 65535};
 
 class Importer {
 public:
-    Importer(const cgltf_data& data, ModelForm form) : m_data(data), m_parts(form != ModelForm::Whole), m_animated(form == ModelForm::Animated) {}
+    Importer(const cgltf_data& data, ModelForm form, const ModelPick& pick) : m_data(data), m_pick(pick), m_parts(form != ModelForm::Whole), m_animated(form == ModelForm::Animated) {}
 
     ModelData run() {
         // Materials (index = position in the file; one extra default at the end when needed).
@@ -376,6 +376,11 @@ private:
         }
     }
 
+    bool wanted(i32 node) const {
+        if (node < 0 || m_pick.names.empty()) return true;
+        return (std::ranges::find(m_pick.names, m_out.nodes[static_cast<usize>(node)].name) != m_pick.names.end()) != m_pick.without;
+    }
+
     void visit(const cgltf_node& node, i32 parent) {
         const i32 index = m_parts ? addNode(node, parent) : -1;
         if (node.mesh) {
@@ -440,7 +445,10 @@ private:
                 }
                 rigid = {{static_cast<u16>(it->second), 0, 0, 0}, {65535, 0, 0, 0}};
             }
+            if (!wanted(node)) return; // (its joints are there all the same)
             node = -1; // one mesh for each material
+        } else if (!wanted(node)) {
+            return;
         }
         const Key key{node, material, m_animated ? -1 : skin};
         ModelMesh& mesh = m_meshes[key];
@@ -512,6 +520,7 @@ private:
 
     using Key = std::tuple<i32, u32, i32>; // node, material and skin
     const cgltf_data& m_data;
+    const ModelPick& m_pick;
     bool m_parts, m_animated; // m_parts: the nodes are wanted, with the vertices in their spaces
     std::map<const cgltf_node*, i32> m_nodeAt;
     std::map<i32, u32> m_skinAt;
@@ -604,7 +613,7 @@ std::optional<std::vector<u8>> loadModelImage(const std::filesystem::path& path,
     return out;
 }
 
-std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error, ModelForm form) {
+std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error, ModelForm form, const ModelPick& pick) {
     auto fail = [&](std::string msg) -> std::optional<ModelData> {
         if (error) *error = path.filename().string() + ": " + msg;
         return std::nullopt;
@@ -612,8 +621,8 @@ std::optional<ModelData> loadModel(const std::filesystem::path& path, std::strin
     std::string why;
     const auto data = open(path, why);
     if (!data) return fail(why);
-    ModelData model = Importer(*data, form).run();
-    if (model.meshes.empty()) return fail("no triangle meshes");
+    ModelData model = Importer(*data, form, pick).run();
+    if (model.meshes.empty() && !pick.without) return fail(pick.names.empty() ? "no triangle meshes" : "no part with triangles is called '" + pick.names[0] + "'");
     for (cgltf_size i = 0; i < data->buffers_count; ++i) {
         const char* uri = data->buffers[i].uri;
         if (!uri || std::strncmp(uri, "data:", 5) == 0) continue;

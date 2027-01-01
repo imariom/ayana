@@ -20,6 +20,9 @@ void ModelCache::shutdown() {
     for (auto& [path, m] : m_models) release(m);
     for (auto& [path, m] : m_animated) release(m);
     m_animated.clear();
+    for (auto& [path, m] : m_dressed) release(m);
+    m_dressed.clear();
+    m_cloths.clear();
     for (auto& [path, p] : m_parts) release(p);
     m_models.clear();
     m_parts.clear();
@@ -183,6 +186,28 @@ const CachedModel* ModelCache::animated(std::string_view path) {
     return &it->second;
 }
 
+const CachedModel* ModelCache::animated(std::string_view path, const std::vector<std::string>& without) {
+    if (without.empty() || !modelAt(path)) return animated(path);
+    std::string key(path);
+    for (const std::string& part : without) key += "\n" + part;
+    auto it = m_dressed.find(key);
+    if (it == m_dressed.end()) {
+        it = m_dressed.emplace(key, CachedModel{}).first;
+        const std::string file(path);
+        Imports::Result r;
+        r.value = assets::importModel(m_database->absolutePath(file), settingsOf(file), m_database->cacheFolder(), &r.error, assets::ModelForm::Animated, {.names = without, .without = true});
+        finish(file, it->second, std::move(r));
+    }
+    return &it->second;
+}
+
+std::shared_ptr<const ClothMesh> ModelCache::cloth(const std::string& path, const std::string& part, bool worn) {
+    if (!modelAt(path)) return nullptr;
+    const auto [it, isNew] = m_cloths.try_emplace(path + "\n" + part + (worn ? "\n" : ""));
+    if (isNew) it->second = loadClothMesh(*m_database, path, part, worn);
+    return it->second;
+}
+
 ModelCache::Parts* ModelCache::partsOf(std::string_view path) {
     if (!modelAt(path)) return nullptr;
     auto it = m_parts.find(std::string(path));
@@ -223,6 +248,12 @@ void ModelCache::onAssetsChanged(std::span<const assets::AssetChange> changes) {
             release(it->second);
             m_parts.erase(it);
         }
+        std::erase_if(m_cloths, [&](const auto& entry) { return entry.first.starts_with(c.path + "\n"); });
+        std::erase_if(m_dressed, [&](auto& entry) {
+            if (!entry.first.starts_with(c.path + "\n")) return false;
+            release(entry.second);
+            return true;
+        });
         if (const auto it = m_animated.find(c.path); it != m_animated.end()) {
             release(it->second);
             m_animated.erase(it);

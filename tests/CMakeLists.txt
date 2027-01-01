@@ -332,6 +332,8 @@ foreach(_check scene-editing first-steps browse engine-assets about asset-info m
 endforeach()
 # The package of the Workbench sample: its panel and its Inspector section (D-409).
 ayana_editor_check(workbench ${PROJECT_SOURCE_DIR}/samples/Workbench --size 1440x900)
+# A cape that's a part of its character's model (D-462).
+ayana_editor_check(cloth ${PROJECT_SOURCE_DIR}/samples/Windswept --size 1440x900)
 # The panels of the gameplay packages, in the Caravan sample (D-414 to D-416).
 ayana_editor_check(gameplay ${PROJECT_SOURCE_DIR}/samples/Caravan --size 1440x900)
 # Play with two players, the second a window of ayana-player (D-402).

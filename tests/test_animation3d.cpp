@@ -88,6 +88,32 @@ TEST_CASE("animated models: clips are sampled between their keys as each says") 
     CHECK_FALSE(rig.clip("Jump"));
 }
 
+TEST_CASE("animated models: some of its parts alone, or all but those, on the same joints (D-462)") {
+    Project p;
+    std::string error;
+    const auto read = [&](const assets::ModelPick& pick, const char* cache = "") { return assets::importModel(p.dir / "column.gltf", {}, *cache ? p.dir / cache : std::filesystem::path{}, &error, assets::ModelForm::Animated, pick); };
+    const auto all = read({}), hat = read({.names = {"Hat"}}), rest = read({.names = {"Hat"}, .without = true}), none = read({.names = {"Hat", "Column"}, .without = true});
+    REQUIRE(all);
+    REQUIRE(hat);
+    REQUIRE(rest);
+    REQUIRE(none);
+    CHECK(hat->triangleCount() == 6);
+    CHECK(hat->triangleCount() + rest->triangleCount() == all->triangleCount());
+    CHECK(none->triangleCount() == 0);
+    for (const auto* m : {&hat, &rest, &none}) {
+        CHECK((*m)->joints.size() == all->joints.size());
+        CHECK((*m)->nodes.size() == all->nodes.size());
+        CHECK((*m)->clips.size() == all->clips.size());
+    }
+    CHECK_FALSE(read({.names = {"Cape"}}));
+    CHECK(error.find("no part with triangles is called 'Cape'") != std::string::npos);
+    for (int i = 0; i < 2; ++i) { // kept apart in the cache
+        CHECK(read({.names = {"Hat"}}, "Cache")->triangleCount() == 6);
+        CHECK(read({.names = {"Hat"}, .without = true}, "Cache")->triangleCount() == rest->triangleCount());
+        CHECK(read({}, "Cache")->triangleCount() == all->triangleCount());
+    }
+}
+
 TEST_CASE("animated models: the box around a pose holds every vertex of it") {
     Project p;
     const auto m = assets::importModel(p.dir / "column.gltf", {}, {}, nullptr, assets::ModelForm::Animated);

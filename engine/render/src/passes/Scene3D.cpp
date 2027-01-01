@@ -3,6 +3,7 @@
 #include "ayana/core/JobSystem.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
+#include "ayana/render/ClothMesh.h"
 #include "ayana/render/SkyCache.h"
 
 #include <ayana/shaders/grid.h>
@@ -246,74 +247,110 @@ const GpuMesh* Scene3D::mesh(MeshId id) {
     return i < m_shapes.size() && m_shapes[i].vertexBuffer ? &m_shapes[i] : nullptr;
 }
 
-void Scene3D::dropClothMesh(ClothMesh& m) {
+void Scene3D::dropClothMesh(ClothBuffers& m) {
     rhi::Device& d = m_ctx.device;
-    if (m.frames[0].indexBuffer) d.destroy(m.frames[0].indexBuffer);
-    for (GpuMesh& f : m.frames)
-        if (f.vertexBuffer) d.destroy(f.vertexBuffer);
+    for (const ClothBuffers::Look& l : m.looks)
+        if (l.indices) d.destroy(l.indices);
+    for (const rhi::BufferHandle b : m.vertices)
+        if (b) d.destroy(b);
     m = {};
 }
 
-const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
-    if (c.columns < 2 || c.rows < 2 || c.points.size() != usize{c.columns} * c.rows) return nullptr;
+Scene3D::ClothBuffers* Scene3D::clothMesh(const ClothDraw& c) {
+    const ClothMesh* mesh = c.mesh.get();
+    if (mesh ? mesh->indices.empty() || c.points.size() != mesh->rest.size() : c.columns < 2 || c.rows < 2 || c.points.size() != usize{c.columns} * c.rows) return nullptr;
     rhi::Device& d = m_ctx.device;
-    ClothMesh& m = m_clothMeshes[c.id];
-    if (m.columns != c.columns || m.rows != c.rows) { // new, or another grid
+    ClothBuffers& m = m_clothMeshes[c.id];
+    const usize vertices = mesh ? mesh->corners.size() : c.points.size();
+    if (m.looks.empty() || (mesh ? m.revision != mesh->revision : m.revision != 0 || m.columns != c.columns || m.rows != c.rows)) { // new, torn, or another grid
         dropClothMesh(m);
         m.columns = c.columns;
         m.rows = c.rows;
-        std::vector<u32> indices;
-        for (u32 j = 0; j + 1 < c.rows; ++j)
-            for (u32 i = 0; i + 1 < c.columns; ++i) {
-                const u32 a = j * c.columns + i, b = a + 1, e = a + c.columns, f = e + 1;
-                indices.insert(indices.end(), {a, e, b, b, e, f});
+        m.revision = mesh ? mesh->revision : 0;
+        for (rhi::BufferHandle& b : m.vertices)
+            b = d.createBuffer({.size = vertices * sizeof(Vertex), .usage = rhi::BufferUsage::Vertex | tracedUsage(d), .memory = rhi::MemoryType::Upload, .debugName = "ClothVertices"});
+        const auto add = [&](std::span<const u32> indices) {
+            ClothBuffers::Look& l = m.looks.emplace_back();
+            l.indices = d.createBuffer({.size = indices.size_bytes(), .usage = rhi::BufferUsage::Index | tracedUsage(d), .memory = rhi::MemoryType::GpuOnly, .initialData = indices.data(), .debugName = "ClothIndices"});
+            for (usize i = 0; i < l.frames.size(); ++i) {
+                GpuMesh& f = l.frames[i];
+                f.vertexBuffer = m.vertices[i];
+                f.vertexCount = static_cast<u32>(vertices);
+                f.moving = true;
+                f.indexBuffer = l.indices;
+                f.indexCount = static_cast<u32>(indices.size());
+                f.indexType = rhi::IndexType::U32;
             }
-        const rhi::BufferHandle ib = d.createBuffer({.size = indices.size() * sizeof(u32), .usage = rhi::BufferUsage::Index | tracedUsage(d), .memory = rhi::MemoryType::GpuOnly,
-                                                     .initialData = indices.data(), .debugName = "ClothIndices"});
-        for (GpuMesh& f : m.frames) {
-            f.vertexBuffer = d.createBuffer({.size = c.points.size() * sizeof(Vertex), .usage = rhi::BufferUsage::Vertex | tracedUsage(d), .memory = rhi::MemoryType::Upload,
-                                             .debugName = "ClothVertices"});
-            f.vertexCount = static_cast<u32>(c.points.size());
-            f.moving = true;
-            f.indexBuffer = ib;
-            f.indexCount = static_cast<u32>(indices.size());
-            f.indexType = rhi::IndexType::U32;
+        };
+        if (mesh) {
+            for (const ClothMesh::Look& l : mesh->looks) add(std::span(mesh->indices).subspan(l.first, l.count));
+        } else {
+            std::vector<u32> indices;
+            for (u32 j = 0; j + 1 < c.rows; ++j)
+                for (u32 i = 0; i + 1 < c.columns; ++i) {
+                    const u32 a = j * c.columns + i, b = a + 1, e = a + c.columns, f = e + 1;
+                    indices.insert(indices.end(), {a, e, b, b, e, f});
+                }
+            add(indices);
         }
-        m.material.asset.doubleSided = true;
     }
-    m.material.asset.baseColor = c.material.baseColor;
-    m.material.asset.metallic = c.material.metallic;
-    m.material.asset.roughness = c.material.roughness;
-    m.material.asset.blend = c.opacity < 1.0f ? MaterialBlend::Transparent : MaterialBlend::Opaque; // water (D-294)
-    m.material.asset.opacity = std::clamp(c.opacity, 0.0f, 1.0f);
-    GpuMesh& now = m.frames[d.frameIndex()];
+    for (usize i = 0; i < m.looks.size(); ++i) {
+        GpuMaterial& look = m.looks[i].material;
+        look = i < c.looks.size() && c.looks[i] ? *c.looks[i] : GpuMaterial{};
+        look.asset.doubleSided = true;
+        if (i < c.looks.size() && c.looks[i]) continue;
+        look.asset.baseColor = c.material.baseColor;
+        look.asset.metallic = c.material.metallic;
+        look.asset.roughness = c.material.roughness;
+        look.asset.blend = c.opacity < 1.0f ? MaterialBlend::Transparent : MaterialBlend::Opaque; // water (D-294)
+        look.asset.opacity = std::clamp(c.opacity, 0.0f, 1.0f);
+    }
     if (m.written != d.frameNumber()) { // once a frame, however many views
         m.written = d.frameNumber();
-        auto* out = static_cast<Vertex*>(d.mappedPointer(now.vertexBuffer));
+        auto* out = static_cast<Vertex*>(d.mappedPointer(m.vertices[d.frameIndex()]));
         if (!out) return nullptr;
-        const bool foams = c.foamAt.size() == c.points.size();
         vec3 low{1e30f}, high{-1e30f};
-        const auto at = [&](i64 i, i64 j) {
-            i = std::clamp<i64>(i, 0, c.columns - 1);
-            j = std::clamp<i64>(j, 0, c.rows - 1);
-            return c.points[static_cast<usize>(j * c.columns + i)];
-        };
-        for (u32 j = 0; j < c.rows; ++j)
-            for (u32 i = 0; i < c.columns; ++i) {
-                const vec3 p = at(i, j);
-                // Its normal from the points around it: down the rows crossed with across the columns faces +Z at rest.
-                const vec3 across = at(i + 1, j) - at(i64{i} - 1, j), down = at(i, j + 1) - at(i, i64{j} - 1);
-                const vec3 n = math::cross(down, across);
+        if (mesh) { // normals from the triangles around, as large as they are
+            m.normals.assign(mesh->smooths, vec3{});
+            for (usize i = 0; i + 2 < mesh->indices.size(); i += 3) {
+                const ClothMesh::Corner &a = mesh->corners[mesh->indices[i]], &b = mesh->corners[mesh->indices[i + 1]], &e = mesh->corners[mesh->indices[i + 2]];
+                const vec3 n = math::cross(c.points[b.point] - c.points[a.point], c.points[e.point] - c.points[a.point]);
+                for (const u32 k : {a.smooth, b.smooth, e.smooth}) m.normals[k] += n;
+            }
+            for (usize i = 0; i < vertices; ++i) {
+                const ClothMesh::Corner& at = mesh->corners[i];
+                const vec3 p = c.points[at.point], n = m.normals[at.smooth];
                 const float length = math::length(n);
-                out[j * c.columns + i] = {p, length > 1e-8f ? n / length : vec3{0, 0, 1},
-                                          foams ? c.foamAt[usize{j} * c.columns + i] : vec2{static_cast<float>(i) / static_cast<float>(c.columns - 1), static_cast<float>(j) / static_cast<float>(c.rows - 1)}};
+                out[i] = {p, length > 1e-12f ? n / length : vec3{0, 0, 1}, at.uv};
                 low = math::min(low, p);
                 high = math::max(high, p);
             }
-        now.boundsMin = low;
-        now.boundsMax = high;
+        } else {
+            const bool foams = c.foamAt.size() == c.points.size();
+            const auto at = [&](i64 i, i64 j) {
+                i = std::clamp<i64>(i, 0, c.columns - 1);
+                j = std::clamp<i64>(j, 0, c.rows - 1);
+                return c.points[static_cast<usize>(j * c.columns + i)];
+            };
+            for (u32 j = 0; j < c.rows; ++j)
+                for (u32 i = 0; i < c.columns; ++i) {
+                    const vec3 p = at(i, j);
+                    // Its normal from the points around it: down the rows crossed with across the columns faces +Z at rest.
+                    const vec3 across = at(i + 1, j) - at(i64{i} - 1, j), down = at(i, j + 1) - at(i, i64{j} - 1);
+                    const vec3 n = math::cross(down, across);
+                    const float length = math::length(n);
+                    out[j * c.columns + i] = {p, length > 1e-8f ? n / length : vec3{0, 0, 1},
+                                              foams ? c.foamAt[usize{j} * c.columns + i] : vec2{static_cast<float>(i) / static_cast<float>(c.columns - 1), static_cast<float>(j) / static_cast<float>(c.rows - 1)}};
+                    low = math::min(low, p);
+                    high = math::max(high, p);
+                }
+        }
+        for (ClothBuffers::Look& l : m.looks) {
+            l.frames[d.frameIndex()].boundsMin = low;
+            l.frames[d.frameIndex()].boundsMax = high;
+        }
     }
-    return &now;
+    return &m;
 }
 
 void Scene3D::sweepMorphMeshes(bool all) {
@@ -417,18 +454,19 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
     if (!world.cloths.empty()) {
         if (m_draws.data() != m_resolved.data()) m_resolved.assign(world.draws.begin(), world.draws.end());
         for (const ClothDraw& c : world.cloths)
-            if (const GpuMesh* mesh = clothMesh(c)) {
-                DrawItem d;
-                d.gpuMesh = mesh;
-                d.material = c.material;
-                d.gpuMaterial = &m_clothMeshes[c.id].material;
-                d.castsShadow = c.castsShadow;
-                d.id = c.id;
-                d.thin = true;
-                d.decals = false;
-                if (c.foamAt.size() == c.points.size()) d.foam = {c.foam, c.foamWidth};
-                m_resolved.push_back(d);
-            }
+            if (ClothBuffers* made = clothMesh(c))
+                for (usize i = 0; i < made->looks.size(); ++i) {
+                    DrawItem d;
+                    d.gpuMesh = &made->looks[i].frames[m_ctx.device.frameIndex()];
+                    d.material = c.material;
+                    d.gpuMaterial = &made->looks[i].material;
+                    d.castsShadow = c.castsShadow;
+                    d.id = c.id ^ (u64{i} << 54);
+                    d.thin = true;
+                    d.decals = false;
+                    if (c.foamAt.size() == c.points.size()) d.foam = {c.foam, c.foamWidth};
+                    m_resolved.push_back(d);
+                }
         m_draws = m_resolved;
     }
     if (std::ranges::none_of(m_draws, [](const DrawItem& d) { return d.sprite.valid(); })) return;

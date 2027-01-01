@@ -1144,12 +1144,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: holes are shapes of their own, cut out on the CPU; drawing, physics and shadows take what's left
 
-- [ ] **9.14 Cloth from a model's own mesh, and tearing** `[3D]` `[L]`
+- [x] **9.14 Cloth from a model's own mesh, and tearing** `[3D]` `[L]`
   - Why: real clothes
-  - Current state: rectangles of cloth (D-292)
+  - Current state: cloth can be a model, or a part of an animated character that hangs from its skin; it tears where it's stretched too far, and scripts can cut it (D-462). Windswept shows all three
   - Done when: a modeled cape hangs from a character, and a flag tears where it's cut
   - Depends on: none
-  - Approach: to be planned
+  - Approach: the same soft bodies, made from the mesh's points and triangles, and made again with more points when it's torn
 
 - [ ] **9.15 Simple far models, crowds and world cells** `[3D]` `[L]`
   - Why: longer views at the same speed
