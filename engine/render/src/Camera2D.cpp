@@ -10,7 +10,7 @@ using platform::MouseButton;
 
 float Camera2D::screenPixelsPerUnit(float fbScale) const {
     const float raw = zoom * fbScale;
-    if (!pixelPerfect) return raw;
+    if (!pixelPerfect || (mayShrink && raw < pixelsPerUnit * 0.999f)) return raw;
     return static_cast<float>(pixelScale(fbScale)) * pixelsPerUnit;
 }
 

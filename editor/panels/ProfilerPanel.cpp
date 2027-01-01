@@ -333,6 +333,7 @@ void ProfilerPanel::drawFrameTable(const ProfilerData& data, bool gpuSupported) 
             at->ms += t.ms;
             ++at->count;
         }
+        if (data.gameSize3D > 0.0f) note(std::format("To hold its Target FPS, the game's 3D is drawn at {:.0f}% of its size.", data.gameSize3D * 100.0f).c_str());
         if (m_sorted) std::ranges::stable_sort(passes, std::ranges::greater{}, &Pass::ms);
         for (const Pass& x : passes) {
             ImGui::PushID(x.name.c_str());

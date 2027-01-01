@@ -47,6 +47,15 @@ struct Driver : Behaviour {
             engine::print(std::string("parity: no such joint ") + (column.joint_position("Tail") ? "false" : "true"));
             column.play_clip("Step", 0.2f);
         }
+        if (f == 82) { // mud where it is now, on its skin (D-460)
+            Entity mud = *scene::spawn(*scene::find("Mud"), Vec3{-1, 1, 0.3f});
+            mud.set_parent(column);
+            auto decal = mud.getDecal();
+            decal->set_onCharacter(true);
+            decal->set_size({0.4f, 0.4f, 0.6f});
+            engine::print(std::string("parity: mud ") + (decal->onCharacter() ? "true" : "false") + " " + v(decal->size()) + " at " + v(mud.local_position()) + " under " +
+                          std::string(mud.parent()->name()));
+        }
         if (f == 87) say("fading");
         if (f == 100) say("stepped");
         if (f == 110) column.getAnimator3D()->set_clip("Slide");

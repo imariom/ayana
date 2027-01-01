@@ -142,9 +142,9 @@ std::string FrameStats::json(std::string_view app, std::string_view scene) const
     constexpr f64 kMB = 1024.0 * 1024.0;
     return std::format("{{\"app\": \"{}\", \"scene\": \"{}\", \"frames\": {}, \"meanMs\": {:.3f}, \"p50Ms\": {:.3f}, "
                        "\"p99Ms\": {:.3f}, \"worstMs\": {:.3f}, \"fps\": {:.1f}, \"peakMemoryMB\": {:.1f}, "
-                       "\"endMemoryMB\": {:.1f}, \"startupMs\": {:.1f}}}\n",
+                       "\"endMemoryMB\": {:.1f}, \"startupMs\": {:.1f}{}}}\n",
                        app, escaped, s.frames, s.meanMs, s.p50Ms, s.p99Ms, s.worstMs, s.fps,
-                       static_cast<f64>(s.peakMemory) / kMB, static_cast<f64>(s.endMemory) / kMB, s.startupMs);
+                       static_cast<f64>(s.peakMemory) / kMB, static_cast<f64>(s.endMemory) / kMB, s.startupMs, size3D > 0.0 ? std::format(", \"size3D\": {:.2f}", size3D) : "");
 }
 
 bool FrameStats::write(const std::string& path, std::string_view app, std::string_view scene) const {

@@ -18,7 +18,7 @@ public:
 
     static constexpr rhi::Format kMotionFormat = rhi::Format::RG32Float;
     // `fullWidth`, `fullHeight`: what it's upscaled to (D-363); else the same.
-    void prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool occlusion, bool temporal, bool focus = false, bool blurs = false); // makes the textures there's need for
+    void prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool upscales, bool occlusion, bool temporal, bool focus = false, bool blurs = false); // makes the textures there's need for
     rhi::TextureHandle depth() const { return m_depth; }
     rhi::TextureHandle motion() const { return m_motion; }
     rhi::TextureHandle occlusion() const { return m_smooth; }
@@ -45,6 +45,7 @@ public:
     void addMotionBlur(PassList& passes, const SceneTarget& scene, u32 frame);
 
 private:
+    void makeMotionBlur();
     void drop(rhi::TextureHandle& t);
     void drop(rhi::DescriptorSetHandle& s);
     rhi::DescriptorSetHandle screenSet(rhi::TextureHandle from, rhi::TextureHandle second); // the temporal layout

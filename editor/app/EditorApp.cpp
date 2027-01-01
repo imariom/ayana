@@ -1074,6 +1074,7 @@ void EditorApp::profiledFrame(f32 dt) {
     if (visible) {
         data.gpuMemory = m_device->memory();
         data.processMemory = processMemoryBytes();
+        data.gameSize3D = m_gameRendererReady && m_ctx.gameVisible && m_gameWorld.post.frameRate > 0.0f && !m_scene.hasCamera2D() ? m_gameRenderer.stats().size3D : 0.0f;
     }
 }
 
@@ -1569,6 +1570,7 @@ void EditorApp::renderFrame() {
         // The art's pixels, from 6 points each on and fully from 10 (D-220).
         const float artPixel = m_camera2D.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale / m_camera2D.pixelsPerUnit;
         m_world.pixelGrid2D = m_ctx.showPixelGrid ? std::clamp((artPixel - 6.0f) / 4.0f, 0.0f, 1.0f) : 0.0f;
+        m_world.post.frameRate = 0.0f; // the Game view follows the frame rate (D-459)
         m_world.post.motionBlur = 0.0f; // one looks around here, and wants to see (D-450)
         m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
         // UI in the world (3.27) shows in the Scene view too.
@@ -1737,8 +1739,9 @@ void EditorApp::updateGameView() {
     // The game camera's visible size, for scripts (game.view_size) and the Game view.
     render::Camera camera3D;
     const bool has3D = m_scene.applyMainCamera(camera3D);
-    const math::vec4 part = m_scene.screenPartOf(m_scene.mainCamera()).area; // of a split screen (D-452)
-    const math::vec2 whole = m_ctx.gameVisible ? m_ctx.gameViewSize : m_ctx.viewportSize, viewPts{whole.x * part.z, whole.y * part.w};
+    const math::vec2 whole = m_ctx.gameVisible ? m_ctx.gameViewSize : m_ctx.viewportSize;
+    const math::vec4 part = m_scene.screenPartOf(m_scene.mainCamera()).pixels(whole * m_ctx.framebufferScale); // of a split screen (D-452), or with bars (D-458)
+    const math::vec2 viewPts{part.z / m_ctx.framebufferScale, part.w / m_ctx.framebufferScale};
     render::Camera2D cam;
     if (viewPts.y > 1.0f && m_scene.mainCamera2D(cam, viewPts.y)) {
         const float ppuPts = cam.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale;

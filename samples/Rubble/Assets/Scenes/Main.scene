@@ -56,7 +56,7 @@ entity e97690b4edd1e8cb16a9d89fdeb1f4cb {
 entity a1d78ab0f4b3a3857d86ae265bd138da {
   EntityInfo { name "Dust" }
   Transform { position (0 1 0) rotation (0 0 0 1) scale (1 1 1) }
-  ParticleEmitter3D { rate 0 maxParticles 6000 lifetime (1.5 3) speed (0.3 1.4) direction (0 1 0) spread 75 gravity (0 0.25 0) drag 1.2 startColor (0.62 0.57 0.48 0.55) endColor (0.66 0.62 0.55 0) startSize 0.25 endSize 1.1 blend Alpha lit true }
+  ParticleEmitter3D { rate 0 maxParticles 6000 lifetime (1.5 3) speed (0.3 1.4) direction (0 1 0) spread 75 gravity (0 0.25 0) drag 1.2 startColor (0.62 0.57 0.48 0.55) endColor (0.66 0.62 0.55 0) startSize 0.25 endSize 1.1 blend Alpha lit true lamps true shadow 0.6 }
 }
 
 entity 9af7bf9b2ee6321f349edf16439cfacd {

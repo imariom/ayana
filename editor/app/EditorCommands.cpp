@@ -314,7 +314,8 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
     case Create::ReflectionProbe: s.set<scene::ReflectionProbe>(e); break;
     case Create::Decal: // onto the ground below it (D-360)
         s.set<scene::Decal>(e);
-        s.transform(e).rotation = math::quat::fromAxisAngle({1, 0, 0}, -math::kPi * 0.5f);
+        for (EntityId up = parent; s.exists(up) && !s.get<scene::Decal>(e)->onCharacter; up = s.parent(up)) s.get<scene::Decal>(e)->onCharacter = s.has<scene::Animator3D>(up);
+        if (!s.get<scene::Decal>(e)->onCharacter) s.transform(e).rotation = math::quat::fromAxisAngle({1, 0, 0}, -math::kPi * 0.5f); // on a character (D-460) from its front
         break;
     case Create::PhysicsCube:
         s.set<scene::MeshRenderer>(e);

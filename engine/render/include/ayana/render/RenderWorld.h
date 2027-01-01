@@ -51,12 +51,14 @@ struct DrawItem {
     u32 jointCount = 0;
     math::vec3 boxMin{}, boxMax{};
     u64 id = 0; // the same from frame to frame, and no other's: how it moved is known by it. 0: as if it stood still
-    bool decals = true; // whether decals show on it (D-360); never on one that's posed
+    bool decals = true; // whether decals show on it (D-360); on one that's posed, only its own:
+    u32 firstDecal = 0, decalCount = 0; // in RenderWorld::ownDecals (D-460), kMostOwnDecals at most
     // A lit sprite (TODO 4.1, D-280): a Quad with this texture's part `uvRect` (u0, v0, u1, v1; v down), cut out where
     // it's see-through and seen from both sides, with its normal map. The renderer gives it a material; `tint` is its
     // color. With `faceCamera` it's turned upright toward the camera that draws it, about its own up axis.
     rhi::TextureHandle sprite, spriteNormal;
     math::vec4 uvRect{0, 0, 1, 1};
+    math::vec4 normalRegion{0, 0, 1, 1}; // as SpriteDraw's
     bool pixelated = true;
     bool faceCamera = false;
     math::vec2 foam{}; // water's (D-443): how much, and how far from a shore; its uv are ClothDraw::foamAt
@@ -66,6 +68,10 @@ struct DrawItem {
     const MeshData* shape = nullptr;
     u64 shapeKey = 0;
     u32 shapeRevision = 0; // another one: it changed, and is uploaded again (a terrain being shaped, D-367)
+    // A gpuMesh whose shape is changed (morph targets, D-454), for an item with an `id`: by how much of each of the model's shapes, in
+    // RenderWorld::shapes from `firstShape` on.
+    std::shared_ptr<const MeshMorph> morph;
+    u32 firstShape = 0, shapeCount = 0;
     std::shared_ptr<const std::vector<MaterialSetting>> values; // this object's own, for its material's shader (D-354)
 };
 
@@ -90,6 +96,8 @@ struct ParticleDraw3D {
     float startSize = 0.08f, endSize = 0.02f;
     SpriteBlend blend = SpriteBlend::Additive;
     bool lit = false, collide = false;
+    bool lamps = false;  // with lit: by lamps too, and dark where others stand in the light (D-456)
+    float shadow = 0.0f; // how dark a shadow it throws
     float brightness = 1.0f, bounce = 0.3f;
     rhi::TextureHandle texture; // none: a soft round dot
 };
@@ -157,7 +165,9 @@ struct PostProcess {
     // Upscaling (D-363): how large a 3D view is drawn, 0.5 to 1 of its width and height, before it's brought to full size from several frames.
     // Below 1 that smooths its edges too, whatever `temporal` is. And how much it's sharpened then, 0 to 1.
     float scale = 1.0f, sharpness = 0.5f;
-    bool upscales() const { return scale < 0.995f; }
+    // Above 0: as small as it takes for the GPU to draw this many frames a second, from `scale` down to `smallest` (D-459). In 3D views only.
+    float frameRate = 0.0f, smallest = 0.5f;
+    bool upscales() const { return scale < 0.995f || frameRate > 0.0f; } // one way at every size, so that a change isn't seen
     bool smooths() const { return temporal || upscales(); }
     // Depth of field (TODO 4.1, D-281): sharp within focusRange around focusDistance (world units from the camera), more
     // blurred further from it, up to `blur` times a hundredth of the picture's height. 0: none.
@@ -213,7 +223,10 @@ struct DecalDraw {
     float minCosine = 0.17f;      // of the angle between its way and a surface's: not on steeper ones
     float fadeDistance = 0.0f;    // from the camera; 0: seen at any
     i32 order = 0;                // over those with less
+    math::vec3 at{};              // one of a character's own (RenderWorld::ownDecals): where it is now, to fade by
 };
+
+inline constexpr u32 kMostOwnDecals = 32; // that one character has (D-460)
 
 // A cloth (TODO 4.17, D-292): a grid of `columns` x `rows` points in the world, row by row from the top, drawn as a
 // sheet seen from both sides. The renderer works out its normals.
@@ -287,6 +300,7 @@ struct HairDraw {
     float gusts = 0.3f;
     u32 seed = 1;
     float dt = 0.0f;
+    bool lamps = false, shadows = false; // lit by lamps and dark in shadows; throws its own (D-456)
 };
 
 // A landscape's plants (TODO 5.17, D-368). `model`: the ground's. Colors linear.
@@ -456,6 +470,7 @@ struct RenderWorld {
     std::vector<std::shared_ptr<const SpriteChunk>> chunks; // what SpriteDraw::chunk points into
     std::vector<ParticleDraw3D> particles3D;                // 3D only (D-287)
     std::vector<math::mat4> joints; // what DrawItem::firstJoint points into
+    std::vector<float> shapes;      // and DrawItem::firstShape
     DirectionalLight sun;
     std::vector<LineDraw> lines;    // 3D only
     std::vector<LocalLight> lights; // point and spot lights, 3D only
@@ -488,6 +503,7 @@ struct RenderWorld {
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     GlobalLight globalLight; // 3D only
     std::vector<DecalDraw> decals;
+    std::vector<DecalDraw> ownDecals; // characters' (D-460), those of one together: `box` is where its vertices are before its joints move them
     std::vector<ReflectionProbeDraw> reflectionProbes; // D-358
     bool reflectionsLive = false; // all of them again and again: the editor, where anything may change
     std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
@@ -542,6 +558,7 @@ struct RenderWorld {
         occluders2D.clear();
         pixelWorlds.clear();
         joints.clear();
+        shapes.clear();
         lights.clear();
         lines.clear();
         sprites.clear();
@@ -550,6 +567,7 @@ struct RenderWorld {
         lights2D.clear();
         reflectionProbes.clear();
         decals.clear();
+        ownDecals.clear();
         haze2D.clear();
         shadowMap2D.clear();
         water2D.clear();

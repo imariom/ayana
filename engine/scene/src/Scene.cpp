@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstring>
 #include <utility>
 #include <limits>
 #include <unordered_map>
@@ -113,6 +114,9 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
         const Tileset tiles = tm.tilesetOf(layer);
         const render::CachedTexture* tex = textures.get(tiles.texture);
         if (!tex || tex->failed) continue;
+        const std::string& relief = tm.normalMapOf(layer);
+        const render::CachedTexture* normals = relief.empty() ? nullptr : textures.get(relief);
+        if (normals && normals->failed) normals = nullptr;
         const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
         const bool byY = drawn.sortY != 0.0f;
         CellRect near = in;
@@ -126,6 +130,7 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
             render::SpriteDraw d;
             d.texture = tex->texture;
             d.filter = tex->filter;
+            if (normals) d.normalMap = normals->texture, d.normalRegion = tex->region; // D-458
             d.center = {origin.x, origin.y};
             d.depth = origin.z;
             d.size = scale;
@@ -193,7 +198,7 @@ void appendParticles(render::RenderWorld& out, const ParticleEmitter2D& e, const
 }
 
 // A Shape 2D (D-379): what's inside it, the strips along its edge, and the line around it.
-void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCache& textures, const mat4& w, vec2 period, const vec4* view) {
+void appendShape(render::RenderWorld& out, const Scene& scene, EntityId id, const Shape2D& s, render::TextureCache& textures, const mat4& w, vec2 period, const vec4* view) {
     const std::optional<vec4> bounds = shapeBounds(s);
     if (!bounds) return;
     const vec2 scale{length(w.cols[0].xyz()), length(w.cols[1].xyz())};
@@ -203,17 +208,18 @@ void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCach
     const vec2 facing{scale.x, w.cols[0].x * w.cols[1].y - w.cols[0].y * w.cols[1].x < 0.0f ? -scale.y : scale.y};
     const vec2 at{w.cols[3].x, w.cols[3].y}, mid{(bounds->x + bounds->z) * 0.5f * facing.x, (bounds->y + bounds->w) * 0.5f * facing.y};
     const vec2 middle = at + vec2{mid.x * cs - mid.y * sn, mid.x * sn + mid.y * cs}, seen{(bounds->z - bounds->x) * scale.x, (bounds->w - bounds->y) * scale.y};
-    const bool path = s.kind == ShapeKind::Path;
     std::shared_ptr<const ShapeMesh> mesh;
+    const float across = view ? view->z - view->x : 8.0f * std::max(seen.x, seen.y);
+    const float tolerance = shapeTolerance(across / 8000.0f / std::max(scale.x, scale.y)); // a quarter of a pixel off at most, if the view is 2000 pixels wide; without a view, a thousandth of its size
+    const std::shared_ptr<const ShapeRegion> region = shapeRegion(scene, id, tolerance, false); // D-461
+    const bool path = s.kind == ShapeKind::Path || region;
     if (path) {
-        // A quarter of a pixel off at most, if the view is 2000 pixels wide; without a view, a thousandth of its size.
-        const float across = view ? view->z - view->x : 8.0f * std::max(seen.x, seen.y);
         std::vector<float> aspects;
         for (const PathEdge& e : s.edges) {
             const render::CachedTexture* t = e.texture.empty() ? nullptr : textures.get(e.texture);
             aspects.push_back(t && !t->failed && t->height > 0 ? static_cast<float>(t->width) / static_cast<float>(t->height) : 1.0f);
         }
-        mesh = shapeMesh(s, across / 8000.0f / std::max(scale.x, scale.y), aspects);
+        mesh = shapeMesh(s, tolerance, aspects, region);
     }
     const float k = std::max(0.0f, s.brightness);
     const auto linear = [&](const vec4& c) { return vec4{srgbToLinear(c.x) * k, srgbToLinear(c.y) * k, srgbToLinear(c.z) * k, c.w}; };
@@ -244,6 +250,17 @@ void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCach
         shape.outline = std::max(0.0f, s.outline);
         shape.glow = std::max(0.0f, s.glow);
         shape.tiles = {1.0f / std::max(0.001f, s.textureSize.x), 1.0f / std::max(0.001f, s.textureSize.y)};
+        if (s.gradient != ShapeGradient::None && std::isfinite(s.gradientAngle)) { // D-461
+            const vec4 box = mesh ? mesh->box : vec4{s.size.x * -0.5f, s.size.y * -0.5f, s.size.x * 0.5f, s.size.y * 0.5f};
+            const vec2 half{std::max(std::abs(box.z - box.x) * 0.5f, 1e-6f), std::max(std::abs(box.w - box.y) * 0.5f, 1e-6f)};
+            shape.gradient = s.gradient == ShapeGradient::Linear ? render::SpriteShape::Gradient::Linear : render::SpriteShape::Gradient::Radial;
+            shape.second = linear(s.gradientColor);
+            if (!s.filled) shape.second.w = 0.0f;
+            shape.gradientMid = {(box.x + box.z) * 0.5f, (box.y + box.w) * 0.5f};
+            const vec2 way{std::cos(radians(s.gradientAngle)), std::sin(radians(s.gradientAngle))};
+            const float reaches = 2.0f * (std::abs(way.x) * half.x + std::abs(way.y) * half.y); // from one end of it to the other, that way
+            shape.gradientPer = s.gradient == ShapeGradient::Linear ? way * (1.0f / reaches) : vec2{1.0f / half.x, 1.0f / half.y};
+        }
         if (!path) {
             shape.kind = s.kind == ShapeKind::Rectangle ? render::SpriteShape::Kind::Rectangle : s.kind == ShapeKind::Ellipse ? render::SpriteShape::Kind::Ellipse : render::SpriteShape::Kind::Star;
             shape.units = {std::abs(s.size.x), std::abs(s.size.y)};
@@ -256,10 +273,12 @@ void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCach
             return;
         }
         shape.noInnerGlow = shapeCloses(s) && s.filled;
+        const render::SpriteShape::Gradient gradient = shape.gradient;
         for (const ShapeMesh::Part& part : mesh->parts) {
             render::SpriteDraw piece = d;
             shape.kind = part.outline ? render::SpriteShape::Kind::Line : render::SpriteShape::Kind::Inside;
             shape.corners = part.corners;
+            shape.gradient = part.outline || part.strip >= 0 ? render::SpriteShape::Gradient::None : gradient;
             shape.glow = part.strip >= 0 || (!part.outline && s.outline > 0.0f) ? 0.0f : std::max(0.0f, s.glow);
             if (part.strip >= 0) {
                 const render::CachedTexture* t = textures.get(s.edges[static_cast<usize>(part.strip)].texture);
@@ -273,6 +292,18 @@ void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCach
             out.sprites.push_back(std::move(piece));
         }
     });
+}
+
+// How much of each of a model's morph targets an object shows: what its clips say, or the model itself, and over that its Morph Targets (D-454).
+void appendMorphs(std::vector<float>& out, const render::CachedModel& model, const Animator3D* animator, const MorphTargets* own) {
+    const usize first = out.size();
+    if (animator && animator->morphs.size() == model.shapes.size()) out.insert(out.end(), animator->morphs.begin(), animator->morphs.end());
+    else
+        for (const assets::ModelShape& s : model.shapes) out.push_back(s.rest);
+    if (!own || !own->enabled) return;
+    for (const MorphValue& v : own->values)
+        if (const auto it = std::ranges::find(model.shapes, v.name, &assets::ModelShape::name); it != model.shapes.end() && std::isfinite(v.value))
+            out[first + static_cast<usize>(it - model.shapes.begin())] = v.value;
 }
 
 } // namespace
@@ -952,6 +983,20 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         m.cols[3].y += by.y;
         return m;
     };
+    // Decals on characters (D-460) go to their models' draws, once all of both are known.
+    struct Skin {
+        const render::CachedModel* model;
+        i32 firstJoint;
+        usize firstDraw, lastDraw;
+        bool playing;
+    };
+    struct Own {
+        OnSkin on;
+        EntityId id;
+        render::DecalDraw draw;
+    };
+    std::unordered_map<EntityId, Skin> skins;
+    std::vector<Own> worn;
     // 2D water first (D-143): a reflection shows what's above its water, so the tiles there are needed too, even
     // above the view.
     math::vec4 extended = tileView ? *tileView : math::vec4{};
@@ -1047,7 +1092,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.blend = s.blend;
                     d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
                     if (!s.normalMap.empty()) // D-278: laid out as the texture is
-                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture;
+                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture, d.normalRegion = tex->region;
                     d.material = look;
                     d.values = own;
                     d.only2D = s.in3D != Sprite3D::Unlit;
@@ -1091,7 +1136,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     q.model = spriteModel3D(s, *tex, w, s.in3D == Sprite3D::FacingCamera);
                     q.sprite = tex->texture;
                     if (!s.normalMap.empty())
-                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) q.spriteNormal = n->texture;
+                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) q.spriteNormal = n->texture, q.normalRegion = tex->region;
                     q.uvRect = tex->inTexture(at.uv);
                     q.pixelated = tex->filter == render::SpriteFilter::Nearest;
                     q.faceCamera = s.in3D == Sprite3D::FacingCamera;
@@ -1105,7 +1150,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 }
             }
         }
-        if (const Shape2D* s = get<Shape2D>(id); s && s->enabled && textures) appendShape(out, *s, *textures, moved(worldMatrix(id), layered.shift), layered.period, tileView);
+        if (const Shape2D* s = get<Shape2D>(id); s && s->enabled && !s->hole && textures) appendShape(out, *this, id, *s, *textures, moved(worldMatrix(id), layered.shift), layered.period, tileView);
         if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
             e && e->enabled && textures && !e->state.particles.empty()) {
             const render::CachedTexture* tex = e->texture.empty() ? textures->white() : textures->get(e->texture);
@@ -1146,6 +1191,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         boxMax = s.boxMax;
                     }
                 }
+                const usize firstShape = out.shapes.size();
+                if (model && !model->failed && !model->shapes.empty()) appendMorphs(out.shapes, *model, animator, get<MorphTargets>(id));
                 if (model && !model->failed) {
                     const mat4 w = worldMatrix(id);
                     const vec3 tint = mr->material.baseColor;
@@ -1157,7 +1204,13 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         if (look && shared && shared->bare) look = materials->styled(*look, *shared, std::format("{}#{}", mr->model, part.index)); // the model's own, with the style (D-355)
                         out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared && !shared->bare ? vec3{1, 1, 1} : tint, mr->castShadows, firstJoint, firstJoint >= 0 ? static_cast<u32>(model->joints.size()) : 0u, boxMin, boxMax});
                         out.draws.back().id = drawId(id, static_cast<u32>(&part - model->parts.data()));
+                        if (part.morph && part.morph->shownBy(std::span(out.shapes).subspan(firstShape))) {
+                            out.draws.back().morph = part.morph;
+                            out.draws.back().firstShape = static_cast<u32>(firstShape);
+                            out.draws.back().shapeCount = static_cast<u32>(out.shapes.size() - firstShape);
+                        }
                     }
+                    if (animator && m_world.count<Decal>() > 0) skins.emplace(id, Skin{model, firstJoint, firstDraw, out.draws.size(), animator->joints.size() == model->joints.size()});
                 }
             }
             if (own)
@@ -1234,7 +1287,12 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 draw.normalStrength = m->asset.normalStrength;
                 draw.glow = m->asset.emissive * m->asset.emissiveStrength;
             }
-            out.decals.push_back(draw);
+            if (const OnSkin on = d->onCharacter ? onSkin(*this, id) : OnSkin{}; exists(on.character)) {
+                draw.at = draw.box.cols[3].xyz();
+                worn.push_back({on, id, std::move(draw)});
+            } else {
+                out.decals.push_back(draw);
+            }
         }
         const Tilemap* tilemap = get<Tilemap>(id);
         if (tilemap && tilemap->enabled && textures) {
@@ -1292,6 +1350,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             p.endSize = std::max(e->endSize, 0.0f);
             p.blend = e->blend;
             p.lit = e->lit;
+            p.lamps = e->lamps;
+            p.shadow = std::clamp(e->shadow, 0.0f, 1.0f);
             p.brightness = std::max(e->brightness, 0.0f);
             p.collide = e->collide;
             p.bounce = std::clamp(e->bounce, 0.0f, 1.0f);
@@ -1396,6 +1456,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             d.gusts = clamp(h->gusts, 0.0f, 1.0f);
             d.seed = h->seed;
             d.dt = h->dt;
+            d.lamps = h->lamps;
+            d.shadows = h->shadows;
             out.hair.push_back(d);
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {
@@ -1472,6 +1534,33 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             haveSun = true;
         }
     }
+    // Each character's decals together, by their order; of too many the last ones (D-460).
+    std::ranges::stable_sort(worn, {}, [](const Own& o) { return std::pair(o.on.character.bits(), o.draw.order); });
+    for (auto from = worn.begin(); from != worn.end();) {
+        const auto to = std::find_if(from, worn.end(), [&](const Own& o) { return o.on.character != from->on.character; });
+        if (const auto at = skins.find(from->on.character); at != skins.end()) {
+            const Skin& skin = at->second;
+            const auto count = static_cast<u32>(std::min<std::ptrdiff_t>(to - from, render::kMostOwnDecals));
+            const auto first = static_cast<u32>(out.ownDecals.size());
+            for (auto it = to - count; it != to; ++it) {
+                if (skin.firstJoint < 0) { // nothing of it bends
+                    out.decals.push_back(it->draw);
+                    continue;
+                }
+                const Decal& d = *get<Decal>(it->id);
+                const mat4 place = skin.playing && d.stuckTo == it->on.character && std::memcmp(&d.stuckFrom, &it->on.from, sizeof(mat4)) == 0
+                                       ? d.stuckAt
+                                       : placeOnSkin(*this, it->id, it->on, skin.model->nodes, skin.model->joints, std::span<const mat4>(out.joints).subspan(static_cast<usize>(skin.firstJoint), skin.model->joints.size()));
+                it->draw.box = place * scaling(max(d.size, vec3(0.001f)));
+                out.ownDecals.push_back(it->draw);
+            }
+            for (usize i = skin.firstDraw; skin.firstJoint >= 0 && i < skin.lastDraw; ++i) {
+                out.draws[i].firstDecal = first;
+                out.draws[i].decalCount = count;
+            }
+        }
+        from = to;
+    }
     if (!haveSun) out.sun.intensity = 0.0f;
 
     // The sky and the fog of the 3D view.
@@ -1535,6 +1624,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     .tint = clamp(p->tint, -1.0f, 1.0f), .filter = {srgbToLinear(p->filter.x), srgbToLinear(p->filter.y), srgbToLinear(p->filter.z)},
                     .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .reflections = clamp(p->screenReflections, 0.0f, 1.0f), .tracedReflections = clamp(p->tracedReflections, 0.0f, 1.0f), .temporal = p->temporalSmoothing,
                     .scale = clamp(p->renderScale, 0.5f, 1.0f), .sharpness = clamp(p->sharpness, 0.0f, 1.0f),
+                    .frameRate = std::max(p->targetFps, 0.0f), .smallest = clamp(p->smallestSize, 0.5f, 1.0f),
                     .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f),
                     .motionBlur = accessibility().reduceMotion ? 0.0f : clamp(p->motionBlur, 0.0f, 2.0f),
                     .curve = p->toneCurve, .vignette = clamp(p->vignette, 0.0f, 1.0f), .vignetteSoftness = clamp(p->vignetteSoftness, 0.05f, 1.0f),
@@ -1644,23 +1734,48 @@ EntityId blendsFrom(const Scene& scene, bool flat, EntityId to) {
 
 math::vec4 Scene::ScreenPart::pixels(math::vec2 screen) const {
     const float left = std::round(area.x * screen.x), top = std::round(area.y * screen.y);
-    return {left, top, std::max(1.0f, std::round((area.x + area.z) * screen.x) - left), std::max(1.0f, std::round((area.y + area.w) * screen.y) - top)};
+    const vec4 all{left, top, std::max(1.0f, std::round((area.x + area.z) * screen.x) - left), std::max(1.0f, std::round((area.y + area.w) * screen.y) - top)};
+    if (!(resolution.x >= 1.0f) || !(resolution.y >= 1.0f)) return all;
+    float scale = std::min(all.z / resolution.x, all.w / resolution.y);
+    if (wholeSteps && scale >= 1.0f) scale = std::floor(scale);
+    const vec2 size{std::clamp(std::round(resolution.x * scale), 1.0f, all.z), std::clamp(std::round(resolution.y * scale), 1.0f, all.w)};
+    return {all.x + std::floor((all.z - size.x) * 0.5f), all.y + std::floor((all.w - size.y) * 0.5f), size.x, size.y};
 }
+
+vec2 Scene::ScreenPart::drawnSize(math::vec2 screen) const {
+    const vec4 px = pixels(screen);
+    return drawSmall && resolution.x >= 1.0f && px.z >= resolution.x && px.w >= resolution.y ? resolution : vec2{px.z, px.w}; // never more than is shown
+}
+
+namespace {
+bool fixedResolution(const CameraComponent& c) { return c.mode == CameraComponent::Mode::Orthographic2D && c.drawsInto.empty() && c.resolution.x >= 1.0f && c.resolution.y >= 1.0f; }
+Scene::ScreenPart partFor(EntityId id, const CameraComponent& c, const vec4& area) {
+    Scene::ScreenPart out{.camera = id, .area = area};
+    if (fixedResolution(c)) out.resolution = {std::round(c.resolution.x), std::round(c.resolution.y)}, out.wholeSteps = c.pixelPerfect, out.drawSmall = c.drawSmall;
+    return out;
+}
+} // namespace
 
 std::vector<Scene::ScreenPart> Scene::screenParts() const {
     std::vector<ScreenPart> out;
-    if (m_world.count<CameraComponent>() == 0 || shotCamera(*this) != kNoEntity) return out;
+    if (m_world.count<CameraComponent>() == 0) return out;
+    constexpr vec4 kAll{0.0f, 0.0f, 1.0f, 1.0f};
+    const EntityId main = mainCamera();
+    const CameraComponent* first = main != kNoEntity ? get<CameraComponent>(main) : nullptr;
+    if (shotCamera(*this) != kNoEntity) {
+        if (first && fixedResolution(*first)) out.push_back(partFor(main, *first, kAll));
+        return out;
+    }
     for (const EntityId id : all()) {
         const CameraComponent* c = get<CameraComponent>(id);
         if (!c || !c->enabled || !c->drawsInto.empty() || (c->screenSize.x >= 1.0f && c->screenSize.y >= 1.0f) || !isActiveInHierarchy(id)) continue;
         const float x = std::clamp(c->screenPosition.x, 0.0f, 1.0f), y = std::clamp(c->screenPosition.y, 0.0f, 1.0f);
         const vec4 area{x, y, std::clamp(c->screenSize.x, 0.0f, 1.0f - x), std::clamp(c->screenSize.y, 0.0f, 1.0f - y)};
-        if (area.z > 0.0f && area.w > 0.0f) out.push_back({id, area});
+        if (area.z > 0.0f && area.w > 0.0f) out.push_back(partFor(id, *c, area));
     }
-    if (out.empty()) return out;
+    if (out.empty() && !(first && fixedResolution(*first))) return out;
     // The game camera with all of the screen is behind the others: a map in the corner.
-    if (const EntityId main = mainCamera(); main != kNoEntity && std::ranges::find(out, main, &ScreenPart::camera) == out.end())
-        if (const CameraComponent* c = get<CameraComponent>(main); c->screenSize.x >= 1.0f && c->screenSize.y >= 1.0f) out.insert(out.begin(), ScreenPart{.camera = main});
+    if (first && first->screenSize.x >= 1.0f && first->screenSize.y >= 1.0f && std::ranges::find(out, main, &ScreenPart::camera) == out.end()) out.insert(out.begin(), partFor(main, *first, kAll));
     return out;
 }
 
@@ -1700,8 +1815,11 @@ bool Scene::camera2D(EntityId id, render::Camera2D& out, float viewportHeightPoi
     out.position = {w.cols[3].x + offset.x, w.cols[3].y + offset.y};
     out.pixelsPerUnit = cam->pixelsPerUnit;
     out.pixelPerfect = cam->pixelPerfect;
+    const bool fixed = fixedResolution(*cam);
+    out.mayShrink = fixed; // in a window smaller than its resolution
+    const float viewHeight = fixed ? std::round(cam->resolution.y) / std::max(0.01f, cam->pixelsPerUnit) : std::max(0.5f, cam->viewHeight);
     // On the screen the art never is smaller than it was drawn; a picture, such as a map, may be.
-    out.zoom = std::max(screens ? 1.0f : 0.01f, viewportHeightPoints / std::max(0.5f, cam->viewHeight)) * (screens ? std::max(0.01f, m_cameraEffects.zoom) : 1.0f);
+    out.zoom = std::max(screens && !fixed ? 1.0f : 0.01f, viewportHeightPoints / viewHeight) * (screens ? std::max(0.01f, m_cameraEffects.zoom) : 1.0f);
     if (!screens && out.zoom < cam->pixelsPerUnit) out.pixelPerfect = false; // whole pixels would leave out what doesn't fit
     return true;
 }

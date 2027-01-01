@@ -62,6 +62,12 @@ bool colliderFieldVisible(const reflect::FieldInfo& f, const void* object) {
 bool shapeFieldVisible(const reflect::FieldInfo& f, const void* object) { // D-379
     const auto& s = *static_cast<const scene::Shape2D*>(object);
     using Kind = scene::ShapeKind;
+    if (s.hole && (f.name == "filled" || f.name == "color" || f.name == "outline" || f.name == "glow" || f.name == "edges" || f.name == "gradient" || f.name == "texture" || f.name == "sortingLayer" || f.name == "order" ||
+                   f.name == "ySortOffset" || f.name == "blend" || f.name == "emissive" || f.name == "brightness" || f.name == "gradientColor" || f.name == "gradientAngle" || f.name == "textureSize" || f.name == "outlineColor"))
+        return false; // none of it is drawn (D-461)
+    if (f.name == "gradient") return s.filled && scene::shapeCloses(s);
+    if (f.name == "gradientColor") return s.filled && scene::shapeCloses(s) && s.gradient != scene::ShapeGradient::None;
+    if (f.name == "gradientAngle") return s.filled && scene::shapeCloses(s) && s.gradient == scene::ShapeGradient::Linear;
     if (f.name == "size") return s.kind != Kind::Path;
     if (f.name == "rounding") return s.kind == Kind::Rectangle || s.kind == Kind::Star;
     if (f.name == "tips" || f.name == "inner") return s.kind == Kind::Star;
@@ -120,14 +126,20 @@ bool animator3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
 }
 
 bool cameraFieldVisible(const reflect::FieldInfo& f, const void* object) {
-    const bool flat = static_cast<const scene::CameraComponent*>(object)->mode == scene::CameraComponent::Mode::Orthographic2D;
-    if (f.name == "viewHeight" || f.name == "pixelsPerUnit" || f.name == "pixelPerfect") return flat;
+    const auto& c = *static_cast<const scene::CameraComponent*>(object);
+    const bool flat = c.mode == scene::CameraComponent::Mode::Orthographic2D, fixed = flat && c.drawsInto.empty() && c.resolution.x >= 1.0f && c.resolution.y >= 1.0f; // D-458
+    if (f.name == "viewHeight") return (flat && !fixed) || c.mode == scene::CameraComponent::Mode::Orthographic3D;
+    if (f.name == "pixelsPerUnit" || f.name == "pixelPerfect") return flat;
+    if (f.name == "resolution") return flat && c.drawsInto.empty();
+    if (f.name == "drawSmall") return fixed;
     if (f.name == "fovYDegrees") return !flat;
     return true;
 }
 
 bool postFieldVisible(const reflect::FieldInfo& f, const void* object) {
-    return static_cast<const scene::PostProcessing3D*>(object)->autoExposure || (f.name != "autoRange" && f.name != "autoSpeed");
+    const auto& p = *static_cast<const scene::PostProcessing3D*>(object);
+    if (f.name == "smallestSize") return p.targetFps > 0.0f;
+    return p.autoExposure || (f.name != "autoRange" && f.name != "autoSpeed");
 }
 
 bool lightFieldVisible(const reflect::FieldInfo& f, const void* object) {
@@ -640,6 +652,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Haze2D>()) filter = hazeFieldVisible;
                 if (t->id == reflect::typeId<scene::MaterialValues>() && shadedMaterial(ctx, id))
                     filter = [](const reflect::FieldInfo& f, const void*) { return f.name != "values"; }; // rows of their own (D-355)
+                if (t->id == reflect::typeId<scene::MorphTargets>()) filter = [](const reflect::FieldInfo& f, const void*) { return f.name != "values"; }; // the model's, by name (D-454)
                 if (t->id == reflect::typeId<scene::SpriteSkin>()) // what it wears is picked in a row of its own, and Spine makes its own mesh (D-378)
                     filter = [](const reflect::FieldInfo& f, const void* skin) {
                         return f.name != "outfit" && (static_cast<const scene::SpriteSkin*>(skin)->slots.empty() || (f.name != "detail" && f.name != "outlineAlpha"));
@@ -685,6 +698,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                         }
                     if (t->id == reflect::typeId<scene::SpriteRenderer>()) ownSettingsButton(ctx, id);
                     if (t->id == reflect::typeId<scene::MaterialValues>() && drawMaterialValues(ctx, id, *static_cast<scene::MaterialValues*>(comp))) changed(*t->field("values"));
+                    if (t->id == reflect::typeId<scene::MorphTargets>() && drawMorphTargets(ctx, id, *static_cast<scene::MorphTargets*>(comp))) changed(*t->field("values"));
                     if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                     if (ctx.playing) {
                         std::string names;
@@ -960,6 +974,7 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, sc
                                                 : std::to_string(cm->parts.size()) + " materials · " +
                                                       std::to_string(cm->triangles) + " triangles";
             readonlyRow("Imported", icons::kBox, info.c_str());
+            ownShapeButton(ctx, id);
         }
     }
     if (const reflect::TypeInfo* t = reflect::registry().get<scene::MeshRenderer>())
@@ -1022,6 +1037,7 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
         }
     };
     tilesetField(tm.tileset, tm.columns, tm.rows, {});
+    assetField(ctx, "Normal Map", tm.normalMap, assets::AssetType::Texture, "2D lighting: which way each pixel of the tileset faces, laid out as it is. Its import settings say it holds a normal map");
     const std::string grid = std::to_string(tm.columns) + " × " + std::to_string(tm.rows) + " tiles";
     readonlyRow("Tiles", icons::kGrid2x2, grid.c_str());
     const render::CachedTexture* sheet = ctx.textures && !tm.tileset.empty() ? ctx.textures->get(tm.tileset) : nullptr;
@@ -1122,6 +1138,7 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
             if (ImGui::InputText("##name", name, sizeof(name))) layer->name = name;
         }
         tilesetField(layer->tileset, layer->columns, layer->rows, "This layer's own; empty is the tilemap's");
+        if (!layer->tileset.empty()) assetField(ctx, "Normal Map", layer->normalMap, assets::AssetType::Texture, "2D lighting: which way each pixel of this layer's tileset faces");
         propertyLabel("Sorting Layer", "Project Settings lists the layers, from back to front");
         if (sortingLayerCombo(ctx, layer->sortingLayer)) ctx.commands->markEdit();
         float order = static_cast<float>(layer->order);

@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <cstring>
 #include <random>
 
 using namespace ayana;
@@ -442,4 +443,42 @@ TEST_CASE("Animator 3D: Start Anywhere puts each somewhere else in the clip, wit
     for (int i = 0; i < 100; ++i) early += g.system.update(g.s, 0.01f).size();
     CHECK(early >= 40); // and then each plays on from there
     CHECK(early <= 42);
+}
+
+TEST_CASE("decals on characters: a decal keeps its place on the skin from when it's there, and another when it's moved") {
+    Project p;
+    Scene s;
+    AnimatorSystem3D system;
+    system.setAssets(&p.db);
+    const EntityId body = s.create("Body"), model = s.create("Model", body), beside = s.create("Beside", body), plain = s.create("Plain", model), hand = s.create("Hand", model), held = s.create("Held", hand);
+    MeshRenderer mesh;
+    mesh.model = "column.gltf";
+    s.set(model, mesh);
+    s.set<Animator3D>(model, {.clip = "Bend", .loop = false});
+    s.transform(body).position = {10, 0, 0};
+    for (const EntityId e : {beside, held}) s.set<Decal>(e, {.onCharacter = true});
+    s.set<Decal>(plain, {});
+    s.transform(beside).position = {0, 2.5f, 0.3f}; // under what moves the model, not under the model
+    s.set<JointFollower>(hand, {.joint = "High"});
+    s.transform(held).position = {0, 0.5f, 0.3f};
+    const auto now = [&](EntityId e) { // where the skin has taken it, by the joint above the bend
+        return math::transformPoint(s.worldMatrix(model) * s.get<Animator3D>(model)->joints[2], s.get<Decal>(e)->stuckAt.cols[3].xyz());
+    };
+    system.update(s, 1.0f); // all the way, in one step: it was placed on the model at rest
+    CHECK(s.get<Decal>(beside)->stuckTo == model);
+    CHECK_FALSE(s.exists(s.get<Decal>(plain)->stuckTo));
+    CHECK(near(s.get<Decal>(beside)->stuckAt.cols[3].xyz(), {0, 2.5f, 0.3f}));
+    CHECK(near(now(beside), {10 - 1.5f, 1, 0.3f}));
+    CHECK(near(s.get<Decal>(held)->stuckAt.cols[3].xyz(), {0, 2.5f, 0.3f}));
+    s.transform(beside).position = {-1, 1, 0.3f}; // onto it as it is now
+    system.update(s, 0.0f);
+    CHECK(near(s.get<Decal>(beside)->stuckAt.cols[3].xyz(), {0, 2, 0.3f}));
+    const math::mat4 before = s.get<Decal>(beside)->stuckAt;
+    s.get<Animator3D>(model)->clip = "Slide";
+    for (int i = 0; i < 30; ++i) system.update(s, 1.0f / 30.0f);
+    CHECK(std::memcmp(&before, &s.get<Decal>(beside)->stuckAt, sizeof before) == 0);
+    CHECK(near(s.get<Decal>(held)->stuckAt.cols[3].xyz(), {0, 2.5f, 0.3f}));
+    CHECK(onSkin(s, plain).character == model);
+    s.remove<Animator3D>(model);
+    CHECK_FALSE(s.exists(onSkin(s, beside).character));
 }

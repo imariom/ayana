@@ -7,6 +7,7 @@
 #include <ayana/scene/Shape2D.h>
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <cmath>
 
 using namespace ayana;
@@ -318,4 +319,141 @@ TEST_CASE("shapes: they take the scene's light, among sprites in their order") {
     CHECK(s.at(p, {0, 0}).z > 250);
     CHECK(s.at(p, {0.8f, 0.8f}).y > 250);
     CHECK(s.at(p, {1.5f, 0}).x > 250);
+}
+
+// Holes, gradients and lines that change width (TODO 9.13, D-461).
+TEST_CASE("shapes: a shape right under another is cut out of it, with its outline and glow") {
+    Stage s;
+    REQUIRE(s.ok);
+    for (Shape2D shape : kinds()) {
+        CAPTURE(static_cast<int>(shape.kind));
+        shape.color = {1, 0, 0, 1};
+        const EntityId whole = s.add(shape);
+        Shape2D cut;
+        cut.hole = true;
+        cut.size = {1, 1};
+        cut.rounding = 0.0f;
+        cut.color = {0, 0, 1, 1};
+        const EntityId hole = s.scene.create("Hole", whole);
+        s.scene.set(hole, cut);
+        s.scene.transform(hole).position = {0.2f, -0.7f, 0};
+        Picture p = s.draw();
+        CHECK(s.at(p, {0.2f, -0.7f}).x < 5);
+        CHECK(s.at(p, {0.2f, -0.7f}).z < 5); // nor is it drawn itself
+        CHECK(s.at(p, {0.6f, -0.3f}).x < 5);
+        CHECK(s.at(p, {-0.45f, -0.7f}).x > 250);
+        // Its outline goes around the hole as well.
+        s.scene.get<Shape2D>(whole)->outline = 0.2f;
+        s.scene.get<Shape2D>(whole)->outlineColor = {0, 1, 0, 1};
+        p = s.draw();
+        CHECK(s.at(p, {0.2f, -0.25f}).y > 250);
+        CHECK(s.at(p, {0.2f, -0.7f}).y < 5);
+        s.scene.get<Shape2D>(whole)->glow = 0.3f;
+        p = s.draw();
+        CHECK(s.at(p, {0.2f, -0.4f}).y > 3);
+        // Away with it: as it was.
+        s.scene.destroy(hole);
+        s.scene.get<Shape2D>(whole)->outline = s.scene.get<Shape2D>(whole)->glow = 0.0f;
+        CHECK(s.at(s.draw(), {0.2f, -0.7f}).x > 250);
+        s.scene.destroy(whole);
+    }
+}
+
+TEST_CASE("shapes: a gradient goes from one color to the other, across or from the middle") {
+    Stage s;
+    REQUIRE(s.ok);
+    for (const bool asPath : {false, true}) {
+        CAPTURE(asPath);
+        Shape2D shape;
+        shape.size = {4, 4};
+        shape.rounding = 0.0f;
+        if (asPath) shape = path({{{-2, -2}}, {{2, -2}}, {{2, 2}}, {{-2, 2}}});
+        shape.color = {1, 0, 0, 1};
+        shape.gradientColor = {0, 0, 1, 1};
+        shape.gradient = ShapeGradient::Linear; // down, as it's made
+        const EntityId e = s.add(shape);
+        Picture p = s.draw();
+        CHECK(s.at(p, {0, 1.9f}).x > 240);
+        CHECK(s.at(p, {0, 1.9f}).z < 70);
+        CHECK(s.at(p, {0, -1.9f}).z > 240);
+        CHECK(s.at(p, {0, -1.9f}).x < 70);
+        CHECK(std::abs(s.at(p, {-1.5f, 0.5f}).x - s.at(p, {1.5f, 0.5f}).x) < 3); // the same all across
+        CHECK(s.at(p, {0, 0.0f}).x > 80);
+        CHECK(s.at(p, {0, 0.0f}).z > 80);
+        s.scene.get<Shape2D>(e)->gradientAngle = 0.0f; // to the right
+        p = s.draw();
+        CHECK(s.at(p, {-1.9f, 0}).x > 240);
+        CHECK(s.at(p, {1.9f, 0}).z > 240);
+        s.scene.get<Shape2D>(e)->gradient = ShapeGradient::Radial;
+        p = s.draw();
+        CHECK(s.at(p, {0, 0}).x > 240);
+        CHECK(s.at(p, {1.95f, 0}).z > 235);
+        CHECK(s.at(p, {0, -1.95f}).z > 235);
+        s.scene.get<Shape2D>(e)->gradientColor.w = 0.0f; // fades out
+        p = s.draw();
+        CHECK(s.at(p, {1.95f, 0}).z < 40);
+        s.scene.destroy(e);
+    }
+}
+
+TEST_CASE("shapes: a line that changes width ends in a tip") {
+    Stage s;
+    REQUIRE(s.ok);
+    Shape2D line = path({{{-2, 0}}, {{2, 0}}}, false);
+    line.outline = 1.0f;
+    line.outlineColor = {1, 1, 1, 1};
+    line.points[1].width = 0.0f;
+    s.add(line);
+    const Picture p = s.draw();
+    CHECK(s.at(p, {-1.9f, 0.4f}).x > 250);
+    CHECK(s.at(p, {-1.9f, 0.6f}).x < 5);
+    CHECK(s.at(p, {0, 0.18f}).x > 250);
+    CHECK(s.at(p, {0, 0.34f}).x < 5);
+    CHECK(s.at(p, {1.2f, 0}).x > 250);
+    CHECK(s.at(p, {1.2f, 0.2f}).x < 5);
+    CHECK(s.at(p, {2.1f, 0}).x < 40);
+}
+
+TEST_CASE("shapes: what holes and gradients cost" * doctest::skip()) {
+    Stage s;
+    REQUIRE(s.ok);
+    s.zoom = 8.0f;
+    std::vector<EntityId> all, holes;
+    for (int i = 0; i < 500; ++i) {
+        Shape2D star;
+        star.kind = ShapeKind::Star;
+        const EntityId e = s.add(star);
+        s.scene.transform(e).position = {static_cast<float>(i % 25) - 12.0f, static_cast<float>(i / 25) - 10.0f, 0};
+        all.push_back(e);
+    }
+    const auto took = [&](const char* what) {
+        const auto gather = [&] {
+            render::RenderWorld world;
+            const vec4 view{-20, -20, 20, 20};
+            s.scene.buildRenderWorld(world, &s.textures, nullptr, &view);
+        };
+        gather();
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < 100; ++i) gather();
+        MESSAGE(std::string(what) << ": " << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 100 << " ms to gather");
+    };
+    took("500 stars");
+    for (const EntityId e : all) s.scene.get<Shape2D>(e)->gradient = ShapeGradient::Linear;
+    took("with gradients");
+    for (const EntityId e : all) {
+        Shape2D cut;
+        cut.hole = true;
+        cut.size = {0.5f, 0.5f};
+        holes.push_back(s.scene.create("Hole", e));
+        s.scene.set(holes.back(), cut);
+    }
+    took("with a hole each");
+    int k = 0;
+    const auto start = std::chrono::steady_clock::now();
+    for (; k < 20; ++k) {
+        for (const EntityId h : holes) s.scene.transform(h).position.x = 0.01f * static_cast<float>(k);
+        render::RenderWorld world;
+        s.scene.buildRenderWorld(world, &s.textures, nullptr, nullptr);
+    }
+    MESSAGE("with every hole moving: " << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / k << " ms");
 }

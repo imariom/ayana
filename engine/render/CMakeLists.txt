@@ -14,6 +14,7 @@ add_library(ayana_render STATIC
     src/ModelCache.cpp
     src/PassList.cpp
     src/Renderer.cpp
+    src/SteadySize.cpp
     src/Screenshot.cpp
     src/ShaderAsset.cpp
     src/SkyCache.cpp
@@ -44,6 +45,7 @@ add_library(ayana_render STATIC
     src/passes/Reflections.cpp
     src/passes/Fluid.cpp
     src/passes/Hair.cpp
+    src/passes/Lamplight.cpp
     src/passes/Foliage.cpp
     src/PlantShapes.cpp
     src/passes/Gi2D.cpp

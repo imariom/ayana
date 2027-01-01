@@ -492,6 +492,8 @@ public:
     u64 frameNumber() const override { return m_frameNumber; }
     bool timingsSupported() const override { return m_ticksPerSecond != 0; }
     void setTimings(bool on) override;
+    void timeNextFrames() override;
+    void makeTimings();
     const GpuFrameTimes& gpuTimes() const override { return m_gpuTimes; }
     GpuMemory memory() override;
     CommandList* beginCommandList() override;
@@ -595,6 +597,8 @@ private:
     u32 m_frameIndex = 0;
     u64 m_ticksPerSecond = 0; // 0: the queue has no timestamps
     bool m_timingsOn = false;
+    u64 m_timedUntil = 0; // a frame
+    u64 m_lastEnd = 0;    // ticks: when the last measured frame was done
     GpuFrameTimes m_gpuTimes;
 };
 
@@ -1394,7 +1398,7 @@ void D3D12Device::beginFrame() {
     f.used = 0;
     m_usedLists = 0;
     readTimings(f);
-    f.timed = m_timingsOn ? m_frameNumber : 0;
+    f.timed = timingsSupported() && (m_timingsOn || m_frameNumber < m_timedUntil) ? m_frameNumber : 0;
 }
 
 void D3D12Device::endFrame() {
@@ -1431,7 +1435,15 @@ void D3D12Device::submit(CommandList* list, const SubmitDesc& desc) {
 
 void D3D12Device::setTimings(bool on) {
     m_timingsOn = on && timingsSupported();
-    if (!m_timingsOn) return;
+    if (m_timingsOn) makeTimings();
+}
+
+void D3D12Device::timeNextFrames() {
+    m_timedUntil = m_frameNumber + 8;
+    if (timingsSupported() && !m_frames[0].queries) makeTimings();
+}
+
+void D3D12Device::makeTimings() {
     for (Frame& f : m_frames) {
         if (f.queries) continue;
         D3D12_QUERY_HEAP_DESC qd{};
@@ -1484,6 +1496,10 @@ void D3D12Device::readTimings(Frame& f) {
             m_gpuTimes.passes.push_back({std::move(f.passes[i]), ms(ticks[i * 2], ticks[i * 2 + 1])});
             m_gpuTimes.totalMs = std::max(m_gpuTimes.totalMs, ms(ticks[0], ticks[i * 2 + 1]));
         }
+        u64 end = 0;
+        for (usize i = 0; i < f.passes.size(); ++i) end = std::max(end, ticks[i * 2 + 1]);
+        m_gpuTimes.busyMs = ms(std::max(ticks[0], m_lastEnd), end);
+        m_lastEnd = std::max(m_lastEnd, end);
     }
     f.passes.clear();
 }

@@ -1,12 +1,14 @@
 #include "ShaderSettings.h"
 
 #include "../app/EditorCommands.h"
+#include "../app/Fonts.h"
 #include "../app/Icons.h"
 #include "../app/Theme.h"
 #include "../app/Widgets.h"
 #include "InspectorFields.h"
 
 #include <ayana/render/MaterialCache.h>
+#include <ayana/render/ModelCache.h>
 #include <ayana/scene/Components.h>
 #include <ayana/scene/Scene.h>
 
@@ -118,6 +120,59 @@ bool drawMaterialValues(EditorContext& ctx, scene::EntityId id, scene::MaterialV
         changed = true;
     }
     ui::debugRect("clear-settings");
+    if (changed) ctx.commands->markEdit();
+    return changed;
+}
+
+namespace {
+const render::CachedModel* changingModel(EditorContext& ctx, scene::EntityId id) {
+    const scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(id);
+    if (!mesh || mesh->model.empty() || !ctx.models) return nullptr;
+    const render::CachedModel* model = ctx.scene->has<scene::Animator3D>(id) ? ctx.models->animated(mesh->model) : ctx.models->get(mesh->model, mesh->part);
+    return model && !model->failed && !model->shapes.empty() ? model : nullptr;
+}
+} // namespace
+
+bool hasMorphs(EditorContext& ctx, scene::EntityId id) { return changingModel(ctx, id) != nullptr; }
+
+void ownShapeButton(EditorContext& ctx, scene::EntityId id) {
+    if (ctx.scene->has<scene::MorphTargets>(id) || !hasMorphs(ctx, id)) return;
+    if (ui::secondaryButton("##ownShape", icons::kSlidersHorizontal, "Change Its Shape Here", {ImGui::GetContentRegionAvail().x, metrics().inputHeight})) {
+        ctx.scene->set(id, scene::MorphTargets{});
+        ctx.commands->markEdit("Add Morph Targets");
+    }
+    ui::debugRect("own-shape");
+}
+
+bool drawMorphTargets(EditorContext& ctx, scene::EntityId id, scene::MorphTargets& morphs) {
+    const render::CachedModel* model = changingModel(ctx, id);
+    if (!model) {
+        ui::text("The model has no morph targets.", fonts().regular, metrics().fontUi, colors().textMuted.u32());
+        return false;
+    }
+    const scene::Animator3D* animator = ctx.scene->get<scene::Animator3D>(id);
+    bool changed = false;
+    for (usize i = 0; i < model->shapes.size(); ++i) {
+        const assets::ModelShape& shape = model->shapes[i];
+        const auto own = std::ranges::find(morphs.values, shape.name, &scene::MorphValue::name);
+        float value = own != morphs.values.end() ? own->value : animator && animator->morphs.size() == model->shapes.size() ? animator->morphs[i] : shape.rest;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        if (own != morphs.values.end()) // as above: set here
+            ImGui::GetWindowDrawList()->AddRectFilled({p.x - 6.0f, p.y + 4.0f}, {p.x - 4.0f, p.y + metrics().inputHeight - 4.0f}, colors().accent.u32(), 1.0f);
+        ImGui::PushID(static_cast<int>(i));
+        if (floatRow(shape.name.c_str(), value, 0.005f, 0.0f, 1.0f, "%.2f", "0 is none of it, 1 all of it. Set here, it counts in place of what the animations say")) {
+            if (own != morphs.values.end()) own->value = value;
+            else morphs.values.push_back({shape.name, value});
+            changed = true;
+        }
+        ImGui::PopID();
+        ui::debugRect("morph." + shape.name, p, {p.x + ImGui::GetContentRegionAvail().x, p.y + metrics().inputHeight});
+    }
+    if (ui::secondaryButton("##clearMorphs", icons::kRotateCw, "Back to the Model's", {ImGui::GetContentRegionAvail().x, metrics().inputHeight}, morphs.values.empty())) {
+        morphs.values.clear();
+        changed = true;
+    }
+    ui::debugRect("clear-morphs");
     if (changed) ctx.commands->markEdit();
     return changed;
 }

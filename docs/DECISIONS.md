@@ -4150,6 +4150,113 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-461 2D shapes: holes, gradients, lines that change width (2027-01-01, TODO 9.13)
+
+* **A hole is a shape of its own,** right under the one it's cut out of, with Cuts a Hole on. So it's moved, turned, animated and scripted like any object, can be any kind of shape, and the Edit Shape tool edits it. A second ring of points inside
+  a path would have been shorter to store, but only for paths and with tools of its own.
+* **Holes may lie anyhow:** over the edge, on it, over each other, or so that they cut the shape in two. What's left is worked out again only when a shape or hole changes. Where edges touch, a hole is larger by up to 0.03% of the shape's size:
+  sides that lie exactly on each other are neither in nor out.
+* **Everything follows:** the outline, glow, grass strips, collision, shadows and roofs. A shape that stays in place keeps its smooth edge for what rolls on it, now around its holes as well. Only a filled shape can have holes.
+* **A gradient has two colors,** along a direction or from the middle outwards, over the shape's box. They're mixed as they're seen (sRGB), with their opacity, and times the texture. More colors: lay shapes over each other.
+* **A path's outline has a width at each point,** times Outline; 0 is a tip. On curves it eases from one to the next, on straight pieces it's even. An open line is as solid as it looks: wedges with round joints.
+* **Scripts** have `path_width` and `set_path_width`; the rest are fields of Shape 2D. All of it works the same in Lua, C# and C++.
+* **Cost:** each shape sends 64 bytes more to the GPU. To gather 500 stars takes 0.04 ms with or without gradients, 0.24 ms with a hole each, and 1.5 ms when all 500 holes move (M5, one thread). One shape with 200 holes that overlap is cut anew in less than 5 ms.
+
+## D-460 Decals on animated characters (2027-01-01, TODO 9.12)
+
+* **A decal has On Character,** off at first. On, it goes on the animated model it's under, bends with its skin, and lands on nothing else. The model may also be beside it, under an object above both: scripts and physics often move a parent.
+  The world's decals still leave characters out (D-360), or dirt on the floor would swim over their feet.
+* **It lies on the skin as the model was made.** Each vertex passes on where it was before its joints moved it, and the decal's box is in that space. So it bends, and there's nothing to sort or copy when the character moves. The box is placed
+  there once: by the joint whose vertices are nearest, in the pose the character has when the decal is added (in the editor, at rest), or by the joint of a Joint Follower above it. It's placed again when the decal is moved under the character.
+  For a box that reaches over two limbs that a pose brought together, the nearest joint's limb is right and the other one may not get it.
+* **A character has its own list,** up to 32, the last ones by order. The shader goes through that list and not the view's cells, as a character's decals move with it and would need sorting every frame.
+* **New decals under an animated model have it on** when the editor makes them, and face the model from its front.
+* **No rain or snow on characters** still: that's the weather's choice (D-369), not a decal's.
+* **Cost** on an M5 at 1080p, with 16 decals on a character that fills much of the view: 0.1 to 0.2 ms. Games without them: none that could be measured in Highland and Glade (the same within 0.03 ms).
+
+## D-459 The 3D picture's size follows the frame time (2027-01-01, TODO 9.11)
+
+* **Post Processing has a Target FPS,** off at 0. When the GPU needs longer than a frame may take, 3D is drawn smaller, down to **Smallest Size**, and larger again when there's room. 3D Size is the largest it gets. The upscaler (D-363)
+  brings it to full size, and keeps what it has gathered when the size changes, so a change isn't seen: at most 0.02 levels between two frames in the test.
+* **With a target the upscaler is always on,** at full size too. Otherwise edges would look different each time it came to full size.
+* **It looks at the GPU's time alone.** A frame that waits for scripts or physics isn't faster with fewer pixels. The time is counted from when the frame before was done (`GpuFrameTimes::busyMs`), as frames overlap: 14 ms of work can take 30
+  from start to end.
+* **Smaller at once, larger with care.** Three frames in a row over 97% of the time make it smaller; one alone is a hiccup. It grows where it expects to stay under 90%. From each change it learns how much the size matters, as in some scenes
+  most of a frame has nothing to do with it. After a try that fails it waits twice as long, up to 1,440 frames. Sizes are steps of 5%, because each new one makes textures.
+* **Each renderer by itself,** so the parts of a split screen and Camera Pictures each have their size. The editor's Scene view stays at 3D Size; the Game view follows the target, and what the editor itself draws counts too. The Profiler
+  says how large it is, as does the player's `--frame-stats`.
+* **Where a GPU can't tell its times,** nothing happens.
+* **Measured** on an M5 at 2560 x 1440, without waiting for the display, Target FPS 120: Atrium from 78 to 90 frames a second to 120, drawn at 0.6; Highland from 66 to 75 to 120, at 0.55. Glade gains little, 68 to 72 at half size: its depth
+  of field is always drawn at full size and takes 8 of 14 ms.
+
+## D-458 Relief on tiles, and a fixed resolution with bars (2027-01-01, TODO 9.10)
+
+* **A tilemap has a Normal Map,** and so has a layer with a tileset of its own. It's laid out as the tileset is, so flipped and turned tiles need nothing more. The tiles' blocks stay on the GPU as before: whether they have one is said
+  for a whole block, not for each tile.
+* **A fix on the way:** small pictures share a texture, but their normal maps never did, so a small sprite read its relief at the wrong place, in 2D and as a lit sprite in 3D. The renderer now knows where the picture is in the shared
+  texture.
+* **A 2D camera has a Resolution,** off at 0. It uses what split screen has: a part of the screen, here the largest whole multiple that fits in the middle, and black around it. So the pointer, Camera Follow 2D, world UI and scripts know
+  about it already. It works in a part of a split screen too.
+* **Pixel Perfect decides between whole steps and as large as fits.** In a window smaller than the resolution the picture shrinks: seeing all of it matters more than even pixels.
+* **Draw Small is a second setting,** off: some games want smooth turning with small art, others the look of an old console. Drawn small it's a picture of 320 x 180, enlarged pixel by pixel. A following camera then moves in those pixels.
+* **The game's UI stays on the picture,** as its corners would be on the bars otherwise. A canvas may have all of the window instead: **Inside Bars** off.
+* **Cost** on an M5 at 1080p with 8 lights: relief 0.5 ms, as the light is worked out at full size. Drawn small, all of it takes 0.1 ms, relief too.
+
+## D-457 A project's shader in shadows, and outlines on glass (2027-01-01, TODO 9.9)
+
+* **A mesh's shadow is drawn with its project's shader** when that has a `vertex()` or the material is Cutout: the same vertices, and `surface()` run for its holes. Nothing to turn on: the old shadow was an error, not a look. Others
+  keep the engine's faster way.
+* **The pass before the picture too** (depth and motion, for ambient occlusion, smoothing and depth of field). A mesh that its shader moved left a dark print where it would have been. Its motion is `vertex()` now less `vertex()` with
+  the time of the last picture, so what sways is smoothed and blurred right.
+* **A lamp's map is drawn again when the shader's numbers change,** and each frame only if the shader asks for `time()`. What looks at the camera in `vertex()` keeps the shadow it had in a lamp's map until something else moves.
+* **A see-through mesh's outline** is three draws: the mesh, its depth alone, and its shell, which then shows only around it. So what's behind the mesh but drawn after it, as two see-through things in each other, is hidden by it: only
+  for those with an outline.
+* **Cost** on an M5, 400 spheres in the sun's maps at 1080p: 1.7 ms for plain ones and for bent ones, 2.4 ms with holes.
+
+## D-456 Light and shadows for particles and hair (2027-01-01, TODO 9.8)
+
+* **Two settings each, off at first,** so a game made before looks the same. **Scene Lights**: lamps light it, and it's dark where something stands in the light. **Shadow** (particles) and **Casts Shadows** (hair): it
+  throws one.
+* **The same lights and maps as meshes.** `lamplight.slangh` reads the lights' lists and the shadow maps that are there already, so nothing is drawn twice for it. Particles are lit at their corners, hair at each point of a strand.
+* **See-through shadows are made of dots.** A shadow map knows only "here" or "not here", so a puff leaves out some of its pixels, others for each puff. The pattern repeats every 3 pixels and the maps are read 3 x 3 pixels at a
+  time, so it comes out as an even gray. Puffs on top of each other get darker. Only particles with Alpha blending cast one: what adds light, such as fire, has none.
+* **Hair's shadow has fewer, wider strands:** about 5,000 of them, whatever the number of strands. And a map draws only what it can see: of an emitter, a ball around all the places it has been in two lifetimes, as its smoke stays
+  where it was born.
+* **A lamp's map is drawn again only when something in it moves,** as before; particles and hair that move count.
+* **Not in the scans of a Light Probe Volume** or reflection probes, as they aren't in them either.
+* **Cost** on an M5, a small picture: 5,000 puffs 0.03 ms with a shadow; 20,000 strands 0.45 ms lit by lamps, and 0.7 ms more with a shadow in nine maps.
+
+## D-455 Berry Bump, a game for two (2027-01-01, TODO 9.6, 9.7)
+
+* **One sample for both:** split screen, input for each player and morph targets. None of the older samples could show them: they're for one player, and their models have no such shapes.
+* **In Lua, C# and C++,** as Meadow Dash, with the same test that compares the three. All have the same priority.
+* **Few scripts.** `Garden` has every rule and `Pip` only moves and looks, so the three versions stay easy to compare.
+* **No chance in it.** Berries grow on a clock and fly apart in a ring, so a round played with the same keys always ends the same.
+* **The models are made by the generator,** with the new `tools/samples/gltf.py`: parts of one material, with morph targets that are given as the points' other places.
+
+## D-454 Morph targets (2027-01-01, TODO 9.7)
+
+* **Shapes belong to the model, by name.** Meshes with a target by the same name share it, so "Smile" moves the lips and the teeth. Nameless ones are called "Shape 1". Only the vertices that a shape moves are kept.
+* **Who says how much:** the Morph Targets component (the Inspector's, and `set_morph`) for the shapes it lists; then the Animator 3D's clips; then the model. It replaces rather than adds, so a value set is the value shown.
+* **A layer of an animator** works on joints, and a shape has none: a layer changes those that its clip has keys for.
+* **The vertices are changed on the CPU,** into a vertex buffer for each object, and only when the shape changes. So shadows, rays, custom shaders and skinning draw it as any other mesh, on every backend, with no shader of their own. A
+  buffer is written again only once no frame on the way reads it. The writing is shared among the cores: 200 faces of 10,000 points, all changing, hold 60 frames a second on an M5 (about 0.05 ms of one core for each).
+  On the GPU it would be cheaper for crowds, at the price of a compute pass and barriers in every pass that reads vertices; to do when a game needs it.
+* **Simpler versions of a mesh keep what its shapes need.** They're made from the mesh at rest, where a closed eye's lid can look like nothing, so how each point moves counts as much as where it is.
+* Not virtual geometry: a model with shapes is an ordinary mesh, also with that setting on.
+* Not done: the motion of a shape in motion blur and temporal smoothing (as cloth), tangents that follow the shape.
+
+## D-453 Input for each player (2027-01-01, TODO 9.6)
+
+* **The same actions, and a player's number after them:** `input.action_down("jump", 2)`. So a game for one becomes one for two without actions of another name. Without a number they read everyone's, as before.
+* **A player has devices:** the keyboard, half of it, the mouse, gamepads. At first each has the gamepad of their number, and the first one the keyboard and the mouse too. `input.set_devices` changes it, and
+  `input.last_device` tells where something was pressed, for a screen where players join. Up to 4 players, as there are 4 gamepads.
+* **Two on one keyboard:** the keys under the left hand (with Space, Tab, Escape and the modifiers on that side) are one half, all others the other. `move` has WASD and the arrows already, so it works for both. What's
+  bound to Shift, Ctrl or Alt is on the right one of them for the right half.
+* **Bindings are everyone's.** Two with a gamepad each have the same buttons.
+* The devices aren't saved: who sits where is another matter each time. In an online game a player's number is ignored for the objects of others, whose actions come over the network.
+* Not done: a menu of the game's UI is moved through by everyone.
+
 ## D-452 Split screen (2027-01-01, TODO 9.6)
 
 * **A camera has a place and a size on the screen,** from 0 to 1, in place of a "two players" switch: halves, quarters and a map in the corner are all the same thing. While every camera has all of the screen, one

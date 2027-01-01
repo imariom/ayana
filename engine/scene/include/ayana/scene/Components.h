@@ -85,7 +85,7 @@ struct MeshRenderer {
     std::string materialAsset; // asset path, e.g. "Materials/bricks.material" (D-238)
     AYANA_FIELD(Tooltip = "Whether it stands in the way of light. Off for a lamp around its own light, for example")
     bool castShadows = true;
-    AYANA_FIELD(Advanced, DisplayName = "Takes Decals", Tooltip = "Whether decals show on it, and rain and snow. Off for what moves through them. They never do on an animated character")
+    AYANA_FIELD(Advanced, DisplayName = "Takes Decals", Tooltip = "Whether decals show on it, and rain and snow. Off for what moves through them. An animated character only has those that are On Character")
     bool decals = true; // D-360
 };
 
@@ -106,6 +106,25 @@ AYANA_COMPONENT(DisplayName = "Material Values", Category = "Rendering", Icon = 
 struct MaterialValues {
     bool enabled = true;
     std::vector<MaterialValue> values;
+};
+
+// How much of one of a model's morph targets there is.
+AYANA_STRUCT()
+struct MorphValue {
+    std::string name; // the morph target's, as the model has it
+    AYANA_FIELD(Step = 0.01, Tooltip = "0 is none of it, 1 all of it")
+    float value = 0.0f;
+
+    bool operator==(const MorphValue&) const = default;
+};
+
+// Changes the shape of a model that has morph targets (D-454): a face that smiles, blinks or talks. What's listed here counts in place of what the
+// object's animations say; the others stay theirs. Scripts change them with entity:set_morph().
+AYANA_COMPONENT(DisplayName = "Morph Targets", Category = "Rendering", Icon = "user",
+                Tooltip = "Changes the shape of a model that was made with morph targets (shape keys, blend shapes): a face that smiles or blinks.")
+struct MorphTargets {
+    bool enabled = true;
+    std::vector<MorphValue> values;
 };
 
 // A light for 3D scenes. Directional: the sun, the same everywhere, along the entity's local -Z axis (the first one counts).
@@ -174,10 +193,18 @@ struct Decal {
     float cover = 1.0f;
     AYANA_FIELD(Advanced, DisplayName = "Max Angle", Min = 1, Max = 89, Step = 1, Tooltip = "Degrees: surfaces turned further away from it stay clean, so that it doesn't smear down a wall")
     float maxAngle = 75.0f;
+    AYANA_FIELD(Tooltip = "For a decal under an animated character: it goes on its skin and bends with it, and on nothing else. It stays where it is when it starts or is added")
+    bool onCharacter = false; // D-460
     AYANA_FIELD(Advanced, Tooltip = "Over decals with a lower order")
     i32 order = 0;
     AYANA_FIELD(Advanced, DisplayName = "Fade Distance", Min = 0, Step = 1, Tooltip = "World units from the camera where it's gone, which saves time with many small ones. 0: never")
     float fadeDistance = 0.0f;
+    AYANA_IGNORE()
+    ecs::Entity stuckTo{}; // the character it's on, once it is,
+    AYANA_IGNORE()
+    math::mat4 stuckFrom;         // where it was under it then,
+    AYANA_IGNORE()
+    math::mat4 stuckAt;           // and its place on the skin as the model was made
 };
 
 // What smooth surfaces in a box mirror (TODO 5.7, D-358): the scene as it's seen from the middle of the box, put where the box's walls are.
@@ -407,6 +434,10 @@ struct PostProcessing3D {
     float renderScale = 1.0f; // D-363
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.05, Tooltip = "How much a picture that was drawn smaller is sharpened")
     float sharpness = 0.5f;
+    AYANA_FIELD(DisplayName = "Target FPS", Min = 0, Max = 240, Step = 5, Tooltip = "Frames a second to hold: when the graphics card needs longer, the 3D picture is drawn smaller, and larger again when there's room. 3D Size is then the largest. 0: always as 3D Size says")
+    float targetFps = 0.0f; // D-459
+    AYANA_FIELD(DisplayName = "Smallest Size", Min = 0.5, Max = 1, Step = 0.05, Tooltip = "With a Target FPS: it's never drawn smaller than this")
+    float smallestSize = 0.5f;
     AYANA_FIELD(Category = "Focus", DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")
     float depthOfField = 0.0f; // D-281
     AYANA_FIELD(DisplayName = "Focus Distance", Min = 0, Step = 0.1, Tooltip = "World units from the camera to what's sharpest")
@@ -439,6 +470,10 @@ struct CameraComponent {
     float pixelsPerUnit = 16.0f;
     AYANA_FIELD(Advanced)
     bool pixelPerfect = true; // 2D
+    AYANA_FIELD(DisplayName = "Resolution", Min = 0, Max = 4096, Step = 1, Tooltip = "2D: a picture of this many art pixels, such as 320 x 180, whatever the window: as large as fits, with black bars around it. Pixel Perfect keeps it to whole steps. It takes View Height's place; 0 fills the window")
+    math::vec2 resolution{0.0f, 0.0f}; // D-458
+    AYANA_FIELD(DisplayName = "Draw Small", Tooltip = "Draws the picture at that resolution and enlarges it: turned and scaled art, shapes and light have the same large pixels as the rest")
+    bool drawSmall = false;
     AYANA_FIELD(DisplayName = "Field of View", Min = 1, Max = 179)
     float fovYDegrees = 60.0f;
     AYANA_FIELD(Advanced, Min = 0.001)
@@ -732,6 +767,10 @@ struct SpriteRenderer {
 AYANA_ENUM()
 enum class ShapeKind : u8 { Rectangle, Ellipse, Star, Path };
 
+// How a shape's color changes into its second one (D-461): not, along a direction, or from its middle outwards.
+AYANA_ENUM()
+enum class ShapeGradient : u8 { None, Linear, Radial };
+
 // How a path goes through one of its points.
 AYANA_ENUM()
 enum class PathJoint : u8 {
@@ -750,6 +789,8 @@ struct PathPoint {
     math::vec2 handleIn{};
     AYANA_FIELD(Advanced, Tooltip = "Free: from the point, where the curve goes to")
     math::vec2 handleOut{};
+    AYANA_FIELD(Min = 0, Max = 100, Step = 0.05, Tooltip = "How wide the outline is here, times Outline: 0 ends it in a tip. In between it changes evenly")
+    float width = 1.0f; // D-461
     bool operator==(const PathPoint&) const = default;
 };
 
@@ -769,7 +810,8 @@ struct PathEdge {
     bool operator==(const PathEdge&) const = default;
 };
 
-struct ShapeMesh; // Shape2D.h
+struct ShapeMesh;   // Shape2D.h
+struct ShapeRegion; // the same
 
 // A shape drawn from its description, not from a picture (TODO 6.6, D-379): sharp however large it's seen. A path can be the ground of
 // a level: filled with a texture, with grass along its top, and solid with a Collider 2D of the shape Outline.
@@ -791,8 +833,16 @@ struct Shape2D {
     AYANA_FIELD(Tooltip = "A path that ends where it starts, and can be filled")
     bool closed = true;
     bool filled = true;
+    AYANA_FIELD(DisplayName = "Cuts a Hole", Tooltip = "For a shape right under another one: it isn't drawn, but cut out of that one, which needs to be filled. Its collision and its shadow have the hole too")
+    bool hole = false; // D-461
     AYANA_FIELD(Color)
     math::vec4 color{1, 1, 1, 1}; // sRGB
+    AYANA_FIELD(Tooltip = "Linear: the color changes along a direction. Radial: from the middle outwards")
+    ShapeGradient gradient = ShapeGradient::None;
+    AYANA_FIELD(Color, DisplayName = "Second Color", Tooltip = "What the color changes into")
+    math::vec4 gradientColor{0, 0, 0, 1}; // sRGB
+    AYANA_FIELD(DisplayName = "Direction", Step = 5, Tooltip = "Which way it goes from Color to Second Color, degrees: 0 is right, 90 up, -90 down")
+    float gradientAngle = -90.0f;
     AYANA_FIELD(Asset = Texture, Tooltip = "Repeats over the inside, times the color")
     std::string texture;
     AYANA_FIELD(DisplayName = "Texture Size", Min = 0.01, Step = 0.1, Tooltip = "How large the texture is each time, in units")
@@ -820,6 +870,8 @@ struct Shape2D {
 
     AYANA_IGNORE()
     mutable std::shared_ptr<const ShapeMesh> mesh; // runtime: a path's triangles, made again when it changes
+    AYANA_IGNORE()
+    mutable std::shared_ptr<const ShapeRegion> regions[2]; // what's left of it by its holes: as it's drawn, and as it collides
 };
 
 // A bone of a Sprite Skin, as it lies at rest on the picture: in the sprite's own units (its pixels over Pixels/Unit),
@@ -1153,6 +1205,10 @@ struct ParticleEmitter3D {
     render::SpriteBlend blend = render::SpriteBlend::Additive;
     AYANA_FIELD(Advanced, Tooltip = "Lit by the sun and the sky; off shows their own color (glowing things)")
     bool lit = false;
+    AYANA_FIELD(Advanced, DisplayName = "Scene Lights", Tooltip = "With Lit: lamps light them too, and they're dark where something stands in the light")
+    bool lamps = false;
+    AYANA_FIELD(Advanced, DisplayName = "Shadow", Min = 0, Max = 1, Step = 0.05, Tooltip = "How dark a shadow they throw, for smoke and dust: Alpha only. 0: none")
+    float shadow = 0.0f;
     AYANA_FIELD(Advanced, Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 glows with bloom")
     float brightness = 1.0f;
     AYANA_FIELD(Advanced, Category = "Collision", Tooltip = "Bounce off what the camera sees (its depth): floors, walls")
@@ -1387,6 +1443,10 @@ struct Collider2D {
     bool oneWay = false; // D-134
     AYANA_FIELD(PhysicsMaterial, Tooltip = "A physics material from Project Settings: its friction, bounciness and density instead of these")
     std::string material; // M3-G step 15, D-187: "" uses the fields above
+    AYANA_IGNORE()
+    std::shared_ptr<const ShapeRegion> region; // colliderAsMade: of a shape with holes (D-461), in place of `points`
+    AYANA_IGNORE()
+    std::vector<float> radii; // colliderAsMade: an Outline's at each of `points`, when they aren't all `radius`
 };
 
 // Joins this object's body to another's, or to a point in the world (M3-G step 15, D-187). Both need a Rigidbody 2D
@@ -1657,6 +1717,8 @@ struct Animator3D {
     std::vector<math::mat4> joints; // the pose, as the renderer takes it. Empty: at rest
     AYANA_IGNORE()
     std::vector<math::mat4> nodes;  // where the model's nodes are in its own space
+    AYANA_IGNORE()
+    std::vector<float> morphs;      // how much of each of the model's morph targets its clips have (D-454). Empty: as at rest
     AYANA_IGNORE()
     math::vec3 boxMin{}, boxMax{};  // around it
 };
@@ -2039,6 +2101,10 @@ struct Hair {
     math::vec3 tipColor{0.55f, 0.36f, 0.2f};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How wavy the strands are")
     float curl = 0.1f;
+    AYANA_FIELD(DisplayName = "Scene Lights", Tooltip = "Lamps light it too, and it's dark where something stands in the light, its own strands included if it casts shadows")
+    bool lamps = false;
+    AYANA_FIELD(DisplayName = "Casts Shadows", Tooltip = "It throws a shadow on the head, the shoulders and the ground")
+    bool shadows = false;
     AYANA_FIELD(Advanced, Step = 0.1, Tooltip = "The wind's velocity in the world, in units a second")
     math::vec3 wind{};
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "How much the wind comes and goes")

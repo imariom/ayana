@@ -749,7 +749,7 @@ public:
         // The frame that last used this slot has completed: release its garbage.
         flush(m_deletionQueues[m_frameIndex]);
         readTimings(m_timing[m_frameIndex]);
-        m_timing[m_frameIndex].frame = m_timingsOn ? m_frameNumber : 0;
+        m_timing[m_frameIndex].frame = m_timestamps && (m_timingsOn || m_frameNumber < m_timedUntil) ? m_frameNumber : 0;
         m_framePool = NS::AutoreleasePool::alloc()->init();
         m_usedLists = 0;
     }
@@ -772,7 +772,13 @@ public:
     bool timingsSupported() const override { return m_timestamps != nullptr; }
     void setTimings(bool on) override {
         m_timingsOn = on && m_timestamps;
-        if (!m_timingsOn) return;
+        if (m_timingsOn) makeTimings();
+    }
+    void timeNextFrames() override {
+        m_timedUntil = m_frameNumber + kAskedFrames;
+        if (m_timestamps && !m_timing[0].samples) makeTimings();
+    }
+    void makeTimings() {
         ScopedPool pool;
         for (Timing& t : m_timing) {
             if (t.samples) continue;
@@ -905,6 +911,7 @@ public:
 
 private:
     static constexpr usize kTimedPasses = 128; // a frame; later ones aren't measured
+    static constexpr u64 kAskedFrames = 8;
     struct Timing {
         MTL::CounterSampleBuffer* samples = nullptr; // vertex start, end, fragment start, end for each pass
         std::vector<std::string> passes;
@@ -945,6 +952,9 @@ private:
                 m_gpuTimes.passes.push_back({std::move(t.passes[i]), static_cast<f64>(ticks) * nsPerTick / 1e6});
             }
             m_gpuTimes.totalMs = last > first ? static_cast<f64>(last - first) * nsPerTick / 1e6 : 0.0;
+            const u64 begun = std::max(first, m_lastEnd);
+            m_gpuTimes.busyMs = last > begun ? static_cast<f64>(last - begun) * nsPerTick / 1e6 : 0.0;
+            m_lastEnd = std::max(m_lastEnd, last);
         }
         t.passes.clear();
         t.compute.clear();
@@ -987,6 +997,8 @@ private:
 
     MTL::CounterSet* m_timestamps = nullptr; // nullptr: this GPU can't time passes
     bool m_timingsOn = false;
+    u64 m_timedUntil = 0; // a frame
+    u64 m_lastEnd = 0;    // GPU ticks: when the last measured frame was done
     MTL::Timestamp m_cpuStart = 0, m_gpuStart = 0;
     std::array<Timing, kMaxFramesInFlight> m_timing;
     GpuFrameTimes m_gpuTimes;

@@ -386,6 +386,8 @@ public:
     u64 frameNumber() const override { return m_frameNumber; }
     bool timingsSupported() const override { return m_timestampBits != 0; }
     void setTimings(bool on) override;
+    void timeNextFrames() override;
+    void makeTimings();
     const GpuFrameTimes& gpuTimes() const override { return m_gpuTimes; }
     GpuMemory memory() override;
     CommandList* beginCommandList() override;
@@ -490,6 +492,8 @@ private:
     u32 m_timestampBits = 0;    // how much of a timestamp counts; 0: the queue has none
     f64 m_timestampPeriod = 1.0; // nanoseconds a tick
     bool m_timingsOn = false;
+    u64 m_timedUntil = 0; // a frame
+    u64 m_lastEnd = 0;    // ticks: when the last measured frame was done
     GpuFrameTimes m_gpuTimes;
 };
 
@@ -1486,12 +1490,20 @@ void VulkanDevice::beginFrame() {
     f.used = 0;
     m_usedLists = 0;
     readTimings(f);
-    f.timed = m_timingsOn ? m_frameNumber : 0;
+    f.timed = timingsSupported() && (m_timingsOn || m_frameNumber < m_timedUntil) ? m_frameNumber : 0;
 }
 
 void VulkanDevice::setTimings(bool on) {
     m_timingsOn = on && timingsSupported();
-    if (!m_timingsOn) return;
+    if (m_timingsOn) makeTimings();
+}
+
+void VulkanDevice::timeNextFrames() {
+    m_timedUntil = m_frameNumber + 8;
+    if (timingsSupported() && !m_frames[0].queries) makeTimings();
+}
+
+void VulkanDevice::makeTimings() {
     for (Frame& f : m_frames) {
         if (f.queries) continue;
         VkQueryPoolCreateInfo ci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
@@ -1537,6 +1549,13 @@ void VulkanDevice::readTimings(Frame& f) {
             m_gpuTimes.passes.push_back({std::move(f.passes[i]), ms(ticks[i * 2], ticks[i * 2 + 1])});
             m_gpuTimes.totalMs = std::max(m_gpuTimes.totalMs, ms(ticks[0], ticks[i * 2 + 1]));
         }
+        u64 end = ticks[1];
+        for (usize i = 1; i < f.passes.size(); ++i)
+            if (ms(ticks[0], ticks[i * 2 + 1]) > ms(ticks[0], end)) end = ticks[i * 2 + 1];
+        const bool overlaps = m_lastEnd != 0 && ((m_lastEnd - ticks[0]) & mask) < mask / 2; // the counter begins again at times
+        const f64 before = overlaps ? ms(ticks[0], m_lastEnd) : 0.0;
+        m_gpuTimes.busyMs = std::max(0.0, m_gpuTimes.totalMs - before);
+        if (before < m_gpuTimes.totalMs) m_lastEnd = end;
     }
     f.passes.clear();
 }

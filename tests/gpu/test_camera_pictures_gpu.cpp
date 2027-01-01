@@ -277,3 +277,33 @@ TEST_CASE("split screen: each camera in its part, flat or not, black where there
         CHECK(at(s.run(2, flat), 0.2f, 0.5f).x < 30);
     }
 }
+
+TEST_CASE("fixed resolution: black bars around the picture, and turned art in large pixels when it's drawn small (TODO 9.10, D-458)") {
+    Show s;
+    REQUIRE(s.ok);
+    patch(s, {0, 0}, {40, 40}, {1, 0, 0}); // behind all of it
+    patch(s, {0, 0}, {1.2f, 1.2f}, {0, 0, 1});
+    for (const scene::EntityId id : s.scene.all())
+        if (const scene::Shape2D* r = s.scene.get<scene::Shape2D>(id); r && r->size.x < 2) s.scene.transform(id).rotation = math::quat::fromAxisAngle({0, 0, 1}, 0.5f);
+    scene::CameraComponent& c = s.camera({0, 0, 3}, Mode::Orthographic2D, "");
+    c.pixelsPerUnit = 16;
+    c.resolution = {40, 20}; // three times in 128 pixels: 120 x 60, from (4, 34) on
+    const auto inside = [](u32 x, u32 y) { return x >= 4 && x < 124 && y >= 34 && y < 94; };
+    for (const bool small : {false, true}) {
+        CAPTURE(small);
+        c.drawSmall = small;
+        const auto p = s.run(3, true);
+        u32 bars = 0, uneven = 0;
+        for (u32 y = 0; y < kSide; ++y)
+            for (u32 x = 0; x < kSide; ++x) {
+                const auto& here = p[usize{y} * kSide + x];
+                if (inside(x, y) == (here[0] + here[1] + here[2] < 8)) ++bars;
+                if (!inside(x, y)) continue;
+                const u32 bx = 4 + (x - 4) / 3 * 3, by = 34 + (y - 34) / 3 * 3; // its large pixel's corner
+                if (const auto& first = p[usize{by} * kSide + bx]; first[0] != here[0] || first[2] != here[2]) ++uneven;
+            }
+        CHECK(bars == 0);
+        CHECK((uneven == 0) == small); // the turned square's edges
+        CHECK(at(p, 0.5f, 0.5f).z > 240);
+    }
+}

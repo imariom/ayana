@@ -35,14 +35,16 @@ void Roofs2D::update(const Scene& scene, float dt) {
         if ((!collider && !caster && !map) || !scene.isActiveInHierarchy(id)) continue;
         const RigidBody2D* body = scene.get<RigidBody2D>(id);
         Roof roof{.still = (!body || !body->enabled || body->type != physics::BodyType::Dynamic) && !scene.has<CharacterController2D>(id)};
+        std::vector<ShadowOutline> parts; // several when a hole cuts it in two (D-461)
         if (collider && collider->enabled && !collider->sensor && shows(scene, id)) {
             const Collider2D made = colliderAsMade(scene, id, *collider);
             roof.open = made.shape == ColliderShape2D::Outline;
-            roof.outline = shadowOutline(ShadowCaster2D{}, &made, scene.worldMatrix(id));
+            parts = shadowOutlines(ShadowCaster2D{}, &made, scene.worldMatrix(id));
         } else if (caster && caster->enabled) {
-            roof.outline = shadowOutline(scene, id);
+            parts = shadowOutlines(scene, id);
         }
-        if (roof.outline.points.size() >= 2) m_roofs.push_back(std::move(roof));
+        for (ShadowOutline& part : parts)
+            if (part.points.size() >= 2) m_roofs.push_back({.outline = std::move(part), .open = roof.open, .still = roof.still});
         if (!map || !map->enabled) continue;
         const math::mat4 w = scene.worldMatrix(id);
         const vec2 origin{w.cols[3].x, w.cols[3].y}, scale{math::length(w.cols[0].xyz()), math::length(w.cols[1].xyz())};

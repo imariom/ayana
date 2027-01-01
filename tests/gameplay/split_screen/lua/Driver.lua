@@ -20,5 +20,11 @@ function on_start(self)
     left.CameraComponent.screenSize = vec(1, 1)
     print(`parity: one over the other: {at(959, 540)}, {at(960, 540)}, main (0,0) at {px(camera.world_to_screen(vec(0, 0, 0)))}`)
     print(`parity: no camera fails {fails(function() camera.world_to_screen(vec(0, 0, 0), self) end)}`)
+    left.CameraComponent.enabled = false
+    right.CameraComponent.mode = "Orthographic2D"
+    right.CameraComponent.screenPosition = vec(0, 0)
+    right.CameraComponent.screenSize = vec(1, 1)
+    right.CameraComponent.resolution = vec(300, 200)
+    print(`parity: 300 x 200 in the middle: (10,0) at {px(camera.world_to_screen(vec(10, 0, 0)))}, (11,1) at {px(camera.world_to_screen(vec(11, 1, 0)))}, corner {v(camera.screen_to_world(vec(210, 40)))}`)
     game.quit()
 end

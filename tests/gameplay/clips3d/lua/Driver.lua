@@ -29,6 +29,13 @@ function on_update(self, dt)
         print(`parity: no such joint {column:joint_position("Tail") == nil}`)
         column:play_clip("Step", 0.2)
     end
+    if f == 82 then -- mud where it is now, on its skin (D-460)
+        local mud = scene.spawn(scene.find("Mud"), vec(-1, 1, 0.3))
+        mud:set_parent(column)
+        mud.Decal.onCharacter = true
+        mud.Decal.size = vec(0.4, 0.4, 0.6)
+        print(`parity: mud {mud.Decal.onCharacter} {v(mud.Decal.size)} at {v(mud.local_position)} under {mud.parent.name}`)
+    end
     if f == 87 then say("fading") end
     if f == 100 then say("stepped") end
     if f == 110 then column.Animator3D.clip = "Slide" end

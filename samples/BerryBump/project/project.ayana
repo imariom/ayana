@@ -1,0 +1,8 @@
+# Ayana project settings (key = value)
+name = BerryBump
+start_scene = Scenes/Main.scene
+engine_version = 0.1.0
+targets = macOS, Windows, Linux
+layer.0 = Default
+action.jump = button: space, enter, pad_a
+action.bump = button: shift, pad_x

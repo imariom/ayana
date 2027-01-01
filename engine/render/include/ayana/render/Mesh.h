@@ -88,6 +88,27 @@ struct GpuMesh {
     }
 };
 
+// A mesh that can change shape (morph targets, D-454), as the renderer makes the changed one for each object that shows it.
+struct MeshMorph {
+    struct Moved {
+        u32 at = 0; // in `touched`
+        math::vec3 position{}, normal{};
+    };
+    struct Change {
+        u32 shape = 0; // of the model's
+        std::vector<Moved> moved;
+    };
+    std::vector<Vertex> vertices; // as made
+    std::vector<u32> touched;     // those that some shape moves
+    std::vector<Change> changes;
+    math::vec3 restMin{1e30f}, restMax{-1e30f}; // around the others
+
+    static std::shared_ptr<const MeshMorph> of(const assets::ModelMesh& mesh); // null: it has no shapes
+    bool shownBy(std::span<const float> shapes) const; // whether these change it
+    // Writes the vertices that move into `out`, which has all the others already, and makes the box go around them.
+    void write(std::span<const float> shapes, Vertex* out, math::vec3& low, math::vec3& high) const;
+};
+
 // What else a mesh's buffers are used for, where the device traces rays (D-385): its triangles are read, and rays are traced through them.
 rhi::BufferUsage tracedUsage(const rhi::Device& device);
 

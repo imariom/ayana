@@ -6,6 +6,7 @@
 #include "Foliage.h"
 #include "Weather.h"
 #include "Hair.h"
+#include "Lamplight.h"
 #include "GlobalIllumination.h"
 #include "Decals.h"
 #include "Mist.h"
@@ -71,8 +72,9 @@ private:
         bool shell = false;        // once more, inside out (D-355)
         bool rich = false;         // a clear coat, sheen or light that passes through (D-361)
         bool rays = false;         // its reflections are traced (D-385)
+        bool cover = false;        // only its depth, over what's see-through (D-457)
         u32 shader = 0;            // the project's that draws it (GpuShader::id, D-354); 0: the engine's
-        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u) | (rays ? 16384u : 0u); }
+        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u) | (rays ? 16384u : 0u) | (cover ? 32768u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -132,6 +134,8 @@ private:
     std::unordered_map<u64, rhi::PipelineHandle> m_meshes; // by PipelineKey::value()
     CustomPipelines m_custom;                              // those of the project's shaders
     rhi::DescriptorSetLayoutHandle m_customLayout;         // m_mapsLayout and what such a shader has
+    u32 blockOf(const DrawItem& item, bool shell); // its shader's numbers
+    float m_passed = 0.0f;                         // seconds since the last picture, for what its shader moves
     std::map<std::tuple<const GpuMaterial*, const std::vector<MaterialSetting>*, bool>, u32> m_blocks; // this view's numbers
     rhi::DescriptorSetLayoutHandle m_mapsLayout; // a material's four textures and their sampler
     rhi::SamplerHandle m_mapSampler;
@@ -173,6 +177,7 @@ private:
     u32 m_firstJointBefore = 0;
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     Occlusion m_occlusion;
+    Lamplight m_lamplight;     // D-456: for the particles and the hair
     Particles3D m_particles3D; // D-287
     VirtualGeometry m_virtual; // D-289
     GlobalIllumination m_gi;   // D-290
@@ -233,6 +238,11 @@ private:
     void addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Shadow maps for the lights of this view (m_viewLights): shares them out, and adds passes for those that aren't up to date.
     void addLocalShadows(PassList& passes, const RenderWorld& world);
+    Particles3D::Ball throws(const ParticleDraw3D& p) const;
+    Particles3D::Ball throws(const HairDraw& h) const;
+    u64 airCasters(const RenderWorld& world, const math::mat4& viewProj) const;
+    void drawAirShadows(rhi::CommandList& cmd, const RenderWorld& world, const math::mat4& viewProj, u32 frame);
+    rhi::DescriptorSetHandle m_lampSet;                 // this view's m_lamplight
     Drawn shadowOf(const DrawItem& item, const GpuMesh& mesh); // as a shadow map draws it
     bool m_lamps = false; // whether a light of this view has shadow maps
     LocalShadows m_localShadows;
@@ -277,6 +287,27 @@ private:
         u32 revision = 0;
     };
     std::unordered_map<u64, ShapeMesh> m_shapeMeshes;
+    // Meshes with a shape of their own (morph targets, D-454), by the draw's id and what it's made from. Written only when the shape changes, each time
+    // into the buffer that was written longest ago, which no frame on the way still reads.
+    struct MorphMesh {
+        std::shared_ptr<const MeshMorph> from; // kept, so that no other can have its address
+        std::array<rhi::BufferHandle, rhi::kMaxFramesInFlight> buffers;
+        GpuMesh shown; // the model's, but for its vertices
+        std::vector<float> shapes;
+        math::vec3 low{}, high{};
+        u32 latest = 0;
+        u64 written = ~0ull, used = 0; // device frames
+    };
+    std::map<std::pair<u64, const MeshMorph*>, MorphMesh> m_morphMeshes;
+    struct MorphWrite {
+        MorphMesh* mesh;
+        Vertex* out;
+        bool whole; // a new buffer
+    };
+    std::vector<MorphWrite> m_morphWrites;
+    MorphMesh* morphMesh(const DrawItem& item, std::span<const float> shapes); // null: there's no memory for it. Asks for what's to be written
+    void showMorphs(const RenderWorld& world); // in m_resolved
+    void sweepMorphMeshes(bool all);
     const GpuMesh* clothMesh(const ClothDraw& cloth);
     void dropClothMesh(ClothMesh& m);
 };

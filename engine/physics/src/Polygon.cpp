@@ -66,7 +66,36 @@ Piece joined(const Piece& a, const Piece& b) {
     return {};
 }
 
+// Joins neighbors while the result stays convex: fewer pieces, and fewer seams to slide over.
+std::vector<std::vector<vec2>> joinedPieces(const std::vector<vec2>& p, std::vector<Piece> pieces, usize maxCorners) {
+    for (usize i = 0; i < pieces.size(); ++i)
+        for (usize j = i + 1; j < pieces.size();) {
+            if (pieces[i].size() + pieces[j].size() - 2 <= maxCorners)
+                if (Piece both = joined(pieces[i], pieces[j]); !both.empty() && convex(p, both)) {
+                    pieces[i] = std::move(both);
+                    pieces.erase(pieces.begin() + static_cast<std::ptrdiff_t>(j));
+                    j = i + 1; // it has new neighbors
+                    continue;
+                }
+            ++j;
+        }
+
+    std::vector<std::vector<vec2>> out;
+    for (const Piece& piece : pieces) {
+        std::vector<vec2>& corners = out.emplace_back();
+        for (const usize i : piece) corners.push_back(p[i]);
+    }
+    return out;
+}
+
 } // namespace
+
+std::vector<std::vector<vec2>> convexPieces(std::span<const vec2> points, std::span<const i32> triangles, usize maxCorners) {
+    if (!std::ranges::all_of(points, [](vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y); })) return {};
+    std::vector<Piece> pieces;
+    for (usize i = 0; i + 2 < triangles.size(); i += 3) pieces.push_back({static_cast<usize>(triangles[i]), static_cast<usize>(triangles[i + 1]), static_cast<usize>(triangles[i + 2])});
+    return joinedPieces({points.begin(), points.end()}, std::move(pieces), maxCorners);
+}
 
 std::vector<std::vector<vec2>> convexPieces(std::span<const vec2> outline, usize maxCorners) {
     if (!std::ranges::all_of(outline, [](vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y); })) return {};
@@ -99,25 +128,7 @@ std::vector<std::vector<vec2>> convexPieces(std::span<const vec2> outline, usize
     }
     if (turn(p[rest[0]], p[rest[1]], p[rest[2]]) > 0.0) pieces.push_back(rest);
 
-    // Join neighbors while the result stays convex: fewer pieces, and fewer seams to slide over.
-    for (usize i = 0; i < pieces.size(); ++i)
-        for (usize j = i + 1; j < pieces.size();) {
-            if (pieces[i].size() + pieces[j].size() - 2 <= maxCorners)
-                if (Piece both = joined(pieces[i], pieces[j]); !both.empty() && convex(p, both)) {
-                    pieces[i] = std::move(both);
-                    pieces.erase(pieces.begin() + static_cast<std::ptrdiff_t>(j));
-                    j = i + 1; // it has new neighbors
-                    continue;
-                }
-            ++j;
-        }
-
-    std::vector<std::vector<vec2>> out;
-    for (const Piece& piece : pieces) {
-        std::vector<vec2>& corners = out.emplace_back();
-        for (const usize i : piece) corners.push_back(p[i]);
-    }
-    return out;
+    return joinedPieces(p, std::move(pieces), maxCorners);
 }
 
 } // namespace ayana::physics

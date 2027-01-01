@@ -1,5 +1,6 @@
 #include "Scene3D.h"
 
+#include "ayana/core/JobSystem.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
 #include "ayana/render/SkyCache.h"
@@ -44,6 +45,9 @@ bool casts(const DrawItem& item) { // what's see-through doesn't
 
 bool mirrored(const mat4& m) { return dot(cross(m.cols[0].xyz(), m.cols[1].xyz()), m.cols[2].xyz()) < 0.0f; }
 
+// Whether the project's shader gives it another shape or holes (D-457): then its shadow and the early pass are drawn with it too.
+bool reshaped(const DrawItem& item, MaterialBlend blend) { return item.gpuMaterial->shader->asset.vertex || blend == MaterialBlend::Cutout; }
+
 ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const ObjectBefore& before) {
     const float side = mirrored(item.model) ? 1.0f : 0.0f;
     ObjectInstance o{item.model, shadow ? mat4{} : transpose(inverse(item.model)), // a shadow has no use for normals
@@ -54,18 +58,21 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.joints[2] = std::bit_cast<u32>(item.uvRect.x);
     o.joints[3] = std::bit_cast<u32>(item.uvRect.y);
     const vec2 part{item.uvRect.z - item.uvRect.x, item.uvRect.w - item.uvRect.y};
-    const float plain = item.decals && item.firstJoint < 0 ? 0.0f : -1.0f; // whether it takes decals (D-360)
+    float plain = item.decals && item.firstJoint < 0 ? 0.0f : -1.0f; // whether it takes decals (D-360)
+    if (const u32 own = std::min(item.decalCount, kMostOwnDecals); item.decals && item.firstJoint >= 0 && own > 0 && item.firstDecal + own <= Decals::kMaxDecals)
+        plain = -16.0f - static_cast<float>(item.firstDecal * 128 + own * 2 + (side > 0.0f ? 1 : 0)); // its own (D-460): exact, far below 2^24
     o.uvScale = vec4(part.x, part.y, 0, plain);
     o.joints[1] = before.joints;
     o.before = before.model;
     if (!item.gpuMaterial) return o;
     if (item.gpuMaterial->bare) return o.emissive.w = item.gpuMaterial->asset.cutoff, o;
+    if (item.spriteNormal) o.coat = vec4(item.normalRegion.x, item.normalRegion.y, item.normalRegion.z - item.normalRegion.x, item.normalRegion.w - item.normalRegion.y);
     const MaterialAsset& m = item.gpuMaterial->asset;
     o.baseColor = vec4(m.baseColor * item.tint, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
     o.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
     o.uvScale = vec4(m.tiling.x * part.x, m.tiling.y * part.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : plain);
-    o.coat = vec4(m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth);
+    if (!item.spriteNormal) o.coat = m.rich() ? vec4(m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth) : vec4{};
     o.sheen = vec4(m.sheen, m.sheenRoughness);
     o.through = vec4(m.throughColor, m.rainDrops);
     if (item.foam.x > 0.0f) { // water with foam: it gives off no light, so that's where the shader finds it
@@ -76,7 +83,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_tracks(ctx), m_rays(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx), m_weather(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_tracks(ctx), m_rays(ctx), m_occlusion(ctx), m_lamplight(ctx), m_particles3D(ctx, m_lamplight.layout()), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx, m_lamplight.layout()), m_foliage(ctx), m_weather(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::codes(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::codes(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -221,6 +228,7 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_customLayout);
     for (auto& [id, m] : m_clothMeshes) dropClothMesh(m);
     for (auto& [key, m] : m_shapeMeshes) destroyMesh(m_ctx.device, m.mesh);
+    sweepMorphMeshes(true);
     m_ctx.destroyRing(m_objects);
     m_ctx.destroyRing(m_joints);
     if (m_jointSet) m_ctx.device.destroy(m_jointSet);
@@ -308,8 +316,70 @@ const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
     return &now;
 }
 
+void Scene3D::sweepMorphMeshes(bool all) {
+    for (auto it = m_morphMeshes.begin(); it != m_morphMeshes.end();) {
+        if (!all && m_ctx.device.frameNumber() - it->second.used < 120) {
+            ++it;
+            continue;
+        }
+        for (const rhi::BufferHandle b : it->second.buffers)
+            if (b) m_ctx.device.destroy(b);
+        it = m_morphMeshes.erase(it);
+    }
+}
+
+Scene3D::MorphMesh* Scene3D::morphMesh(const DrawItem& item, std::span<const float> shapes) {
+    rhi::Device& d = m_ctx.device;
+    MorphMesh& m = m_morphMeshes[{item.id, item.morph.get()}];
+    m.from = item.morph;
+    m.used = d.frameNumber();
+    if (m.written != m.used && (m.written == ~0ull || !std::ranges::equal(m.shapes, shapes))) { // once a frame, however many views
+        const u32 next = m.written == ~0ull ? 0 : (m.latest + 1) % static_cast<u32>(m.buffers.size());
+        rhi::BufferHandle& buffer = m.buffers[next];
+        const bool isNew = !buffer;
+        const usize bytes = m.from->vertices.size() * sizeof(Vertex);
+        if (isNew) buffer = d.createBuffer({.size = bytes, .usage = rhi::BufferUsage::Vertex | tracedUsage(d), .memory = rhi::MemoryType::Upload, .debugName = "MorphVertices"});
+        auto* out = buffer ? static_cast<Vertex*>(d.mappedPointer(buffer)) : nullptr;
+        if (!out) return nullptr;
+        m_morphWrites.push_back({&m, out, isNew});
+        m.shapes.assign(shapes.begin(), shapes.end());
+        m.latest = next;
+        m.written = m.used;
+    }
+    return &m;
+}
+
+void Scene3D::showMorphs(const RenderWorld& world) {
+    std::vector<std::pair<DrawItem*, MorphMesh*>> changed;
+    m_morphWrites.clear();
+    for (DrawItem& d : m_resolved)
+        if (d.morph && d.gpuMesh && d.id != 0 && usize{d.firstShape} + d.shapeCount <= world.shapes.size())
+            if (MorphMesh* m = morphMesh(d, std::span(world.shapes).subspan(d.firstShape, d.shapeCount))) changed.emplace_back(&d, m);
+    sharedWorkers().parallelFor(static_cast<u32>(m_morphWrites.size()), 2, [&](u32 begin, u32 end) { // a crowd's faces
+        for (u32 i = begin; i < end; ++i) {
+            const MorphWrite& w = m_morphWrites[i];
+            if (w.whole) std::memcpy(w.out, w.mesh->from->vertices.data(), w.mesh->from->vertices.size() * sizeof(Vertex));
+            w.mesh->from->write(w.mesh->shapes, w.out, w.mesh->low, w.mesh->high);
+        }
+    });
+    for (const auto& [d, m] : changed) {
+        m->shown = *d->gpuMesh;
+        m->shown.vertexBuffer = m->buffers[m->latest];
+        m->shown.boundsMin = m->low;
+        m->shown.boundsMax = m->high;
+        m->shown.moving = true;
+        d->gpuMesh = &m->shown;
+    }
+}
+
 void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
     m_draws = world.draws;
+    if (!m_morphMeshes.empty()) sweepMorphMeshes(false);
+    if (std::ranges::any_of(world.draws, [](const DrawItem& d) { return d.morph != nullptr; })) {
+        m_resolved.assign(world.draws.begin(), world.draws.end());
+        showMorphs(world);
+        m_draws = m_resolved;
+    }
     // Cloths (D-292): meshes of their own, drawn as any other; those gone since let go of theirs.
     for (auto it = m_clothMeshes.begin(); it != m_clothMeshes.end();) {
         if (std::ranges::any_of(world.cloths, [&](const ClothDraw& c) { return c.id == it->first; })) {
@@ -321,7 +391,7 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
     }
     // Meshes made while the game runs (D-293): uploaded the first time they're seen.
     if (std::ranges::any_of(world.draws, [](const DrawItem& d) { return d.shape && !d.gpuMesh; })) {
-        m_resolved.assign(world.draws.begin(), world.draws.end());
+        if (m_draws.data() != m_resolved.data()) m_resolved.assign(world.draws.begin(), world.draws.end());
         const u64 now = m_ctx.device.frameNumber();
         for (DrawItem& d : m_resolved) {
             if (!d.shape || d.gpuMesh) continue;
@@ -409,7 +479,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const float up = static_cast<float>(full.height) / height;
     m_temporal = temporal(world) && !m_capture;
     fu.steady = fu.proj * fu.view;
-    const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, scene.width != full.width || scene.height != full.height);
+    const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, upscales);
     // Motion blur (D-450): half of what each thing moved since the last picture, times how much of that time the shutter was open. None when it was
     // long ago, when no time went by, or when the picture was cut to another place.
     const bool blurs = world.post.motionBlur > 0.0f && !m_capture;
@@ -417,6 +487,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool known = m_moves && m_movedFrame != 0 && m_ctx.device.frameNumber() <= m_movedFrame + 4;
     const vec3 forward = camera.forward();
     const float passed = world.time - m_movedTime;
+    m_passed = known && passed > 0.0f && passed < 0.25f ? passed : 0.0f;
     const bool cut = dot(forward, m_movedForward) < 0.85f || length(camera.position - m_movedFrom) > std::max(3.0f, 300.0f * passed);
     fu.blur = vec4(blurs && known && !cut && passed > 1e-5f && passed < 0.25f ? 0.5f * std::min(world.post.motionBlur / 48.0f / passed, 8.0f) : 0.0f, static_cast<float>(Screen::blurTile(full.height)), static_cast<float>(full.width), static_cast<float>(full.height));
     fu.before = history || (known && blurs) ? m_viewProjBefore : fu.steady;
@@ -477,6 +548,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     m_custom.sweep();
     m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f};
     if (!m_capture) m_foliage.begin(world); // D-368
+    if (!m_capture) m_hair.simulate(passes, world); // D-295: once a frame, before anything draws it, its shadows too
     fu.shadow = {};
     m_open = world.weather.any() && world.shading == Shading::Lit;
     fu.weather = {0.0f, 0.0f, world.weather.stars, 0.0f};
@@ -514,7 +586,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool early = opens || m_moves || focuses || bounces || reflects || foams;
     // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
     const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
-    if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, opens, m_temporal, focuses, blurs);
+    if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, upscales, opens, m_temporal, focuses, blurs);
     if (!m_capture) m_screen.prepareBefore(full.width, full.height, reflects);
     const bool pictured = reflects && m_screen.hasBefore();
     fu.reflect = vec4(0.0f, reflects ? mirrors : 0.0f, pictured ? 1.0f : 0.0f, world.environment.fogOnEffects && world.shading == Shading::Lit ? 1.0f : 0.0f);
@@ -535,6 +607,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     }
     m_gi.update(passes, world, m_draws, fu); // global illumination's probes (D-290), before the view set: it may make them again
     const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white, reflects || foams ? m_screen.depth() : m_ctx.white, pictured ? m_screen.before() : m_ctx.white); // once the buffers have the size they need
+    const rhi::DescriptorSetHandle lampSet = m_lampSet = m_lamplight.set({shadows.texture, lampMaps, m_shadowSampler, &m_lights, &m_lightCells, &m_shadowViews});
     const u32 frame = m_ctx.uniforms(fu);
     if (m_mist.on()) m_mist.add(passes, {shadows.texture, lampMaps, m_shadowSampler, &m_lights, &m_lightCells, &m_shadowViews}, frame);
     // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
@@ -542,7 +615,6 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_particles3D.forgetOthers(world);
         m_particles3D.simulate(passes, world, depthBefore ? m_screen.depth() : rhi::TextureHandle{}, scene.width, scene.height, m_particleViewProj, frame);
         m_fluid.simulate(passes, world); // D-294: once a frame, before anything draws them
-        m_hair.simulate(passes, world);  // D-295: the same
         m_earlyBefore = early;
         m_earlyWidth = scene.width;
         m_earlyHeight = scene.height;
@@ -640,7 +712,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .resolve = keepDepth && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &camera, &scene, frame, blendedFrame, plants, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet, mistSet = m_mistSet](rhi::CommandList& cmd) {
+                .record = [this, &world, &camera, &scene, frame, blendedFrame, plants, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet, mistSet = m_mistSet, lampSet](rhi::CommandList& cmd) {
         if (world.drawSky) fullscreen(cmd, m_sky[samples], frame, skySet, mistSet);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0;
@@ -652,7 +724,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         }
         m_virtual.draw(cmd, frame, set);
         if (plants) drawPlants(cmd, 0, samples ? Foliage::Into::Samples : Foliage::Into::Scene, frame, set, world.shading == Shading::Wireframe);
-        if (!m_capture) m_hair.draw(cmd, world, frame, mistSet, samples); // D-295
+        if (!m_capture) m_hair.draw(cmd, world, frame, mistSet, lampSet, samples); // D-295
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true, false,
                     world.environment.fogOnEffects && world.environment.fogDensity > 0.0f && world.shading == Shading::Lit ? m_airSet : rhi::DescriptorSetHandle{}, blendedFrame}, blendedFrame, set,
                     samples);
@@ -787,7 +859,7 @@ void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const
     std::ranges::sort(emitters, std::greater<>{}, &std::pair<float, const ParticleDraw3D*>::first);
     usize emitter = 0;
     const auto emittersBeyond = [&](float away) {
-        for (; emitter < emitters.size() && emitters[emitter].first > away; ++emitter) m_particles3D.draw(cmd, *emitters[emitter].second, frame, m_mistSet, samples);
+        for (; emitter < emitters.size() && emitters[emitter].first > away; ++emitter) m_particles3D.draw(cmd, *emitters[emitter].second, frame, m_mistSet, m_lampSet, samples);
     };
     const auto awayOf = [&](usize i) { return length(middle(m_blended[i]) - camera.position); };
     const auto drawRange = [&](usize from, usize to) { // the meshes, with the emitters between them
@@ -838,7 +910,7 @@ u32 Scene3D::writeObjects(std::span<const Drawn> meshes, u32& count) {
         m_warnedObjects = true;
     }
     auto* objects = static_cast<ObjectInstance*>(cpu);
-    for (u32 i = 0; i < count; ++i) objects[i] = objectOf(*meshes[i].item, meshes[i].key.shadow, m_firstJoint, beforeOf(*meshes[i].item));
+    for (u32 i = 0; i < count; ++i) objects[i] = objectOf(*meshes[i].item, meshes[i].key.shadow && !meshes[i].key.shader, m_firstJoint, beforeOf(*meshes[i].item));
     return first;
 }
 
@@ -990,9 +1062,53 @@ Scene3D::Drawn Scene3D::shadowOf(const DrawItem& item, const GpuMesh& gm) {
     const PipelineKey look = keyOf(item, gm);
     const bool holes = look.blend == MaterialBlend::Cutout;
     Drawn d{&item, &gm, {.blend = look.blend, .doubleSided = look.doubleSided, .textured = holes, .mirrored = look.mirrored, .shadow = true, .posed = look.posed}};
-    if (holes) d.textures = texturesOf(*item.gpuMaterial);
+    if (look.shader && reshaped(item, look.blend)) {
+        d.key.shader = look.shader;
+        d.key.colored = look.colored;
+        d.key.textured = true;
+        d.block = blockOf(item, false);
+    }
+    if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial, d.key.shader != 0);
     d.level = levelOf(item, gm);
     return d;
+}
+
+// What throws shadows without being a mesh (D-456): the ball around it, of no size if it throws none.
+Particles3D::Ball Scene3D::throws(const ParticleDraw3D& p) const { return Particles3D::casts(p) ? m_particles3D.around(p) : Particles3D::Ball{}; }
+Particles3D::Ball Scene3D::throws(const HairDraw& h) const {
+    if (!h.shadows) return {};
+    return {h.model.cols[3].xyz(), (h.length * 1.2f + h.scalpRadius) * std::max({length(h.model.cols[0].xyz()), length(h.model.cols[1].xyz()), length(h.model.cols[2].xyz())})};
+}
+// Whether a shadow map sees any of it. The sun's has no near end: what's above it all is drawn at its edge.
+static bool onMap(const mat4& viewProj, const Particles3D::Ball& ball) {
+    if (ball.radius <= 0.0f) return false;
+    const vec4 at = viewProj * vec4(ball.middle, 1.0f);
+    const auto& c = viewProj.cols;
+    const vec3 x{c[0].x, c[1].x, c[2].x}, y{c[0].y, c[1].y, c[2].y}, w{c[0].w, c[1].w, c[2].w};
+    const auto inside = [&](float distance, vec3 normal) { return distance >= -ball.radius * length(normal); };
+    return inside(at.w - at.x, w - x) && inside(at.w + at.x, w + x) && inside(at.w - at.y, w - y) && inside(at.w + at.y, w + y);
+}
+
+// A number that changes as what throws shadows in a lamp's map moves, or 0 if nothing does.
+u64 Scene3D::airCasters(const RenderWorld& world, const mat4& viewProj) const {
+    if (m_capture) return 0;
+    u64 what = 0;
+    const auto add = [&](const auto& it, bool moves) {
+        if (!onMap(viewProj, throws(it))) return;
+        const u64 mark[] = {it.id, it.generation, moves ? m_ctx.device.frameNumber() + 1 : 0};
+        what = mixHash(mixHash(what, mark, sizeof(mark)), &it.model, sizeof(mat4)) | 1;
+    };
+    for (const ParticleDraw3D& p : world.particles3D) add(p, p.dt > 0.0f || p.spawn > 0);
+    for (const HairDraw& h : world.hair) add(h, h.dt > 0.0f);
+    return what;
+}
+
+void Scene3D::drawAirShadows(rhi::CommandList& cmd, const RenderWorld& world, const mat4& viewProj, u32 frame) {
+    if (m_capture) return;
+    for (const ParticleDraw3D& p : world.particles3D)
+        if (onMap(viewProj, throws(p))) m_particles3D.drawShadow(cmd, p, frame);
+    for (const HairDraw& h : world.hair)
+        if (onMap(viewProj, throws(h))) m_hair.drawShadow(cmd, h, frame);
 }
 
 void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
@@ -1028,13 +1144,20 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
                 const u64 what[] = {u64{gm->vertexBuffer.generation} << 32 | gm->vertexBuffer.index, d.key.value(), d.key.textured ? d.textures + 1u : 0u, d.level};
                 content[s] = mixHash(mixHash(content[s], &item.model, sizeof(mat4)), what, sizeof(what));
                 if (item.firstJoint >= 0) content[s] = mixHash(content[s], &world.joints[static_cast<usize>(item.firstJoint)], item.jointCount * sizeof(mat4));
+                if (item.morph) content[s] = mixHash(content[s], &world.shapes[item.firstShape], item.shapeCount * sizeof(float));
                 if (d.key.textured) {
                     const MaterialAsset& m = item.gpuMaterial->asset;
                     const float holes[] = {m.opacity, m.cutoff, m.tiling.x, m.tiling.y};
                     content[s] = mixHash(content[s], holes, sizeof(holes));
+                    if (d.key.shader) {
+                        const auto block = item.gpuMaterial->block(item.values ? std::span(*item.values) : std::span<const MaterialSetting>(), item.gpuMaterial->shader->asset.moves ? world.time : 0.0f, {});
+                        content[s] = mixHash(content[s], block.data(), sizeof(block));
+                    }
                 }
             }
         }
+        for (u32 s = 0; s < lit.maps; ++s)
+            if (const u64 moving = airCasters(world, m_localShadows.viewProj(lit.first + s))) content[s] = mixHash(content[s], &moving, sizeof(moving)); // D-456
         for (u32 s = 0; s < lit.maps; ++s) draw[lit.first + s] = m_localShadows.stale(lit.first + s, content[s]);
     }
     for (u32 map = 0; map < LocalShadows::kMaps; ++map) {
@@ -1045,12 +1168,15 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
         ++m_ctx.stats.lampMaps;
         FrameUniforms view{};
         view.viewProj = m_localShadows.viewProj(map);
+        view.params.y = static_cast<float>(LocalShadows::kSize);
+        view.cameraPos = vec4(m_detail.eye, m_detail.flat ? 1.0f : 0.0f);
         passes.add({.name = "LampShadow",
                     .color = {},
                     .depth = {.texture = m_localMaps.texture, .store = rhi::StoreOp::Store, .layer = map},
                     .width = LocalShadows::kSize,
                     .height = LocalShadows::kSize,
-                    .record = [this, map, frame = m_ctx.uniforms(view)](rhi::CommandList& cmd) {
+                    .record = [this, map, &world, frame = m_ctx.uniforms(view)](rhi::CommandList& cmd) {
+            drawAirShadows(cmd, world, m_localShadows.viewProj(map), frame);
             if (m_localCasters[map].empty()) return;
             u32 n = 0;
             const u32 first = writeObjects(m_localCasters[map], n);
@@ -1104,6 +1230,7 @@ void Scene3D::addAbove(PassList& passes, const Camera& camera, FrameUniforms& fu
     m_ctx.stats.shadowMeshes += static_cast<u32>(m_roofs.size());
     FrameUniforms light{};
     light.viewProj = view;
+    light.cameraPos = vec4(camera.position, camera.orthoHeight > 0.0f ? 1.0f : 0.0f);
     passes.add({.name = "Above",
                 .color = {},
                 .depth = {.texture = m_shadowMap.texture, .store = rhi::StoreOp::Store, .layer = layer},
@@ -1163,6 +1290,8 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
         m_ctx.stats.shadowMeshes += static_cast<u32>(list.size());
         FrameUniforms light{};
         light.viewProj = cascades[i].viewProj;
+        light.params.y = static_cast<float>(kShadowSize);
+        light.cameraPos = vec4(camera.position, camera.orthoHeight > 0.0f ? 1.0f : 0.0f);
         const bool plants = !m_capture && m_foliage.any(); // D-368: slot 0 is the view's
         if (plants) m_foliage.cull(passes, world, i + 1, {.frustum = view, .eye = camera.position, .flat = m_detail.flat, .pixel = m_detail.pixel, .furthest = world.sun.shadowDistance, .shadows = true});
         passes.add({.name = "SunShadow",
@@ -1170,8 +1299,9 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
                     .depth = {.texture = m_shadowMap.texture, .store = rhi::StoreOp::Store, .layer = i},
                     .width = kShadowSize,
                     .height = kShadowSize,
-                    .record = [this, i, plants, frame = m_ctx.uniforms(light)](rhi::CommandList& cmd) {
+                    .record = [this, i, plants, &world, sunView = light.viewProj, frame = m_ctx.uniforms(light)](rhi::CommandList& cmd) {
             if (plants) drawPlants(cmd, i + 1, Foliage::Into::Shadow, frame, {});
+            drawAirShadows(cmd, world, sunView, frame);
             u32 n = 0;
             const u32 first = writeObjects(m_casters[i], n);
             drawMeshes(cmd, std::span(m_casters[i]).first(n), first, frame, {});
@@ -1226,8 +1356,19 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     };
     const bool cutout = key.blend == MaterialBlend::Cutout;
     const VertexInput input = vertexInput(key.streams());
+    const rhi::DescriptorSetLayoutHandle customLayouts[] = {m_ctx.ringLayout, m_customLayout, m_viewLayout, m_jointLayout};
     const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_mapsLayout, m_viewLayout, m_jointLayout}, shadowLayouts[] = {m_ctx.ringLayout, m_mapsLayout, m_jointLayout};
     const rhi::CullMode cull = key.shell ? (key.mirrored ? rhi::CullMode::Back : rhi::CullMode::Front) : key.doubleSided ? rhi::CullMode::None : key.mirrored ? rhi::CullMode::Front : rhi::CullMode::Back;
+    if (key.shadow && key.shader) // D-457: where the project's shader puts it
+        return m_custom.get(material->shader, ShaderUse::Mesh, key.value(),
+                            {.vertexAttributes = input.attributes,
+                             .vertexBuffers = input.buffers,
+                             .setLayouts = std::span(customLayouts).first(key.posed ? 4 : 2),
+                             .cullMode = cull,
+                             .depth = {.testEnable = true, .writeEnable = true, .biasSlope = -1.5f},
+                             .depthFormat = rhi::Format::D32Float,
+                             .debugName = "MeshCustomShadow"},
+                            key.posed ? (key.colored ? "vsPosedColored" : "vsPosed") : key.colored ? "vsColored" : "vsMain", cutout ? "fsCustomShadow" : "");
     if (key.shadow) {
         const auto depthOnly = [&](rhi::ShaderStage stage, std::string_view entry) {
             return m_ctx.shader(shaders::mesh_shadow::codes(), stage, entry, entry);
@@ -1247,6 +1388,17 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     if (key.early) {
         const auto early = [&](rhi::ShaderStage stage, std::string_view entry) { return m_ctx.shader(shaders::mesh_motion::codes(), stage, entry, entry); };
         const rhi::Format motion[] = {Screen::kMotionFormat};
+        if (key.shader)
+            return m_custom.get(material->shader, ShaderUse::Mesh, key.value(),
+                                {.vertexAttributes = input.attributes,
+                                 .vertexBuffers = input.buffers,
+                                 .setLayouts = std::span(customLayouts).first(key.posed ? 4 : 2),
+                                 .cullMode = cull,
+                                 .depth = {true, true, rhi::CompareOp::Greater},
+                                 .colorFormats = motion,
+                                 .depthFormat = kDepthFormat,
+                                 .debugName = "MeshCustomEarly"},
+                                key.posed ? (key.colored ? "vsEarlyPosedColored" : "vsEarlyPosed") : key.colored ? "vsEarlyColored" : "vsEarly", cutout ? "fsEarlyCutout" : "fsEarly");
         return it->second = m_ctx.pipeline({.vertexShader = early(rhi::ShaderStage::Vertex, key.posed ? "vsPosed" : "vsMain"),
                                             .fragmentShader = early(rhi::ShaderStage::Fragment, cutout ? "fsCutout" : "fsMain"),
                                             .vertexAttributes = input.attributes,
@@ -1282,9 +1434,14 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
     if (key.blend == MaterialBlend::Transparent) desc.blend = mixed;
     if (key.blend == MaterialBlend::Additive) desc.blend = added;
     if (key.shader) {
-        const rhi::DescriptorSetLayoutHandle custom[] = {m_ctx.ringLayout, m_customLayout, m_viewLayout, m_jointLayout};
-        desc.setLayouts = std::span(custom).first(key.posed ? 4 : 3);
+        desc.setLayouts = std::span(customLayouts).first(key.posed ? 4 : 3);
         desc.debugName = "MeshCustom";
+        if (key.cover) {
+            const rhi::BlendState nothing[] = {{.enable = true, .srcColor = rhi::BlendFactor::Zero, .dstColor = rhi::BlendFactor::One, .srcAlpha = rhi::BlendFactor::Zero, .dstAlpha = rhi::BlendFactor::One}};
+            desc.blend = nothing;
+            desc.depth.writeEnable = true;
+            return m_custom.get(material->shader, ShaderUse::Mesh, key.value(), desc, entry, "fsNothing");
+        }
         return m_custom.get(material->shader, ShaderUse::Mesh, key.value(), desc, entry, key.normalMapped ? (cutout ? "fsCustomMappedCutout" : "fsCustomMapped") : cutout ? "fsCustomCutout" : "fsCustom");
     }
     desc.vertexShader = shader(rhi::ShaderStage::Vertex, entry);
@@ -1322,6 +1479,12 @@ u32 Scene3D::texturesOf(const GpuMaterial& m, bool custom) {
     return at->second;
 }
 
+u32 Scene3D::blockOf(const DrawItem& item, bool shell) { // a sprite has its texture's size where a mesh has these two
+    const auto [block, isNew] = m_blocks.try_emplace({item.gpuMaterial, item.values.get(), shell});
+    if (isNew) block->second = m_ctx.customBlock(*item.gpuMaterial, item.values.get(), {shell ? 1.0f : 0.0f, m_passed});
+    return block->second;
+}
+
 void Scene3D::releaseStaleTextureSets() {
     const usize before = m_textureSets.size();
     std::erase_if(m_textureSets, [&](const auto& entry) { // a reloaded texture's
@@ -1350,17 +1513,12 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
             ++m_ctx.stats.meshesOutside;
             continue;
         }
-        const auto blockOf = [&](bool shell) { // 1 in a shell's third number, which a sprite has its texture's size in
-            const auto [block, isNew] = m_blocks.try_emplace({item.gpuMaterial, item.values.get(), shell});
-            if (isNew) block->second = m_ctx.customBlock(*item.gpuMaterial, item.values.get(), {shell ? 1.0f : 0.0f, 0.0f});
-            return block->second;
-        };
         Drawn d{&item, gm, keyOf(item, *gm)};
         d.key.samples = samples;
         d.key.wire = world.shading == Shading::Wireframe;
         if (d.key.textured) d.textures = texturesOf(*item.gpuMaterial, d.key.shader != 0);
         if (d.key.shader) {
-            d.block = blockOf(false);
+            d.block = blockOf(item, false);
         }
         d.level = levelOf(item, *gm);
         const vec3 away = item.model.cols[3].xyz() - camera.position;
@@ -1368,10 +1526,19 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
         // Its clusters (D-289, D-362), but for what only the ordinary mesh can do: holes, blending, a pose, the project's shaders.
         const bool virtualized = gm->clusters && d.key.blend == MaterialBlend::Opaque && !d.key.posed && !d.key.shader;
         (virtualized ? m_virtualDraws : d.key.blended() ? m_blended : m_solid).push_back(d);
-        if (d.key.shader && item.gpuMaterial->shader->asset.shell && !d.key.blended() && !d.key.wire && world.shading == Shading::Lit) {
+        if (d.key.shader && item.gpuMaterial->shader->asset.shell && !d.key.wire && world.shading == Shading::Lit) {
+            // A see-through mesh doesn't hide the inside of its shell, so its depth does, once it's drawn itself (D-457). All three at
+            // one distance, they stay together and in this order.
+            std::vector<Drawn>& into = d.key.blended() ? m_blended : m_solid;
+            if (d.key.blended()) {
+                Drawn cover = d;
+                cover.key.cover = true;
+                into.push_back(cover);
+                d.key.blend = MaterialBlend::Opaque;
+            }
             d.key.shell = true;
-            d.block = blockOf(true);
-            m_solid.push_back(d);
+            d.block = blockOf(item, true);
+            into.push_back(d);
         }
     }
     // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
@@ -1474,7 +1641,8 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             i = end;
             continue;
         }
-        if (early) key = {.blend = key.blend, .doubleSided = key.doubleSided, .textured = key.blend == MaterialBlend::Cutout, .mirrored = key.mirrored, .posed = key.posed, .early = true};
+        const bool own = key.shader && reshaped(*d.item, key.blend); // in its shader's shape
+        if (early) key = {.blend = key.blend, .doubleSided = key.doubleSided, .textured = own || key.blend == MaterialBlend::Cutout, .mirrored = key.mirrored, .colored = own && key.colored, .posed = key.posed, .early = true, .shader = own ? key.shader : 0};
         if (bound != key.value()) {
             bound = key.value();
             textures.reset();
@@ -1488,10 +1656,10 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             cmd.setPipeline(pipeline);
             cmd.bindDescriptorSet(0, culled ? m_occlusion.visible() : m_objects.set, offsets);
             if (view) cmd.bindDescriptorSet(2, view);
-            if (key.posed) cmd.bindDescriptorSet(key.shadow || key.early ? 2 : 3, m_jointSet);
+            if (key.posed) cmd.bindDescriptorSet((key.shadow || key.early) && !key.shader ? 2 : 3, m_jointSet);
         }
-        // The early pass draws the project's shaders as the engine would, so with its own kind of set.
-        if (const std::pair set{early && d.key.shader && key.textured ? texturesOf(*d.item->gpuMaterial) : d.textures, d.block}; key.textured && textures != set) {
+        // What the early pass draws as the engine would takes the engine's kind of set.
+        if (const std::pair set{early && d.key.shader && !key.shader && key.textured ? texturesOf(*d.item->gpuMaterial) : d.textures, d.block}; key.textured && textures != set) {
             textures = set;
             const u32 block[1] = {set.second};
             cmd.bindDescriptorSet(1, m_textureSets[set.first].second, key.shader ? std::span<const u32>(block) : std::span<const u32>());
@@ -1502,7 +1670,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
         if (culled) cmd.drawIndexedIndirect(m_occlusion.draws(), std::exchange(arguments, arguments + sizeof(rhi::DrawIndexedArguments)), 1, m_occlusion.objectRoom());
         else cmd.drawIndexed(level.indexCount, count, level.firstIndex, 0, firstObject + static_cast<u32>(i)); // each finds its own data by its number
         ++m_ctx.stats.drawCalls;
-        if (!key.shadow && !key.early && !key.shell) m_ctx.stats.meshes += count;
+        if (!key.shadow && !key.early && !key.shell && !key.cover) m_ctx.stats.meshes += count;
         m_ctx.stats.triangles += level.indexCount / 3 * count;
         i = end;
     }

@@ -41,14 +41,6 @@ Screen::Screen(Context& ctx) : m_ctx(ctx) {
     desc.fragmentShader = ctx.shader(shaders::depth_of_field::codes(), ShaderStage::Fragment, "fsMain", "depth_of_field.fs");
     desc.debugName = "DepthOfField";
     m_focus = ctx.pipeline(desc);
-    desc.fragmentShader = ctx.shader(shaders::motion_blur::codes(), ShaderStage::Fragment, "fsMain", "motion_blur.fs");
-    desc.debugName = "MotionBlur";
-    m_motionBlur = ctx.pipeline(desc);
-    const auto tiles = [&](const char* entry) {
-        return ctx.computePipeline({.shader = ctx.shader(shaders::motion_tiles::codes(), kCompute, entry, entry), .setLayouts = {&m_openLayout, 1}, .groupX = 8, .groupY = 8, .debugName = entry});
-    };
-    m_tilesPipeline = tiles("csTiles");
-    m_aroundPipeline = tiles("csAround");
 
     // Upscaling (D-363).
     const rhi::DescriptorBinding upscale[] = {{0, DescriptorType::UniformBufferDynamic, kCompute}, {1, DescriptorType::SampledTexture, kCompute}, {2, DescriptorType::SampledTexture, kCompute},
@@ -86,11 +78,11 @@ Screen::~Screen() {
     m_ctx.device.destroy(m_upscaleLayout);
 }
 
-void Screen::prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool occlusion, bool temporal, bool focus, bool blurs) {
+void Screen::prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool upscales, bool occlusion, bool temporal, bool focus, bool blurs) {
     rhi::Device& d = m_ctx.device;
     using Usage = rhi::TextureUsage;
     const bool fresh = width != m_width || height != m_height;
-    const bool upscaling = temporal && (width != fullWidth || height != fullHeight);
+    const bool upscaling = temporal && upscales;
     const bool freshFull = fullWidth != m_fullWidth || fullHeight != m_fullHeight || upscaling != m_upscaling;
     m_fullWidth = fullWidth;
     m_fullHeight = fullHeight;
@@ -260,7 +252,21 @@ rhi::DescriptorSetHandle Screen::screenSet(rhi::TextureHandle from, rhi::Texture
     return s;
 }
 
+// Motion blur's pipelines are made when a game first has it on: most games never do, and each one takes time at the start.
+void Screen::makeMotionBlur() {
+    if (m_motionBlur) return;
+    m_motionBlur = m_ctx.pipeline({.vertexShader = m_ctx.shader(shaders::temporal::codes(), rhi::ShaderStage::Vertex, "vsMain", "vsMain"),
+                                   .fragmentShader = m_ctx.shader(shaders::motion_blur::codes(), rhi::ShaderStage::Fragment, "fsMain", "motion_blur.fs"),
+                                   .setLayouts = {&m_temporalLayout, 1}, .cullMode = rhi::CullMode::None, .colorFormats = kHdrFormats, .debugName = "MotionBlur"});
+    const auto tiles = [&](const char* entry) {
+        return m_ctx.computePipeline({.shader = m_ctx.shader(shaders::motion_tiles::codes(), rhi::ShaderStage::Compute, entry, entry), .setLayouts = {&m_openLayout, 1}, .groupX = 8, .groupY = 8, .debugName = entry});
+    };
+    m_tilesPipeline = tiles("csTiles");
+    m_aroundPipeline = tiles("csAround");
+}
+
 void Screen::addMotionBlur(PassList& passes, const SceneTarget& scene, u32 frame) {
+    makeMotionBlur();
     if (m_blurFor != scene.hdr) {
         m_blurFor = scene.hdr;
         drop(m_blurSet);

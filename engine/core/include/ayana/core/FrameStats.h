@@ -41,6 +41,7 @@ public:
         f64 startupMs = -1.0; // from the process's creation to the end of the first frame; negative if not measured
     };
     Summary summary() const;
+    f64 size3D = 0.0; // how large the 3D picture was drawn in the last frame (D-459); 0: not said
 
     // {"app": ..., "scene": ..., "frames": ..., "meanMs": ..., ..., "startupMs": ...}
     std::string json(std::string_view app, std::string_view scene) const;

@@ -1,0 +1,4 @@
+base_color = 0.1 0.055 0.028
+base_color_texture = Materials/mud.png
+roughness = 0.35
+blend = transparent

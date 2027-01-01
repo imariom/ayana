@@ -44,6 +44,15 @@ public class Driver : Behaviour
             Engine.Print($"parity: no such joint {(column.JointPosition("Tail") == null ? "true" : "false")}");
             column.PlayClip("Step", 0.2f);
         }
+        if (f == 82) // mud where it is now, on its skin (D-460)
+        {
+            var mud = Scene.Spawn(Scene.Find("Mud")!.Value, new Vector3(-1, 1, 0.3f))!.Value;
+            mud.SetParent(column);
+            var decal = mud.Decal!.Value;
+            decal.OnCharacter = true;
+            decal.Size = new Vector3(0.4f, 0.4f, 0.6f);
+            Engine.Print($"parity: mud {(decal.OnCharacter ? "true" : "false")} {V(decal.Size)} at {V(mud.LocalPosition)} under {mud.Parent!.Value.Name}");
+        }
         if (f == 87) Say("fading");
         if (f == 100) Say("stepped");
         if (f == 110 && column.Animator3D is Animator3D a) a.Clip = "Slide";

@@ -477,6 +477,19 @@ void entity_set_material_value(Context& ctx, EntityId e, std::string_view name, 
 /// Takes back this object's own value for a setting of its material's shader, so the material's counts again.
 AYANA_FUNCTION(Group = Entity, Method = clear_material_value)
 void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name);
+/// Changes the shape of its model: how much of one of its morph targets ("Smile") there is, from 0 to 1, in its Morph Targets. It counts in place of
+/// what its animations say of that one, until `clear_morph`. More than 1 exaggerates.
+AYANA_FUNCTION(Group = Entity, Method = set_morph)
+void entity_set_morph(Context& ctx, EntityId e, std::string_view name, float value);
+/// How much there is of one of its model's morph targets: what `set_morph` or its Morph Targets say, else its animations.
+AYANA_FUNCTION(Group = Entity, Method = morph)
+float entity_morph(Context& ctx, EntityId e, std::string_view name);
+/// Gives one of its model's morph targets back to its animations, or to how the model was made. Without a name, all of them.
+AYANA_FUNCTION(Group = Entity, Method = clear_morph)
+void entity_clear_morph(Context& ctx, EntityId e, std::string_view name = "");
+/// The name of one of its model's morph targets, counted from 1; "" after the last one. To go through them all.
+AYANA_FUNCTION(Group = Entity, Method = morph_name)
+std::string entity_morph_name(Context& ctx, EntityId e, i32 number);
 /// Turns a bone of its Sprite Skin (D-299) by `degrees`, counter-clockwise, on top of what its clips do: to aim an arm or
 /// a head. It stays turned until it's set again; 0 lets the clips have it all. False when it has no such bone.
 AYANA_FUNCTION(Group = Entity, Method = turn_bone, Step)
@@ -640,6 +653,14 @@ void entity_set_path_point(Context& ctx, EntityId e, i32 index, math::vec3 point
 /// Adds a point in the world to the end of the object's path. `smooth`: the path curves through it.
 AYANA_FUNCTION(Group = Entity, Method = add_path_point)
 void entity_add_path_point(Context& ctx, EntityId e, math::vec3 point, bool smooth = false);
+
+/// How wide the outline of the object's path is at point `index` (1 to path_points), times the Outline of its Shape 2D.
+AYANA_FUNCTION(Group = Entity, Method = path_width)
+float entity_path_width(Context& ctx, EntityId e, i32 index);
+
+/// Makes the outline of the object's path this wide at point `index` (1 to path_points), times the Outline of its Shape 2D: 1 as it is, 0 a tip.
+AYANA_FUNCTION(Group = Entity, Method = set_path_width)
+void entity_set_path_width(Context& ctx, EntityId e, i32 index, float width);
 
 /// Takes point `index` (1 to path_points) out of the object's path.
 AYANA_FUNCTION(Group = Entity, Method = remove_path_point)
@@ -1371,29 +1392,44 @@ AYANA_FUNCTION(Group = screen, Name = size)
 math::vec2 screen_size(Context& ctx);
 
 /// An axis action's value, -1 to 1 (`action_axis`): "horizontal" and "vertical" are built in (the arrows, WASD,
-/// the left stick and the d-pad); Project Settings > Input defines more.
+/// the left stick and the d-pad); Project Settings > Input defines more. With `player` (1 to 4), on that player's devices.
 AYANA_FUNCTION(Group = input, Name = axis)
-float input_axis(Context& ctx, std::string_view axis);
+float input_axis(Context& ctx, std::string_view axis, std::optional<i32> player = std::nullopt);
 
-/// Whether an input action (Project Settings > Input) is held: a button, or an axis or vector pushed past half.
+/// Whether an input action (Project Settings > Input) is held: a button, or an axis or vector pushed past half. With
+/// `player` (1 to 4), on that player's devices (input.set_devices); without, on anyone's.
 AYANA_FUNCTION(Group = input, Name = action_down)
-bool input_action_down(Context& ctx, std::string_view action);
+bool input_action_down(Context& ctx, std::string_view action, std::optional<i32> player = std::nullopt);
 
-/// Whether an input action went down this frame.
+/// Whether an input action went down this frame, for `player` or anyone.
 AYANA_FUNCTION(Group = input, Name = action_pressed)
-bool input_action_pressed(Context& ctx, std::string_view action);
+bool input_action_pressed(Context& ctx, std::string_view action, std::optional<i32> player = std::nullopt);
 
-/// Whether an input action went up this frame.
+/// Whether an input action went up this frame, for `player` or anyone.
 AYANA_FUNCTION(Group = input, Name = action_released)
-bool input_action_released(Context& ctx, std::string_view action);
+bool input_action_released(Context& ctx, std::string_view action, std::optional<i32> player = std::nullopt);
 
-/// An axis action's value, -1 to 1 (the binding pushed farthest); a button action reads 0 or 1.
+/// An axis action's value, -1 to 1 (the binding pushed farthest), for `player` or anyone; a button action reads 0 or 1.
 AYANA_FUNCTION(Group = input, Name = action_axis)
-float input_action_axis(Context& ctx, std::string_view action);
+float input_action_axis(Context& ctx, std::string_view action, std::optional<i32> player = std::nullopt);
 
-/// A vector action's value ("move" is built in), at most 1 long, y up.
+/// A vector action's value ("move" is built in), at most 1 long, y up, for `player` or anyone.
 AYANA_FUNCTION(Group = input, Name = action_vector)
-math::vec2 input_action_vector(Context& ctx, std::string_view action);
+math::vec2 input_action_vector(Context& ctx, std::string_view action, std::optional<i32> player = std::nullopt);
+
+/// What a player (1 to 4) plays with: "keyboard" (with the mouse), "keyboard_left" and "keyboard_right" (half of it each, for two
+/// on one keyboard), "mouse", "pad1" to "pad4", or several with commas between; "" for nothing. At first each has the
+/// gamepad of their number, and the first one the keyboard too.
+AYANA_FUNCTION(Group = input, Name = set_devices)
+void input_set_devices(Context& ctx, i32 player, std::string_view devices);
+
+/// What a player (1 to 4) plays with, as set_devices takes it.
+AYANA_FUNCTION(Group = input, Name = devices)
+std::string input_devices(Context& ctx, i32 player);
+
+/// Where something was pressed this frame: "keyboard", "mouse" or "pad2", or "": for a screen where players join.
+AYANA_FUNCTION(Group = input, Name = last_device)
+std::string input_last_device(Context& ctx);
 
 /// Whether there's an input action by this name.
 AYANA_FUNCTION(Group = input, Name = has_action)

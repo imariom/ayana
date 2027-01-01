@@ -1,0 +1,713 @@
+# Ayana scene (docs/DECISIONS.md D-034)
+# Written by tools/samples/gen_berrybump.py: change it there.
+ayana-scene 2
+name "Main"
+
+entity 7c1a33b10974016e71c744af5ed55112 {
+  EntityInfo { name "Garden" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Scripts {
+    entries [
+{{script Garden}}
+    ]
+  }
+}
+
+entity 4b3026fa02186e1dafad1fc0b534a7c0 {
+  EntityInfo { name "Camera One" }
+  Transform { position (-5.5 7.2 13) rotation (-0.3256 0 0 0.9455) scale (1 1 1) }
+  CameraComponent { fovYDegrees 52 farPlane 160 }
+  AudioListener { }
+}
+
+entity 55d6cd69517daff7bf73b1ca7add4f7a {
+  EntityInfo { name "Camera Two" active false }
+  Transform { position (5.5 7.2 13) rotation (-0.3256 0 0 0.9455) scale (1 1 1) }
+  CameraComponent { fovYDegrees 52 farPlane 160 screenPosition (0.5 0) screenSize (0.5 1) }
+}
+
+entity d205159c8ccfb498af0a37c1cd64122a {
+  EntityInfo { name "Sun" }
+  Transform { position (0 0 0) rotation (-0.4495 0.2497 0 0.8577) scale (1 1 1) }
+  Light { kind Directional color (1 0.93 0.8) intensity 3.1 shadows true }
+}
+
+entity be8440033a4ccc9ea6bd494385a6a110 {
+  EntityInfo { name "Sky" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Environment3D { skyTop (0.2 0.5 0.82) skyHorizon (0.78 0.88 0.92) ambientSky (0.5 0.6 0.72) ambientGround (0.38 0.36 0.28) fogColor (0.76 0.87 0.92) fogDensity 0.004 clouds 0.4 sunGlow 0.5 }
+}
+
+entity 31158a7445ee05906f4a451250007354 {
+  EntityInfo { name "Post Processing" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  PostProcessing3D { ambientOcclusion 0.7 contrast 1.04 saturation 1.08 vignette 0.12 }
+}
+
+entity 48a57e6fbfeb60481221ab140479f5fe {
+  EntityInfo { name "Island" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { model @bc6c5efd76c14bc2d1dc2dd0f7ec4934 "Models/island.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Mesh model @bc6c5efd76c14bc2d1dc2dd0f7ec4934 "Models/island.gltf" }
+}
+
+entity 285257e4360996ceb9a6aa093cbc02f7 {
+  EntityInfo { name "Sea" }
+  Transform { position (0 -0.75 0) rotation (0 0 0 1) scale (1 1 1) }
+  Water3D { size (90 90) resolution 96 waveSpeed 3 damping 0.4 push 1.4 material { baseColor (0.05 0.34 0.4) roughness 0.07 } opacity 0.72 foam 0.85 foamWidth 0.7 }
+}
+
+entity a49efa65e1c801b91df286e23595bc3b {
+  EntityInfo { name "Waves" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  AudioSource { clip @c7caec130c2c35086f172f3b45031f9f "Sounds/sea.wav" playOnStart true loop true volume 0.25 }
+}
+
+entity 6c96355d4f28da89dc32091dfaef55bb {
+  EntityInfo { name "Bush 1" }
+  Transform { position (-3.2 0 7.6) rotation (0 0.6225 0 0.7826) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 5fcc4388522d92d368807c5039eb8e5b {
+  EntityInfo { name "Berry 1" }
+  Transform { position (-3.2 0.8 7.6) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 3aee6bce0ec0895c354eb46f2b4c44b8 {
+  EntityInfo { name "Bush 2" }
+  Transform { position (3.2 0 7.6) rotation (0 0.9744 0 0.225) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 6435fb499d9a9e120542280d63ae69b5 {
+  EntityInfo { name "Berry 2" }
+  Transform { position (3.2 0.8 7.6) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity ab16f8608e4333b8428091a999a30cdd {
+  EntityInfo { name "Bush 3" }
+  Transform { position (-4.6 0 -0.6) rotation (0 0.9026 0 -0.4305) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity d81c379c4bd82d19aa700fe08af57277 {
+  EntityInfo { name "Berry 3" }
+  Transform { position (-4.6 0.8 -0.6) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 4231a961facd44db9796c8b50d0321ea {
+  EntityInfo { name "Bush 4" }
+  Transform { position (4.6 0 -0.6) rotation (0 0.4384 0 -0.8988) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 81c210de580acde6c4d158b0272b371b {
+  EntityInfo { name "Berry 4" }
+  Transform { position (4.6 0.8 -0.6) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity f380a812ea9621fbb0859e519632bcee {
+  EntityInfo { name "Bush 5" }
+  Transform { position (-8.6 0 -2.8) rotation (0 -0.2164 0 -0.9763) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 4ef3da57722cdb330dba935a83c65187 {
+  EntityInfo { name "Berry 5" }
+  Transform { position (-8.6 0.8 -2.8) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 7d96d1a98a38abffe71b428657a0be37 {
+  EntityInfo { name "Bush 6" }
+  Transform { position (8.6 0 -2.8) rotation (0 -0.7771 0 -0.6293) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 8aa2546404e8932df9b0121357d9747a {
+  EntityInfo { name "Berry 6" }
+  Transform { position (8.6 0.8 -2.8) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 3851002c928db34356336074b709523b {
+  EntityInfo { name "Bush 7" }
+  Transform { position (-4.4 0 -6.8) rotation (0 -1 0 -0.0087) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 6e27901d263efa54f8bc6f97b1afd710 {
+  EntityInfo { name "Berry 7" }
+  Transform { position (-4.4 0.8 -6.8) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 3721c3b23e100999a98d650ec8e85005 {
+  EntityInfo { name "Bush 8" }
+  Transform { position (4.4 0 -6.8) rotation (0 -0.788 0 0.6157) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity fc378ef993ef6d489bf25c6e2741cb55 {
+  EntityInfo { name "Berry 8" }
+  Transform { position (4.4 0.8 -6.8) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity ee98d59a3acb8664d800c01ece641fe4 {
+  EntityInfo { name "Bush 9" }
+  Transform { position (0 0 -9) rotation (0 -0.2334 0 0.9724) scale (1.25 1.1 1.25) }
+  MeshRenderer { model @40a8802b3759dc3e29477f63e9ade88a "Models/bush.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 4c961171f07a8ee49eea70a6c61efbee {
+  EntityInfo { name "Berry 9" }
+  Transform { position (0 0.8 -9) rotation (0 0 0 1) scale (0.42 0.3948 0.42) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity b7a76e4705029ea1c049bb346b4da26c {
+  EntityInfo { name "Golden Berry" active false }
+  Transform { position (0 1.9 0) rotation (0 0 0 1) scale (0.5 0.47 0.5) }
+  MeshRenderer { mesh Sphere materialAsset @4a225dc79668da4ee1df8fc587d3c76a "Materials/gold.material" }
+}
+
+entity 3a17d3911286814078e3fa58537b9777 {
+  EntityInfo { name "Loose Berry 1" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 596e6c23e120d8c76b577d6017728c2a {
+  EntityInfo { name "Loose Berry 2" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity cfc879f3c3159bb512818b003c66b437 {
+  EntityInfo { name "Loose Berry 3" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 61330f2109e5aa61a8a6374ccc0c35e2 {
+  EntityInfo { name "Loose Berry 4" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 05b994fc1c302a558020270dca551eaf {
+  EntityInfo { name "Loose Berry 5" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity fbdff4db32fe93271f662e73962a66f0 {
+  EntityInfo { name "Loose Berry 6" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 64cb7a845655a999d14e80d9ccdd9a14 {
+  EntityInfo { name "Loose Berry 7" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 6b94a01ba44204bb01d194310a4cb0e1 {
+  EntityInfo { name "Loose Berry 8" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 513f36a2b2bff5444f39a3c6194b1959 {
+  EntityInfo { name "Loose Berry 9" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 69a8080b942b0dba62964d7513447344 {
+  EntityInfo { name "Loose Berry 10" active false }
+  Transform { position (0 -5 0) rotation (0 0 0 1) scale (0.36 0.3384 0.36) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 88a45a689943d5b698a7fe6c760b3a6e {
+  EntityInfo { name "Tree 1" }
+  Transform { position (-2.6 -0.0002 -10.9) rotation (0 0.5075 0 0.8616) scale (1.1 1.1 1.1) }
+  MeshRenderer { model @3b099f26b59540bcaf4750a5e1d2f1af "Models/tree.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Capsule radius 0.24 height 2 offset (0.05 0.9 0) friction 0 }
+}
+
+entity e07b455f7a7d68ef11acdd20f108b0a8 {
+  EntityInfo { name "Tree 2" }
+  Transform { position (3.7 0 -10.5) rotation (0 0.8746 0 0.4848) scale (0.95 0.95 0.95) }
+  MeshRenderer { model @3b099f26b59540bcaf4750a5e1d2f1af "Models/tree.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Capsule radius 0.24 height 2 offset (0.05 0.9 0) friction 0 }
+}
+
+entity 83b6c161652cfec31aa54e0fc2882775 {
+  EntityInfo { name "Tree 3" }
+  Transform { position (-6.8 0 -8) rotation (0 0.9997 0 -0.0262) scale (1.2 1.2 1.2) }
+  MeshRenderer { model @3b099f26b59540bcaf4750a5e1d2f1af "Models/tree.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Capsule radius 0.24 height 2 offset (0.05 0.9 0) friction 0 }
+}
+
+entity 2391d7afd8ae2038b2dd8a68407ab438 {
+  EntityInfo { name "Tree 4" }
+  Transform { position (7.2 0 -7.8) rotation (0 0.848 0 -0.5299) scale (1.05 1.05 1.05) }
+  MeshRenderer { model @3b099f26b59540bcaf4750a5e1d2f1af "Models/tree.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Capsule radius 0.24 height 2 offset (0.05 0.9 0) friction 0 }
+}
+
+entity bc55a8eacfa6faedd2e2be7083d1a17e {
+  EntityInfo { name "Tree 5" }
+  Transform { position (-10.6 0 0.2) rotation (0 0.4617 0 -0.887) scale (0.8 0.8 0.8) }
+  MeshRenderer { model @3b099f26b59540bcaf4750a5e1d2f1af "Models/tree.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Capsule radius 0.24 height 2 offset (0.05 0.9 0) friction 0 }
+}
+
+entity 5f706619bc3e11a47aa78ac6b1e2b6b9 {
+  EntityInfo { name "Tree 6" }
+  Transform { position (10.7 0 0.4) rotation (0 -0.0523 0 -0.9986) scale (0.9 0.9 0.9) }
+  MeshRenderer { model @3b099f26b59540bcaf4750a5e1d2f1af "Models/tree.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Capsule radius 0.24 height 2 offset (0.05 0.9 0) friction 0 }
+}
+
+entity ef8887702261529e41638c47de9217d7 {
+  EntityInfo { name "Stone 1" }
+  Transform { position (-2 0 10.2) rotation (0 0.749 0 0.6626) scale (0.5 0.5 0.5) }
+  MeshRenderer { model @55b9a638020d7ece21cffc70f7578c32 "Models/stone.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Sphere radius 0.85 offset (0 0.15 0) friction 0 }
+}
+
+entity 1b89ccaf4e2f5f999133031721a41a38 {
+  EntityInfo { name "Stone 2" }
+  Transform { position (6.4 0 9) rotation (0 0.9925 0 -0.1219) scale (0.7 0.7 0.7) }
+  MeshRenderer { model @55b9a638020d7ece21cffc70f7578c32 "Models/stone.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Sphere radius 0.85 offset (0 0.15 0) friction 0 }
+}
+
+entity 332c34422d52c02dfa7d675647453429 {
+  EntityInfo { name "Stone 3" }
+  Transform { position (-7 0 9) rotation (0 0.5664 0 -0.8241) scale (0.55 0.55 0.55) }
+  MeshRenderer { model @55b9a638020d7ece21cffc70f7578c32 "Models/stone.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Sphere radius 0.85 offset (0 0.15 0) friction 0 }
+}
+
+entity fa09547535d19dd196b3976f3eefdbcc {
+  EntityInfo { name "Stone 4" }
+  Transform { position (10.3 0 -4.6) rotation (0 -0.2419 0 -0.9703) scale (0.8 0.8 0.8) }
+  MeshRenderer { model @55b9a638020d7ece21cffc70f7578c32 "Models/stone.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Sphere radius 0.85 offset (0 0.15 0) friction 0 }
+}
+
+entity f056b15f48a4a5fcbf212c8eae655fb1 {
+  EntityInfo { name "Stone 5" }
+  Transform { position (-10.4 0 -4.4) rotation (0 -0.887 0 -0.4617) scale (0.6 0.6 0.6) }
+  MeshRenderer { model @55b9a638020d7ece21cffc70f7578c32 "Models/stone.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Sphere radius 0.85 offset (0 0.15 0) friction 0 }
+}
+
+entity 1a196e316b93b0c7154b2a2767b686aa {
+  EntityInfo { name "Stone 6" }
+  Transform { position (1.8 0 -10.6) rotation (0 -0.9336 0 0.3584) scale (0.6 0.6 0.6) }
+  MeshRenderer { model @55b9a638020d7ece21cffc70f7578c32 "Models/stone.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Sphere radius 0.85 offset (0 0.15 0) friction 0 }
+}
+
+entity ece5c9a6754f054fffb64bdd3ed7f01c {
+  EntityInfo { name "Stone 7" }
+  Transform { position (0.9 0 10.6) rotation (0 -0.3502 0 0.9367) scale (0.35 0.35 0.35) }
+  MeshRenderer { model @55b9a638020d7ece21cffc70f7578c32 "Models/stone.gltf" material { baseColor (1 1 1) } }
+  Collider3D { shape Sphere radius 0.85 offset (0 0.15 0) friction 0 }
+}
+
+entity 80a8c53b9db813379f580290059f70c3 {
+  EntityInfo { name "Basket One" }
+  Transform { position (-8.2 0 3.2) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { model @1871041af9642ed81902451a2b1842b8 "Models/basket_one.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 3f3f132a5566b995b6fb4a07d5e5d3bf {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 1" active false }
+  Transform { position (0 0.5 0) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 0fd51dc7380acec0cd9ba86be973c819 {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 2" active false }
+  Transform { position (0.1486 0.434 -0.1622) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 39bd46992593513209a48a7f4aeb95d4 {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 3" active false }
+  Transform { position (-0.3099 0.4067 0.0272) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity bd7d61d2130a6e62529694636a3af9e9 {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 4" active false }
+  Transform { position (0.3024 0.3857 0.2318) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 84a34d9acd5286f5037eb98401f1237f {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 5" active false }
+  Transform { position (-0.0767 0.368 -0.4333) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 5d2391b46ea490c79858815c9fdfc819 {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 6" active false }
+  Transform { position (-0.264 0.3524 0.4151) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 84564cabf276401ddd4dcb45c2e0762c {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 7" active false }
+  Transform { position (0.5204 0.3383 -0.14) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 7640090d5c21e02c301652efccabe6b4 {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 8" active false }
+  Transform { position (-0.5166 0.3254 -0.2681) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 50947584ab20a6def293d09c09816cd0 {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 9" active false }
+  Transform { position (0.2136 0.3133 0.5844) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 9d4fa7aae9ba2912f7693ec2a6db99ae {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 10" active false }
+  Transform { position (0.2516 0.302 -0.6102) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 847e00ccac320d2cdd693029ecec3733 {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 11" active false }
+  Transform { position (-0.63 0.2913 0.2951) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 50ce8df8e666484d1080c8b249af70fa {
+  parent 80a8c53b9db813379f580290059f70c3
+  EntityInfo { name "Basket One 12" active false }
+  Transform { position (0.6963 0.2811 0.2181) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 96470b5033ef959eadee545c8f27cb55 {
+  EntityInfo { name "Pip One" tag "Player" }
+  Transform { position (-5.5 0 4.5) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Capsule radius 0.42 height 1 offset (0 0.5 0) friction 0 }
+  CharacterController3D { gravityScale 2.2 maxSlope 55 }
+  Scripts {
+    entries [
+{{script Pip}}
+    ]
+  }
+}
+
+entity 7258390741a48056bee156c089edbd12 {
+  parent 96470b5033ef959eadee545c8f27cb55
+  EntityInfo { name "Pip One Look" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  MeshRenderer { model @4c2a6c658d10dcce63e8a9c8d5ab6f0e "Models/pip_one.gltf" material { baseColor (1 1 1) } }
+  MorphTargets { }
+}
+
+entity 5d0deb3748ca9d0a1b423c21a6b30c06 {
+  parent 96470b5033ef959eadee545c8f27cb55
+  EntityInfo { name "Pip One Berry 1" active false }
+  Transform { position (0.03 1.48 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity bf1cbd55b2349e553d93111b06c6680c {
+  parent 96470b5033ef959eadee545c8f27cb55
+  EntityInfo { name "Pip One Berry 2" active false }
+  Transform { position (-0.03 1.75 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 2c615cd512d41186589c143994fcb84e {
+  parent 96470b5033ef959eadee545c8f27cb55
+  EntityInfo { name "Pip One Berry 3" active false }
+  Transform { position (0.03 2.02 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 0eb199b9feb60a0f0f516a408fcbbbf4 {
+  parent 96470b5033ef959eadee545c8f27cb55
+  EntityInfo { name "Pip One Berry 4" active false }
+  Transform { position (-0.03 2.29 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 8f82193de33d9d5ddcb698a69e806ba7 {
+  parent 96470b5033ef959eadee545c8f27cb55
+  EntityInfo { name "Pip One Berry 5" active false }
+  Transform { position (0.03 2.56 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 0c33bef9d26f289b9a302ff5583658e3 {
+  EntityInfo { name "Basket Two" }
+  Transform { position (8.2 0 3.2) rotation (0 0 0 1) scale (1 1 1) }
+  MeshRenderer { model @426f6ed34e4062d013516aab6ed1d87e "Models/basket_two.gltf" material { baseColor (1 1 1) } }
+}
+
+entity 40d8a2a0a3226fb41e875daa5e95f2cc {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 1" active false }
+  Transform { position (0 0.5 0) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity f8829144679a2ddce31fe1de652c9fa2 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 2" active false }
+  Transform { position (0.1486 0.434 -0.1622) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity aac0e05e51c300d4c10f7f37a76680c5 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 3" active false }
+  Transform { position (-0.3099 0.4067 0.0272) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 8bcd204b82960f32261840ce6c1c8433 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 4" active false }
+  Transform { position (0.3024 0.3857 0.2318) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity aab54d57332f106f98a35e8e29537dc9 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 5" active false }
+  Transform { position (-0.0767 0.368 -0.4333) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 69a8b63d8945c540f171cce2f7459541 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 6" active false }
+  Transform { position (-0.264 0.3524 0.4151) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity cecc8c2b5c574027589c6fe68f200fb8 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 7" active false }
+  Transform { position (0.5204 0.3383 -0.14) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 41dc309b7ebfe5c0764237686c7d8259 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 8" active false }
+  Transform { position (-0.5166 0.3254 -0.2681) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 833fe05dce3608a902866cf94be9265b {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 9" active false }
+  Transform { position (0.2136 0.3133 0.5844) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 8d44e80cee1a71334f0c13836940d862 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 10" active false }
+  Transform { position (0.2516 0.302 -0.6102) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 00bfa01ebcfacd942291a7a3c6e23661 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 11" active false }
+  Transform { position (-0.63 0.2913 0.2951) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 112ee8eeef2efc9d61a7e286c6632653 {
+  parent 0c33bef9d26f289b9a302ff5583658e3
+  EntityInfo { name "Basket Two 12" active false }
+  Transform { position (0.6963 0.2811 0.2181) rotation (0 0 0 1) scale (0.34 0.3196 0.34) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity a6cc3526d73b9d44d58d8eef6e5e3fba {
+  EntityInfo { name "Pip Two" tag "Player" active false }
+  Transform { position (5.5 0 4.5) rotation (0 0 0 1) scale (1 1 1) }
+  Collider3D { shape Capsule radius 0.42 height 1 offset (0 0.5 0) friction 0 }
+  CharacterController3D { gravityScale 2.2 maxSlope 55 }
+  Scripts {
+    entries [
+{{script Pip}}
+    ]
+  }
+}
+
+entity 2fef674bc99a3e0cc24299969739f21e {
+  parent a6cc3526d73b9d44d58d8eef6e5e3fba
+  EntityInfo { name "Pip Two Look" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1.2 1.2 1.2) }
+  MeshRenderer { model @af75943963ae0f1a650015ffa038d306 "Models/pip_two.gltf" material { baseColor (1 1 1) } }
+  MorphTargets { }
+}
+
+entity d97208ff9ce15743c9af9c64124c07a1 {
+  parent a6cc3526d73b9d44d58d8eef6e5e3fba
+  EntityInfo { name "Pip Two Berry 1" active false }
+  Transform { position (0.03 1.48 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity ca58262aa01dc9cbc8300a7b69b42efa {
+  parent a6cc3526d73b9d44d58d8eef6e5e3fba
+  EntityInfo { name "Pip Two Berry 2" active false }
+  Transform { position (-0.03 1.75 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 3a0a9e866f7c4526413db19db95f321c {
+  parent a6cc3526d73b9d44d58d8eef6e5e3fba
+  EntityInfo { name "Pip Two Berry 3" active false }
+  Transform { position (0.03 2.02 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 0b0a166365aa38d5dad8390f416d9a4d {
+  parent a6cc3526d73b9d44d58d8eef6e5e3fba
+  EntityInfo { name "Pip Two Berry 4" active false }
+  Transform { position (-0.03 2.29 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 3878e2f55805cf5278759cc0fec14bec {
+  parent a6cc3526d73b9d44d58d8eef6e5e3fba
+  EntityInfo { name "Pip Two Berry 5" active false }
+  Transform { position (0.03 2.56 0) rotation (0 0 0 1) scale (0.32 0.3008 0.32) }
+  MeshRenderer { mesh Sphere materialAsset @175dffd707a222dc4f5d9feaf41d1cca "Materials/berry.material" }
+}
+
+entity 1c34ad38c2578dc6957396002aa255dd {
+  EntityInfo { name "Interface" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiCanvas { resolution (1280 720) order 0 }
+}
+
+entity 026e4bbf9edac0c93ced5c13ba42efc9 {
+  parent 1c34ad38c2578dc6957396002aa255dd
+  EntityInfo { name "Divider" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 1) pivot (0.5 0.5) position (0 0) size (4 0) }
+  UiImage { color (0.08 0.07 0.1 1) }
+}
+
+entity 98a1b0dcfa8afc7239ff7b67462072c9 {
+  parent 1c34ad38c2578dc6957396002aa255dd
+  EntityInfo { name "Time" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 14) size (120 50) }
+  UiImage { color (0.1 0.09 0.14 0.82) }
+}
+
+entity 100a34045ab2d67b07f5d4d86ee24673 {
+  parent 98a1b0dcfa8afc7239ff7b67462072c9
+  EntityInfo { name "Time Text" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0 0) anchorMax (1 1) pivot (0.5 0.5) position (0 0) size (0 0) }
+  UiText { text "60" size 32 color (1 0.95 0.84 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity ecba2dbccb220609f7b0ac7ca46bcfe6 {
+  parent 1c34ad38c2578dc6957396002aa255dd
+  EntityInfo { name "Solo Score" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 76) size (360 50) }
+  UiText { text "0" size 38 color (1 0.95 0.84 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 094f5eaac34b23444af3d92e5671db09 {
+  parent 1c34ad38c2578dc6957396002aa255dd
+  EntityInfo { name "Score One" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.25 0) anchorMax (0.25 0) pivot (0.5 0) position (0 14) size (360 50) }
+  UiText { text "0" size 38 color (0.93 0.36 0.28 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 8dfd79203c805ec3a6a92555343b0f98 {
+  parent 1c34ad38c2578dc6957396002aa255dd
+  EntityInfo { name "Score Two" active false }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.75 0) anchorMax (0.75 0) pivot (0.5 0) position (0 14) size (360 50) }
+  UiText { text "0" size 38 color (0.45 0.9 0.9 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 281cd4304b576654a0af9f1402cef48a {
+  parent 1c34ad38c2578dc6957396002aa255dd
+  EntityInfo { name "Lobby" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 1) anchorMax (0.5 1) pivot (0.5 1) position (0 -36) size (720 196) }
+  UiImage { color (0.1 0.09 0.14 0.82) }
+}
+
+entity e448f72f924a8b908fe0badc8dc37aac {
+  parent 281cd4304b576654a0af9f1402cef48a
+  EntityInfo { name "Title" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 16) size (700 50) }
+  UiText { text "Berry Bump" size 40 color (1 0.95 0.84 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 3035adc44768e2f3c3ca6e3236b0ccf0 {
+  parent 281cd4304b576654a0af9f1402cef48a
+  EntityInfo { name "About" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 68) size (690 56) }
+  UiText { text "Carry berries home to your basket, up to five at once.\nBump into the other one, and theirs fly." size 17 color (1 1 1 0.9) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 5c0eb8856b693764ba38ed8a57d811ae {
+  parent 281cd4304b576654a0af9f1402cef48a
+  EntityInfo { name "Join" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 126) size (690 26) }
+  UiText { text "A second player: press Enter, or Start on a gamepad" size 16 color (0.45 0.9 0.9 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}
+
+entity 5b868282f38d4b04598af25dd741898d {
+  parent 281cd4304b576654a0af9f1402cef48a
+  EntityInfo { name "Begin" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  UiRect { anchorMin (0.5 0) anchorMax (0.5 0) pivot (0.5 0) position (0 156) size (690 26) }
+  UiText { text "Jump to begin" size 18 color (1 0.8 0.4 1) align Center verticalAlign Middle shadowColor (0 0 0 0.6) shadowOffset (1 1) }
+}

@@ -41,18 +41,29 @@ void SceneViewPanel::drawColliders(EditorContext& ctx, ImVec2 min, ImVec2 max) {
         if (!caster || !caster->enabled || !drawnInScene(ctx, e)) continue;
         const bool selected = ctx.isSelected(e);
         if (!all && !selected) continue;
-        const scene::ShadowOutline o =
-            scene::shadowOutline(*ctx.scene, e);
-        if (o.points.size() < 3) continue;
+        for (const scene::ShadowOutline& o : scene::shadowOutlines(*ctx.scene, e)) { // several when a hole cuts it in two (D-461)
+            if (o.points.size() < 3) continue;
+            std::vector<ImVec2> pts;
+            pts.reserve(o.points.size());
+            for (const vec2 p : o.points) {
+                const vec2 s = cam.worldToScreen(p, view, ctx.framebufferScale);
+                pts.push_back({min.x + s.x, min.y + s.y});
+            }
+            dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), selected ? c.gizmoShadow.u32() : c.gizmoShadow.withAlpha(0.55f).u32(), selected ? 2.0f : 1.25f,
+                            ImDrawFlags_Closed);
+        }
+    }
+    // A selected shape that cuts a hole isn't drawn itself: where its edge is (D-461).
+    for (const scene::EntityId e : ctx.scene->all()) {
+        const scene::Shape2D* shape = ctx.scene->get<scene::Shape2D>(e);
+        if (!shape || !shape->hole || !ctx.isSelected(e) || !drawnInScene(ctx, e)) continue;
+        const ColliderFrame f = ColliderFrame::of(*ctx.scene, e);
         std::vector<ImVec2> pts;
-        pts.reserve(o.points.size());
-        for (const vec2 p : o.points) {
-            const vec2 s = cam.worldToScreen(p, view, ctx.framebufferScale);
+        for (const vec2 p : scene::shapeEdge(*shape, 0.01f)) {
+            const vec2 s = cam.worldToScreen(f.toWorld(p), view, ctx.framebufferScale);
             pts.push_back({min.x + s.x, min.y + s.y});
         }
-        dl->AddPolyline(pts.data(), static_cast<int>(pts.size()),
-                        selected ? c.gizmoShadow.u32() : c.gizmoShadow.withAlpha(0.55f).u32(), selected ? 2.0f : 1.25f,
-                        ImDrawFlags_Closed);
+        if (pts.size() >= 2) dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), c.accent.u32(), 1.5f, scene::shapeCloses(*shape) ? ImDrawFlags_Closed : ImDrawFlags_None);
     }
     // Solid shadows (D-351): what characters would stand on, in the shadow color, filled faintly.
     for (const scene::EntityId e : ctx.scene->all()) {

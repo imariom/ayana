@@ -23,6 +23,7 @@ struct ProfilerData {
     std::deque<Frame> frames; // oldest first
     rhi::GpuMemory gpuMemory;
     u64 processMemory = 0;
+    float gameSize3D = 0.0f; // how large the Game view's 3D picture is drawn to hold its Target FPS (D-459); 0: it has none
 };
 
 } // namespace ayana::editor

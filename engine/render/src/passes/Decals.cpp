@@ -76,14 +76,16 @@ i32 Decals::layerFor(rhi::TextureHandle picture, rhi::TextureHandle normal) {
 void Decals::prepare(PassList& passes, FrameUniforms& fu, const RenderWorld& world, const Camera& camera, float aspect) {
     m_count = 0;
     std::fill(std::begin(fu.decals), std::end(fu.decals), 0u);
-    if (world.decals.empty() || world.shading == Shading::Wireframe) return;
+    if ((world.decals.empty() && world.ownDecals.empty()) || world.shading == Shading::Wireframe) return;
     m_seen.clear();
     const Frustum view(fu.viewProj);
     const vec3 half{0.5f, 0.5f, 0.5f};
-    const auto shown = [&](const DecalDraw& d) { return d.fadeDistance > 0.0f ? clamp((d.fadeDistance - length(d.box.cols[3].xyz() - camera.position)) / (d.fadeDistance * 0.2f), 0.0f, 1.0f) : 1.0f; };
+    const auto shownAt = [&](const DecalDraw& d, vec3 at) { return d.fadeDistance > 0.0f ? clamp((d.fadeDistance - length(at - camera.position)) / (d.fadeDistance * 0.2f), 0.0f, 1.0f) : 1.0f; };
+    const auto shown = [&](const DecalDraw& d) { return shownAt(d, d.box.cols[3].xyz()); };
     for (const DecalDraw& d : world.decals)
         if (d.opacity > 0.0f && shown(d) > 0.0f && view.sees(d.box, -half, half)) m_seen.push_back(&d);
-    if (m_seen.empty()) return;
+    const std::span<const DecalDraw> own = std::span(world.ownDecals).first(std::min<usize>(world.ownDecals.size(), kMaxDecals)); // characters' (D-460): all of them, in their places
+    if (m_seen.empty() && own.empty()) return;
     if (m_seen.size() > kMaxDecals) { // the nearest count
         if (!std::exchange(m_warned, true)) log::warn("Too many decals in view: {} of {} show", kMaxDecals, m_seen.size());
         std::ranges::nth_element(m_seen, m_seen.begin() + kMaxDecals, {}, [&](const DecalDraw* d) { return length(d->box.cols[3].xyz() - camera.position); });
@@ -99,22 +101,26 @@ void Decals::prepare(PassList& passes, FrameUniforms& fu, const RenderWorld& wor
         m_spheres.push_back(vec4(b.cols[3].xyz(), std::sqrt(across) * 0.5f));
     }
     m_grid.buildAround(m_spheres, camera, aspect);
-    auto count = static_cast<u32>(m_seen.size()), cells = static_cast<u32>(m_grid.cells.size());
+    const auto placed = static_cast<u32>(m_seen.size());
+    auto count = placed + static_cast<u32>(own.size()), cells = static_cast<u32>(m_grid.cells.size());
     const u32 wanted = count, wantedCells = cells;
     void *data = nullptr, *cellData = nullptr;
     const u32 first = m_ctx.allocFrom(m_decals, count, data), firstCell = m_ctx.allocFrom(m_cells, cells, cellData);
     if (count < wanted || cells < wantedCells) return; // far too many views in a frame: this one goes without
     auto* out = static_cast<DecalInstance*>(data);
-    for (const DecalDraw* d : m_seen) {
+    const auto put = [&](const DecalDraw* d, float seen) {
         const bool pictured = d->picture.valid(), bumpy = d->normal.valid();
         const i32 layer = pictured || bumpy ? layerFor(d->picture, d->normal) : 0;
-        *out++ = {inverse(d->box), vec4(d->color, layer < 0 ? 0.0f : d->opacity * shown(*d)), vec4(d->metallic, d->roughness, d->normalStrength, d->minCosine),
+        *out++ = {inverse(d->box), vec4(d->color, layer < 0 ? 0.0f : d->opacity * seen), vec4(d->metallic, d->roughness, d->normalStrength, d->minCosine),
                   vec4(d->glow, static_cast<float>(std::max(layer, 0))), vec4(pictured ? 1.0f : 0.0f, bumpy ? 1.0f : 0.0f, d->cover, 0.0f)};
-    }
+    };
+    for (const DecalDraw* d : m_seen) put(d, shown(*d));
+    for (const DecalDraw& d : own) put(&d, shownAt(d, d.at));
     std::memcpy(cellData, m_grid.cells.data(), m_grid.cells.size() * sizeof(u32));
     fu.decals[0] = first;
     fu.decals[1] = firstCell;
     fu.decals[2] = count;
+    fu.decals[3] = placed;
     fu.decalSlices = vec4(m_grid.start, m_grid.scale, 0, 0);
     m_count = count;
     fill(passes);

@@ -23,6 +23,9 @@ struct ShadowOutline {
 ShadowOutline shadowOutline(const ShadowCaster2D& caster, const Collider2D* collider, const math::mat4& world);
 // The same for an object of a scene, with its Shape 2D's edge where its collider or its caster asks for that (D-379).
 ShadowOutline shadowOutline(const Scene& scene, EntityId id);
+// All of them: a shape that a hole cuts in two (D-461) has more than one.
+std::vector<ShadowOutline> shadowOutlines(const Scene& scene, EntityId id);
+std::vector<ShadowOutline> shadowOutlines(const ShadowCaster2D& caster, const Collider2D* collider, const math::mat4& world);
 
 // Every active caster in the scene: Shadow Caster 2D objects, and the merged cell rectangles of tile layers with
 // Casts Shadows.

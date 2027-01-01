@@ -271,7 +271,7 @@ of the two, like a circle collider). A 3D camera has `bloomStrength` too: bright
 
 **Normal maps** (D-278): a Sprite Renderer's **Normal Map** is a picture laid out as its texture, saying which way
 each pixel faces (OpenGL's convention: green is up; Laigter and SpriteIlluminator make them). Set the picture's
-import settings to **Holds: Normal map**. Its pixels then turn toward the lights, which stand their **Height** in
+import settings to **Holds: Normal map**. A Tilemap has one for its tileset too (D-458). Its pixels then turn toward the lights, which stand their **Height** in
 front of the sprites (lower lights from the side more), and the normal map turns and flips with the sprite. Sprites
 without one are lit as before.
 * Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters
@@ -920,11 +920,16 @@ action with the same name replaces one.
   positive); a *vector* a stick (`"pad_left_stick"`) or four controls (`"a/d/s/w"`: left / right / down / up).
 * **Bindings:** key names as above, `"mouse_left"` ..., `"pad_a"` ..., pad axes `"pad_left_x"` ...
   (`"-pad_left_y"` flips one: stick y points down), `"pad_left_stick"` / `"pad_right_stick"`. A trigger bound to a
-  button counts past half. Gamepad controls read any pad.
+  button counts past half. Gamepad controls read any pad, or those of one player.
 * **Reading:** `input.action_down(name)`, `action_pressed`, `action_released` (any kind: an axis or vector counts
   past half), `input.action_axis(name)` (-1 to 1; a button reads 0 or 1) and `input.action_vector(name)` (at most 1
   long, so a keyboard diagonal is no faster than a straight line; y up). An action has several bindings and reads
   the one pushed farthest. `input.axis(name)` is `action_axis`.
+* **Several players on one machine** (D-453): each of these takes a player's number (1 to 4) last, and then only reads their devices:
+  `input.action_vector("move", 2)`. At first each has the gamepad of their number, and the first one the keyboard and the mouse too.
+  `input.set_devices(player, devices)` changes it: `"keyboard"`, `"keyboard_left"` and `"keyboard_right"` (two on one keyboard), `"mouse"`, `"pad1"` to
+  `"pad4"`, or several with commas. `input.devices(player)` gives them back, and `input.last_device()` where something was pressed this frame, for a
+  screen where players join.
 * **Rebinding** (a controls menu): `input.binding_count(name)`, `input.binding(name, slot)` (slots from 1),
   `input.rebind(name, slot, binding)` (`binding_count + 1` adds one, `""` removes it),
   `input.reset_bindings(name?)`, and `input.last_pressed()`: the binding of the key, mouse button or pad button
@@ -966,6 +971,8 @@ first enabled camera. C# `Camera.SetMain`, `Screen.Fade`, ...; C++ `camera::set_
   local t = -ray.origin.y / ray.direction.y            -- where it meets the ground, y = 0
   if t > 0 then marker.position = ray.origin + ray.direction * t end
   ```
+* **On a split screen** (D-452: cameras with a Screen Size less than all of it), the functions that take a point of the screen go through the camera
+  whose part it's in. `camera.at(pixels)` is that camera's object. `camera.world_to_screen(point, camera)` goes through one of them.
 * `camera.set_zoom(z)` / `camera.zoom()`: a zoom on top of the camera's own View Height (2 shows half as much); it
   lasts across scene loads. A pixel-perfect camera zooms in whole art-pixel steps.
 * `camera.shake(strength, seconds)`: shakes up to `strength` world units, easing out over `seconds` of game time
@@ -1064,6 +1071,16 @@ function on_update(self, dt)
     self.Animator3D.clip = if vector.magnitude(self.velocity) > 0.5 then "Run" else "Idle"   -- fades by itself
     if input.pressed("space") then self:play_clip("Jump", 0.1) end                  -- from its start, over 0.1 seconds
 end
+```
+
+A model with morph targets (D-454), a face that smiles or blinks, is changed by its clips and by scripts, with or without an Animator 3D. What a script sets
+counts in place of the clip's, until it's given back.
+
+```lua
+self:set_morph("Smile", 1)         -- 0 none of it, 1 all of it
+print(self:morph("Blink"))         -- how much there is, whoever says so
+self:clear_morph("Smile")          -- the clip's again; without a name, all of them
+print(self:morph_name(1))          -- the first one's name; "" after the last
 ```
 
 For more than a few clips, give it an **Animator** instead (Assets > New Animator, then the Animator panel): states and the transitions between them, with
@@ -1255,6 +1272,7 @@ end
 | `e:path_nearest(point)` | how far along the place nearest to a point is |
 | `e:path_points()`, `e:path_point(i)` | how many points a Path has, and where one is (from 1) |
 | `e:set_path_point(i, point)`, `e:add_path_point(point, smooth)` | moves one; adds one at the end |
+| `e:path_width(i)`, `e:set_path_width(i, width)` | how wide the outline is there, times Outline: 1 as it is, 0 a tip |
 | `e:remove_path_point(i)`, `e:clear_path()` | takes one or all of them out |
 
 The first four work on every kind of shape, the others on a **Path**. What's drawn, an **Outline** collider and shadows follow a change by themselves. The rest is in the component: `e.Shape2D.rounding = 0.2`.

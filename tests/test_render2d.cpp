@@ -1,6 +1,8 @@
+#include <cmath>
 #include <span>
 #include <ayana/render/Camera2D.h>
 #include <ayana/render/Sprite.h>
+#include <ayana/render/SteadySize.h>
 #include <doctest/doctest.h>
 
 using namespace ayana;
@@ -113,4 +115,84 @@ TEST_CASE("every shader is embedded as Metal source and as SPIR-V") {
         CHECK(codes.metal.size() > 100);
         CHECK(isSpirv(codes.spirv));
     }
+}
+
+TEST_CASE("a steady speed: the 3D picture gets as small as it must, stays there, and grows back (TODO 9.11, D-459)") {
+    // A GPU that takes `fixed` and `pixels` x the share of the pixels, known three frames later.
+    struct Gpu {
+        SteadySize steady;
+        std::vector<float> sizes{1.0f};
+        u64 frame = 0;
+        float fixed = 1.0f, pixels = 10.0f, largest = 1.0f, smallest = 0.5f, noise = 0.0f;
+        float ms(u64 f) const { return (fixed + pixels * sizes[f] * sizes[f]) * (1.0f + noise * std::sin(static_cast<float>(f * f % 97))); }
+        void run(int frames, float fps, int hiccup = -1) {
+            for (int i = 0; i < frames; ++i) {
+                ++frame;
+                const u64 measured = frame > 3 ? frame - 3 : 0;
+                sizes.push_back(steady.next(fps, largest, smallest, measured, measured ? static_cast<f64>(ms(measured)) * (i == hiccup ? 10.0 : 1.0) : 0.0, frame));
+            }
+        }
+        int changes(usize last) const {
+            int n = 0;
+            for (usize i = sizes.size() - last; i < sizes.size(); ++i) n += sizes[i] != sizes[i - 1];
+            return n;
+        }
+    };
+    Gpu g;
+    g.run(300, 60.0f); // 11 ms of 16.7
+    CHECK(g.sizes.back() == 1.0f);
+    g.run(50, 60.0f, 20); // one frame that hangs changes nothing
+    CHECK(g.sizes.back() == 1.0f);
+    g.pixels = 24.0f; // 25 ms
+    g.run(12, 60.0f); // within a fifth of a second
+    CHECK(g.ms(g.frame) < 1000.0f / 60.0f);
+    const float held = g.sizes.back();
+    CHECK(held > 0.7f); // and no smaller than that takes
+    g.run(600, 60.0f);
+    CHECK(g.changes(500) <= 4); // it tries a larger one now and then, and less and less often
+    g.run(3000, 60.0f);
+    CHECK(g.changes(2000) <= 4);
+    CHECK(g.ms(g.frame) < 1000.0f / 60.0f);
+    g.pixels = 10.0f;
+    g.run(600, 60.0f);
+    CHECK(g.sizes.back() == 1.0f);
+    // What doesn't go with the number of pixels takes more steps, but ends well too.
+    g.fixed = 8.0f;
+    g.pixels = 14.0f;
+    g.run(60, 60.0f);
+    CHECK(g.ms(g.frame) < 1000.0f / 60.0f);
+    // Any load settles.
+    for (float load = 5.0f; load < 80.0f; load += 3.7f) {
+        CAPTURE(load);
+        g.fixed = 2.0f;
+        g.pixels = load;
+        g.run(900, 60.0f);
+        CHECK(g.changes(500) <= 6);
+        int late = 0;
+        for (u64 f = g.frame - 500; f <= g.frame; ++f) late += g.sizes[f] > 0.5f && g.ms(f) > 1000.0f / 60.0f;
+        CHECK(late <= 15);
+    }
+    // A frame that hardly depends on the size isn't left small for nothing.
+    g.fixed = 20.0f;
+    g.pixels = 1.0f;
+    g.run(60, 60.0f);
+    CHECK(g.sizes.back() == 0.5f);
+    g.fixed = 13.0f;
+    g.run(900, 60.0f);
+    CHECK(g.sizes.back() == 1.0f);
+    // Times that go up and down by a tenth, about as long as a frame may take: it doesn't go back and forth all the time.
+    g.fixed = 2.0f;
+    g.pixels = 18.0f;
+    g.noise = 0.1f;
+    g.run(1200, 60.0f);
+    CHECK(g.changes(900) < 12);
+    g.noise = 0.0f;
+    // The limits.
+    g.smallest = 0.72f;
+    g.largest = 0.9f;
+    g.run(60, 60.0f);
+    CHECK(g.sizes.back() == doctest::Approx(0.72f));
+    g.pixels = 1.0f;
+    g.run(900, 60.0f);
+    CHECK(g.sizes.back() == doctest::Approx(0.9f));
 }

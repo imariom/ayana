@@ -15,6 +15,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <format>
 
 namespace ayana::scene {
@@ -26,7 +27,7 @@ using math::vec4;
 
 // --- Rigs ---
 
-Rig Rig::of(assets::ModelData&& model) { return {std::move(model.nodes), std::move(model.joints), std::move(model.clips)}; }
+Rig Rig::of(assets::ModelData&& model) { return {std::move(model.nodes), std::move(model.joints), std::move(model.clips), std::move(model.shapes)}; }
 
 const assets::ModelClip* Rig::clip(std::string_view name) const {
     if (name.empty()) return clips.empty() ? nullptr : &clips.front();
@@ -53,6 +54,8 @@ std::vector<float> Rig::from(std::string_view joint) const {
 Pose restPose(const Rig& rig) {
     Pose p;
     for (const assets::ModelNode& n : rig.nodes) p.places.push_back({n.position, n.rotation, n.scale});
+    for (const assets::ModelShape& s : rig.shapes) p.shapes.push_back(s.rest);
+    p.said.assign(p.shapes.size(), false);
     return p;
 }
 
@@ -63,30 +66,52 @@ float clipTime(const assets::ModelClip& clip, float seconds, bool loop) {
     return t < 0.0f ? t + clip.seconds : t;
 }
 
+namespace {
+// Where a channel is at a time: between which of its keys, and how far.
+struct AtKeys {
+    usize a = 0, b = 0;
+    vec4 from, to;
+    float gap = 0.0f, t = 0.0f;
+    AtKeys(const assets::ModelClip::Channel& c, float seconds) {
+        const usize each = c.between == assets::ModelClip::Between::Cubic ? 3 : 1, value = each / 2; // the value's place among a key's
+        const auto next = static_cast<usize>(std::upper_bound(c.times.begin(), c.times.end(), seconds) - c.times.begin());
+        a = next > 0 ? next - 1 : 0;
+        b = std::min(next, c.times.size() - 1);
+        from = c.values[a * each + value];
+        to = c.values[b * each + value];
+        gap = c.times[b] - c.times[a];
+        t = gap > 0.0f ? std::clamp((seconds - c.times[a]) / gap, 0.0f, 1.0f) : 0.0f;
+    }
+    vec4 value(const assets::ModelClip::Channel& c) const {
+        using Between = assets::ModelClip::Between;
+        if (c.between == Between::Linear) return from + (to - from) * t;
+        if (c.between != Between::Cubic || gap <= 0.0f) return from;
+        const float t2 = t * t, t3 = t2 * t;
+        return from * (2 * t3 - 3 * t2 + 1) + c.values[a * 3 + 2] * (gap * (t3 - 2 * t2 + t)) + to * (3 * t2 - 2 * t3) + c.values[b * 3] * (gap * (t3 - t2));
+    }
+};
+} // namespace
+
 void sampleClip(const assets::ModelClip& clip, float seconds, Pose& pose) {
     using Path = assets::ModelClip::Path;
     using Between = assets::ModelClip::Between;
+    for (const assets::ModelClip::Channel& c : clip.shapes) {
+        if (c.node >= pose.shapes.size() || c.times.empty()) continue;
+        pose.shapes[c.node] = AtKeys(c, seconds).value(c).x;
+        pose.said[c.node] = true;
+    }
     for (const assets::ModelClip::Channel& c : clip.channels) {
         if (c.node >= pose.places.size() || c.times.empty()) continue;
-        const usize each = c.between == Between::Cubic ? 3 : 1, value = each / 2; // the value's place among a key's
-        const auto next = static_cast<usize>(std::upper_bound(c.times.begin(), c.times.end(), seconds) - c.times.begin());
-        const usize a = next > 0 ? next - 1 : 0, b = std::min(next, c.times.size() - 1);
-        const vec4 from = c.values[a * each + value], to = c.values[b * each + value];
-        const float gap = c.times[b] - c.times[a], t = gap > 0.0f ? std::clamp((seconds - c.times[a]) / gap, 0.0f, 1.0f) : 0.0f;
+        const AtKeys at(c, seconds);
         Pose::Place& place = pose.places[c.node];
         if (c.path == Path::Rotation) {
-            const quat q{from.x, from.y, from.z, from.w}, r{to.x, to.y, to.z, to.w};
+            const quat q{at.from.x, at.from.y, at.from.z, at.from.w}, r{at.to.x, at.to.y, at.to.z, at.to.w};
             if (c.between == Between::Linear) {
-                place.rotation = math::slerp(math::normalize(q), math::normalize(r), t);
+                place.rotation = math::slerp(math::normalize(q), math::normalize(r), at.t);
                 continue;
             }
         }
-        vec4 v = from;
-        if (c.between == Between::Linear) v = from + (to - from) * t;
-        if (c.between == Between::Cubic && gap > 0.0f) {
-            const float t2 = t * t, t3 = t2 * t;
-            v = from * (2 * t3 - 3 * t2 + 1) + c.values[a * 3 + 2] * (gap * (t3 - 2 * t2 + t)) + to * (3 * t2 - 2 * t3) + c.values[b * 3] * (gap * (t3 - t2));
-        }
+        const vec4 v = at.value(c);
         if (c.path == Path::Rotation) place.rotation = math::normalize(quat{v.x, v.y, v.z, v.w});
         else (c.path == Path::Position ? place.position : place.scale) = v.xyz();
     }
@@ -105,6 +130,11 @@ void blendPose(Pose& pose, const Pose& to, float part, std::span<const float> we
         a.position += (b.position - a.position) * w;
         a.scale += (b.scale - a.scale) * w;
         a.rotation = math::slerp(a.rotation, b.rotation, w);
+    }
+    for (usize i = 0; part > 0.0f && i < std::min(pose.shapes.size(), to.shapes.size()); ++i) {
+        if (!weights.empty() && !to.said[i]) continue;
+        pose.shapes[i] += (to.shapes[i] - pose.shapes[i]) * std::min(part, 1.0f);
+        if (to.said[i]) pose.said[i] = true;
     }
 }
 
@@ -135,6 +165,66 @@ Skinning skinning(const Rig& rig, std::span<const mat4> places) {
     }
     if (s.boxMin.x > s.boxMax.x) s.boxMin = s.boxMax = {};
     return s;
+}
+
+// --- Decals on the skin (D-460) ---
+
+OnSkin onSkin(const Scene& scene, EntityId decal) {
+    const auto animated = [&](EntityId e) {
+        const MeshRenderer* m = scene.get<MeshRenderer>(e);
+        return m && !m->model.empty() && scene.has<Animator3D>(e);
+    };
+    const auto under = [&](const auto& self, EntityId e) -> EntityId {
+        if (animated(e)) return e;
+        for (const EntityId child : scene.children(e))
+            if (const EntityId found = self(self, child); scene.exists(found)) return found;
+        return kNoEntity;
+    };
+    OnSkin on;
+    for (EntityId e = decal; scene.exists(e); e = scene.parent(e)) {
+        if (const EntityId found = e == decal ? kNoEntity : under(under, e); scene.exists(found)) { // the model may be beside it, under what scripts and physics move
+            on.character = found;
+            return on;
+        }
+        if (on.joint) continue;
+        if (const JointFollower* f = scene.get<JointFollower>(e); f && f->enabled && !f->joint.empty()) {
+            on.joint = &f->joint;
+            continue;
+        }
+        const Transform& t = scene.transform(e);
+        on.from = math::trs(t.position, t.rotation, t.scale) * on.from;
+    }
+    return on;
+}
+
+mat4 placeOnSkin(const Scene& scene, EntityId decal, const OnSkin& on, std::span<const assets::ModelNode> nodes, std::span<const assets::ModelJoint> joints,
+                 std::span<const mat4> pose) {
+    const mat4 inModel = math::inverse(scene.worldMatrix(on.character)) * scene.worldMatrix(decal);
+    const usize count = std::min(joints.size(), pose.size());
+    if (count == 0) return inModel;
+    usize best = count;
+    if (on.joint) { // it, or what it's part of
+        i32 node = -1;
+        for (usize i = 0; i < nodes.size() && node < 0; ++i)
+            if (nodes[i].name == *on.joint) node = static_cast<i32>(i);
+        for (; node >= 0 && best == count; node = nodes[static_cast<usize>(node)].parent)
+            for (usize j = 0; j < count && best == count; ++j)
+                if (joints[j].node == static_cast<u32>(node)) best = j;
+    }
+    if (best == count) {
+        float nearest = FLT_MAX;
+        for (usize j = 0; j < count; ++j) {
+            const assets::ModelJoint& joint = joints[j];
+            if (joint.boxMin.x > joint.boxMax.x) continue; // nothing follows it
+            const mat4 toJoint = joint.toJoint * math::inverse(pose[j]);
+            const vec3 at = math::transformPoint(toJoint, inModel.cols[3].xyz()), off = at - math::min(math::max(at, joint.boxMin), joint.boxMax);
+            // In the model's own units. Inside several boxes, the one it's the most in the middle of.
+            const float scale = math::length(toJoint.cols[0].xyz()), away = (math::length(off) + 0.1f * math::length(at - (joint.boxMin + joint.boxMax) * 0.5f)) / std::max(scale, 1e-12f);
+            if (away < nearest) nearest = away, best = j;
+        }
+        if (best == count) best = 0;
+    }
+    return math::inverse(pose[best]) * inModel;
 }
 
 // --- Inverse kinematics ---
@@ -249,7 +339,7 @@ const Rig* AnimatorSystem3D::rig(const std::string& model) {
     std::optional<assets::ModelData> data =
         assets::importModel(m_assets->absolutePath(a->path), assets::ModelImport::from(a->settings), m_assets->cacheFolder(), &error, assets::ModelForm::Animated);
     if (!data) log::error("Animator 3D: model {}: {}", model, error);
-    else if (data->clips.empty()) log::warn("Animator 3D: model {} has no animations in it", model);
+    else if (data->clips.empty() && data->shapes.empty()) log::warn("Animator 3D: model {} has no animations in it", model);
     if (data) out = std::make_unique<Rig>(Rig::of(std::move(*data)));
     return out.get();
 }
@@ -519,6 +609,7 @@ void AnimatorSystem3D::pose(Scene& scene, EntityId e, Animator3D& a, const Rig& 
     }
 
     a.nodes = nodePlaces(rig, out);
+    a.morphs = out.shapes;
     Skinning s = skinning(rig, a.nodes);
     a.joints = std::move(s.joints);
     a.boxMin = s.boxMin;
@@ -605,6 +696,7 @@ const Rig* AnimatorSystem3D::ready(Scene& scene, EntityId e) {
         a->runs.clear();
         a->loaded.clear();
         a->joints.clear();
+        a->morphs.clear();
         a->nodes.clear();
     }
     return rig(mesh->model);
@@ -619,6 +711,7 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
     std::vector<Event> events;
     if (scene.world().count<Animator3D>() == 0) return events;
     AYANA_PROFILE_SCOPE_IN(Game, "Animation 3D");
+    stickDecals(scene, false); // to the pose they were placed on
     // Those that only change themselves are posed by several threads at once (D-386): a crowd. The others move objects, or ask physics and the
     // scene. What's looked up and kept for all is looked up here first.
     struct Own {
@@ -645,7 +738,24 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
     });
     for (Own& o : own) events.insert(events.end(), std::make_move_iterator(o.events.begin()), std::make_move_iterator(o.events.end()));
     followJoints(scene);
+    stickDecals(scene, true);
     return events;
+}
+
+void AnimatorSystem3D::stickDecals(Scene& scene, bool hanging) {
+    if (scene.world().count<Decal>() == 0) return;
+    scene.world().view<Decal>().each([&](EntityId e, Decal& d) {
+        if (!d.onCharacter) return;
+        const OnSkin on = onSkin(scene, e);
+        if (!scene.exists(on.character) || (on.joint && !hanging)) return;
+        const std::vector<mat4>& now = scene.get<Animator3D>(on.character)->joints; // empty: at rest, as the editor shows it
+        if (!now.empty() && d.stuckTo == on.character && std::memcmp(&d.stuckFrom, &on.from, sizeof(mat4)) == 0) return;
+        const Rig* r = rig(scene.get<MeshRenderer>(on.character)->model);
+        if (!r || r->joints.empty()) return;
+        d.stuckAt = placeOnSkin(scene, e, on, r->nodes, r->joints, now.size() == r->joints.size() ? now : skinning(*r, nodePlaces(*r, restPose(*r))).joints);
+        d.stuckTo = on.character;
+        d.stuckFrom = on.from;
+    });
 }
 
 void AnimatorSystem3D::followJoints(Scene& scene) {
@@ -755,6 +865,7 @@ bool AnimatorSystem3D::match(Scene& scene, EntityId e, Animator3D& a, MotionMatc
     if (m.fade >= 1.0f) m.before = -1.0f;
     if (FootPlacement* feet = scene.get<FootPlacement>(e); feet && feet->enabled) placeFeet(scene, e, *feet, rig, out, dt);
     a.nodes = nodePlaces(rig, out);
+    a.morphs = out.shapes;
     Skinning skin = skinning(rig, a.nodes);
     a.joints = std::move(skin.joints);
     a.boxMin = skin.boxMin;

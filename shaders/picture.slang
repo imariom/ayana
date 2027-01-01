@@ -4,7 +4,7 @@ import common;
 
 [[vk::binding(0, 0)]] Texture2D drawn;
 [[vk::binding(1, 0)]] SamplerState unused;
-struct Part { float4 at; };
+struct Part { float4 at; float4 size; };
 [[vk::binding(0, 1)]] ConstantBuffer<Part> part;
 
 [shader("vertex")]
@@ -19,8 +19,8 @@ float4 fsMain(float4 position : SV_Position) : SV_Target {
     return float4(select(c <= 0.04045, c / 12.92, pow((c + 0.055) / 1.055, 2.4)), 1.0);
 }
 
-// A camera's part of a split screen (D-452), as it was drawn. `vsMain` fills the part, and the pixels of both are the same size.
+// A camera's part of a split screen (D-452), as it was drawn. `vsMain` fills the part. One drawn smaller is enlarged pixel by pixel (D-458).
 [shader("fragment")]
 float4 fsPart(float4 position : SV_Position) : SV_Target {
-    return float4(drawn.Load(int3(int2(position.xy - part.at.xy), 0)).rgb, 1.0);
+    return float4(drawn.Load(int3(int2((position.xy - part.at.xy) * part.size.xy), 0)).rgb, 1.0);
 }

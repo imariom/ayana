@@ -38,7 +38,7 @@ EmitterUniforms uniformsOf(const ParticleDraw3D& e, const mat4& viewProjBefore, 
     u.seeds[0] = static_cast<u32>(e.emitted);
     u.seeds[1] = static_cast<u32>(e.emitted >> 32);
     u.seeds[2] = e.seed;
-    u.seeds[3] = (e.collide ? 1u : 0u) | (e.lit ? 2u : 0u) | (e.texture ? 4u : 0u) | (e.blend == SpriteBlend::Additive ? 8u : 0u);
+    u.seeds[3] = (e.collide ? 1u : 0u) | (e.lit ? 2u : 0u) | (e.texture ? 4u : 0u) | (e.blend == SpriteBlend::Additive ? 8u : 0u) | (e.lamps ? 16u : 0u);
     u.spawnSize = vec4(e.spawnSize, e.dt);
     u.lifeSpeed = {e.lifetime.x, e.lifetime.y, e.speed.x, e.speed.y};
     u.direction = vec4(e.direction, std::cos(radians(e.spread)));
@@ -49,11 +49,12 @@ EmitterUniforms uniformsOf(const ParticleDraw3D& e, const mat4& viewProjBefore, 
     u.viewProjBefore = viewProjBefore;
     u.invViewProjBefore = inverse(viewProjBefore);
     u.view = view;
+    u.view.w = std::clamp(e.shadow, 0.0f, 1.0f);
     return u;
 }
 } // namespace
 
-Particles3D::Particles3D(Context& ctx) : m_ctx(ctx) {
+Particles3D::Particles3D(Context& ctx, rhi::DescriptorSetLayoutHandle lamplight) : m_ctx(ctx), m_lamplight(lamplight) {
     using rhi::DescriptorType;
     using rhi::ShaderStage;
     const ShaderStage all = ShaderStage::Compute | ShaderStage::Vertex | ShaderStage::Fragment;
@@ -66,24 +67,60 @@ Particles3D::Particles3D(Context& ctx) : m_ctx(ctx) {
     };
     m_emit = ctx.computePipeline({.shader = shader(ShaderStage::Compute, "csEmit"), .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "ParticlesEmit"});
     m_simulate = ctx.computePipeline({.shader = shader(ShaderStage::Compute, "csSimulate"), .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "ParticlesSimulate"});
+    m_fragment = shader(ShaderStage::Fragment, "fsMain");
+    for (u32 i = 0; i < 4; ++i) m_draw[i] = pipeline(i);
+}
+
+// 1: additive, 2: with 4 samples, 4: in the light of lamps.
+rhi::PipelineHandle Particles3D::pipeline(u32 which) {
+    const bool lamps = (which & 4) != 0;
     const rhi::BlendState alpha[] = {{.enable = true}};
     const rhi::BlendState added[] = {{.enable = true, .srcColor = rhi::BlendFactor::SrcAlpha, .dstColor = rhi::BlendFactor::One,
                                       .srcAlpha = rhi::BlendFactor::Zero, .dstAlpha = rhi::BlendFactor::One}};
-    const rhi::DescriptorSetLayoutHandle drawn[] = {m_layout, ctx.textureLayout}; // and the fog (D-448)
-    rhi::GraphicsPipelineDesc desc{.vertexShader = shader(ShaderStage::Vertex, "vsMain"),
-                                   .fragmentShader = shader(ShaderStage::Fragment, "fsMain"),
-                                   .setLayouts = drawn,
+    const rhi::DescriptorSetLayoutHandle drawn[] = {m_layout, m_ctx.textureLayout, m_lamplight}; // and the fog (D-448), and the lamps (D-456)
+    const char* entry = lamps ? "vsLamps" : "vsMain";
+    return m_ctx.pipeline({.vertexShader = m_ctx.shader(shaders::particles3d::codes(), rhi::ShaderStage::Vertex, entry, entry),
+                                   .fragmentShader = m_fragment,
+                                   .setLayouts = std::span(drawn).first(lamps ? 3 : 2),
                                    .cullMode = rhi::CullMode::None,
                                    .depth = {true, false, rhi::CompareOp::GreaterEqual}, // hidden by what's in front; they don't hide anything
                                    .colorFormats = kHdrFormats,
+                                   .blend = which & 1 ? std::span<const rhi::BlendState>(added) : std::span<const rhi::BlendState>(alpha),
                                    .depthFormat = kDepthFormat,
-                                   .debugName = "Particles3D"};
-    for (u32 samples : {1u, 4u})
-        for (u32 blend : {0u, 1u}) {
-            desc.blend = blend ? std::span<const rhi::BlendState>(added) : std::span<const rhi::BlendState>(alpha);
-            desc.sampleCount = samples;
-            m_draw[blend + (samples == 4 ? 2 : 0)] = ctx.pipeline(desc);
+                                   .sampleCount = which & 2 ? 4u : 1u,
+                                   .debugName = "Particles3D"});
+}
+
+Particles3D::Ball Particles3D::around(const ParticleDraw3D& e) const {
+    State::Box box{e.model.cols[3].xyz(), e.model.cols[3].xyz()};
+    if (const auto it = m_states.find(e.id); it != m_states.end() && it->second.generation == e.generation)
+        for (const State::Box& b : {it->second.places, it->second.placesBefore}) {
+            box.low = min(box.low, b.low);
+            box.high = max(box.high, b.high);
         }
+    const float life = e.lifetime.y, scale = std::max({length(e.model.cols[0].xyz()), length(e.model.cols[1].xyz()), length(e.model.cols[2].xyz())});
+    const float reach = length(e.spawnSize) * scale + std::max(std::abs(e.speed.x), std::abs(e.speed.y)) * life + 0.5f * length(e.gravity) * life * life + std::max(e.startSize, e.endSize);
+    return {(box.low + box.high) * 0.5f, length(box.high - box.low) * 0.5f + reach};
+}
+
+void Particles3D::drawShadow(rhi::CommandList& cmd, const ParticleDraw3D& e, u32 frame) {
+    const auto it = m_states.find(e.id);
+    if (it == m_states.end() || !it->second.set || it->second.simulated != m_ctx.device.frameNumber()) return;
+    if (!m_shadow) {
+        const auto shader = [&](rhi::ShaderStage stage, const char* entry) { return m_ctx.shader(shaders::particles3d::codes(), stage, entry, entry); };
+        m_shadow = m_ctx.pipeline({.vertexShader = shader(rhi::ShaderStage::Vertex, "vsShadow"),
+                                   .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsShadow"),
+                                   .setLayouts = {&m_layout, 1},
+                                   .cullMode = rhi::CullMode::None,
+                                   .depth = {.testEnable = true, .writeEnable = true},
+                                   .depthFormat = rhi::Format::D32Float,
+                                   .debugName = "ParticleShadow"});
+    }
+    const u32 offsets[] = {frame, it->second.emitterOffset};
+    cmd.setPipeline(m_shadow);
+    cmd.bindDescriptorSet(0, it->second.set, offsets);
+    cmd.draw(6 * it->second.max);
+    ++m_ctx.stats.drawCalls;
 }
 
 Particles3D::~Particles3D() {
@@ -136,6 +173,14 @@ void Particles3D::simulate(PassList& passes, const RenderWorld& world, rhi::Text
         s.emitterOffset = m_ctx.uniforms(uniformsOf(e, viewProjBefore, view));
         if (s.simulated == now) continue; // another view of this frame moved it on already
         s.simulated = now;
+        if ((s.span += e.dt) > e.lifetime.y) { // none is left of the span before
+            s.span = 0.0f;
+            s.placesBefore = s.places;
+            s.places = {};
+        }
+        const vec3 at = e.model.cols[3].xyz();
+        s.places.low = min(s.places.low, at);
+        s.places.high = max(s.places.high, at);
         moving.push_back({&s, &e});
     }
     if (moving.empty()) return;
@@ -160,14 +205,18 @@ void Particles3D::simulate(PassList& passes, const RenderWorld& world, rhi::Text
     }});
 }
 
-void Particles3D::draw(rhi::CommandList& cmd, const ParticleDraw3D& e, u32 frame, rhi::DescriptorSetHandle mist, bool samples) {
+void Particles3D::draw(rhi::CommandList& cmd, const ParticleDraw3D& e, u32 frame, rhi::DescriptorSetHandle mist, rhi::DescriptorSetHandle lamplight, bool samples) {
     const auto it = m_states.find(e.id);
     if (it == m_states.end() || !it->second.buffer) return;
     const State& s = it->second;
     const u32 offsets[] = {frame, s.emitterOffset};
-    cmd.setPipeline(m_draw[(e.blend == SpriteBlend::Additive ? 1u : 0u) + (samples ? 2u : 0u)]);
+    const bool lamps = e.lit && e.lamps;
+    const u32 which = (e.blend == SpriteBlend::Additive ? 1u : 0u) + (samples ? 2u : 0u) + (lamps ? 4u : 0u);
+    if (!m_draw[which]) m_draw[which] = pipeline(which);
+    cmd.setPipeline(m_draw[which]);
     cmd.bindDescriptorSet(0, s.set, offsets);
     cmd.bindDescriptorSet(1, mist);
+    if (lamps) cmd.bindDescriptorSet(2, lamplight);
     cmd.draw(6 * s.max);
     ++m_ctx.stats.drawCalls;
 }

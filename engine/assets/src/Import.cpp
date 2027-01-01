@@ -278,6 +278,11 @@ void writeModel(Writer& w, const ModelData& model) {
         w.array(std::span<const math::vec4>(m.tangents));
         w.array(std::span<const SkinVertex>(m.skin));
         w.array(std::span<const std::array<u16, 4>>(m.colors));
+        w.value(static_cast<u64>(m.changes.size()));
+        for (const ShapeChange& c : m.changes) {
+            w.value(c.shape);
+            w.array(std::span<const ShapeChange::Moved>(c.moved));
+        }
         w.value(m.skinIndex);
         w.value(m.node);
         w.value(static_cast<u32>(m.clusters && !m.clusters->file.empty()));
@@ -301,17 +306,24 @@ void writeModel(Writer& w, const ModelData& model) {
         w.value(n.scale);
     }
     w.array(std::span<const ModelJoint>(model.joints));
+    w.value(static_cast<u64>(model.shapes.size()));
+    for (const ModelShape& s : model.shapes) {
+        w.text(s.name);
+        w.value(s.rest);
+    }
     w.value(static_cast<u64>(model.clips.size()));
     for (const ModelClip& c : model.clips) {
         w.text(c.name);
         w.value(c.seconds);
-        w.value(static_cast<u64>(c.channels.size()));
-        for (const ModelClip::Channel& ch : c.channels) {
-            w.value(ch.node);
-            w.value(static_cast<u32>(ch.path));
-            w.value(static_cast<u32>(ch.between));
-            w.array(std::span<const float>(ch.times));
-            w.array(std::span<const math::vec4>(ch.values));
+        for (const auto* channels : {&c.channels, &c.shapes}) {
+            w.value(static_cast<u64>(channels->size()));
+            for (const ModelClip::Channel& ch : *channels) {
+                w.value(ch.node);
+                w.value(static_cast<u32>(ch.path));
+                w.value(static_cast<u32>(ch.between));
+                w.array(std::span<const float>(ch.times));
+                w.array(std::span<const math::vec4>(ch.values));
+            }
         }
     }
     w.value(model.boundsMin);
@@ -354,6 +366,11 @@ std::optional<ModelData> readModel(Reader& r, const fs::path& cache, const std::
         m.tangents = r.array<math::vec4>();
         m.skin = r.array<SkinVertex>();
         m.colors = r.array<std::array<u16, 4>>();
+        for (u64 k = r.value<u64>(); k > 0 && r.ok(); --k) {
+            ShapeChange& c = m.changes.emplace_back();
+            c.shape = r.value<u32>();
+            c.moved = r.array<ShapeChange::Moved>();
+        }
         m.skinIndex = r.value<i32>();
         m.node = r.value<i32>();
         if (r.value<u32>() == 0) continue;
@@ -386,17 +403,23 @@ std::optional<ModelData> readModel(Reader& r, const fs::path& cache, const std::
     }
     model.joints = r.array<ModelJoint>();
     for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
+        ModelShape& s = model.shapes.emplace_back();
+        s.name = r.text();
+        s.rest = r.value<float>();
+    }
+    for (u64 i = r.value<u64>(); i > 0 && r.ok(); --i) {
         ModelClip& c = model.clips.emplace_back();
         c.name = r.text();
         c.seconds = r.value<float>();
-        for (u64 k = r.value<u64>(); k > 0 && r.ok(); --k) {
-            ModelClip::Channel& ch = c.channels.emplace_back();
-            ch.node = r.value<u32>();
-            ch.path = static_cast<ModelClip::Path>(std::min(r.value<u32>(), 2u));
-            ch.between = static_cast<ModelClip::Between>(std::min(r.value<u32>(), 2u));
-            ch.times = r.array<float>();
-            ch.values = r.array<math::vec4>();
-        }
+        for (auto* channels : {&c.channels, &c.shapes})
+            for (u64 k = r.value<u64>(); k > 0 && r.ok(); --k) {
+                ModelClip::Channel& ch = channels->emplace_back();
+                ch.node = r.value<u32>();
+                ch.path = static_cast<ModelClip::Path>(std::min(r.value<u32>(), 2u));
+                ch.between = static_cast<ModelClip::Between>(std::min(r.value<u32>(), 2u));
+                ch.times = r.array<float>();
+                ch.values = r.array<math::vec4>();
+            }
     }
     model.boundsMin = r.value<math::vec3>();
     model.boundsMax = r.value<math::vec3>();
@@ -801,7 +824,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
     }
     const bool clusters = settings.clusters && form != ModelForm::Animated;
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 11 scale {}{}{}{}", settings.scale, settings.levels ? "" : " no levels", clusters ? " virtual 1" : "", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
+    const std::string key = keyOf(*bytes, std::format("model 12 scale {}{}{}{}", settings.scale, settings.levels ? "" : " no levels", clusters ? " virtual 1" : "", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;
@@ -816,8 +839,11 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
     std::optional<ModelData> model = loadModel(source, error, form);
     if (!model) return std::nullopt;
     if (settings.scale != 1.0f) {
-        for (ModelMesh& mesh : model->meshes)
+        for (ModelMesh& mesh : model->meshes) {
             for (ModelVertex& v : mesh.vertices) v.position = v.position * settings.scale;
+            for (ShapeChange& c : mesh.changes)
+                for (ShapeChange::Moved& moved : c.moved) moved.position = moved.position * settings.scale;
+        }
         for (ModelNode& n : model->nodes) n.position = n.position * settings.scale;
         for (ModelJoint& j : model->joints) {
             j.toJoint.cols[3] = math::vec4(j.toJoint.cols[3].xyz() * settings.scale, 1.0f);
@@ -833,7 +859,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
     }
     for (usize i = 0; i < model->meshes.size(); ++i) {
         ModelMesh& mesh = model->meshes[i];
-        if (clusters && mesh.skin.empty() && mesh.indices.size() / 3 >= kFewestVirtualTriangles) { // D-362
+        if (clusters && mesh.skin.empty() && mesh.changes.empty() && mesh.indices.size() / 3 >= kFewestVirtualTriangles) { // D-362
             VirtualMesh made = buildVirtualMesh(mesh);
             makeOrdinary(mesh, made);
             VirtualSource split = sourceOf(std::move(made));

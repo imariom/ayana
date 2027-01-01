@@ -15,7 +15,7 @@ public class Driver : Behaviour
         catch (Exception) { return true; }
     }
 
-    Entity track, ring, ground, ball;
+    Entity track, ring, ground, ball, window, drop;
 
     public override void OnStart()
     {
@@ -40,6 +40,14 @@ public class Driver : Behaviour
         Engine.Print($"parity: a curve is longer than its corners {B(track.PathLength() > 11.32)}, at its middle going {P(track.PathDirection(track.PathLength() / 2))}");
         if (ring.Shape2D is Shape2D shape) shape.Rounding = 0.5f;
         Engine.Print($"parity: rounded corners make it shorter, x100 {R(ring.PathLength())}");
+        window = Scene.Find("Window")!.Value;
+        drop = Scene.Find("Drop")!.Value;
+        track.SetPathWidth(2, 2.5f);
+        track.SetPathWidth(3, -1);
+        Engine.Print($"parity: widths x100 {R(track.PathWidth(1))}, {R(track.PathWidth(2))}, {R(track.PathWidth(3))}, point 4 fails {B(Fails(() => track.PathWidth(4)))}");
+        var look = ring.Shape2D!.Value;
+        look.GradientAngle = 45;
+        Engine.Print($"parity: the gradient's direction {R(look.GradientAngle)}, a hole {B(window.Shape2D!.Value.Hole)}");
     }
 
     public override void OnUpdate(float dt)
@@ -48,6 +56,8 @@ public class Driver : Behaviour
         if (f == 60)
         {
             Engine.Print($"parity: frame 60 ball on the ground at y x100 {R(ball.Position.Y)}");
+            Engine.Print($"parity: frame 60 the drop rests in the hole at y x100 {R(drop.Position.Y)}");
+            window.LocalPosition = new Vector3(0, -2, 0); // now open at the bottom
             ground.SetPathPoint(3, new Vector3(4, 3, 0));
             ground.SetPathPoint(4, new Vector3(-4, 3, 0));
             ball.Position = new Vector3(0, 5, 0);
@@ -55,6 +65,7 @@ public class Driver : Behaviour
         if (f == 140)
         {
             Engine.Print($"parity: frame 140 the ground rose, ball at y x100 {R(ball.Position.Y)}");
+            Engine.Print($"parity: frame 140 the drop fell out {B(drop.Position.Y < -4)}");
             Game.Quit();
         }
     }

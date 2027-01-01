@@ -904,6 +904,7 @@ bool drawField(EditorContext& ctx, const FieldInfo& f, const TypeDesc& t, void* 
     case Kind::Bool:
         propertyLabel(label, tooltip);
         changed = ui::checkboxField("##b", *static_cast<bool*>(value));
+        ui::debugRect("check." + std::string(f.name));
         if (changed) ctx.commands->markEdit(); // ui::checkbox isn't an ImGui value widget: say it edited
         break;
     case Kind::Int:

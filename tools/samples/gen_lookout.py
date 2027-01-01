@@ -16,6 +16,7 @@ import shutil
 import gen_atrium as g
 import gen_hollow as h
 import gen_threshold as t
+import kit
 from gen_atrium import look, num, vec
 from gen_threshold import EXPLORER, RATE, asset, entity, rect, script, wav, write
 
@@ -81,6 +82,43 @@ function on_update(self, dt)
 end
 """
 
+MUD = """-- Mud on the explorer from walking in the rain (D-460). Each step leaves a splash on the legs or the coat: a copy of "Mud Splash", a decal that is On
+-- Character, so it stays on the skin as the legs move. Once the rain is over they dry and fade, the oldest first.
+properties = { most = 14 }
+
+local splashes, step, dry, sky, splash = {}, 0, 0, nil, nil
+
+function on_start(self)
+    sky, splash = scene.find("Weather"), scene.find("Mud Splash")
+end
+
+local function add(self)
+    local around, high = math.random() * math.pi * 2, 0.08 + math.random() ^ 2 * 0.55
+    local middle = self.position + vec(0, high, 0)
+    local one = scene.spawn(splash, middle + vec(math.cos(around), 0, math.sin(around)) * 0.3) -- next to its template: under the explorer
+    one:look_at(middle) -- it falls along its -Z, onto the explorer
+    local wide = 0.12 + math.random() * 0.16
+    one.Decal.size = vec(wide, wide, 0.56)
+    table.insert(splashes, one)
+end
+
+function on_update(self, dt)
+    local wet = sky.Weather.raining
+    local v = self.CharacterController3D.velocity
+    step = step - dt
+    if wet > 0.3 and v.x * v.x + v.z * v.z > 1 and self.position.z > 0.9 and step <= 0 then
+        step = 0.42
+        if #splashes < properties.most then add(self) end
+    end
+    dry = if wet < 0.05 then dry + dt else 0
+    if dry > 1.5 and #splashes > 0 then
+        local old = table.remove(splashes, 1)
+        tween.to(old, "Decal.color.a", 0, 1.5, { on_done = function() old:destroy() end })
+        dry = 0
+    end
+end
+"""
+
 FOLLOW = """-- The camera, before the porch: it goes along with the explorer, slowly.
 local who, from
 
@@ -102,6 +140,11 @@ WALK = h.WALK.replace("to the music box and to the spring, until", "off the porc
 """)
 
 
+def scripts(*names):
+    """One component with them all."""
+    return "  Scripts { entries [ " + " ".join(e[e.index("{ id"):e.rindex(" ] }")] for e in map(script, names)) + " ] }"
+
+
 def box(name, pos, size, color, roughness=0.9, *more, **where):
     return h.solid(name, pos, size, color, roughness, *more, **where)
 
@@ -119,8 +162,9 @@ def scene() -> str:
         entity("Sky", "  Environment3D { clouds 0.25 fogDensity 0.004 sunShafts 0.5 }"),
         entity("Post Processing", "  PostProcessing3D { ambientOcclusion 1 screenReflections 0.8 autoExposure true autoRange 1.2 vignette 0.2 }"),
         entity("Explorer", f"  MeshRenderer {{ model {asset('Models/explorer.glb')} material {{ baseColor (1 1 1) }} }}", '  Animator3D { clip "Idle" }',
-               "  Collider3D { shape Capsule radius 0.27 height 1.3 offset (0 0.65 0) friction 0 }", "  CharacterController3D { }", h.sound("step", 4, 20, 0.4, " playOnStart false"), script("walk"),
+               "  Collider3D { shape Capsule radius 0.27 height 1.3 offset (0 0.65 0) friction 0 }", "  CharacterController3D { }", h.sound("step", 4, 20, 0.4, " playOnStart false"), scripts("walk", "mud"),
                pos=(-0.6, 0.35, -0.6), rot=(0, 1, 0, 0)),
+        entity("Mud Splash", f"  Decal {{ material {asset('Materials/mud.material')} size (0.2 0.2 0.56) cover 0.8 maxAngle 80 onCharacter true }}", parent="Explorer", active=False),
         box("Ground", (0, -0.52, 0), (160, 1, 160), GRASS, 1),
         # The cabin: a room, its floor going on as the porch, and a roof over both.
         box("Porch", (0, 0.12, -1.2), (8, 0.26, 3.4), DARK, 0.8), box("Step", (-0.6, 0.02, 0.75), (2, 0.2, 0.6), DARK, 0.8),
@@ -180,6 +224,23 @@ def rain() -> bytes:
     return wav(out)
 
 
+def mud() -> bytes:
+    """A splash, in white: a blot with an uneven edge, and drops around it."""
+    rng, size = random.Random(12), 128
+    waves = [(rng.randrange(3, 12), rng.uniform(0, 6.28), rng.uniform(0.02, 0.07)) for _ in range(6)]
+    drops = [(rng.uniform(0, 6.28), rng.uniform(0.5, 0.88), rng.uniform(0.03, 0.09)) for _ in range(16)]
+
+    def pixel(x, y):
+        u, v = (x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1
+        a = math.atan2(v, u)
+        inside = 0.42 + sum(k * math.sin(n * a + by) for n, by, k in waves) - math.hypot(u, v)
+        for at, far, r in drops:
+            inside = max(inside, r - math.hypot(u - math.cos(at) * far, v - math.sin(at) * far))
+        return 255, 255, 255, round(255 * min(1, max(0, inside * 24)))
+
+    return kit.png(size, size, pixel)
+
+
 def thunder() -> bytes:
     """A crack, then rolling that gets lower and fades over four seconds."""
     rng, a, b, out = random.Random(9), 0.0, 0.0, []
@@ -195,10 +256,12 @@ def thunder() -> bytes:
 
 def main() -> None:
     files = {
-        "Scripts/walk.lua": WALK, "Scripts/follow.lua": FOLLOW, "Scripts/weather.lua": WEATHER, "Scripts/lamp.lua": LAMP, "Scenes/Main.scene": scene(),
+        "Scripts/walk.lua": WALK, "Scripts/follow.lua": FOLLOW, "Scripts/weather.lua": WEATHER, "Scripts/lamp.lua": LAMP, "Scripts/mud.lua": MUD, "Scenes/Main.scene": scene(),
         "Materials/lamp.material": "base_color = 1 0.85 0.6\nroughness = 1\nemissive = 1 0.7 0.35\nemissive_strength = 1.5\n",
         "Materials/glass.material": "base_color = 0.75 0.88 0.92\nroughness = 0.05\nrain_drops = 1\nblend = transparent\nopacity = 0.12\n",
         "Materials/window.material": "base_color = 0.05 0.05 0.05\nroughness = 0.1\nemissive = 1 0.6 0.25\nemissive_strength = 0.35\n",
+        "Materials/mud.png": mud(),
+        "Materials/mud.material": "base_color = 0.1 0.055 0.028\nbase_color_texture = Materials/mud.png\nroughness = 0.35\nblend = transparent\n",
         "Sounds/rain.wav": rain(), "Sounds/thunder.wav": thunder(),
         "Sounds/step.wav": t.rush(6, 0.14, 0.05, 0.5, lambda at: min(1, at * 20) * (1 - at) ** 3),
     }

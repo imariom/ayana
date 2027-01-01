@@ -375,9 +375,10 @@ int runHeadless(const HeadlessOptions& options) {
         scripts.seedRandom(options.seed);
         const auto viewSize = [&] {
             render::Camera2D camera;
-            if (scene.mainCamera2D(camera, kViewHeight)) {
+            const math::vec4 part = scene.screenPartOf(scene.mainCamera()).pixels({kViewWidth, kViewHeight}); // a split screen's, or with bars
+            if (scene.mainCamera2D(camera, part.w)) {
                 const float ppu = camera.screenPixelsPerUnit(1.0f);
-                scripts.setViewSize({kViewWidth / ppu, kViewHeight / ppu});
+                scripts.setViewSize({part.z / ppu, part.w / ppu});
             }
         };
         viewSize();

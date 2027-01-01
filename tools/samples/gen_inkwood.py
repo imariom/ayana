@@ -309,8 +309,25 @@ def main() -> None:
         color = tuple(color) + (1,) * (4 - len(color))
         return f"  Shape2D {{ kind {kind} size {vec(*size)} color {vec(*color)} order {order} {more} }}"
 
-    def path(points, smooth=True):
-        return "points [ " + " ".join(f"{{ at {vec(x, y)} joint {'Smooth' if soft and smooth else 'Corner'} }}" for x, y, soft in points) + " ]"
+    def path(points, smooth=True):  # each: where, whether it's in a curve, and how wide the outline is there
+        return "points [ " + " ".join(f"{{ at {vec(x, y)} joint {'Smooth' if soft and smooth else 'Corner'}{f' width {wide[0]:g}' if wide else ''} }}" for x, y, soft, *wide in points) + " ]"
+
+    def fade(color, angle=-90):
+        return f"gradient Linear gradientColor {vec(*color, 1)} gradientAngle {angle}"
+
+    def tree(name, x, tall, lean, order, color=INK, scale=1.0):
+        """A bare tree: each bough a line that gets thinner to its tip."""
+        foot, boughs = height(x) - 0.25, []
+        def at(t):
+            return (lean * t * t, tall * t)
+        boughs.append([(-0.05, 0, True, 1.9), (*at(0.12), True, 1.0), (*at(0.5), True, 0.7), (*at(0.8), True, 0.36), (*at(1), True, 0)])
+        for i, t in enumerate((0.42, 0.55, 0.66, 0.77, 0.87)):
+            side, far = (1 if i % 2 else -1), tall * (0.62 - t * 0.45)
+            (bx, by), w = at(t), 0.62 - t * 0.5
+            boughs.append([(bx, by, True, w), (bx + side * far * 0.45, by + far * 0.28, True, w * 0.62), (bx + side * far * 0.8, by + far * 0.72, True, w * 0.3), (bx + side * far * 0.86, by + far * 1.05, True, 0)])
+            boughs.append([(bx + side * far * 0.45, by + far * 0.28, True, w * 0.5), (bx + side * far * 0.85, by + far * 0.3, True, w * 0.26), (bx + side * far * 1.15, by + far * 0.48, True, 0)])
+        return [s.entity(f"{name}{f' Bough {i}' if i else ''}", shape("Path", color, order, path(b) + f" closed false filled false outline 0.5 outlineColor {vec(*color, 1)}"),
+                         pos=(0, 0) if i else (x, foot), scale=(1, 1, 1) if i else (scale, scale, 1), parent=name if i else "") for i, b in enumerate(boughs)]
 
     def ground(name, left, right):
         def rock(x, way):  # a wall where the wood ends
@@ -342,14 +359,26 @@ def main() -> None:
                 top.append((x, y, False))
                 x += rng.uniform(0.6, 1.6)
         points = [(x, -14, False), (-34, -14, False)] + top
-        return s.entity(name, shape("Path", color, order, path(points)), f"  Parallax2D {{ scroll {vec(scroll, 0.9)} }}")
+        return s.entity(name, shape("Path", color, order, path(points) + " " + fade([c + (m - c) * 0.6 for c, m in zip(color, (0.78, 0.42, 0.52))])), f"  Parallax2D {{ scroll {vec(scroll, 0.9)} }}")
+
+    def gate(x):
+        """A wall of an old house, with a doorway and two windows: shapes cut out of it."""
+        foot = height(x)
+        wall = [(-2.1, -1.2, False), (2.3, -1.2, False), (2.1, 2.5, False), (1.75, 2.62, False), (1.6, 3.3, False), (1.05, 3.4, False), (0.85, 4.0, False), (0.1, 4.25, False), (-0.2, 3.9, False), (-0.9, 3.95, False), (-1.1, 3.1, False), (-1.95, 2.95, False)]
+        door = [(-0.85, -1.5, False), (0.85, -1.5, False), (0.85, 1.55, False), (0.6, 2.13, True), (0, 2.4, True), (-0.6, 2.13, True), (-0.85, 1.55, False)]
+        return [
+            s.entity("Old Wall", shape("Path", INK, -2, path(wall)), pos=(x, foot)),
+            s.entity("Doorway", shape("Path", INK, 0, path(door) + " hole true"), parent="Old Wall"),
+            s.entity("Round Window", shape("Ellipse", INK, 0, "hole true", (0.62, 0.62)), pos=(0.35, 3.2), parent="Old Wall"),
+            s.entity("Small Window", shape("Rectangle", INK, 0, "rounding 0.1 hole true", (0.34, 0.6)), pos=(-1.45, 1.9), parent="Old Wall"),
+        ]
     camera = (0, 2.2)
     rng = random.Random(12)
     things = [
         s.entity("Camera", "  CameraComponent { mode Orthographic2D viewHeight 9 pixelPerfect false bloomStrength 0.35 }",
                  f"  CameraFollow2D {{ target {s.guid('Wanderer')} offset (1 1.1) smoothing (0.25 0.35) useBounds true boundsMin {vec(START + 0.4, -5)} boundsMax {vec(END - 0.4, 12)} }}", pos=camera, tag="MainCamera"),
         s.entity("Sky", f"  SpriteRenderer {{ texture {s.asset('Textures/sky.png')} order -100 pixelsPerUnit 256 }}", scale=(3600, 10, 1), parent="Camera"),
-        s.entity("Moon", shape("Ellipse", (1, 0.95, 0.84), -90, "outline 0.02 outlineColor (1 0.88 0.7 0.75) glow 1.5", (1.5, 1.5)), pos=(4.6, 2.3), parent="Camera"),
+        s.entity("Moon", shape("Ellipse", (1, 0.97, 0.88), -90, "gradient Radial gradientColor (1 0.84 0.66 1) outline 0.02 outlineColor (1 0.88 0.7 0.75) glow 1.5", (1.5, 1.5)), pos=(4.6, 2.3), parent="Camera"),
     ]
     for i in range(26):
         x, y, size = rng.uniform(-8, 8), rng.uniform(0.8, 4.3), rng.uniform(0.05, 0.13)
@@ -361,6 +390,10 @@ def main() -> None:
         ridge("Near Wood", (0.2, 0.14, 0.27), -40, 0.7, 8, -1.3, 0.8, 4.6),
         ground("Ground", START, RAVINE), ground("Far Ground", OVER, END),
         s.entity("Track", shape("Path", INK, -2, path([(RAVINE + 0.6, height(RAVINE) - 0.35, True), ((RAVINE + OVER) / 2, 1.6, True), (OVER - 0.6, height(OVER) - 0.35, True)]) + " closed false filled false outline 0.045 outlineColor (0.2 0.14 0.27 1)")),
+        *gate(16.5),
+        # A hollow in the ground, cut out of it: the grass and the wanderer's feet follow.
+        s.entity("Hollow", shape("Path", INK, 0, path([(x, height(24 + x) - height(24) + up, soft) for x, up, soft in ((-3.4, 1.5, False), (-3, 0.12, True), (-1.5, -0.38, True), (0, -0.55, True), (1.5, -0.38, True), (3, 0.12, True), (3.4, 1.5, False))]) + " hole true"), pos=(24, height(24)), parent="Ground"),
+        *tree("Old Tree", 6.3, 4.6, -0.7, -3), *tree("Thin Tree", 28.5, 5.2, 0.9, -3), *tree("Last Tree", 58, 4.9, -1.0, -3),
         s.entity("Raft", shape("Rectangle", INK, 3, "rounding 0.17 outline 0.04 outlineColor (0.36 0.28 0.46 1)", (1.9, 0.34)), "  RigidBody2D { type Kinematic }", "  Collider2D { shape Outline }", s.script("raft"), pos=(RAVINE + 0.6, height(RAVINE) - 0.35)),
         s.entity("Wanderer", "  RigidBody2D { }", "  Collider2D { shape Capsule size (0.5 1.5) friction 0 }", "  CharacterController2D { stepHeight 0.35 }", s.script("wanderer"), pos=(-6, height(-6) + 1), tag="Player"),
         f'entity {s.guid("Figure")} {{\n  parent {s.guid("Wanderer")}\n  prefab {s.asset("Wanderer/wanderer.json")}\n  source 0000005370696e650000000000000001\n  EntityInfo {{ name "Figure" }}\n'

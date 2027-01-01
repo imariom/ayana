@@ -45,6 +45,7 @@ struct ShaderAsset {
     static constexpr usize kMaxValues = 15, kMaxTextures = 4;
     bool sprite = true, mesh = true;
     bool vertex = false, light = false; // whether it has those functions
+    bool moves = false;                 // it asks for the time, so it's another picture each frame
     bool cutout = false, shell = false;
     float margin = 0.0f;                // around a sprite, in its picture's pixels
     std::vector<ShaderSetting> settings;

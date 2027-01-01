@@ -178,3 +178,29 @@ TEST_CASE("depth of field blurs what's out of focus and keeps what's in it sharp
     CHECK(busy(focused, 64) < busy(sharp, 64) / 2);  // the far bars run together
     CHECK(edgeJump(focused) > edgeJump(sharp) * 8 / 10); // the near box's edge stays
 }
+
+TEST_CASE("lit sprites: a normal map fits a picture that shares its texture (TODO 9.10, D-458)") {
+    Stage s;
+    REQUIRE(s.ok);
+    s.camera.position = {0, 1, 6};
+    s.camera.lookAt({0, 1, 0});
+    s.world.sun = {.direction = math::normalize(vec3{-1.0f, 0, -0.4f}), .color = {1, 1, 1}, .intensity = 3.0f}; // from the right
+    // The picture's left half leans right, toward the sun, and its right half left.
+    const std::array<u8, 8> leans = {245, 128, 180, 255, 10, 128, 180, 255};
+    const auto normals = s.device->createTexture({.width = 2, .height = 1, .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled, .initialData = leans.data()});
+    render::DrawItem d = s.sprite();
+    d.spriteNormal = normals;
+    d.uvRect = d.normalRegion = {0.0f, 0.5f, 0.5f, 1.0f}; // in the white half of its texture
+    s.world.draws.push_back(d);
+    const auto left = s.at({-0.5f, 1, 0}), right = s.at({0.5f, 1, 0});
+    Picture p = s.draw();
+    MESSAGE("toward the sun ", p.bright(left[0], left[1]), ", away from it ", p.bright(right[0], right[1]));
+    CHECK(p.bright(left[0], left[1]) > p.bright(right[0], right[1]) + 150);
+    // A frame of it: its right half only.
+    s.world.draws.back().uvRect = {0.25f, 0.5f, 0.5f, 1.0f};
+    p = s.draw();
+    CHECK(std::abs(p.bright(left[0], left[1]) - p.bright(right[0], right[1])) < 20);
+    CHECK(p.bright(left[0], left[1]) < 300);
+    s.device->waitIdle();
+    s.device->destroy(normals);
+}

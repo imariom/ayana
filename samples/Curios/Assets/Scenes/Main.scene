@@ -86,3 +86,15 @@ entity 42d3c73c2597b9eb653370f5a4346983 {
   Transform { position (3.5 1.35 0) rotation (0 0.3 0 0.954) scale (0.8 0.8 0.8) }
   MeshRenderer { mesh Cube materialAsset @bf019b931e2f4cc2487faece742dd0f5 "Materials/burning.material" }
 }
+
+entity 923eb713c3f2b3a8b100f59bd0330d27 {
+  EntityInfo { name "Fire Light" }
+  Transform { position (3.5 1.95 0.45) rotation (0 0 0 1) scale (1 1 1) }
+  Light { kind Point color (1 0.5 0.2) intensity 4 range 6 shadows true }
+}
+
+entity 4a5a3cd30dde6bf0d81b6dc8699d482e {
+  EntityInfo { name "Smoke" }
+  Transform { position (3.5 1.8 0) rotation (0 0 0 1) scale (1 1 1) }
+  ParticleEmitter3D { rate 26 maxParticles 120 shape Box spawnSize (0.5 0.1 0.5) lifetime (2.5 3.5) speed (0.35 0.6) direction (0.1 1 0) spread 14 gravity (0.06 0.08 0) startColor (0.5 0.48 0.47 0.34) endColor (0.5 0.5 0.52 0) startSize 0.35 endSize 1.1 blend Alpha lit true lamps true shadow 0.7 }
+}

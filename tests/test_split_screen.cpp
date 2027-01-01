@@ -91,3 +91,86 @@ TEST_CASE("split screen: a following camera keeps its own part inside the level,
     const float x = in.world.center.x + (in.pointer.x - in.world.screen.x * 0.5f) / in.world.pixelsPerUnit;
     CHECK(std::abs(x - 5.0f) < 0.01f);
 }
+
+TEST_CASE("fixed resolution: whole steps in the middle of any window, and smaller only where it doesn't fit (TODO 9.10, D-458)") {
+    Scene s;
+    CameraComponent& c = camera(s, "Camera", {0, 0}, {1, 1}, CameraComponent::Mode::Orthographic2D);
+    CHECK(s.screenParts().empty());
+    c.resolution = {320, 180};
+    const EntityId id = s.mainCamera();
+    const auto in = [&](math::vec2 screen) { return s.screenPartOf(id).pixels(screen); };
+    CHECK(in({1920, 1080}) == math::vec4{0, 0, 1920, 1080});
+    CHECK(in({1366, 768}) == math::vec4{43, 24, 1280, 720});
+    CHECK(in({1000, 1700}) == math::vec4{20, 580, 960, 540}); // a phone held upright
+    CHECK(in({160, 200}) == math::vec4{0, 55, 160, 90});
+    // All of it is seen, whatever the window.
+    for (const math::vec2 screen : {math::vec2{1366, 768}, {1000, 1700}, {160, 200}, {333, 181}})
+        for (const float density : {1.0f, 2.0f}) {
+            const math::vec4 px = in(screen);
+            render::Camera2D flat;
+            REQUIRE(s.mainCamera2D(flat, px.w / density));
+            const math::vec4 seen = flat.visibleRect(static_cast<u32>(px.z), static_cast<u32>(px.w), density);
+            CHECK(seen.z - seen.x == doctest::Approx(20.0f));
+            CHECK(seen.w - seen.y == doctest::Approx(11.25f));
+        }
+    c.pixelPerfect = false; // as large as fits
+    CHECK(in({1366, 800}) == math::vec4{0, 16, 1366, 768});
+    c.pixelPerfect = true;
+    c.drawSmall = true;
+    CHECK(s.screenPartOf(id).drawnSize({1366, 768}) == math::vec2{320, 180});
+    CHECK(s.screenPartOf(id).drawnSize({160, 200}) == math::vec2{160, 90});
+    // In a part of a split screen: in the middle of it.
+    c.screenSize = {0.5f, 1};
+    CHECK(in({1366, 768}) == math::vec4{21, 204, 640, 360});
+    // Not for 3D, nor in a camera picture.
+    c.screenSize = {1, 1};
+    c.mode = CameraComponent::Mode::Perspective;
+    CHECK(s.screenParts().empty());
+    c.mode = CameraComponent::Mode::Orthographic2D;
+    c.drawsInto = "map.picture";
+    CHECK(s.screenParts().empty());
+}
+
+TEST_CASE("fixed resolution: the UI is on the picture or on all of the window, and the pointer finds both and the world (D-458)") {
+    Scene s;
+    CameraComponent& c = camera(s, "Camera", {0, 0}, {1, 1}, CameraComponent::Mode::Orthographic2D);
+    c.resolution = {320, 180};
+    const EntityId id = s.create("HUD"), corner = s.create("Corner", id);
+    UiCanvas canvas;
+    canvas.resolution = {320, 180};
+    s.set(id, canvas);
+    UiRect r;
+    r.anchorMin = r.anchorMax = r.pivot = {0, 0};
+    r.position = {10, 5};
+    r.size = {20, 10};
+    s.set(corner, r);
+    const math::vec2 screen{1366, 768};
+    updateUi(s, screen);
+    CHECK(s.get<UiRect>(corner)->screenRect == math::vec4{43 + 40, 24 + 20, 80, 40}); // four screen pixels for one
+    s.get<UiCanvas>(id)->insideBars = false;
+    updateUi(s, screen);
+    CHECK(s.get<UiRect>(corner)->screenRect.x < 50);
+    UiInput in;
+    in.pointer = {43, 24}; // the picture's corner
+    lookThroughPointer(s, in, screen, 1.0f);
+    REQUIRE(in.world.valid);
+    CHECK(in.world.center.x + (in.pointer.x - screen.x * 0.5f) / in.world.pixelsPerUnit == doctest::Approx(-10.0f));
+    CHECK(in.world.center.y - (in.pointer.y - screen.y * 0.5f) / in.world.pixelsPerUnit == doctest::Approx(5.625f));
+}
+
+TEST_CASE("fixed resolution: drawn small, a following camera moves in the picture's own pixels (D-458)") {
+    Scene s;
+    CameraComponent& c = camera(s, "Camera", {0, 0}, {1, 1}, CameraComponent::Mode::Orthographic2D);
+    c.resolution = {320, 180};
+    c.drawSmall = true;
+    const EntityId id = s.mainCamera(), player = s.create("Player");
+    CameraFollow2D f;
+    f.target = player;
+    s.set(id, f);
+    for (int i = 1; i < 60; ++i) {
+        s.transform(player).position.x = static_cast<float>(i) * 0.0371f;
+        updateCameraFollow(s, 1.0f / 60.0f, {1920, 1080}, 1.0f);
+        const float away = (s.transform(player).position.x - s.transform(id).position.x) * 16.0f, at = s.transform(id).position.x * 16.0f;
+        CHECK((std::abs(at - std::round(at)) < 1e-3f || std::abs(away - std::round(away)) < 1e-3f));
+    }
+}

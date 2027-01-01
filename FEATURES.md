@@ -3,7 +3,7 @@
 Every feature of Ayana in one place: what works today, and what is still to be built. **This file is the one to keep up to date**
 when a feature is added, finished or planned.
 
-Last checked against the code on 2026-12-31.
+Last checked against the code on 2027-01-01.
 
 | Looking for | Go to |
 |---|---|
@@ -31,15 +31,15 @@ Last checked against the code on 2026-12-31.
 | [Platforms and rendering base](#platforms-and-rendering-base) | 9 | 6 |
 | [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
-| [2D](#2d) | 26 | 10 |
-| [3D: picture](#3d-picture) | 16 | 6 |
+| [2D](#2d) | 26 | 7 |
+| [3D: picture](#3d-picture) | 16 | 2 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
-| [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
+| [3D: movement and effects](#3d-movement-and-effects) | 18 | 12 |
 | [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **144** | **72** |
+| **All** | **145** | **67** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -94,7 +94,7 @@ Last checked against the code on 2026-12-31.
 | Import with settings and a cache | Settings for each file, stable IDs, and import again when a file changes | D-205 | |
 | Images | PNG, JPEG, TGA, BMP, and `.hdr` skies | D-259 | |
 | Aseprite | Files used directly, with their tags as clips, updating as you save | D-282 | |
-| 3D models | glTF and GLB with textures, parts, skeletons and animations | D-242, D-243 | FBX and OBJ; morph targets (faces that change shape) |
+| 3D models | glTF and GLB with textures, parts, skeletons and animations | D-242, D-243 | FBX and OBJ |
 | Texture compression | BC7 and BC5 for 3D materials | D-266 | ASTC, for mobile |
 | Sound files | WAV, OGG, MP3 and FLAC | | |
 | Fonts | TTF and OTF, with a picker | [docs/UI.md](docs/UI.md) | Variable font styles |
@@ -106,9 +106,9 @@ Last checked against the code on 2026-12-31.
 |---|---|---|---|
 | Sprites | Sheets or free-form frames, pivots, and small images packed together by themselves | D-210, D-211 | |
 | Sorting | Named layers, and sorting by Y for top-down games | D-214 | |
-| Pixel-perfect camera | Whole-pixel scaling and snapping | D-218 | A fixed virtual resolution with bars around it |
+| Pixel-perfect camera | Whole-pixel scaling and snapping, a fixed resolution with bars, drawn small for large pixels | D-218, D-458 | |
 | Follow camera and parallax | Dead zone, bounds, zoom, shake and layers that move slower | D-218, D-219 | |
-| Tilemaps | Large maps with layers and merged collision | D-217 | Normal maps on tiles |
+| Tilemaps | Large maps with layers, merged collision and normal maps | D-217, D-458 | |
 | Isometric and hexagonal grids | Painting, collision, shadows, sorting, pathfinding and scripts on diamonds and hexagons | D-377, [Hexfield](docs/samples/hexfield.md) | Terrains that fit hexagons; heights |
 | Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376, [Two Maps](docs/samples/two-maps.md) | Zstandard; mirrored tiles' own collision shapes |
 | Terrains and area painting | Tiles pick their own edges; a painted forest makes its own tiles by rules | D-222, D-283 | |
@@ -116,7 +116,7 @@ Last checked against the code on 2026-12-31.
 | Sprites that bend | Meshes, bones and clips | D-299, [Reef](docs/samples/reef.md) | Keying a pose in the view |
 | Inverse kinematics for 2D bones | Hands and feet that reach for objects, tails that curl to a point, heads that look, from the Inspector and scripts | D-378, [Inkwood](docs/samples/inkwood.md) | |
 | Characters from Spine | Placed like prefabs: animations with events, meshes, constraints and outfits; exporting again updates the scene | D-378 | Clipping, physics constraints, a second atlas page, `.skel` files |
-| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with textures, outlines, glows, grass on their edges, collision and shadows; scripts move things along them | D-379, [Inkwood](docs/samples/inkwood.md) | Holes; lines that change width; gradients |
+| Vector shapes and spline terrain | Rectangles, ellipses, stars and curved paths, sharp at any size, with holes, gradients, textures, outlines that change width, glows, grass on their edges, collision and shadows; scripts move things along them | D-379, D-461, [Inkwood](docs/samples/inkwood.md) | |
 | Levels made by rules | Rooms with corridors, caves, noise and rules drawn as small pictures, from scripts; the same level for a seed on every platform | D-380, [Hexfield](docs/samples/hexfield.md) | In the editor; wave function collapse; 3D levels |
 | Physics | Bodies, polygon colliders, triggers, joints, forces, one-way platforms, rays and shape casts | D-187, D-212 | |
 | Character controller | Slopes, steps and moving platforms | D-215 | |
@@ -137,20 +137,20 @@ Last checked against the code on 2026-12-31.
 |---|---|---|---|
 | Materials | Textured, realistic surfaces, with see-through and cutout | D-238, D-258 | |
 | Rich surfaces | Clear coat, velvet, and light passing through wax and leaves | D-361, [Surfaces](docs/samples/surfaces.md) | |
-| Your own shaders | A few lines of Slang, with settings in the Inspector; for sprites too | D-354 | Shadows follow the mesh without its shader |
+| Your own shaders | A few lines of Slang, with settings in the Inspector; for sprites too. A mesh's shadow has the shape and the holes they give it | D-354, D-457 | |
 | Materials made of nodes | A graph that writes a shader you can read, with a live preview; for sprites too | D-374, [Curios](docs/samples/curios.md) | Groups, graphs inside graphs, a preview on each node |
-| Ready-made styles | Outline, Dissolve, Flash, Glow, Palette Swap, Toon and Rim Light | D-355 | Outlines on see-through meshes |
+| Ready-made styles | Outline, Dissolve, Flash, Glow, Palette Swap, Toon and Rim Light | D-355, D-457 | |
 | Lights and shadows | Sun, point and spot lights, all with shadows | D-247, D-248, D-260 | |
 | Sky and image lighting | A sky of colors and clouds, or a picture that lights the scene | D-255, D-259 | |
 | Global illumination | Light that bounces, and follows as things move | D-290, [Atrium](docs/samples/atrium.md) | |
 | Reflections | From probes and from the screen | D-358 | |
 | Ray-traced reflections | The whole scene, also what the camera doesn't see, traced by the graphics card; from the screen where it can't | D-385, [Gallery of Mirrors](docs/samples/gallery-of-mirrors.md) | Direct3D 12, and Vulkan on a Mac; foliage, hair and particles in them; traced shadows |
 | Fog and beams | Mist with light falling through it, on particles and hair too | D-359, D-448 | |
-| Decals | Dirt, cracks and posters on any surface | D-360 | Decals on animated characters |
+| Decals | Dirt, cracks and posters on any surface, and mud or wounds that stay on an animated character's skin | D-360, D-460 | |
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too. Looks from `.cube` files, which fade into each other. Motion blur | D-353, D-281, D-449, D-450 | |
-| Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture | D-249, D-363 | A scale that follows the frame time |
+| Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture, whose size can follow the frame time | D-249, D-363, D-459 | |
 | HD-2D | Lit pixel-art sprites in 3D scenes | D-280, [Glade](docs/samples/glade.md) | |
-| Cameras | Perspective and orthographic; a camera that draws into a texture, for monitors, portals and maps; split screen. In 2D too | D-245, D-451, D-452, [Night Watch](docs/samples/night-watch.md) | |
+| Cameras | Perspective and orthographic; a camera that draws into a texture, for monitors, portals and maps; split screen. In 2D too | D-245, D-451, D-452, [Night Watch](docs/samples/night-watch.md), [Berry Bump](docs/samples/berry-bump.md) | |
 
 ## 3D: large scenes
 
@@ -171,7 +171,8 @@ Last checked against the code on 2026-12-31.
 | Physics | Bodies, six collider shapes, triggers, rays and shape checks | D-252 | Several colliders on one body |
 | Joints | Doors, chains, lifts, springs and motors; axes locked one by one | D-364, [Contraption](docs/samples/contraption.md) | Ragdolls; two joints on one object |
 | Character controller | Walks, climbs steps and jumps | D-253, [The Lost Gate](docs/samples/lost-gate.md) | |
-| Animated characters | Blends, layers, events, state machines and root motion | D-261, D-262 | Morph targets |
+| Animated characters | Blends, layers, events, state machines and root motion | D-261, D-262 | |
+| Faces and other shapes | Morph targets, moved by clips, in the Inspector and by scripts | D-454, [Berry Bump](docs/samples/berry-bump.md) | The change itself in motion blur |
 | Feet, hands and heads | Feet on uneven ground, hands that reach, heads that look | D-263 | |
 | Motion matching | Natural starts, turns and stops | D-291, [Stroll](docs/samples/stroll.md) | A library from motion capture files |
 | Navigation | A map of where characters can walk, finding the way, and keeping out of each other's | D-264 | Links to jump across, areas that cost more, moving obstacles |
@@ -179,11 +180,11 @@ Last checked against the code on 2026-12-31.
 | Behavior trees | What a character does, as steps in a readable file: chase, search, patrol, and calls to scripts in any language | D-411, D-413 | One tree as a step of another |
 | Behavior panel | A tree as boxes to add, drag and set, and what runs shown while playing | D-412 | Folding part of a large tree |
 | Crowds | Thousands of animated characters that find their ways and keep apart | D-386, [Market Day](docs/samples/market-day.md) | Flat pictures for the furthest; steering on several threads |
-| GPU particles | Hundreds of thousands, bouncing off the scene | D-287 | Light from lamps; shadows |
+| GPU particles | Hundreds of thousands, bouncing off the scene, lit by lamps, taking and casting shadows | D-287, D-456 | |
 | Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |
 | Water and fluids | Lakes that ripple, with foam at their shores and behind what moves, and liquid that pours, fills cups and tips out | D-294, D-443, D-444, [Waterside](docs/samples/waterside.md) | Floating bodies; spray; fluids meeting models and landscapes |
-| Hair | Tens of thousands of strands | D-295, [Breeze](docs/samples/breeze.md) | Shadows on and from hair; meeting the body |
+| Hair | Tens of thousands of strands, lit by lamps, taking and casting shadows | D-295, D-456, [Breeze](docs/samples/breeze.md) | Meeting the body |
 | Cutscenes | Cameras, movement, animation, sound and events on a timeline | D-365, [Threshold](docs/samples/threshold.md) | |
 
 ## Scripting
@@ -193,7 +194,7 @@ Last checked against the code on 2026-12-31.
 | Lua, C# and C++ | One set of functions in all three, any number of scripts on an object | [docs/SCRIPTING.md](docs/SCRIPTING.md) | |
 | Compiling in the background | C# and C++ compile while you work, also when a project opens; Play waits for them. Lua needs none | D-435 | |
 | Hot reload while playing | All three languages keep their values | D-058, D-060 | C# static fields start over |
-| Input | Keyboard, mouse and gamepads, named actions, rebinding and rumble | D-181, D-182 | More than one finger on a touch screen; actions for each player |
+| Input | Keyboard, mouse and gamepads, named actions, for each of up to 4 players, rebinding and rumble | D-181, D-182, D-453 | More than one finger on a touch screen |
 | Timers, events and waiting | `wait` in Lua, `await` in C# | D-176 | |
 | Scenes and objects | Load, add and unload scenes, prefabs by path, objects that survive | D-178, D-179 | |
 | Save data | By key or by file, never half written | D-180 | |

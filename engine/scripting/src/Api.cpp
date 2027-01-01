@@ -876,6 +876,16 @@ void entity_add_path_point(Context& ctx, EntityId e, math::vec3 point, bool smoo
     if (const auto at = toPath(ctx, e, "add_path_point", point)) s->points.push_back({.at = *at, .joint = smooth ? scene::PathJoint::Smooth : scene::PathJoint::Corner});
 }
 
+float entity_path_width(Context& ctx, EntityId e, i32 index) {
+    const scene::PathPoint* p = pathPointOf(ctx, e, "path_width", index);
+    return p ? p->width : 0.0f;
+}
+
+void entity_set_path_width(Context& ctx, EntityId e, i32 index, float width) {
+    if (!finite(ctx, "set_path_width", {width})) return;
+    if (scene::PathPoint* p = pathPointOf(ctx, e, "set_path_width", index)) p->width = std::clamp(width, 0.0f, 100.0f);
+}
+
 void entity_remove_path_point(Context& ctx, EntityId e, i32 index) {
     if (const scene::PathPoint* p = pathPointOf(ctx, e, "remove_path_point", index)) {
         std::vector<scene::PathPoint>& points = ctx.scene->get<scene::Shape2D>(e)->points;
@@ -1940,46 +1950,72 @@ bool action(Context& ctx, const char* what, std::string_view name) {
     return false;
 }
 const platform::InputState* actionInput(const Context& ctx) { return inputActive(ctx) ? ctx.input : nullptr; }
+// 1 to 4, 0 for anyone; nullopt (an error) for another number.
+std::optional<int> playerOf(Context& ctx, const char* what, std::optional<i32> player) {
+    if (!player) return 0;
+    if (*player >= 1 && *player <= platform::InputActions::kPlayers) return *player;
+    ctx.fail(std::format("input.{}: players are numbered 1 to {}, not {}", what, platform::InputActions::kPlayers, *player));
+    return std::nullopt;
+}
 constexpr const char* kRebindKey = "@input."; // save data's reserved keys: the rebinds
 } // namespace
 
-float input_axis(Context& ctx, std::string_view axis) {
-    if (!action(ctx, "axis", axis)) return 0.0f;
+float input_axis(Context& ctx, std::string_view axis, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "axis", player);
+    if (!who || !action(ctx, "axis", axis)) return 0.0f;
     if (ctx.actions->kind(axis) == platform::InputActions::Kind::Vector) {
         ctx.fail(std::format("input.axis: '{}' is a vector action; read it with input.action_vector", axis));
         return 0.0f;
     }
-    return ctx.actions->axis(axis, actionInput(ctx));
+    return ctx.actions->axis(axis, actionInput(ctx), *who);
 }
 
-bool input_action_down(Context& ctx, std::string_view name) {
-    return action(ctx, "action_down", name) && ctx.actions->down(name, actionInput(ctx));
+bool input_action_down(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_down", player);
+    return who && action(ctx, "action_down", name) && ctx.actions->down(name, actionInput(ctx), *who);
 }
-bool input_action_pressed(Context& ctx, std::string_view name) {
-    return action(ctx, "action_pressed", name) && ctx.actions->pressed(name, actionInput(ctx));
+bool input_action_pressed(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_pressed", player);
+    return who && action(ctx, "action_pressed", name) && ctx.actions->pressed(name, actionInput(ctx), *who);
 }
-bool input_action_released(Context& ctx, std::string_view name) {
-    return action(ctx, "action_released", name) && ctx.actions->released(name, actionInput(ctx));
+bool input_action_released(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_released", player);
+    return who && action(ctx, "action_released", name) && ctx.actions->released(name, actionInput(ctx), *who);
 }
 
-float input_action_axis(Context& ctx, std::string_view name) {
-    if (!action(ctx, "action_axis", name)) return 0.0f;
+float input_action_axis(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_axis", player);
+    if (!who || !action(ctx, "action_axis", name)) return 0.0f;
     if (ctx.actions->kind(name) == platform::InputActions::Kind::Vector) {
         ctx.fail(std::format("input.action_axis: '{}' is a vector action; read it with input.action_vector", name));
         return 0.0f;
     }
-    return ctx.actions->axis(name, actionInput(ctx));
+    return ctx.actions->axis(name, actionInput(ctx), *who);
 }
 
-math::vec2 input_action_vector(Context& ctx, std::string_view name) {
-    if (!action(ctx, "action_vector", name)) return {};
+math::vec2 input_action_vector(Context& ctx, std::string_view name, std::optional<i32> player) {
+    const auto who = playerOf(ctx, "action_vector", player);
+    if (!who || !action(ctx, "action_vector", name)) return {};
     if (ctx.actions->kind(name) != platform::InputActions::Kind::Vector) {
         ctx.fail(std::format("input.action_vector: '{}' is a {} action; read it with input.action_axis", name,
                              platform::InputActions::kindName(*ctx.actions->kind(name))));
         return {};
     }
-    return ctx.actions->vector(name, actionInput(ctx));
+    return ctx.actions->vector(name, actionInput(ctx), *who);
 }
+
+void input_set_devices(Context& ctx, i32 player, std::string_view devices) {
+    const auto who = playerOf(ctx, "set_devices", player);
+    if (!who || !ctx.actions) return;
+    std::string error;
+    if (const auto d = platform::InputActions::devicesFrom(devices, error)) ctx.actions->setDevices(*who, *d, actionInput(ctx));
+    else ctx.fail("input.set_devices: " + error);
+}
+std::string input_devices(Context& ctx, i32 player) {
+    const auto who = playerOf(ctx, "devices", player);
+    return who && ctx.actions ? platform::InputActions::devicesText(ctx.actions->devices(*who)) : std::string();
+}
+std::string input_last_device(Context& ctx) { return inputActive(ctx) ? platform::InputActions::lastDevice(*ctx.input) : std::string(); }
 
 bool input_has_action(Context& ctx, std::string_view name) { return ctx.actions && ctx.actions->has(name); }
 
@@ -2136,6 +2172,50 @@ void entity_set_material_value(Context& ctx, EntityId e, std::string_view name, 
 void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name) {
     if (!alive(ctx, e)) return;
     if (scene::MaterialValues* v = ctx.scene->get<scene::MaterialValues>(e)) std::erase_if(v->values, [&](const scene::MaterialValue& m) { return m.name == name; });
+}
+
+namespace {
+// What its model is made of, and which of its morph targets has this name. Null, having said why, when there's none.
+const scene::Rig* morphOf(Context& ctx, EntityId e, std::string_view what, std::string_view name, usize& which) {
+    const scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(e);
+    const scene::Rig* rig = mesh && ctx.animators3D ? ctx.animators3D->rig(mesh->model) : nullptr;
+    if (!rig) return ctx.fail(std::format("{}: '{}' has no Mesh Renderer with a model", what, ctx.scene->name(e))), nullptr;
+    const auto it = std::ranges::find(rig->shapes, name, &assets::ModelShape::name);
+    if (it == rig->shapes.end()) return ctx.fail(std::format("{}: the model of '{}' has no morph target called '{}'", what, ctx.scene->name(e), name)), nullptr;
+    which = static_cast<usize>(it - rig->shapes.begin());
+    return rig;
+}
+} // namespace
+
+void entity_set_morph(Context& ctx, EntityId e, std::string_view name, float value) {
+    usize which = 0;
+    if (!alive(ctx, e) || !finite(ctx, "set_morph", {value}) || !morphOf(ctx, e, "set_morph", name, which)) return;
+    scene::MorphTargets* m = ctx.scene->get<scene::MorphTargets>(e);
+    if (!m) m = &ctx.scene->set(e, scene::MorphTargets{});
+    const auto it = std::ranges::find(m->values, name, &scene::MorphValue::name);
+    if (it == m->values.end()) m->values.push_back({std::string(name), value});
+    else it->value = value;
+}
+
+float entity_morph(Context& ctx, EntityId e, std::string_view name) {
+    usize which = 0;
+    const scene::Rig* rig = alive(ctx, e) ? morphOf(ctx, e, "morph", name, which) : nullptr;
+    if (!rig) return 0.0f;
+    if (const scene::MorphTargets* m = ctx.scene->get<scene::MorphTargets>(e); m && m->enabled)
+        if (const auto it = std::ranges::find(m->values, name, &scene::MorphValue::name); it != m->values.end()) return it->value;
+    const scene::Animator3D* a = ctx.scene->get<scene::Animator3D>(e);
+    return a && a->morphs.size() == rig->shapes.size() ? a->morphs[which] : rig->shapes[which].rest;
+}
+
+void entity_clear_morph(Context& ctx, EntityId e, std::string_view name) {
+    if (!alive(ctx, e)) return;
+    if (scene::MorphTargets* m = ctx.scene->get<scene::MorphTargets>(e)) std::erase_if(m->values, [&](const scene::MorphValue& v) { return name.empty() || v.name == name; });
+}
+
+std::string entity_morph_name(Context& ctx, EntityId e, i32 number) {
+    const scene::MeshRenderer* mesh = alive(ctx, e) ? ctx.scene->get<scene::MeshRenderer>(e) : nullptr;
+    const scene::Rig* rig = mesh && ctx.animators3D ? ctx.animators3D->rig(mesh->model) : nullptr;
+    return rig && number >= 1 && static_cast<usize>(number) <= rig->shapes.size() ? rig->shapes[static_cast<usize>(number) - 1].name : std::string();
 }
 
 namespace {

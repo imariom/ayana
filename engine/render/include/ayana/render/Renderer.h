@@ -16,6 +16,7 @@ namespace ayana::render {
 struct RenderStats {
     u32 drawCalls = 0;
     u32 triangles = 0;
+    float size3D = 1.0f;    // how large the 3D view was drawn before it was brought to full size (D-363, D-459)
     u32 meshes = 0;         // 3D meshes drawn; those that look alike share a draw call
     u32 lights = 0;         // point and spot lights that reach the view
     u32 shadowMeshes = 0;   // drawn into shadow maps, once for each one they reach
@@ -74,11 +75,13 @@ public:
     // ready to be read before and after.
     void makePicture(rhi::CommandList& cmd, rhi::TextureHandle drawn, rhi::TextureHandle picture, u32 width, u32 height);
 
-    // A split screen (D-452): each part is what a renderer with this one's output format drew, as large as its rectangle (x, y, width, height). Then the world's UI
+    // A split screen (D-452): each part is what a renderer with this one's output format drew, as large as its rectangle (x, y, width, height), or smaller:
+    // then each of its pixels is enlarged, with sharp edges (D-458). Then the world's UI
     // and its filter, over all of them. Where there's no part it's black.
     struct Part {
         rhi::TextureHandle drawn; // in the RenderTarget state, before and after
         math::vec4 pixels{};
+        math::vec2 size{}; // `drawn`'s; 0: as its rectangle
     };
     void putTogether(rhi::CommandList& cmd, const RenderWorld& world, std::span<const Part> parts, rhi::TextureHandle target, u32 width, u32 height);
 

@@ -61,7 +61,7 @@ void TileLayer::forEach(const std::function<void(i32, i32, i32)>& fn) const {
 
 bool TileLayer::operator==(const TileLayer& o) const {
     if (name != o.name || sortingLayer != o.sortingLayer || order != o.order || visible != o.visible || collision != o.collision ||
-        castsShadows != o.castsShadows || tileset != o.tileset || tileWidth != o.tileWidth || tileHeight != o.tileHeight || margin != o.margin || spacing != o.spacing || opacity != o.opacity || !(tileSize == o.tileSize) || !(tileOffset == o.tileOffset) || columns != o.columns || rows != o.rows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
+        castsShadows != o.castsShadows || tileset != o.tileset || normalMap != o.normalMap || tileWidth != o.tileWidth || tileHeight != o.tileHeight || margin != o.margin || spacing != o.spacing || opacity != o.opacity || !(tileSize == o.tileSize) || !(tileOffset == o.tileOffset) || columns != o.columns || rows != o.rows || m_size != o.m_size || m_chunks.size() != o.m_chunks.size())
         return false;
     return std::ranges::all_of(m_chunks, [&](const auto& entry) {
         const auto it = o.m_chunks.find(entry.first);

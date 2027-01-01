@@ -1,0 +1,28 @@
+{
+  "about": "Berry Bump (D-455), one game for two on one keyboard: played through with injected input: a round for one, the second player joins in the middle of it, Coral brings berries home, Teal takes the golden berry and loses what it carries to a bump, falls in the sea, and the round ends. Lua, C# and C++ must report the same.",
+  "seconds": 62,
+  "prefix": "game: ",
+  "hold": [
+    "space@0.5-0.6",
+    "enter@1.5-1.6",
+    "w@2-2.75",
+    "a@2.9-3.35",
+    "s@2.9-3.55",
+    "left@3-4.15",
+    "up@3.2-4.2",
+    "d@12-12.95",
+    "w@11.9-12.45",
+    "left_shift@13.4-13.5",
+    "d@14.2-14.5",
+    "s@14.55-14.75",
+    "a@14.9-16.6",
+    "s@15-15.6",
+    "right@16-19.4",
+    "enter@20-20.1"
+  ],
+  "watch": [
+    "Title.UiText.text",
+    "Pip Two.Transform.position"
+  ],
+  "script": "Garden"
+}

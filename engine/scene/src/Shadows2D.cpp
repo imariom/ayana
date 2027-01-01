@@ -113,7 +113,20 @@ ShadowOutline shadowOutline(const ShadowCaster2D& caster, const Collider2D* coll
     return out;
 }
 
-ShadowOutline shadowOutline(const Scene& scene, EntityId id) {
+std::vector<ShadowOutline> shadowOutlines(const ShadowCaster2D& caster, const Collider2D* collider, const math::mat4& world) {
+    if (!caster.useCollider || !collider || !collider->region) return {shadowOutline(caster, collider, world)};
+    std::vector<ShadowOutline> out;
+    Collider2D part = *collider; // with holes (D-461): the line in to each and back isn't seen, as it's inside
+    part.region = nullptr;
+    for (const std::vector<i32>& outline : collider->region->outlines) {
+        part.points.clear();
+        for (const i32 i : outline) part.points.push_back(collider->region->points[static_cast<usize>(i)]);
+        out.push_back(shadowOutline(caster, &part, world));
+    }
+    return out;
+}
+
+std::vector<ShadowOutline> shadowOutlines(const Scene& scene, EntityId id) {
     const ShadowCaster2D* caster = scene.get<ShadowCaster2D>(id);
     if (!caster) return {};
     const Collider2D* collider = scene.get<Collider2D>(id);
@@ -122,7 +135,12 @@ ShadowOutline shadowOutline(const Scene& scene, EntityId id) {
     if (collider) made = colliderAsMade(scene, id, *collider);
     else if (caster->useCollider && scene.has<Shape2D>(id)) made = colliderAsMade(scene, id, {.shape = ColliderShape2D::Outline});
     if (made && made->shape == ColliderShape2D::Outline) return {}; // a line has no inside to be dark behind
-    return shadowOutline(*caster, made ? &*made : nullptr, scene.worldMatrix(id));
+    return shadowOutlines(*caster, made ? &*made : nullptr, scene.worldMatrix(id));
+}
+
+ShadowOutline shadowOutline(const Scene& scene, EntityId id) {
+    std::vector<ShadowOutline> all = shadowOutlines(scene, id);
+    return all.empty() ? ShadowOutline{} : std::move(all[0]);
 }
 
 std::vector<ShadowOutline> gatherShadowCasters(const Scene& scene) {
@@ -130,8 +148,8 @@ std::vector<ShadowOutline> gatherShadowCasters(const Scene& scene) {
     for (const EntityId id : scene.all()) {
         if (!scene.isActiveInHierarchy(id)) continue;
         if (const ShadowCaster2D* c = scene.get<ShadowCaster2D>(id); c && c->enabled) {
-            ShadowOutline o = shadowOutline(scene, id);
-            if (o.points.size() >= 3) out.push_back(std::move(o));
+            for (ShadowOutline& o : shadowOutlines(scene, id))
+                if (o.points.size() >= 3) out.push_back(std::move(o));
         }
         if (const Tilemap* tm = scene.get<Tilemap>(id); tm && tm->enabled) {
             const math::mat4 w = scene.worldMatrix(id);

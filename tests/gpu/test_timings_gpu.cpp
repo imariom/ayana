@@ -58,6 +58,8 @@ TEST_CASE("gpu: each pass is timed by name, once asked for") {
     CHECK(t.passes[1].name == "Small");
     CHECK(t.totalMs > 0.0);
     CHECK(t.totalMs < wall); // the right unit: one frame of the twenty
+    CHECK(t.busyMs > 0.0);
+    CHECK(t.busyMs <= t.totalMs * 1.0001);
     for (const rhi::GpuPassTime& p : t.passes) {
         CHECK(p.ms >= 0.0);
         CHECK(p.ms <= t.totalMs * 1.001);
@@ -95,5 +97,25 @@ TEST_CASE("gpu: memory counts what textures and buffers take") {
     const rhi::GpuMemory after = device->memory();
     CHECK(after.textureBytes == before.textureBytes);
     CHECK(after.bufferBytes == before.bufferBytes);
+    device->waitIdle();
+}
+
+TEST_CASE("gpu: frames are timed for who asks in each one, and no longer (D-459)") {
+    const rhi::BackendInfo* backend = rhi::findBackend();
+    if (!backend) return;
+    const auto device = rhi::createDevice(*backend);
+    REQUIRE(device);
+    if (!device->timingsSupported()) return;
+    const auto target = [&](u32 size) { return device->createTexture({.width = size, .height = size, .format = rhi::Format::BGRA8Unorm, .usage = rhi::TextureUsage::RenderTarget, .debugName = "Target"}); };
+    const rhi::TextureHandle large = target(1024), small = target(64);
+    for (int i = 0; i < 12; ++i) {
+        device->setTimings(false); // as the editor says while its Profiler is closed
+        device->timeNextFrames();
+        frames(*device, 1, large, small);
+    }
+    CHECK(device->gpuTimes().frame == device->frameNumber() - rhi::kMaxFramesInFlight);
+    CHECK(device->gpuTimes().busyMs > 0.0);
+    frames(*device, 30, large, small);
+    CHECK(device->gpuTimes().frame < device->frameNumber() - 15);
     device->waitIdle();
 }

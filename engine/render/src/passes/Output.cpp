@@ -172,7 +172,7 @@ void Output::addParts(PassList& passes, std::span<const Renderer::Part> parts, r
     });
     struct Placed {
         rhi::DescriptorSetHandle set;
-        vec4 at;
+        vec4 at, size;
     };
     std::vector<Placed> placed;
     std::vector<rhi::TextureHandle> reads;
@@ -181,12 +181,12 @@ void Output::addParts(PassList& passes, std::span<const Renderer::Part> parts, r
         if (known == m_partSets.end()) known = m_partSets.insert(m_partSets.end(), {p.drawn, m_ctx.textureSet(p.drawn, m_ctx.linearClamp)});
         passes.keep(p.drawn, rhi::ResourceState::RenderTarget);
         reads.push_back(p.drawn);
-        placed.push_back({known->second, p.pixels});
+        placed.push_back({known->second, p.pixels, p.size.x > 0.0f ? vec4{p.size.x / p.pixels.z, p.size.y / p.pixels.w, 0, 0} : vec4{1, 1, 0, 0}});
     }
     passes.add({.name = "Parts", .reads = std::move(reads), .color = {target, rhi::LoadOp::Clear}, .width = width, .height = height, .record = [this, placed = std::move(placed)](rhi::CommandList& cmd) {
         cmd.setPipeline(m_part);
         for (const Placed& p : placed) {
-            const u32 offsets[] = {m_ctx.uniforms(FilterUniforms{p.at, {}, {}})};
+            const u32 offsets[] = {m_ctx.uniforms(FilterUniforms{p.at, p.size, {}})};
             cmd.setViewport({p.at.x, p.at.y, p.at.z, p.at.w, 0, 1});
             cmd.setScissor({static_cast<i32>(p.at.x), static_cast<i32>(p.at.y), static_cast<u32>(p.at.z), static_cast<u32>(p.at.w)});
             cmd.bindDescriptorSet(0, p.set);

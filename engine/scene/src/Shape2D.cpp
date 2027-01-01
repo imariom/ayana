@@ -78,14 +78,15 @@ using Corner = SpriteShape::Corner;
 // A strip along points, from `inner` to `outer` to its right (outside a shape that goes counter-clockwise). Its corners meet at half
 // the turn, so that nothing is covered twice. `tile`: units along it for each time its picture repeats, 0: none. `ends`: how far it
 // goes past an open one's ends, for round ones.
-void strip(std::vector<Corner>& out, std::span<const vec2> p, bool closed, float inner, float outer, float tile, float ends) {
+// `halves`: for a line, half its width at each point, which comes on top of `inner` and `outer` and goes along in `uv`.
+void strip(std::vector<Corner>& out, std::span<const vec2> p, bool closed, float inner, float outer, float tile, float ends, std::span<const float> halves = {}) {
     const usize n = p.size();
     if (n < 2) return;
     const usize pieces = closed ? n : n - 1;
     const auto way = [&](usize i) { return unit(p[(i + 1) % n] - p[i % n], {1.0f, 0.0f}); };
     struct Side {
         vec2 in, out;
-        float along;
+        float along, half;
     };
     std::vector<Side> sides;
     float along = 0.0f;
@@ -97,20 +98,23 @@ void strip(std::vector<Corner>& out, std::span<const vec2> p, bool closed, float
         const vec2 normal{half.y, -half.x};
         // As far as it takes for both sides to stay this wide, but no spike at a sharp corner.
         const float longer = 1.0f / std::max(0.25f, half.x * before.x + half.y * before.y);
-        sides.push_back({p[at] + normal * (inner * longer), p[at] + normal * (outer * longer), along});
+        const float wide = halves.empty() ? 0.0f : halves[at];
+        sides.push_back({p[at] + normal * ((inner - wide) * longer), p[at] + normal * ((outer + wide) * longer), along, wide});
         along += length(p[(at + 1) % n] - p[at]);
     }
-    const float t = tile > 0.0f ? 1.0f / tile : 0.0f;
+    const float t = tile > 0.0f && halves.empty() ? 1.0f / tile : 0.0f;
     const auto quad = [&](const Side& a, const Side& b, float pastA, float pastB) {
-        const Corner a0{a.in, {inner, pastA}, {a.along * t, 1.0f}}, a1{a.out, {outer, pastA}, {a.along * t, 0.0f}};
-        const Corner b0{b.in, {inner, pastB}, {b.along * t, 1.0f}}, b1{b.out, {outer, pastB}, {b.along * t, 0.0f}};
+        const auto uv = [&](const Side& s, float v) { return halves.empty() ? vec2{s.along * t, v} : vec2{s.half, tile}; };
+        const Corner a0{a.in, {inner - a.half, pastA}, uv(a, 1.0f)}, a1{a.out, {outer + a.half, pastA}, uv(a, 0.0f)};
+        const Corner b0{b.in, {inner - b.half, pastB}, uv(b, 1.0f)}, b1{b.out, {outer + b.half, pastB}, uv(b, 0.0f)};
         out.insert(out.end(), {a0, a1, b1, a0, b1, b0});
     };
     for (usize i = 0; i < pieces; ++i) quad(sides[i], sides[i + 1], 0.0f, 0.0f);
     if (closed || ends <= 0.0f) return;
-    const vec2 back = way(0) * -ends, on = way(n - 2) * ends;
-    quad({sides.front().in + back, sides.front().out + back, 0.0f}, sides.front(), ends, 0.0f);
-    quad(sides.back(), {sides.back().in + on, sides.back().out + on, along}, 0.0f, ends);
+    const float first = ends + sides.front().half, last = ends + sides.back().half;
+    const vec2 back = way(0) * -first, on = way(n - 2) * last;
+    quad({sides.front().in + back, sides.front().out + back, 0.0f, sides.front().half}, sides.front(), first, 0.0f);
+    quad(sides.back(), {sides.back().in + on, sides.back().out + on, along, sides.back().half}, 0.0f, last);
 }
 
 bool faces(vec2 normal, const PathEdge& e) {
@@ -165,6 +169,8 @@ int addPathPoint(std::vector<PathPoint>& points, bool closed, vec2 p) {
     }
     const usize j = (piece + 1) % n;
     PathPoint made;
+    const float eased = load(piece) ? t * t * (3.0f - 2.0f * t) : t; // as wide as the outline is there
+    made.width = points[piece].width + (points[j].width - points[piece].width) * eased;
     if (!load(piece)) {
         made.at = a + (d - a) * t;
     } else { // cut in two where it is: both parts together are the same curve
@@ -197,6 +203,11 @@ Collider2D colliderAsMade(const Scene& scene, EntityId id, const Collider2D& col
     const mat4 w = scene.worldMatrix(id);
     const float scale = std::max(length(w.cols[0].xyz()), length(w.cols[1].xyz()));
     if (!s || !(scale > 0.0f)) return c;
+    if (const auto region = shapeRegion(scene, id, 0.01f / scale, true)) { // with holes (D-461)
+        c.shape = ColliderShape2D::Polygon;
+        c.region = region;
+        return c;
+    }
     const float other = std::min(length(w.cols[0].xyz()), length(w.cols[1].xyz()));
     if (s->kind == ShapeKind::Ellipse && s->filled && s->size.x != 0.0f && std::abs(s->size.x) == std::abs(s->size.y) && scale - other < scale * 1e-3f) {
         c.shape = ColliderShape2D::Circle; // round, so that it rolls
@@ -205,21 +216,30 @@ Collider2D colliderAsMade(const Scene& scene, EntityId id, const Collider2D& col
     }
     const bool closes = shapeCloses(*s);
     const float apart = 0.03f / scale; // physics takes no corners closer than a centimeter
-    for (const vec2 p : shapeEdge(*s, 0.01f / scale))
-        if (c.points.empty() || length(p - c.points.back()) >= apart) c.points.push_back(p);
-    while (closes && c.points.size() > 3 && length(c.points.front() - c.points.back()) < apart) c.points.pop_back();
+    std::vector<float> widths;
+    const std::vector<vec2> edge = shapeEdge(*s, 0.01f / scale, &widths);
+    for (usize i = 0; i < edge.size(); ++i)
+        if (c.points.empty() || length(edge[i] - c.points.back()) >= apart) c.points.push_back(edge[i]), c.radii.push_back(i < widths.size() ? widths[i] : 1.0f);
+    while (closes && c.points.size() > 3 && length(c.points.front() - c.points.back()) < apart) c.points.pop_back(), c.radii.pop_back();
     if (closes && s->filled) {
         c.shape = ColliderShape2D::Polygon;
+        c.radii.clear();
         return c;
     }
-    if (closes && !c.points.empty()) c.points.push_back(c.points.front());
+    if (closes && !c.points.empty()) c.points.push_back(c.points.front()), c.radii.push_back(c.radii.front());
     c.radius = std::max(0.02f / scale, s->outline * 0.5f);
+    if (widths.empty()) c.radii.clear();
+    for (float& r : c.radii) r = std::max(0.02f / scale, s->outline * 0.5f * r);
     return c;
 }
 
-std::vector<vec2> pathLine(std::span<const PathPoint> points, bool closed, float tolerance) {
+std::vector<vec2> pathLine(std::span<const PathPoint> points, bool closed, float tolerance, std::vector<float>* widths) {
     const usize n = points.size();
     std::vector<vec2> out;
+    std::vector<float> wide;
+    const bool varies = widths && std::ranges::any_of(points, [](const PathPoint& p) { return p.width != 1.0f; });
+    const auto width = [&](usize i) { return std::isfinite(points[i].width) ? std::clamp(points[i].width, 0.0f, 100.0f) : 1.0f; };
+    if (widths) widths->clear();
     if (n == 0 || !std::ranges::all_of(points, [](const PathPoint& p) { return finite(p.at) && finite(p.handleIn) && finite(p.handleOut); })) return out;
     if (n == 1) return {points[0].at};
     closed = closed && n >= 3;
@@ -234,6 +254,7 @@ std::vector<vec2> pathLine(std::span<const PathPoint> points, bool closed, float
         const usize j = (i + 1) % n;
         const vec2 a = points[i].at, d = points[j].at, h1 = handle(i, true), h2 = handle(j, false);
         out.push_back(a);
+        wide.push_back(width(i));
         if (h1 == vec2{} && h2 == vec2{}) continue;
         const vec2 b = a + h1, c = d + h2;
         // A curve is off its lines by at most an eighth of its bend times the square of a line's part of it.
@@ -242,20 +263,30 @@ std::vector<vec2> pathLine(std::span<const PathPoint> points, bool closed, float
         for (usize k = 1; k < steps; ++k) {
             const float t = static_cast<float>(k) / static_cast<float>(steps), s = 1.0f - t;
             out.push_back(a * (s * s * s) + b * (3.0f * s * s * t) + c * (3.0f * s * t * t) + d * (t * t * t));
+            wide.push_back(width(i) + (width(j) - width(i)) * (t * t * (3.0f - 2.0f * t))); // without a bend at the points, as the curve
         }
     }
-    if (!closed) out.push_back(points[n - 1].at);
-    return withoutRepeats(std::move(out), closed);
+    if (!closed) out.push_back(points[n - 1].at), wide.push_back(width(n - 1));
+    if (!varies) return withoutRepeats(std::move(out), closed);
+    std::vector<vec2> kept;
+    for (usize i = 0; i < out.size(); ++i)
+        if (kept.empty() || length(out[i] - kept.back()) > 1e-6f) kept.push_back(out[i]), widths->push_back(wide[i]);
+    while (closed && kept.size() > 1 && length(kept.front() - kept.back()) <= 1e-6f) kept.pop_back(), widths->pop_back();
+    return kept;
 }
 
 bool shapeCloses(const Shape2D& s) { return s.kind != ShapeKind::Path || (s.closed && s.points.size() >= 3); }
 
-std::vector<vec2> shapeEdge(const Shape2D& s, float tolerance) {
+std::vector<vec2> shapeEdge(const Shape2D& s, float tolerance, std::vector<float>* widths) {
+    if (widths) widths->clear();
     if (s.kind == ShapeKind::Path) {
         const bool closes = shapeCloses(s);
-        std::vector<vec2> p = pathLine(s.points, closes, tolerance);
+        std::vector<vec2> p = pathLine(s.points, closes, tolerance, widths);
         if (p.size() < (closes ? 3u : 2u)) return {};
-        if (closes && areaOf(p) < 0.0) std::ranges::reverse(p);
+        if (closes && areaOf(p) < 0.0) {
+            std::ranges::reverse(p);
+            if (widths) std::ranges::reverse(*widths);
+        }
         return p;
     }
     const vec2 half{std::abs(s.size.x) * 0.5f, std::abs(s.size.y) * 0.5f};
@@ -355,7 +386,10 @@ std::optional<vec4> shapeBounds(const Shape2D& s) {
         for (const vec2 p : shapeEdge(s, 0.05f)) b = {std::min(b.x, p.x), std::min(b.y, p.y), std::max(b.z, p.x), std::max(b.w, p.y)};
         if (b.x > b.z) return std::nullopt;
     }
-    float more = std::max(0.0f, s.outline) * 0.5f + std::max(0.0f, s.glow);
+    float widest = 1.0f;
+    if (s.kind == ShapeKind::Path)
+        for (const PathPoint& p : s.points) widest = std::max(widest, std::isfinite(p.width) ? std::min(p.width, 100.0f) : 1.0f);
+    float more = std::max(0.0f, s.outline) * 0.5f * widest + std::max(0.0f, s.glow);
     if (s.kind == ShapeKind::Path)
         for (const PathEdge& e : s.edges) more = std::max(more, std::abs(e.offset) + std::abs(e.height) * 0.5f);
     return vec4{b.x - more, b.y - more, b.z + more, b.w + more};
@@ -407,12 +441,13 @@ float pathNearest(std::span<const vec2> line, bool closed, vec2 p) {
     return where;
 }
 
-std::shared_ptr<const ShapeMesh> shapeMesh(const Shape2D& s, float tolerance, std::span<const float> aspects) {
-    // In steps of twice as fine, so that zooming slowly doesn't make it again each frame.
-    tolerance = std::exp2(std::floor(std::log2(std::clamp(tolerance, 1e-6f, 1e3f))));
+float shapeTolerance(float tolerance) { return std::exp2(std::floor(std::log2(std::clamp(tolerance, 1e-6f, 1e3f)))); }
+
+std::shared_ptr<const ShapeMesh> shapeMesh(const Shape2D& s, float tolerance, std::span<const float> aspects, std::shared_ptr<const ShapeRegion> region) {
+    tolerance = shapeTolerance(tolerance);
     if (const ShapeMesh* m = s.mesh.get();
         m && m->tolerance == tolerance && m->closed == s.closed && m->filled == s.filled && m->outlineWidth == s.outline && m->glow == s.glow &&
-        m->textureSize == s.textureSize && m->points == s.points && m->edges == s.edges && std::ranges::equal(m->aspects, aspects))
+        m->textureSize == s.textureSize && m->region == region && m->points == s.points && m->edges == s.edges && std::ranges::equal(m->aspects, aspects))
         return s.mesh;
     auto made = std::make_shared<ShapeMesh>();
     made->tolerance = tolerance;
@@ -424,9 +459,15 @@ std::shared_ptr<const ShapeMesh> shapeMesh(const Shape2D& s, float tolerance, st
     made->points = s.points;
     made->edges = s.edges;
     made->aspects.assign(aspects.begin(), aspects.end());
+    made->region = region;
     s.mesh = made;
-    const std::vector<vec2> edge = shapeEdge(s, tolerance);
-    if (edge.size() < 2) return made;
+    std::vector<float> widths;
+    std::vector<std::vector<vec2>> edgesOf; // one, or what its holes leave
+    if (region) edgesOf = region->rings;
+    else edgesOf.push_back(shapeEdge(s, tolerance, &widths));
+    if (edgesOf.empty() || edgesOf[0].size() < 2) return made;
+    made->box = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
+    for (const vec2 p : region ? region->from[0] : edgesOf[0]) made->box = {std::min(made->box.x, p.x), std::min(made->box.y, p.y), std::max(made->box.z, p.x), std::max(made->box.w, p.y)};
     const bool closes = shapeCloses(s);
     const float soft = tolerance * 64.0f; // room past the edge for it to fade out over a pixel, in a view of 250 pixels too
     const auto add = [&](std::vector<Corner>&& corners, i32 of, bool outline) {
@@ -437,17 +478,23 @@ std::shared_ptr<const ShapeMesh> shapeMesh(const Shape2D& s, float tolerance, st
         std::vector<Corner> c;
         const vec2 tile{1.0f / std::max(0.001f, s.textureSize.x), 1.0f / std::max(0.001f, s.textureSize.y)};
         const auto put = [&](vec2 at, float out) { c.push_back({at, {out, 0.0f}, {at.x * tile.x, -at.y * tile.y}}); };
-        for (const i32 i : triangulate(edge)) put(edge[static_cast<usize>(i)], -1.0f);
+        if (region) {
+            for (const i32 i : region->triangles) put(region->points[static_cast<usize>(i)], -1.0f);
+        } else {
+            for (const i32 i : triangulate(edgesOf[0])) put(edgesOf[0][static_cast<usize>(i)], -1.0f);
+        }
         std::vector<Corner> rim;
-        strip(rim, edge, true, 0.0f, width > 0.0f ? soft : std::max(soft, glow), 0.0f, 0.0f);
+        for (const std::vector<vec2>& edge : edgesOf) strip(rim, edge, true, 0.0f, width > 0.0f ? soft : std::max(soft, glow), 0.0f, 0.0f);
         for (const Corner& r : rim) put(r.at, r.across.x);
         add(std::move(c), -1, false);
     }
-    for (usize i = 0; i < s.edges.size(); ++i) {
+    for (usize i = 0; i < s.edges.size() && s.kind == ShapeKind::Path; ++i) {
         const PathEdge& e = s.edges[i];
         if (e.texture.empty() || !(e.height > 0.0f) || !std::isfinite(e.from) || !std::isfinite(e.to) || !std::isfinite(e.offset)) continue;
         const float aspect = i < aspects.size() && aspects[i] > 0.0f ? aspects[i] : 1.0f;
         // The path's left faces out on an open one that's drawn from left to right, the ground's way; a closed one goes counter-clockwise.
+        std::vector<Corner> c;
+        for (const std::vector<vec2>& edge : edgesOf) {
         const usize n = edge.size(), pieces = closes ? n : n - 1;
         const auto shown = [&](usize k) {
             const vec2 way = edge[(k + 1) % n] - edge[k % n];
@@ -455,7 +502,6 @@ std::shared_ptr<const ShapeMesh> shapeMesh(const Shape2D& s, float tolerance, st
         };
         const float side = closes ? 1.0f : -1.0f;
         const float a = side * (e.offset - e.height * 0.5f), b = side * (e.offset + e.height * 0.5f);
-        std::vector<Corner> c;
         usize start = 0;
         bool all = closes;
         for (usize k = 0; k < pieces && all; ++k) all = shown(k);
@@ -474,13 +520,18 @@ std::shared_ptr<const ShapeMesh> shapeMesh(const Shape2D& s, float tolerance, st
                 else strip(c, run, false, a, b, e.height * aspect, 0.0f);
             }
         }
+        }
         for (Corner& corner : c) corner.across = {-1.0f, 0.0f}; // all of it: its picture says where it ends
         add(std::move(c), static_cast<i32>(i), false);
     }
     if (width > 0.0f) {
         std::vector<Corner> c;
-        const float reach = width * 0.5f + std::max(soft, glow);
-        strip(c, edge, closes, -reach, reach, 0.0f, reach);
+        const float reach = std::max(soft, glow);
+        for (const std::vector<vec2>& edge : edgesOf) {
+            std::vector<float> halves(edge.size(), width * 0.5f);
+            for (usize i = 0; i < widths.size(); ++i) halves[i] *= widths[i];
+            strip(c, edge, closes, -reach, reach, widths.empty() ? 0.0f : 1.0f, reach, halves); // its `uv`: half its width, and whether that changes
+        }
         add(std::move(c), -1, true);
     }
     return made;

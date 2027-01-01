@@ -85,7 +85,7 @@ Its other scenes (File > Open Scene, or double-click one in Assets):
 
 * **Scenes/Physics.scene:** the platformer's player walks past a one-way plank, a moving platform over a pit, a
   zone with its own gravity, and a fast ball fired at a thin moving wall.
-* **Scenes/Effects.scene:** each particle preset, a lamp casting shadows from crates, a moving box and the
+* **Scenes/Effects.scene:** a 320 x 180 picture with each particle preset, tiles with relief, a lamp casting shadows from crates, a moving box and the
   player, an explosion on **E**, and water that mirrors what stands beside it.
 * **Scenes/Showcase3D.scene:** the 3D side: a PBR cube and sphere and glTF models. The scripting API is documented in [docs/SCRIPTING.md](docs/SCRIPTING.md); the C#
 API reference is [docs/api/csharp.md](docs/api/csharp.md).
@@ -299,6 +299,7 @@ samples/Reef      kelp and fish that bend on their bones: Sprite Skins played by
 samples/emberwood the default sample: a top-down action RPG in C#
 samples/PlatformerCS  the platformer with its gameplay in C#
 samples/MeadowDash    a three-level platformer written in Lua, C# and C++ (export one with tools/samples/)
+samples/BerryBump     a game for two on a split screen, in Lua, C# and C++; the creatures' faces and bodies are morph targets (docs/samples/berry-bump.md)
 tools/            generators for the sample art, sounds and models
 tests/            doctest unit tests, GPU and smoke tests, scripted editor checks, perf budgets
 docs/             ARCHITECTURE, DECISIONS, ROADMAP, SCRIPTING, STYLE (code), milestones/, design/

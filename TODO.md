@@ -1085,64 +1085,64 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: motion for the blur; the look as tiles in one texture
 
-- [ ] **9.6 A camera into a texture, split screen, input for each player** `[2D]` `[3D]` `[M]`
+- [x] **9.6 A camera into a texture, split screen, input for each player** `[2D]` `[3D]` `[M]`
   - Why: security screens, portals, minimaps, and two players on one screen
-  - Current state: a camera draws into a Camera Picture, which materials, sprites and UI show (D-451); cameras share the screen (D-452)
+  - Current state: a camera draws into a Camera Picture, which materials, sprites and UI show (D-451); cameras share the screen (D-452); actions are read for each player (D-453)
   - [x] a. A camera into a texture (D-451)
   - [x] b. Split screen (D-452)
-  - [ ] c. Input for each player
+  - [x] c. Input for each player (D-453)
   - Done when: a screen in the world shows another camera, and two players play with two gamepads, each in half the window
   - Depends on: none
   - Approach: several views in one frame
 
-- [ ] **9.7 Morph targets** `[3D]` `[M]`
+- [x] **9.7 Morph targets** `[3D]` `[M]`
   - Why: faces that talk, blink and feel
-  - Current state: skeletons only (D-242, D-261)
+  - Current state: a glTF face changes shape from its clips, the Inspector and scripts (D-454). Berry Bump, a split-screen game for two in Lua, C# and C++, shows it with 9.6 (D-455)
   - Done when: a glTF face changes shape from its clip, the Inspector and a script
   - Depends on: none
-  - Approach: to be planned
+  - Approach: a vertex buffer for each changed object, written when its shape changes
 
-- [ ] **9.8 Hair and particle shadows, particles lit by lamps** `[3D]` `[M]`
+- [x] **9.8 Hair and particle shadows, particles lit by lamps** `[3D]` `[M]`
   - Why: hair and smoke belong to the scene
-  - Current state: neither casts or takes shadows (D-287, D-295)
+  - Current state: lamps light both, and both take and cast shadows, each with its own setting (D-456). Breeze, Curios and Rubble show it
   - Done when: smoke is lit by a lamp and shades the floor, and hair shades a face
   - Depends on: 9.4
   - Approach: the lights' lists and shadow maps
 
-- [ ] **9.9 Shadows of custom shaders, outlines on see-through meshes** `[3D]` `[S]`
+- [x] **9.9 Shadows of custom shaders, outlines on see-through meshes** `[3D]` `[S]`
   - Why: no visible errors
-  - Current state: shadows follow the mesh without its shader (D-354, D-355)
+  - Current state: shadows and the pass before the picture have the shader's shape and holes, and a see-through mesh has its outline (D-457)
   - Done when: a mesh that its shader bends has a bent shadow, and glass has an outline
   - Depends on: none
   - Approach: the shader's vertex part in the shadow pass
 
-- [ ] **9.10 Normal maps on tiles, a fixed resolution with bars** `[2D]` `[S]`
+- [x] **9.10 Normal maps on tiles, a fixed resolution with bars** `[2D]` `[S]`
   - Why: better light on tilemaps, and cleaner pixel art
-  - Current state: D-217, D-218, D-278
+  - Current state: a tilemap and its layers have a normal map, and a 2D camera a Resolution with bars, which can be drawn small too (D-458). The Sandbox's Effects scene shows both
   - Done when: a lamp shows a tile's relief, and a 320 x 180 game has bars on any window
   - Depends on: none
-  - Approach: to be planned
+  - Approach: the sprites' normal pass; a part of the screen, as split screen has
 
-- [ ] **9.11 A resolution that follows the frame time** `[3D]` `[S]`
+- [x] **9.11 A resolution that follows the frame time** `[3D]` `[S]`
   - Why: steady speed
-  - Current state: 3D Size is set by hand (D-363)
+  - Current state: Post Processing has a Target FPS, and a Smallest Size (D-459). Key 5 in the Atrium sample shows it
   - Done when: a heavy scene holds its frame time by drawing smaller, and goes back
   - Depends on: none
   - Approach: the GPU's own timings
 
-- [ ] **9.12 Decals on animated characters** `[3D]` `[M]`
+- [x] **9.12 Decals on animated characters** `[3D]` `[M]`
   - Why: mud, wounds and wet clothes
-  - Current state: decals leave characters out (D-360)
+  - Current state: a decal under a character is On Character: it stays on the skin and bends with it (D-460). Mud does so in the Lookout sample
   - Done when: a decal stays on a character's arm as it moves
   - Depends on: none
-  - Approach: to be planned
+  - Approach: the decal lies on the skin as the model was made, which each vertex passes on
 
-- [ ] **9.13 2D shapes: holes, gradients, lines that change width** `[2D]` `[M]`
+- [x] **9.13 2D shapes: holes, gradients, lines that change width** `[2D]` `[M]`
   - Why: more varied vector art
-  - Current state: Shape 2D (D-379)
+  - Current state: a shape under another can cut a hole in it, colors go from one to another, and an outline has a width at each point (D-461). Inkwood shows all three
   - Done when: each shows in the Inspector, and collision follows the holes
   - Depends on: none
-  - Approach: to be planned
+  - Approach: holes are shapes of their own, cut out on the CPU; drawing, physics and shadows take what's left
 
 - [ ] **9.14 Cloth from a model's own mesh, and tearing** `[3D]` `[L]`
   - Why: real clothes

@@ -39,8 +39,7 @@ void updateCameraFollow(Scene& scene, float dt, vec2 wholeScreen, float density)
     for (const EntityId id : ids) {
         CameraFollow2D& f = *scene.get<CameraFollow2D>(id);
         render::Camera2D camera;
-        const math::vec4 part = scene.screenPartOf(id).pixels(wholeScreen); // D-452
-        const vec2 screenPixels{part.z, part.w};
+        const vec2 screenPixels = scene.screenPartOf(id).drawnSize(wholeScreen); // D-452; large pixels when it's drawn small (D-458)
         if (!scene.camera2D(id, camera, screenPixels.y / density)) {
             if (!f.started) log::warn("'{}' has a Camera Follow 2D, which needs a Camera in Orthographic 2D mode", scene.name(id));
             f.started = true;

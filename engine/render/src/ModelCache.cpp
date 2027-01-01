@@ -95,6 +95,7 @@ void ModelCache::addPart(CachedModel& out, const assets::ModelData& model, const
         out.virtualTriangles += mesh.clusters->sourceTriangles;
     }
     part.index = mesh.material;
+    part.morph = MeshMorph::of(mesh);
     part.material.baseColor = src.baseColor.xyz();
     part.material.metallic = src.metallic;
     part.material.roughness = src.roughness;
@@ -122,6 +123,7 @@ void ModelCache::finish(const std::string& path, CachedModel& out, Imports::Resu
     out.nodes = std::move(model->nodes);
     out.joints = std::move(model->joints);
     out.clips.clear();
+    out.shapes = std::move(model->shapes);
     for (const assets::ModelClip& c : model->clips) out.clips.push_back(c.name);
     out.boundsMin = model->boundsMin;
     out.boundsMax = model->boundsMax;
@@ -140,6 +142,7 @@ void ModelCache::finishParts(const std::string& path, Parts& out, Imports::Resul
         CachedModel& m = out.models[model->nodes[static_cast<usize>(mesh.node)].name];
         if (m.parts.empty()) {
             m.materials = model->materials;
+            m.shapes = model->shapes;
             m.revision = ++m_loads;
             m.boundsMin = m.boundsMax = mesh.vertices.front().position;
         }

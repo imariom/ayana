@@ -2,6 +2,7 @@
 
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
+#include "ayana/render/SteadySize.h"
 
 #include "passes/Post.h"
 #include "passes/Scene2D.h"
@@ -20,6 +21,7 @@ struct Renderer::Impl {
     Bloom bloom;
     Shafts shafts;
     Output output;
+    SteadySize steady;
     SceneTarget scene, small; // `small`: what a 3D view is drawn into when it's upscaled (D-363)
 
     Impl(rhi::Device& device, rhi::Format format, std::function<void()> made = {})
@@ -126,8 +128,16 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     Impl& r = *m_impl;
     r.ensureTarget(r.scene, width, height);
     const bool upscales = world.post.upscales();
+    float scale = std::clamp(world.post.scale, 0.5f, 1.0f);
+    if (world.post.frameRate > 0.0f) { // D-459
+        rhi::Device& device = r.ctx.device;
+        device.timeNextFrames();
+        const rhi::GpuFrameTimes& t = device.gpuTimes();
+        scale = r.steady.next(world.post.frameRate, scale, world.post.smallest, t.frame, t.busyMs, device.frameNumber());
+    } else {
+        r.steady = {};
+    }
     if (upscales) {
-        const float scale = std::clamp(world.post.scale, 0.5f, 1.0f);
         const auto part = [&](u32 of) { return std::max(1u, static_cast<u32>(std::lround(static_cast<float>(of) * scale))); };
         r.ensureTarget(r.small, part(width), part(height));
     } else {
@@ -137,6 +147,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     r.ctx.time = world.time;
     r.scene3D.updateReflections(cmd, world, camera, r.bloom, r.shafts); // D-358
     r.ctx.stats = {}; // of the view alone
+    r.ctx.stats.size3D = upscales ? scale : 1.0f;
     PassList passes;
     const rhi::TextureHandle shown = target;
     if (world.colorFilter) target = r.output.beforeFilter(width, height); // D-382

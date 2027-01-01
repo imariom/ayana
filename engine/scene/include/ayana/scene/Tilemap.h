@@ -63,6 +63,8 @@ public:
     float opacity = 1.0f;
     AYANA_FIELD(Asset = Texture, Tooltip = "This layer's own; empty is the tilemap's")
     std::string tileset; // texture asset path, with the grid below (D-217)
+    AYANA_FIELD(Asset = Texture, DisplayName = "Normal Map", Tooltip = "2D lighting: which way each pixel of this layer's own tileset faces, laid out as it is")
+    std::string normalMap; // D-458
     i32 columns = 8;
     i32 rows = 4;
     // For a picture with gaps (D-376), in pixels. Without a tile size, columns and rows divide the whole picture.
@@ -162,6 +164,8 @@ struct Tilemap {
     bool enabled = true;
     AYANA_FIELD(Asset = Texture)
     std::string tileset;          // texture asset path
+    AYANA_FIELD(Advanced, Asset = Texture, DisplayName = "Normal Map", Tooltip = "2D lighting: which way each pixel of the tileset faces, laid out as it is. Its import settings say it holds a normal map")
+    std::string normalMap;        // D-458
     i32 columns = 8;
     i32 rows = 4;
     AYANA_FIELD(Tooltip = "The shape of a cell. Hexagonal has a point on top, Hexagonal Flat a side")
@@ -177,6 +181,7 @@ struct Tilemap {
         return activeLayer >= 0 && activeLayer < static_cast<i32>(layers.size()) ? &layers[static_cast<usize>(activeLayer)]
                                                                                  : nullptr;
     }
+    const std::string& normalMapOf(const TileLayer& layer) const { return layer.tileset.empty() ? normalMap : layer.normalMap; }
     Tileset tilesetOf(const TileLayer& layer) const { // what its tiles are numbers in
         return layer.tileset.empty() ? Tileset{tileset, columns, rows} : Tileset{layer.tileset, layer.columns, layer.rows, layer.tileWidth, layer.tileHeight, layer.margin, layer.spacing};
     }
