@@ -131,7 +131,9 @@ bool cameraFieldVisible(const reflect::FieldInfo& f, const void* object) {
 }
 
 bool postFieldVisible(const reflect::FieldInfo& f, const void* object) {
-    return static_cast<const scene::PostProcessing3D*>(object)->autoExposure || (f.name != "autoRange" && f.name != "autoSpeed");
+    const auto& p = *static_cast<const scene::PostProcessing3D*>(object);
+    if (f.name == "smallestSize") return p.targetFps > 0.0f;
+    return p.autoExposure || (f.name != "autoRange" && f.name != "autoSpeed");
 }
 
 bool lightFieldVisible(const reflect::FieldInfo& f, const void* object) {

@@ -4150,6 +4150,21 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-459 The 3D picture's size follows the frame time (2027-01-01, TODO 9.11)
+
+* **Post Processing has a Target FPS,** off at 0. When the GPU needs longer than a frame may take, 3D is drawn smaller, down to **Smallest Size**, and larger again when there's room. 3D Size is the largest it gets. The upscaler (D-363)
+  brings it to full size, and keeps what it has gathered when the size changes, so a change isn't seen: at most 0.02 levels between two frames in the test.
+* **With a target the upscaler is always on,** at full size too. Otherwise edges would look different each time it came to full size.
+* **It looks at the GPU's time alone.** A frame that waits for scripts or physics isn't faster with fewer pixels. The time is counted from when the frame before was done (`GpuFrameTimes::busyMs`), as frames overlap: 14 ms of work can take 30
+  from start to end.
+* **Smaller at once, larger with care.** Three frames in a row over 97% of the time make it smaller; one alone is a hiccup. It grows where it expects to stay under 90%. From each change it learns how much the size matters, as in some scenes
+  most of a frame has nothing to do with it. After a try that fails it waits twice as long, up to 1,440 frames. Sizes are steps of 5%, because each new one makes textures.
+* **Each renderer by itself,** so the parts of a split screen and Camera Pictures each have their size. The editor's Scene view stays at 3D Size; the Game view follows the target, and what the editor itself draws counts too. The Profiler
+  says how large it is, as does the player's `--frame-stats`.
+* **Where a GPU can't tell its times,** nothing happens.
+* **Measured** on an M5 at 2560 x 1440, without waiting for the display, Target FPS 120: Atrium from 78 to 90 frames a second to 120, drawn at 0.6; Highland from 66 to 75 to 120, at 0.55. Glade gains little, 68 to 72 at half size: its depth
+  of field is always drawn at full size and takes 8 of 14 ms.
+
 ## D-458 Relief on tiles, and a fixed resolution with bars (2027-01-01, TODO 9.10)
 
 * **A tilemap has a Normal Map,** and so has a layer with a tileset of its own. It's laid out as the tileset is, so flipped and turned tiles need nothing more. The tiles' blocks stay on the GPU as before: whether they have one is said

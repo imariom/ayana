@@ -164,7 +164,9 @@ struct PostProcess {
     // Upscaling (D-363): how large a 3D view is drawn, 0.5 to 1 of its width and height, before it's brought to full size from several frames.
     // Below 1 that smooths its edges too, whatever `temporal` is. And how much it's sharpened then, 0 to 1.
     float scale = 1.0f, sharpness = 0.5f;
-    bool upscales() const { return scale < 0.995f; }
+    // Above 0: as small as it takes for the GPU to draw this many frames a second, from `scale` down to `smallest` (D-459). In 3D views only.
+    float frameRate = 0.0f, smallest = 0.5f;
+    bool upscales() const { return scale < 0.995f || frameRate > 0.0f; } // one way at every size, so that a change isn't seen
     bool smooths() const { return temporal || upscales(); }
     // Depth of field (TODO 4.1, D-281): sharp within focusRange around focusDistance (world units from the camera), more
     // blurred further from it, up to `blur` times a hundredth of the picture's height. 0: none.

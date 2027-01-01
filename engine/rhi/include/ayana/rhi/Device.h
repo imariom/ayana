@@ -62,6 +62,7 @@ struct GpuPassTime {
 struct GpuFrameTimes {
     u64 frame = 0;      // Device::frameNumber() it was measured in; 0: nothing measured yet
     f64 totalMs = 0.0;  // from the first pass's start to the last one's end
+    f64 busyMs = 0.0;   // the same, but from when the frame before was done if that was later: what each frame takes when they overlap
     std::vector<GpuPassTime> passes;
 };
 
@@ -129,6 +130,7 @@ public:
     // the GPU has finished it, kMaxFramesInFlight frames later. Not every GPU can (a virtual machine's often can't).
     virtual bool timingsSupported() const = 0;
     virtual void setTimings(bool on) = 0;
+    virtual void timeNextFrames() = 0; // for a few frames, whatever setTimings() says: for who asks again in each one (D-459)
     virtual const GpuFrameTimes& gpuTimes() const = 0; // the latest frame measured
     virtual GpuMemory memory() = 0;                    // walks the resources: for tools, not every frame of a game
 

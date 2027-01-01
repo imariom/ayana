@@ -477,7 +477,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const float up = static_cast<float>(full.height) / height;
     m_temporal = temporal(world) && !m_capture;
     fu.steady = fu.proj * fu.view;
-    const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, scene.width != full.width || scene.height != full.height);
+    const bool history = m_temporal && m_screen.hasHistory(full.width, full.height, upscales);
     // Motion blur (D-450): half of what each thing moved since the last picture, times how much of that time the shutter was open. None when it was
     // long ago, when no time went by, or when the picture was cut to another place.
     const bool blurs = world.post.motionBlur > 0.0f && !m_capture;
@@ -584,7 +584,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     const bool early = opens || m_moves || focuses || bounces || reflects || foams;
     // Last frame's early depth is good for particles if it was drawn at this size (prepare() makes a new one otherwise).
     const bool depthBefore = m_earlyBefore && m_earlyWidth == scene.width && m_earlyHeight == scene.height;
-    if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, opens, m_temporal, focuses, blurs);
+    if (early) m_screen.prepare(scene.width, scene.height, full.width, full.height, upscales, opens, m_temporal, focuses, blurs);
     if (!m_capture) m_screen.prepareBefore(full.width, full.height, reflects);
     const bool pictured = reflects && m_screen.hasBefore();
     fu.reflect = vec4(0.0f, reflects ? mirrors : 0.0f, pictured ? 1.0f : 0.0f, world.environment.fogOnEffects && world.shading == Shading::Lit ? 1.0f : 0.0f);

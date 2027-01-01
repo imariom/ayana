@@ -1123,9 +1123,9 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: the sprites' normal pass; a part of the screen, as split screen has
 
-- [ ] **9.11 A resolution that follows the frame time** `[3D]` `[S]`
+- [x] **9.11 A resolution that follows the frame time** `[3D]` `[S]`
   - Why: steady speed
-  - Current state: 3D Size is set by hand (D-363)
+  - Current state: Post Processing has a Target FPS, and a Smallest Size (D-459). Key 5 in the Atrium sample shows it
   - Done when: a heavy scene holds its frame time by drawing smaller, and goes back
   - Depends on: none
   - Approach: the GPU's own timings

@@ -1074,6 +1074,7 @@ void EditorApp::profiledFrame(f32 dt) {
     if (visible) {
         data.gpuMemory = m_device->memory();
         data.processMemory = processMemoryBytes();
+        data.gameSize3D = m_gameRendererReady && m_ctx.gameVisible && m_gameWorld.post.frameRate > 0.0f && !m_scene.hasCamera2D() ? m_gameRenderer.stats().size3D : 0.0f;
     }
 }
 
@@ -1569,6 +1570,7 @@ void EditorApp::renderFrame() {
         // The art's pixels, from 6 points each on and fully from 10 (D-220).
         const float artPixel = m_camera2D.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale / m_camera2D.pixelsPerUnit;
         m_world.pixelGrid2D = m_ctx.showPixelGrid ? std::clamp((artPixel - 6.0f) / 4.0f, 0.0f, 1.0f) : 0.0f;
+        m_world.post.frameRate = 0.0f; // the Game view follows the frame rate (D-459)
         m_world.post.motionBlur = 0.0f; // one looks around here, and wants to see (D-450)
         m_world.lighting2D = m_ctx.sceneLighting2D; // the Game view and player are always lit
         // UI in the world (3.27) shows in the Scene view too.

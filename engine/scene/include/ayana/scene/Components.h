@@ -426,6 +426,10 @@ struct PostProcessing3D {
     float renderScale = 1.0f; // D-363
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.05, Tooltip = "How much a picture that was drawn smaller is sharpened")
     float sharpness = 0.5f;
+    AYANA_FIELD(DisplayName = "Target FPS", Min = 0, Max = 240, Step = 5, Tooltip = "Frames a second to hold: when the graphics card needs longer, the 3D picture is drawn smaller, and larger again when there's room. 3D Size is then the largest. 0: always as 3D Size says")
+    float targetFps = 0.0f; // D-459
+    AYANA_FIELD(DisplayName = "Smallest Size", Min = 0.5, Max = 1, Step = 0.05, Tooltip = "With a Target FPS: it's never drawn smaller than this")
+    float smallestSize = 0.5f;
     AYANA_FIELD(Category = "Focus", DisplayName = "Depth of Field", Min = 0, Max = 4, Step = 0.05, Tooltip = "How blurred what's out of focus gets; 1 is a hundredth of the picture's height. 0: off")
     float depthOfField = 0.0f; // D-281
     AYANA_FIELD(DisplayName = "Focus Distance", Min = 0, Step = 0.1, Tooltip = "World units from the camera to what's sharpest")

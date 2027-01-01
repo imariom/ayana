@@ -14,6 +14,7 @@ add_library(ayana_render STATIC
     src/ModelCache.cpp
     src/PassList.cpp
     src/Renderer.cpp
+    src/SteadySize.cpp
     src/Screenshot.cpp
     src/ShaderAsset.cpp
     src/SkyCache.cpp

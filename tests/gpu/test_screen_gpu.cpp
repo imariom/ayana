@@ -210,6 +210,55 @@ TEST_CASE("upscaling (D-363): from half the size, close to the full picture") {
     }
 }
 
+TEST_CASE("a steady speed: 3D is drawn smaller when the GPU can't keep up, and larger again, and it isn't seen (TODO 9.11, D-459)") {
+    Stage s;
+    if (!s.ok) return;
+    s.box({0, 0, -1}, {1.5f, 1.5f, 1.5f}, {0.9f, 0.9f, 0.9f}, {0.3f, 0.5f, 0.2f});
+    s.camera.position = {0, 0.3f, 3};
+    constexpr u32 kW = 320, kH = 200;
+    s.world.post = {.frameRate = 0.5f, .smallest = 0.6f}; // two seconds for a frame: any GPU can
+    const Picture full = s.draw(kW, kH, 60);
+    CHECK(s.renderer.stats().size3D == 1.0f);
+    s.world.post.frameRate = 100000.0f; // and none can do this
+    Picture before = full;
+    double most = 0.0;
+    float size = 1.0f;
+    for (int i = 0; i < 40; ++i) {
+        Picture p = s.draw(kW, kH);
+        most = std::max(most, apart(p, before));
+        before = std::move(p);
+        size = s.renderer.stats().size3D;
+    }
+    if (!s.device->timingsSupported()) {
+        CHECK(size == 1.0f); // it can't know
+        return;
+    }
+    MESSAGE("drawn at ", size, ", at most ", most, " between two frames, and ", apart(before, full), " from the full one");
+    CHECK(size == doctest::Approx(0.6f));
+    CHECK(most < 0.6);
+    CHECK(apart(before, full) < 1.0);
+    s.world.post.frameRate = 0.5f;
+    (void)s.draw(kW, kH, 8 * 50);
+    CHECK(s.renderer.stats().size3D == 1.0f);
+    s.world.post = {};
+    (void)s.draw(kW, kH);
+    CHECK(s.renderer.stats().size3D == 1.0f);
+}
+
+TEST_CASE("a steady speed: what it holds" * doctest::skip()) { // run in Release: --no-skip
+    Stage s;
+    REQUIRE(s.ok);
+    for (int i = 0; i < 400; ++i) s.box({static_cast<float>(i % 20) * 0.6f - 6, static_cast<float>(i / 20) * 0.5f - 5, -6}, {0.5f, 0.5f, 0.5f}, {0.8f, 0.7f, 0.6f}, {0.3f, 0.5f, 0.2f});
+    s.camera.position = {0, 0, 3};
+    for (const float fps : {0.01f, 60.0f, 120.0f, 240.0f}) {
+        s.world.post = {.occlusion = 1.0f, .reflections = 1.0f, .frameRate = fps};
+        (void)s.draw(3840, 2160, 400);
+        double sum = 0.0;
+        for (int i = 0; i < 30; ++i) (void)s.draw(3840, 2160, 4), sum += s.device->gpuTimes().busyMs;
+        MESSAGE(fps, " a second: ", sum / 30.0, " ms, drawn at ", s.renderer.stats().size3D);
+    }
+}
+
 TEST_CASE("upscaling: what's drawn after it is at full size, and hidden by what's in front") {
     Stage s;
     if (!s.ok) return;

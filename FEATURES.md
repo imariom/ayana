@@ -32,14 +32,14 @@ Last checked against the code on 2027-01-01.
 | [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 8 |
-| [3D: picture](#3d-picture) | 16 | 4 |
+| [3D: picture](#3d-picture) | 16 | 3 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
 | [3D: movement and effects](#3d-movement-and-effects) | 18 | 12 |
 | [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **145** | **70** |
+| **All** | **145** | **69** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -148,7 +148,7 @@ Last checked against the code on 2027-01-01.
 | Fog and beams | Mist with light falling through it, on particles and hair too | D-359, D-448 | |
 | Decals | Dirt, cracks and posters on any surface | D-360 | Decals on animated characters |
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too. Looks from `.cube` files, which fade into each other. Motion blur | D-353, D-281, D-449, D-450 | |
-| Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture | D-249, D-363 | A scale that follows the frame time |
+| Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture, whose size can follow the frame time | D-249, D-363, D-459 | |
 | HD-2D | Lit pixel-art sprites in 3D scenes | D-280, [Glade](docs/samples/glade.md) | |
 | Cameras | Perspective and orthographic; a camera that draws into a texture, for monitors, portals and maps; split screen. In 2D too | D-245, D-451, D-452, [Night Watch](docs/samples/night-watch.md), [Berry Bump](docs/samples/berry-bump.md) | |
 

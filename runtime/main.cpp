@@ -580,6 +580,7 @@ int main(int argc, char** argv) {
     }
     device->waitIdle();
     if (!options.frameStatsPath.empty()) {
+        frameStats.size3D = static_cast<f64>(renderer.stats().size3D);
         log::info("Frame stats ({}): {}", options.frameStatsPath, frameStats.json("player", startScene));
         if (const scripting::StreamingStats st = scripts.streamingStats(); st.loaded > 0) // D-288
             log::info("World streaming: {} cells in, {} out, the longest frame of it {:.2f} ms", st.loaded, st.unloaded, st.longestMs);

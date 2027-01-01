@@ -78,11 +78,11 @@ Screen::~Screen() {
     m_ctx.device.destroy(m_upscaleLayout);
 }
 
-void Screen::prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool occlusion, bool temporal, bool focus, bool blurs) {
+void Screen::prepare(u32 width, u32 height, u32 fullWidth, u32 fullHeight, bool upscales, bool occlusion, bool temporal, bool focus, bool blurs) {
     rhi::Device& d = m_ctx.device;
     using Usage = rhi::TextureUsage;
     const bool fresh = width != m_width || height != m_height;
-    const bool upscaling = temporal && (width != fullWidth || height != fullHeight);
+    const bool upscaling = temporal && upscales;
     const bool freshFull = fullWidth != m_fullWidth || fullHeight != m_fullHeight || upscaling != m_upscaling;
     m_fullWidth = fullWidth;
     m_fullHeight = fullHeight;
