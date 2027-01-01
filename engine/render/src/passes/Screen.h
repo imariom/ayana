@@ -45,6 +45,7 @@ public:
     void addMotionBlur(PassList& passes, const SceneTarget& scene, u32 frame);
 
 private:
+    void makeMotionBlur();
     void drop(rhi::TextureHandle& t);
     void drop(rhi::DescriptorSetHandle& s);
     rhi::DescriptorSetHandle screenSet(rhi::TextureHandle from, rhi::TextureHandle second); // the temporal layout
