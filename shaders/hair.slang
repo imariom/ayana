@@ -4,6 +4,7 @@
 // strand (Kajiya and Kay): light across a hair, and two highlights, one shifted toward the root, one tinted.
 
 import common;
+import air;
 
 struct Hair {
     float4x4 model;  // the scalp's place now
@@ -103,6 +104,9 @@ void csSimulate(uint3 id : SV_DispatchThreadID) {
 
 // --- Drawing: a ribbon for each segment, two triangles, its width across what the camera sees ---
 
+[[vk::binding(0, 1)]] Texture2D mistPicture;
+[[vk::binding(1, 1)]] SamplerState mistSampler;
+
 struct StrandOut {
     float4 position : SV_Position;
     float3 world : POSITION1;
@@ -151,5 +155,5 @@ float4 fsStrand(StrandOut i) : SV_Target {
     float3 lit = color * (ambient + sun * diffuse / 3.14159265) + sun * (s1 * 0.12 + s2 * 0.08 * color);
     // Darker toward the root, where the strands shade each other.
     lit *= lerp(0.55, 1.0, i.t);
-    return float4(lit, 1.0);
+    return float4(throughAir(frame, mistPicture, mistSampler, i.world, lit, 0.0), 1.0);
 }

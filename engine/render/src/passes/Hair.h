@@ -16,7 +16,7 @@ public:
 
     void simulate(PassList& passes, const RenderWorld& world);
     // Into the open scene pass: every hair of the world.
-    void draw(rhi::CommandList& cmd, const RenderWorld& world, u32 frame, bool samples);
+    void draw(rhi::CommandList& cmd, const RenderWorld& world, u32 frame, rhi::DescriptorSetHandle mist, bool samples);
 
 private:
     struct State {

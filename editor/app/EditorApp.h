@@ -704,6 +704,7 @@ private:
     std::future<dotnet::BuildResult> m_csharpBuild; // a background build (D-058)
     bool applyCSharpBuild(const dotnet::BuildResult& result);
 #endif
+    bool m_csharpFileGone = false;    // the last build missed a file that it was to compile
     bool m_csharpBuildQueued = false; // .cs files changed during a build: build again after it
     // C++ gameplay module (CppModules.cpp, D-060).
     scripting::NativeModule m_cppModule;

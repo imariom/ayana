@@ -60,9 +60,13 @@ public:
         u32 width = 0, height = 0; // in pixels, for the light buffer lookup
         bool asGiven = false;      // in the order they come in, not sorted
         bool normals = false;      // the normal pass: normal maps in set 2, and no glows (additive sprites)
+        rhi::DescriptorSetHandle air = {}; // in 3D, where fog is before them (D-448): airLayout()
+        u32 airOffset = 0;
     };
     void draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites, std::span<const std::shared_ptr<const SpriteChunk>> chunks,
               const View& view);
+
+    rhi::DescriptorSetLayoutHandle airLayout() const { return m_airLayout; } // the view's numbers, the light in the fog and its sampler
 
     // Game UI over the finished image (D-102).
     void addUi(PassList& passes, const RenderWorld& world, rhi::TextureHandle target, u32 width, u32 height);
@@ -75,6 +79,9 @@ private:
     // The pipeline that draws a batch with its material's shader, and binds the shader's own set. Null: the engine's draws it.
     rhi::PipelineHandle shapePipeline(const SpriteBatch& batch, bool path, const View& view); // D-379
     std::array<rhi::PipelineHandle, 20> m_shapePipelines{};
+    rhi::PipelineHandle airPipeline(const SpriteBatch& b, bool path, const View& view);
+    rhi::DescriptorSetLayoutHandle m_airLayout;
+    std::array<rhi::PipelineHandle, 16> m_airPipelines{}; // made when the first is drawn
     rhi::ShaderHandle m_shapeVs, m_pathVs, m_shapeFs, m_shapeNormalFs;
     rhi::PipelineHandle customPipeline(const SpriteBatch& batch, const View& view);
     rhi::DescriptorSetHandle customSet(const GpuMaterial& material);

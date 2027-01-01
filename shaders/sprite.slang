@@ -3,6 +3,9 @@
 // Used for the 2D view (orthographic) and as world-space quads in 3D.
 
 import common;
+#ifdef AIR
+import air;
+#endif
 
 struct SpriteFrame {
     float4x4 viewProj;
@@ -30,10 +33,16 @@ struct SpriteData {
 [[vk::binding(1, 0)]] StructuredBuffer<SpriteData> sprites;
 [[vk::binding(0, 1)]] Texture2D spriteTexture;
 [[vk::binding(1, 1)]] SamplerState spriteSampler;
+#ifdef AIR
+[[vk::binding(0, 2)]] ConstantBuffer<FrameData> view3D;
+[[vk::binding(1, 2)]] Texture2D mistPicture;
+[[vk::binding(2, 2)]] SamplerState mistSampler;
+#else
 // 2D lighting: the light buffer for this view, or 1x1 white when it's unlit. In the normal pass (fsNormal), the
 // sprite's normal map.
 [[vk::binding(0, 2)]] Texture2D lightTexture;
 [[vk::binding(1, 2)]] SamplerState lightSampler;
+#endif
 #ifdef CUSTOM_SET // a project's shader (D-354)
 #include "custom.slangh"
 #endif
@@ -83,6 +92,16 @@ VSOut vsMesh(uint vid : SV_VulkanVertexID) {
     return o;
 }
 
+// A color as it's seen: in the 2D light, or through the fog. `added`: it's added to the picture.
+float3 seen(float3 color, float4 position, float emissive, float added) {
+#ifdef AIR
+    return throughAir(view3D, mistPicture, mistSampler, placeOfPixel(view3D, position), color, added);
+#else
+    return color * lerp(lightTexture.SampleLevel(lightSampler, position.xy * frame.params.zw, 0.0).rgb, float3(1.0), emissive);
+#endif
+}
+
+#ifndef AIR
 // The normal pass (D-278): each pixel's direction in the world, for the 2D light, written where the sprite would be
 // drawn. A sprite without a normal map writes "none" (alpha 0), so a light treats it as before.
 [shader("fragment")]
@@ -96,16 +115,21 @@ float4 fsNormal(VSOut i) : SV_Target {
     n.xy = float2(n.x * i.turn.y - n.y * i.turn.x, n.x * i.turn.x + n.y * i.turn.y); // and turned with it
     return float4(normalize(n) * 0.5 + 0.5, 1.0);
 }
+#endif
 
-[shader("fragment")]
-float4 fsMain(VSOut i) : SV_Target {
+float4 spriteColor(VSOut i, float added) {
     float4 texel = spriteTexture.Sample(spriteSampler, i.uv) * i.color;
     if (texel.a <= frame.params.x)
         discard;
-    const float3 light = lightTexture.SampleLevel(lightSampler, i.position.xy * frame.params.zw, 0.0).rgb;
-    texel.rgb *= lerp(light, float3(1.0), i.emissive);
+    texel.rgb = seen(texel.rgb, i.position, i.emissive, added);
     return texel;
 }
+[shader("fragment")]
+float4 fsMain(VSOut i) : SV_Target { return spriteColor(i, 0.0); }
+#ifdef AIR
+[shader("fragment")]
+float4 fsAdded(VSOut i) : SV_Target { return spriteColor(i, 1.0); }
+#endif
 
 // Shapes (D-379): a shape is two records, the sprite's and this one. vsShape draws a quad around it and fsShape works out how far each
 // pixel is from its edge; a path's corners follow its records, and say it themselves.
@@ -242,15 +266,19 @@ float4 shapeColor(ShapeOut i) {
     return float4(color, a * max(saturate(0.5 - past / w), glow * glow));
 }
 
-[shader("fragment")]
-float4 fsShape(ShapeOut i) : SV_Target {
+float4 shapeSeen(ShapeOut i, float added) {
     float4 color = shapeColor(i);
     if (color.a <= 0.002)
         discard;
-    const float3 light = lightTexture.SampleLevel(lightSampler, i.position.xy * frame.params.zw, 0.0).rgb;
-    color.rgb *= lerp(light, float3(1.0), sprites[i.first].emissive);
+    color.rgb = seen(color.rgb, i.position, sprites[i.first].emissive, added);
     return color;
 }
+[shader("fragment")]
+float4 fsShape(ShapeOut i) : SV_Target { return shapeSeen(i, 0.0); }
+#ifdef AIR
+[shader("fragment")]
+float4 fsShapeAdded(ShapeOut i) : SV_Target { return shapeSeen(i, 1.0); }
+#endif
 
 [shader("fragment")]
 float4 fsShapeNormal(ShapeOut i) : SV_Target { // no normals of its own: it hides those behind it

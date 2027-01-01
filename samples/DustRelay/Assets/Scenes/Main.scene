@@ -33,7 +33,7 @@ entity da72237dced52e99b062e21294a74866 {
 entity f8c1500709633fb629887374769cff7f {
   EntityInfo { name "Sky" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  Environment3D { skyTop (0.5 0.42 0.38) skyHorizon (0.84 0.64 0.46) skyGround (0.6 0.42 0.3) clouds 0.5 cloudColor (0.86 0.7 0.56) ambientSky (0.68 0.56 0.48) ambientGround (0.42 0.3 0.22) ambientStrength 0.95 fogColor (0.8 0.59 0.41) fogDensity 0.013 sunGlow 0.8 }
+  Environment3D { skyTop (0.5 0.42 0.38) skyHorizon (0.84 0.64 0.46) skyGround (0.6 0.42 0.3) clouds 0.5 cloudColor (0.86 0.7 0.56) ambientSky (0.68 0.56 0.48) ambientGround (0.42 0.3 0.22) ambientStrength 0.95 fogColor (0.8 0.59 0.41) fogDensity 0.013 fogOnEffects true sunGlow 0.8 }
 }
 
 entity da7e0de9172a76c1885c97471f756418 {

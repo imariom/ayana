@@ -116,6 +116,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/mist_light.slang
         ${PROJECT_SOURCE_DIR}/shaders/decal_picture.slang
         ${PROJECT_SOURCE_DIR}/shaders/mesh_rich.slang
+        ${PROJECT_SOURCE_DIR}/shaders/sprite_air.slang
     RAYS
         ${PROJECT_SOURCE_DIR}/shaders/mesh_pbr_rays.slang
         ${PROJECT_SOURCE_DIR}/shaders/mesh_rich_rays.slang

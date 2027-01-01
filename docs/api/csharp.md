@@ -965,6 +965,7 @@ What's around a 3D scene (D-255): the sky's colors and clouds, the light that co
 | `FogStart` | `float` | get, set |  |
 | `FogFloor` | `float` | get, set |  |
 | `FogFalloff` | `float` | get, set |  |
+| `FogOnEffects` | `bool` | get, set | D-448; new ones have it on |
 | `SunGlow` | `float` | get, set |  |
 | `FogLight` | `float` | get, set | D-359 |
 | `FogLightRange` | `float` | get, set |  |
@@ -1410,6 +1411,7 @@ What's done to the finished picture (TODO 3.4, D-270). The first one counts; wit
 | `ToneCurve` | `ToneCurve` | get, set |  |
 | `Look` | `string` | get, set |  |
 | `LookAmount` | `float` | get, set |  |
+| `LookFade` | `float` | get, set | D-449 |
 | `Vignette` | `float` | get, set |  |
 | `VignetteSoftness` | `float` | get, set |  |
 | `VignetteColor` | `Vector3` | get, set | sRGB |

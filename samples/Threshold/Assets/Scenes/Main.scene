@@ -70,7 +70,7 @@ entity 0f207d1ce960a1e873b9304905b518c6 {
 entity ed9519fab18b7e3c08eea2d5577d7730 {
   EntityInfo { name "Post Processing" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
-  PostProcessing3D { ambientOcclusion 1 contrast 1.06 vignette 0.3 }
+  PostProcessing3D { ambientOcclusion 1 contrast 1.06 look @124a6008c71650aab0b005881b8b0ffd "Looks/cold.cube" lookFade 4 vignette 0.3 }
 }
 
 entity eeb82808a08b819b0c84e9b8d2163fea {

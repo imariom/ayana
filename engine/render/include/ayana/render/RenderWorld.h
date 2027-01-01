@@ -14,6 +14,7 @@ struct GpuMaterial;
 struct GpuSky;
 }
 
+#include <algorithm>
 #include <optional>
 #include <array>
 #include <cmath>
@@ -123,6 +124,7 @@ struct Environment {
     float fogLight = 0.0f, fogLightRange = 60.0f;
     float fogPatches = 0.0f, fogPatchSize = 6.0f; // how uneven it is there, 0 to 1, and how large its patches are
     math::vec3 fogDrift{0.4f, 0.0f, 0.1f};        // where to, in units a second
+    bool fogOnEffects = false; // particles, hair and unlit sprites fade into it too (D-448)
     // A picture of all that's around (D-259), in place of the colors and clouds above, and of skyAmbient and groundAmbient.
     const GpuSky* picture = nullptr;
     float pictureTurn = 0.0f;     // radians, to the left
@@ -169,8 +171,17 @@ struct PostProcess {
     float vignette = 0.0f, vignetteSoftness = 0.6f;
     math::vec3 vignetteColor{};    // linear
     float grain = 0.0f, fringes = 0.0f;
+    // Looks that are fading into it or out of it (D-449): each amount is a share of the whole picture, with lookAmount at most 1 together.
+    struct FadingLook {
+        rhi::TextureHandle texture;
+        math::vec2 at{};
+        u32 size = 0; // 0: none
+        float amount = 0.0f;
+    };
+    static constexpr usize kMostFadingLooks = 3;
+    std::array<FadingLook, kMostFadingLooks> fading{};
     bool grades() const {
-        return curve != ToneCurve::Auto || (lookSize > 1 && lookAmount > 0.0f) || vignette > 0.0f || grain > 0.0f || fringes > 0.0f || exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
+        return curve != ToneCurve::Auto || (lookSize > 1 && lookAmount > 0.0f) || std::ranges::any_of(fading, [](const FadingLook& f) { return f.size > 1 && f.amount > 0.0f; }) || vignette > 0.0f || grain > 0.0f || fringes > 0.0f || exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
     }
 };
 

@@ -7,6 +7,7 @@ add_library(ayana_assets STATIC
     src/Detail.cpp
     src/Image.cpp
     src/Import.cpp
+    src/Look.cpp
     src/MapFile.cpp
     src/Sky.cpp
     src/SpineFile.cpp

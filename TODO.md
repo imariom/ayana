@@ -1071,16 +1071,16 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - [x] b. Drops on windows: a material's Rain Drops hang there when it is wet and run down when it rains (D-446)
   - [x] c. Weather in 2D: rain and snow that lamps light, dry places under what is solid, snow on ledges, the light of the hour (D-447)
 
-- [ ] **9.4 Fog on particles, hair and unlit sprites** `[3D]` `[S]`
+- [x] **9.4 Fog on particles, hair and unlit sprites** `[3D]` `[S]`
   - Why: nothing stands out of the mist
-  - Current state: fog and beams on meshes (D-359)
+  - Current state: on meshes (D-359), and on particles, hair and unlit sprites (D-448)
   - Done when: each is as foggy as a mesh at the same place
   - Depends on: none
   - Approach: the same lookup in their shaders
 
 - [ ] **9.5 Motion blur, `.cube` looks, fading between looks** `[2D]` `[3D]` `[S]`
   - Why: a finish as in films
-  - Current state: Post Processing (D-353); each pixel's motion is there (D-271)
+  - Current state: Post Processing (D-353); each pixel's motion is there (D-271). `.cube` looks and fading are done (D-449); motion blur is left
   - Done when: a fast object leaves a trail, a `.cube` file colors the picture, and one look fades into another from a script
   - Depends on: none
   - Approach: motion for the blur; the look as tiles in one texture

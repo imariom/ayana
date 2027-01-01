@@ -29,10 +29,11 @@ HairPass::HairPass(Context& ctx) : m_ctx(ctx) {
     m_layout = ctx.device.createDescriptorSetLayout({bindings});
     const auto shader = [&](ShaderStage stage, const char* entry) { return ctx.shader(shaders::hair::codes(), stage, entry, entry); };
     m_simulate = ctx.computePipeline({.shader = shader(ShaderStage::Compute, "csSimulate"), .setLayouts = {&m_layout, 1}, .groupX = 64, .debugName = "HairSimulate"});
+    const rhi::DescriptorSetLayoutHandle drawn[] = {m_layout, ctx.textureLayout}; // and the fog (D-448)
     for (u32 samples : {1u, 4u})
         m_draw[samples == 4 ? 1 : 0] = ctx.pipeline({.vertexShader = shader(ShaderStage::Vertex, "vsStrand"),
                                                      .fragmentShader = shader(ShaderStage::Fragment, "fsStrand"),
-                                                     .setLayouts = {&m_layout, 1},
+                                                     .setLayouts = drawn,
                                                      .cullMode = rhi::CullMode::None,
                                                      .depth = {true, true, rhi::CompareOp::Greater},
                                                      .colorFormats = kHdrFormats,
@@ -122,7 +123,7 @@ void HairPass::simulate(PassList& passes, const RenderWorld& world) {
     }});
 }
 
-void HairPass::draw(rhi::CommandList& cmd, const RenderWorld& world, u32 frame, bool samples) {
+void HairPass::draw(rhi::CommandList& cmd, const RenderWorld& world, u32 frame, rhi::DescriptorSetHandle mist, bool samples) {
     for (const HairDraw& h : world.hair) {
         const auto it = m_states.find(h.id);
         if (it == m_states.end() || !it->second.set || it->second.fresh) continue;
@@ -130,6 +131,7 @@ void HairPass::draw(rhi::CommandList& cmd, const RenderWorld& world, u32 frame, 
         const u32 offsets[] = {frame, s.offset};
         cmd.setPipeline(m_draw[samples ? 1 : 0]);
         cmd.bindDescriptorSet(0, s.set, offsets);
+        cmd.bindDescriptorSet(1, mist);
         cmd.draw(6 * s.strands * (s.points - 1)); // a ribbon for each segment, by its corners' numbers
         ++m_ctx.stats.drawCalls;
         m_ctx.stats.triangles += 2 * s.strands * (s.points - 1);

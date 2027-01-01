@@ -181,3 +181,134 @@ TEST_CASE("mist: cost" * doctest::skip()) {
     r.world.environment.fogPatches = 0.7f;
     took("and patches");
 }
+
+TEST_CASE("mist: particles, sprites and hair are as foggy as a mesh at the same place, when asked (D-448)") {
+    for (const bool lit : {false, true}) {
+        CAPTURE(lit);
+        Room r;
+        REQUIRE(r.ok);
+        const u32 pixel = 0xFFFFFFFFu;
+        const rhi::TextureHandle white = r.device->createTexture({.width = 1, .height = 1, .format = rhi::Format::RGBA8UnormSrgb, .usage = rhi::TextureUsage::Sampled, .initialData = &pixel, .debugName = "Test"});
+        backdrop(r);
+        render::Environment& e = r.world.environment;
+        e.fogColor = {0.1f, 0.3f, 0.6f};
+        e.fogDensity = 0.08f;
+        e.fogLight = lit ? 1.0f : 0.0f; // with no lamp in it, the fog is as the plain one
+        e.fogLightRange = 30.0f;
+        r.camera.position = {0, 0, 8};
+        r.camera.lookAt({0, 0, 0});
+        const vec3 color{0.8f, 0.2f, 0.05f};
+        r.lamp({-3, 0, -2.05f}, {2, 2, 0.1f}, color); // its front at -2
+        render::SpriteDraw s;
+        s.texture = white;
+        s.center = {0, 0};
+        s.size = {2, 2};
+        s.depth = -2.0f;
+        s.color = {color.x, color.y, color.z, 1.0f};
+        r.world.sprites.push_back(s);
+        render::ParticleDraw3D p;
+        p.id = 5;
+        p.model = math::translation({3, 0, -2});
+        p.shape = 0;
+        p.spawn = 1;
+        p.speed = {0, 0};
+        p.gravity = {0, 0, 0};
+        p.lifetime = {1000, 1000};
+        p.startSize = p.endSize = 2.0f;
+        p.startColor = p.endColor = {color.x, color.y, color.z, 1.0f};
+        p.blend = render::SpriteBlend::Alpha;
+        r.world.particles3D.push_back(p);
+        const int frames = lit ? 60 : 3;
+        const auto apart = [&](const Picture& a, vec3 place, vec3 other) {
+            const math::vec2 u = seen(r.camera, place), v = seen(r.camera, other);
+            const vec3 d = a.at(u.x, u.y) - a.at(v.x, v.y);
+            return std::max({std::abs(d.x), std::abs(d.y), std::abs(d.z)});
+        };
+        const vec3 mesh{-3, 0, -2}, sprite{0, 0, -2}, particle{3, 0, -2};
+        const Picture off = r.run(frames);
+        CHECK(apart(off, sprite, mesh) > 40.0f); // as before: no fog on them
+        CHECK(apart(off, particle, mesh) > 40.0f);
+        e.fogOnEffects = true;
+        const Picture on = r.run(frames);
+        CHECK(apart(on, sprite, mesh) <= 4.0f);
+        CHECK(apart(on, particle, mesh) <= 4.0f);
+        // A glow is added to the fog that's there: it gets fainter, and never as the fog's own color.
+        r.world.sprites.clear();
+        r.world.particles3D.clear();
+        const Picture none = r.run(frames);
+        s.blend = render::SpriteBlend::Additive;
+        r.world.sprites.push_back(s);
+        const Picture glow = r.run(frames);
+        const math::vec2 at = seen(r.camera, sprite), beside = seen(r.camera, {0, 2.5f, -2});
+        CHECK(glow.at(at.x, at.y).x > none.at(at.x, at.y).x + 10.0f);
+        CHECK(std::abs(glow.at(at.x, at.y).z - none.at(at.x, at.y).z) < 12.0f);
+        CHECK(std::abs(glow.at(beside.x, beside.y).x - none.at(beside.x, beside.y).x) < 3.0f);
+        e.fogOnEffects = false;
+        CHECK(r.run(frames).at(at.x, at.y).x > glow.at(at.x, at.y).x + 10.0f);
+        // A shape is a sprite of another kind.
+        e.fogOnEffects = true;
+        r.world.sprites.clear();
+        s.blend = render::SpriteBlend::Alpha;
+        s.shape = std::make_shared<render::SpriteShape>(render::SpriteShape{.kind = render::SpriteShape::Kind::Rectangle, .units = {2, 2}});
+        r.world.sprites.push_back(s);
+        CHECK(apart(r.run(frames), sprite, mesh) <= 4.0f);
+        // Hair in thick fog has the fog's color.
+        e.fogOnEffects = false;
+        r.world.sprites.clear();
+        render::HairDraw h;
+        h.id = 7;
+        h.model = math::translation({0, 0, 0});
+        h.scalpRadius = 1.0f;
+        h.length = 1.5f;
+        h.width = 0.05f;
+        h.rootColor = h.tipColor = {0.9f, 0.1f, 0.0f};
+        r.world.hair.push_back(h);
+        r.world.skyAmbient = r.world.groundAmbient = {1, 1, 1};
+        const auto reddest = [&](const Picture& a) {
+            float most = -255.0f;
+            for (float y = 0.3f; y < 0.8f; y += 0.01f)
+                for (float x = 0.35f; x < 0.65f; x += 0.01f) most = std::max(most, a.at(x, y).x - a.at(x, y).z);
+            return most;
+        };
+        e.fogDensity = 0.6f;
+        const float before = reddest(r.run(frames));
+        e.fogOnEffects = true;
+        const float after = reddest(r.run(frames));
+        INFO("red over blue ", before, ", then ", after);
+        CHECK(before > 50.0f);
+        CHECK(after < 0.0f);
+        r.device->waitIdle();
+        r.device->destroy(white);
+    }
+}
+
+TEST_CASE("mist: what fog on particles costs (D-448)" * doctest::skip()) {
+    Room r;
+    REQUIRE(r.ok);
+    backdrop(r);
+    render::Environment& e = r.world.environment;
+    e.fogDensity = 0.03f;
+    r.camera.position = {0, 0, 8};
+    r.camera.lookAt({0, 0, 0});
+    render::ParticleDraw3D p;
+    p.id = 5;
+    p.maxParticles = p.spawn = 400;
+    p.shape = 2;
+    p.spawnSize = {14, 8, 6};
+    p.speed = {0, 0};
+    p.gravity = {0, 0, 0};
+    p.lifetime = {1000, 1000};
+    p.startSize = p.endSize = 2.5f;
+    p.startColor = p.endColor = {0.5f, 0.5f, 0.5f, 0.1f};
+    p.blend = render::SpriteBlend::Alpha;
+    r.world.particles3D.push_back(p);
+    for (const float light : {0.0f, 1.0f}) {
+        e.fogLight = light;
+        double off = 0, on = 0;
+        e.fogOnEffects = false;
+        r.run(60, 1920, 1080, &off);
+        e.fogOnEffects = true;
+        r.run(60, 1920, 1080, &on);
+        MESSAGE("light in fog " << light << ", smoke over the whole picture: " << off << " ms, " << on << " ms with fog on it");
+    }
+}

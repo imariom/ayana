@@ -74,7 +74,8 @@ public:
     void dropFilter(); // its texture isn't needed anymore
 
 private:
-    void useLook(rhi::TextureHandle look);
+    using Looks = std::array<rhi::TextureHandle, 1 + PostProcess::kMostFadingLooks>; // the one that's set, and the ones that fade
+    void useLooks(const Looks& looks);
     void addMeter(PassList& passes, const SceneTarget& scene, const PostProcess& look, float time);
     Context& m_ctx;
     rhi::PipelineHandle m_filmic, m_plain, m_graded, m_meter, m_filter;
@@ -83,7 +84,8 @@ private:
     u32 m_filterWidth = 0, m_filterHeight = 0;
     rhi::DescriptorSetLayoutHandle m_gradeLayout, m_meterLayout;
     rhi::DescriptorSetHandle m_gradeSet, m_meterSet;
-    rhi::TextureHandle m_meterSetFor, m_gradeSetFor;
+    rhi::TextureHandle m_meterSetFor;
+    Looks m_gradeSetFor{};
     rhi::BufferHandle m_adapted; // the exposure that the eye got used to
     float m_meteredAt = -1.0f;   // below 0: it isn't used to anything yet
     u64 m_meteredFrame = 0;

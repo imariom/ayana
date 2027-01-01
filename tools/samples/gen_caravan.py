@@ -579,7 +579,7 @@ def scene(heights):
                    "  Collider3D { shape Terrain friction 0.8 }")
     yield s.entity("Game", s.script("game"))
     yield s.entity("Sun", "  Light { color (1 0.9 0.74) intensity 3.4 shadowDistance 90 }", rot=aim((-0.5, -0.8, -0.35)))
-    yield s.entity("Sky", "  Environment3D { skyTop (0.2 0.42 0.72) skyHorizon (0.82 0.8 0.72) skyGround (0.6 0.46 0.34) clouds 0.16 ambientSky (0.55 0.62 0.72) ambientGround (0.5 0.38 0.27) ambientStrength 0.95 fogColor (0.84 0.76 0.63) fogDensity 0.004 sunGlow 0.5 }")
+    yield s.entity("Sky", "  Environment3D { skyTop (0.2 0.42 0.72) skyHorizon (0.82 0.8 0.72) skyGround (0.6 0.46 0.34) clouds 0.16 ambientSky (0.55 0.62 0.72) ambientGround (0.5 0.38 0.27) ambientStrength 0.95 fogColor (0.84 0.76 0.63) fogDensity 0.004 fogOnEffects true sunGlow 0.5 }")
     yield s.entity("Post Processing", "  PostProcessing3D { ambientOcclusion 0.7 contrast 1.04 saturation 1.06 vignette 0.18 }")
     yield s.entity("Wind", f"  AudioSource {{ clip {s.asset('Sounds/wind.wav')} volume 0.12 loop true playOnStart true }}")
 

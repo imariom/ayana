@@ -12,11 +12,14 @@ struct Grade { // mirrors GradeUniforms in Output.cpp
     float4 amount; // x = contrast, y = saturation, z = the curve (0: filmic, 1: soft, 2: none), w = the grain
     float4 vignette; // rgb = its color, w = how much of it
     float4 lens;   // x = how softly the vignette begins, y = color fringes, in parts of the picture's height, z = the grain's moment
-    float4 look;   // xy = where the lookup table's strip begins in its texture, in pixels, z = its size (0: none), w = how much of it
+    float4 looks[4]; // of each: xy = where the lookup table's strip begins in its texture, in pixels, z = its size (0: none), w = how much of it
 };
 [[vk::binding(0, 1)]] ConstantBuffer<Grade> grade;
 [[vk::binding(1, 1)]] StructuredBuffer<float> adapted; // meter.slang's, in stops
-[[vk::binding(2, 1)]] Texture2D lookStrip; // the lookup table: `size` squares side by side, red across, green down, blue from square to square
+[[vk::binding(2, 1)]] Texture2D lookStrip0; // a lookup table: `size` squares side by side, red across, green down, blue from square to square
+[[vk::binding(3, 1)]] Texture2D lookStrip1; // and the ones that fade into it or out of it (D-449)
+[[vk::binding(4, 1)]] Texture2D lookStrip2;
+[[vk::binding(5, 1)]] Texture2D lookStrip3;
 
 struct VSOut {
     float4 position : SV_Position;
@@ -63,19 +66,20 @@ float4 fsMain(VSOut i) : SV_Target {
 }
 
 // A texel of the lookup table, as the file has it (the texture is read as sRGB colors).
-float3 lookAt(int3 c, int size) { return linearToSrgb(lookStrip.Load(int3(int2(grade.look.xy) + int2(c.b * size + c.r, c.g), 0)).rgb); }
+float3 lookAt(Texture2D strip, float4 look, int3 c, int size) { return linearToSrgb(strip.Load(int3(int2(look.xy) + int2(c.b * size + c.r, c.g), 0)).rgb); }
 
-// Between the eight texels around a color: a table that changes nothing gives back just what went in.
-float3 looked(float3 srgb) {
-    const int size = int(grade.look.z);
+// Between the four texels around a color that lie nearest to it along the grays (tetrahedral, as grading tools do it): half the reads of all eight,
+// and grays stay gray. A table that changes nothing gives back just what went in.
+float3 looked(Texture2D strip, float4 look, float3 srgb) {
+    const int size = int(look.z);
     const float3 at = saturate(srgb) * float(size - 1);
     const int3 a = int3(floor(at)), b = min(a + 1, int3(size - 1));
     const float3 t = at - float3(a);
-    const float3 near = lerp(lerp(lookAt(int3(a.r, a.g, a.b), size), lookAt(int3(b.r, a.g, a.b), size), t.r),
-                             lerp(lookAt(int3(a.r, b.g, a.b), size), lookAt(int3(b.r, b.g, a.b), size), t.r), t.g);
-    const float3 far = lerp(lerp(lookAt(int3(a.r, a.g, b.b), size), lookAt(int3(b.r, a.g, b.b), size), t.r),
-                            lerp(lookAt(int3(a.r, b.g, b.b), size), lookAt(int3(b.r, b.g, b.b), size), t.r), t.g);
-    return lerp(near, far, t.b);
+    const bool3 first = t.r >= t.g && t.r >= t.b ? bool3(true, false, false) : t.g >= t.b ? bool3(false, true, false) : bool3(false, false, true); // the one it's furthest along
+    const bool3 both = t.b <= t.r && t.b <= t.g ? bool3(true, true, false) : t.g <= t.r ? bool3(true, false, true) : bool3(false, true, true); // and the second
+    const float high = max(t.r, max(t.g, t.b)), low = min(t.r, min(t.g, t.b)), middle = t.r + t.g + t.b - high - low;
+    return lookAt(strip, look, a, size) * (1.0 - high) + lookAt(strip, look, select(first, b, a), size) * (high - middle) +
+           lookAt(strip, look, select(both, b, a), size) * (middle - low) + lookAt(strip, look, b, size) * low;
 }
 
 float noise(uint3 p) { // even, from -1 to 1 (Mark Jarzynski and Marc Olano's pcg3d)
@@ -109,7 +113,12 @@ float4 fsGraded(VSOut i) : SV_Target {
     }
     float3 shown = grade.amount.z < 0.5 ? acesFilm(c) : grade.amount.z < 1.5 ? softCurve(c) : saturate(c);
     shown = linearToSrgb(shown);
-    if (grade.look.z > 1.5) shown = lerp(shown, looked(shown), grade.look.w);
+    float3 changed = 0.0; // each look changes the same picture by its share
+    if (grade.looks[0].z > 1.5) changed += (looked(lookStrip0, grade.looks[0], shown) - shown) * grade.looks[0].w;
+    if (grade.looks[1].z > 1.5) changed += (looked(lookStrip1, grade.looks[1], shown) - shown) * grade.looks[1].w;
+    if (grade.looks[2].z > 1.5) changed += (looked(lookStrip2, grade.looks[2], shown) - shown) * grade.looks[2].w;
+    if (grade.looks[3].z > 1.5) changed += (looked(lookStrip3, grade.looks[3], shown) - shown) * grade.looks[3].w;
+    shown += changed;
     if (grade.amount.w > 0.0) { // as film's: most in the middle tones, none in black and white
         const float bright = dot(shown, float3(0.2126, 0.7152, 0.0722));
         shown += noise(uint3(uint2(i.position.xy), uint(grade.lens.z))) * grade.amount.w * 0.12 * (1.0 - (2.0 * bright - 1.0) * (2.0 * bright - 1.0));

@@ -3,6 +3,7 @@
 #include "ayana/core/Log.h"
 
 #include <ayana/shaders/sprite.h>
+#include <ayana/shaders/sprite_air.h>
 
 #include <algorithm>
 #include <cstring>
@@ -13,6 +14,8 @@ using namespace math;
 
 Sprites::Sprites(Context& ctx) : m_ctx(ctx), m_custom(ctx.device) {
     m_customLayout = ctx.device.createDescriptorSetLayout({Context::customBindings()});
+    const rhi::DescriptorBinding air[] = {{0, rhi::DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Fragment}, {1, rhi::DescriptorType::SampledTexture, rhi::ShaderStage::Fragment}, {2, rhi::DescriptorType::Sampler, rhi::ShaderStage::Fragment}};
+    m_airLayout = ctx.device.createDescriptorSetLayout({air});
     ring = {.what = "sprites", .stride = sizeof(SpriteInstance), .perFrame = 32768, .maxPerFrame = 1u << 20,
             .uniformRange = sizeof(SpriteFrameUniforms)};
     ctx.createRing(ring, ring.perFrame);
@@ -96,6 +99,7 @@ Sprites::~Sprites() {
     for (auto& [key, set] : m_sets) d.destroy(set);
     for (auto& [key, set] : m_customSets) d.destroy(set);
     d.destroy(m_customLayout);
+    d.destroy(m_airLayout);
     m_ctx.destroyRing(ring);
     if (m_chunkSet) d.destroy(m_chunkSet);
     if (m_chunkBuffer) d.destroy(m_chunkBuffer);
@@ -183,6 +187,27 @@ rhi::PipelineHandle Sprites::shapePipeline(const SpriteBatch& b, bool path, cons
     }
     desc.debugName = "Shapes";
     return made = m_ctx.pipeline(desc);
+}
+
+rhi::PipelineHandle Sprites::airPipeline(const SpriteBatch& b, bool path, const View& view) {
+    const bool samples = &view.pipelines == &in3DSamples, adds = b.blend == SpriteBlend::Additive;
+    rhi::PipelineHandle& made = m_airPipelines[(samples ? 8u : 0u) + (adds ? 4u : 0u) + (b.shape ? (path ? 3u : 2u) : b.mesh ? 1u : 0u)];
+    if (made) return made;
+    const char* vs = b.shape ? (path ? "vsPath" : "vsShape") : b.mesh ? "vsMesh" : "vsMain";
+    const char* fs = b.shape ? (adds ? "fsShapeAdded" : "fsShape") : adds ? "fsAdded" : "fsMain";
+    const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.ringLayout, m_ctx.textureLayout, m_airLayout};
+    const rhi::BlendState blend[] = {adds ? rhi::BlendState{.enable = true, .srcColor = rhi::BlendFactor::SrcAlpha, .dstColor = rhi::BlendFactor::One, .srcAlpha = rhi::BlendFactor::Zero, .dstAlpha = rhi::BlendFactor::One}
+                                          : rhi::BlendState{.enable = true}};
+    return made = m_ctx.pipeline({.vertexShader = m_ctx.shader(shaders::sprite_air::codes(), rhi::ShaderStage::Vertex, vs, "air." + std::string(vs)),
+                                  .fragmentShader = m_ctx.shader(shaders::sprite_air::codes(), rhi::ShaderStage::Fragment, fs, "air." + std::string(fs)),
+                                  .setLayouts = layouts,
+                                  .cullMode = rhi::CullMode::None,
+                                  .depth = {true, !adds, rhi::CompareOp::GreaterEqual},
+                                  .colorFormats = kHdrFormats,
+                                  .blend = blend,
+                                  .depthFormat = kDepthFormat,
+                                  .sampleCount = samples ? 4u : 1u,
+                                  .debugName = "SpritesInAir"});
 }
 
 void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
@@ -285,7 +310,14 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     for (const SpriteBatch& b : batches) {
         if (view.normals && b.blend == SpriteBlend::Additive) continue; // a glow doesn't hide which way things face
         const rhi::PipelineHandle custom = b.shape ? rhi::PipelineHandle{} : customPipeline(b, view);
-        const rhi::PipelineHandle pipeline = b.shape ? shapePipeline(b, sprites[m_order[b.first]].shape->corners != nullptr, view) : custom ? custom : view.pipelines[static_cast<usize>(b.blend) + (b.mesh ? 2u : 0u)];
+        const bool path = b.shape && sprites[m_order[b.first]].shape->corners != nullptr;
+        const bool air = view.air && !custom; // a project's shader has set 2 as the light
+        const auto beside = [&](rhi::DescriptorSetHandle otherwise) {
+            const u32 at[1] = {view.airOffset};
+            if (air) cmd.bindDescriptorSet(2, view.air, at);
+            else cmd.bindDescriptorSet(2, otherwise);
+        };
+        const rhi::PipelineHandle pipeline = air ? airPipeline(b, path, view) : b.shape ? shapePipeline(b, path, view) : custom ? custom : view.pipelines[static_cast<usize>(b.blend) + (b.mesh ? 2u : 0u)];
         if (pipeline != bound) {
             cmd.setPipeline(pipeline);
             bound = pipeline;
@@ -300,7 +332,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
             if (slot + 2 + (corners + 1) / 2 > count) break;
             cmd.bindDescriptorSet(0, ring.set, offsets);
             cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
-            cmd.bindDescriptorSet(2, view.normals ? m_ctx.whiteSet : view.light);
+            beside(view.normals ? m_ctx.whiteSet : view.light);
             const u32 shapes = std::min(b.count, (count - slot) / 2);
             if (shape.corners) cmd.draw(corners, 1, 2 * (first + 2), first);
             else cmd.draw(6 * shapes, 1, 0, first);
@@ -328,7 +360,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
             cmd.bindDescriptorSet(0, ring.set, offsets);
         }
         cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
-        cmd.bindDescriptorSet(2, !view.normals ? view.light : b.normalMap ? textureSet(b.normalMap, b.filter) : m_ctx.whiteSet);
+        beside(!view.normals ? view.light : b.normalMap ? textureSet(b.normalMap, b.filter) : m_ctx.whiteSet);
         if (custom) {
             const rhi::TextureDesc* t = m_ctx.device.textureDesc(b.texture);
             const u32 block[1] = {m_ctx.customBlock(*b.material, b.values, t ? vec2{static_cast<float>(t->width), static_cast<float>(t->height)} : vec2{1, 1})};

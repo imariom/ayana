@@ -384,7 +384,7 @@ EntityId EditorCommands::create(Create what, EntityId parent, std::optional<math
         if (spot) s.transform(e).rotation = math::quat::fromEuler({math::radians(-90.0f), 0.0f, 0.0f});
         break;
     }
-    case Create::Environment: s.set<scene::Environment3D>(e); break;
+    case Create::Environment: s.set<scene::Environment3D>(e, {.fogOnEffects = true}); break;
     case Create::Weather: s.set<scene::Weather>(e); break;
     case Create::PostProcessing: s.set<scene::PostProcessing3D>(e); break;
     case Create::Camera: s.set<scene::CameraComponent>(e); break;

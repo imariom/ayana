@@ -12,7 +12,7 @@ using namespace math;
 
 namespace {
 struct alignas(16) GradeUniforms {
-    vec4 gain, amount, vignette, lens, look;
+    vec4 gain, amount, vignette, lens, looks[4];
 };
 struct alignas(16) FilterUniforms {
     vec4 red, green, blue;
@@ -45,7 +45,8 @@ Output::Output(Context& ctx) : m_ctx(ctx) {
     m_plain = ctx.pipeline(desc);
 
     using rhi::DescriptorType;
-    const rhi::DescriptorBinding grade[] = {{0, DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Fragment}, {1, DescriptorType::StorageBuffer, rhi::ShaderStage::Fragment}, {2, DescriptorType::SampledTexture, rhi::ShaderStage::Fragment}};
+    const rhi::DescriptorBinding grade[] = {{0, DescriptorType::UniformBufferDynamic, rhi::ShaderStage::Fragment}, {1, DescriptorType::StorageBuffer, rhi::ShaderStage::Fragment}, {2, DescriptorType::SampledTexture, rhi::ShaderStage::Fragment},
+                                         {3, DescriptorType::SampledTexture, rhi::ShaderStage::Fragment}, {4, DescriptorType::SampledTexture, rhi::ShaderStage::Fragment}, {5, DescriptorType::SampledTexture, rhi::ShaderStage::Fragment}};
     m_gradeLayout = ctx.device.createDescriptorSetLayout({grade});
     const rhi::DescriptorSetLayoutHandle graded[] = {ctx.textureLayout, m_gradeLayout};
     desc.setLayouts = graded;
@@ -58,7 +59,7 @@ Output::Output(Context& ctx) : m_ctx(ctx) {
     m_meter = ctx.computePipeline({.shader = ctx.shader(shaders::meter::codes(), kCompute, "csMeter", "meter"), .setLayouts = {&m_meterLayout, 1}, .groupX = 16, .groupY = 16, .debugName = "Meter"});
     const float none = 0.0f;
     m_adapted = ctx.device.createBuffer({.size = sizeof(float), .usage = rhi::BufferUsage::Storage, .initialData = &none, .debugName = "Adapted"});
-    useLook(ctx.white);
+    useLooks({ctx.white, ctx.white, ctx.white, ctx.white});
 
     const auto filter = [&](rhi::ShaderStage stage, std::string_view entry, std::string_view name) {
         return ctx.shader(shaders::color_filter::codes(), stage, entry, name);
@@ -83,12 +84,13 @@ Output::~Output() {
     d.destroy(m_meterLayout);
 }
 
-void Output::useLook(rhi::TextureHandle look) {
-    if (m_gradeSet && look == m_gradeSetFor) return;
+void Output::useLooks(const Looks& looks) {
+    if (m_gradeSet && looks == m_gradeSetFor) return;
     if (m_gradeSet) m_ctx.device.destroy(m_gradeSet);
     m_gradeSet = m_ctx.device.createDescriptorSet(m_gradeLayout);
-    m_gradeSetFor = look;
-    const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(GradeUniforms)), {.binding = 1, .buffer = m_adapted}, {.binding = 2, .texture = look}};
+    m_gradeSetFor = looks;
+    const rhi::DescriptorWrite writes[] = {m_ctx.uniformWrite(0, sizeof(GradeUniforms)), {.binding = 1, .buffer = m_adapted}, {.binding = 2, .texture = looks[0]},
+                                           {.binding = 3, .texture = looks[1]}, {.binding = 4, .texture = looks[2]}, {.binding = 5, .texture = looks[3]}};
     m_ctx.device.updateDescriptorSet(m_gradeSet, writes);
 }
 
@@ -153,16 +155,20 @@ void Output::addGraded(PassList& passes, const SceneTarget& scene, rhi::TextureH
     if (look.autoExposure) addMeter(passes, scene, look, time);
     else m_meteredAt = -1.0f;
     const ToneCurve curve = look.curve != ToneCurve::Auto ? look.curve : flat ? ToneCurve::None : ToneCurve::Filmic;
-    const bool looks = look.lookSize > 1 && look.lookAmount > 0.0f && look.look && m_ctx.device.textureDesc(look.look);
-    useLook(looks ? look.look : m_ctx.white);
     GradeUniforms u{vec4(look.filter * whiteBalance(look.temperature, look.tint) * std::exp2(look.exposure), look.autoExposure ? 1.0f : 0.0f), {}, {}, {}, {}};
     u.amount = {look.contrast, look.saturation, curve == ToneCurve::Filmic ? 0.0f : curve == ToneCurve::Soft ? 1.0f : 2.0f, look.grain};
     u.vignette = vec4(look.vignetteColor, look.vignette);
     u.lens = {look.vignetteSoftness, look.fringes * 0.01f, std::floor(std::fmod(std::max(time, 0.0f), 1000.0f) * 24.0f), 0.0f}; // new grain as often as film
-    if (looks) {
-        const rhi::TextureDesc& in = *m_ctx.device.textureDesc(look.look);
-        u.look = {std::round(look.lookAt.x * static_cast<float>(in.width)), std::round(look.lookAt.y * static_cast<float>(in.height)), static_cast<float>(look.lookSize), look.lookAmount};
+    Looks looks;
+    looks.fill(m_ctx.white);
+    for (usize i = 0; i < looks.size(); ++i) {
+        const PostProcess::FadingLook l = i == 0 ? PostProcess::FadingLook{look.look, look.lookAt, look.lookSize, look.lookAmount} : look.fading[i - 1];
+        const rhi::TextureDesc* in = l.size > 1 && l.amount > 0.0f && l.texture ? m_ctx.device.textureDesc(l.texture) : nullptr;
+        if (!in) continue;
+        looks[i] = l.texture;
+        u.looks[i] = {std::round(l.at.x * static_cast<float>(in->width)), std::round(l.at.y * static_cast<float>(in->height)), static_cast<float>(l.size), l.amount};
     }
+    useLooks(looks);
     passes.add({.name = "Resolve",
                 .reads = {scene.hdr},
                 .color = {target, rhi::LoadOp::DontCare},
