@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/FarCells.h"
 #include "ayana/scene/Accessibility.h"
 #include "ayana/scene/Shape2D.h"
 #include "ayana/scene/SpriteSkin.h"
@@ -1560,6 +1561,51 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         }
     }
     // Each character's decals together, by their order; of too many the last ones (D-460).
+    // Cells that are seen but not loaded (D-467). What's only a few pixels large is left out.
+    if (!m_farCells.empty() && models) {
+        vec3 eye{};
+        float few = 0.0f; // units, one unit away
+        if (const EntityId e = mainCamera(); e != kNoEntity)
+            if (const CameraComponent* c = get<CameraComponent>(e); c && c->mode == CameraComponent::Mode::Perspective) eye = worldMatrix(e).cols[3].xyz(), few = 0.005f * std::tan(radians(clamp(c->fovYDegrees, 1.0f, 170.0f)) * 0.5f);
+        for (const std::shared_ptr<const FarCell>& cell : m_farCells) {
+            for (const FarCell::Model& m : cell->models) {
+                const float away = length(m.place.cols[3].xyz() - eye);
+                const MeshRenderer& mr = m.look;
+                const render::GpuMaterial* shared = materials && !mr.materialAsset.empty() ? materials->get(mr.materialAsset) : nullptr;
+                const usize first = out.draws.size();
+                if (mr.model.empty()) {
+                    if (m.scale * 1.8f < few * away) continue;
+                    out.draws.push_back({mr.mesh, nullptr, m.place, mr.material, shared, vec3{1, 1, 1}, mr.castShadows});
+                    out.draws.back().id = drawId(m.id, 0);
+                } else if (const render::CachedModel* model = models->get(mr.model, mr.part); model && !model->failed) {
+                    vec3 low{1e9f, 1e9f, 1e9f}, high = -low;
+                    for (const render::CachedModel::Part& part : model->parts) low = min(low, part.mesh.boundsMin), high = max(high, part.mesh.boundsMax);
+                    if (model->parts.empty() || length(high - low) * m.scale < few * away) continue;
+                    for (const render::CachedModel::Part& part : model->parts) {
+                        render::Material own = part.material;
+                        own.baseColor = own.baseColor * mr.material.baseColor;
+                        const render::GpuMaterial* look = shared && !shared->bare ? shared : materials ? materials->ofModel(mr.model, part.index, model->materials[part.index]) : nullptr;
+                        if (look && shared && shared->bare) look = materials->styled(*look, *shared, std::format("{}#{}", mr.model, part.index));
+                        out.draws.push_back({render::MeshId::None, &part.mesh, m.place, own, look, shared && !shared->bare ? vec3{1, 1, 1} : mr.material.baseColor, mr.castShadows});
+                        out.draws.back().id = drawId(m.id, static_cast<u32>(&part - model->parts.data()));
+                    }
+                    out.draws[first].parts = static_cast<u32>(out.draws.size() - first);
+                }
+                if (!mr.decals)
+                    for (usize i = first; i < out.draws.size(); ++i) out.draws[i].decals = false;
+            }
+            for (const FarCell::Ground& g : cell->grounds)
+                if (const render::CachedTerrain* ground = materials ? materials->terrains->get(g.id.bits(), g.look.asset, terrainShape(g.look), terrainLook(g.look)) : nullptr)
+                    for (usize k = 0; k < ground->chunks.size(); ++k) {
+                        render::DrawItem d{render::MeshId::None, nullptr, g.place, {}, &ground->material, vec3{1, 1, 1}, g.look.castShadows};
+                        d.shape = &ground->chunks[k].mesh;
+                        d.shapeKey = ground->chunks[k].key;
+                        d.shapeRevision = ground->chunks[k].revision;
+                        d.id = drawId(g.id, static_cast<u32>(k + 1));
+                        out.draws.push_back(d);
+                    }
+        }
+    }
     std::ranges::stable_sort(worn, {}, [](const Own& o) { return std::pair(o.on.character.bits(), o.draw.order); });
     for (auto from = worn.begin(); from != worn.end();) {
         const auto to = std::find_if(from, worn.end(), [&](const Own& o) { return o.on.character != from->on.character; });

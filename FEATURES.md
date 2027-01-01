@@ -33,13 +33,13 @@ Last checked against the code on 2027-01-01.
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 7 |
 | [3D: picture](#3d-picture) | 16 | 2 |
-| [3D: large scenes](#3d-large-scenes) | 7 | 5 |
+| [3D: large scenes](#3d-large-scenes) | 7 | 4 |
 | [3D: movement and effects](#3d-movement-and-effects) | 18 | 11 |
 | [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **145** | **65** |
+| **All** | **145** | **64** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -158,7 +158,7 @@ Last checked against the code on 2027-01-01.
 |---|---|---|---|
 | Culling, instancing and levels of detail | Only what's seen is drawn, far things are simpler, and very far ones can be pictures | D-246, D-267, D-269, D-463, D-464, D-466 | |
 | Virtualized geometry | Your own models of millions of triangles | D-289, D-362, [Boulders](docs/samples/boulders.md) | Animated models; shadows from its fine parts |
-| World streaming | Worlds of cells that load around the player | D-288, [Expanse](docs/samples/expanse.md) | Simpler cells far away |
+| World streaming | Worlds of cells that load around the player | D-288, D-467, [Expanse](docs/samples/expanse.md) | |
 | Terrain | Sculpted ground with four painted layers, collision and step sounds | D-367, [Highland](docs/samples/highland.md) | Caves and holes, more than four layers, changing it while playing |
 | Foliage | A hundred thousand plants that sway and bend away | D-368 | Plants on other things than a Terrain |
 | Weather and time of day | Rain, storms, drops on windows, snow with tracks in it, fog, wet ground, sunrise to night | D-369, D-445 to D-447, [Lookout](docs/samples/lookout.md), [Lamplight](docs/samples/lamplight.md) | |

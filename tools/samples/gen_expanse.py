@@ -82,9 +82,9 @@ def main_scene() -> str:
     a = math.radians(-35)
     sun = (math.sin(a / 2), 0.0, 0.0, math.cos(a / 2))
     return scene_text(name, [
-        entity(name, "World", f'  WorldStreamer {{ folder "World" cellSize {num(CELL)} loadDistance 90 unloadDistance 120 }}'),
+        entity(name, "World", f'  WorldStreamer {{ folder "World" cellSize {num(CELL)} loadDistance 90 unloadDistance 120 farDistance 400 }}'),
         entity(name, "Sun", "  Light { color (1 0.9 0.75) intensity 3 shadowDistance 80 }", rot=sun),
-        entity(name, "Sky", "  Environment3D { skyTop (0.2 0.4 0.75) skyHorizon (0.75 0.8 0.85) fogColor (0.7 0.75 0.82) fogDensity 0.008 fogStart 40 }"),
+        entity(name, "Sky", "  Environment3D { skyTop (0.2 0.4 0.75) skyHorizon (0.75 0.8 0.85) fogColor (0.7 0.75 0.82) fogDensity 0.003 fogStart 40 }"),
         entity(name, "Camera", "  CameraComponent { mode Perspective fovYDegrees 55 farPlane 400 }",
                '  Scripts { entries [ { id 6578706e730000000000000000000001 language Lua path @' + guid("asset", "Scripts/fly.lua") +
                ' "Scripts/fly.lua" className "" enabled true properties [ ] } ] }', pos=(16, 18, 16)),

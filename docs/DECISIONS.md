@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-467 World cells that are seen but not loaded (2027-01-01, TODO 9.15)
+
+* **Far Distance in the World Streamer:** cells beyond Load Distance, up to this far, show their models and terrains. They aren't in the scene: no objects, scripts, bodies, lights, sounds or particles, and scripts can't find them. 0, and so off, unless a
+  world asks for it.
+* **Not a merged, simpler mesh for each cell,** as other engines build ahead of time: that's another file for each cell that gets old when the cell is edited, and another step before a build. Simpler levels (D-267), instancing and Far Pictures (D-464)
+  already make what's far cheap to draw; what cost much was having all its objects. So only the objects' looks and places are kept.
+* **Read on worker threads,** four at a time and the nearest first, so those that are about to be loaded don't wait. When a cell comes in, what stood for it goes in the same frame, and the other way round; a cell that was left is shown as it was left.
+* **What's only a few pixels large is left out** (about 4 at 1440 lines, by the game camera's view). Characters are left out at any size: nobody moves them.
+* **Measured** on an Apple M5, a world of 1,600 cells with 25 objects each, of which about 1,100 within 900 units: showing them takes 1.0 ms of processor time a frame more than only the 33 near ones, and 40 MB; loading them all takes 4.1 ms more, and 80 MB.
+  All of them ran at the display's 120 frames a second.
+* **The Expanse sample** shows its whole world this way, and has less fog, which hid the edge before.
+
 ## D-466 Far plants of a landscape are pictures (2027-01-01, TODO 9.15)
 
 * **Far Pictures (D-464) holds for a Foliage's models too.** They had three simpler levels; a picture is now the last. The compute pass that finds the plants in view picks it by how large each plant is on the screen, so their number still costs the

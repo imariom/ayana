@@ -5,6 +5,7 @@
 #include <ayana/platform/InputActions.h>
 #include <ayana/platform/InputState.h>
 #include <ayana/scripting/Api.h>
+#include <ayana/scene/FarCells.h>
 #include <ayana/scene/PhysicsSystem2D.h>
 #include <ayana/scene/Animation2D.h>
 #include <ayana/scene/Localization.h>
@@ -1449,6 +1450,8 @@ TEST_CASE("world streaming: cells come in around the camera, go past the unload 
         Scene cell("Cell");
         const EntityId t = cell.create(std::format("Thing {}", x));
         cell.transform(t).position = {static_cast<float>(x) * 10.0f + 5.0f, 0.0f, 5.0f};
+        cell.set(t, scene::MeshRenderer{});
+        cell.create("Nothing to see");
         REQUIRE(scene::saveSceneFile(cell, dir / "World" / std::format("cell_{}_0.scene", x)));
     }
     assets::AssetDatabase db;
@@ -1492,6 +1495,28 @@ TEST_CASE("world streaming: cells come in around the camera, go past the unload 
     CHECK(find("Thing 2") == scene::kNoEntity);
     CHECK(lua.streamingStats().in == 2);
     s.transform(find("Thing 0")).position.y = 7.0f; // something happened to it in the game
+
+    CHECK(lua.streamingStats().seen == 0); // Far Distance is off
+    s.get<scene::WorldStreamer>(world)->farDistance = 42.0f; // as far as cell 4's middle, 40 away
+    settle();
+    CHECK(lua.streamingStats().in == 2);
+    CHECK(s.farCells().size() == 3);
+    for (const auto& cell : s.farCells()) {
+        REQUIRE(cell->models.size() == 1); // its model and nothing else
+        CHECK(cell->models[0].place.cols[3].x > 20.0f);
+    }
+    CHECK(find("Thing 2") == scene::kNoEntity); // scripts don't see it
+    s.transform(eye).position = {45.0f, 0.0f, 5.0f}; // cell 0 goes, and is shown as it was left
+    settle();
+    bool left = false;
+    for (const auto& cell : s.farCells())
+        for (const auto& m : cell->models) left |= m.place.cols[3].x < 10.0f && m.place.cols[3].y == 7.0f;
+    CHECK(left);
+    CHECK(s.farCells().size() == 3);
+    s.get<scene::WorldStreamer>(world)->farDistance = 0.0f;
+    s.transform(eye).position = {5.0f, 0.0f, 5.0f};
+    settle();
+    CHECK(s.farCells().empty());
 
     s.transform(eye).position = {45.0f, 0.0f, 5.0f}; // over cell 4: 0 and 1 are past 25, 3 and 4 come in
     settle();
