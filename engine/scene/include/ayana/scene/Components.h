@@ -108,6 +108,25 @@ struct MaterialValues {
     std::vector<MaterialValue> values;
 };
 
+// How much of one of a model's morph targets there is.
+AYANA_STRUCT()
+struct MorphValue {
+    std::string name; // the morph target's, as the model has it
+    AYANA_FIELD(Step = 0.01, Tooltip = "0 is none of it, 1 all of it")
+    float value = 0.0f;
+
+    bool operator==(const MorphValue&) const = default;
+};
+
+// Changes the shape of a model that has morph targets (D-454): a face that smiles, blinks or talks. What's listed here counts in place of what the
+// object's animations say; the others stay theirs. Scripts change them with entity:set_morph().
+AYANA_COMPONENT(DisplayName = "Morph Targets", Category = "Rendering", Icon = "user",
+                Tooltip = "Changes the shape of a model that was made with morph targets (shape keys, blend shapes): a face that smiles or blinks.")
+struct MorphTargets {
+    bool enabled = true;
+    std::vector<MorphValue> values;
+};
+
 // A light for 3D scenes. Directional: the sun, the same everywhere, along the entity's local -Z axis (the first one counts).
 // Point: from where the entity is, in every direction. Spot: from there along its -Z axis, in a cone.
 AYANA_COMPONENT(DisplayName = "Light", Category = "Rendering", Icon = "sun",
@@ -1657,6 +1676,8 @@ struct Animator3D {
     std::vector<math::mat4> joints; // the pose, as the renderer takes it. Empty: at rest
     AYANA_IGNORE()
     std::vector<math::mat4> nodes;  // where the model's nodes are in its own space
+    AYANA_IGNORE()
+    std::vector<float> morphs;      // how much of each of the model's morph targets its clips have (D-454). Empty: as at rest
     AYANA_IGNORE()
     math::vec3 boxMin{}, boxMax{};  // around it
 };

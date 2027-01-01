@@ -1,0 +1,12 @@
+{
+  "about": "Morph targets (TODO 9.7, D-454): a face changed by its clips, by its Morph Targets and by a script, what's given back, the names of them all, and bad names as errors.",
+  "seconds": 2,
+  "watch": [
+    "=scene.find('Talker'):morph('Wide')",
+    "=scene.find('Still'):morph('Nose')"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

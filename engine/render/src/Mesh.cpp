@@ -5,7 +5,9 @@
 
 #include "ayana/core/Assert.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace ayana::render {
 
@@ -257,6 +259,61 @@ u32 GpuMesh::levelFor(float error) const {
     u32 best = 0;
     for (u32 i = 0; i < levels.size() && levels[i].error <= error; ++i) best = i + 1;
     return best;
+}
+
+std::shared_ptr<const MeshMorph> MeshMorph::of(const assets::ModelMesh& mesh) {
+    if (mesh.changes.empty()) return nullptr;
+    auto m = std::make_shared<MeshMorph>();
+    m->vertices.resize(mesh.vertices.size());
+    std::memcpy(m->vertices.data(), mesh.vertices.data(), m->vertices.size() * sizeof(Vertex));
+    std::vector<i32> at(mesh.vertices.size(), -1);
+    for (const assets::ShapeChange& change : mesh.changes) {
+        Change& out = m->changes.emplace_back();
+        out.shape = change.shape;
+        out.moved.reserve(change.moved.size());
+        for (const assets::ShapeChange::Moved& moved : change.moved) {
+            if (moved.vertex >= at.size()) continue;
+            i32& place = at[moved.vertex];
+            if (place < 0) {
+                place = static_cast<i32>(m->touched.size());
+                m->touched.push_back(moved.vertex);
+            }
+            out.moved.push_back({static_cast<u32>(place), moved.position, moved.normal});
+        }
+    }
+    for (usize i = 0; i < at.size(); ++i) {
+        if (at[i] >= 0) continue;
+        m->restMin = math::min(m->restMin, m->vertices[i].position);
+        m->restMax = math::max(m->restMax, m->vertices[i].position);
+    }
+    return m;
+}
+
+bool MeshMorph::shownBy(std::span<const float> shapes) const {
+    return std::ranges::any_of(changes, [&](const Change& c) { return c.shape < shapes.size() && shapes[c.shape] != 0.0f; });
+}
+
+void MeshMorph::write(std::span<const float> shapes, Vertex* out, math::vec3& low, math::vec3& high) const {
+    std::vector<Vertex> now; // apart: what `out` points to is slow to read
+    now.reserve(touched.size());
+    for (const u32 i : touched) now.push_back(vertices[i]);
+    for (const Change& c : changes) {
+        const float much = c.shape < shapes.size() ? shapes[c.shape] : 0.0f;
+        if (much == 0.0f) continue;
+        for (const Moved& m : c.moved) {
+            now[m.at].position += m.position * much;
+            now[m.at].normal += m.normal * much;
+        }
+    }
+    low = restMin;
+    high = restMax;
+    for (usize i = 0; i < now.size(); ++i) {
+        const float length = math::length(now[i].normal);
+        now[i].normal = length > 1e-6f ? now[i].normal / length : vertices[touched[i]].normal;
+        low = math::min(low, now[i].position);
+        high = math::max(high, now[i].position);
+        out[touched[i]] = now[i];
+    }
 }
 
 void destroyMesh(rhi::Device& device, GpuMesh& mesh) {

@@ -82,6 +82,14 @@ void generateTangents(ModelMesh& mesh, usize firstIndex) {
         mesh.tangents.push_back(tangent);
         index = copy;
     }
+    for (ShapeChange& change : mesh.changes) // the copies change shape as what they're copies of
+        for (usize i = 0, n = change.moved.size(); i < n; ++i)
+            if (const auto it = copies.find(change.moved[i].vertex); it != copies.end())
+                for (const u32 copy : it->second) {
+                    ShapeChange::Moved moved = change.moved[i];
+                    moved.vertex = copy;
+                    change.moved.push_back(moved);
+                }
 }
 
 } // namespace ayana::assets

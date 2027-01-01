@@ -768,6 +768,39 @@ void EditorApp::debugMaterial(u64 frame) {
               "material: it draws the model over its own material, with the object's settings");
         check(m_materials.shaders.errors("engine:Toon").empty(), "material: and compiles: " + m_materials.shaders.errors("engine:Toon"));
         check(std::ranges::find(rects, "setting.line_width", &ui::DebugRect::name) != rects.end(), "material: which the Inspector shows by name");
+        // The shape of a model with a morph target (D-454): a triangle that can be twice as tall.
+        std::ofstream(m_assets.absolutePath("Models/tooth.gltf"), std::ios::binary)
+            << R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"name":"Tooth","mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"targets":[{"POSITION":1}]}],"extras":{"targetNames":["Tall"]}}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[-1,0,0],"max":[1,1,0]},{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0,1,0]}],"bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":36}],"buffers":[{"byteLength":72,"uri":"data:application/octet-stream;base64,AACAvwAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAA"}]})";
+        pollAssets(1.0f);
+        cube = m_scene.create("Tooth");
+        m_scene.set(cube, scene::MeshRenderer{}).model = "Models/tooth.gltf";
+        m_commands.markEdit("Add Tooth");
+        m_ctx.selectOnly(cube);
+        break;
+    case 314: click("own-shape"); break;
+    case 315: steps = m_commands.undoCount(); down(true); break;
+    case 316: down(false); break;
+    case 320:
+        if (!check(m_scene.has<scene::MorphTargets>(cube) && m_commands.undoCount() == steps + 1, "material: Change Its Shape Here gives the object Morph Targets, in one undo step")) return endCheck();
+        if (const auto r = std::ranges::find(rects, "morph.Tall", &ui::DebugRect::name); check(r != rects.end(), "material: with a slider for the model's own"))
+            io.AddMousePosEvent(r->min.x + (r->max.x - r->min.x) * 0.6f, (r->min.y + r->max.y) * 0.5f);
+        break;
+    case 321: down(true); break;
+    case 324: down(false); break;
+    case 328: {
+        const auto& values = m_scene.get<scene::MorphTargets>(cube)->values;
+        check(values.size() == 1 && values[0].name == "Tall" && values[0].value > 0.3f && values[0].value < 0.9f, std::format("material: the slider sets it ({})", values.empty() ? -1.0f : values[0].value));
+        check(m_commands.undoCount() == steps + 2, std::format("material: in one undo step ({})", m_commands.undoCount() - steps));
+        check(std::ranges::any_of(m_world.draws, [](const render::DrawItem& d) { return d.morph != nullptr; }), "material: and the model changes shape");
+        m_commands.undo();
+        break;
+    }
+    case 332:
+        check(m_scene.get<scene::MorphTargets>(cube)->values.empty() && std::ranges::none_of(m_world.draws, [](const render::DrawItem& d) { return d.morph != nullptr; }), "material: undo brings its shape back");
+        m_commands.redo();
+        break;
+    case 336:
+        check(m_scene.get<scene::MorphTargets>(cube)->values.size() == 1, "material: and redo does it again");
         ui::collectDebugRects(nullptr);
         endCheck();
         break;

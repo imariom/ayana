@@ -1095,12 +1095,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: several views in one frame
 
-- [ ] **9.7 Morph targets** `[3D]` `[M]`
+- [x] **9.7 Morph targets** `[3D]` `[M]`
   - Why: faces that talk, blink and feel
-  - Current state: skeletons only (D-242, D-261)
+  - Current state: a glTF face changes shape from its clips, the Inspector and scripts (D-454)
   - Done when: a glTF face changes shape from its clip, the Inspector and a script
   - Depends on: none
-  - Approach: to be planned
+  - Approach: a vertex buffer for each changed object, written when its shape changes
 
 - [ ] **9.8 Hair and particle shadows, particles lit by lamps** `[3D]` `[M]`
   - Why: hair and smoke belong to the scene

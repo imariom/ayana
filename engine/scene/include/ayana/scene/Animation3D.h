@@ -28,6 +28,7 @@ struct Rig {
     std::vector<assets::ModelNode> nodes; // parents before their children, as they stand at rest
     std::vector<assets::ModelJoint> joints;
     std::vector<assets::ModelClip> clips;
+    std::vector<assets::ModelShape> shapes; // its morph targets (D-454)
 
     static Rig of(assets::ModelData&& model);
     const assets::ModelClip* clip(std::string_view name) const; // an empty name: the first
@@ -44,6 +45,8 @@ struct Pose {
         math::mat4 local() const { return math::trs(position, rotation, scale); }
     };
     std::vector<Place> places;
+    std::vector<float> shapes; // how much of each of Rig::shapes there is
+    std::vector<bool> said;    // whether a clip says so, for each of them
 };
 Pose restPose(const Rig& rig);
 // The clip at a time, over `pose`: nodes that it says nothing about stay as they are.
@@ -51,6 +54,7 @@ void sampleClip(const assets::ModelClip& clip, float seconds, Pose& pose);
 // Seconds into a clip after `seconds` of playing it: round and round, or up to its end.
 float clipTime(const assets::ModelClip& clip, float seconds, bool loop);
 // `to` takes the place of `pose` by `part`, from 0 to 1. `weights`: how much each node takes part; empty: all of them fully.
+// Morph targets have no node: with weights, those that a clip of `to` changes take part.
 void blendPose(Pose& pose, const Pose& to, float part, std::span<const float> weights = {});
 
 // Where the nodes are in the model's own space.

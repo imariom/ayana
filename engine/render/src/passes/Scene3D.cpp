@@ -1,5 +1,6 @@
 #include "Scene3D.h"
 
+#include "ayana/core/JobSystem.h"
 #include "ayana/core/Log.h"
 #include "ayana/core/Profile.h"
 #include "ayana/render/SkyCache.h"
@@ -221,6 +222,7 @@ Scene3D::~Scene3D() {
     m_ctx.device.destroy(m_customLayout);
     for (auto& [id, m] : m_clothMeshes) dropClothMesh(m);
     for (auto& [key, m] : m_shapeMeshes) destroyMesh(m_ctx.device, m.mesh);
+    sweepMorphMeshes(true);
     m_ctx.destroyRing(m_objects);
     m_ctx.destroyRing(m_joints);
     if (m_jointSet) m_ctx.device.destroy(m_jointSet);
@@ -308,8 +310,70 @@ const GpuMesh* Scene3D::clothMesh(const ClothDraw& c) {
     return &now;
 }
 
+void Scene3D::sweepMorphMeshes(bool all) {
+    for (auto it = m_morphMeshes.begin(); it != m_morphMeshes.end();) {
+        if (!all && m_ctx.device.frameNumber() - it->second.used < 120) {
+            ++it;
+            continue;
+        }
+        for (const rhi::BufferHandle b : it->second.buffers)
+            if (b) m_ctx.device.destroy(b);
+        it = m_morphMeshes.erase(it);
+    }
+}
+
+Scene3D::MorphMesh* Scene3D::morphMesh(const DrawItem& item, std::span<const float> shapes) {
+    rhi::Device& d = m_ctx.device;
+    MorphMesh& m = m_morphMeshes[{item.id, item.morph.get()}];
+    m.from = item.morph;
+    m.used = d.frameNumber();
+    if (m.written != m.used && (m.written == ~0ull || !std::ranges::equal(m.shapes, shapes))) { // once a frame, however many views
+        const u32 next = m.written == ~0ull ? 0 : (m.latest + 1) % static_cast<u32>(m.buffers.size());
+        rhi::BufferHandle& buffer = m.buffers[next];
+        const bool isNew = !buffer;
+        const usize bytes = m.from->vertices.size() * sizeof(Vertex);
+        if (isNew) buffer = d.createBuffer({.size = bytes, .usage = rhi::BufferUsage::Vertex | tracedUsage(d), .memory = rhi::MemoryType::Upload, .debugName = "MorphVertices"});
+        auto* out = buffer ? static_cast<Vertex*>(d.mappedPointer(buffer)) : nullptr;
+        if (!out) return nullptr;
+        m_morphWrites.push_back({&m, out, isNew});
+        m.shapes.assign(shapes.begin(), shapes.end());
+        m.latest = next;
+        m.written = m.used;
+    }
+    return &m;
+}
+
+void Scene3D::showMorphs(const RenderWorld& world) {
+    std::vector<std::pair<DrawItem*, MorphMesh*>> changed;
+    m_morphWrites.clear();
+    for (DrawItem& d : m_resolved)
+        if (d.morph && d.gpuMesh && d.id != 0 && usize{d.firstShape} + d.shapeCount <= world.shapes.size())
+            if (MorphMesh* m = morphMesh(d, std::span(world.shapes).subspan(d.firstShape, d.shapeCount))) changed.emplace_back(&d, m);
+    sharedWorkers().parallelFor(static_cast<u32>(m_morphWrites.size()), 2, [&](u32 begin, u32 end) { // a crowd's faces
+        for (u32 i = begin; i < end; ++i) {
+            const MorphWrite& w = m_morphWrites[i];
+            if (w.whole) std::memcpy(w.out, w.mesh->from->vertices.data(), w.mesh->from->vertices.size() * sizeof(Vertex));
+            w.mesh->from->write(w.mesh->shapes, w.out, w.mesh->low, w.mesh->high);
+        }
+    });
+    for (const auto& [d, m] : changed) {
+        m->shown = *d->gpuMesh;
+        m->shown.vertexBuffer = m->buffers[m->latest];
+        m->shown.boundsMin = m->low;
+        m->shown.boundsMax = m->high;
+        m->shown.moving = true;
+        d->gpuMesh = &m->shown;
+    }
+}
+
 void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
     m_draws = world.draws;
+    if (!m_morphMeshes.empty()) sweepMorphMeshes(false);
+    if (std::ranges::any_of(world.draws, [](const DrawItem& d) { return d.morph != nullptr; })) {
+        m_resolved.assign(world.draws.begin(), world.draws.end());
+        showMorphs(world);
+        m_draws = m_resolved;
+    }
     // Cloths (D-292): meshes of their own, drawn as any other; those gone since let go of theirs.
     for (auto it = m_clothMeshes.begin(); it != m_clothMeshes.end();) {
         if (std::ranges::any_of(world.cloths, [&](const ClothDraw& c) { return c.id == it->first; })) {
@@ -321,7 +385,7 @@ void Scene3D::resolveDraws(const RenderWorld& world, const Camera& camera) {
     }
     // Meshes made while the game runs (D-293): uploaded the first time they're seen.
     if (std::ranges::any_of(world.draws, [](const DrawItem& d) { return d.shape && !d.gpuMesh; })) {
-        m_resolved.assign(world.draws.begin(), world.draws.end());
+        if (m_draws.data() != m_resolved.data()) m_resolved.assign(world.draws.begin(), world.draws.end());
         const u64 now = m_ctx.device.frameNumber();
         for (DrawItem& d : m_resolved) {
             if (!d.shape || d.gpuMesh) continue;
@@ -1028,6 +1092,7 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
                 const u64 what[] = {u64{gm->vertexBuffer.generation} << 32 | gm->vertexBuffer.index, d.key.value(), d.key.textured ? d.textures + 1u : 0u, d.level};
                 content[s] = mixHash(mixHash(content[s], &item.model, sizeof(mat4)), what, sizeof(what));
                 if (item.firstJoint >= 0) content[s] = mixHash(content[s], &world.joints[static_cast<usize>(item.firstJoint)], item.jointCount * sizeof(mat4));
+                if (item.morph) content[s] = mixHash(content[s], &world.shapes[item.firstShape], item.shapeCount * sizeof(float));
                 if (d.key.textured) {
                     const MaterialAsset& m = item.gpuMaterial->asset;
                     const float holes[] = {m.opacity, m.cutoff, m.tiling.x, m.tiling.y};

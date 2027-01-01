@@ -66,6 +66,10 @@ struct DrawItem {
     const MeshData* shape = nullptr;
     u64 shapeKey = 0;
     u32 shapeRevision = 0; // another one: it changed, and is uploaded again (a terrain being shaped, D-367)
+    // A gpuMesh whose shape is changed (morph targets, D-454), for an item with an `id`: by how much of each of the model's shapes, in
+    // RenderWorld::shapes from `firstShape` on.
+    std::shared_ptr<const MeshMorph> morph;
+    u32 firstShape = 0, shapeCount = 0;
     std::shared_ptr<const std::vector<MaterialSetting>> values; // this object's own, for its material's shader (D-354)
 };
 
@@ -456,6 +460,7 @@ struct RenderWorld {
     std::vector<std::shared_ptr<const SpriteChunk>> chunks; // what SpriteDraw::chunk points into
     std::vector<ParticleDraw3D> particles3D;                // 3D only (D-287)
     std::vector<math::mat4> joints; // what DrawItem::firstJoint points into
+    std::vector<float> shapes;      // and DrawItem::firstShape
     DirectionalLight sun;
     std::vector<LineDraw> lines;    // 3D only
     std::vector<LocalLight> lights; // point and spot lights, 3D only
@@ -542,6 +547,7 @@ struct RenderWorld {
         occluders2D.clear();
         pixelWorlds.clear();
         joints.clear();
+        shapes.clear();
         lights.clear();
         lines.clear();
         sprites.clear();

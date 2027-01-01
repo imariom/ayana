@@ -477,6 +477,19 @@ void entity_set_material_value(Context& ctx, EntityId e, std::string_view name, 
 /// Takes back this object's own value for a setting of its material's shader, so the material's counts again.
 AYANA_FUNCTION(Group = Entity, Method = clear_material_value)
 void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name);
+/// Changes the shape of its model: how much of one of its morph targets ("Smile") there is, from 0 to 1, in its Morph Targets. It counts in place of
+/// what its animations say of that one, until `clear_morph`. More than 1 exaggerates.
+AYANA_FUNCTION(Group = Entity, Method = set_morph)
+void entity_set_morph(Context& ctx, EntityId e, std::string_view name, float value);
+/// How much there is of one of its model's morph targets: what `set_morph` or its Morph Targets say, else its animations.
+AYANA_FUNCTION(Group = Entity, Method = morph)
+float entity_morph(Context& ctx, EntityId e, std::string_view name);
+/// Gives one of its model's morph targets back to its animations, or to how the model was made. Without a name, all of them.
+AYANA_FUNCTION(Group = Entity, Method = clear_morph)
+void entity_clear_morph(Context& ctx, EntityId e, std::string_view name = "");
+/// The name of one of its model's morph targets, counted from 1; "" after the last one. To go through them all.
+AYANA_FUNCTION(Group = Entity, Method = morph_name)
+std::string entity_morph_name(Context& ctx, EntityId e, i32 number);
 /// Turns a bone of its Sprite Skin (D-299) by `degrees`, counter-clockwise, on top of what its clips do: to aim an arm or
 /// a head. It stays turned until it's set again; 0 lets the clips have it all. False when it has no such bone.
 AYANA_FUNCTION(Group = Entity, Method = turn_bone, Step)

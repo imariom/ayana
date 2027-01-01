@@ -275,6 +275,18 @@ void appendShape(render::RenderWorld& out, const Shape2D& s, render::TextureCach
     });
 }
 
+// How much of each of a model's morph targets an object shows: what its clips say, or the model itself, and over that its Morph Targets (D-454).
+void appendMorphs(std::vector<float>& out, const render::CachedModel& model, const Animator3D* animator, const MorphTargets* own) {
+    const usize first = out.size();
+    if (animator && animator->morphs.size() == model.shapes.size()) out.insert(out.end(), animator->morphs.begin(), animator->morphs.end());
+    else
+        for (const assets::ModelShape& s : model.shapes) out.push_back(s.rest);
+    if (!own || !own->enabled) return;
+    for (const MorphValue& v : own->values)
+        if (const auto it = std::ranges::find(model.shapes, v.name, &assets::ModelShape::name); it != model.shapes.end() && std::isfinite(v.value))
+            out[first + static_cast<usize>(it - model.shapes.begin())] = v.value;
+}
+
 } // namespace
 
 Scene::Scene(std::string name) : m_name(std::move(name)) {
@@ -1146,6 +1158,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         boxMax = s.boxMax;
                     }
                 }
+                const usize firstShape = out.shapes.size();
+                if (model && !model->failed && !model->shapes.empty()) appendMorphs(out.shapes, *model, animator, get<MorphTargets>(id));
                 if (model && !model->failed) {
                     const mat4 w = worldMatrix(id);
                     const vec3 tint = mr->material.baseColor;
@@ -1157,6 +1171,11 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                         if (look && shared && shared->bare) look = materials->styled(*look, *shared, std::format("{}#{}", mr->model, part.index)); // the model's own, with the style (D-355)
                         out.draws.push_back({render::MeshId::None, &part.mesh, w, m, look, shared && !shared->bare ? vec3{1, 1, 1} : tint, mr->castShadows, firstJoint, firstJoint >= 0 ? static_cast<u32>(model->joints.size()) : 0u, boxMin, boxMax});
                         out.draws.back().id = drawId(id, static_cast<u32>(&part - model->parts.data()));
+                        if (part.morph && part.morph->shownBy(std::span(out.shapes).subspan(firstShape))) {
+                            out.draws.back().morph = part.morph;
+                            out.draws.back().firstShape = static_cast<u32>(firstShape);
+                            out.draws.back().shapeCount = static_cast<u32>(out.shapes.size() - firstShape);
+                        }
                     }
                 }
             }

@@ -1073,6 +1073,16 @@ function on_update(self, dt)
 end
 ```
 
+A model with morph targets (D-454), a face that smiles or blinks, is changed by its clips and by scripts, with or without an Animator 3D. What a script sets
+counts in place of the clip's, until it's given back.
+
+```lua
+self:set_morph("Smile", 1)         -- 0 none of it, 1 all of it
+print(self:morph("Blink"))         -- how much there is, whoever says so
+self:clear_morph("Smile")          -- the clip's again; without a name, all of them
+print(self:morph_name(1))          -- the first one's name; "" after the last
+```
+
 For more than a few clips, give it an **Animator** instead (Assets > New Animator, then the Animator panel): states and the transitions between them, with
 the same functions as in 2D (D-262).
 

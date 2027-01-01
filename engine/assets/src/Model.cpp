@@ -227,23 +227,38 @@ private:
             j.boxMin = {FLT_MAX, FLT_MAX, FLT_MAX};
             j.boxMax = {-FLT_MAX, -FLT_MAX, -FLT_MAX};
         }
-        for (ModelMesh& mesh : m_out.meshes)
+        for (ModelMesh& mesh : m_out.meshes) {
+            // How far its shapes can take each vertex, all of them together.
+            std::vector<std::pair<vec3, vec3>> reach(mesh.changes.empty() ? 0 : mesh.vertices.size());
+            for (const ShapeChange& change : mesh.changes)
+                for (const ShapeChange::Moved& moved : change.moved) {
+                    reach[moved.vertex].first += math::min(moved.position, vec3{});
+                    reach[moved.vertex].second += math::max(moved.position, vec3{});
+                }
             for (usize i = 0; i < mesh.vertices.size(); ++i)
                 for (usize k = 0; k < 4; ++k) {
                     SkinVertex& s = mesh.skin[i];
                     if (s.joints[k] >= m_out.joints.size()) s.joints[k] = 0; // a damaged file
                     if (s.weights[k] == 0) continue;
                     ModelJoint& j = m_out.joints[s.joints[k]];
-                    const vec3 p = math::transformPoint(j.toJoint, mesh.vertices[i].position);
-                    j.boxMin = math::min(j.boxMin, p);
-                    j.boxMax = math::max(j.boxMax, p);
+                    const auto [low, high] = reach.empty() ? std::pair<vec3, vec3>{} : reach[i];
+                    const vec3 p = math::transformPoint(j.toJoint, mesh.vertices[i].position + (low + high) * 0.5f), half = (high - low) * 0.5f;
+                    vec3 around;
+                    for (usize c = 0; c < 3; ++c) {
+                        const vec3 axis = j.toJoint.cols[c].xyz() * half[static_cast<int>(c)];
+                        around += vec3{std::abs(axis.x), std::abs(axis.y), std::abs(axis.z)};
+                    }
+                    j.boxMin = math::min(j.boxMin, p - around);
+                    j.boxMax = math::max(j.boxMax, p + around);
                 }
+        }
         for (cgltf_size i = 0; i < m_data.animations_count; ++i) {
             const cgltf_animation& a = m_data.animations[i];
             ModelClip clip{.name = a.name && *a.name ? a.name : "Clip " + std::to_string(i + 1)};
             for (const std::string base = clip.name; std::ranges::any_of(m_out.clips, [&](const ModelClip& c) { return c.name == clip.name; });) clip.name = base + " (" + std::to_string(i + 1) + ")";
             for (cgltf_size c = 0; c < a.channels_count; ++c) {
                 const cgltf_animation_channel& from = a.channels[c];
+                if (from.target_path == cgltf_animation_path_type_weights) addShapeKeys(from, clip);
                 const auto node = m_nodeAt.find(from.target_node);
                 if (node == m_nodeAt.end() || !from.sampler || !from.sampler->input || !from.sampler->output || from.target_path == cgltf_animation_path_type_weights || from.target_path == cgltf_animation_path_type_invalid) continue;
                 ModelClip::Channel out{.node = static_cast<u32>(node->second)};
@@ -268,6 +283,96 @@ private:
                 clip.channels.push_back(std::move(out));
             }
             m_out.clips.push_back(std::move(clip));
+        }
+    }
+
+    // Which of ModelData::shapes the n-th morph target of a node's mesh is.
+    u32 shapeOf(const cgltf_node& node, cgltf_size n) {
+        const cgltf_mesh& mesh = *node.mesh;
+        std::string name = n < mesh.target_names_count && mesh.target_names[n] ? mesh.target_names[n] : "";
+        if (name.empty()) {
+            if (!m_nameless) m_nameless = &mesh;
+            name = "Shape " + std::to_string(n + 1);
+            if (m_nameless != &mesh) name = (mesh.name && *mesh.name ? std::string(mesh.name) : "Mesh " + std::to_string(&mesh - m_data.meshes + 1)) + " " + name; // another mesh's are others
+        }
+        const auto it = std::ranges::find(m_out.shapes, name, &ModelShape::name);
+        if (it != m_out.shapes.end()) return static_cast<u32>(it - m_out.shapes.begin());
+        float rest = n < node.weights_count ? node.weights[n] : n < mesh.weights_count ? mesh.weights[n] : 0.0f;
+        if (!std::isfinite(rest)) rest = 0.0f;
+        m_out.shapes.push_back({std::move(name), rest});
+        return static_cast<u32>(m_out.shapes.size() - 1);
+    }
+
+    // A clip's channel for a mesh's morph targets holds them all, one after another: here each has its own.
+    void addShapeKeys(const cgltf_animation_channel& from, ModelClip& clip) {
+        using Between = ModelClip::Between;
+        if (!from.target_node || !from.target_node->mesh || !m_nodeAt.contains(from.target_node) || !from.sampler || !from.sampler->input || !from.sampler->output) return;
+        const cgltf_mesh& mesh = *from.target_node->mesh;
+        const cgltf_size targets = mesh.primitives_count ? mesh.primitives[0].targets_count : 0, keys = from.sampler->input->count;
+        const Between between = from.sampler->interpolation == cgltf_interpolation_type_step ? Between::Step : from.sampler->interpolation == cgltf_interpolation_type_cubic_spline ? Between::Cubic : Between::Linear;
+        const cgltf_size each = between == Between::Cubic ? 3 : 1;
+        if (targets == 0 || keys == 0 || from.sampler->output->count / targets / each < keys) return;
+        for (cgltf_size n = 0; n < targets; ++n) {
+            ModelClip::Channel out{.node = shapeOf(*from.target_node, n), .path = ModelClip::Path::Position, .between = between, .times = {}, .values = {}};
+            if (std::ranges::any_of(clip.shapes, [&](const ModelClip::Channel& c) { return c.node == out.node; })) continue; // another mesh's by the same name had it
+            for (cgltf_size k = 0; k < keys; ++k) {
+                float t = 0.0f;
+                cgltf_accessor_read_float(from.sampler->input, k, &t, 1);
+                if (!std::isfinite(t)) t = 0.0f;
+                out.times.push_back(out.times.empty() ? std::max(t, 0.0f) : std::max(t, out.times.back()));
+                for (cgltf_size e = 0; e < each; ++e) {
+                    float v = 0.0f;
+                    cgltf_accessor_read_float(from.sampler->output, (k * each + e) * targets + n, &v, 1);
+                    out.values.push_back({std::isfinite(v) ? v : 0.0f, 0, 0, 0});
+                }
+            }
+            clip.seconds = std::max(clip.seconds, out.times.back());
+            clip.shapes.push_back(std::move(out));
+        }
+    }
+
+    // The vertices that a primitive's morph targets move. Its own start at `base`, its indices at `firstIndex`.
+    void addShapes(ModelMesh& mesh, const cgltf_primitive& p, const mat4& world, const mat4& normalMatrix, usize base, usize firstIndex, const cgltf_node& of) {
+        const usize count = mesh.vertices.size() - base;
+        const mat4 toFile = math::inverse(normalMatrix);
+        for (cgltf_size n = 0; n < p.targets_count; ++n) {
+            const auto read = [&](cgltf_attribute_type type) { // whole: many keep only the vertices that differ (sparse)
+                std::vector<float> out;
+                for (cgltf_size a = 0; a < p.targets[n].attributes_count; ++a)
+                    if (const cgltf_attribute& at = p.targets[n].attributes[a]; at.type == type && at.data && at.data->type == cgltf_type_vec3 && at.data->count >= count) {
+                        out.resize(at.data->count * 3);
+                        if (cgltf_accessor_unpack_floats(at.data, out.data(), out.size()) != out.size()) out.clear();
+                    }
+                return out;
+            };
+            const std::vector<float> places = read(cgltf_attribute_type_position), normals = read(cgltf_attribute_type_normal);
+            const u32 shape = shapeOf(of, n);
+            if (places.empty() && normals.empty()) continue;
+            const auto at = [](const std::vector<float>& from, usize i) { return from.empty() ? vec3{} : vec3{from[i * 3], from[i * 3 + 1], from[i * 3 + 2]}; };
+            std::vector<ModelVertex> there;
+            if (!findAttribute(p, cgltf_attribute_type_normal)) { // no normals in the file: worked out for this shape too
+                there = mesh.vertices;
+                for (usize i = 0; i < count; ++i) there[base + i].position += math::transformDir(world, at(places, i));
+                computeNormals(there, mesh.indices, base, firstIndex);
+            }
+            auto change = std::ranges::find(mesh.changes, shape, &ShapeChange::shape);
+            if (change == mesh.changes.end()) change = mesh.changes.insert(mesh.changes.end(), ShapeChange{.shape = shape, .moved = {}});
+            for (usize i = 0; i < count; ++i) {
+                ShapeChange::Moved moved{.vertex = static_cast<u32>(base + i), .position = math::transformDir(world, at(places, i)), .normal = {}};
+                const vec3 normal = mesh.vertices[base + i].normal;
+                if (!there.empty()) {
+                    moved.normal = there[base + i].normal - normal;
+                } else if (!normals.empty()) {
+                    const vec3 turned = math::transformDir(toFile, normal); // as the file has it, but for its length
+                    const float length = math::length(turned);
+                    const vec3 to = math::transformDir(normalMatrix, (length > 1e-12f ? turned / length : vec3{0, 1, 0}) + at(normals, i));
+                    if (math::length(to) > 1e-12f) moved.normal = math::normalize(to) - normal;
+                }
+                const auto finite = [](vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+                if (!finite(moved.position) || !finite(moved.normal)) continue; // a damaged file
+                if (math::dot(moved.position, moved.position) > 1e-16f || math::dot(moved.normal, moved.normal) > 1e-8f) change->moved.push_back(moved);
+            }
+            if (change->moved.empty()) mesh.changes.erase(change);
         }
     }
 
@@ -398,6 +503,7 @@ private:
             mesh.indices.insert(mesh.indices.end(), tri, tri + 3);
         }
         if (!nrm) computeNormals(mesh.vertices, mesh.indices, base, firstIndex);
+        if (p.targets_count > 0) addShapes(mesh, p, world, normalMatrix, base, firstIndex, *of);
         if (uv) m_hasTangents.insert(key);
         if (uv && !tan) generateTangents(mesh, firstIndex);
         for (usize i = mesh.tangents.size(); i < mesh.vertices.size(); ++i) // the mesh's other parts may have UVs
@@ -416,6 +522,7 @@ private:
     std::set<Key> m_hasTangents; // those with UVs
     std::set<std::string> m_names;
     std::optional<u32> m_default;
+    const cgltf_mesh* m_nameless = nullptr; // the first whose morph targets have no names
 };
 
 } // namespace

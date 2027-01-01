@@ -57,6 +57,17 @@ struct ModelLevel {
 
 struct VirtualSource; // VirtualMesh.h
 
+// What one of the model's shapes (ModelData::shapes) does to a mesh when it's there fully: the vertices that it moves.
+struct ShapeChange {
+    struct Moved {
+        u32 vertex = 0;
+        math::vec3 position{}, normal{}; // added to the vertex's
+    };
+    u32 shape = 0;
+    std::vector<Moved> moved;
+};
+static_assert(sizeof(ShapeChange::Moved) == 28);
+
 struct ModelMesh {
     std::vector<ModelVertex> vertices;
     // The streams that not every mesh has: empty, or one for each vertex (D-237).
@@ -65,6 +76,7 @@ struct ModelMesh {
     std::vector<std::array<u16, 4>> colors; // linear RGBA, 65535 is 1: they multiply the material's color
     i32 skinIndex = -1; // which of the file's skins the joints are in
     std::vector<u32> indices; // triangle list, counter-clockwise front faces
+    std::vector<ShapeChange> changes; // morph targets (D-454): at most one for each shape
     std::vector<ModelLevel> levels; // each simpler than the one before; from importModel
     // A model imported as virtual geometry (D-362): its clusters. The rest is then a simpler mesh, for what can't draw them.
     std::shared_ptr<const VirtualSource> clusters;
@@ -94,6 +106,12 @@ struct ModelJoint {
     math::vec3 boxMin{}, boxMax{}; // around the vertices that follow it, in that space
 };
 
+// A morph target (D-454): another shape for a part of the model, like a smile or a closed eye. Meshes with one by the same name share it.
+struct ModelShape {
+    std::string name;  // unique in the model: "Smile"; "Shape 2" for a nameless one
+    float rest = 0.0f; // how much of it there is when nothing says otherwise
+};
+
 // One of the file's animations.
 struct ModelClip {
     enum class Path : u32 { Position, Rotation, Scale };
@@ -108,6 +126,7 @@ struct ModelClip {
     std::string name;
     float seconds = 0.0f;
     std::vector<Channel> channels;
+    std::vector<Channel> shapes; // how much of a morph target there is, in x: `node` is which of ModelData::shapes
 };
 
 struct ModelData {
@@ -115,6 +134,7 @@ struct ModelData {
     std::vector<ModelNode> nodes; // Parts and Animated only
     std::vector<ModelJoint> joints; // Animated only: what ModelMesh::skin names
     std::vector<ModelClip> clips;   // Animated only
+    std::vector<ModelShape> shapes; // in every form
     std::vector<ModelMaterial> materials;
     math::vec3 boundsMin{};
     math::vec3 boundsMax{};

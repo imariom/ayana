@@ -19,6 +19,7 @@ struct CachedModel {
         GpuMesh mesh;
         Material material;      // the factors alone
         u32 index = 0;          // into `materials`
+        std::shared_ptr<const MeshMorph> morph; // null: none of the shapes changes it
     };
     std::vector<Part> parts;    // one per material
     std::vector<assets::ModelMaterial> materials; // the file's: MaterialCache::ofModel() makes them
@@ -29,6 +30,7 @@ struct CachedModel {
     std::vector<assets::ModelNode> nodes;   // ModelForm::Animated only: the skeleton,
     std::vector<assets::ModelJoint> joints; // what the vertices follow,
     std::vector<std::string> clips;         // and its animations' names
+    std::vector<assets::ModelShape> shapes; // its morph targets (D-454), in every form
     usize triangles = 0;
     usize virtualTriangles = 0; // of the parts drawn as virtualized geometry (D-362), in full; `triangles` has their simpler mesh's
     usize levels = 0;           // how many simpler versions it has (of the part with the most)

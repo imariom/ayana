@@ -9,6 +9,7 @@
 
 namespace ayana::scene {
 struct MaterialValues;
+struct MorphTargets;
 }
 
 // The settings of a material's shader (D-354), as the Inspector shows them: on the material, and on an object that has its own.
@@ -29,5 +30,10 @@ const render::GpuMaterial* shadedMaterial(EditorContext& ctx, scene::EntityId id
 void ownSettingsButton(EditorContext& ctx, scene::EntityId id);
 // What Material Values shows in place of its list, when the object's material has a shader. True when something changed.
 bool drawMaterialValues(EditorContext& ctx, scene::EntityId id, scene::MaterialValues& values);
+
+// The same for the shape of its model (morph targets, D-454).
+bool hasMorphs(EditorContext& ctx, scene::EntityId id);
+void ownShapeButton(EditorContext& ctx, scene::EntityId id);
+bool drawMorphTargets(EditorContext& ctx, scene::EntityId id, scene::MorphTargets& morphs);
 
 } // namespace ayana::editor::inspector

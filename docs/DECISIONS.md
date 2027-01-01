@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-454 Morph targets (2027-01-01, TODO 9.7)
+
+* **Shapes belong to the model, by name.** Meshes with a target by the same name share it, so "Smile" moves the lips and the teeth. Nameless ones are called "Shape 1". Only the vertices that a shape moves are kept.
+* **Who says how much:** the Morph Targets component (the Inspector's, and `set_morph`) for the shapes it lists; then the Animator 3D's clips; then the model. It replaces rather than adds, so a value set is the value shown.
+* **A layer of an animator** works on joints, and a shape has none: a layer changes those that its clip has keys for.
+* **The vertices are changed on the CPU,** into a vertex buffer for each object, and only when the shape changes. So shadows, rays, custom shaders and skinning draw it as any other mesh, on every backend, with no shader of their own. A
+  buffer is written again only once no frame on the way reads it. The writing is shared among the cores: 200 faces of 10,000 points, all changing, hold 60 frames a second on an M5 (about 0.05 ms of one core for each).
+  On the GPU it would be cheaper for crowds, at the price of a compute pass and barriers in every pass that reads vertices; to do when a game needs it.
+* **Simpler versions of a mesh keep what its shapes need.** They're made from the mesh at rest, where a closed eye's lid can look like nothing, so how each point moves counts as much as where it is.
+* Not virtual geometry: a model with shapes is an ordinary mesh, also with that setting on.
+* Not done: the motion of a shape in motion blur and temporal smoothing (as cloth), tangents that follow the shape.
+
 ## D-453 Input for each player (2027-01-01, TODO 9.6)
 
 * **The same actions, and a player's number after them:** `input.action_down("jump", 2)`. So a game for one becomes one for two without actions of another name. Without a number they read everyone's, as before.

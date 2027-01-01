@@ -2165,6 +2165,50 @@ void entity_clear_material_value(Context& ctx, EntityId e, std::string_view name
 }
 
 namespace {
+// What its model is made of, and which of its morph targets has this name. Null, having said why, when there's none.
+const scene::Rig* morphOf(Context& ctx, EntityId e, std::string_view what, std::string_view name, usize& which) {
+    const scene::MeshRenderer* mesh = ctx.scene->get<scene::MeshRenderer>(e);
+    const scene::Rig* rig = mesh && ctx.animators3D ? ctx.animators3D->rig(mesh->model) : nullptr;
+    if (!rig) return ctx.fail(std::format("{}: '{}' has no Mesh Renderer with a model", what, ctx.scene->name(e))), nullptr;
+    const auto it = std::ranges::find(rig->shapes, name, &assets::ModelShape::name);
+    if (it == rig->shapes.end()) return ctx.fail(std::format("{}: the model of '{}' has no morph target called '{}'", what, ctx.scene->name(e), name)), nullptr;
+    which = static_cast<usize>(it - rig->shapes.begin());
+    return rig;
+}
+} // namespace
+
+void entity_set_morph(Context& ctx, EntityId e, std::string_view name, float value) {
+    usize which = 0;
+    if (!alive(ctx, e) || !finite(ctx, "set_morph", {value}) || !morphOf(ctx, e, "set_morph", name, which)) return;
+    scene::MorphTargets* m = ctx.scene->get<scene::MorphTargets>(e);
+    if (!m) m = &ctx.scene->set(e, scene::MorphTargets{});
+    const auto it = std::ranges::find(m->values, name, &scene::MorphValue::name);
+    if (it == m->values.end()) m->values.push_back({std::string(name), value});
+    else it->value = value;
+}
+
+float entity_morph(Context& ctx, EntityId e, std::string_view name) {
+    usize which = 0;
+    const scene::Rig* rig = alive(ctx, e) ? morphOf(ctx, e, "morph", name, which) : nullptr;
+    if (!rig) return 0.0f;
+    if (const scene::MorphTargets* m = ctx.scene->get<scene::MorphTargets>(e); m && m->enabled)
+        if (const auto it = std::ranges::find(m->values, name, &scene::MorphValue::name); it != m->values.end()) return it->value;
+    const scene::Animator3D* a = ctx.scene->get<scene::Animator3D>(e);
+    return a && a->morphs.size() == rig->shapes.size() ? a->morphs[which] : rig->shapes[which].rest;
+}
+
+void entity_clear_morph(Context& ctx, EntityId e, std::string_view name) {
+    if (!alive(ctx, e)) return;
+    if (scene::MorphTargets* m = ctx.scene->get<scene::MorphTargets>(e)) std::erase_if(m->values, [&](const scene::MorphValue& v) { return name.empty() || v.name == name; });
+}
+
+std::string entity_morph_name(Context& ctx, EntityId e, i32 number) {
+    const scene::MeshRenderer* mesh = alive(ctx, e) ? ctx.scene->get<scene::MeshRenderer>(e) : nullptr;
+    const scene::Rig* rig = mesh && ctx.animators3D ? ctx.animators3D->rig(mesh->model) : nullptr;
+    return rig && number >= 1 && static_cast<usize>(number) <= rig->shapes.size() ? rig->shapes[static_cast<usize>(number) - 1].name : std::string();
+}
+
+namespace {
 // Its Terrain and the ground of it, or null, having said why.
 const assets::TerrainData* groundOf(Context& ctx, EntityId e, std::string_view what, math::vec3 point, const scene::Terrain3D*& terrain) {
     if (!alive(ctx, e) || !finite(ctx, what, point)) return nullptr;

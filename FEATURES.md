@@ -34,12 +34,12 @@ Last checked against the code on 2026-12-31.
 | [2D](#2d) | 26 | 10 |
 | [3D: picture](#3d-picture) | 16 | 6 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
-| [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
+| [3D: movement and effects](#3d-movement-and-effects) | 18 | 13 |
 | [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **144** | **72** |
+| **All** | **145** | **72** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -94,7 +94,7 @@ Last checked against the code on 2026-12-31.
 | Import with settings and a cache | Settings for each file, stable IDs, and import again when a file changes | D-205 | |
 | Images | PNG, JPEG, TGA, BMP, and `.hdr` skies | D-259 | |
 | Aseprite | Files used directly, with their tags as clips, updating as you save | D-282 | |
-| 3D models | glTF and GLB with textures, parts, skeletons and animations | D-242, D-243 | FBX and OBJ; morph targets (faces that change shape) |
+| 3D models | glTF and GLB with textures, parts, skeletons and animations | D-242, D-243 | FBX and OBJ |
 | Texture compression | BC7 and BC5 for 3D materials | D-266 | ASTC, for mobile |
 | Sound files | WAV, OGG, MP3 and FLAC | | |
 | Fonts | TTF and OTF, with a picker | [docs/UI.md](docs/UI.md) | Variable font styles |
@@ -171,7 +171,8 @@ Last checked against the code on 2026-12-31.
 | Physics | Bodies, six collider shapes, triggers, rays and shape checks | D-252 | Several colliders on one body |
 | Joints | Doors, chains, lifts, springs and motors; axes locked one by one | D-364, [Contraption](docs/samples/contraption.md) | Ragdolls; two joints on one object |
 | Character controller | Walks, climbs steps and jumps | D-253, [The Lost Gate](docs/samples/lost-gate.md) | |
-| Animated characters | Blends, layers, events, state machines and root motion | D-261, D-262 | Morph targets |
+| Animated characters | Blends, layers, events, state machines and root motion | D-261, D-262 | |
+| Faces and other shapes | Morph targets, moved by clips, in the Inspector and by scripts | D-454 | The change itself in motion blur |
 | Feet, hands and heads | Feet on uneven ground, hands that reach, heads that look | D-263 | |
 | Motion matching | Natural starts, turns and stops | D-291, [Stroll](docs/samples/stroll.md) | A library from motion capture files |
 | Navigation | A map of where characters can walk, finding the way, and keeping out of each other's | D-264 | Links to jump across, areas that cost more, moving obstacles |

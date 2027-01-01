@@ -640,6 +640,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Haze2D>()) filter = hazeFieldVisible;
                 if (t->id == reflect::typeId<scene::MaterialValues>() && shadedMaterial(ctx, id))
                     filter = [](const reflect::FieldInfo& f, const void*) { return f.name != "values"; }; // rows of their own (D-355)
+                if (t->id == reflect::typeId<scene::MorphTargets>()) filter = [](const reflect::FieldInfo& f, const void*) { return f.name != "values"; }; // the model's, by name (D-454)
                 if (t->id == reflect::typeId<scene::SpriteSkin>()) // what it wears is picked in a row of its own, and Spine makes its own mesh (D-378)
                     filter = [](const reflect::FieldInfo& f, const void* skin) {
                         return f.name != "outfit" && (static_cast<const scene::SpriteSkin*>(skin)->slots.empty() || (f.name != "detail" && f.name != "outlineAlpha"));
@@ -685,6 +686,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                         }
                     if (t->id == reflect::typeId<scene::SpriteRenderer>()) ownSettingsButton(ctx, id);
                     if (t->id == reflect::typeId<scene::MaterialValues>() && drawMaterialValues(ctx, id, *static_cast<scene::MaterialValues*>(comp))) changed(*t->field("values"));
+                    if (t->id == reflect::typeId<scene::MorphTargets>() && drawMorphTargets(ctx, id, *static_cast<scene::MorphTargets*>(comp))) changed(*t->field("values"));
                     if (t->id == reflect::typeId<scene::UiImage>()) uiImageBorders(ctx, *static_cast<scene::UiImage*>(comp), targets);
                     if (ctx.playing) {
                         std::string names;
@@ -960,6 +962,7 @@ void InspectorPanel::drawMeshRenderer(EditorContext& ctx, scene::EntityId id, sc
                                                 : std::to_string(cm->parts.size()) + " materials · " +
                                                       std::to_string(cm->triangles) + " triangles";
             readonlyRow("Imported", icons::kBox, info.c_str());
+            ownShapeButton(ctx, id);
         }
     }
     if (const reflect::TypeInfo* t = reflect::registry().get<scene::MeshRenderer>())

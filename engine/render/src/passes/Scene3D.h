@@ -277,6 +277,27 @@ private:
         u32 revision = 0;
     };
     std::unordered_map<u64, ShapeMesh> m_shapeMeshes;
+    // Meshes with a shape of their own (morph targets, D-454), by the draw's id and what it's made from. Written only when the shape changes, each time
+    // into the buffer that was written longest ago, which no frame on the way still reads.
+    struct MorphMesh {
+        std::shared_ptr<const MeshMorph> from; // kept, so that no other can have its address
+        std::array<rhi::BufferHandle, rhi::kMaxFramesInFlight> buffers;
+        GpuMesh shown; // the model's, but for its vertices
+        std::vector<float> shapes;
+        math::vec3 low{}, high{};
+        u32 latest = 0;
+        u64 written = ~0ull, used = 0; // device frames
+    };
+    std::map<std::pair<u64, const MeshMorph*>, MorphMesh> m_morphMeshes;
+    struct MorphWrite {
+        MorphMesh* mesh;
+        Vertex* out;
+        bool whole; // a new buffer
+    };
+    std::vector<MorphWrite> m_morphWrites;
+    MorphMesh* morphMesh(const DrawItem& item, std::span<const float> shapes); // null: there's no memory for it. Asks for what's to be written
+    void showMorphs(const RenderWorld& world); // in m_resolved
+    void sweepMorphMeshes(bool all);
     const GpuMesh* clothMesh(const ClothDraw& cloth);
     void dropClothMesh(ClothMesh& m);
 };
