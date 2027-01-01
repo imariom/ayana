@@ -197,6 +197,7 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
     m_objects = {.what = "meshes", .stride = sizeof(ObjectInstance), .perFrame = 1024, .maxPerFrame = 1u << 18,
                  .uniformRange = sizeof(FrameUniforms)};
     ctx.createRing(m_objects, m_objects.perFrame);
+    m_far = std::make_unique<FarPictures>(ctx, m_mapsLayout, m_mapSampler);
     const rhi::DescriptorBinding posing[] = {{0, DescriptorType::StorageBuffer, ShaderStage::Vertex}};
     m_jointLayout = ctx.device.createDescriptorSetLayout({posing});
     m_joints = {.what = "joints", .stride = sizeof(mat4), .perFrame = 1024, .maxPerFrame = 1u << 17};
@@ -209,6 +210,7 @@ Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites
 }
 
 Scene3D::~Scene3D() {
+    m_far.reset();
     for (const auto& [id, name] : kShapes) destroyMesh(m_ctx.device, m_shapes[static_cast<usize>(id)]);
     m_ctx.device.destroy(m_spritePixelated);
     m_ctx.device.destroy(m_spriteSmooth);
@@ -584,7 +586,8 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     m_blocks.clear();
     releaseStaleTextureSets();
     m_custom.sweep();
-    m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f};
+    m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f,
+                world.farPictures * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height};
     if (!m_capture) m_foliage.begin(world); // D-368
     if (!m_capture) m_hair.simulate(passes, world); // D-295: once a frame, before anything draws it, its shadows too
     fu.shadow = {};
@@ -667,6 +670,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     other.params.z = static_cast<float>(full.height);
     const u32 steadyFrame = m_temporal ? m_ctx.uniforms(other) : frame;
     sortMeshes(world, camera, Frustum(fu.viewProj), scene.hdrSamples.valid());
+    if (!m_capture) m_far->make(passes); // those that were asked for
     const bool plants = !m_capture && m_foliage.any();
     if (plants)
         m_foliage.cull(passes, world, 0, {.frustum = Frustum(fu.viewProj), .eye = camera.position, .flat = camera.orthoHeight > 0.0f, .pixel = m_detail.pixel, .fresh = !history});
@@ -948,7 +952,11 @@ u32 Scene3D::writeObjects(std::span<const Drawn> meshes, u32& count) {
         m_warnedObjects = true;
     }
     auto* objects = static_cast<ObjectInstance*>(cpu);
-    for (u32 i = 0; i < count; ++i) objects[i] = objectOf(*meshes[i].item, meshes[i].key.shadow && !meshes[i].key.shader, m_firstJoint, beforeOf(*meshes[i].item));
+    for (u32 i = 0; i < count; ++i) {
+        const Drawn& d = meshes[i];
+        objects[i] = objectOf(*d.item, d.key.shadow && !d.key.shader, m_firstJoint, beforeOf(*d.item));
+        if (d.key.far) objects[i].emissive = vec4((d.mesh->boundsMin + d.mesh->boundsMax) * 0.5f, std::max(length(d.mesh->boundsMax - d.mesh->boundsMin) * 0.5f, 1e-5f)); // far.slangh: the ball that's in its pictures
+    }
     return first;
 }
 
@@ -1392,6 +1400,21 @@ rhi::PipelineHandle Scene3D::pipelineFor(PipelineKey key, const GpuMaterial* mat
         if (key.rich) return m_ctx.shader(shaders::mesh_rich::codes(), stage, entry, entry);
         return m_ctx.shader(shaders::mesh_pbr::codes(), stage, entry, entry);
     };
+    if (key.far) { // D-464: its corners are only numbers
+        const rhi::DescriptorSetLayoutHandle sets[] = {m_ctx.ringLayout, m_mapsLayout, m_viewLayout};
+        const rhi::Format motion[] = {Screen::kMotionFormat};
+        const auto code = [&](rhi::ShaderStage stage, std::string_view entry) { return key.early ? m_ctx.shader(shaders::mesh_motion::codes(), stage, entry, entry) : shader(stage, entry); };
+        return it->second = m_ctx.pipeline({.vertexShader = code(rhi::ShaderStage::Vertex, "vsFar"),
+                                            .fragmentShader = code(rhi::ShaderStage::Fragment, key.samples && !key.early ? "fsFarSamples" : "fsFar"),
+                                            .setLayouts = std::span(sets).first(key.early ? 2 : 3),
+                                            .cullMode = rhi::CullMode::None,
+                                            .wireframe = key.wire,
+                                            .depth = {true, true, rhi::CompareOp::Greater},
+                                            .colorFormats = key.early ? std::span<const rhi::Format>(motion) : std::span<const rhi::Format>(kHdrFormats),
+                                            .depthFormat = kDepthFormat,
+                                            .sampleCount = key.samples && !key.early ? 4u : 1u,
+                                            .debugName = "FarPicture"});
+    }
     const bool cutout = key.blend == MaterialBlend::Cutout;
     const VertexInput input = vertexInput(key.streams());
     const rhi::DescriptorSetLayoutHandle customLayouts[] = {m_ctx.ringLayout, m_customLayout, m_viewLayout, m_jointLayout};
@@ -1544,7 +1567,46 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
     m_solid.clear();
     m_blended.clear();
     m_virtualDraws.clear();
+    m_farItems.clear();
+    const auto far = [&](std::span<const DrawItem> parts) { // whether these are drawn as a picture (D-464)
+        if (!(m_detail.far > 0.0f) || m_capture || world.shading != Shading::Lit) return false;
+        const DrawItem& first = parts.front();
+        if (!std::ranges::all_of(parts, FarPictures::can)) return false;
+        vec3 low = first.gpuMesh->boundsMin, high = first.gpuMesh->boundsMax;
+        u32 triangles = 0;
+        for (const DrawItem& p : parts) {
+            low = math::min(low, p.gpuMesh->boundsMin);
+            high = math::max(high, p.gpuMesh->boundsMax);
+            triangles += p.gpuMesh->level(levelOf(p, *p.gpuMesh)).indexCount / 3;
+        }
+        if (triangles < FarPictures::kFewest) return false;
+        const float scale = std::max({length(first.model.cols[0].xyz()), length(first.model.cols[1].xyz()), length(first.model.cols[2].xyz())}), across = length(high - low) * scale;
+        const float away = m_detail.flat ? 1.0f : length(transformPoint(first.model, (low + high) * 0.5f) - m_detail.eye);
+        if (!(across > 0.0f) || across > m_detail.far * away) return false;
+        if (!view.sees(first.model, low, high)) return m_ctx.stats.meshesOutside += static_cast<u32>(parts.size()), true;
+        const FarPictures::Picture* picture = m_far->of(parts);
+        if (!picture) return false;
+        DrawItem card = first;
+        card.gpuMesh = &picture->card;
+        card.gpuMaterial = &picture->material;
+        if (!first.gpuMaterial) card.tint = {1, 1, 1}; // it's in the pictures
+        Drawn d{nullptr, &picture->card, {.blend = MaterialBlend::Cutout, .doubleSided = true, .textured = true, .samples = samples, .rich = picture->material.asset.rich(), .far = true}};
+        d.textures = texturesOf(picture->material);
+        d.distance = away;
+        m_farItems.push_back(card);
+        m_solid.push_back(d);
+        return true;
+    };
+    u32 together = 0; // how many of the next ones were drawn with the first of them
     for (const DrawItem& item : m_draws) {
+        if (together > 0) {
+            --together;
+            continue;
+        }
+        if (const auto at = static_cast<usize>(&item - m_draws.data()); item.parts > 0 && at + item.parts <= m_draws.size() && far(m_draws.subspan(at, item.parts))) {
+            together = item.parts - 1;
+            continue;
+        }
         const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
         if (!gm) continue;
         if (const Box box = boxOf(item, *gm); !view.sees(item.model, box.min, box.max)) {
@@ -1579,6 +1641,9 @@ void Scene3D::sortMeshes(const RenderWorld& world, // its meshes: m_draws
             into.push_back(d);
         }
     }
+    for (usize i = 0, n = 0; i < m_solid.size() && n < m_farItems.size(); ++i) // now that they stay where they are
+        if (!m_solid[i].item) m_solid[i].item = &m_farItems[n++];
+    m_ctx.stats.farPictures = static_cast<u32>(m_farItems.size());
     // Solid ones with their likes, which are then drawn together; blended ones from the furthest to the nearest, so they mix right.
     std::ranges::stable_sort(m_solid, {}, &Drawn::order);
     std::ranges::stable_sort(m_virtualDraws, {}, &Drawn::order);
@@ -1680,7 +1745,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             continue;
         }
         const bool own = key.shader && reshaped(*d.item, key.blend); // in its shader's shape
-        if (early) key = {.blend = key.blend, .doubleSided = key.doubleSided, .textured = own || key.blend == MaterialBlend::Cutout, .mirrored = key.mirrored, .colored = own && key.colored, .posed = key.posed, .early = true, .shader = own ? key.shader : 0};
+        if (early) key = {.blend = key.blend, .doubleSided = key.doubleSided, .textured = own || key.blend == MaterialBlend::Cutout, .mirrored = key.mirrored, .colored = own && key.colored, .posed = key.posed, .early = true, .far = key.far, .shader = own ? key.shader : 0};
         if (bound != key.value()) {
             bound = key.value();
             textures.reset();
@@ -1702,7 +1767,7 @@ void Scene3D::drawMeshes(rhi::CommandList& cmd, std::span<const Drawn> meshes, u
             const u32 block[1] = {set.second};
             cmd.bindDescriptorSet(1, m_textureSets[set.first].second, key.shader ? std::span<const u32>(block) : std::span<const u32>());
         }
-        bindVertices(cmd, *d.mesh, key.streams());
+        if (!key.far) bindVertices(cmd, *d.mesh, key.streams());
         cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);
         const MeshLevel level = d.mesh->level(d.level);
         if (culled) cmd.drawIndexedIndirect(m_occlusion.draws(), std::exchange(arguments, arguments + sizeof(rhi::DrawIndexedArguments)), 1, m_occlusion.objectRoom());

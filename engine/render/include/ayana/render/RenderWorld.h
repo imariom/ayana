@@ -74,6 +74,7 @@ struct DrawItem {
     std::shared_ptr<const MeshMorph> morph;
     u32 firstShape = 0, shapeCount = 0;
     std::shared_ptr<const std::vector<MaterialSetting>> values; // this object's own, for its material's shader (D-354)
+    u32 parts = 0; // on the first of a model's, how many it has, one after the other: far away, one picture may stand for all of them (D-464). 0: none does
 };
 
 // A 3D particle emitter (TODO 4.12, D-287): the GPU keeps its particles by `id`, emits `spawn` new ones from slot `head` of
@@ -521,6 +522,7 @@ struct RenderWorld {
     std::vector<PixelWorldDraw> pixelWorlds; // 2D (D-298)
     std::vector<math::vec2> occluders2D; // 2D: the shadow casters, as fans of triangles (three corners each), for it
     float detailPixels = 0.5f; // 3D: models use a simpler version when it's off by no more than this on the screen; 0: never (D-267)
+    float farPictures = 0.0f;  // 3D: models that are this many pixels wide and high or less are drawn as pictures of them (D-464); 0: never
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
     Shading shading = Shading::Lit; // 3D; set with shadeAs
     math::vec3 wireColor{0.5f, 0.5f, 0.5f}; // linear

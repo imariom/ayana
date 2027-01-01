@@ -139,10 +139,137 @@ TEST_CASE("far away: what forests and crowds cost" * doctest::skip()) {
             const std::string more = shadows ? " with shadows" : "";
             p.gather(shadows);
             p.measure("as they are" + more);
+            p.r.world.farPictures = 64.0f;
+            p.measure("as real pictures" + more);
+            std::printf("%u pictures\n", p.r.renderer.stats().farPictures);
+            p.r.world.farPictures = 0.0f;
             p.flat(picture, c.height);
             p.measure("as pictures" + more);
         }
         p.r.device->waitIdle();
         p.r.device->destroy(picture);
+    }
+}
+
+TEST_CASE("far away: a picture looks like the model it stands for") {
+    for (const char* model : {"LostGate/Assets/Models/tree_maple_orange.glb", "LostGate/Assets/Models/pine_tall.glb"}) {
+        Plain p(model);
+        REQUIRE(p.r.ok);
+        p.r.world.antiAlias = true;
+        p.r.camera.position = {0, 5, 0};
+        p.r.camera.lookAt({0, 2, -60});
+        p.spread(24, 75, 95);
+        p.gather(false);
+        const test::Picture as = p.r.run(2, 640, 360);
+        CHECK(p.r.renderer.stats().farPictures == 0); // off unless asked for
+        p.r.world.farPictures = 64.0f;
+        const test::Picture far = p.r.run(3, 640, 360);
+        CHECK(p.r.renderer.stats().farPictures == 24);
+        CHECK(p.r.renderer.stats().triangles < 100);
+        // In squares of 8 pixels, as what's seen of a tree there is a few of them.
+        double off = 0.0, worst = 0.0;
+        int squares = 0;
+        for (u32 y = 0; y + 8 <= as.h; y += 8)
+            for (u32 x = 0; x + 8 <= as.w; x += 8) {
+                vec3 a{}, b{};
+                for (u32 k = 0; k < 64; ++k) {
+                    const usize i = (y + k / 8) * as.w + x + k % 8;
+                    a += vec3{static_cast<float>(as.p[i][2]), static_cast<float>(as.p[i][1]), static_cast<float>(as.p[i][0])} / 64.0f;
+                    b += vec3{static_cast<float>(far.p[i][2]), static_cast<float>(far.p[i][1]), static_cast<float>(far.p[i][0])} / 64.0f;
+                }
+                const double d = static_cast<double>(math::length(a - b));
+                if (d < 0.5) continue; // the ground between them
+                off += d;
+                worst = std::max(worst, d);
+                ++squares;
+            }
+        MESSAGE(model << ": off by " << off / std::max(squares, 1) << " of 255 on average where they stand, " << worst << " at most");
+        CHECK(off / std::max(squares, 1) < 12.0);
+    }
+}
+
+TEST_CASE("far away: pictures take a copy's color, and are blended over time as all else is") {
+    Plain p("LostGate/Assets/Models/pine_tall.glb");
+    REQUIRE(p.r.ok);
+    p.r.camera.position = {0, 3, 0};
+    p.r.camera.lookAt({0, 3, -60});
+    p.spread(1, 60, 60);
+    p.gather(false);
+    render::GpuMaterial green; // as the model's own, which a copy gives another color
+    green.asset.baseColor = {0.5f, 0.5f, 0.5f};
+    green.asset.roughness = 1.0f;
+    const auto middle = [&](bool far, vec3 tint, bool smooth, vec3 glow) {
+        for (render::DrawItem& d : p.r.world.draws) {
+            if (d.parts == 0) continue;
+            green.asset.emissive = glow;
+            d.gpuMaterial = &green;
+            d.tint = tint;
+        }
+        p.r.world.farPictures = far ? 64.0f : 0.0f;
+        p.r.world.post.temporal = smooth;
+        p.r.world.post.occlusion = smooth ? 1.0f : 0.0f;
+        const test::Picture a = p.r.run(smooth ? 20 : 3, 320, 180);
+        CHECK(p.r.renderer.stats().farPictures == (far ? 1 : 0));
+        vec3 sum{};
+        for (int y = -3; y <= 3; ++y)
+            for (int x = -1; x <= 1; ++x) sum += a.at(0.5f + static_cast<float>(x) / 320.0f, 0.5f + static_cast<float>(y) / 180.0f) / 21.0f;
+        return sum;
+    };
+    p.scene.transform(p.scene.roots().front()).position = {0, 0, -60};
+    p.gather(false);
+    for (const bool smooth : {false, true}) {
+        CAPTURE(smooth);
+        for (const vec3 tint : {vec3{1, 1, 1}, vec3{1, 0.1f, 0.1f}}) {
+            const vec3 as = middle(false, tint, smooth, {}), far = middle(true, tint, smooth, {});
+            CAPTURE(as.x);
+            CAPTURE(far.x);
+            CHECK(math::length(as - far) < 25.0f);
+        }
+        const vec3 as = middle(false, {1, 1, 1}, smooth, {0, 0, 4}), far = middle(true, {1, 1, 1}, smooth, {0, 0, 4});
+        CHECK(far.z > far.x + 30);
+        CHECK(math::length(as - far) < 30.0f);
+    }
+}
+
+TEST_CASE("far away: the change to a picture is no more than what moving a little changes") {
+    const auto between = [](const test::Picture& a, const test::Picture& b) { // the average of what differs, in squares of 4 pixels where anything does
+        double off = 0.0;
+        int squares = 0;
+        for (u32 y = 0; y + 4 <= a.h; y += 4)
+            for (u32 x = 0; x + 4 <= a.w; x += 4) {
+                vec3 d{};
+                for (u32 k = 0; k < 16; ++k) {
+                    const usize i = (y + k / 4) * a.w + x + k % 4;
+                    for (int c = 0; c < 3; ++c) d[c] += (static_cast<float>(a.p[i][static_cast<usize>(c)]) - static_cast<float>(b.p[i][static_cast<usize>(c)])) / 16.0f;
+                }
+                if (math::length(d) < 1.0f) continue;
+                off += static_cast<double>(math::length(d));
+                ++squares;
+            }
+        return off / std::max(squares, 1);
+    };
+    for (const char* model : {"LostGate/Assets/Models/tree_maple_orange.glb", "LostGate/Assets/Models/pine_tall.glb"}) {
+        Plain p(model);
+        REQUIRE(p.r.ok);
+        p.r.world.antiAlias = true;
+        p.spread(24, 60, 75);
+        p.gather(false);
+        const auto from = [&](float turn, float pixels) { // round the middle of them, as far away in each
+            p.r.camera.position = {std::sin(turn) * 70, 5, std::cos(turn) * 70 - 70};
+            p.r.camera.lookAt({0, 2, -70});
+            p.r.world.farPictures = pixels;
+            return p.r.run(pixels > 0.0f ? 3 : 2, 640, 360);
+        };
+        double swap = 0.0, turning = 0.0, pictures = 0.0;
+        for (int i = 0; i < 6; ++i) {
+            const float a = static_cast<float>(i) * 0.37f, step = 0.005f; // less than a pixel, for most of them
+            const test::Picture mesh = from(a, 0), card = from(a, 64);
+            swap += between(mesh, card) / 6;
+            turning += between(mesh, from(a + step, 0)) / 6;
+            pictures += between(card, from(a + step, 64)) / 6;
+        }
+        MESSAGE(std::string(model) << ": " << swap << " from model to picture; a small step changes the models by " << turning << " and the pictures by " << pictures);
+        CHECK(swap < turning);
+        CHECK(pictures < turning * 1.2);
     }
 }

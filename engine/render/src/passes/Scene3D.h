@@ -3,6 +3,7 @@
 
 #include "Occlusion.h"
 #include "Fluid.h"
+#include "FarPictures.h"
 #include "Foliage.h"
 #include "Weather.h"
 #include "Hair.h"
@@ -72,9 +73,10 @@ private:
         bool shell = false;        // once more, inside out (D-355)
         bool rich = false;         // a clear coat, sheen or light that passes through (D-361)
         bool rays = false;         // its reflections are traced (D-385)
+        bool far = false;          // a picture of it, on a card (D-464)
         bool cover = false;        // only its depth, over what's see-through (D-457)
         u32 shader = 0;            // the project's that draws it (GpuShader::id, D-354); 0: the engine's
-        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u) | (rays ? 16384u : 0u) | (cover ? 32768u : 0u); }
+        u64 value() const { return u64{shader} << 32 | static_cast<u32>(blend) | (doubleSided ? 4u : 0u) | (textured ? 8u : 0u) | (normalMapped ? 16u : 0u) | (mirrored ? 32u : 0u) | (shadow ? 64u : 0u) | (samples ? 128u : 0u) | (colored ? 256u : 0u) | (posed ? 512u : 0u) | (early ? 1024u : 0u) | (wire ? 2048u : 0u) | (shell ? 4096u : 0u) | (rich ? 8192u : 0u) | (rays ? 16384u : 0u) | (cover ? 32768u : 0u) | (far ? 65536u : 0u); }
         VertexStreams streams() const { return (normalMapped ? VertexStreams::Tangents : VertexStreams::None) | (colored ? VertexStreams::Colors : VertexStreams::None) | (posed ? VertexStreams::Skin : VertexStreams::None); }
         bool blended() const { return blend == MaterialBlend::Transparent || blend == MaterialBlend::Additive; }
     };
@@ -125,6 +127,7 @@ private:
         math::vec3 eye{};
         float pixel = 0.0f; // how many world units the allowed error is, one unit away; in a flat view, everywhere
         bool flat = false;
+        float far = 0.0f; // and how many units what's drawn as a picture is wide and high at most (D-464), as `pixel`
     } m_detail;
     u32 levelOf(const DrawItem& item, const GpuMesh& mesh) const;
 
@@ -184,6 +187,8 @@ private:
     FluidPass m_fluid;         // D-294
     HairPass m_hair;           // D-295
     Foliage m_foliage;         // D-368
+    std::unique_ptr<FarPictures> m_far; // D-464
+    std::vector<DrawItem> m_farItems;   // this view's: each stands for all the parts of a model
     Weather m_weather;         // D-369
     const WeatherDraw* m_falls = nullptr; // this view's
     bool m_open = false;       // there's a map of what's under the open sky: the layer after the sun's
