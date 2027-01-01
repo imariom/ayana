@@ -15,6 +15,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <random>
 #include <string>
@@ -42,6 +43,7 @@ struct Show {
     scene::Scene scene;
     float time = 0.0f;
     bool moves = false; // the scene goes on
+    std::function<void(render::RenderWorld&)> each;
     usize drawn = 0; // pictures, in all frames
     bool ok = false;
 
@@ -91,9 +93,12 @@ struct Show {
             scene.buildRenderWorld(world, &textures, &models, nullptr, nullptr, &materials);
             world.drawGrid = world.drawSky = false;
             world.clearColor = {0, 0, 0};
+            if (each) each(world);
             pictures.draw(*device, *cmd, scene, {.textures = textures, .models = &models, .materials = &materials, .time = time}, share ? &world : nullptr);
             drawn += pictures.drawn();
-            if (render::Camera2D c; flat && scene.mainCamera2D(c, kSide)) renderer.render2D(*cmd, world, c, target, kSide, kSide, 1.0f);
+            if (const auto parts = scene.screenParts(); !parts.empty())
+                pictures.drawParts(*device, *cmd, scene, {.textures = textures, .models = &models, .materials = &materials, .time = time}, parts, renderer, rhi::Format::RGBA8Unorm, world, flat ? nullptr : &world, target, kSide, kSide);
+            else if (render::Camera2D c; flat && scene.mainCamera2D(c, kSide)) renderer.render2D(*cmd, world, c, target, kSide, kSide, 1.0f);
             else {
                 render::Camera c3;
                 if (scene.hasCamera()) scene.camera3D(scene.mainCamera(), c3);
@@ -242,4 +247,33 @@ TEST_CASE("camera pictures: particles are as far, and as many, in one that's dra
     CHECK(lit[0] < 8000);
     CHECK(std::abs(lit[1] / lit[0] - 1.0) < 0.3);
     CHECK(std::abs(far[1] - far[0]) < 0.1);
+}
+
+TEST_CASE("split screen: each camera in its part, flat or not, black where there's none, and the UI over all of it") {
+    for (const bool flat : {true, false}) { // whether the first one is a 2D camera
+        CAPTURE(flat);
+        Show s;
+        REQUIRE(s.ok);
+        patch(s, {0, 0}, {40, 40}, {1, 0, 0});
+        patch(s, {100, 2}, {40, 4}, {0, 0, 1});
+        patch(s, {100, -2}, {40, 4}, {0, 1, 0});
+        scene::CameraComponent& left = s.camera({0, 0, 3}, flat ? Mode::Orthographic2D : Mode::Perspective, "");
+        left.screenSize = {0.5f, 1};
+        scene::CameraComponent& right = s.camera({100, 0, 3}, Mode::Orthographic2D, "");
+        right.viewHeight = 8;
+        right.screenPosition = {0.5f, 0};
+        right.screenSize = {0.5f, 0.5f};
+        s.each = [&](render::RenderWorld& w) { w.ui.push_back({.texture = s.textures.white()->texture, .rect = {kSide * 0.4f, kSide * 0.2f, kSide * 0.2f, kSide * 0.1f}}); };
+        const auto p = s.run(3, flat);
+        CHECK(at(p, 0.2f, 0.5f).x > 180);
+        CHECK(at(p, 0.49f, 0.9f).x > 180);
+        CHECK(at(p, 0.49f, 0.9f).z < 60);
+        CHECK(at(p, 0.75f, 0.1f).z > 240); // blue above green, in the upper half of the right
+        CHECK(at(p, 0.75f, 0.4f).y > 240);
+        CHECK(at(p, 0.51f, 0.05f).z > 240); // it begins at the middle
+        CHECK(at(p, 0.75f, 0.75f).x + at(p, 0.75f, 0.75f).y + at(p, 0.75f, 0.75f).z < 1);
+        for (const float x : {0.45f, 0.55f}) CHECK(at(p, x, 0.25f).y > 250); // white, across both
+        s.each = [](render::RenderWorld& w) { w.colorFilter = std::array<vec3, 3>{vec3{0, 0, 0}, vec3{0, 1, 0}, vec3{0, 0, 1}}; }; // no red
+        CHECK(at(s.run(2, flat), 0.2f, 0.5f).x < 30);
+    }
 }

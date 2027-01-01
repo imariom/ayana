@@ -1642,6 +1642,44 @@ EntityId blendsFrom(const Scene& scene, bool flat, EntityId to) {
 }
 } // namespace
 
+math::vec4 Scene::ScreenPart::pixels(math::vec2 screen) const {
+    const float left = std::round(area.x * screen.x), top = std::round(area.y * screen.y);
+    return {left, top, std::max(1.0f, std::round((area.x + area.z) * screen.x) - left), std::max(1.0f, std::round((area.y + area.w) * screen.y) - top)};
+}
+
+std::vector<Scene::ScreenPart> Scene::screenParts() const {
+    std::vector<ScreenPart> out;
+    if (m_world.count<CameraComponent>() == 0 || shotCamera(*this) != kNoEntity) return out;
+    for (const EntityId id : all()) {
+        const CameraComponent* c = get<CameraComponent>(id);
+        if (!c || !c->enabled || !c->drawsInto.empty() || (c->screenSize.x >= 1.0f && c->screenSize.y >= 1.0f) || !isActiveInHierarchy(id)) continue;
+        const float x = std::clamp(c->screenPosition.x, 0.0f, 1.0f), y = std::clamp(c->screenPosition.y, 0.0f, 1.0f);
+        const vec4 area{x, y, std::clamp(c->screenSize.x, 0.0f, 1.0f - x), std::clamp(c->screenSize.y, 0.0f, 1.0f - y)};
+        if (area.z > 0.0f && area.w > 0.0f) out.push_back({id, area});
+    }
+    if (out.empty()) return out;
+    // The game camera with all of the screen is behind the others: a map in the corner.
+    if (const EntityId main = mainCamera(); main != kNoEntity && std::ranges::find(out, main, &ScreenPart::camera) == out.end())
+        if (const CameraComponent* c = get<CameraComponent>(main); c->screenSize.x >= 1.0f && c->screenSize.y >= 1.0f) out.insert(out.begin(), ScreenPart{.camera = main});
+    return out;
+}
+
+Scene::ScreenPart Scene::screenPartOf(EntityId camera) const {
+    for (const ScreenPart& p : screenParts())
+        if (p.camera == camera) return p;
+    return {.camera = camera};
+}
+
+Scene::ScreenPart Scene::screenPartAt(math::vec2 point) const {
+    const std::vector<ScreenPart> parts = screenParts();
+    for (usize i = parts.size(); i-- > 0;)
+        if (const vec4& a = parts[i].area; point.x >= a.x && point.y >= a.y && point.x < a.x + a.z && point.y < a.y + a.w) return parts[i];
+    const EntityId main = mainCamera();
+    for (const ScreenPart& p : parts)
+        if (p.camera == main) return p; // in a gap between the parts
+    return {.camera = main};
+}
+
 bool Scene::mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const {
     const EntityId id = mainCameraOf(*this, true);
     if (id == kNoEntity || !camera2D(id, out, viewportHeightPoints)) return false;

@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-452 Split screen (2027-01-01, TODO 9.6)
+
+* **A camera has a place and a size on the screen,** from 0 to 1, in place of a "two players" switch: halves, quarters and a map in the corner are all the same thing. While every camera has all of the screen, one
+  shows, as it always was. As soon as one has less, every enabled camera with a part is drawn, and the game camera is behind them if it has all of it.
+* **Each part is a view of its own,** with its own renderer and a texture as large as the part (D-451's). They're put together, then the game's UI, the fade and the filter for color vision go over all of it, once.
+  So a UI that's for one player is placed in their part with anchors.
+* **Parts meet at whole pixels,** whatever the window's size: a part ends where the next begins.
+* **Scripts:** `screen_ray`, `screen_to_world` and the mouse in the world go through the camera whose part the point is in, and so does the pointer over world UI. New is `camera.at`, and
+  `camera.world_to_screen` takes a camera; without one it stays the game camera's.
+* **A timeline that shows a camera has the whole screen,** then it's split again.
+* Shakes, zoom and fades are for all parts. Placed sounds, tracks in snow and world streaming go by the first camera.
+* **Cost:** Night Watch in two halves takes 1.2 to 2.1 ms more than one view of the whole window, of 10 to 11 (M5, Release, 2560 x 1440).
+* **Tests:** the GPU tests of effects are a group of their own: under the sanitizers the group they were in took up to its limit of 300 seconds.
+
 ## D-451 A camera that draws into a texture (2027-01-01, TODO 9.6)
 
 * **The picture is an asset:** a `.picture` file, **Camera Picture** in the Create menu. The camera picks it in Draws Into, and anything that takes a texture shows it: materials, sprites, particles, UI Images. So no

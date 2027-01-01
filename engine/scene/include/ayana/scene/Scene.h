@@ -197,6 +197,21 @@ public:
     bool mainCamera2D(render::Camera2D& out, float viewportHeightPoints) const;
     // The same for one object's camera; false when it has none in 2D mode.
     bool camera2D(EntityId id, render::Camera2D& out, float viewportHeightPoints) const;
+    // --- Split screen (TODO 9.6, D-452) ---
+
+    // A camera's part of the screen: x, y, width and height, from 0 to 1 and from the top left.
+    struct ScreenPart {
+        EntityId camera = kNoEntity;
+        math::vec4 area{0.0f, 0.0f, 1.0f, 1.0f};
+        math::vec4 pixels(math::vec2 screen) const; // whole ones, so that parts meet
+    };
+    // The parts, in the order they're drawn. Empty when one camera has all of the screen, as most often, and while a timeline shows a camera of its own.
+    std::vector<ScreenPart> screenParts() const;
+    // Where a camera is on the screen: all of it, unless the screen is split and it has a part.
+    ScreenPart screenPartOf(EntityId camera) const;
+    // What's at a point of the screen, 0 to 1: the topmost part there. The game camera's with none.
+    ScreenPart screenPartAt(math::vec2 point) const;
+
     // True when the scene's game camera is 2D (the player and Game view render in 2D).
     bool hasCamera2D() const;
 

@@ -44,6 +44,7 @@ struct CameraPictures::View {
     bool ready = false;
     rhi::TextureHandle drawn; // what the renderer draws; the picture is made from it, so a camera can see its own
     u32 width = 0, height = 0;
+    bool resized = false; // in this frame
     render::RenderWorld world; // a 2D camera's: what's to be seen of it depends on where it is
     float due = -1.0f;         // when it's drawn next
     u32 skipped = 0;           // frames since it was drawn
@@ -90,30 +91,94 @@ void CameraPictures::prepare(Scene& scene, render::TextureCache& textures, rende
     if (changed && materials) materials->picturesChanged();
 }
 
+struct CameraPictures::Frame {
+    rhi::CommandList& cmd;
+    Scene& scene;
+    const With& with;
+    render::RenderWorld* shared; // of the 3D views; made when one needs it
+};
+
+CameraPictures::View* CameraPictures::viewOf(std::string key, rhi::Device& device, rhi::Format format, u32 width, u32 height) {
+    std::unique_ptr<View>& slot = m_views[std::move(key)];
+    if (!slot) {
+        slot = std::make_unique<View>(device);
+        slot->ready = slot->renderer.init(device, format);
+    }
+    View& v = *slot;
+    v.lastFrame = device.frameNumber();
+    if (!v.ready) return nullptr;
+    v.resized = v.width != width || v.height != height;
+    if (v.resized) {
+        if (v.drawn) device.destroy(v.drawn);
+        v.width = width;
+        v.height = height;
+        v.drawn = device.createTexture({.width = width, .height = height, .format = format, .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled, .debugName = "CameraPicture"});
+    }
+    return &v;
+}
+
+void CameraPictures::drawView(View& v, Frame& frame, EntityId id, const CameraComponent& c, bool onScreen) {
+    const With& with = frame.with;
+    Scene& scene = frame.scene;
+    const float density = onScreen ? with.density : 1.0f;
+    const math::vec2 size{static_cast<float>(v.width), static_cast<float>(v.height)};
+    const auto build = [&](render::RenderWorld& w, const math::vec4* seen, const ParallaxView* parallax) {
+        w.sortingLayers = with.sortingLayers;
+        w.antiAlias = with.antiAlias;
+        scene.buildRenderWorld(w, &with.textures, with.models, seen, parallax, with.materials);
+        w.drawGrid = false;
+        w.time = with.time;
+        drawWorldUi(scene, w, &with.textures, with.fonts);
+    };
+    if (render::Camera2D flat; scene.camera2D(id, flat, size.y / density)) {
+        const math::vec4 seen = flat.visibleRect(v.width, v.height, density);
+        const ParallaxView parallax = ParallaxView::of(flat, density);
+        build(v.world, &seen, &parallax);
+        v.world.ambient2D = {srgbToLinear(c.ambientColor.x), srgbToLinear(c.ambientColor.y), srgbToLinear(c.ambientColor.z)};
+        v.world.bloomStrength = std::max(0.0f, c.bloomStrength);
+        v.world.bloomSpread = c.bloomSpread;
+        v.world.clearColor = {0.030f, 0.040f, 0.075f};
+        v.world.colorFilter.reset();
+        if (onScreen && with.debug2D) with.debug2D(v.world, flat, size);
+        v.renderer.render2D(frame.cmd, v.world, flat, v.drawn, v.width, v.height, density);
+        return;
+    }
+    if (!frame.shared) {
+        if (!m_world) m_world = std::make_unique<render::RenderWorld>();
+        build(*m_world, nullptr, nullptr);
+        frame.shared = m_world.get();
+    }
+    render::RenderWorld& w = *frame.shared;
+    // What lies over the screen isn't in it, and the camera has a halo of its own.
+    auto ui = std::exchange(w.ui, {});
+    auto lines = std::exchange(w.lines, {});
+    const auto filter = std::exchange(w.colorFilter, {});
+    const float bloom = std::exchange(w.bloomStrength3D, std::max(0.0f, c.bloomStrength)), spread = std::exchange(w.bloomSpread3D, c.bloomSpread);
+    const auto particles = w.particles3D;
+    v.catchUp(w);
+    render::Camera camera;
+    scene.camera3D(id, camera);
+    if (onScreen && with.debug3D) with.debug3D(w, camera, size);
+    v.renderer.render(frame.cmd, w, camera, v.drawn, v.width, v.height);
+    w.particles3D = particles;
+    w.ui = std::move(ui);
+    w.lines = std::move(lines);
+    w.colorFilter = filter;
+    w.bloomStrength3D = bloom;
+    w.bloomSpread3D = spread;
+}
+
 void CameraPictures::draw(rhi::Device& device, rhi::CommandList& cmd, Scene& scene, const With& with, render::RenderWorld* shared) {
     m_drawn = 0;
-    const u64 frame = device.frameNumber();
-    bool made = false; // m_world, in this frame
+    Frame frame{cmd, scene, with, shared};
     eachPicture(scene, [&](EntityId id, const CameraComponent& c) {
         const render::CachedTexture* picture = with.textures.get(c.drawsInto);
         if (!picture || picture->failed || !assets::isCameraPicture(c.drawsInto)) return;
         AYANA_PROFILE_SCOPE_IN(Render, "A camera's picture");
-        std::unique_ptr<View>& slot = m_views[c.drawsInto];
-        if (!slot) {
-            slot = std::make_unique<View>(device);
-            slot->ready = slot->renderer.init(device, kDrawnFormat);
-        }
-        View& v = *slot;
-        v.lastFrame = frame;
-        if (!v.ready) return;
-        const bool resized = v.width != picture->width || v.height != picture->height;
-        if (resized) {
-            if (v.drawn) device.destroy(v.drawn);
-            v.width = picture->width;
-            v.height = picture->height;
-            v.drawn = device.createTexture({.width = v.width, .height = v.height, .format = kDrawnFormat, .usage = rhi::TextureUsage::RenderTarget | rhi::TextureUsage::Sampled, .debugName = "CameraPicture"});
-        }
-        if (c.picturesPerSecond > 0.0f && !resized) {
+        View* view = viewOf(c.drawsInto, device, kDrawnFormat, picture->width, picture->height);
+        if (!view) return;
+        View& v = *view;
+        if (c.picturesPerSecond > 0.0f && !v.resized) {
             const float every = 1.0f / c.picturesPerSecond;
             if (with.time < v.due && v.due - with.time <= every) { // further away, the clock has begun again
                 ++v.skipped;
@@ -122,50 +187,27 @@ void CameraPictures::draw(rhi::Device& device, rhi::CommandList& cmd, Scene& sce
             const bool onTime = with.time >= v.due && with.time < v.due + every; // keeps the beat
             v.due = (onTime ? v.due : with.time) + every;
         }
-        const auto build = [&](render::RenderWorld& w, const math::vec4* seen, const ParallaxView* parallax) {
-            w.sortingLayers = with.sortingLayers;
-            w.antiAlias = with.antiAlias;
-            scene.buildRenderWorld(w, &with.textures, with.models, seen, parallax, with.materials);
-            w.drawGrid = false;
-            w.time = with.time;
-            drawWorldUi(scene, w, &with.textures, with.fonts);
-        };
-        if (render::Camera2D flat; scene.camera2D(id, flat, static_cast<float>(v.height))) {
-            const math::vec4 seen = flat.visibleRect(v.width, v.height, 1.0f);
-            const ParallaxView parallax = ParallaxView::of(flat, 1.0f);
-            build(v.world, &seen, &parallax);
-            v.world.ambient2D = {srgbToLinear(c.ambientColor.x), srgbToLinear(c.ambientColor.y), srgbToLinear(c.ambientColor.z)};
-            v.world.bloomStrength = std::max(0.0f, c.bloomStrength);
-            v.world.bloomSpread = c.bloomSpread;
-            v.world.clearColor = {0.030f, 0.040f, 0.075f};
-            v.renderer.render2D(cmd, v.world, flat, v.drawn, v.width, v.height, 1.0f);
-        } else {
-            if (!shared && !std::exchange(made, true)) {
-                if (!m_world) m_world = std::make_unique<render::RenderWorld>();
-                build(*m_world, nullptr, nullptr);
-            }
-            render::RenderWorld& w = shared ? *shared : *m_world;
-            // What lies over the screen isn't in the picture, and the camera has a halo of its own.
-            auto ui = std::exchange(w.ui, {});
-            auto lines = std::exchange(w.lines, {});
-            const auto filter = std::exchange(w.colorFilter, {});
-            const float bloom = std::exchange(w.bloomStrength3D, std::max(0.0f, c.bloomStrength)), spread = std::exchange(w.bloomSpread3D, c.bloomSpread);
-            const auto particles = w.particles3D;
-            v.catchUp(w);
-            render::Camera camera;
-            scene.camera3D(id, camera);
-            v.renderer.render(cmd, w, camera, v.drawn, v.width, v.height);
-            w.particles3D = particles;
-            w.ui = std::move(ui);
-            w.lines = std::move(lines);
-            w.colorFilter = filter;
-            w.bloomStrength3D = bloom;
-            w.bloomSpread3D = spread;
-        }
+        drawView(v, frame, id, c, false);
         v.renderer.makePicture(cmd, v.drawn, picture->texture, v.width, v.height);
         ++m_drawn;
     });
-    std::erase_if(m_views, [&](const auto& v) { return v.second->lastFrame + kKeptFrames < frame; });
+    std::erase_if(m_views, [&](const auto& v) { return v.second->lastFrame + kKeptFrames < device.frameNumber(); });
+}
+
+void CameraPictures::drawParts(rhi::Device& device, rhi::CommandList& cmd, Scene& scene, const With& with, std::span<const Scene::ScreenPart> parts, render::Renderer& whole, rhi::Format format, const render::RenderWorld& world,
+                               render::RenderWorld* world3D, rhi::TextureHandle target, u32 width, u32 height) {
+    AYANA_PROFILE_SCOPE_IN(Render, "A split screen");
+    Frame frame{cmd, scene, with, world3D};
+    std::vector<render::Renderer::Part> drawn;
+    for (const Scene::ScreenPart& part : parts) {
+        const CameraComponent* c = scene.get<CameraComponent>(part.camera);
+        const math::vec4 px = part.pixels({static_cast<float>(width), static_cast<float>(height)});
+        View* v = c ? viewOf("camera " + scene.guid(part.camera).toString(), device, format, static_cast<u32>(px.z), static_cast<u32>(px.w)) : nullptr;
+        if (!v) continue;
+        drawView(*v, frame, part.camera, *c, true);
+        drawn.push_back({v->drawn, px});
+    }
+    whole.putTogether(cmd, world, drawn, target, width, height);
 }
 
 } // namespace ayana::scene

@@ -1317,20 +1317,25 @@ std::optional<EntityId> camera_main(Context& ctx);
 AYANA_FUNCTION(Group = camera, Name = set_main)
 void camera_set_main(Context& ctx, std::optional<EntityId> camera);
 
-/// The world point at a screen point (pixels from the top left), through the game's 2D camera. In 3D, see
-/// camera.screen_ray.
+/// The world point at a screen point (pixels from the top left), through the game's 2D camera: on a split screen, the one
+/// whose part the point is in. In 3D, see camera.screen_ray.
 AYANA_FUNCTION(Group = camera, Name = screen_to_world)
 math::vec3 camera_screen_to_world(Context& ctx, math::vec2 pixels);
 
 /// The ray into a 3D scene from a screen point (pixels from the top left), through the game's 3D camera: for finding what's
-/// under the mouse. Fails without a 3D camera.
+/// under the mouse. On a split screen, through the camera whose part the point is in. Fails without a 3D camera.
 AYANA_FUNCTION(Group = camera, Name = screen_ray)
 ScreenRay camera_screen_ray(Context& ctx, math::vec2 pixels);
 
 /// Where a world point is on the screen, in pixels from the top left, through the game's camera. A point behind a 3D camera
-/// isn't on it: (-1, -1).
+/// isn't on it: (-1, -1). With `camera`, through that one: on a split screen, where each has a part. What's outside its part
+/// isn't on it either.
 AYANA_FUNCTION(Group = camera, Name = world_to_screen)
-math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point);
+math::vec2 camera_world_to_screen(Context& ctx, math::vec3 point, std::optional<EntityId> camera = std::nullopt);
+
+/// The camera that's seen at a point of the screen (pixels from the top left): on a split screen, the one whose part it is.
+AYANA_FUNCTION(Group = camera, Name = at)
+std::optional<EntityId> camera_at(Context& ctx, math::vec2 pixels);
 
 /// The zoom on top of the camera's own size: 1 is as set in the Inspector, 2 shows half as much.
 AYANA_FUNCTION(Group = camera, Name = zoom)

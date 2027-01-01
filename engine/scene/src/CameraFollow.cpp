@@ -30,8 +30,8 @@ float inside(float at, float lo, float hi, float view) {
 
 } // namespace
 
-void updateCameraFollow(Scene& scene, float dt, vec2 screenPixels, float density) {
-    if (!(screenPixels.x > 0.0f) || !(screenPixels.y > 0.0f) || !(density > 0.0f)) return;
+void updateCameraFollow(Scene& scene, float dt, vec2 wholeScreen, float density) {
+    if (!(wholeScreen.x > 0.0f) || !(wholeScreen.y > 0.0f) || !(density > 0.0f)) return;
     std::vector<EntityId> ids;
     scene.world().view<CameraFollow2D>().each([&](EntityId id, CameraFollow2D& f) {
         if (f.enabled && scene.isActiveInHierarchy(id)) ids.push_back(id);
@@ -39,6 +39,8 @@ void updateCameraFollow(Scene& scene, float dt, vec2 screenPixels, float density
     for (const EntityId id : ids) {
         CameraFollow2D& f = *scene.get<CameraFollow2D>(id);
         render::Camera2D camera;
+        const math::vec4 part = scene.screenPartOf(id).pixels(wholeScreen); // D-452
+        const vec2 screenPixels{part.z, part.w};
         if (!scene.camera2D(id, camera, screenPixels.y / density)) {
             if (!f.started) log::warn("'{}' has a Camera Follow 2D, which needs a Camera in Orthographic 2D mode", scene.name(id));
             f.started = true;

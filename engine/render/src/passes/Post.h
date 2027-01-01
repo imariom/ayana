@@ -71,6 +71,9 @@ public:
     // `drawn` as a texture that encodes its colors itself (D-451).
     void addPicture(PassList& passes, rhi::TextureHandle drawn, rhi::TextureHandle picture, u32 width, u32 height);
 
+    // Cameras' parts of the screen, side by side (D-452).
+    void addParts(PassList& passes, std::span<const Renderer::Part> parts, rhi::TextureHandle target, u32 width, u32 height);
+
     // Everything before it is drawn into this, when the world's colors are filtered (D-382), and then through the filter into the caller's texture.
     rhi::TextureHandle beforeFilter(u32 width, u32 height);
     void addFilter(PassList& passes, rhi::TextureHandle target, const std::array<math::vec3, 3>& rows);
@@ -81,10 +84,11 @@ private:
     void useLooks(const Looks& looks);
     void addMeter(PassList& passes, const SceneTarget& scene, const PostProcess& look, float time);
     Context& m_ctx;
-    rhi::PipelineHandle m_filmic, m_plain, m_graded, m_meter, m_filter, m_picture;
+    rhi::PipelineHandle m_filmic, m_plain, m_graded, m_meter, m_filter, m_picture, m_part;
     rhi::TextureHandle m_unfiltered;
     rhi::DescriptorSetHandle m_unfilteredSet, m_filterParams, m_pictureSet;
     rhi::TextureHandle m_pictureSetFor;
+    std::vector<std::pair<rhi::TextureHandle, rhi::DescriptorSetHandle>> m_partSets;
     u32 m_filterWidth = 0, m_filterHeight = 0;
     rhi::DescriptorSetLayoutHandle m_gradeLayout, m_meterLayout;
     rhi::DescriptorSetHandle m_gradeSet, m_meterSet;

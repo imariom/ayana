@@ -78,6 +78,7 @@ Output::~Output() {
     rhi::Device& d = m_ctx.device;
     dropFilter();
     if (m_pictureSet) d.destroy(m_pictureSet);
+    for (const auto& [texture, set] : m_partSets) d.destroy(set);
     d.destroy(m_filterParams);
     d.destroy(m_gradeSet);
     if (m_meterSet) d.destroy(m_meterSet);
@@ -135,7 +136,8 @@ void Output::addPicture(PassList& passes, rhi::TextureHandle drawn, rhi::Texture
     if (!m_picture) { // most views are for a screen
         const auto shader = [&](rhi::ShaderStage stage, const char* entry) { return m_ctx.shader(shaders::picture::codes(), stage, entry, entry); };
         const rhi::Format format[] = {rhi::Format::RGBA8UnormSrgb};
-        m_picture = m_ctx.pipeline({.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain"), .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsMain"), .setLayouts = {&m_ctx.textureLayout, 1},
+        const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.textureLayout, m_ctx.uniformLayout};
+        m_picture = m_ctx.pipeline({.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain"), .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsMain"), .setLayouts = layouts,
                                     .cullMode = rhi::CullMode::None, .colorFormats = format, .debugName = "Picture"});
     }
     if (drawn != m_pictureSetFor) {
@@ -147,9 +149,51 @@ void Output::addPicture(PassList& passes, rhi::TextureHandle drawn, rhi::Texture
     passes.keep(picture, rhi::ResourceState::ShaderRead);
     passes.add({.name = "Picture", .reads = {drawn}, .color = {picture, rhi::LoadOp::DontCare}, .width = width, .height = height, .record = [this](rhi::CommandList& cmd) {
         cmd.setPipeline(m_picture);
+        const u32 offsets[] = {m_ctx.uniforms(FilterUniforms{})};
         cmd.bindDescriptorSet(0, m_pictureSet);
+        cmd.bindDescriptorSet(1, m_filterParams, offsets);
         cmd.draw(3);
         ++m_ctx.stats.drawCalls;
+    }});
+}
+
+void Output::addParts(PassList& passes, std::span<const Renderer::Part> parts, rhi::TextureHandle target, u32 width, u32 height) {
+    if (!m_part) {
+        const auto shader = [&](rhi::ShaderStage stage, const char* entry) { return m_ctx.shader(shaders::picture::codes(), stage, entry, entry); };
+        const rhi::Format format[] = {m_ctx.outputFormat};
+        const rhi::DescriptorSetLayoutHandle layouts[] = {m_ctx.textureLayout, m_ctx.uniformLayout};
+        m_part = m_ctx.pipeline({.vertexShader = shader(rhi::ShaderStage::Vertex, "vsMain"), .fragmentShader = shader(rhi::ShaderStage::Fragment, "fsPart"), .setLayouts = layouts,
+                                 .cullMode = rhi::CullMode::None, .colorFormats = format, .debugName = "Parts"});
+    }
+    std::erase_if(m_partSets, [&](const auto& s) {
+        if (std::ranges::find(parts, s.first, &Renderer::Part::drawn) != parts.end()) return false;
+        m_ctx.device.destroy(s.second);
+        return true;
+    });
+    struct Placed {
+        rhi::DescriptorSetHandle set;
+        vec4 at;
+    };
+    std::vector<Placed> placed;
+    std::vector<rhi::TextureHandle> reads;
+    for (const Renderer::Part& p : parts) {
+        auto known = std::ranges::find(m_partSets, p.drawn, &std::pair<rhi::TextureHandle, rhi::DescriptorSetHandle>::first);
+        if (known == m_partSets.end()) known = m_partSets.insert(m_partSets.end(), {p.drawn, m_ctx.textureSet(p.drawn, m_ctx.linearClamp)});
+        passes.keep(p.drawn, rhi::ResourceState::RenderTarget);
+        reads.push_back(p.drawn);
+        placed.push_back({known->second, p.pixels});
+    }
+    passes.add({.name = "Parts", .reads = std::move(reads), .color = {target, rhi::LoadOp::Clear}, .width = width, .height = height, .record = [this, placed = std::move(placed)](rhi::CommandList& cmd) {
+        cmd.setPipeline(m_part);
+        for (const Placed& p : placed) {
+            const u32 offsets[] = {m_ctx.uniforms(FilterUniforms{p.at, {}, {}})};
+            cmd.setViewport({p.at.x, p.at.y, p.at.z, p.at.w, 0, 1});
+            cmd.setScissor({static_cast<i32>(p.at.x), static_cast<i32>(p.at.y), static_cast<u32>(p.at.z), static_cast<u32>(p.at.w)});
+            cmd.bindDescriptorSet(0, p.set);
+            cmd.bindDescriptorSet(1, m_filterParams, offsets);
+            cmd.draw(3);
+            ++m_ctx.stats.drawCalls;
+        }
     }});
 }
 

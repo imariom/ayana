@@ -451,7 +451,11 @@ struct CameraComponent {
     float bloomStrength = 0.0f;
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "How far the halo reaches")
     float bloomSpread = 0.7f;
-    AYANA_FIELD(Category = "Picture", Asset = Texture, DisplayName = "Draws Into", Tooltip = "A Camera Picture that this camera draws into, in place of the screen. Materials, sprites and UI Images show it like any texture. Assets > New > Camera Picture makes one")
+    AYANA_FIELD(DisplayName = "Screen Position", Min = 0, Max = 1, Step = 0.01, Tooltip = "Where its part of the screen begins, from the top left: 0.5 is the middle")
+    math::vec2 screenPosition{0.0f, 0.0f}; // D-452
+    AYANA_FIELD(DisplayName = "Screen Size", Min = 0, Max = 1, Step = 0.01, Tooltip = "How much of the screen it has, across and down. Less than all of it splits the screen: then every enabled camera that has a part is drawn in it")
+    math::vec2 screenSize{1.0f, 1.0f};
+    AYANA_FIELD(Category = "Picture", Asset = Texture, DisplayName = "Draws Into", Tooltip = "A Camera Picture that this camera draws into, in place of the screen. Materials, sprites and UI Images show it like any texture. Create > Camera Picture in the Assets panel makes one")
     std::string drawsInto; // D-451
     AYANA_FIELD(DisplayName = "Picture Width", Min = 16, Max = 4096, Tooltip = "Pixels")
     i32 pictureWidth = 512;

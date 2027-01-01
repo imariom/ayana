@@ -32,14 +32,14 @@ Last checked against the code on 2026-12-31.
 | [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 10 |
-| [3D: picture](#3d-picture) | 16 | 7 |
+| [3D: picture](#3d-picture) | 16 | 6 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
 | [3D: movement and effects](#3d-movement-and-effects) | 17 | 13 |
 | [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **144** | **73** |
+| **All** | **144** | **72** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -150,7 +150,7 @@ Last checked against the code on 2026-12-31.
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too. Looks from `.cube` files, which fade into each other. Motion blur | D-353, D-281, D-449, D-450 | |
 | Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture | D-249, D-363 | A scale that follows the frame time |
 | HD-2D | Lit pixel-art sprites in 3D scenes | D-280, [Glade](docs/samples/glade.md) | |
-| Cameras | Perspective and orthographic; a camera that draws into a texture, for monitors, portals and maps, in 2D too | D-245, D-451, [Night Watch](docs/samples/night-watch.md) | Split screen |
+| Cameras | Perspective and orthographic; a camera that draws into a texture, for monitors, portals and maps; split screen. In 2D too | D-245, D-451, D-452, [Night Watch](docs/samples/night-watch.md) | |
 
 ## 3D: large scenes
 

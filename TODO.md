@@ -1087,9 +1087,9 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
 
 - [ ] **9.6 A camera into a texture, split screen, input for each player** `[2D]` `[3D]` `[M]`
   - Why: security screens, portals, minimaps, and two players on one screen
-  - Current state: a camera draws into a Camera Picture, which materials, sprites and UI show (D-451); one camera draws the screen
+  - Current state: a camera draws into a Camera Picture, which materials, sprites and UI show (D-451); cameras share the screen (D-452)
   - [x] a. A camera into a texture (D-451)
-  - [ ] b. Split screen
+  - [x] b. Split screen (D-452)
   - [ ] c. Input for each player
   - Done when: a screen in the world shows another camera, and two players play with two gamepads, each in half the window
   - Depends on: none
