@@ -4150,6 +4150,20 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-449 `.cube` looks, and looks that fade (2027-01-01, TODO 9.5; follows D-353)
+
+* **A `.cube` file is a texture asset,** read into the strip of squares that a Look already was, so pickers, packages, mods and the shader treat both alike. Our own reader, after
+  Adobe's Cube LUT Specification 1.0: tables, curves, both together, and ranges other than 0 to 1. A plain table of up to 65 steps is kept step by step; anything else is worked out at 65.
+  Errors name the line. Import settings that make textures smaller leave it alone.
+* **Look Fade, a setting and not a function:** seconds that a new Look takes to come in. A script, in any language, only sets the look. In the editor, a look is there at once.
+* **Up to four looks at a time, each with its share.** A look that changes halfway through a fade starts from what's to be seen then, so nothing jumps; with more than four, the ones that show least
+  go. What the shares leave of 1 is the plain picture, so fading from and to no look needs nothing of its own.
+* **Four reads for each color, not eight:** the tetrahedron that grading tools use. About a tenth cheaper for one look and a third for two; grays stay gray.
+* **Cost** on an M5 in Release at 1920 x 1080: at most 1.1 ms for a look, and 1.7 ms for two while they fade. At most, as the GPU lowers its clock with so little else to do: all
+  the other passes took three to four times as long as in D-353's measurements. D-353 never measured a look by itself.
+* Threshold's night is cold until its doors open.
+* Not done: looks for a camera's log footage, which expect another picture than a game's.
+
 ## D-448 Fog on particles, hair and unlit sprites (2027-01-01, TODO 9.4; follows D-359)
 
 * **Sky and Fog's Fog on Effects:** particles, hair and unlit sprites fade into the fog as a mesh at the same place does, with the lamps' beams before them. It's off in scenes made before, so they look the same, and on in the ones that

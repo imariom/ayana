@@ -379,6 +379,9 @@ TEST_CASE("the finish of a 2D picture: nothing without it; curves, a look, a vig
         CHECK(near(at(shot(c, {.look = same, .lookSize = 16}), 80, 45), want, 1));
         CHECK(near(at(shot(c, {.look = swapped, .lookSize = 16}), 80, 45), {want[2], want[1], want[0]}, 1));
         CHECK(near(at(shot(c, {.look = swapped, .lookSize = 16, .lookAmount = 0.5f}), 80, 45), {(want[0] + want[2]) / 2, want[1], (want[0] + want[2]) / 2}, 2));
+        // Fading (D-449): each look changes the picture by its share.
+        CHECK(near(at(shot(c, {.look = same, .lookSize = 16, .lookAmount = 0.75f, .fading = {render::PostProcess::FadingLook{swapped, {}, 16, 0.25f}}}), 80, 45), {(want[0] * 3 + want[2]) / 4, want[1], (want[0] + want[2] * 3) / 4}, 2));
+        CHECK(near(at(shot(c, {.fading = {render::PostProcess::FadingLook{}, render::PostProcess::FadingLook{}, render::PostProcess::FadingLook{swapped, {}, 16, 1.0f}}}), 80, 45), {want[2], want[1], want[0]}, 1));
     }
     d.destroy(same);
     d.destroy(swapped);
@@ -433,15 +436,21 @@ TEST_CASE("the finish of a 2D picture: what it costs" * doctest::skip()) { // ru
         double sum = 0.0;
         int frames = 0;
         gpu.device->setTimings(true);
-        for (int i = 0; i < 60; ++i) {
+        for (int i = 0; i < 160; ++i) {
             world.time = static_cast<float>(i) / 60.0f;
-            (void)render2D(gpu, world, cam, 1920, 1080);
-            if (i < 20) continue;
+            (void)render2D(gpu, world, cam, 3840, 2160); // enough to do for the GPU not to slow its clock
+            if (i < 60) continue;
             for (const rhi::GpuPassTime& p : gpu.device->gpuTimes().passes)
                 if (p.name == "Resolve") sum += p.ms, ++frames;
         }
         return frames ? sum / frames : 0.0;
     };
     const double none = cost({}), all = cost({.exposure = 0.5f, .contrast = 1.1f, .curve = render::ToneCurve::Soft, .vignette = 0.5f, .grain = 0.3f, .fringes = 0.5f});
-    MESSAGE("the last pass at 1920 x 1080: " << none << " ms plain, " << all << " ms with everything but a look");
+    MESSAGE("the last pass at 3840 x 2160: " << none << " ms plain, " << all << " ms with everything but a look");
+    const assets::ImageData image = render::neutralLook(33);
+    const rhi::TextureHandle look = gpu.device->createTexture({.width = image.width, .height = image.height, .format = rhi::Format::RGBA8UnormSrgb, .usage = rhi::TextureUsage::Sampled, .initialData = image.rgba.data()});
+    const double one = cost({.look = look, .lookSize = 33});
+    const double two = cost({.look = look, .lookSize = 33, .lookAmount = 0.5f, .fading = {render::PostProcess::FadingLook{look, {}, 33, 0.5f}}});
+    MESSAGE("a look alone: " << one << " ms; two while they fade: " << two << " ms");
+    gpu.device->destroy(look);
 }

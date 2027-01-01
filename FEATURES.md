@@ -147,7 +147,7 @@ Last checked against the code on 2026-12-31.
 | Ray-traced reflections | The whole scene, also what the camera doesn't see, traced by the graphics card; from the screen where it can't | D-385, [Gallery of Mirrors](docs/samples/gallery-of-mirrors.md) | Direct3D 12, and Vulkan on a Mac; foliage, hair and particles in them; traced shadows |
 | Fog and beams | Mist with light falling through it, on particles and hair too | D-359, D-448 | |
 | Decals | Dirt, cracks and posters on any surface | D-360 | Decals on animated characters |
-| Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too | D-353, D-281 | `.cube` looks; fading between looks; motion blur |
+| Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too. Looks from `.cube` files, which fade into each other | D-353, D-281, D-449 | Motion blur |
 | Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture | D-249, D-363 | A scale that follows the frame time |
 | HD-2D | Lit pixel-art sprites in 3D scenes | D-280, [Glade](docs/samples/glade.md) | |
 | Cameras | Perspective and orthographic | D-245 | Split screen; a camera drawing into a texture |

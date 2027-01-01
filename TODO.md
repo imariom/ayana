@@ -1080,7 +1080,7 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
 
 - [ ] **9.5 Motion blur, `.cube` looks, fading between looks** `[2D]` `[3D]` `[S]`
   - Why: a finish as in films
-  - Current state: Post Processing (D-353); each pixel's motion is there (D-271)
+  - Current state: Post Processing (D-353); each pixel's motion is there (D-271). `.cube` looks and fading are done (D-449); motion blur is left
   - Done when: a fast object leaves a trail, a `.cube` file colors the picture, and one look fades into another from a script
   - Depends on: none
   - Approach: motion for the blur; the look as tiles in one texture

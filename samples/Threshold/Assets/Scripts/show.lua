@@ -1,6 +1,8 @@
 -- Around the cutscene: Space skips it, and the doors shake the picture as they move.
 events.on("doors_move", function()
     camera.shake(0.03, 3.5)
+    -- The night's cold colors turn warm. Look Fade says how slowly.
+    scene.find("Post Processing").PostProcessing3D.look = "Looks/warm.cube"
 end)
 events.on("doors_open", function()
     print("The doors are open")

@@ -1,4 +1,5 @@
 #include "ayana/assets/Import.h"
+#include "ayana/assets/Look.h"
 
 #include "ayana/assets/MapFile.h"
 #include "ayana/assets/SpineFile.h"
@@ -660,6 +661,37 @@ std::optional<ImportedTexture> importAseprite(std::span<const u8> bytes, const f
     writeResult(cache, key, w.bytes());
     return t;
 }
+
+bool isCube(const fs::path& source) {
+    const std::string ext = source.extension().string();
+    return ext.size() == 5 && std::ranges::equal(ext, std::string_view(".cube"), [](char a, char b) { return (a >= 'A' && a <= 'Z' ? a + 32 : a) == b; });
+}
+
+// A look from a .cube file (D-449), as the strip it's read from. Never made smaller: each of its pixels is a color.
+std::optional<ImportedTexture> importLook(std::span<const u8> bytes, const fs::path& cache, std::string* error) {
+    // Raise the number when importing changes what it makes.
+    const std::string key = keyOf(bytes, "cube 1");
+    const auto strip = [](ImageData image) {
+        ImportedTexture t;
+        t.sourceWidth = image.width;
+        t.sourceHeight = image.height;
+        t.image = std::move(image);
+        return t;
+    };
+    if (const auto kept = readResult(cache, key)) {
+        Reader r(*kept);
+        const u32 size = r.value<u32>();
+        ImageData image{size * size, size, r.array<u8>()};
+        if (r.ok() && size > 1 && size <= kLargestLook && image.rgba.size() == usize{size} * size * size * 4) return strip(std::move(image));
+    }
+    std::optional<ImageData> image = readCube({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, error);
+    if (!image) return std::nullopt;
+    Writer w;
+    w.value(image->height);
+    w.array(std::span<const u8>(image->rgba));
+    writeResult(cache, key, w.bytes());
+    return strip(std::move(*image));
+}
 } // namespace
 
 std::optional<ImportedTexture> importTexture(const fs::path& source, const TextureImport& settings, const fs::path& cache,
@@ -671,6 +703,7 @@ std::optional<ImportedTexture> importTexture(const fs::path& source, const Textu
         return std::nullopt;
     }
     if (isAseprite(*bytes)) return importAseprite(*bytes, cache, error);
+    if (isCube(source)) return importLook(*bytes, cache, error);
     // Raise the number when importing changes what it makes.
     const std::string key = keyOf(*bytes, std::format("texture 1 max {}", settings.maxSize));
     return importImage(key, settings.maxSize, cache, error, [&] { return std::move(bytes); });

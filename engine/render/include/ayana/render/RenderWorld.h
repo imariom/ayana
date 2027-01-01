@@ -14,6 +14,7 @@ struct GpuMaterial;
 struct GpuSky;
 }
 
+#include <algorithm>
 #include <optional>
 #include <array>
 #include <cmath>
@@ -170,8 +171,17 @@ struct PostProcess {
     float vignette = 0.0f, vignetteSoftness = 0.6f;
     math::vec3 vignetteColor{};    // linear
     float grain = 0.0f, fringes = 0.0f;
+    // Looks that are fading into it or out of it (D-449): each amount is a share of the whole picture, with lookAmount at most 1 together.
+    struct FadingLook {
+        rhi::TextureHandle texture;
+        math::vec2 at{};
+        u32 size = 0; // 0: none
+        float amount = 0.0f;
+    };
+    static constexpr usize kMostFadingLooks = 3;
+    std::array<FadingLook, kMostFadingLooks> fading{};
     bool grades() const {
-        return curve != ToneCurve::Auto || (lookSize > 1 && lookAmount > 0.0f) || vignette > 0.0f || grain > 0.0f || fringes > 0.0f || exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
+        return curve != ToneCurve::Auto || (lookSize > 1 && lookAmount > 0.0f) || std::ranges::any_of(fading, [](const FadingLook& f) { return f.size > 1 && f.amount > 0.0f; }) || vignette > 0.0f || grain > 0.0f || fringes > 0.0f || exposure != 0.0f || autoExposure || contrast != 1.0f || saturation != 1.0f || temperature != 0.0f || tint != 0.0f || filter != math::vec3{1, 1, 1};
     }
 };
 

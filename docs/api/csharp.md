@@ -1411,6 +1411,7 @@ What's done to the finished picture (TODO 3.4, D-270). The first one counts; wit
 | `ToneCurve` | `ToneCurve` | get, set |  |
 | `Look` | `string` | get, set |  |
 | `LookAmount` | `float` | get, set |  |
+| `LookFade` | `float` | get, set | D-449 |
 | `Vignette` | `float` | get, set |  |
 | `VignetteSoftness` | `float` | get, set |  |
 | `VignetteColor` | `Vector3` | get, set | sRGB |

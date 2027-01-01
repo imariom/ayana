@@ -98,6 +98,8 @@ event = 12.8 doors_open
 SHOW = """-- Around the cutscene: Space skips it, and the doors shake the picture as they move.
 events.on("doors_move", function()
     camera.shake(0.03, 3.5)
+    -- The night's cold colors turn warm. Look Fade says how slowly.
+    scene.find("Post Processing").PostProcessing3D.look = "Looks/warm.cube"
 end)
 events.on("doors_open", function()
     print("The doors are open")
@@ -195,7 +197,7 @@ def scene() -> str:
         entity("Moon", "  Light { color (0.55 0.68 1) intensity 1.5 shadowDistance 40 }", rot=aim((-0.5, -0.8, -0.45))),
         entity("Night", "  Environment3D { skyTop (0.01 0.015 0.04) skyHorizon (0.05 0.07 0.13) ambientSky (0.12 0.16 0.3) ambientGround (0.04 0.04 0.06) ambientStrength 1 clouds 0.15 cloudColor (0.12 0.15 0.25) "
                         "fogColor (0.03 0.04 0.08) fogDensity 0.02 }"),
-        entity("Post Processing", "  PostProcessing3D { ambientOcclusion 1 contrast 1.06 vignette 0.3 }"),
+        entity("Post Processing", f"  PostProcessing3D {{ ambientOcclusion 1 contrast 1.06 look {asset('Looks/cold.cube')} lookFade 4 vignette 0.3 }}"),
     ]
     rng = random.Random(5)
     for i in range(13):  # the way there
@@ -242,6 +244,22 @@ def scene() -> str:
             'ayana-scene 2\nname "Main"\n\n' + "\n\n".join(things) + "\n")
 
 
+def cube(title, grade) -> str:
+    """A look as color grading tools write it: what each of 9 x 9 x 9 colors becomes, red changing fastest."""
+    size = 9
+    rows = [grade(r / (size - 1), g / (size - 1), b / (size - 1)) for b in range(size) for g in range(size) for r in range(size)]
+    return (f'TITLE "{title}"\nLUT_3D_SIZE {size}\nDOMAIN_MIN 0.0 0.0 0.0\nDOMAIN_MAX 1.0 1.0 1.0\n\n'
+            + "\n".join(" ".join(f"{min(1, max(0, c)):.4f}" for c in row) for row in rows) + "\n")
+
+
+def tinted(dark, light, colors):
+    """Shadows towards one color and lights towards another, and how much of its own color is left."""
+    def grade(r, g, b):
+        gray = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        return [(gray + (c - gray) * colors) * (1 + (d + (l - d) * gray)) for c, d, l in zip((r, g, b), dark, light)]
+    return grade
+
+
 RATE = 22050
 
 
@@ -286,6 +304,8 @@ def main() -> None:
     files = {
         "Scripts/show.lua": SHOW, "Scripts/walk.lua": WALK, "Scripts/follow.lua": FOLLOW, "Timelines/opening.timeline": TIMELINE, "Scenes/Main.scene": scene(),
         "Materials/flame.material": "base_color = 1 0.6 0.25\nroughness = 1\nemissive = 1 0.36 0.07\nemissive_strength = 3.5\n",
+        "Looks/cold.cube": cube("Cold night", tinted((-0.3, -0.05, 0.3), (0.02, 0.0, 0.0), 0.8)),
+        "Looks/warm.cube": cube("Warm hall", tinted((0.12, 0.0, -0.12), (0.12, 0.03, -0.18), 1.12)),
         "Sounds/door.wav": rush(3, 4.2, 0.004, 0.03, lambda t: min(1, t * 8) * (1 - t) ** 0.5 * (0.75 + 0.25 * math.sin(t * 90))),
         "Sounds/flare.wav": rush(4, 0.9, 0.02, 0.25, lambda t: min(1, t * 14) * (1 - t) ** 2.5),
         "Sounds/chord.wav": chord(),

@@ -345,6 +345,17 @@ struct Weather {
 AYANA_COMPONENT(DisplayName = "Post Processing", Category = "Rendering", Icon = "sliders",
                 Tooltip = "Finishes the whole picture: exposure, color, glow and more. In a 2D scene, only exposure, color and the finish count.")
 struct PostProcessing3D {
+    // The looks to be seen (runtime), while the game runs: how much of each now, and when the last one was asked for.
+    struct Looks {
+        struct Shown {
+            std::string look;
+            float from = 0.0f, now = 0.0f;
+        };
+        std::vector<Shown> shown; // the wanted one last; what they leave of 1 is the picture without a look
+        std::string wanted;
+        float done = 1.0f; // of the fade
+        bool began = false;
+    };
     bool enabled = true;
     AYANA_FIELD(Min = -10, Max = 10, Step = 0.05, Tooltip = "Stops: 1 is twice as bright, -1 half")
     float exposure = 0.0f;
@@ -366,10 +377,12 @@ struct PostProcessing3D {
     math::vec3 filter{1.0f, 1.0f, 1.0f}; // sRGB
     AYANA_FIELD(DisplayName = "Tone Curve", Tooltip = "How light brighter than white fits in the picture. Filmic rolls it off as film does; Soft keeps colors as they are, for painted art; None cuts it off. Auto: Filmic in 3D, None in 2D")
     render::ToneCurve toneCurve = render::ToneCurve::Auto;
-    AYANA_FIELD(Asset = Texture, Tooltip = "A lookup table: a strip of colors, graded in any image editor, that says what each color becomes. Assets > New Look makes one that changes nothing yet")
+    AYANA_FIELD(Asset = Texture, Tooltip = "A lookup table that says what each color becomes: a .cube file from a color grading tool, or a strip of colors graded in any image editor. Assets > New Look makes a strip that changes nothing yet")
     std::string look;
     AYANA_FIELD(DisplayName = "Look Amount", Min = 0, Max = 1, Step = 0.01)
     float lookAmount = 1.0f;
+    AYANA_FIELD(DisplayName = "Look Fade", Min = 0, Max = 60, Step = 0.1, Tooltip = "Seconds that a new Look takes to come in when it's changed while the game runs. 0: at once")
+    float lookFade = 0.0f; // D-449
     AYANA_FIELD(Category = "Lens", Min = 0, Max = 1, Step = 0.01, Tooltip = "Darker, or its color, towards the corners")
     float vignette = 0.0f;
     AYANA_FIELD(Advanced, DisplayName = "Vignette Softness", Min = 0.05, Max = 1, Step = 0.01, Tooltip = "How far in from the corners it begins")
@@ -400,7 +413,12 @@ struct PostProcessing3D {
     float focusDistance = 10.0f;
     AYANA_FIELD(DisplayName = "Focus Range", Min = 0, Step = 0.1, Tooltip = "World units around the focus distance that stay sharp")
     float focusRange = 4.0f;
+    AYANA_IGNORE()
+    Looks looks;
 };
+
+// A frame of a look fading into another (D-449). `simulate`: the game runs; otherwise the look is as set.
+void updateLooks(PostProcessing3D& p, float dt, bool simulate);
 
 // A game camera. 3D cameras, perspective or orthographic, use the entity's transform; 2D cameras
 // look down -Z at the entity's (x, y) and show `viewHeight` world units

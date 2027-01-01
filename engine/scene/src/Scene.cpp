@@ -16,6 +16,7 @@
 #include "ayana/scene/Shadows2D.h"
 #include "ayana/core/Profile.h"
 
+#include <ayana/assets/Look.h>
 #include <ayana/reflect/Registry.h>
 
 #include <algorithm>
@@ -579,6 +580,29 @@ bool Scene::isActiveInHierarchy(EntityId id) const {
 
 // ---- Runtime ----
 
+void updateLooks(PostProcessing3D& p, float dt, bool simulate) {
+    PostProcessing3D::Looks& l = p.looks;
+    if (!simulate) {
+        if (l.began) l = {};
+        return;
+    }
+    if (!l.began || l.wanted != p.look) { // from what's to be seen now, wherever a fade was
+        for (auto& s : l.shown) s.from = s.now;
+        std::erase_if(l.shown, [](const auto& s) { return s.from <= 0.0f; });
+        const auto had = std::ranges::find(l.shown, p.look, &PostProcessing3D::Looks::Shown::look);
+        const float from = had != l.shown.end() ? had->from : 0.0f;
+        if (had != l.shown.end()) l.shown.erase(had);
+        while (l.shown.size() > render::PostProcess::kMostFadingLooks) l.shown.erase(std::ranges::min_element(l.shown, {}, &PostProcessing3D::Looks::Shown::from));
+        if (!p.look.empty()) l.shown.push_back({p.look, from, from});
+        l.done = l.began && p.lookFade > 0.0f ? 0.0f : 1.0f;
+        l.wanted = p.look;
+        l.began = true;
+    }
+    if (l.done < 1.0f) l.done = p.lookFade > 0.0f ? std::min(l.done + std::max(dt, 0.0f) / p.lookFade, 1.0f) : 1.0f;
+    for (auto& s : l.shown) s.now = s.from + ((s.look == l.wanted ? 1.0f : 0.0f) - s.from) * l.done;
+    if (l.done >= 1.0f) std::erase_if(l.shown, [&](const auto& s) { return s.look != l.wanted; });
+}
+
 void Scene::update(float dt, bool simulate, bool particles) {
     AYANA_PROFILE_SCOPE_IN(Game, "Sprites and particles");
     m_world.view<SpriteRenderer>().each([&](SpriteRenderer& s) {
@@ -594,6 +618,7 @@ void Scene::update(float dt, bool simulate, bool particles) {
         if (simulate && e.state.finished && !wasFinished && e.whenDone != ParticleEmitter2D::ParticleDone::Nothing)
             m_finishedEffects.push_back(id);
     });
+    m_world.view<PostProcessing3D>().each([&](EntityId id, PostProcessing3D& p) { updateLooks(p, dt, simulate && p.enabled && isActiveInHierarchy(id)); });
     m_world.view<Weather>().each([&](EntityId id, Weather& w) {
         if (w.enabled && isActiveInHierarchy(id)) updateWeather(w, dt, simulate, particles); // D-369
     });
@@ -1514,12 +1539,22 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     .vignetteColor = {srgbToLinear(p->vignetteColor.x), srgbToLinear(p->vignetteColor.y), srgbToLinear(p->vignetteColor.z)},
                     .grain = clamp(p->grain, 0.0f, 1.0f), .fringes = clamp(p->fringes, 0.0f, 2.0f)};
         // The look's strip: as many squares side by side as each is high (D-353). Another shape isn't one.
-        if (const render::CachedTexture* t = textures && !p->look.empty() ? textures->get(p->look) : nullptr; t && !t->failed && t->height > 1 && t->height <= 64 && t->width == t->height * t->height) {
-            out.post.look = t->texture;
-            out.post.lookAt = {t->region.x, t->region.y};
-            out.post.lookSize = t->height;
-            out.post.lookAmount = clamp(p->lookAmount, 0.0f, 1.0f);
+        const auto strip = [&](const std::string& path, float amount) -> render::PostProcess::FadingLook {
+            const render::CachedTexture* t = textures && !path.empty() && amount > 0.0f ? textures->get(path) : nullptr;
+            if (!t || t->failed || t->height < 2 || t->height > assets::kLargestLook || t->width != t->height * t->height) return {};
+            return {t->texture, {t->region.x, t->region.y}, t->height, amount};
+        };
+        const float all = clamp(p->lookAmount, 0.0f, 1.0f);
+        const auto& fades = p->looks.shown;
+        const render::PostProcess::FadingLook look = !p->looks.began ? strip(p->look, all) : !fades.empty() ? strip(fades.back().look, fades.back().now * all) : render::PostProcess::FadingLook{};
+        if (look.size > 0) {
+            out.post.look = look.texture;
+            out.post.lookAt = look.at;
+            out.post.lookSize = look.size;
+            out.post.lookAmount = look.amount;
         }
+        if (p->looks.began)
+            for (usize i = 0; i + 1 < fades.size() && i < out.post.fading.size(); ++i) out.post.fading[i] = strip(fades[i].look, fades[i].now * all);
         break;
     }
 
