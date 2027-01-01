@@ -16,7 +16,8 @@ struct Cull {
     uint slot;        // in `hidden`
     uint2 size;       // of the pyramid's first level
     uint levels;
-    uint3 pad;
+    uint sums;        // where in `seen` the groups' are
+    uint2 pad;
 };
 struct Box { // around a mesh, in its own space
     float4 low;
@@ -40,9 +41,9 @@ struct Draw {
 [[vk::binding(1, 0)]] StructuredBuffer<Object> objects;
 [[vk::binding(2, 0)]] StructuredBuffer<Box> boxes;
 [[vk::binding(3, 0)]] StructuredBuffer<Batch> batches;
-[[vk::binding(4, 0)]] RWStructuredBuffer<Object> visible; // the objects that are drawn, batch by batch
+[[vk::binding(4, 0)]] RWStructuredBuffer<Object> visible; // the objects that are drawn, in the order they came in
 [[vk::binding(5, 0)]] RWStructuredBuffer<Draw> draws;
-[[vk::binding(6, 0)]] RWStructuredBuffer<uint> seen;          // for each object: 1 or 0
+[[vk::binding(6, 0)]] RWStructuredBuffer<uint> seen;          // for each object: twice how many of its group of 64 before it are seen, and 1 if it is too. Then how many are, before each group
 [[vk::binding(7, 0)]] RWStructuredBuffer<uint> hidden;        // meshes and triangles left out, for the statistics
 [[vk::binding(8, 0)]] Texture2D<float> pyramid;
 
@@ -73,27 +74,53 @@ bool behind(Object object, Box box) {
     return nearest < furthest;
 }
 
+groupshared uint shown[64];
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
-void csTest(uint3 id : SV_DispatchThreadID) {
-    if (id.x < cull.count) seen[id.x] = behind(objects[cull.firstObject + id.x], boxes[cull.firstBox + id.x]) ? 0 : 1;
+void csTest(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint at : SV_GroupIndex) {
+    shown[at] = id.x < cull.count && !behind(objects[cull.firstObject + id.x], boxes[cull.firstBox + id.x]) ? 1 : 0;
+    GroupMemoryBarrierWithGroupSync();
+    uint before = 0;
+    for (uint i = 0; i < at; ++i) before += shown[i];
+    seen[id.x] = before * 2 + shown[at];
+    if (at == 63) seen[cull.sums + group.x] = before + shown[at];
 }
 
-// Each batch by one thread, in order: the same ones always come out the same way round, so surfaces in one place don't flicker.
+// How many are seen in all the groups before each, and after the last one how many there are.
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void csSums() {
+    uint groups = (cull.count + 63) / 64, sum = 0;
+    for (uint i = 0; i < groups; ++i) {
+        uint own = seen[cull.sums + i];
+        seen[cull.sums + i] = sum;
+        sum += own;
+    }
+    seen[cull.sums + groups] = sum;
+}
+
+uint seenBefore(uint object) { return seen[cull.sums + object / 64] + (object % 64 != 0 ? seen[object] / 2 : 0); }
+
+// Each has its place: the same ones always come out the same way round, so surfaces in one place don't flicker.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void csCopy(uint3 id : SV_DispatchThreadID) {
+    if (id.x < cull.count && (seen[id.x] & 1) != 0) visible[seenBefore(id.x)] = objects[cull.firstObject + id.x];
+}
+
 [shader("compute")]
 [numthreads(32, 1, 1)]
 void csDraws(uint3 id : SV_DispatchThreadID) {
     if (id.x >= cull.batches) return;
     Batch batch = batches[cull.firstBatch + id.x];
-    uint count = 0;
-    for (uint i = batch.first; i < batch.first + batch.count; ++i)
-        if (seen[i] != 0) visible[batch.first + count++] = objects[cull.firstObject + i];
+    uint first = seenBefore(batch.first), count = seenBefore(batch.first + batch.count) - first;
     Draw d;
     d.indexCount = batch.indexCount;
     d.instanceCount = count;
     d.firstIndex = batch.firstIndex;
     d.vertexOffset = 0;
-    d.firstInstance = batch.first;
+    d.firstInstance = first;
     draws[id.x] = d;
     uint before;
     InterlockedAdd(hidden[cull.slot], batch.count - count, before);

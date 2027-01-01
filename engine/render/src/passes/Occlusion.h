@@ -34,7 +34,7 @@ public:
     // for each. `view`: which one of this frame it is.
     void cull(rhi::CommandList& cmd, const math::mat4& viewProj, const StorageRing& objects, u32 firstObject, std::span<const Box> boxes, std::span<const Batch> batches, u32 view);
 
-    rhi::DescriptorSetHandle visible() const { return m_visibleSet; } // for the draws, in place of the objects' own: a batch's begin at its `first`
+    rhi::DescriptorSetHandle visible() const { return m_visibleSet; } // for the draws, in place of the objects' own: where a batch's begin is in its draw
     rhi::BufferHandle draws() const { return m_draws; }               // DrawIndexedArguments, one for each batch
     u32 objectRoom() const { return m_objectRoom; }                   // no draw has an instance above it
 
@@ -50,7 +50,7 @@ private:
 
     Context& m_ctx;
     rhi::DescriptorSetLayoutHandle m_pyramidLayout, m_cullLayout;
-    rhi::PipelineHandle m_first, m_next, m_test, m_write;
+    rhi::PipelineHandle m_first, m_next, m_test, m_sum, m_copy, m_write;
     rhi::TextureHandle m_depth, m_samples, m_pyramid;
     u32 m_width = 0, m_height = 0, m_levels = 0; // the depth picture's
     u32 m_wide = 0, m_high = 0;                  // the pyramid's, powers of two

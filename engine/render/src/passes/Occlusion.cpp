@@ -15,7 +15,7 @@ struct alignas(16) CullUniforms {
     math::mat4 viewProj;
     u32 firstObject = 0, firstBox = 0, firstBatch = 0, batches = 0;
     u32 count = 0, slot = 0, width = 0, height = 0;
-    u32 levels = 0, pad[3]{};
+    u32 levels = 0, sums = 0, pad[2]{};
 };
 static_assert(sizeof(CullUniforms) == 112);
 } // namespace
@@ -35,6 +35,8 @@ Occlusion::Occlusion(Context& ctx) : m_ctx(ctx) {
     m_first = pipeline(shaders::depth_pyramid::codes(), "csFirst", m_pyramidLayout, 8, 8);
     m_next = pipeline(shaders::depth_pyramid::codes(), "csNext", m_pyramidLayout, 8, 8);
     m_test = pipeline(shaders::occlusion::codes(), "csTest", m_cullLayout, 64, 1);
+    m_sum = pipeline(shaders::occlusion::codes(), "csSums", m_cullLayout, 1, 1);
+    m_copy = pipeline(shaders::occlusion::codes(), "csCopy", m_cullLayout, 64, 1);
     m_write = pipeline(shaders::occlusion::codes(), "csDraws", m_cullLayout, 32, 1);
     m_boxes = {.what = "boxes", .stride = sizeof(Box), .perFrame = 1024, .maxPerFrame = 1u << 18};
     m_batches = {.what = "kinds of meshes", .stride = sizeof(Batch), .perFrame = 1024, .maxPerFrame = 1u << 18};
@@ -98,7 +100,7 @@ void Occlusion::grow(u32 objects, u32 batches, u32 stride) {
     if (objects > m_objectRoom) {
         m_objectRoom = std::bit_ceil(std::max(objects, 1024u));
         make(m_visible, u64{m_objectRoom} * stride, rhi::BufferUsage::Storage, "VisibleObjects");
-        make(m_seen, u64{m_objectRoom} * sizeof(u32), rhi::BufferUsage::Storage, "Seen");
+        make(m_seen, (u64{m_objectRoom} + m_objectRoom / 64 + 1) * sizeof(u32), rhi::BufferUsage::Storage, "Seen");
         if (m_visibleSet) d.destroy(m_visibleSet);
         m_visibleSet = m_ctx.ringSet(sizeof(FrameUniforms), m_visible, u64{m_objectRoom} * stride);
         m_cullSetFor = {};
@@ -160,12 +162,18 @@ void Occlusion::cull(rhi::CommandList& cmd, const math::mat4& viewProj, const St
     u.width = m_wide;
     u.height = m_high;
     u.levels = m_levels;
+    u.sums = m_objectRoom;
     const u32 offset[] = {m_ctx.uniforms(u)};
     cmd.setPipeline(m_test);
     cmd.bindDescriptorSet(0, m_cullSet, offset);
     cmd.dispatch((count + 63) / 64);
-    const rhi::BufferBarrier tested[] = {{m_seen, ResourceState::ShaderWrite, ResourceState::ShaderRead}};
+    const rhi::BufferBarrier tested[] = {{m_seen, ResourceState::ShaderWrite, ResourceState::ShaderWrite}}, summed[] = {{m_seen, ResourceState::ShaderWrite, ResourceState::ShaderRead}};
     cmd.barrier({}, tested);
+    cmd.setPipeline(m_sum);
+    cmd.dispatch(1);
+    cmd.barrier({}, summed);
+    cmd.setPipeline(m_copy);
+    cmd.dispatch((count + 63) / 64);
     cmd.setPipeline(m_write);
     cmd.dispatch((kinds + 31) / 32);
 }
