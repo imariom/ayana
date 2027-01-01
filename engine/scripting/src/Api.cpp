@@ -304,6 +304,15 @@ bool entity_break_at(Context& ctx, EntityId e, math::vec3 point, std::optional<m
     return ctx.physics3D && ctx.physics3D->running() && ctx.physics3D->breakAt(*ctx.scene, e, point, push.value_or(math::vec3{}));
 }
 
+bool entity_cut_cloth(Context& ctx, EntityId e, math::vec3 from, math::vec3 to) {
+    if (!alive(ctx, e) || !finite(ctx, "cut_cloth", from) || !finite(ctx, "cut_cloth", to)) return false;
+    if (!ctx.scene->has<scene::Cloth>(e)) {
+        ctx.fail(std::format("cut_cloth: '{}' has no Cloth", ctx.scene->name(e)));
+        return false;
+    }
+    return ctx.physics3D && ctx.physics3D->running() && ctx.physics3D->cutCloth(*ctx.scene, e, from, to);
+}
+
 i32 entity_paint_cells(Context& ctx, EntityId e, math::vec2 point, float radius, std::string_view material) {
     if (!alive(ctx, e) || !std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(radius)) return 0;
     scene::PixelWorld* w = ctx.scene->get<scene::PixelWorld>(e);

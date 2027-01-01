@@ -18,6 +18,10 @@
 #include <string_view>
 #include <vector>
 
+namespace ayana::render {
+struct ClothMesh; // ClothMesh.h: what a Cloth is made of
+}
+
 namespace ayana::scene {
 
 struct Fracture; // Fracture.h: a Breakable's pieces
@@ -1875,7 +1879,7 @@ struct Breakable {
     std::shared_ptr<const Fracture> fracture; // its pieces' shapes
 };
 
-// Cloth (TODO 4.17, D-292): a sheet that hangs from its object, a cape, a flag or a curtain, moved by 3D physics while
+// Cloth (TODO 4.17, D-292; TODO 9.14, D-462): a sheet, or a model, that hangs from its object, a cape, a flag or a curtain, moved by 3D physics while
 // the game runs: it falls, swings, catches on colliders and on characters, and blows in the wind. It hangs from the object
 // down its -Y, across its X; its top edge (or its top corners, or its left edge, for a flag) stays where the object puts
 // it. Under a Joint Follower on an animated model, that's where the joint is: the cloth follows the animation.
@@ -1883,29 +1887,43 @@ AYANA_COMPONENT(DisplayName = "Cloth", Category = "Physics", Icon = "waves",
                 Tooltip = "A sheet that hangs from the object and moves with it and the wind: a flag, a cape, a curtain.")
 struct Cloth {
     AYANA_ENUM()
-    enum class Pin : u8 { TopEdge, TopCorners, LeftEdge };
+    enum class Pin : u8 { TopEdge, TopCorners, LeftEdge, Painted };
 
     bool enabled = true;
+    AYANA_FIELD(Asset = Model, Tooltip = "A model that hangs instead of a plain sheet: a modeled cape, a banner, a towel")
+    std::string model; // D-462
+    AYANA_FIELD(ClothPart, Tooltip = "One part of the model, by its name. Without a Model: a part of the animated character it's under, such as its cape or skirt. That part then hangs from the character's skin")
+    std::string part;
     AYANA_FIELD(Tooltip = "Width (along the object's X) and length (down its -Y), in units")
     math::vec2 size{1.0f, 1.2f};
     AYANA_FIELD(Advanced, Min = 2, Max = 48, Tooltip = "Points across. More bend more finely, and cost more")
     u32 columns = 10;
     AYANA_FIELD(Advanced, Min = 2, Max = 48, Tooltip = "Points down")
     u32 rows = 12;
-    AYANA_FIELD(DisplayName = "Pinned", Tooltip = "What stays on the object: the top edge (a cape), its two corners (a curtain on hooks), or the left edge (a flag on a pole)")
+    AYANA_FIELD(DisplayName = "Pinned", Tooltip = "What stays on the object: the top edge (a cape), its two corners (a curtain on hooks), or the left edge (a flag on a pole). Painted: the points that the model's maker painted black")
     Pin pin = Pin::TopEdge;
+    AYANA_FIELD(DisplayName = "Pinned Depth", Min = 0, Step = 0.01, Tooltip = "How far from that edge of the model its points are still pinned, in the model's units")
+    float pinDepth = 0.05f; // D-462
     render::Material material{.baseColor = {0.7f, 0.12f, 0.1f}, .metallic = 0.0f, .roughness = 0.9f};
+    AYANA_FIELD(Asset = Material, DisplayName = "Material File", Tooltip = "A material file, used instead of the color here and the model's own")
+    std::string materialAsset; // D-462
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much it keeps its shape: 0 hangs like silk, 1 like canvas")
     float stiffness = 0.6f;
     AYANA_FIELD(Step = 0.1, Tooltip = "The wind's velocity in the world, in units a second")
     math::vec3 wind{};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How much the wind comes and goes")
     float gusts = 0.4f;
+    AYANA_FIELD(Min = 0, Step = 0.05, Tooltip = "How far it can get from where the character's animation has it, in units: keeps a skirt out of the legs. 0: as far as it likes")
+    float staysWithin = 0.0f; // D-462
+    AYANA_FIELD(DisplayName = "Tears At", Min = 0, Max = 10, Step = 0.05, Tooltip = "It tears where it's stretched to more than this times its length, such as 1.5. 0: never. Scripts can cut it either way")
+    float tearsAt = 0.0f; // D-462
     AYANA_FIELD(Advanced, Min = 0.001, Max = 0.2, Step = 0.005, Tooltip = "How far from colliders it stays")
     float thickness = 0.02f;
-    // Where each point is in the world, row by row from the top, while physics moves it (runtime).
+    // Where each point is in the world, row by row from the top (or as `mesh` has them), while physics moves it (runtime).
     AYANA_IGNORE()
     std::vector<math::vec3> points;
+    AYANA_IGNORE()
+    std::shared_ptr<const render::ClothMesh> mesh; // while physics moves it: what it's made of, when that's a model or it's torn. Null: a sheet
 };
 
 // --- Simulated pixel worlds (TODO 4.23, D-298) ---

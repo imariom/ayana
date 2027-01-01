@@ -109,7 +109,7 @@ std::optional<ImportedTexture> importTexture(const std::filesystem::path& source
                                              const std::filesystem::path& cache, std::string* error = nullptr);
 std::optional<ModelData> importModel(const std::filesystem::path& source, const ModelImport& settings,
                                      const std::filesystem::path& cache, std::string* error = nullptr,
-                                     ModelForm form = ModelForm::Whole);
+                                     ModelForm form = ModelForm::Whole, const ModelPick& pick = {});
 
 // An image inside a model file (ModelMaterial's "#2"), as importTexture would give it.
 std::optional<ImportedTexture> importModelImage(const std::filesystem::path& source, usize index, const std::filesystem::path& cache,

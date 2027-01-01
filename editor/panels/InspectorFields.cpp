@@ -528,6 +528,38 @@ static bool modelNameCombo(EditorContext& ctx, std::string& name, bool clips) {
     return changed;
 }
 
+// A part of the selected Cloth's model, or of the animated character it's under (D-462).
+static bool clothPartCombo(EditorContext& ctx, std::string& name) {
+    const scene::Cloth* cloth = ctx.scene->exists(ctx.selected) ? ctx.scene->get<scene::Cloth>(ctx.selected) : nullptr;
+    std::string model = cloth ? cloth->model : std::string{};
+    const bool own = !model.empty();
+    for (scene::EntityId e = ctx.selected; ctx.scene->exists(e) && model.empty(); e = ctx.scene->parent(e))
+        if (const scene::MeshRenderer* m = ctx.scene->get<scene::MeshRenderer>(e); m && ctx.scene->has<scene::Animator3D>(e)) model = m->model;
+    std::vector<std::string> names;
+    if (ctx.models && !model.empty())
+        for (const assets::ModelNode& n : ctx.models->parts(model))
+            if (ctx.models->get(model, n.name)) names.push_back(n.name); // one without a mesh can't hang
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    const ComboStyle style;
+    const char* none = own ? "All" : "None";
+    bool changed = false;
+    if (ui::beginCombo("##part", name.empty() ? none : name.c_str())) {
+        if (ui::comboItem(none, name.empty()) && !name.empty()) {
+            name.clear();
+            changed = true;
+        }
+        for (const std::string& n : names)
+            if (ui::comboItem(n.c_str(), n == name) && n != name) {
+                name = n;
+                changed = true;
+            }
+        ui::endCombo();
+    }
+    if (!name.empty() && std::ranges::find(names, name) == names.end())
+        ImGui::TextColored(colors().statusError.vec4(), "%s", model.empty() ? "There's no animated model here." : "The model has no such part.");
+    return changed;
+}
+
 // Script asset fields are Lua scripts; C# classes are picked by name (D-057).
 static bool assetMatches(const assets::AssetInfo& a, assets::AssetType type) {
     if (type == assets::AssetType::Animator && a.type == assets::AssetType::Prefab && a.extension == "json") return true; // Spine's (D-378)
@@ -668,6 +700,7 @@ bool stringField(EditorContext& ctx, const FieldInfo& f, std::string& s, const c
     if (f.attributes.flag("CollisionLayer")) return collisionLayerCombo(ctx, s);
     if (f.attributes.flag("ModelClip") || f.attributes.flag("ModelJoint")) return modelNameCombo(ctx, s, f.attributes.flag("ModelClip"));
     if (f.attributes.flag("SpriteBone")) return boneNameCombo(ctx, s);
+    if (f.attributes.flag("ClothPart")) return clothPartCombo(ctx, s);
     if (f.attributes.flag("PhysicsMaterial")) { // a project physics material by name (D-187)
         const ThemeColors& c = colors();
         static constexpr const char* kNone = "(none: these values)";

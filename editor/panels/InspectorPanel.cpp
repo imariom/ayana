@@ -79,6 +79,16 @@ bool shapeFieldVisible(const reflect::FieldInfo& f, const void* object) { // D-3
     return true;
 }
 
+bool clothFieldVisible(const reflect::FieldInfo& f, const void* object) { // D-462
+    const auto& c = *static_cast<const scene::Cloth*>(object);
+    const bool modeled = !c.model.empty() || !c.part.empty();
+    if (f.name == "size" || f.name == "columns" || f.name == "rows") return !modeled;
+    if (f.name == "material") return !modeled && c.materialAsset.empty(); // a model has its own
+    if (f.name == "pinDepth") return modeled && c.pin != scene::Cloth::Pin::Painted;
+    if (f.name == "staysWithin") return c.model.empty() && !c.part.empty();
+    return true;
+}
+
 bool collider3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
     const auto& c = *static_cast<const scene::Collider3D*>(object);
     using Shape = scene::ColliderShape3D;
@@ -645,6 +655,7 @@ void InspectorPanel::drawInspector(EditorContext& ctx) {
                 if (t->id == reflect::typeId<scene::Collider2D>()) filter = colliderFieldVisible;
                 if (t->id == reflect::typeId<scene::Shape2D>()) filter = shapeFieldVisible;
                 if (t->id == reflect::typeId<scene::Collider3D>()) filter = collider3DFieldVisible;
+                if (t->id == reflect::typeId<scene::Cloth>()) filter = clothFieldVisible;
                 if (t->id == reflect::typeId<scene::AudioZone>()) filter = audioZoneFieldVisible;
                 if (t->id == reflect::typeId<scene::Joint3D>()) filter = joint3DFieldVisible;
                 if (t->id == reflect::typeId<scene::Light>()) filter = lightFieldVisible;

@@ -143,8 +143,15 @@ struct ModelData {
     usize triangleCount() const;
 };
 
-// Loads the default scene of a glTF file. On failure returns nullopt and sets `error`.
-std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error = nullptr, ModelForm form = ModelForm::Whole);
+// Which of the file's objects a model has the triangles of: a character without its cape, and the cape alone, which is cloth (D-462). Its nodes and
+// joints stay the same either way.
+struct ModelPick {
+    std::vector<std::string> names; // of nodes, as ModelNode::name; empty: all of them
+    bool without = false;           // all but those
+};
+
+// Loads the default scene of a glTF file. On failure returns nullopt and sets `error`. `pick`: not with ModelForm::Whole, which has no nodes.
+std::optional<ModelData> loadModel(const std::filesystem::path& path, std::string* error = nullptr, ModelForm form = ModelForm::Whole, const ModelPick& pick = {});
 
 // The encoded bytes (PNG, JPEG) of an image inside a glTF file: "#2" is index 2. An external image has none here.
 std::optional<std::vector<u8>> loadModelImage(const std::filesystem::path& path, usize index, std::string* error = nullptr);

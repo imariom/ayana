@@ -1,13 +1,22 @@
 // Cloth (TODO 4.17, D-292), on every backend: a sheet drawn where its points are, seen from both sides, and moved when
 // they move.
+#include "../AnimatedModel.h"
+
+#include <ayana/assets/AssetDatabase.h>
 #include <ayana/render/Camera.h>
+#include <ayana/render/ClothMesh.h>
+#include <ayana/render/MaterialCache.h>
+#include <ayana/render/ModelCache.h>
 #include <ayana/render/Renderer.h>
 #include <ayana/rhi/Device.h>
+#include <ayana/scene/ClothShape.h>
+#include <ayana/scene/Scene.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <vector>
 
@@ -172,4 +181,114 @@ TEST_CASE("water's foam (D-443): along a shore under the water, round what stand
     s.draw();
     CHECK(strip(-3.6f, -2.6f) > plain + 40);
     CHECK(strip(-1.5f, -0.5f) == doctest::Approx(plain).epsilon(0.05));
+}
+
+TEST_CASE("cloth from a mesh (D-462): each of its looks has its own material, and a cut opens where its points part") {
+    Stage s;
+    REQUIRE(s.ok);
+    const scene::Cloth grid{.size = {2, 2}, .columns = 9, .rows = 9};
+    render::ClothMesh mesh = scene::clothSheet(grid);
+    const auto half = static_cast<u32>(mesh.indices.size() / 2); // the upper rows red, the lower ones blue
+    mesh.looks = {{.material = 0, .first = 0, .count = half}, {.material = 1, .first = half, .count = half}};
+    render::GpuMaterial red2, blue;
+    red2.asset.baseColor = {0.9f, 0.05f, 0.05f};
+    blue.asset.baseColor = {0.05f, 0.05f, 0.9f};
+    render::ClothDraw c;
+    c.id = 11;
+    c.looks = {&red2, &blue};
+    c.points = mesh.rest;
+    for (vec3& p : c.points) p.y += 1.0f; // its middle at the origin
+    c.mesh = std::make_shared<const render::ClothMesh>(mesh);
+    s.camera.position = {0, 0, 4};
+    s.camera.lookAt({0, 0, 0});
+    const auto isBlue = [](std::array<u8, 4> v) { return v[0] > 60 && v[0] > v[1] * 2 && v[0] > v[2] * 2; };
+    const auto dark = [](std::array<u8, 4> v) { return v[0] + v[1] + v[2] < 20; };
+    for (const bool behind : {false, true}) {
+        s.camera.position = {0, 0, behind ? -4.0f : 4.0f};
+        s.camera.lookAt({0, 0, 0});
+        s.world.cloths = {c};
+        s.draw();
+        CHECK(red(s.at({0.3f, 0.5f, 0})));
+        CHECK(isBlue(s.at({0.3f, -0.5f, 0})));
+    }
+    std::vector<u32> copies;
+    REQUIRE(scene::cutCloth(mesh, c.points, {-0.02f, 1.5f, 0.1f}, {0.02f, -1.5f, -0.1f}, copies));
+    for (const u32 from : copies) c.points.push_back(vec3(c.points[from]));
+    std::vector<bool> left(mesh.rest.size(), false);
+    left[0] = true;
+    left = scene::clothHeld(mesh, left);
+    for (usize i = 0; i < left.size(); ++i) c.points[i].x += left[i] ? -0.5f : 0.5f;
+    c.mesh = std::make_shared<const render::ClothMesh>(mesh);
+    s.world.cloths = {c};
+    s.draw();
+    CHECK(dark(s.at({0, 0.5f, 0})));
+    CHECK(dark(s.at({0, -0.5f, 0})));
+    CHECK(red(s.at({0.8f, 0.5f, 0})));
+    CHECK(red(s.at({-0.8f, 0.5f, 0})));
+    CHECK(isBlue(s.at({-0.8f, -0.5f, 0})));
+    c.points.resize(3); // not its mesh's: it isn't drawn
+    s.world.cloths = {c};
+    s.draw();
+    CHECK(dark(s.at({0.8f, 0.5f, 0})));
+}
+
+TEST_CASE("cloth worn by a character (D-462): drawn once, as cloth, where its skin has it") {
+    Stage s;
+    REQUIRE(s.ok);
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "ayana_worn_cloth";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    writeAnimatedModel(dir / "column.gltf");
+    {
+        assets::AssetDatabase db;
+        db.open(dir);
+        render::ModelCache models;
+        models.init(*s.device, db);
+        scene::Scene scene;
+        const scene::EntityId body = scene.create("Body");
+        scene.set(body, scene::MeshRenderer{.model = "column.gltf"});
+        scene.set<scene::Animator3D>(body, {});
+        const scene::EntityId hat = scene.create("Cloth", body);
+        scene.set<scene::Cloth>(hat, {.part = "Hat"});
+        s.camera.position = {0, 2, 8};
+        s.camera.lookAt({0, 2, 0});
+        const auto lit = [](std::array<u8, 4> v) { return v[2] > 40; };
+        const auto gather = [&] {
+            scene.buildRenderWorld(s.world, nullptr, &models);
+            s.world.drawGrid = s.world.drawSky = false;
+            s.world.environment.fogDensity = 0.0f;
+            s.world.skyAmbient = s.world.groundAmbient = {1, 1, 1};
+            s.draw();
+        };
+        const auto drawn = [&] {
+            u32 n = 0;
+            for (const render::DrawItem& d : s.world.draws)
+                if (d.gpuMesh) n += d.gpuMesh->indexCount;
+            return n;
+        };
+        gather();
+        REQUIRE(s.world.cloths.size() == 1);
+        CHECK(s.world.cloths[0].points.size() == 5);
+        CHECK(drawn() == 12 * 8 * 6); // the column alone
+        CHECK(lit(s.at({0, 3.4f, 0}))); // and the hat is there
+        CHECK(lit(s.at({0, 1.5f, 0})));
+        scene.get<scene::Cloth>(hat)->enabled = false; // then it's the character's own again
+        gather();
+        CHECK(s.world.cloths.empty());
+        CHECK(drawn() == 12 * 8 * 6 + 18);
+        CHECK(lit(s.at({0, 3.4f, 0})));
+        *scene.get<scene::Cloth>(hat) = {.part = "Nothing"}; // no such part: nothing's missing
+        gather();
+        CHECK(s.world.cloths.empty());
+        CHECK(drawn() == 12 * 8 * 6 + 18);
+        *scene.get<scene::Cloth>(hat) = {.model = "column.gltf", .part = "Hat"}; // a model of its own, beside the character's
+        scene.transform(hat).position = {1.5f, 1, 0};
+        gather();
+        REQUIRE(s.world.cloths.size() == 1);
+        CHECK(drawn() == 12 * 8 * 6 + 18);
+        CHECK(lit(s.at({1.5f, 1.3f, 0})));
+        s.device->waitIdle();
+        models.shutdown();
+    }
+    std::filesystem::remove_all(dir);
 }

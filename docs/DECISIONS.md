@@ -4150,6 +4150,19 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-462 Cloth from a model's own mesh, and tearing (2027-01-01, TODO 9.14)
+
+* **A Cloth can take a Model,** or a part of one, instead of its plain sheet. With only Part set, it's a part of the animated character that it's under: a cape or a skirt made in the same file. That part then hangs from the character's skin,
+  held points following the joints by their weights, and the character no longer draws it. Without physics it's drawn where the animation has it.
+* **What holds it** is an edge of the model, as deep as Pinned Depth, or **Painted**: the points that the model's maker painted black. Vertex colors are in every modeling program, and need no file or tool of our own.
+* **Corners at the same place are one point,** so seams don't open. At most 4,096 points; a model with more isn't used, and the log says so. Normals are worked out each frame, without tangents: a normal map on cloth isn't used.
+* **Stays Within** keeps worn cloth near where the animation has it, which keeps a skirt out of the legs more cheaply than colliders do. Worn cloth doesn't meet the capsule its character walks with, as that's wider than the body.
+* **Tears At** says how far it stretches, 1.5 times its length for instance, before it tears there. The pull has to last two steps, so that a start or a turn doesn't tear it, and an object that's put somewhere else takes its cloth along. Scripts cut it
+  with `cut_cloth(from, to)`, also with Tears At off. Both follow the edges of its triangles: a finer mesh makes a finer tear. Cutting through triangles would look smoother, but makes slivers that physics can't hold still.
+* **What's cut off falls** and lies on what's below. Switching the component off and on mends it. Nothing is saved.
+* **Cloth from a model, or that can tear, weighs half a kilogram a square unit.** A plain sheet keeps the kilogram a point it has always had, so that existing scenes move as before; a stone would bounce off that.
+* **Cost** on an M5, a step: 0.14 ms for 324 points and 0.39 ms for 1,024, whether it can tear or not. A cut or a tear makes the body again: 0.4 ms for 144 points, 3 ms for 1,024, 11 ms for 3,600. So large ones tear in fewer steps.
+
 ## D-461 2D shapes: holes, gradients, lines that change width (2027-01-01, TODO 9.13)
 
 * **A hole is a shape of its own,** right under the one it's cut out of, with Cuts a Hole on. So it's moved, turned, animated and scripted like any object, can be any kind of shape, and the Edit Shape tool edits it. A second ring of points inside

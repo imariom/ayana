@@ -815,7 +815,7 @@ std::optional<PackedTexture> importMaterialImage(const fs::path& source, usize i
 }
 
 std::optional<ModelData> importModel(const fs::path& source, const ModelImport& settings, const fs::path& cache,
-                                     std::string* error, ModelForm form) {
+                                     std::string* error, ModelForm form, const ModelPick& pick) {
     const LoadTime counted;
     const std::optional<std::vector<u8>> bytes = readFile(source);
     if (!bytes) {
@@ -824,7 +824,9 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
     }
     const bool clusters = settings.clusters && form != ModelForm::Animated;
     // A .gltf can keep its geometry in other files: the result lists them with their hashes, checked before it's used.
-    const std::string key = keyOf(*bytes, std::format("model 12 scale {}{}{}{}", settings.scale, settings.levels ? "" : " no levels", clusters ? " virtual 1" : "", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : ""));
+    std::string picked;
+    for (const std::string& name : pick.names) picked += std::format(" {} {}:{}", pick.without ? "without" : "only", name.size(), name);
+    const std::string key = keyOf(*bytes, std::format("model 12 scale {}{}{}{}{}", settings.scale, settings.levels ? "" : " no levels", clusters ? " virtual 1" : "", form == ModelForm::Parts ? " parts" : form == ModelForm::Animated ? " animated" : "", picked));
     if (const auto kept = readResult(cache, key)) {
         Reader r(*kept);
         bool current = true;
@@ -836,7 +838,7 @@ std::optional<ModelData> importModel(const fs::path& source, const ModelImport& 
         if (current && r.ok())
             if (std::optional<ModelData> model = readModel(r, cache, key)) return model;
     }
-    std::optional<ModelData> model = loadModel(source, error, form);
+    std::optional<ModelData> model = loadModel(source, error, form, pick);
     if (!model) return std::nullopt;
     if (settings.scale != 1.0f) {
         for (ModelMesh& mesh : model->meshes) {

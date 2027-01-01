@@ -117,6 +117,7 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `Contact(int index)` | `Contact2D?` | One of the things the object touches (1 to contact_count): the other object, the point, and the normal pushing this one away. In on_collision_enter, the other object's contact says where they met. |
 | `ContactCount()` | `int` | How many things the object's collider touches now. |
 | `ContactWith(Entity other)` | `Contact2D?` | The object's contact with `other`, if they touch. |
+| `CutCloth(Vector3 from, Vector3 to)` | `bool` | Cuts its Cloth (D-462) along the line between two points in the world near it, such as where a sword went in and where it came out. What's no longer held falls. True when something came apart; switching the Cloth off and on mends it. |
 | `Destroy(float? delay = null)` | `void` | Removes the object (and its children) at the end of the current update, or after `delay` seconds of game time (it slows with the time scale and waits while paused). |
 | `Emit(int count = 1)` | `void` | Emits particles from the object's Particle Emitter 2D now, whether or not it's emitting (up to its maximum). |
 | `FillTerrain(int x0, int y0, int x1, int y1, string terrain, string? layer = null)` | `void` | The same for every cell of the rectangle between two corner cells (inclusive, any order). |
@@ -881,18 +882,24 @@ A character that scripts move in 3D (TODO 2.9), as the Character Controller 2D: 
 
 ### Cloth
 
-Cloth (TODO 4.17, D-292): a sheet that hangs from its object, a cape, a flag or a curtain, moved by 3D physics while the game runs: it falls, swings, catches on colliders and on characters, and blows in the wind. It hangs from the object down its -Y, across its X; its top edge (or its top corners, or its left edge, for a flag) stays where the object puts it. Under a Joint Follower on an animated model, that's where the joint is: the cloth follows the animation.
+Cloth (TODO 4.17, D-292; TODO 9.14, D-462): a sheet, or a model, that hangs from its object, a cape, a flag or a curtain, moved by 3D physics while the game runs: it falls, swings, catches on colliders and on characters, and blows in the wind. It hangs from the object down its -Y, across its X; its top edge (or its top corners, or its left edge, for a flag) stays where the object puts it. Under a Joint Follower on an animated model, that's where the joint is: the cloth follows the animation.
 
 | Property | Type | Access | Description |
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
+| `Model` | `string` | get, set | D-462 |
+| `Part` | `string` | get, set |  |
 | `Size` | `Vector2` | get, set |  |
 | `Columns` | `uint` | get, set |  |
 | `Rows` | `uint` | get, set |  |
 | `Pin` | `Pin` | get, set |  |
+| `PinDepth` | `float` | get, set | D-462 |
+| `MaterialAsset` | `string` | get, set | D-462 |
 | `Stiffness` | `float` | get, set |  |
 | `Wind` | `Vector3` | get, set |  |
 | `Gusts` | `float` | get, set |  |
+| `StaysWithin` | `float` | get, set | D-462 |
+| `TearsAt` | `float` | get, set | D-462 |
 | `Thickness` | `float` | get, set |  |
 
 ### Collider2D
@@ -2154,7 +2161,7 @@ What becomes of a player's objects when they leave the game.
 
 ### Pin
 
-`TopEdge`, `TopCorners`, `LeftEdge`
+`TopEdge`, `TopCorners`, `LeftEdge`, `Painted`
 
 ### PixelTerrain
 

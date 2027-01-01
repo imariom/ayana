@@ -12,6 +12,7 @@ struct GpuMesh;
 struct MeshData;
 struct GpuMaterial;
 struct GpuSky;
+struct ClothMesh;
 }
 
 #include <algorithm>
@@ -240,6 +241,9 @@ struct ClothDraw {
     // Water's foam (D-443): how much, how far from a shore, and for each point what was left there and how near something is that stands in it (0 to 1).
     float foam = 0.0f, foamWidth = 0.5f;
     std::vector<math::vec2> foamAt;
+    // When it isn't a sheet (D-462): what it's made of. `points` are then the mesh's, and it has a material for each of the mesh's looks.
+    std::shared_ptr<const ClothMesh> mesh;
+    std::vector<const GpuMaterial*> looks; // null, or none: `material`. They're seen from both sides, whatever they say
 };
 
 // Fluid particles (TODO 4.19, D-294): kept on the GPU by `id`, moved there; `emit` start this frame at the spout.

@@ -997,6 +997,13 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     };
     std::unordered_map<EntityId, Skin> skins;
     std::vector<Own> worn;
+    std::unordered_map<EntityId, std::vector<std::string>> clothes; // parts of a character that are cloth: it doesn't draw them itself (D-462)
+    if (models && m_world.count<Cloth>() > 0)
+        for (const EntityId id : all()) {
+            const Cloth* c = get<Cloth>(id);
+            if (!c || !c->enabled || !clothModeled(*c) || !isActiveInHierarchy(id)) continue;
+            if (const ClothSource from = clothSource(*this, id, *c); from.character != kNoEntity && models->cloth(from.model, c->part, true)) clothes[from.character].push_back(c->part);
+        }
     // 2D water first (D-143): a reflection shows what's above its water, so the tiles there are needed too, even
     // above the view.
     math::vec4 extended = tileView ? *tileView : math::vec4{};
@@ -1174,7 +1181,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 out.draws.back().id = drawId(id, 0);
             } else if (models) {
                 const Animator3D* animator = get<Animator3D>(id);
-                const render::CachedModel* model = animator ? models->animated(mr->model) : models->get(mr->model, mr->part);
+                const render::CachedModel* model = animator ? models->animated(mr->model, clothes.contains(id) ? clothes.at(id) : std::vector<std::string>{}) : models->get(mr->model, mr->part);
                 i32 firstJoint = -1;
                 vec3 boxMin, boxMax;
                 if (animator && model && !model->failed && !model->joints.empty()) {
@@ -1359,21 +1366,36 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 if (const render::CachedTexture* t = textures->get(e->texture); t && !t->failed) p.texture = t->texture;
             out.particles3D.push_back(p);
         }
-        if (const Cloth* c = get<Cloth>(id); c && c->enabled && clothFits(*c)) { // D-292: as physics left it, or at rest
+        if (const Cloth* c = get<Cloth>(id); c && c->enabled && (clothModeled(*c) || clothFits(*c))) { // D-292, D-462: as physics left it, or at rest
             render::ClothDraw d;
             d.id = id.bits();
             d.columns = c->columns;
             d.rows = c->rows;
             d.material = c->material;
-            if (c->points.size() == usize{c->columns} * c->rows) {
+            const render::GpuMaterial* own = materials && !c->materialAsset.empty() ? materials->get(c->materialAsset) : nullptr;
+            const ClothSource from = clothModeled(*c) ? clothSource(*this, id, *c) : ClothSource{};
+            d.mesh = c->mesh ? c->mesh : clothModeled(*c) && models && !from.model.empty() ? models->cloth(from.model, c->part, from.character != kNoEntity) : nullptr;
+            if (d.mesh) {
+                for (const render::ClothMesh::Look& look : d.mesh->looks)
+                    d.looks.push_back(own ? own : materials && look.material < d.mesh->materials.size() ? materials->ofModel(from.model, look.material, d.mesh->materials[look.material]) : nullptr);
+            } else {
+                d.looks.push_back(own);
+            }
+            const usize count = d.mesh ? d.mesh->rest.size() : usize{c->columns} * c->rows;
+            if (c->points.size() == count) {
                 d.points = c->points;
+            } else if (d.mesh) {
+                const Animator3D* a = from.character != kNoEntity ? get<Animator3D>(from.character) : nullptr;
+                d.points = clothWorn(*d.mesh, a && a->joints.size() == d.mesh->restJoints.size() ? a->joints : d.mesh->restJoints);
+                const mat4 w = worldMatrix(from.character != kNoEntity ? from.character : id);
+                for (vec3& p : d.points) p = math::transformPoint(w, p);
             } else {
                 const mat4 w = worldMatrix(id);
-                d.points.reserve(usize{c->columns} * c->rows);
+                d.points.reserve(count);
                 for (u32 j = 0; j < c->rows; ++j)
                     for (u32 i = 0; i < c->columns; ++i) d.points.push_back(math::transformPoint(w, clothRestPoint(*c, i, j)));
             }
-            out.cloths.push_back(std::move(d));
+            if (d.mesh || !clothModeled(*c)) out.cloths.push_back(std::move(d));
         }
         if (const Water3D* w = get<Water3D>(id); w && w->enabled) { // D-294: its surface, at rest until it's moved
             const u32 n = std::clamp(w->resolution, 8u, 256u);

@@ -180,8 +180,7 @@ entity 536268d8b093b650ae934ec43f2a97f0 {
   parent 8c0679f43f62515f6dd22202e0cdfb8e
   EntityInfo { name "Cape" }
   Transform { position (0 0 0) }
-  JointFollower { joint "Spine" offset (0 0.3 -0.13) }
-  Cloth { size (0.46 0.62) columns 9 rows 12 material { baseColor (0.55 0.08 0.07) roughness 0.9 } stiffness 0.5 wind (0.6 0 -0.4) gusts 0.5 thickness 0.015 }
+  Cloth { part "Cape" pin Painted staysWithin 0.6 stiffness 0.5 wind (0.6 0 -0.4) gusts 0.5 thickness 0.015 }
 }
 
 entity 5942579f1329ddfbe49010e63aea55b8 {
@@ -231,6 +230,50 @@ entity 45f63b9c3e71da84e59c565c450a89af {
   EntityInfo { name "Curtain" }
   Transform { position (4 2.78 -5) rotation (0 0 0 1) scale (1 1 1) }
   Cloth { size (1.6 2.4) columns 12 rows 16 pin TopCorners material { baseColor (0.85 0.75 0.45) roughness 0.95 } stiffness 0.3 wind (0.5 0 1.5) gusts 0.7 }
+}
+
+entity 1334ee29d15ba40c2e70a45404e5b5e1 {
+  EntityInfo { name "Screen" }
+  Transform { position (0 1.3 -5) rotation (0 0 0 1) scale (1 1 1) }
+  Cloth { model @525c22855b05dd96cbc6addc0e53d5bd "Models/screen.gltf" pin Painted stiffness 0.7 tearsAt 1.15 thickness 0.01 }
+}
+
+entity e3ed38facbc04ca3865ae5adac7fab6a {
+  EntityInfo { name "Frame Left" }
+  Transform { position (-0.95 1.1 -5) rotation (0 0 0 1) scale (0.1 2.2 0.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.2 0.14) roughness 0.8 } }
+}
+
+entity 6af902a46a77d0b29a735a7f1937df21 {
+  EntityInfo { name "Frame Right" }
+  Transform { position (0.95 1.1 -5) rotation (0 0 0 1) scale (0.1 2.2 0.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.2 0.14) roughness 0.8 } }
+}
+
+entity 9f16dfde781c1582de05406666bb0287 {
+  EntityInfo { name "Frame Top" }
+  Transform { position (0 2.2 -5) rotation (0 0 0 1) scale (2 0.1 0.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.2 0.14) roughness 0.8 } }
+}
+
+entity 418a0bef8dbbd374e9828013cc6ee3a8 {
+  EntityInfo { name "Frame Bottom" }
+  Transform { position (0 0.4 -5) rotation (0 0 0 1) scale (2 0.1 0.1) }
+  MeshRenderer { mesh Cube material { baseColor (0.3 0.2 0.14) roughness 0.8 } }
+}
+
+entity ca032f3d60e9833053e2bdbacb600b67 {
+  EntityInfo { name "Stone" }
+  Transform { position (0 0.25 -9) rotation (0 0 0 1) scale (0.44 0.44 0.44) }
+  MeshRenderer { mesh Sphere material { baseColor (0.4 0.38 0.36) roughness 0.9 } }
+  Collider3D { shape Sphere radius 0.5 }
+  RigidBody3D { type Dynamic mass 20 continuous true }
+}
+
+entity 1bac352597f495fa13cb944af82fda24 {
+  EntityInfo { name "Show" }
+  Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
+  Scripts { entries [ { id 79952fa9b813c16f359654d99eb4deb6 language Lua path @85f3c7f1a21810875d467c8f5412dbed "Scripts/show.lua" className "" enabled true properties [ ] } ] }
 }
 
 entity 00b09fffeed1c58953abf04bdb9a12b0 {

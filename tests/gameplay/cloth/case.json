@@ -1,0 +1,11 @@
+{
+  "about": "Cloth cut by a script (TODO 9.14, D-462): across, the same again, beside it, before it's made, mended by switching it off and on, and an object without one as an error.",
+  "seconds": 3,
+  "watch": [
+    "=scene.find('Curtain').Cloth.tearsAt"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}
