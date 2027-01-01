@@ -32,14 +32,14 @@ Last checked against the code on 2027-01-01.
 | [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
 | [2D](#2d) | 26 | 8 |
-| [3D: picture](#3d-picture) | 16 | 3 |
+| [3D: picture](#3d-picture) | 16 | 2 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
 | [3D: movement and effects](#3d-movement-and-effects) | 18 | 12 |
 | [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **145** | **69** |
+| **All** | **145** | **68** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -146,7 +146,7 @@ Last checked against the code on 2027-01-01.
 | Reflections | From probes and from the screen | D-358 | |
 | Ray-traced reflections | The whole scene, also what the camera doesn't see, traced by the graphics card; from the screen where it can't | D-385, [Gallery of Mirrors](docs/samples/gallery-of-mirrors.md) | Direct3D 12, and Vulkan on a Mac; foliage, hair and particles in them; traced shadows |
 | Fog and beams | Mist with light falling through it, on particles and hair too | D-359, D-448 | |
-| Decals | Dirt, cracks and posters on any surface | D-360 | Decals on animated characters |
+| Decals | Dirt, cracks and posters on any surface, and mud or wounds that stay on an animated character's skin | D-360, D-460 | |
 | Finish | Exposure, tone curve, color looks, vignette, grain, bloom, ambient occlusion and depth of field; most of it for 2D too. Looks from `.cube` files, which fade into each other. Motion blur | D-353, D-281, D-449, D-450 | |
 | Anti-aliasing and upscaling | Four samples a pixel, or smoothing over time from a smaller picture, whose size can follow the frame time | D-249, D-363, D-459 | |
 | HD-2D | Lit pixel-art sprites in 3D scenes | D-280, [Glade](docs/samples/glade.md) | |

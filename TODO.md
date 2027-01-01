@@ -1130,12 +1130,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: the GPU's own timings
 
-- [ ] **9.12 Decals on animated characters** `[3D]` `[M]`
+- [x] **9.12 Decals on animated characters** `[3D]` `[M]`
   - Why: mud, wounds and wet clothes
-  - Current state: decals leave characters out (D-360)
+  - Current state: a decal under a character is On Character: it stays on the skin and bends with it (D-460). Mud does so in the Lookout sample
   - Done when: a decal stays on a character's arm as it moves
   - Depends on: none
-  - Approach: to be planned
+  - Approach: the decal lies on the skin as the model was made, which each vertex passes on
 
 - [ ] **9.13 2D shapes: holes, gradients, lines that change width** `[2D]` `[M]`
   - Why: more varied vector art

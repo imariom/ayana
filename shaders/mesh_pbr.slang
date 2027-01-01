@@ -103,10 +103,11 @@ struct VSOut {
     float3 normal : NORMAL;
     float2 uv : TEXCOORD0;
     float4 color : COLOR1; // the mesh's own
+    float3 rest : POSITION2; // where it was made, before the joints moved it (D-460)
     nointerpolation float4 baseColor : COLOR;
     nointerpolation float4 material : TEXCOORD1;
     nointerpolation float4 emissive : TEXCOORD2;
-    nointerpolation float2 occlusion : TEXCOORD3; // the map's strength, and 1 for a material whose color is added (-1: takes no decals)
+    nointerpolation float2 occlusion : TEXCOORD3; // the map's strength, and 1 for a material whose color is added (below 0: as ObjectData has it)
 #ifdef RICH // as in ObjectData (D-361)
     nointerpolation float4 coat : TEXCOORD4;
     nointerpolation float4 sheen : TEXCOORD5;
@@ -117,6 +118,7 @@ struct VSOut {
 VSOut transform(VSIn i, float4 color, ObjectData object) {
     VSOut o;
     o.color = color;
+    o.rest = i.position;
     float4 world = mul(object.model, float4(i.position, 1.0));
     o.worldPos = world.xyz;
     o.position = mul(frame.viewProj, world);
@@ -287,6 +289,14 @@ VSIn pose(VSIn i, uint4 which, float4 weights, uint first) {
     float4x4 m = posed(joints, first, which, weights);
     return {mul(m, float4(i.position, 1.0)).xyz, mul(m, float4(i.normal, 0.0)).xyz, i.uv};
 }
+VSOut at(VSOut o, float3 rest) {
+    o.rest = rest;
+    return o;
+}
+VSOutMapped at(VSOutMapped o, float3 rest) {
+    o.base.rest = rest;
+    return o;
+}
 
 struct VSInPosed {
     [[vk::location(0)]] float3 position : POSITION;
@@ -298,7 +308,7 @@ struct VSInPosed {
 VERTEX
 VSOut vsPosed(VSInPosed i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
-    return transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), float4(1.0), object);
+    return at(transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), float4(1.0), object), i.position);
 }
 
 struct VSInPosedColored {
@@ -312,7 +322,7 @@ struct VSInPosedColored {
 VERTEX
 VSOut vsPosedColored(VSInPosedColored i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
-    return transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), i.color, object);
+    return at(transform(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), i.color, object), i.position);
 }
 
 struct VSInPosedMapped {
@@ -327,7 +337,7 @@ VERTEX
 VSOutMapped vsPosedMapped(VSInPosedMapped i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     float4 tangent = float4(mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.tangent.xyz, 0.0)).xyz, i.tangent.w);
-    return mapped(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), float4(1.0), tangent, object);
+    return at(mapped(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), float4(1.0), tangent, object), i.position);
 }
 
 struct VSInPosedMappedColored {
@@ -343,7 +353,7 @@ VERTEX
 VSOutMapped vsPosedMappedColored(VSInPosedMappedColored i, uint instance : SV_VulkanInstanceID) {
     ObjectData object = objects[instance];
     float4 tangent = float4(mul(posed(joints, object.joints.x, i.joints, i.weights), float4(i.tangent.xyz, 0.0)).xyz, i.tangent.w);
-    return mapped(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), i.color, tangent, object);
+    return at(mapped(pose({i.position, i.normal, i.uv}, i.joints, i.weights, object.joints.x), i.color, tangent, object), i.position);
 }
 
 float distributionGGX(float NdotH, float roughness) {
@@ -456,42 +466,84 @@ void weathered(float3 worldPos, float3 face, inout float3 N, inout float3 albedo
     }
 }
 
-// The decals on a surface (D-360), one over the other: they change what it's made of, before it's lit. Returns the light they give off. `added`: as ObjectData
-// has it, below 0 for one that takes none.
-float3 paint(float2 pixel, float3 worldPos, float3 face, float added, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness) {
-    if (added < 0.5 && added != -1.0 && added != -3.0) weathered(worldPos, face, N, albedo, metallic, roughness); // -2: a plant, which has the weather but no decals; -3: water with foam
-    float3 glow = float3(0.0);
-    if (frame.decals.z == 0 || added < 0.0) return glow;
-    const float3 right = ddx(worldPos) * exp2(frame.post.w), down = ddy(worldPos) * exp2(frame.post.w);
-    const float away = dot(worldPos - frame.cameraPos.xyz, -frame.view[2].xyz);
-    const uint slice = away > frame.decalSlices.x ? min(1 + uint(log(away / frame.decalSlices.x) * frame.decalSlices.y), kLightCells.z - 1) : 0;
-    const uint2 tile = min(uint2(pixel / frame.params.yz * float2(kLightCells.xy)), kLightCells.xy - 1);
-    const uint cell = decalCells[frame.decals.y + (slice * kLightCells.y + tile.y) * kLightCells.x + tile.x];
-    for (uint i = 0; i < (cell & 255); ++i) {
-        const Decal d = decals[frame.decals.x + decalCells[frame.decals.y + (cell >> 8) + i]];
-        const float3 p = mul(d.toBox, float4(worldPos, 1.0)).xyz, from = 0.5 - abs(p);
-        if (min(from.x, min(from.y, from.z)) <= 0.0) continue;
-        const float3 back = normalize(d.toBox[2].xyz); // towards where it's seen from
-        float share = d.color.a * smoothstep(d.surface.w, d.surface.w + 0.15, dot(face, back)) * saturate(from.z * 10.0);
-        if (share <= 0.0) continue;
-        const float2 uv = float2(p.x + 0.5, 0.5 - p.y);
-        const float2 du = mul((float3x3)d.toBox, right).xy * float2(1.0, -1.0), dv = mul((float3x3)d.toBox, down).xy * float2(1.0, -1.0);
-        float3 color = d.color.rgb;
-        if (d.more.x > 0.0) {
-            const float4 picture = decalPictures.SampleGrad(skySampler, float3(uv, d.glow.w), du, dv);
-            color *= picture.rgb;
-            share *= picture.a;
-        }
-        if (d.more.y > 0.0) {
-            const float2 bump = decalNormals.SampleGrad(skySampler, float3(uv, d.glow.w), du, dv).xy * 2.0 - 1.0;
-            N = normalize(N + (normalize(d.toBox[0].xyz) * bump.x + normalize(d.toBox[1].xyz) * bump.y) * (d.surface.z * share));
-        }
-        albedo = lerp(albedo, color, share);
-        metallic = lerp(metallic, d.surface.x, share * d.more.z);
-        roughness = lerp(roughness, d.surface.y, share * d.more.z);
-        glow = lerp(glow, d.glow.rgb, share);
+// What a surface is made of, and how it runs across the screen: where in the world, and where in the space its decals are in.
+struct Painted {
+    float3 N, albedo, glow;
+    float metallic, roughness;
+    float3 right, down, atRight, atDown;
+    bool posed;
+};
+
+// One decal on it. `at` and `face`: the place and the way it faces, in the space the decal is in.
+void lay(Decal d, float3 at, float3 face, inout Painted s) {
+    const float3 p = mul(d.toBox, float4(at, 1.0)).xyz, from = 0.5 - abs(p);
+    if (min(from.x, min(from.y, from.z)) <= 0.0) return;
+    const float3 back = normalize(d.toBox[2].xyz); // towards where it's seen from
+    float share = d.color.a * smoothstep(d.surface.w, d.surface.w + 0.15, dot(face, back)) * saturate(from.z * 10.0);
+    if (share <= 0.0) return;
+    const float2 uv = float2(p.x + 0.5, 0.5 - p.y);
+    const float2 du = mul((float3x3)d.toBox, s.atRight).xy * float2(1.0, -1.0), dv = mul((float3x3)d.toBox, s.atDown).xy * float2(1.0, -1.0);
+    float3 color = d.color.rgb;
+    if (d.more.x > 0.0) {
+        const float4 picture = decalPictures.SampleGrad(skySampler, float3(uv, d.glow.w), du, dv);
+        color *= picture.rgb;
+        share *= picture.a;
     }
-    return glow;
+    if (d.more.y > 0.0) {
+        const float2 bump = decalNormals.SampleGrad(skySampler, float3(uv, d.glow.w), du, dv).xy * 2.0 - 1.0;
+        float3 across = d.toBox[0].xyz, up = d.toBox[1].xyz;
+        if (s.posed) { // the picture's own ways, as the skin has them now
+            const float turn = du.x * dv.y - du.y * dv.x < 0.0 ? -1.0 : 1.0;
+            across = (s.right * dv.y - s.down * du.y) * turn;
+            up = (s.right * dv.x - s.down * du.x) * turn;
+        }
+        across *= rsqrt(max(dot(across, across), 1e-30));
+        up *= rsqrt(max(dot(up, up), 1e-30));
+        s.N = normalize(s.N + (across * bump.x + up * bump.y) * (d.surface.z * share));
+    }
+    s.albedo = lerp(s.albedo, color, share);
+    s.metallic = lerp(s.metallic, d.surface.x, share * d.more.z);
+    s.roughness = lerp(s.roughness, d.surface.y, share * d.more.z);
+    s.glow = lerp(s.glow, d.glow.rgb, share);
+}
+
+// The decals on a surface (D-360), one over the other: they change what it's made of, before it's lit. Returns the light they give off. `added`: as ObjectData
+// has it, below 0 for one that takes none, and from -16 down a character's own ones (D-460): those are where it stood before its joints moved it, at `rest`,
+// so they bend with its skin.
+float3 paint(float2 pixel, float3 worldPos, float3 rest, float3 face, float added, inout float3 N, inout float3 albedo, inout float metallic, inout float roughness) {
+    if (added < 0.5 && (added >= 0.0 || added == -2.0)) weathered(worldPos, face, N, albedo, metallic, roughness); // -2: a plant, which has the weather but no decals; -3: water with foam
+    if (frame.decals.z == 0 || (added < 0.0 && added > -16.0)) return float3(0.0);
+    Painted s;
+    s.N = N;
+    s.albedo = albedo;
+    s.glow = float3(0.0);
+    s.metallic = metallic;
+    s.roughness = roughness;
+    s.right = ddx(worldPos) * exp2(frame.post.w);
+    s.down = ddy(worldPos) * exp2(frame.post.w);
+    s.atRight = s.right;
+    s.atDown = s.down;
+    s.posed = added < 0.0;
+    if (s.posed) {
+        const uint own = uint(-16.0 - added), count = (own >> 1) & 63, first = frame.decals.x + frame.decals.w + (own >> 7);
+        s.atRight = ddx(rest) * exp2(frame.post.w);
+        s.atDown = ddy(rest) * exp2(frame.post.w);
+        // Which way it faced: across the triangle, on the side that's seen now.
+        float3 was = cross(s.atRight, s.atDown);
+        was *= rsqrt(max(dot(was, was), 1e-30)) * ((dot(cross(s.right, s.down), face) < 0.0) != ((own & 1) != 0) ? -1.0 : 1.0);
+        for (uint i = 0; i < count; ++i) lay(decals[first + i], rest, was, s);
+    } else if (frame.decals.w > 0) {
+        const float away = dot(worldPos - frame.cameraPos.xyz, -frame.view[2].xyz);
+        const uint slice = away > frame.decalSlices.x ? min(1 + uint(log(away / frame.decalSlices.x) * frame.decalSlices.y), kLightCells.z - 1) : 0;
+        const uint2 tile = min(uint2(pixel / frame.params.yz * float2(kLightCells.xy)), kLightCells.xy - 1);
+        const uint cell = decalCells[frame.decals.y + (slice * kLightCells.y + tile.y) * kLightCells.x + tile.x];
+        for (uint i = 0; i < (cell & 255); ++i) lay(decals[frame.decals.x + decalCells[frame.decals.y + (cell >> 8) + i]], worldPos, face, s);
+    }
+    N = s.N;
+    albedo = s.albedo;
+    metallic = s.metallic;
+    roughness = s.roughness;
+    return s.glow;
 }
 
 // How much of one cascade's map the sun reaches, around a place in it: the 3 x 3 pixels there, each blended with its neighbors.
@@ -841,7 +893,7 @@ float4 fsVirtual(VSOutVirtual i, bool front : SV_IsFrontFace) : SV_Target {
     const float3 face = N;
     float3 albedo = o.baseColor.rgb;
     float metallic = o.material.x, roughness = o.material.y;
-    const float3 glow = paint(i.position.xy, i.worldPos, face, o.uvScale.w, N, albedo, metallic, roughness);
+    const float3 glow = paint(i.position.xy, i.worldPos, i.worldPos, face, o.uvScale.w, N, albedo, metallic, roughness);
     float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face)) + o.emissive.rgb + glow;
     return float4(throughFog(color, i.worldPos, o.uvScale.w), 1.0);
 }
@@ -1123,7 +1175,7 @@ float4 plain(VSOut i, bool front) {
     const float3 face = N;
     float3 albedo = i.baseColor.rgb * i.color.rgb;
     float metallic = i.material.x, roughness = i.material.y;
-    float3 glow = paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
+    float3 glow = paint(i.position.xy, i.worldPos, i.rest, face, i.occlusion.y, N, albedo, metallic, roughness);
     float opacity = i.baseColor.a * i.color.a;
     if (i.occlusion.y == -3.0) {
         const float foam = i.emissive.x * (front ? foamAt(i.position.xy, i.worldPos, i.uv.x, i.uv.y, i.emissive.y) : 0.0);
@@ -1151,7 +1203,7 @@ float4 textured(VSOut i, float3 N, float3 face, float4 base) {
     float open = 1.0 + i.occlusion.x * (occlusionMap.SampleBias(mapSampler, i.uv, frame.post.w).r - 1.0);
     float3 albedo = base.rgb;
     float metallic = i.material.x * mr.b, roughness = i.material.y * mr.g;
-    glow += paint(i.position.xy, i.worldPos, face, i.occlusion.y, N, albedo, metallic, roughness);
+    glow += paint(i.position.xy, i.worldPos, i.rest, face, i.occlusion.y, N, albedo, metallic, roughness);
     float opacity = base.a;
     glow += wetGlass(i.worldPos, face, N, albedo, metallic, roughness, opacity);
     float3 color = shade(i.position.xy, i.worldPos, face, N, albedo, metallic, roughness, sunlight(i.worldPos, face), open) + glow;
@@ -1213,6 +1265,7 @@ VSOut whole(VSOutVirtualFull i) {
     VSOut o;
     o.position = i.position;
     o.worldPos = i.worldPos;
+    o.rest = i.worldPos;
     o.normal = i.normal;
     o.uv = i.uv;
     o.color = i.color;

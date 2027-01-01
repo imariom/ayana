@@ -85,7 +85,7 @@ struct MeshRenderer {
     std::string materialAsset; // asset path, e.g. "Materials/bricks.material" (D-238)
     AYANA_FIELD(Tooltip = "Whether it stands in the way of light. Off for a lamp around its own light, for example")
     bool castShadows = true;
-    AYANA_FIELD(Advanced, DisplayName = "Takes Decals", Tooltip = "Whether decals show on it, and rain and snow. Off for what moves through them. They never do on an animated character")
+    AYANA_FIELD(Advanced, DisplayName = "Takes Decals", Tooltip = "Whether decals show on it, and rain and snow. Off for what moves through them. An animated character only has those that are On Character")
     bool decals = true; // D-360
 };
 
@@ -193,10 +193,18 @@ struct Decal {
     float cover = 1.0f;
     AYANA_FIELD(Advanced, DisplayName = "Max Angle", Min = 1, Max = 89, Step = 1, Tooltip = "Degrees: surfaces turned further away from it stay clean, so that it doesn't smear down a wall")
     float maxAngle = 75.0f;
+    AYANA_FIELD(Tooltip = "For a decal under an animated character: it goes on its skin and bends with it, and on nothing else. It stays where it is when it starts or is added")
+    bool onCharacter = false; // D-460
     AYANA_FIELD(Advanced, Tooltip = "Over decals with a lower order")
     i32 order = 0;
     AYANA_FIELD(Advanced, DisplayName = "Fade Distance", Min = 0, Step = 1, Tooltip = "World units from the camera where it's gone, which saves time with many small ones. 0: never")
     float fadeDistance = 0.0f;
+    AYANA_IGNORE()
+    ecs::Entity stuckTo{}; // the character it's on, once it is,
+    AYANA_IGNORE()
+    math::mat4 stuckFrom;         // where it was under it then,
+    AYANA_IGNORE()
+    math::mat4 stuckAt;           // and its place on the skin as the model was made
 };
 
 // What smooth surfaces in a box mirror (TODO 5.7, D-358): the scene as it's seen from the middle of the box, put where the box's walls are.

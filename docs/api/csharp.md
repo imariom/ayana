@@ -943,6 +943,7 @@ A picture on whatever is inside its box (TODO 5.9, D-360): dirt, a poster, a cra
 | `Size` | `Vector3` | get, set |  |
 | `Cover` | `float` | get, set |  |
 | `MaxAngle` | `float` | get, set |  |
+| `OnCharacter` | `bool` | get, set | D-460 |
 | `Order` | `int` | get, set |  |
 | `FadeDistance` | `float` | get, set |  |
 

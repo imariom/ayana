@@ -15,6 +15,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <format>
 
 namespace ayana::scene {
@@ -164,6 +165,66 @@ Skinning skinning(const Rig& rig, std::span<const mat4> places) {
     }
     if (s.boxMin.x > s.boxMax.x) s.boxMin = s.boxMax = {};
     return s;
+}
+
+// --- Decals on the skin (D-460) ---
+
+OnSkin onSkin(const Scene& scene, EntityId decal) {
+    const auto animated = [&](EntityId e) {
+        const MeshRenderer* m = scene.get<MeshRenderer>(e);
+        return m && !m->model.empty() && scene.has<Animator3D>(e);
+    };
+    const auto under = [&](const auto& self, EntityId e) -> EntityId {
+        if (animated(e)) return e;
+        for (const EntityId child : scene.children(e))
+            if (const EntityId found = self(self, child); scene.exists(found)) return found;
+        return kNoEntity;
+    };
+    OnSkin on;
+    for (EntityId e = decal; scene.exists(e); e = scene.parent(e)) {
+        if (const EntityId found = e == decal ? kNoEntity : under(under, e); scene.exists(found)) { // the model may be beside it, under what scripts and physics move
+            on.character = found;
+            return on;
+        }
+        if (on.joint) continue;
+        if (const JointFollower* f = scene.get<JointFollower>(e); f && f->enabled && !f->joint.empty()) {
+            on.joint = &f->joint;
+            continue;
+        }
+        const Transform& t = scene.transform(e);
+        on.from = math::trs(t.position, t.rotation, t.scale) * on.from;
+    }
+    return on;
+}
+
+mat4 placeOnSkin(const Scene& scene, EntityId decal, const OnSkin& on, std::span<const assets::ModelNode> nodes, std::span<const assets::ModelJoint> joints,
+                 std::span<const mat4> pose) {
+    const mat4 inModel = math::inverse(scene.worldMatrix(on.character)) * scene.worldMatrix(decal);
+    const usize count = std::min(joints.size(), pose.size());
+    if (count == 0) return inModel;
+    usize best = count;
+    if (on.joint) { // it, or what it's part of
+        i32 node = -1;
+        for (usize i = 0; i < nodes.size() && node < 0; ++i)
+            if (nodes[i].name == *on.joint) node = static_cast<i32>(i);
+        for (; node >= 0 && best == count; node = nodes[static_cast<usize>(node)].parent)
+            for (usize j = 0; j < count && best == count; ++j)
+                if (joints[j].node == static_cast<u32>(node)) best = j;
+    }
+    if (best == count) {
+        float nearest = FLT_MAX;
+        for (usize j = 0; j < count; ++j) {
+            const assets::ModelJoint& joint = joints[j];
+            if (joint.boxMin.x > joint.boxMax.x) continue; // nothing follows it
+            const mat4 toJoint = joint.toJoint * math::inverse(pose[j]);
+            const vec3 at = math::transformPoint(toJoint, inModel.cols[3].xyz()), off = at - math::min(math::max(at, joint.boxMin), joint.boxMax);
+            // In the model's own units. Inside several boxes, the one it's the most in the middle of.
+            const float scale = math::length(toJoint.cols[0].xyz()), away = (math::length(off) + 0.1f * math::length(at - (joint.boxMin + joint.boxMax) * 0.5f)) / std::max(scale, 1e-12f);
+            if (away < nearest) nearest = away, best = j;
+        }
+        if (best == count) best = 0;
+    }
+    return math::inverse(pose[best]) * inModel;
 }
 
 // --- Inverse kinematics ---
@@ -650,6 +711,7 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
     std::vector<Event> events;
     if (scene.world().count<Animator3D>() == 0) return events;
     AYANA_PROFILE_SCOPE_IN(Game, "Animation 3D");
+    stickDecals(scene, false); // to the pose they were placed on
     // Those that only change themselves are posed by several threads at once (D-386): a crowd. The others move objects, or ask physics and the
     // scene. What's looked up and kept for all is looked up here first.
     struct Own {
@@ -676,7 +738,24 @@ std::vector<AnimatorSystem3D::Event> AnimatorSystem3D::update(Scene& scene, floa
     });
     for (Own& o : own) events.insert(events.end(), std::make_move_iterator(o.events.begin()), std::make_move_iterator(o.events.end()));
     followJoints(scene);
+    stickDecals(scene, true);
     return events;
+}
+
+void AnimatorSystem3D::stickDecals(Scene& scene, bool hanging) {
+    if (scene.world().count<Decal>() == 0) return;
+    scene.world().view<Decal>().each([&](EntityId e, Decal& d) {
+        if (!d.onCharacter) return;
+        const OnSkin on = onSkin(scene, e);
+        if (!scene.exists(on.character) || (on.joint && !hanging)) return;
+        const std::vector<mat4>& now = scene.get<Animator3D>(on.character)->joints; // empty: at rest, as the editor shows it
+        if (!now.empty() && d.stuckTo == on.character && std::memcmp(&d.stuckFrom, &on.from, sizeof(mat4)) == 0) return;
+        const Rig* r = rig(scene.get<MeshRenderer>(on.character)->model);
+        if (!r || r->joints.empty()) return;
+        d.stuckAt = placeOnSkin(scene, e, on, r->nodes, r->joints, now.size() == r->joints.size() ? now : skinning(*r, nodePlaces(*r, restPose(*r))).joints);
+        d.stuckTo = on.character;
+        d.stuckFrom = on.from;
+    });
 }
 
 void AnimatorSystem3D::followJoints(Scene& scene) {

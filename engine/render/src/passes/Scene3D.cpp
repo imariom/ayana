@@ -58,7 +58,9 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.joints[2] = std::bit_cast<u32>(item.uvRect.x);
     o.joints[3] = std::bit_cast<u32>(item.uvRect.y);
     const vec2 part{item.uvRect.z - item.uvRect.x, item.uvRect.w - item.uvRect.y};
-    const float plain = item.decals && item.firstJoint < 0 ? 0.0f : -1.0f; // whether it takes decals (D-360)
+    float plain = item.decals && item.firstJoint < 0 ? 0.0f : -1.0f; // whether it takes decals (D-360)
+    if (const u32 own = std::min(item.decalCount, kMostOwnDecals); item.decals && item.firstJoint >= 0 && own > 0 && item.firstDecal + own <= Decals::kMaxDecals)
+        plain = -16.0f - static_cast<float>(item.firstDecal * 128 + own * 2 + (side > 0.0f ? 1 : 0)); // its own (D-460): exact, far below 2^24
     o.uvScale = vec4(part.x, part.y, 0, plain);
     o.joints[1] = before.joints;
     o.before = before.model;

@@ -78,6 +78,7 @@ void TimelinePreview::begin(EditorContext& ctx, scene::Scene& scene) {
         if (track.kind == Kind::Clip && std::ranges::find(animated, e) == animated.end()) animated.push_back(e);
     }
     if (!animated.empty()) scene.world().view<scene::JointFollower>().each([&](scene::EntityId e, scene::JointFollower&) { keep(e); });
+    if (!animated.empty()) m_animators3D.stickDecals(scene, false);
     m_timelines.show(scene, shown.owner, *shown.timeline, shown.seconds);
     for (const scene::EntityId e : animated) {
         m_animators3D.show(scene, e);

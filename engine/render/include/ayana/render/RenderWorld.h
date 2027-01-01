@@ -51,7 +51,8 @@ struct DrawItem {
     u32 jointCount = 0;
     math::vec3 boxMin{}, boxMax{};
     u64 id = 0; // the same from frame to frame, and no other's: how it moved is known by it. 0: as if it stood still
-    bool decals = true; // whether decals show on it (D-360); never on one that's posed
+    bool decals = true; // whether decals show on it (D-360); on one that's posed, only its own:
+    u32 firstDecal = 0, decalCount = 0; // in RenderWorld::ownDecals (D-460), kMostOwnDecals at most
     // A lit sprite (TODO 4.1, D-280): a Quad with this texture's part `uvRect` (u0, v0, u1, v1; v down), cut out where
     // it's see-through and seen from both sides, with its normal map. The renderer gives it a material; `tint` is its
     // color. With `faceCamera` it's turned upright toward the camera that draws it, about its own up axis.
@@ -222,7 +223,10 @@ struct DecalDraw {
     float minCosine = 0.17f;      // of the angle between its way and a surface's: not on steeper ones
     float fadeDistance = 0.0f;    // from the camera; 0: seen at any
     i32 order = 0;                // over those with less
+    math::vec3 at{};              // one of a character's own (RenderWorld::ownDecals): where it is now, to fade by
 };
+
+inline constexpr u32 kMostOwnDecals = 32; // that one character has (D-460)
 
 // A cloth (TODO 4.17, D-292): a grid of `columns` x `rows` points in the world, row by row from the top, drawn as a
 // sheet seen from both sides. The renderer works out its normals.
@@ -499,6 +503,7 @@ struct RenderWorld {
     math::vec3 groundAmbient{0.10f, 0.09f, 0.08f};
     GlobalLight globalLight; // 3D only
     std::vector<DecalDraw> decals;
+    std::vector<DecalDraw> ownDecals; // characters' (D-460), those of one together: `box` is where its vertices are before its joints move them
     std::vector<ReflectionProbeDraw> reflectionProbes; // D-358
     bool reflectionsLive = false; // all of them again and again: the editor, where anything may change
     std::vector<ClothDraw> cloths; // 3D only (and Water 3D's surfaces)
@@ -562,6 +567,7 @@ struct RenderWorld {
         lights2D.clear();
         reflectionProbes.clear();
         decals.clear();
+        ownDecals.clear();
         haze2D.clear();
         shadowMap2D.clear();
         water2D.clear();

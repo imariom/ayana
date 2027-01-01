@@ -78,6 +78,18 @@ struct Skinning {
 };
 Skinning skinning(const Rig& rig, std::span<const math::mat4> places);
 
+// A decal on a character's skin (D-460): which one's, the joint it hangs on when a Joint Follower says so, and where it is under either.
+struct OnSkin {
+    EntityId character = kNoEntity; // none: there's no animated model above it, nor under what's above it
+    const std::string* joint = nullptr;
+    math::mat4 from;
+};
+OnSkin onSkin(const Scene& scene, EntityId decal);
+// Its place on the skin as the model was made, without its size, with the joints as they are now (Skinning::joints). On `joint`, or the one whose
+// vertices are nearest to it.
+math::mat4 placeOnSkin(const Scene& scene, EntityId decal, const OnSkin& on, std::span<const assets::ModelNode> nodes, std::span<const assets::ModelJoint> joints,
+                       std::span<const math::mat4> pose);
+
 // Runs the Animator 3D components. Reads models itself, not through the renderer, so that headless games move the same.
 class AnimatorSystem3D {
 public:
@@ -88,6 +100,8 @@ public:
     // One object as it is, or as a timeline has it, without time passing: what an editor shows (D-365). Then what hangs on joints.
     void show(Scene& scene, EntityId e);
     void followJoints(Scene& scene);
+    // Decals that are new on a character, or were moved on it, stay on its skin from here on (D-460). `hanging`: those on joints too, which must be there.
+    void stickDecals(Scene& scene, bool hanging);
     void invalidate(std::string_view path = {}); // a model or an animator file changed; empty: all
     // Null when there's none, or it has nothing to animate, which is said once.
     const Rig* rig(const std::string& model);

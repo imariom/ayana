@@ -1001,6 +1001,13 @@ void EditorApp::debugLights(u64 frame) {
         break;
     case 88:
         check(m_world.decals.size() == 1, "lights: redo brings the decal back");
+        { // one under an animated model is on its skin (D-460)
+            scene::Scene& s = *m_ctx.scene;
+            const scene::EntityId body = s.create("Body"), model = s.create("Model", body);
+            s.set<scene::Animator3D>(model);
+            const scene::EntityId on = m_commands.create(EditorCommands::Create::Decal, model), off = m_commands.create(EditorCommands::Create::Decal, body);
+            check(s.get<scene::Decal>(on)->onCharacter && !s.get<scene::Decal>(off)->onCharacter, "lights: a decal made under an animated model is On Character");
+        }
         ui::collectDebugRects(nullptr);
         endCheck();
         break;

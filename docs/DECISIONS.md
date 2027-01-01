@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-460 Decals on animated characters (2027-01-01, TODO 9.12)
+
+* **A decal has On Character,** off at first. On, it goes on the animated model it's under, bends with its skin, and lands on nothing else. The model may also be beside it, under an object above both: scripts and physics often move a parent.
+  The world's decals still leave characters out (D-360), or dirt on the floor would swim over their feet.
+* **It lies on the skin as the model was made.** Each vertex passes on where it was before its joints moved it, and the decal's box is in that space. So it bends, and there's nothing to sort or copy when the character moves. The box is placed
+  there once: by the joint whose vertices are nearest, in the pose the character has when the decal is added (in the editor, at rest), or by the joint of a Joint Follower above it. It's placed again when the decal is moved under the character.
+  For a box that reaches over two limbs that a pose brought together, the nearest joint's limb is right and the other one may not get it.
+* **A character has its own list,** up to 32, the last ones by order. The shader goes through that list and not the view's cells, as a character's decals move with it and would need sorting every frame.
+* **New decals under an animated model have it on** when the editor makes them, and face the model from its front.
+* **No rain or snow on characters** still: that's the weather's choice (D-369), not a decal's.
+* **Cost** on an M5 at 1080p, with 16 decals on a character that fills much of the view: 0.1 to 0.2 ms. Games without them: none that could be measured in Highland and Glade (the same within 0.03 ms).
+
 ## D-459 The 3D picture's size follows the frame time (2027-01-01, TODO 9.11)
 
 * **Post Processing has a Target FPS,** off at 0. When the GPU needs longer than a frame may take, 3D is drawn smaller, down to **Smallest Size**, and larger again when there's room. 3D Size is the largest it gets. The upscaler (D-363)

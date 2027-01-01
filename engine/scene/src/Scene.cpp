@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstring>
 #include <utility>
 #include <limits>
 #include <unordered_map>
@@ -968,6 +969,20 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
         m.cols[3].y += by.y;
         return m;
     };
+    // Decals on characters (D-460) go to their models' draws, once all of both are known.
+    struct Skin {
+        const render::CachedModel* model;
+        i32 firstJoint;
+        usize firstDraw, lastDraw;
+        bool playing;
+    };
+    struct Own {
+        OnSkin on;
+        EntityId id;
+        render::DecalDraw draw;
+    };
+    std::unordered_map<EntityId, Skin> skins;
+    std::vector<Own> worn;
     // 2D water first (D-143): a reflection shows what's above its water, so the tiles there are needed too, even
     // above the view.
     math::vec4 extended = tileView ? *tileView : math::vec4{};
@@ -1181,6 +1196,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                             out.draws.back().shapeCount = static_cast<u32>(out.shapes.size() - firstShape);
                         }
                     }
+                    if (animator && m_world.count<Decal>() > 0) skins.emplace(id, Skin{model, firstJoint, firstDraw, out.draws.size(), animator->joints.size() == model->joints.size()});
                 }
             }
             if (own)
@@ -1257,7 +1273,12 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                 draw.normalStrength = m->asset.normalStrength;
                 draw.glow = m->asset.emissive * m->asset.emissiveStrength;
             }
-            out.decals.push_back(draw);
+            if (const OnSkin on = d->onCharacter ? onSkin(*this, id) : OnSkin{}; exists(on.character)) {
+                draw.at = draw.box.cols[3].xyz();
+                worn.push_back({on, id, std::move(draw)});
+            } else {
+                out.decals.push_back(draw);
+            }
         }
         const Tilemap* tilemap = get<Tilemap>(id);
         if (tilemap && tilemap->enabled && textures) {
@@ -1498,6 +1519,33 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             out.sun.inFog = std::max(light->inFog, 0.0f);
             haveSun = true;
         }
+    }
+    // Each character's decals together, by their order; of too many the last ones (D-460).
+    std::ranges::stable_sort(worn, {}, [](const Own& o) { return std::pair(o.on.character.bits(), o.draw.order); });
+    for (auto from = worn.begin(); from != worn.end();) {
+        const auto to = std::find_if(from, worn.end(), [&](const Own& o) { return o.on.character != from->on.character; });
+        if (const auto at = skins.find(from->on.character); at != skins.end()) {
+            const Skin& skin = at->second;
+            const auto count = static_cast<u32>(std::min<std::ptrdiff_t>(to - from, render::kMostOwnDecals));
+            const auto first = static_cast<u32>(out.ownDecals.size());
+            for (auto it = to - count; it != to; ++it) {
+                if (skin.firstJoint < 0) { // nothing of it bends
+                    out.decals.push_back(it->draw);
+                    continue;
+                }
+                const Decal& d = *get<Decal>(it->id);
+                const mat4 place = skin.playing && d.stuckTo == it->on.character && std::memcmp(&d.stuckFrom, &it->on.from, sizeof(mat4)) == 0
+                                       ? d.stuckAt
+                                       : placeOnSkin(*this, it->id, it->on, skin.model->nodes, skin.model->joints, std::span<const mat4>(out.joints).subspan(static_cast<usize>(skin.firstJoint), skin.model->joints.size()));
+                it->draw.box = place * scaling(max(d.size, vec3(0.001f)));
+                out.ownDecals.push_back(it->draw);
+            }
+            for (usize i = skin.firstDraw; skin.firstJoint >= 0 && i < skin.lastDraw; ++i) {
+                out.draws[i].firstDecal = first;
+                out.draws[i].decalCount = count;
+            }
+        }
+        from = to;
     }
     if (!haveSun) out.sun.intensity = 0.0f;
 

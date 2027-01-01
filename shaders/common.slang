@@ -48,7 +48,7 @@ public struct FrameData {
     public float4 mistMore;       // x = 1 / the patches' size, yzw = how far they've drifted
     public float4x4 mistView;     // the last one's viewProj
     public float4 mistAhead;      // and what tells how far ahead a place was in it
-    public uint4 decals;          // decals (D-360): the first one's number, the first cell's, how many
+    public uint4 decals;          // decals (D-360): the first one's number, the first cell's, how many, and how many of them are the world's: characters' own follow (D-460)
     public float4 decalSlices;    // as lightSlices, of their cells
     public float4x4 above;        // the weather (D-369): world to the picture and depth of what's under the open sky, seen from above
     public float4 weather;        // x = how wet that is, y = how much snow lies there, z = the stars' strength, w = 1 + its layer in the sun's shadow maps (0: none)
@@ -67,7 +67,7 @@ public struct ObjectData {
     public float4 baseColor;      // rgb, a = opacity
     public float4 material;       // x = metallic, y = roughness, z = the normal map's strength, w = 1 for a mirrored object
     public float4 emissive;       // rgb, a = the cutoff
-    public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength, w = 1 for one whose color is added, -1 for one that takes no decals
+    public float4 uvScale;        // xy = how often the textures repeat, z = the occlusion map's strength, w = 1 for one whose color is added, below 0 for one that takes no decals of the world's: -1, a plant -2, water with foam -3, and with decals of its own -16 - (their first * 128 + how many * 2 + 1 if it's mirrored)
     public uint4 joints;          // x = where its joints start, for a posed one, y = where they did in the last picture; zw = where its uv start (floats, D-280)
     public float4x4 before;       // its model matrix in the last picture
     public float4 coat;           // x = a clear coat's strength, y = its roughness; z = how much light passes through, w = how deep it gets (D-361)
