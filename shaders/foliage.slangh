@@ -34,6 +34,13 @@ float2 windOn(float2 at, float when, float3 come) {
     return (dir * (bend + shiver) + side * shiver * 0.6) * plantPart.moves.x;
 }
 
+// How far it leans over, by the wind and by what walks through it.
+float2 plantLean(float3 base, float when, uint push, float3 come) {
+    float2 lean = windOn(base.xz, when, come) + float2(f16tof32(push & 0xffff), f16tof32(push >> 16));
+    return lean * min(1.0, 0.95 / max(length(lean), 1e-4));
+}
+float3 plantColor(Plant p, float high) { return lerp(plantPart.root.rgb, plantPart.tip.rgb, high) * (1.0 + (float((p.kind >> 8) & 0xff) / 255.0 - 0.5) * 2.0 * plantPart.root.w); }
+
 struct PlantVertex {
     float3 position, normal; // in the world
     float4 color;
@@ -42,7 +49,7 @@ PlantVertex plantVertex(float3 position, float3 normal, uint instance, float3 co
     uint2 seen = plantsSeen[instance];
     Plant p = plants[seen.x & 0xfffff];
     float size = p.size * float(seen.x >> 20) / 4095.0;
-    float when = float(p.kind >> 16) / 65535.0, shade = float((p.kind >> 8) & 0xff) / 255.0;
+    float when = float(p.kind >> 16) / 65535.0;
     // Turned around its stem, which stands upright or as the ground does.
     float c = cos(p.turn), s = sin(p.turn);
     float3 v = float3(position.x * c + position.z * s, position.y, position.z * c - position.x * s) * size;
@@ -57,8 +64,7 @@ PlantVertex plantVertex(float3 position, float3 normal, uint instance, float3 co
     float3 world = base + mul(plantPart.ground, float4(v, 0.0)).xyz;
     float high = saturate(position.y / max(plantPart.moves.w, 1e-4));
     float tall = length(mul(plantPart.ground, float4(0.0, plantPart.moves.w * size, 0.0, 0.0)).xyz);
-    float2 lean = windOn(base.xz, when, come) + float2(f16tof32(seen.y & 0xffff), f16tof32(seen.y >> 16));
-    lean *= min(1.0, 0.95 / max(length(lean), 1e-4));
+    float2 lean = plantLean(base, when, seen.y, come);
     // It keeps its length: the further its tip goes, the lower it gets.
     world.xz += lean * (tall * pow(high, 1.5));
     world.y -= tall * high * (1.0 - sqrt(max(1.0 - dot(lean, lean) * high, 0.0)));
@@ -66,6 +72,34 @@ PlantVertex plantVertex(float3 position, float3 normal, uint instance, float3 co
     PlantVertex o;
     o.position = world;
     o.normal = normalize(mul(plantPart.ground, float4(n, 0.0)).xyz + float3(lean.x, 0.0, lean.y) * high * 0.5);
-    o.color = float4(lerp(plantPart.root.rgb, plantPart.tip.rgb, high) * (1.0 + (shade - 0.5) * 2.0 * plantPart.root.w), 1.0);
+    o.color = float4(plantColor(p, high), 1.0);
     return o;
 }
+
+#ifdef FAR_CARD
+// A plant that's a picture (D-466): where it stands, as an object's data. What its pictures are is in plantPart.look.
+ObjectData plantObject(uint instance) {
+    uint2 seen = plantsSeen[instance];
+    Plant p = plants[seen.x & 0xfffff];
+    float size = p.size * float(seen.x >> 20) / 4095.0, c = cos(p.turn), s = sin(p.turn);
+    float2 slope = float2(p.slopeX, p.slopeZ) * plantPart.tip.w;
+    float3 up = float3(slope.x, sqrt(max(1.0 - dot(slope, slope), 0.0)), slope.y);
+    float3 right = normalize(float3(up.y, -up.x, 0.0)), front = cross(right, up);
+    float3 x = mul(plantPart.ground, float4(right * c - front * s, 0.0)).xyz, y = mul(plantPart.ground, float4(up, 0.0)).xyz, z = mul(plantPart.ground, float4(right * s + front * c, 0.0)).xyz;
+    ObjectData o = plantPart.look;
+    o.model = transpose(float4x4(float4(x * size, 0.0), float4(y * size, 0.0), float4(z * size, 0.0), float4(mul(plantPart.ground, float4(p.at, 1.0)).xyz, 1.0)));
+    o.normalMatrix = transpose(float4x4(float4(normalize(x), 0.0), float4(normalize(y), 0.0), float4(normalize(z), 0.0), float4(0.0, 0.0, 0.0, 1.0)));
+    o.baseColor.rgb *= plantColor(p, 1.0);
+    return o;
+}
+// How far the wind takes a corner of its card: the picture leans as a whole.
+float3 plantShift(uint instance, ObjectData object, float3 world, float3 come) {
+    uint2 seen = plantsSeen[instance];
+    float3 base = float3(object.model[0][3], object.model[1][3], object.model[2][3]);
+    float tall = length(mul(object.model, float4(0.0, plantPart.moves.w, 0.0, 0.0)).xyz);
+    float high = (world.y - base.y) / max(tall, 1e-4); // a corner is further out than the plant: less than 0, or more than 1
+    float2 lean = plantLean(base, float(plants[seen.x & 0xfffff].kind >> 16) / 65535.0, seen.y, come);
+    float lower = 1.0 - sqrt(1.0 - dot(lean, lean) * 0.7); // as plantVertex, which bends it: nearly that where its crown is
+    return float3(lean.x * 0.88, -lower, lean.y * 0.88) * (tall * high);
+}
+#endif

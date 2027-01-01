@@ -18,7 +18,7 @@ using namespace math;
 using rhi::ResourceState;
 
 namespace {
-constexpr u32 kKinds = assets::kPlantKinds, kLevels = 4, kLists = kKinds * kLevels;
+constexpr u32 kKinds = assets::kPlantKinds, kLevels = 4, kSteps = kLevels + 1, kLists = kKinds * kSteps; // the last step is a picture
 constexpr u32 kDraws = 64; // of a slot: parts of the kinds' meshes, at each level
 constexpr u32 kPushers = 16;
 
@@ -33,8 +33,9 @@ struct alignas(16) CullUniforms {
     u32 count = 0, first = 0, base = 0, draws = 0;
     u32 pushing = 0, lists = 0, args = 0, slot = 0;
     u32 casts[4];
+    float cards[4]{};
 };
-static_assert(sizeof(CullUniforms) == 624);
+static_assert(sizeof(CullUniforms) == 640);
 struct Template {
     u32 list, indexCount, firstIndex, pad;
 };
@@ -213,7 +214,7 @@ void Foliage::cull(PassList& passes, const RenderWorld& world, u32 slot, const V
                 b.look.baseColor = vec4(p.material.baseColor, 1.0f);
                 b.look.material = {p.material.metallic, kind.parts.empty() ? 0.75f : p.material.roughness, 0.0f, 0.0f};
                 b.look.uvScale = {1.0f, 1.0f, 0.0f, -2.0f}; // decals stay on the ground, and the weather doesn't
-                Drawing drawing{.mesh = p.mesh, .look = p.look, .part = 0, .argument = 0, .rich = false, .textured = false, .cutout = false, .doubleSided = false};
+                Drawing drawing{.mesh = p.mesh, .look = p.look, .part = 0, .argument = 0, .rich = false, .textured = false, .cutout = false, .doubleSided = false, .colored = p.mesh->colorBuffer.valid()};
                 if (p.look) {
                     const MaterialAsset& m = p.look->asset;
                     drawing.cutout = m.blend == MaterialBlend::Cutout;
@@ -241,12 +242,53 @@ void Foliage::cull(PassList& passes, const RenderWorld& world, u32 slot, const V
                 for (u32 l = 0; l <= levels && templates.size() < kDraws; ++l) {
                     const MeshLevel level = p.mesh->level(levelOf(*p.mesh, l));
                     drawing.argument = static_cast<u32>(templates.size());
-                    templates.push_back({k * kLevels + l, level.indexCount, level.firstIndex, 0});
+                    templates.push_back({k * kSteps + l, level.indexCount, level.firstIndex, 0});
                     list.push_back(drawing);
                 }
             }
         }
         if (templates.empty()) continue;
+        for (u32 k = 0; view.pictures && view.far > 0.0f && !view.shadows && k < std::min<usize>(f.kinds.size(), kKinds) && templates.size() < kDraws; ++k) { // D-466
+            const FoliageDraw::Kind& kind = f.kinds[k];
+            if (kind.parts.empty()) continue; // a tuft is hardly more than a card already
+            std::vector<DrawItem> parts;
+            vec3 low = kind.parts[0].mesh->boundsMin, high = kind.parts[0].mesh->boundsMax;
+            u32 triangles = 0;
+            for (const FoliageDraw::Part& p : kind.parts) {
+                DrawItem& item = parts.emplace_back();
+                item.gpuMesh = p.mesh;
+                item.gpuMaterial = p.look;
+                item.material = p.material;
+                low = math::min(low, p.mesh->boundsMin);
+                high = math::max(high, p.mesh->boundsMax);
+                triangles += p.mesh->level(static_cast<u32>(p.mesh->levels.size())).indexCount / 3;
+            }
+            const float from = length(high - low) / view.far; // the smallest are about half as large as the model
+            if (triangles < FarPictures::kFewest || (!view.flat && from * scale * 0.5f > kind.distance) || !std::ranges::all_of(parts, FarPictures::can)) continue;
+            const FarPictures::Picture* picture = view.pictures->of(parts);
+            if (!picture) continue;
+            u.cards[k] = from;
+            const MaterialAsset& m = picture->material.asset;
+            PartUniforms b{};
+            b.look.baseColor = vec4(1.0f);
+            b.look.material = {m.metallic, m.roughness, m.normalStrength, 0.0f};
+            b.look.emissive = vec4((low + high) * 0.5f, std::max(length(high - low) * 0.5f, 1e-5f));
+            b.look.uvScale = {1.0f, 1.0f, 0.0f, -2.0f};
+            b.look.coat = {m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth};
+            b.look.sheen = vec4(m.sheen, m.sheenRoughness);
+            b.look.through = vec4(m.throughColor, 0.0f);
+            std::ranges::copy(picture->sheet.packed(0), b.look.joints);
+            b.ground = f.model;
+            b.wind = vec4(f.wind, clamp(f.gusts, 0.0f, 1.0f));
+            b.moves = {kind.sway, 0.0f, 0.0f, std::max(high.y, 1e-3f)};
+            b.now = vec4(s.come, 0.0f);
+            b.before = view.fresh ? b.now : vec4(s.comeBefore, 0.0f);
+            b.root = vec4(kind.color, kind.variation);
+            b.tip = vec4(kind.color, kind.leans ? 1.0f : 0.0f);
+            list.push_back({.mesh = &picture->card, .look = &picture->material, .part = m_ctx.uniforms(b), .argument = static_cast<u32>(templates.size()), .rich = m.rich(), .textured = true, .cutout = true, .doubleSided = true, .far = true});
+            const MeshLevel card = picture->card.level(0);
+            templates.push_back({k * kSteps + kLevels, card.indexCount, card.firstIndex, 0});
+        }
         auto count = static_cast<u32>(templates.size());
         void* cpu = nullptr;
         u.base = m_ctx.allocFrom(m_templates, count, cpu);
@@ -308,10 +350,11 @@ void Foliage::cull(PassList& passes, const RenderWorld& world, u32 slot, const V
 }
 
 rhi::PipelineHandle Foliage::pipeline(Into into, const Drawing& d, bool wire) {
-    const u32 key = static_cast<u32>(into) | (d.rich ? 4u : 0u) | (d.textured ? 8u : 0u) | (d.cutout ? 16u : 0u) | (d.doubleSided ? 32u : 0u) | (wire ? 64u : 0u);
+    const bool colored = d.colored && (into == Into::Scene || into == Into::Samples);
+    const u32 key = static_cast<u32>(into) | (d.rich ? 4u : 0u) | (d.textured ? 8u : 0u) | (d.cutout ? 16u : 0u) | (d.doubleSided ? 32u : 0u) | (wire ? 64u : 0u) | (d.far ? 128u : 0u) | (colored ? 256u : 0u);
     rhi::PipelineHandle& p = m_pipelines[key];
     if (p) return p;
-    const VertexInput input = vertexInput(VertexStreams::None);
+    const VertexInput input = vertexInput(colored ? VertexStreams::Colors : VertexStreams::None);
     const rhi::DescriptorSetLayoutHandle scene[] = {m_ctx.ringLayout, m_mapsLayout, m_viewLayout, m_drawLayout}, depthOnly[] = {m_ctx.ringLayout, m_mapsLayout, m_depthLayout};
     const auto shader = [&](rhi::ShaderStage stage, const char* entry) {
         if (into == Into::Shadow) return m_ctx.shader(shaders::mesh_shadow::codes(), stage, entry, entry);
@@ -320,7 +363,7 @@ rhi::PipelineHandle Foliage::pipeline(Into into, const Drawing& d, bool wire) {
         return m_ctx.shader(shaders::mesh_pbr::codes(), stage, entry, entry);
     };
     const rhi::Format motion[] = {Screen::kMotionFormat};
-    rhi::GraphicsPipelineDesc desc{.vertexShader = shader(rhi::ShaderStage::Vertex, "vsPlant"),
+    rhi::GraphicsPipelineDesc desc{.vertexShader = shader(rhi::ShaderStage::Vertex, d.far ? "vsFarPlant" : colored ? "vsPlantColored" : "vsPlant"),
                                    .vertexAttributes = input.attributes,
                                    .vertexBuffers = input.buffers,
                                    .setLayouts = depthOnly,
@@ -328,15 +371,16 @@ rhi::PipelineHandle Foliage::pipeline(Into into, const Drawing& d, bool wire) {
                                    .depth = {true, true, rhi::CompareOp::Greater},
                                    .depthFormat = kDepthFormat,
                                    .debugName = "Plants"};
+    if (d.far) desc.vertexAttributes = {}, desc.vertexBuffers = {}; // its corners are only numbers
     if (into == Into::Shadow) {
         if (d.cutout) desc.fragmentShader = shader(rhi::ShaderStage::Fragment, "fsCutout");
         desc.depth = {.testEnable = true, .writeEnable = true, .biasSlope = -1.5f};
         desc.depthFormat = rhi::Format::D32Float;
     } else if (into == Into::Early) {
-        desc.fragmentShader = shader(rhi::ShaderStage::Fragment, d.cutout ? "fsCutout" : "fsMain");
+        desc.fragmentShader = shader(rhi::ShaderStage::Fragment, d.far ? "fsFar" : d.cutout ? "fsCutout" : "fsMain");
         desc.colorFormats = motion;
     } else {
-        desc.fragmentShader = shader(rhi::ShaderStage::Fragment, d.cutout ? "fsTexturedCutout" : d.textured ? "fsTextured" : "fsMain");
+        desc.fragmentShader = shader(rhi::ShaderStage::Fragment, d.far ? (into == Into::Samples ? "fsFarSamples" : "fsFar") : d.cutout ? "fsTexturedCutout" : d.textured ? "fsTextured" : "fsMain");
         desc.setLayouts = scene;
         desc.wireframe = wire;
         desc.colorFormats = kHdrFormats;
@@ -359,7 +403,7 @@ void Foliage::draw(rhi::CommandList& cmd, u32 slot, Into into, u32 frame, rhi::D
             if (d.cutout || (scene && d.textured)) cmd.bindDescriptorSet(1, textures(*d.look));
             if (scene) cmd.bindDescriptorSet(2, view);
             cmd.bindDescriptorSet(scene ? 3 : 2, scene ? s.drawSet : s.depthSet, partOffset);
-            bindVertices(cmd, *d.mesh, VertexStreams::None);
+            if (!d.far) bindVertices(cmd, *d.mesh, scene && d.colored ? VertexStreams::Colors : VertexStreams::None);
             cmd.setIndexBuffer(d.mesh->indexBuffer, d.mesh->indexType);
             cmd.drawIndexedIndirect(s.draws, (u64{slot} * kDraws + d.argument) * sizeof(rhi::DrawIndexedArguments), 1, s.count * kSlots);
             ++m_ctx.stats.drawCalls;

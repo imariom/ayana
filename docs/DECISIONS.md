@@ -4150,6 +4150,15 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-466 Far plants of a landscape are pictures (2027-01-01, TODO 9.15)
+
+* **Far Pictures (D-464) holds for a Foliage's models too.** They had three simpler levels; a picture is now the last. The compute pass that finds the plants in view picks it by how large each plant is on the screen, so their number still costs the
+  processor nothing. They use the same pictures as objects with that model and material.
+* **Wind and what walks through lean the whole picture,** by as much as the crown of the plant would be moved. The trunk of a real one is bent, and so a storm shows the largest difference; at that distance it isn't seen.
+* **Not the built-in grass and flowers:** a tuft has hardly more triangles than a card. Shadows are the model's.
+* **Measured** on an Apple M5 at 2560 x 1440, 20,000 plants 60 to 1,200 units away: maples take 8.8 ms in place of 95, and pines 2.4 in place of 6.3, with Far Pictures at 64. At 48, 14 and 2.8.
+* **A fault found on the way:** plants were drawn without the colors that their model has in its vertices, so models that are painted that way grew white. They have them now.
+
 ## D-465 Far characters are pictures of their clip (2027-01-01, TODO 9.15)
 
 * **Far Pictures (D-464) now holds for animated models too,** for those of 40 pixels or less: their pictures are smaller. No other setting, and nothing to prepare.
