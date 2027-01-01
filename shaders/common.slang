@@ -57,6 +57,7 @@ public struct FrameData {
     public float4 rainCome;       // how far it has fallen
     public float4 snowCome;
     public float4 tracks;         // in the snow (D-445): xy = their map's middle (x and z), z = their depth in units (0: none), w = the time
+    public float4 blur;           // motion blur (D-450): x = half the shutter's time in pictures (0: none), y = the longest half of a trail, in pixels, which the tiles are wide; zw = the full picture's size
     public float4 rays;           // traced reflections (D-385): x = their strength (0: none), y = how many lights they see, z = how much wider a pixel is one unit further
 };
 

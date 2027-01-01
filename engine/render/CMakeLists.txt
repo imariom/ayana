@@ -87,6 +87,8 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/temporal.slang
         ${PROJECT_SOURCE_DIR}/shaders/upscale.slang
         ${PROJECT_SOURCE_DIR}/shaders/depth_of_field.slang
+        ${PROJECT_SOURCE_DIR}/shaders/motion_blur.slang
+        ${PROJECT_SOURCE_DIR}/shaders/motion_tiles.slang
         ${PROJECT_SOURCE_DIR}/shaders/particles3d.slang
         ${PROJECT_SOURCE_DIR}/shaders/depth_pyramid.slang
         ${PROJECT_SOURCE_DIR}/shaders/occlusion.slang

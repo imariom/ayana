@@ -75,7 +75,7 @@ def scene() -> str:
                ' "Scripts/cannon.lua" className "" enabled true properties [ ] } ] }', pos=(0, 1.2, -12), scale=(0.6, 0.6, 1.2)),
         entity("Sun", "  Light { color (1 0.94 0.84) intensity 3 shadowDistance 40 }", rot=aim((0.45, -0.7, 0.55))),
         entity("Sky", "  Environment3D { skyTop (0.32 0.5 0.8) skyHorizon (0.8 0.82 0.85) }"),
-        entity("Camera", "  CameraComponent { mode Perspective fovYDegrees 55 farPlane 200 }", pos=(-6.5, 3.2, -9), rot=aim((6.5, -1.9, 9))),  # at the wall's middle
+        entity("Camera", "  CameraComponent { mode Perspective fovYDegrees 55 farPlane 200 }", "  PostProcessing3D { motionBlur 1 }", pos=(-6.5, 3.2, -9), rot=aim((6.5, -1.9, 9))),  # at the wall's middle
     ]
     return ("# Ayana scene (docs/DECISIONS.md D-034)\n# Written by tools/samples/gen_rubble.py: change it there.\n"
             'ayana-scene 2\nname "Main"\n\n' + "\n\n".join(things) + "\n")

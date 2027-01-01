@@ -165,6 +165,10 @@ private:
     std::vector<math::mat4> m_jointsBefore;
     math::mat4 m_viewProjBefore;
     bool m_temporal = false;  // this view
+    bool m_moves = false;     // and whether what it moved since the last one is needed: for that, or for motion blur (D-450)
+    u64 m_movedFrame = 0;     // the last one of those; 0: none
+    math::vec3 m_movedForward{0, 0, -1}, m_movedFrom{};
+    float m_movedTime = 0.0f;
     u32 m_jitter = 0;
     u32 m_firstJointBefore = 0;
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order

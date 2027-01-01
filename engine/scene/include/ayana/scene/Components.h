@@ -413,6 +413,8 @@ struct PostProcessing3D {
     float focusDistance = 10.0f;
     AYANA_FIELD(DisplayName = "Focus Range", Min = 0, Step = 0.1, Tooltip = "World units around the focus distance that stay sharp")
     float focusRange = 4.0f;
+    AYANA_FIELD(Category = "Motion", DisplayName = "Motion Blur", Min = 0, Max = 2, Step = 0.05, Tooltip = "What moves fast, or everything when the camera does, leaves a trail. 1 is as in films, whose shutter is open for 1/48 of a second. Not in the Scene view, and not for players who asked for less motion. 0: off")
+    float motionBlur = 0.0f; // D-450
     AYANA_IGNORE()
     Looks looks;
 };

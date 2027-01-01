@@ -31,3 +31,10 @@ float2 movedAt(float4x4 invViewProj, float4x4 steady, float4x4 before, Texture2D
     float4 a = mul(steady, sky), b = mul(before, sky);
     return b.w > 0.0 ? (a.xy / a.w - b.xy / b.w) * float2(0.5, -0.5) : float2(9.0, 9.0);
 }
+
+// Half of the trail that what a pixel shows leaves while the shutter is open, in pixels of the full picture (D-450). `blur`: FrameData's.
+float2 trailAt(float4x4 invViewProj, float4x4 steady, float4x4 before, Texture2D<float2> motions, float2 uv, float depth, int2 pixel, float4 blur) {
+    const float2 trail = movedAt(invViewProj, steady, before, motions, uv, depth, pixel) * blur.zw * blur.x;
+    const float far = length(trail);
+    return far > blur.y ? trail * (blur.y / far) : trail;
+}

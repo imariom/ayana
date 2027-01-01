@@ -4150,6 +4150,18 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-450 Motion blur (2027-01-01, TODO 9.5)
+
+* **As long as a shutter is open, not as long as a frame:** Motion Blur at 1 is a film camera's 1/48 of a second, whatever the frame rate. So a trail is as long at 120 frames per second as at 60.
+* **From each pixel's motion** in the early pass, which temporal smoothing already had (D-271); it's drawn now for either. The fastest motion is found for tiles of 1/27 of the picture's height, which is
+  also the longest half of a trail. Then each pixel is mixed along two ways: its own, for what shows behind it as it passes, and the fastest near it, for what passes before it. One way for both, as
+  McGuire's filter has it, left a hard edge in the middle of a trail.
+* **Not in the Scene view,** where one looks around to see; **not for players who asked for less motion** (D-382); and not on the frame after the picture was cut to another place.
+* **Upscaling left ghosts** of fast bright things on a still background, about five frames long: pixels are believed for that long where nothing moves (D-363). One that showed something moving isn't any more.
+* **Cost** on an M5 in Release at 1920 x 1080: 0.5 ms when nothing moves, 1.7 ms when all of the picture does.
+* Rubble has it on, for its cannonballs.
+* Not done: shadows, particles, hair, sprites and see-through meshes take the motion of what's behind them; 2D views have none.
+
 ## D-449 `.cube` looks, and looks that fade (2027-01-01, TODO 9.5; follows D-353)
 
 * **A `.cube` file is a texture asset,** read into the strip of squares that a Look already was, so pickers, packages, mods and the shader treat both alike. Our own reader, after

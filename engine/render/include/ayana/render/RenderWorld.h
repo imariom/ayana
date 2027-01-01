@@ -162,6 +162,7 @@ struct PostProcess {
     // Depth of field (TODO 4.1, D-281): sharp within focusRange around focusDistance (world units from the camera), more
     // blurred further from it, up to `blur` times a hundredth of the picture's height. 0: none.
     float blur = 0.0f, focusDistance = 10.0f, focusRange = 4.0f;
+    float motionBlur = 0.0f; // D-450; 1: the shutter is open for 1/48 of a second. 0: none
     // The finish (TODO 5.2, D-353), in 2D views too, as is the color above.
     ToneCurve curve = ToneCurve::Auto;
     rhi::TextureHandle look;       // a lookup table: a strip of squares, `lookSize` of them, each as many pixels wide and high

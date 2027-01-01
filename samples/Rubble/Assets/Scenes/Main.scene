@@ -90,4 +90,5 @@ entity 826af43d63ea7ad400e5d84117ffd82a {
   EntityInfo { name "Camera" }
   Transform { position (-6.5 3.2 -9) rotation (-0.026 -0.9481 -0.0805 0.3066) scale (1 1 1) }
   CameraComponent { mode Perspective fovYDegrees 55 farPlane 200 }
+  PostProcessing3D { motionBlur 1 }
 }

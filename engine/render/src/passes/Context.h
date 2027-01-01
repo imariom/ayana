@@ -54,6 +54,7 @@ struct alignas(16) FrameUniforms {
     // The weather (D-369): the map from above; how wet, how white, the stars, 1 + that map's layer; what falls: its velocity and how much, and how far it has come.
     math::mat4 above;
     math::vec4 weather, rain, snow, rainCome, snowCome, tracks; // and the tracks in the snow (D-445): their map's middle, their depth, the time
+    math::vec4 blur; // motion blur (D-450): half the shutter's time in frames, the longest half of a trail in pixels, the full picture's size
     math::vec4 rays; // traced reflections (D-385): their strength, how many lights they see, and how much wider a pixel is one unit further
 };
 

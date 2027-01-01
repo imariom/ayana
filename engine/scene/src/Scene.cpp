@@ -1,4 +1,5 @@
 #include "ayana/scene/Scene.h"
+#include "ayana/scene/Accessibility.h"
 #include "ayana/scene/Shape2D.h"
 #include "ayana/scene/SpriteSkin.h"
 
@@ -1535,6 +1536,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     .occlusion = clamp(p->ambientOcclusion, 0.0f, 4.0f), .occlusionRadius = clamp(p->occlusionRadius, 0.01f, 20.0f), .reflections = clamp(p->screenReflections, 0.0f, 1.0f), .tracedReflections = clamp(p->tracedReflections, 0.0f, 1.0f), .temporal = p->temporalSmoothing,
                     .scale = clamp(p->renderScale, 0.5f, 1.0f), .sharpness = clamp(p->sharpness, 0.0f, 1.0f),
                     .blur = clamp(p->depthOfField, 0.0f, 4.0f), .focusDistance = std::max(p->focusDistance, 0.0f), .focusRange = std::max(p->focusRange, 0.0f),
+                    .motionBlur = accessibility().reduceMotion ? 0.0f : clamp(p->motionBlur, 0.0f, 2.0f),
                     .curve = p->toneCurve, .vignette = clamp(p->vignette, 0.0f, 1.0f), .vignetteSoftness = clamp(p->vignetteSoftness, 0.05f, 1.0f),
                     .vignetteColor = {srgbToLinear(p->vignetteColor.x), srgbToLinear(p->vignetteColor.y), srgbToLinear(p->vignetteColor.z)},
                     .grain = clamp(p->grain, 0.0f, 1.0f), .fringes = clamp(p->fringes, 0.0f, 2.0f)};
