@@ -11,7 +11,15 @@ struct CustomBlock {
 [[vk::binding(8, CUSTOM_SET)]] Texture2D customTexture1;
 [[vk::binding(9, CUSTOM_SET)]] Texture2D customTexture2;
 [[vk::binding(10, CUSTOM_SET)]] Texture2D customTexture3;
-[[vk::binding(11, CUSTOM_SET)]] SamplerState customSampler; // smooth, and repeats
+[[vk::binding(11, CUSTOM_SET)]] Texture2D customTexture4;
+[[vk::binding(12, CUSTOM_SET)]] Texture2D customTexture5;
+[[vk::binding(13, CUSTOM_SET)]] Texture2D customTexture6;
+[[vk::binding(14, CUSTOM_SET)]] Texture2D customTexture7;
+[[vk::binding(15, CUSTOM_SET)]] Texture2D customTexture8;
+[[vk::binding(16, CUSTOM_SET)]] Texture2D customTexture9;
+[[vk::binding(17, CUSTOM_SET)]] Texture2D customTexture10;
+[[vk::binding(18, CUSTOM_SET)]] Texture2D customTexture11;
+[[vk::binding(19, CUSTOM_SET)]] SamplerState customSampler; // smooth, and repeats
 
 // One pixel of what's drawn. It comes as the engine would draw it; surface() changes what it likes.
 struct Surface {

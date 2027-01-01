@@ -93,7 +93,7 @@ private:
         bool alike(const Drawn& o) const { return mesh == o.mesh && level == o.level && textures == o.textures && block == o.block && key.value() == o.key.value(); }
     };
     // The engine's five; the sampling, in its index (D-280); the project's shader's own; and 1 in the last one's index when there's such a shader.
-    using TextureSetKey = std::array<rhi::TextureHandle, 11>;
+    using TextureSetKey = std::array<rhi::TextureHandle, 6 + ShaderAsset::kMaxTextures + 1>;
     struct TextureSetLess {
         bool operator()(const TextureSetKey& a, const TextureSetKey& b) const {
             return std::ranges::lexicographical_compare(a, b, {}, &id, &id);

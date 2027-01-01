@@ -17,6 +17,7 @@
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/ScaledShape.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
@@ -755,9 +756,27 @@ private:
         field.mHeightSamples.resize(static_cast<usize>(side) * side, JPH::HeightFieldShapeConstants::cNoCollisionValue);
         for (u32 z = 0; z < n; ++z)
             for (u32 x = 0; x < n; ++x) field.mHeightSamples[static_cast<usize>(z) * side + x] = t->height(x, z);
+        // Where there are holes and caves (D-468), squares are left out; a mesh has the caves and the ground around them.
+        if (const std::vector<u8> out = assets::pointsLeftOut(*t); !out.empty())
+            for (u32 z = 0; z < n; ++z)
+                for (u32 x = 0; x < n; ++x)
+                    if (out[static_cast<usize>(z) * n + x]) field.mHeightSamples[static_cast<usize>(z) * side + x] = JPH::HeightFieldShapeConstants::cNoCollisionValue;
         field.mBitsPerSample = std::clamp(field.CalculateBitsPerSampleForError(0.005f / s.ground.size.y), 8u, 16u); // half a centimeter
         const auto made = field.Create();
-        return made.IsValid() ? made.Get() : JPH::ShapeRefC();
+        if (!made.IsValid() || t->caves.empty()) return made.IsValid() ? made.Get() : JPH::ShapeRefC();
+        JPH::StaticCompoundShapeSettings all;
+        all.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), made.Get());
+        for (u32 chunk = 0; chunk < t->chunks * t->chunks; ++chunk) {
+            const assets::CaveMesh caves = assets::caveMesh(*t, s.ground.size, s.ground.lowest, chunk % t->chunks, chunk / t->chunks);
+            if (caves.indices.empty()) continue;
+            JPH::VertexList points;
+            JPH::IndexedTriangleList triangles;
+            for (const assets::CaveMesh::Corner& c : caves.corners) points.push_back({c.position.x, c.position.y, c.position.z});
+            for (usize i = 0; i + 2 < caves.indices.size(); i += 3) triangles.push_back({caves.indices[i], caves.indices[i + 1], caves.indices[i + 2], 0});
+            if (const auto mesh = JPH::MeshShapeSettings(std::move(points), std::move(triangles)).Create(); mesh.IsValid()) all.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), mesh.Get());
+        }
+        const auto both = all.Create();
+        return both.IsValid() ? both.Get() : made.Get();
     }
 
     // The collider's shape at the object's scale, or null, having said why.

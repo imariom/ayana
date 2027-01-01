@@ -96,6 +96,8 @@ inline constexpr const char* kRotateCw = "\xee\x85\x89";
 
 inline constexpr const char* kPaintbrush = "\xee\x8b\xa7";
 inline constexpr const char* kPaintBucket = "\xee\x8b\xa6";
+inline constexpr const char* kPickaxe = "\xee\x97\x86"; // U+E5C6
+inline constexpr const char* kCircleDashed = "\xee\x92\xb0"; // U+E4B0
 inline constexpr const char* kSprout = "\xee\x87\xab";
 inline constexpr const char* kEraser = "\xee\x8a\x8f";
 inline constexpr const char* kPipette = "\xee\x84\xbb";

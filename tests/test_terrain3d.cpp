@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <map>
 #include <numeric>
@@ -369,4 +370,170 @@ TEST_CASE("terrain: what it costs" * doctest::skip()) {
     MESSAGE("write: " << ms([&] { file = assets::writeTerrain(t); }) << " ms, " << file.size() / 1024 << " KB; read " << ms([&] { (void)assets::readTerrain(file, error); }) << " ms");
     MESSAGE("a chunk's mesh: " << ms([&] { for (u32 i = 0; i < 16; ++i) (void)render::terrainChunk(t, {}, i, 3); }) / 16 << " ms");
     MESSAGE("a dab of 40 points: " << ms([&] { for (int i = 0; i < 100; ++i) assets::dab(t, {.place = {0.5f, 0.5f}, .radius = 0.04f}); }) / 100 << " ms");
+}
+
+namespace {
+TerrainData hillWithCave() { // a slope that rises along x, and a tunnel into it at half its height
+    TerrainData t = TerrainData::flat(2, 0.0f);
+    for (u32 z = 0; z < t.points(); ++z)
+        for (u32 x = 0; x < t.points(); ++x) t.heights[t.at(x, z)] = static_cast<u16>(8000 + x * 350 + (z * 37 % 11) * 60);
+    for (int i = 0; i < 14; ++i) assets::dig(t, {.place = {0.35f + static_cast<float>(i) * 0.02f, 0.36f, 0.5f}, .radius = 4.0f}, 0.5f);
+    return t;
+}
+} // namespace
+
+TEST_CASE("terrain: a cave fits the ground around it, and is closed (D-468)") {
+    const TerrainData t = hillWithCave();
+    REQUIRE(!t.caves.empty());
+    const math::vec3 size{128, 64, 128};
+    usize cut = 0, walls = 0, hills = 0, mouth = 0;
+    float highest = -100;
+    std::map<std::array<float, 6>, int> edges; // each has a triangle on both sides, but for those where the plain ground goes on
+    double volume = 0.0, flat = 0.0; // how much is under the surface, with the cave and without
+    const auto add = [](double& to, math::vec3 a, math::vec3 b, math::vec3 c) { to += static_cast<double>(math::dot(a, math::cross(b, c))) / 6.0; };
+    for (u32 cz = 0; cz < 2; ++cz)
+        for (u32 cx = 0; cx < 2; ++cx) {
+            const auto squares = assets::squaresOf(t, cx, cz);
+            const assets::CaveMesh m = assets::caveMesh(t, size, -10.0f, cx, cz);
+            for (const assets::TerrainSquare s : squares) cut += s == assets::TerrainSquare::Cut;
+            for (usize i = 0; i + 2 < m.indices.size(); i += 3) {
+                const auto &a = m.corners[m.indices[i]], &b = m.corners[m.indices[i + 1]], &c = m.corners[m.indices[i + 2]];
+                add(volume, a.position, b.position, c.position);
+                for (const auto& [from, to] : {std::pair(&a, &b), std::pair(&b, &c), std::pair(&c, &a)}) {
+                    ++edges[{from->position.x, from->position.y, from->position.z, to->position.x, to->position.y, to->position.z}];
+                    --edges[{to->position.x, to->position.y, to->position.z, from->position.x, from->position.y, from->position.z}];
+                }
+                walls += a.uv.x >= 2.0f;
+                for (const auto* v : {&a, &b, &c}) { // the hills as they are, and nothing above them; at the mouth the two meet
+                    const float over = v->position.y + 10.0f - t.heightAt({v->position.x / size.x + 0.5f, v->position.z / size.z + 0.5f}) * size.y;
+                    highest = std::max(highest, over);
+                    if (v->uv.x < 2.0f) ++hills, mouth += over < -1e-3f;
+                }
+            }
+            for (u32 z = 0; z < TerrainData::kChunk; ++z)
+                for (u32 x = 0; x < TerrainData::kChunk; ++x) {
+                    const auto p = [&](u32 i, u32 j) { const u32 px = cx * 64 + x + i, pz = cz * 64 + z + j; return math::vec3{(static_cast<float>(px) / 128.0f - 0.5f) * size.x, -10.0f + t.height(px, pz) * size.y, (static_cast<float>(pz) / 128.0f - 0.5f) * size.z}; };
+                    const auto both = [&](auto f) { f(p(0, 0), p(0, 1), p(1, 1)), f(p(0, 0), p(1, 1), p(1, 0)); };
+                    both([&](math::vec3 a, math::vec3 b, math::vec3 c) { add(flat, a, b, c); });
+                    if (squares.empty() || squares[z * 64 + x] == assets::TerrainSquare::Ground) both([&](math::vec3 a, math::vec3 b, math::vec3 c) { add(volume, a, b, c); });
+                }
+        }
+    usize loose = 0;
+    for (const auto& [e, n] : edges) {
+        if (n == 0) continue;
+        const auto whole = [](float a, float b) { return a == b && std::abs(a - std::round(a)) < 1e-4f; }; // squares are 1 wide
+        const auto on = [&](float x, float y, float z) { return std::abs(y + 10.0f - t.heightAt({x / size.x + 0.5f, z / size.z + 0.5f}) * size.y) < 1e-3f; };
+        if ((whole(e[0], e[3]) || whole(e[2], e[5])) && on(e[0], e[1], e[2]) && on(e[3], e[4], e[5])) continue;
+        if (++loose < 12) MESSAGE(n << " at " << e[0] << " " << e[1] << " " << e[2] << " to " << e[3] << " " << e[4] << " " << e[5]);
+    }
+    CHECK(loose == 0);
+    CHECK(cut > 20);
+    CHECK(walls > 500);
+    CHECK(highest < 1e-3f);
+    CHECK(hills > 100);
+    CHECK(mouth == 0);
+    const double dug = flat - volume;
+    CHECK(dug > 600.0); // a tunnel 8 wide, most of it in the hill
+    CHECK(dug < 2000.0);
+}
+
+TEST_CASE("terrain: caves, holes and eight layers are kept in its file, and older files read as they were (D-468)") {
+    TerrainData t = TerrainData::flat(1, 0.5f);
+    std::string error;
+    CHECK(assets::writeTerrain(t).substr(0, 7) == "AYTERR1"); // one that older ones can read
+    TerrainData all = hillWithCave();
+    assets::dab(all, {.kind = assets::TerrainBrush::Kind::Hole, .place = {0.8f, 0.2f}, .radius = 0.03f});
+    assets::dab(all, {.kind = assets::TerrainBrush::Kind::Paint, .place = {0.2f, 0.2f}, .radius = 0.1f, .amount = 1.0f, .layer = 6});
+    assets::dab(all, {.kind = assets::TerrainBrush::Kind::Plant, .place = {0.2f, 0.2f}, .radius = 0.1f, .amount = 1.0f, .layer = 1});
+    const std::string file = assets::writeTerrain(all);
+    CHECK(file.substr(0, 7) == "AYTERR2");
+    const auto back = assets::readTerrain(file, error);
+    REQUIRE(back);
+    CHECK(back->heights == all.heights);
+    CHECK(back->layers == all.layers);
+    CHECK(back->plants == all.plants);
+    CHECK(back->holes == all.holes);
+    CHECK(back->caves == all.caves);
+    CHECK(back->layerAt({0.2f, 0.2f}) == 6);
+    for (usize cutAt : {usize{10}, usize{18}, usize{60}, file.size() - 30}) CHECK(!assets::readTerrain(std::string_view(file).substr(0, cutAt), error));
+    std::string wrong = file;
+    wrong[17] = '\x7f'; // says it's much larger
+    CHECK(!assets::readTerrain(wrong, error));
+    // Closed and filled again, it's an old one.
+    assets::dab(all, {.kind = assets::TerrainBrush::Kind::Close, .place = {0.8f, 0.2f}, .radius = 0.1f});
+    CHECK(all.holes.empty());
+    for (int i = 0; i < 24; ++i) assets::dig(all, {.place = {0.3f + static_cast<float>(i) * 0.02f, 0.36f, 0.5f}, .radius = 12.0f, .fill = true}, 0.5f);
+    CHECK(all.caves.empty());
+    // More points: the same cave.
+    const TerrainData finer = assets::resized(hillWithCave(), 4);
+    CHECK(!finer.solidAt({0.5f, 0.5f}, 0.36f));
+    CHECK(finer.solidAt({0.5f, 0.5f}, 0.2f));
+    CHECK(finer.solidAt({0.5f, 0.7f}, 0.3f));
+}
+
+TEST_CASE("terrain: one can walk into a cave, and fall through a hole (D-468)") {
+    Project project;
+    TerrainData t = hillWithCave();
+    assets::dab(t, {.kind = Kind::Hole, .place = {0.8f, 0.2f}, .radius = 0.04f});
+    project.write(t);
+    scene::Scene s;
+    const scene::EntityId ground = s.create("Ground"), walker = s.create("Walker"), ball = s.create("Ball");
+    s.set(ground, scene::Terrain3D{.asset = "Ground.terrain", .size = {128, 128}, .height = 54, .depth = 10});
+    s.set(ground, scene::Collider3D{.shape = scene::ColliderShape3D::Terrain});
+    s.transform(ball).position = {0.3f * 128, 40, -0.3f * 128};
+    s.set(ball, scene::Collider3D{.shape = scene::ColliderShape3D::Sphere, .radius = 0.3f});
+    s.set(ball, scene::RigidBody3D{});
+    std::unique_ptr<scene::Physics3D> physics = scene::createPhysics3D();
+    scene::PhysicsSettings3D settings;
+    settings.assets = &project.database;
+    settings.interpolate = false;
+    physics->start(s, settings);
+    physics->syncActive(s);
+    const scene::Terrain3D& terrain = *s.get<scene::Terrain3D>(ground);
+    const math::mat4 world = s.worldMatrix(ground);
+    // Straight down all over it: the same ground for physics, the editor and scripts.
+    int open = 0;
+    for (float x = -60.3f; x < 60.0f; x += 1.7f)
+        for (float z = -60.1f; z < 60.0f; z += 3.1f) {
+            const vec3 from{x, 90, z};
+            const auto hit = physics->raycast(from, from - vec3{0, 200, 0}, {.ignore = ball});
+            const auto mine = scene::hitGround(world, terrain, t, from, {0, -1, 0}, nullptr);
+            CHECK(mine.has_value() == hit.has_value());
+            if (!hit) ++open;
+            else if (mine) CHECK(std::abs(from.y - *mine - hit->point.y) < 0.05f);
+        }
+    CHECK(open > 3); // the hole
+    // Into the cave: free from its mouth to its end, with a floor and a roof.
+    const float y = 0.36f * 64 - 10;
+    CHECK_FALSE(physics->raycast({-20, y, 0}, {10, y, 0}, {}));
+    const auto end = physics->raycast({0, y, 0}, {60, y, 0}, {}), roof = physics->raycast({8, y, 0}, {8, y + 20, 0}, {}), floor = physics->raycast({8, y, 0}, {8, y - 20, 0}, {});
+    REQUIRE(end);
+    REQUIRE(roof);
+    REQUIRE(floor);
+    CHECK(end->point.x < 20.0f);
+    CHECK(roof->normal.y < 0.0f);
+    CHECK(floor->normal.y > 0.0f);
+    CHECK(floor->point.y == doctest::Approx(y - 4).epsilon(0.3));
+    const auto said = scene::groundAt(world, terrain, t, {8, y, 0});
+    REQUIRE(said);
+    CHECK(std::abs(said->y - floor->point.y) < 0.3f);
+    CHECK(scene::groundAt(world, terrain, t, {8, 90, 0})->y == doctest::Approx(-10 + t.heightAt({8.0f / 128 + 0.5f, 0.5f}) * 64)); // from above, the hill
+    CHECK_FALSE(scene::groundAt(world, terrain, t, {0.3f * 128, 40, -0.3f * 128}));
+    // Walkers find it too.
+    usize inside = 0;
+    const std::vector<vec3> standing = physics->standingTriangles(s);
+    for (const vec3& p : standing) inside += std::abs(p.x - 8) < 3 && std::abs(p.z) < 3 && std::abs(p.y - floor->point.y) < 2;
+    CHECK(inside > 10);
+    (void)walker;
+    for (int i = 0; i < 240; ++i) {
+        physics->syncActive(s);
+        physics->step(s, 1.0f / 60.0f);
+    }
+    CHECK(s.transform(ball).position.y < -20.0f);
+
+    scripting::ScriptSystem lua;
+    lua.init(s, nullptr, nullptr, {});
+    lua.setAssets(&project.database);
+    CHECK(lua.execute(std::format("scene.find('Ground'):terrain_layer(vec(8, {}, 0))", floor->point.y)).text == "Rock");
+    CHECK(lua.execute("scene.find('Ground'):terrain_layer(vec(8, 60, 0))").text == "Grass");
 }

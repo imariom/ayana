@@ -57,8 +57,9 @@ def same(a: str, b: str) -> bool:
         return pixels(x) == pixels(y)
     if a.endswith(".wav"):
         return sounds_close(x, y)
-    if a.endswith(".terrain"):  # what it is, how large, and its unpacked heights and layers
-        return x[:12] == y[:12] and zlib.decompress(x[12:]) == zlib.decompress(y[12:])
+    if a.endswith(".terrain"):  # what it is, how large, and its unpacked heights, layers and caves
+        head = 20 if x.startswith(b"AYTERR2") else 12
+        return x[:head] == y[:head] and zlib.decompress(x[head:]) == zlib.decompress(y[head:])
     if b"\0" in x or b"\0" in y:  # any other binary file
         return False
     return numbers_close(x.replace(b"\r\n", b"\n"), y.replace(b"\r\n", b"\n"))

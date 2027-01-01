@@ -1,4 +1,4 @@
--- The camera behind the explorer, never under the ground.
+-- The camera behind the explorer, never under the ground, and nearer where a cave's wall would be between them.
 properties = { back = 7.5, up = 3 }
 
 local who, ground, turn
@@ -14,6 +14,9 @@ function on_late_update(self, dt)
     local at = who.position - turn * properties.back + vec(0, properties.up, 0)
     local floor = ground:terrain_point(at)
     if floor and at.y < floor.y + 1.2 then at = vec(at.x, floor.y + 1.2, at.z) end
-    self.position = self.position + (at - self.position) * math.min(1, dt * 4)
+    local head = who.position + vec(0, 1.6, 0)
+    local wall = physics.raycast_3d(head, at, who)
+    if wall then at = head + (wall.point - head) * 0.85 end
+    self.position = self.position + (at - self.position) * math.min(1, dt * if wall then 9 else 4)
     self:look_at(who.position + vec(0, 1.9, 0) + turn * 2)
 end

@@ -181,9 +181,12 @@ std::vector<PackSource> importedAssets(const assets::AssetDatabase& database, co
 std::vector<render::Style> stylesUsed(const assets::AssetDatabase& database) {
     using Type = assets::AssetType;
     std::set<std::string_view> used;
-    bool terrain = false; // a landscape is drawn with one of its own (D-367)
+    bool terrain = false, eight = false; // a landscape is drawn with one of its own (D-367), and one with more than four layers, or caves, perhaps with another (D-468)
     for (const assets::AssetInfo* a : database.all()) {
-        if (a->type == Type::Terrain) terrain = true;
+        if (a->type == Type::Terrain) {
+            terrain = true;
+            eight = eight || readTextFile(database.absolutePath(a->path)).value_or(std::string()).starts_with("AYTERR2");
+        }
         if (a->type == Type::Terrain || a->type == Type::Folder || a->type == Type::Texture || a->type == Type::Model || a->type == Type::Audio || a->type == Type::Font || a->type == Type::Sky || a->type == Type::NavMesh) continue;
         const std::string text = readTextFile(database.absolutePath(a->path)).value_or(std::string());
         constexpr std::string_view kStart = "engine:";
@@ -200,6 +203,7 @@ std::vector<render::Style> stylesUsed(const assets::AssetDatabase& database) {
     for (const render::Style& s : render::styles())
         if (used.contains(s.path)) out.push_back(s);
     if (terrain) out.push_back(render::terrainStyle());
+    if (eight) out.push_back(render::terrainStyle(true));
     return out;
 }
 

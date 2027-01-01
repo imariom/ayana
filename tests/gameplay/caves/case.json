@@ -1,0 +1,11 @@
+{
+  "about": "A terrain with a cave and a hole, asked by scripts (TODO 9.16, D-468): the floor inside, the hill above, nothing in a hole, what the walls are and another layer for them, and what rays meet.",
+  "seconds": 3,
+  "watch": [
+    "=scene.find('Ground').Terrain3D.caveWalls"
+  ],
+  "expect": {
+    "exit": "quit"
+  },
+  "script": "Driver"
+}

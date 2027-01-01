@@ -463,10 +463,11 @@ std::string entity_pixel_at(Context& ctx, EntityId e, math::vec2 point);
 /// or switched off. An error when it has no Light or Light 2D.
 AYANA_FUNCTION(Group = Entity, Method = light_at)
 float entity_light_at(Context& ctx, EntityId e, math::vec3 point);
-/// The place on its Terrain's ground straight above or below a point in the world; none beside the terrain.
+/// The place on its Terrain's ground straight above or below a point in the world: for a point in a cave, its floor. None beside the
+/// terrain or in a hole.
 AYANA_FUNCTION(Group = Entity, Method = terrain_point)
 std::optional<math::vec3> entity_terrain_point(Context& ctx, EntityId e, math::vec3 point);
-/// What its Terrain's ground is mostly painted with there: a layer's name, "Grass". Empty beside the terrain.
+/// What its Terrain's ground is mostly painted with there: a layer's name, "Grass". In a cave, its walls' layer. Empty beside the terrain.
 AYANA_FUNCTION(Group = Entity, Method = terrain_layer)
 std::string entity_terrain_layer(Context& ctx, EntityId e, math::vec3 point);
 /// Draws its sprite or mesh with another material: a file ("Materials/ice.material"), one of the engine's styles ("engine:Outline",

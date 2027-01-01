@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the Highland sample (TODO 5.16, D-367): a landscape. The explorer from The Lost Gate walks a trail around a lake between mountains, on one Terrain
-whose grass, rock, snow and gravel are painted on it. Their steps sound like what they walk on, and the camera stays above the ground.
+whose eight layers, grass, rock, snow, gravel, sand, moss, scree and heather, are painted on it. A side path leads into a cave in the hillside (TODO 9.16, D-468). Their steps sound like what they walk on, and the camera stays above the ground.
 
     python tools/samples/gen_highland.py
 
@@ -27,6 +27,11 @@ POINTS = CHUNKS * 64 + 1
 
 # The trail: a round, wide of the lake.
 TRAIL = [(46, 4), (44, 20), (35, 34), (20, 45), (3, 50), (-15, 47), (-30, 38), (-41, 24), (-47, 7), (-46, -11), (-38, -28), (-25, -41), (-8, -48), (10, -47), (26, -39), (38, -26), (45, -11)]
+
+# The cave: a path from the trail to the foot of the steepest hill, a passage, and a chamber. Where its middle is, how high its floor is there, how wide it is.
+SPUR = [(35, 34), (44, 38), (50, 42)]
+CAVE = [(49, 41.5, 4.7, 2.9), (56, 47.5, 5.1, 2.7), (61, 53, 5.6, 2.5), (64, 60, 6.1, 2.8), (70, 64, 6.4, 6.2), (75, 63, 6.3, 5.6)]
+INTO_CAVE = SPUR + [c[:2] for c in CAVE[1:]] + [(69, 67)] + [c[:2] for c in CAVE[3:0:-1]] + SPUR[::-1]
 
 
 def tiled(seed, cells, stretch=1):
@@ -70,8 +75,18 @@ def from_trail(x, z):
     return math.sqrt(best), where
 
 
+def from_line(x, z, line):
+    best = 1e9
+    for (ax, az), (bx, bz) in zip(line, line[1:]):
+        dx, dz = bx - ax, bz - az
+        s = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)))
+        ex, ez = x - ax - dx * s, z - az - dz * s
+        best = min(best, ex * ex + ez * ez)
+    return math.sqrt(best)
+
+
 def valley():
-    """Heights in units, and each point's weights: grass, rock, snow, gravel."""
+    """Heights in units, and each point's weights, in the order of LAYERS."""
     octaves = [tiled(100 + i, 5 * 2 ** i) for i in range(6)]
 
     def wild(x, z):
@@ -101,8 +116,8 @@ def valley():
                 flat = mix(level[k % len(level)], level[(k + 1) % len(level)], along * along * (3 - 2 * along))
                 h = mix(flat, h, step(1.6, 8, d))
             heights.append(h)
-            near.append(d)
-    patchy, spots = tiled(7, 23), tiled(8, 61)
+            near.append(min(d, from_line(x, z, SPUR) if 30 < x < 60 and 30 < z < 60 else 99.0))
+    patchy, spots, wide = tiled(7, 23), tiled(8, 61), tiled(9, 9)
     layers = []
     for j in range(POINTS):
         for i in range(POINTS):
@@ -113,11 +128,16 @@ def valley():
             u, v = i / POINTS, j / POINTS
             uneven = patchy(u, v) - 0.5 + (spots(u, v) - 0.5) * 0.6
             steep = math.sqrt(dx * dx + dz * dz)
+            large = wide(u, v) - 0.5
             rock = step(0.55, 0.85, steep + uneven * 0.3)
             snow = step(27, 35, h + uneven * 16) * (1 - step(1.1, 1.5, steep))
-            gravel = max(1 - step(0.9, 2.1, near[j * POINTS + i] + uneven * 0.9), 1 - step(0.2, 1.1, h + uneven * 0.8))
-            left, out = 1.0, [0.0] * 4
-            for layer, much in ((3, gravel), (2, snow), (1, rock), (0, 1.0)):
+            gravel = 1 - step(0.9, 2.1, near[j * POINTS + i] + uneven * 0.9)
+            sand = 1 - step(0.7, 1.5, h + uneven * 0.8)
+            scree = step(0.38, 0.52, steep + uneven * 0.2) * step(6, 10, h + uneven * 4) * 0.9  # stones below the cliffs
+            moss = step(0.1, 0.5, (-dx - dz) * 0.5 + uneven * 0.5 + large) * step(0.3, 0.5, steep) * (1 - step(14, 24, h)) * 0.85  # on the sides that the sun doesn't reach
+            heather = step(0.12, 0.3, large + uneven * 0.25) * step(3.5, 6, h)
+            left, out = 1.0, [0.0] * 8
+            for layer, much in ((3, gravel), (4, sand), (2, snow), (5, moss), (1, rock), (6, scree), (7, heather), (0, 1.0)):
                 out[layer] = left * much
                 left -= out[layer]
             whole = [int(w * 255 + 0.5) for w in out]
@@ -126,15 +146,47 @@ def valley():
     return heights, layers
 
 
-def terrain_file(heights, layers) -> bytes:
+def cave():
+    """Blocks of 16 x 16 x 16 points, by x, height and z: how far each is outside the cave, in steps of a unit, 128 at its wall."""
+    bumps, dents = tiled(31, 40), tiled(32, 90)
+    blocks = {}
+    for x in range(160, 216):
+        for z in range(152, 208):
+            wx, wz = x - SIDE / 2, z - SIDE / 2
+            flat = []
+            for (ax, az, af, ar), (bx, bz, bf, br) in zip(CAVE, CAVE[1:]):
+                dx, dz = bx - ax, bz - az
+                s = max(0.0, min(1.0, ((wx - ax) * dx + (wz - az) * dz) / (dx * dx + dz * dz)))
+                ex, ez = wx - ax - dx * s, wz - az - dz * s
+                flat.append((ex * ex + ez * ez, mix(af, bf, s), mix(ar, br, s)))
+            if min(math.sqrt(d) - r for d, _, r in flat) > 4:
+                continue
+            for y in range(16, 48):
+                up = y - DOWN
+                uneven = (bumps((x + y * 0.7) / 256, (z + y * 0.4) / 256) - 0.5) * 1.6 + (dents((x - y * 0.5) / 256, (z + y) / 256) - 0.5) * 0.8
+                best = 9.0
+                for d, floor, r in flat:
+                    h = up - floor - r * 0.45
+                    best = min(best, max(math.sqrt(d + h * h) - r + uneven, floor - up + uneven * 0.12))
+                byte = max(0, min(255, int(128 + best * 63.5 + 0.5)))
+                if byte < 255:
+                    block = blocks.setdefault((x // 16, y // 16, z // 16), bytearray(b"\xff" * 4096))
+                    block[(y % 16) * 256 + (z % 16) * 16 + x % 16] = byte
+    return blocks
+
+
+def terrain_file(heights, layers, blocks=None) -> bytes:
     """As engine/assets/src/Terrain.cpp writes it."""
     steps, before = [], 0
     for h in heights:
         v = max(0, min(65535, int((h + DOWN) / (UP + DOWN) * 65535 + 0.5)))
         steps.append((v - before) & 0xFFFF)
         before = v
-    planes = bytes(s & 0xFF for s in steps) + bytes(s >> 8 for s in steps) + b"".join(bytes(w[k] for w in layers) for k in range(4))
-    return b"AYTERR1\n" + struct.pack("<I", CHUNKS) + zlib.compress(planes, 9)
+    plain = bytes(s & 0xFF for s in steps) + bytes(s >> 8 for s in steps) + b"".join(bytes(w[k] for w in layers) for k in range(len(layers[0])))
+    if blocks is None:  # four layers and no cave (Caravan, Dust Relay): as such files always were
+        return b"AYTERR1\n" + struct.pack("<I", CHUNKS) + zlib.compress(plain, 9)
+    plain += struct.pack("<II", int(UP + DOWN), len(blocks)) + b"".join(struct.pack("<HHH", *at) + bytes(blocks[at]) for at in sorted(blocks))
+    return b"AYTERR2\n" + struct.pack("<III", CHUNKS, 1 | 8, len(plain)) + zlib.compress(plain, 9)
 
 
 def height_at(heights, x, z):
@@ -205,18 +257,57 @@ def pictures():
             if k > 0 and 0.3 + k * 0.7 > s:
                 s, tone = 0.3 + k * 0.7, 0.35 + light * 0.6
         return shade((0.24, 0.19, 0.14), (0.68, 0.61, 0.52), tone * 0.7 + s * 0.3), s
+
+    def sand(u, v):
+        ripple = v * 26 + a(u, v) * 2.4 + b(u, v) * 0.3
+        ripple -= int(ripple)
+        s = (4 * ripple * (1 - ripple)) * 0.55 + d(u, v) * 0.3 + b(u, v) * 0.15
+        return shade((0.5, 0.42, 0.29), (0.82, 0.74, 0.57), s), s
+
+    def moss(u, v):
+        s = f(u, v) * 0.35 + b(u, v) * 0.35 + d(u, v) * 0.3
+        bare = step(0.62, 0.8, h(u, v) * 0.5 + f(u, v) * 0.5)
+        return shade(shade((0.09, 0.14, 0.03), (0.34, 0.43, 0.12), s), shade((0.2, 0.19, 0.18), (0.5, 0.48, 0.45), s), bare * 0.8), s * (1 - bare * 0.5)
+    pieces = [(rng.random(), rng.random(), rng.uniform(0.02, 0.055), rng.random(), rng.uniform(-0.6, 0.6)) for _ in range(330)]
+    boxes = {}
+    for n, (x, y, *_) in enumerate(pieces):
+        for i in range(-1, 2):
+            for j in range(-1, 2):
+                boxes.setdefault(((int(x * 12) + i) % 12, (int(y * 12) + j) % 12), []).append(n)
+
+    def scree(u, v):
+        s, tone = 0.2 * d(u, v), 0.2
+        for n in boxes.get((int(u * 12), int(v * 12)), ()):
+            x, y, r, light, slant = pieces[n]
+            dx, dy = u - x, v - y
+            dx, dy = dx - int(dx * 2), dy - int(dy * 2)
+            dx, dy = dx + dy * slant, dy - dx * slant  # a stone with corners
+            k = 1 - max(abs(dx), abs(dy) * 1.5, (abs(dx) + abs(dy) * 1.5) * 0.72) / r
+            top = 0.3 + light * 0.45 + min(k * 3, 1) * 0.2 + dx / r * 0.08
+            if k > 0 and top > s:
+                s, tone = top, 0.3 + light * 0.6
+        return shade((0.19, 0.18, 0.18), (0.6, 0.58, 0.55), tone * 0.7 + s * 0.3), s
+
+    def heather(u, v):
+        s = c(u, v) * 0.3 + b(u, v) * 0.4 + d(u, v) * 0.3
+        bloom = step(0.5, 0.68, f(u, v) * 0.5 + h(u, v) * 0.5)
+        return shade(shade((0.13, 0.13, 0.06), (0.36, 0.34, 0.17), s), shade((0.26, 0.11, 0.22), (0.56, 0.32, 0.48), s), bloom * 0.75), s
+    picture("sand", sand, 0.6)
+    picture("moss", moss, 1.0)
+    picture("scree", scree, 1.5)
+    picture("heather", heather, 1.0)
     picture("grass", grass, 1.0)
     picture("rock", rock, 1.8)
     picture("snow", snow, 0.8)
     picture("gravel", gravel, 1.4)
 
 
-WALK = """-- Walks the trail by itself, and once a round through the grass beside it, until you take over with WASD or the arrows. The steps ask the ground what they're on.
+WALK = """-- Walks the trail by itself, once a round through the grass beside it and into the cave, until you take over with WASD or the arrows. The steps ask the ground what they're on.
 properties = { speed = 3.2 }
 
 local trail = { %s }
-local tone = { Grass = 0.75, Rock = 1.25, Snow = 0.55, Gravel = 1 }
-local at, step, mine, ground, on, seen, view = 2, 0, false, nil, "", nil, nil -- it starts at the first
+local tone = { Grass = 0.75, Rock = 1.25, Snow = 0.55, Gravel = 1, Sand = 0.6, Moss = 0.65, Scree = 1.15, Heather = 0.7 }
+local at, step, mine, ground, on, seen, view, under = 2, 0, false, nil, "", nil, nil, false -- it starts at the first
 
 function on_start(self)
     ground, view = scene.find("Valley"), scene.find("Main Camera")
@@ -255,6 +346,11 @@ function on_update(self, dt)
     step = step - dt
     if step > 0 then return end
     step = 0.36
+    local roof = physics.raycast_3d(self.position + vec(0, 1.5, 0), self.position + vec(0, 60, 0), self) ~= nil
+    if roof ~= under then
+        print(if roof then "Into the cave" else "Out of the cave")
+        under = roof
+    end
     on = ground:terrain_layer(self.position)
     if on ~= seen then
         print("On " .. on)
@@ -265,7 +361,7 @@ function on_update(self, dt)
 end
 """
 
-FOLLOW = """-- The camera behind the explorer, never under the ground.
+FOLLOW = """-- The camera behind the explorer, never under the ground, and nearer where a cave's wall would be between them.
 properties = { back = 7.5, up = 3 }
 
 local who, ground, turn
@@ -281,25 +377,40 @@ function on_late_update(self, dt)
     local at = who.position - turn * properties.back + vec(0, properties.up, 0)
     local floor = ground:terrain_point(at)
     if floor and at.y < floor.y + 1.2 then at = vec(at.x, floor.y + 1.2, at.z) end
-    self.position = self.position + (at - self.position) * math.min(1, dt * 4)
+    local head = who.position + vec(0, 1.6, 0)
+    local wall = physics.raycast_3d(head, at, who)
+    if wall then at = head + (wall.point - head) * 0.85 end
+    self.position = self.position + (at - self.position) * math.min(1, dt * if wall then 9 else 4)
     self:look_at(who.position + vec(0, 1.9, 0) + turn * 2)
 end
 """
 
-LAYERS = (("Grass", "grass", 5, 0.95), ("Rock", "rock", 9, 0.8), ("Snow", "snow", 8, 0.55), ("Gravel", "gravel", 3, 0.9))
+LAYERS = (("Grass", "grass", 5, 0.95), ("Rock", "rock", 9, 0.8), ("Snow", "snow", 8, 0.55), ("Gravel", "gravel", 3, 0.9),
+          ("Sand", "sand", 4, 0.9), ("Moss", "moss", 5, 0.95), ("Scree", "scree", 6, 0.85), ("Heather", "heather", 5, 0.95))
 
 
 # What grows there (D-368): name, shape, color, tip color, layer, to a square unit, height, variation, how far it's drawn, whether it leans with the ground.
 PLANTS = (("Grass", "Grass", (0.24, 0.4, 0.1), (0.52, 0.66, 0.22), "Grass", 8, 0.42, 0.5, 90, 1),
           ("Tall Grass", "Grass", (0.33, 0.42, 0.14), (0.78, 0.72, 0.36), "Grass", 0.35, 0.8, 0.4, 85, 0),
           ("Daisies", "Flower", (0.26, 0.42, 0.14), (0.97, 0.96, 0.9), "Grass", 0.4, 0.4, 0.3, 60, 0),
-          ("Poppies", "Flower", (0.26, 0.42, 0.14), (0.86, 0.16, 0.09), "Grass", 0.16, 0.5, 0.3, 60, 0))
+          ("Heather", "Flower", (0.2, 0.24, 0.1), (0.62, 0.27, 0.52), "Heather", 5, 0.4, 0.4, 70, 1))
 
 
 def foliage() -> str:
     kinds = " ".join(f'{{ name "{n}" shape {shape} color {vec(*c)} tipColor {vec(*t)} growsOn "{on}" density {num(d)} size {num(h)} variation {num(v)} distance {num(far)}{" leans true" if leans else ""} }}'
                      for n, shape, c, t, on, d, h, v, far, leans in PLANTS)
     return f"  Foliage {{ kinds [ {kinds} ] wind (4 0 1.5) gusts 0.6 }}"
+
+
+def lanterns():
+    """On posts along the cave's walls, each with its light."""
+    out = []
+    for n, (x, z, floor, far, bright) in enumerate(((57.2, 51.6, 5.3, 13, 9), (65.4, 57.6, 6.1, 15, 11), (72.5, 59.6, 6.4, 20, 20), (71, 68.4, 6.4, 18, 16))):
+        out.append(entity(f"Lantern {n}", f"  MeshRenderer {{ mesh Sphere materialAsset {asset('Materials/flame.material')} castShadows false }}",
+                          f"  Light {{ kind Point color (1 0.62 0.3) intensity {num(bright)} range {num(far)} }}", pos=(x, floor + 1.35, z), scale=(0.24, 0.3, 0.24)))
+        for part, mesh, up, size in (("Post", "Cylinder", 0.55, (0.09, 1.3, 0.09)), ("Roof", "Cone", 1.6, (0.38, 0.2, 0.38)), ("Plate", "Cylinder", 1.19, (0.3, 0.05, 0.3))):
+            out.append(entity(f"Lantern {n} {part}", f"  MeshRenderer {{ mesh {mesh} material {{ baseColor (0.07 0.05 0.04) roughness 0.8 metallic 0 }} castShadows false }}", pos=(x, floor + up, z), scale=size))
+    return out
 
 
 def scene(heights, layers) -> str:
@@ -315,6 +426,7 @@ def scene(heights, layers) -> str:
                "  Collider3D { shape Capsule radius 0.27 height 1.3 offset (0 0.65 0) friction 0 }", "  CharacterController3D { maxSlope 48 }",
                f"  AudioSource {{ clip {asset('Sounds/step.wav')} volume 0.5 space Position3D nearDistance 6 farDistance 40 playOnStart false }}", script("walk"),
                pos=(start[0], y + 0.1, start[1])),
+        *lanterns(),
         entity("Lake", "  Water3D { size (100 100) resolution 64 material { baseColor (0.05 0.16 0.2) roughness 0.04 metallic 0 } opacity 0.86 }", pos=(0, 0, 0)),
         entity("Sun", "  Light { color (1 0.9 0.74) intensity 3.2 shadowDistance 130 }", rot=aim((-0.45, -0.75, 0.5))),
         entity("Sky", "  Environment3D { skyTop (0.16 0.36 0.68) skyHorizon (0.7 0.79 0.87) clouds 0.42 ambientSky (0.42 0.52 0.68) ambientGround (0.26 0.25 0.2) ambientStrength 0.9 fogColor (0.68 0.77 0.87) fogDensity 0.0022 sunGlow 0.6 }"),
@@ -327,7 +439,7 @@ def scene(heights, layers) -> str:
     while n < 80:  # pines on the grass, clear of the trail
         x, z = rng.uniform(-88, 88), rng.uniform(-88, 88)
         i, j = int((x / SIDE + 0.5) * (POINTS - 1)), int((z / SIDE + 0.5) * (POINTS - 1))
-        if layers[j * POINTS + i][0] < 200 or from_trail(x, z)[0] < 4:
+        if layers[j * POINTS + i][0] < 200 or from_trail(x, z)[0] < 4 or from_line(x, z, SPUR + [(58, 50), (66, 60)]) < 5 or from_line(x, z, [TRAIL[1], (52, 30), TRAIL[2]]) < 5:
             continue
         tall, green, floor = rng.uniform(3.5, 7), rng.uniform(0.8, 1.25), height_at(heights, x, z)
         parts = [("Trunk", "Cylinder", 0.12, (0.05, 0.24, 0.05), (0.2, 0.13, 0.08))] + [
@@ -344,8 +456,9 @@ def main() -> None:
     heights, layers = valley()
     pictures()
     files = {
-        "Terrain/valley.terrain": terrain_file(heights, layers), "Scenes/Main.scene": scene(heights, layers), "Scripts/follow.lua": FOLLOW,
-        "Scripts/walk.lua": WALK % ", ".join(f"vec({x}, 0, {z})" for x, z in TRAIL[:2] + [(52, 30)] + TRAIL[2:]),
+        "Terrain/valley.terrain": terrain_file(heights, layers, cave()), "Scenes/Main.scene": scene(heights, layers), "Scripts/follow.lua": FOLLOW,
+        "Scripts/walk.lua": WALK % ", ".join(f"vec({x}, 0, {z})" for x, z in TRAIL[:2] + [(52, 30)] + INTO_CAVE + TRAIL[3:]),
+        "Materials/flame.material": "base_color = 1 0.66 0.3\nroughness = 0.6\nemissive = 1 0.5 0.16\nemissive_strength = 5\n",
         "Sounds/step.wav": t.rush(6, 0.16, 0.06, 0.45, lambda at: min(1, at * 20) * (1 - at) ** 3),
     }
     for font in ("Inter-Regular.ttf", "Inter-OFL.txt"):

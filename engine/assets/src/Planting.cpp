@@ -60,7 +60,7 @@ std::vector<Plant> growPlants(const TerrainData& t, vec3 size, float lowest, std
                     const float painted = between(t, place, [&](usize i) { return static_cast<float>(t.plants[i][k]); });
                     amount = painted <= 128.0f ? grows * painted / 128.0f : std::lerp(grows, 1.0f, (painted - 128.0f) / 127.0f);
                 }
-                if (luck >= amount * often) continue;
+                if (luck >= amount * often || t.openAt(place)) continue;
                 const float east = (t.heightAt({place.x + step, place.y}) - t.heightAt({place.x - step, place.y})) * size.y / (2.0f * step * size.x);
                 const float south = (t.heightAt({place.x, place.y + step}) - t.heightAt({place.x, place.y - step})) * size.y / (2.0f * step * size.z);
                 const vec3 up = normalize(vec3{-east, 1.0f, -south});

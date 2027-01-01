@@ -31,11 +31,15 @@ struct TerrainLook {
     };
     std::array<Layer, assets::TerrainData::kLayers> layers;
     float soft = 0.5f, uneven = 0.12f;
+    u32 walls = 1; // the layer that caves show
     bool operator==(const TerrainLook&) const = default;
 };
 
-// One chunk's mesh, with its simpler versions. Skirts hang from its sides, so that no gap shows beside a simpler neighbor.
+// One chunk's mesh, with its simpler versions. Skirts hang from its sides, so that no gap shows beside a simpler neighbor. Without the squares
+// that are open or belong to a cave (D-468), and then without simpler versions.
 MeshData terrainChunk(const assets::TerrainData& t, const TerrainShape& shape, u32 cx, u32 cz);
+// And its caves: in as many pieces as 16-bit numbers need. None without caves.
+std::vector<MeshData> terrainCaves(const assets::TerrainData& t, const TerrainShape& shape, u32 cx, u32 cz);
 
 // What grows on a landscape (D-368).
 struct GrownPlants {
@@ -61,8 +65,10 @@ struct CachedTerrain {
     TerrainShape shape;
     TerrainLook look;
     std::vector<Chunk> chunks; // row by row
+    std::vector<std::vector<Chunk>> caves; // of each chunk
     GpuMaterial material;
     rhi::TextureHandle layers;
+    bool eight = false;   // more than four of its layers were painted, or its caves show one of the last four
     bool painted = false; // its layers' texture is as they are
     u64 used = 0;
 };
@@ -86,6 +92,7 @@ public:
 
 private:
     void forget(CachedTerrain& t);
+    void make(CachedTerrain& t, usize chunk);
     rhi::Device* m_device = nullptr;
     const assets::AssetDatabase* m_database = nullptr;
     MaterialCache* m_materials = nullptr;

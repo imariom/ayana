@@ -155,8 +155,8 @@ public:
     u32 customBlock(const GpuMaterial& material, const std::vector<MaterialSetting>* values, math::vec2 textureSize = {});
     // The bindings of a project's shader (custom.slangh): the numbers, its textures and their sampler.
     static constexpr u32 kFirstCustomBinding = 6;
-    static std::array<rhi::DescriptorBinding, 6> customBindings();
-    std::array<rhi::DescriptorWrite, 6> customWrites(const std::array<rhi::TextureHandle, ShaderAsset::kMaxTextures>& textures) const;
+    static std::array<rhi::DescriptorBinding, ShaderAsset::kMaxTextures + 2> customBindings();
+    std::array<rhi::DescriptorWrite, ShaderAsset::kMaxTextures + 2> customWrites(const std::array<rhi::TextureHandle, ShaderAsset::kMaxTextures>& textures) const;
     rhi::SamplerHandle repeat; // smooth
 
     void createRing(StorageRing& ring, u32 perFrame);

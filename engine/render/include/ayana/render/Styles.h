@@ -16,7 +16,8 @@ struct Style {
 };
 std::span<const Style> styles();
 const Style* findStyle(std::string_view path); // null: not one
-// What a Terrain is drawn with (D-367), "engine:Terrain": findStyle() knows it too, but nobody picks it, so it isn't among styles().
-const Style& terrainStyle();
+// What a Terrain is drawn with (D-367), "engine:Terrain", and one on which more than four layers were painted (D-468), "engine:Terrain Eight", which takes
+// longer. findStyle() knows them too, but nobody picks them, so they aren't among styles().
+const Style& terrainStyle(bool eight = false);
 
 } // namespace ayana::render

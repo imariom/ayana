@@ -176,8 +176,8 @@ The base class of C# gameplay scripts. Public fields of type float, double, int,
 | `StopTimeline()` | `void` | Stops the object's Timeline where it is, with its sounds. The game's own camera shows again. |
 | `StopWalking()` | `void` | Stops the object's walk where it is. |
 | `Terrain(int x, int y, string? layer = null)` | `string` | The terrain of the tile at cell (x, y), by the name it has in the tileset, or "" for none. |
-| `TerrainLayer(Vector3 point)` | `string` | What its Terrain's ground is mostly painted with there: a layer's name, "Grass". Empty beside the terrain. |
-| `TerrainPoint(Vector3 point)` | `Vector3?` | The place on its Terrain's ground straight above or below a point in the world; none beside the terrain. |
+| `TerrainLayer(Vector3 point)` | `string` | What its Terrain's ground is mostly painted with there: a layer's name, "Grass". In a cave, its walls' layer. Empty beside the terrain. |
+| `TerrainPoint(Vector3 point)` | `Vector3?` | The place on its Terrain's ground straight above or below a point in the world: for a point in a cave, its floor. None beside the terrain or in a hole. |
 | `Tile(int x, int y, string? layer = null)` | `int` | The tile at cell (x, y) of the object's Tilemap (an index into its tileset, row by row from the top left), or -1 for none. `layer`: a layer's name; the first layer without one. |
 | `TileCount(string? layer = null)` | `int` | How many cells of a layer have a tile. |
 | `TimelinePlaying()` | `bool` | Whether the object's Timeline is playing. |
@@ -1674,7 +1674,7 @@ Sprite mesh deformation (TODO 4.24, D-299): a mesh made from the outline of the 
 
 ### Terrain3D
 
-A landscape's ground (TODO 5.16, D-367): hills shaped with brushes, and up to four layers painted on them. Its middle is where the object is.
+A landscape's ground (TODO 5.16, D-367): hills shaped with brushes, and up to eight layers painted on them. Its middle is where the object is.
 
 | Property | Type | Access | Description |
 |---|---|---|---|
@@ -1685,6 +1685,7 @@ A landscape's ground (TODO 5.16, D-367): hills shaped with brushes, and up to fo
 | `Depth` | `float` | get, set |  |
 | `Blend` | `float` | get, set |  |
 | `Variation` | `float` | get, set |  |
+| `CaveWalls` | `string` | get, set |  |
 | `CastShadows` | `bool` | get, set |  |
 
 ### Tilemap

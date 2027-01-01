@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <set>
 
 #include <stb_image.h> // its zlib, which PNG files use too
 
@@ -13,7 +14,7 @@ namespace ayana::assets {
 using math::vec2;
 
 namespace {
-constexpr char kMagic[8] = {'A', 'Y', 'T', 'E', 'R', 'R', '1', '\n'};
+constexpr char kMagic[8] = {'A', 'Y', 'T', 'E', 'R', 'R', '1', '\n'}, kNewer[8] = {'A', 'Y', 'T', 'E', 'R', 'R', '2', '\n'};
 
 u16 packed(float h) { return static_cast<u16>(std::lround(std::clamp(h, 0.0f, 1.0f) * 65535.0f)); }
 float smooth(float t) { return t * t * (3.0f - 2.0f * t); }
@@ -64,7 +65,7 @@ TerrainData TerrainData::flat(u32 chunks, float height) {
     t.chunks = std::clamp(chunks, 1u, kMost);
     const usize n = static_cast<usize>(t.points()) * t.points();
     t.heights.assign(n, packed(height));
-    t.layers.assign(n, Weights{255, 0, 0, 0});
+    t.layers.assign(n, Weights{255});
     return t;
 }
 
@@ -101,15 +102,24 @@ TerrainArea dab(TerrainData& t, const TerrainBrush& b) {
         for (u32 z = area.z0; z < area.z1; ++z) std::copy_n(t.heights.begin() + static_cast<std::ptrdiff_t>(t.at(area.x0, z)), w, before.begin() + static_cast<std::ptrdiff_t>(static_cast<usize>(z - area.z0) * w));
     }
     if ((b.kind == Kind::Plant || b.kind == Kind::Clear) && t.plants.empty()) t.plants.assign(t.heights.size(), {128, 128, 128, 128});
+    const bool hole = b.kind == Kind::Hole || b.kind == Kind::Close;
+    if (b.kind == Kind::Hole && t.holes.empty()) t.holes.assign(t.heights.size(), 0);
+    if (b.kind == Kind::Close && t.holes.empty()) return {};
     const float hard = 1.0f - std::clamp(b.soft, 0.0f, 1.0f);
     for (u32 z = area.z0; z < area.z1; ++z)
         for (u32 x = area.x0; x < area.x1; ++x) {
             const float dx = (static_cast<float>(x) - cx) / r, dz = (static_cast<float>(z) - cz) / rz, away = std::sqrt(dx * dx + dz * dz);
             if (away >= 1.0f) continue;
             const float part = away <= hard ? 1.0f : smooth((1.0f - away) / (1.0f - hard));
+            if (hole) {
+                t.holes[t.at(x, z)] = b.kind == Kind::Hole ? 1 : 0;
+                continue;
+            }
             u16& h = t.heights[t.at(x, z)];
             const float now = static_cast<float>(h) / 65535.0f;
             switch (b.kind) {
+            case Kind::Hole:
+            case Kind::Close: break; // above
             case Kind::Raise: h = packed(now + b.amount * part); break;
             case Kind::Lower: h = packed(now - b.amount * part); break;
             case Kind::Flatten: h = packed(now + (b.goal - now) * std::clamp(b.amount * part, 0.0f, 1.0f)); break;
@@ -134,7 +144,7 @@ TerrainArea dab(TerrainData& t, const TerrainBrush& b) {
             }
             case Kind::Plant:
             case Kind::Clear: {
-                u8& mine = t.plants[t.at(x, z)][std::min<usize>(b.layer, TerrainData::kLayers - 1)];
+                u8& mine = t.plants[t.at(x, z)][std::min<usize>(b.layer, TerrainData::kPlants - 1)];
                 const float goal = b.kind == Kind::Plant ? 255.0f : 0.0f, is = static_cast<float>(mine), step = std::clamp(b.amount * part, 0.0f, 1.0f);
                 if (step <= 0.0f || is == goal) break;
                 const float to = is + (goal - is) * step;
@@ -143,6 +153,7 @@ TerrainArea dab(TerrainData& t, const TerrainBrush& b) {
             }
             }
         }
+    if (b.kind == Kind::Close && std::ranges::all_of(t.holes, [](u8 h) { return h == 0; })) t.holes.clear();
     return area;
 }
 
@@ -185,7 +196,7 @@ void layersByShape(TerrainData& t, float aspect) {
             const float steep = std::sqrt(dx * dx + dz * dz), up = (t.height(x, z) - low) / span, uneven = (noise(static_cast<float>(x) * 0.07f, static_cast<float>(z) * 0.07f, 4) - 0.5f) * 0.16f;
             const auto step = [](float a, float b, float v) { return smooth(std::clamp((v - a) / (b - a), 0.0f, 1.0f)); };
             const float rock = step(0.5f, 0.85f, steep + uneven), peak = step(0.68f, 0.8f, up + uneven), shore = 1.0f - step(0.05f, 0.12f, up + uneven * 0.4f);
-            TerrainData::Weights& w = t.layers[t.at(x, z)] = {255, 0, 0, 0};
+            TerrainData::Weights& w = t.layers[t.at(x, z)] = {255};
             if (shore > 0.0f) setLayer(w, 3, shore);
             if (peak > 0.0f) setLayer(w, 2, peak);
             if (rock > 0.0f) setLayer(w, 1, rock);
@@ -219,6 +230,7 @@ bool heightsFromPicture(TerrainData& t, std::string_view file) {
 TerrainData resized(const TerrainData& t, u32 chunks) {
     TerrainData out = TerrainData::flat(chunks, 0.0f);
     out.plants.resize(t.plants.empty() ? 0 : out.heights.size());
+    out.holes.resize(t.holes.empty() ? 0 : out.heights.size());
     const float most = static_cast<float>(out.points() - 1);
     for (u32 z = 0; z < out.points(); ++z)
         for (u32 x = 0; x < out.points(); ++x) {
@@ -228,60 +240,138 @@ TerrainData resized(const TerrainData& t, u32 chunks) {
             const usize from = t.at(static_cast<u32>(std::lround(place.x * last)), static_cast<u32>(std::lround(place.y * last)));
             out.layers[out.at(x, z)] = t.layers[from];
             if (!t.plants.empty()) out.plants[out.at(x, z)] = t.plants[from];
+            if (!t.holes.empty()) out.holes[out.at(x, z)] = t.holes[from];
         }
+    if (!t.caves.empty()) { // as many steps upwards for each along it
+        const float by = most / static_cast<float>(t.points() - 1), back = 1.0f / by;
+        out.caves.levels = std::max(static_cast<u32>(std::lround(static_cast<float>(t.caves.levels) * by)), 1u);
+        constexpr i32 kBlock = TerrainData::Caves::kBlock;
+        std::set<std::array<u16, 3>> near; // the blocks that the old ones reach into
+        for (const auto& [at, block] : t.caves.blocks) {
+            const auto first = [&](u16 b) { return std::max(static_cast<i32>(std::floor((static_cast<float>(b * kBlock) - 2.0f) * by)) / kBlock, 0); };
+            const auto last = [&](u16 b) { return static_cast<i32>(std::ceil((static_cast<float>((b + 1) * kBlock) + 2.0f) * by)) / kBlock; };
+            for (i32 x = first(at[0]); x <= last(at[0]); ++x)
+                for (i32 y = first(at[1]); y <= last(at[1]); ++y)
+                    for (i32 z = first(at[2]); z <= last(at[2]); ++z) near.insert({static_cast<u16>(x), static_cast<u16>(y), static_cast<u16>(z)});
+        }
+        for (const auto& at : near) {
+            TerrainData::Caves::Block block;
+            bool any = false;
+            for (usize i = 0; i < block.size(); ++i) {
+                const math::vec3 p{static_cast<float>(at[0] * kBlock + static_cast<i32>(i % kBlock)), static_cast<float>(at[1] * kBlock + static_cast<i32>(i / (kBlock * kBlock))), static_cast<float>(at[2] * kBlock + static_cast<i32>(i / kBlock % kBlock))};
+                block[i] = caveByte(t.caves.between(p * back) * by);
+                any |= block[i] < 255;
+            }
+            if (any) out.caves.blocks.emplace(at, block);
+        }
+    }
     return out;
 }
 
 // The magic, the chunks along a side, then packed with zlib: each height less the one before it, its low bytes and then its high ones, and the layers one after
-// the other; then the plants the same way, if any were painted. Neighbors are alike, so that packs well.
+// the other; then the plants the same way, if any were painted. Neighbors are alike, so that packs well. What only newer ones have (D-468) makes it a second
+// kind of file, with which parts it has and how large it is unpacked before those; one without them is written as it always was.
 std::string writeTerrain(const TerrainData& t) {
     const usize n = t.heights.size();
-    std::vector<u8> plain(n * (t.plants.size() == n ? 10 : 6));
+    const bool plants = t.plants.size() == n, holes = t.holes.size() == n && std::ranges::any_of(t.holes, [](u8 h) { return h != 0; });
+    const bool more = std::ranges::any_of(t.layers, [](const TerrainData::Weights& w) { return (w[4] | w[5] | w[6] | w[7]) != 0; });
+    const bool newer = more || holes || !t.caves.empty();
+    const usize layers = more ? TerrainData::kLayers : 4;
+    std::vector<u8> plain(n * 2);
     u16 before = 0;
     for (usize i = 0; i < n; ++i) {
         const u16 step = static_cast<u16>(t.heights[i] - before);
         before = t.heights[i];
         plain[i] = static_cast<u8>(step & 0xFF);
         plain[n + i] = static_cast<u8>(step >> 8);
-        for (usize l = 0; l < TerrainData::kLayers; ++l) plain[n * (2 + l) + i] = t.layers[i][l];
     }
-    if (plain.size() == n * 10)
-        for (usize i = 0; i < n; ++i)
-            for (usize l = 0; l < TerrainData::kLayers; ++l) plain[n * (6 + l) + i] = t.plants[i][l];
+    plain.reserve(n * (2 + layers + (plants ? 4 : 0) + (holes ? 1 : 0)) + 8 + t.caves.blocks.size() * (6 + sizeof(TerrainData::Caves::Block)));
+    for (usize l = 0; l < layers; ++l)
+        for (usize i = 0; i < n; ++i) plain.push_back(t.layers[i][l]);
+    for (usize l = 0; plants && l < TerrainData::kPlants; ++l)
+        for (usize i = 0; i < n; ++i) plain.push_back(t.plants[i][l]);
+    if (holes) plain.insert(plain.end(), t.holes.begin(), t.holes.end());
+    const auto number = [](auto& to, u32 v, int bytes) {
+        for (int k = 0; k < bytes; ++k) to.push_back(static_cast<typename std::remove_reference_t<decltype(to)>::value_type>(v >> (8 * k)));
+    };
+    if (!t.caves.empty()) {
+        number(plain, t.caves.levels, 4);
+        number(plain, static_cast<u32>(t.caves.blocks.size()), 4);
+        for (const auto& [at, block] : t.caves.blocks) {
+            for (const u16 c : at) number(plain, c, 2);
+            plain.insert(plain.end(), block.begin(), block.end());
+        }
+    }
     int size = 0;
     unsigned char* z = stbi_zlib_compress(plain.data(), static_cast<int>(plain.size()), &size, 6);
-    std::string out(kMagic, sizeof(kMagic));
-    for (int k = 0; k < 4; ++k) out.push_back(static_cast<char>(t.chunks >> (8 * k)));
+    std::string out(newer ? kNewer : kMagic, sizeof(kMagic));
+    number(out, t.chunks, 4);
+    if (newer) {
+        number(out, (more ? 1u : 0u) | (plants ? 2u : 0u) | (holes ? 4u : 0u) | (t.caves.empty() ? 0u : 8u), 4);
+        number(out, static_cast<u32>(plain.size()), 4);
+    }
     if (z) out.append(reinterpret_cast<const char*>(z), static_cast<usize>(size));
     std::free(z);
     return out;
 }
 
 std::optional<TerrainData> readTerrain(std::string_view file, std::string& error) {
-    constexpr usize kHead = sizeof(kMagic) + 4;
-    if (file.size() < kHead || std::memcmp(file.data(), kMagic, sizeof(kMagic)) != 0) return error = "it isn't a terrain file, or one of a newer Ayana", std::nullopt;
-    u32 chunks = 0;
-    for (usize k = 0; k < 4; ++k) chunks |= static_cast<u32>(static_cast<u8>(file[sizeof(kMagic) + k])) << (8 * k);
+    const bool newer = file.size() >= sizeof(kNewer) && std::memcmp(file.data(), kNewer, sizeof(kNewer)) == 0;
+    const usize head = sizeof(kMagic) + (newer ? 12 : 4);
+    if (file.size() < head || (!newer && std::memcmp(file.data(), kMagic, sizeof(kMagic)) != 0)) return error = "it isn't a terrain file, or one of a newer Ayana", std::nullopt;
+    const auto number = [](const auto* from, usize bytes) {
+        u32 v = 0;
+        for (usize k = 0; k < bytes; ++k) v |= static_cast<u32>(static_cast<u8>(from[k])) << (8 * k);
+        return v;
+    };
+    const u32 chunks = number(file.data() + sizeof(kMagic), 4);
     if (chunks == 0 || chunks > TerrainData::kMost) return error = "its size is out of range", std::nullopt;
     TerrainData t;
     t.chunks = chunks;
     const usize n = static_cast<usize>(t.points()) * t.points();
-    std::vector<u8> plain(n * 10);
-    const int size = stbi_zlib_decode_buffer(reinterpret_cast<char*>(plain.data()), static_cast<int>(plain.size()), file.data() + kHead, static_cast<int>(file.size() - kHead));
-    if (size != static_cast<int>(n * 6) && size != static_cast<int>(n * 10))
-        return error = "it's damaged", std::nullopt;
+    const auto damaged = [&] { return error = "it's damaged", std::nullopt; };
+    u32 parts = 0;
+    usize room = n * 10;
+    if (newer) {
+        parts = number(file.data() + sizeof(kMagic) + 4, 4);
+        room = number(file.data() + sizeof(kMagic) + 8, 4);
+        if (parts > 15) return error = "it isn't a terrain file, or one of a newer Ayana", std::nullopt;
+        if (room < n * 6 || room > 1u << 30) return damaged();
+    }
+    std::vector<u8> plain(room);
+    const int got = stbi_zlib_decode_buffer(reinterpret_cast<char*>(plain.data()), static_cast<int>(plain.size()), file.data() + head, static_cast<int>(file.size() - head));
+    if (newer ? got != static_cast<int>(room) : got != static_cast<int>(n * 6) && got != static_cast<int>(n * 10)) return damaged();
+    if (!newer && got == static_cast<int>(n * 10)) parts = 2;
+    const usize size = static_cast<usize>(got), layers = (parts & 1) ? TerrainData::kLayers : 4;
+    usize at = n * (2 + layers + ((parts & 2) ? 4 : 0) + ((parts & 4) ? 1 : 0));
+    if (size < at + ((parts & 8) ? 8 : 0)) return damaged();
     t.heights.resize(n);
     t.layers.resize(n);
     u16 before = 0;
     for (usize i = 0; i < n; ++i) {
         before = static_cast<u16>(before + (plain[i] | plain[n + i] << 8));
         t.heights[i] = before;
-        for (usize l = 0; l < TerrainData::kLayers; ++l) t.layers[i][l] = plain[n * (2 + l) + i];
+        for (usize l = 0; l < layers; ++l) t.layers[i][l] = plain[n * (2 + l) + i];
     }
-    if (size == static_cast<int>(n * 10)) {
+    const u8* next = plain.data() + n * (2 + layers);
+    if (parts & 2) {
         t.plants.resize(n);
         for (usize i = 0; i < n; ++i)
-            for (usize l = 0; l < TerrainData::kLayers; ++l) t.plants[i][l] = plain[n * (6 + l) + i];
+            for (usize l = 0; l < TerrainData::kPlants; ++l) t.plants[i][l] = next[n * l + i];
+        next += n * 4;
+    }
+    if (parts & 4) t.holes.assign(next, next + n);
+    if (parts & 8) {
+        constexpr usize kEach = 6 + sizeof(TerrainData::Caves::Block);
+        t.caves.levels = number(plain.data() + at, 4);
+        const usize count = number(plain.data() + at + 4, 4);
+        at += 8;
+        if (t.caves.levels == 0 || t.caves.levels > TerrainData::Caves::kMostLevels || size - at != count * kEach) return damaged();
+        for (usize i = 0; i < count; ++i, at += kEach) {
+            const u8* b = plain.data() + at;
+            const std::array<u16, 3> where{static_cast<u16>(number(b, 2)), static_cast<u16>(number(b + 2, 2)), static_cast<u16>(number(b + 4, 2))};
+            std::copy_n(b + 6, sizeof(TerrainData::Caves::Block), t.caves.blocks[where].begin());
+        }
     }
     return t;
 }

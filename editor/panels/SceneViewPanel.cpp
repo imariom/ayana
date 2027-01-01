@@ -82,6 +82,8 @@ std::vector<TaskTool> toolsForSelected(const EditorContext& ctx) {
             tools.push_back({.name = "ground.smooth", .icon = icons::kWaves, .tip = "Smooth the ground", .ground = Ground::Smooth});
             tools.push_back({.name = "ground.flatten", .icon = icons::kMinus, .tip = "Flatten the ground to the height where you start", .ground = Ground::Flatten});
             tools.push_back({.name = "ground.paint", .icon = icons::kPaintbrush, .tip = "Paint a layer on the ground", .ground = Ground::Paint});
+            tools.push_back({.name = "ground.hole", .icon = icons::kCircleDashed, .tip = "Cut a hole in the ground (Alt closes it)", .ground = Ground::Hole});
+            tools.push_back({.name = "ground.cave", .icon = icons::kPickaxe, .tip = "Dig a cave, where you look (Alt fills it)", .ground = Ground::Cave});
             if (s.has<scene::Foliage>(e)) tools.push_back({.name = "ground.plant", .icon = icons::kSprout, .tip = "Grow plants (Alt clears them)", .ground = Ground::Plant});
         }
     } else {
