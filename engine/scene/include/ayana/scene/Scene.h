@@ -203,9 +203,14 @@ public:
     struct ScreenPart {
         EntityId camera = kNoEntity;
         math::vec4 area{0.0f, 0.0f, 1.0f, 1.0f};
+        // A fixed resolution (D-458): its picture is the largest that fits in the middle of the area. 0: all of the area.
+        math::vec2 resolution{};
+        bool wholeSteps = true; // no pixel is wider than another
+        bool drawSmall = false;
         math::vec4 pixels(math::vec2 screen) const; // whole ones, so that parts meet
+        math::vec2 drawnSize(math::vec2 screen) const; // the picture's own pixels: fewer than on the screen with drawSmall
     };
-    // The parts, in the order they're drawn. Empty when one camera has all of the screen, as most often, and while a timeline shows a camera of its own.
+    // The parts, in the order they're drawn. Empty when one camera has all of the screen, as most often, and while a timeline shows a camera of its own; one with a fixed resolution always is there.
     std::vector<ScreenPart> screenParts() const;
     // Where a camera is on the screen: all of it, unless the screen is split and it has a part.
     ScreenPart screenPartOf(EntityId camera) const;

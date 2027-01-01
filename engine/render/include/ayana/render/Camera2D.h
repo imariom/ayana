@@ -11,6 +11,7 @@ struct Camera2D {
     float zoom = 48.0f;              // screen points per world unit
     float pixelsPerUnit = 16.0f;     // art pixels per world unit
     bool pixelPerfect = true;        // integer art-pixel scale, pixel-snapped position
+    bool mayShrink = false;          // where not even one pixel fits for each of the art's: smaller art, rather than less of it
 
     // Physical screen pixels per world unit. With pixelPerfect, an integer
     // multiple of pixelsPerUnit so every art pixel covers whole screen pixels.

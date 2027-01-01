@@ -113,6 +113,9 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
         const Tileset tiles = tm.tilesetOf(layer);
         const render::CachedTexture* tex = textures.get(tiles.texture);
         if (!tex || tex->failed) continue;
+        const std::string& relief = tm.normalMapOf(layer);
+        const render::CachedTexture* normals = relief.empty() ? nullptr : textures.get(relief);
+        if (normals && normals->failed) normals = nullptr;
         const DrawOrder drawn = drawOrder(out.sortingLayers, layer.sortingLayer, layer.order, 1.0f);
         const bool byY = drawn.sortY != 0.0f;
         CellRect near = in;
@@ -126,6 +129,7 @@ void appendTiles(render::RenderWorld& out, const Tilemap& tm, render::TextureCac
             render::SpriteDraw d;
             d.texture = tex->texture;
             d.filter = tex->filter;
+            if (normals) d.normalMap = normals->texture, d.normalRegion = tex->region; // D-458
             d.center = {origin.x, origin.y};
             d.depth = origin.z;
             d.size = scale;
@@ -1059,7 +1063,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     d.blend = s.blend;
                     d.emissive = std::clamp(s.emissive, 0.0f, 1.0f);
                     if (!s.normalMap.empty()) // D-278: laid out as the texture is
-                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture;
+                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) d.normalMap = n->texture, d.normalRegion = tex->region;
                     d.material = look;
                     d.values = own;
                     d.only2D = s.in3D != Sprite3D::Unlit;
@@ -1103,7 +1107,7 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
                     q.model = spriteModel3D(s, *tex, w, s.in3D == Sprite3D::FacingCamera);
                     q.sprite = tex->texture;
                     if (!s.normalMap.empty())
-                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) q.spriteNormal = n->texture;
+                        if (const render::CachedTexture* n = textures->get(s.normalMap); n && !n->failed) q.spriteNormal = n->texture, q.normalRegion = tex->region;
                     q.uvRect = tex->inTexture(at.uv);
                     q.pixelated = tex->filter == render::SpriteFilter::Nearest;
                     q.faceCamera = s.in3D == Sprite3D::FacingCamera;
@@ -1667,23 +1671,48 @@ EntityId blendsFrom(const Scene& scene, bool flat, EntityId to) {
 
 math::vec4 Scene::ScreenPart::pixels(math::vec2 screen) const {
     const float left = std::round(area.x * screen.x), top = std::round(area.y * screen.y);
-    return {left, top, std::max(1.0f, std::round((area.x + area.z) * screen.x) - left), std::max(1.0f, std::round((area.y + area.w) * screen.y) - top)};
+    const vec4 all{left, top, std::max(1.0f, std::round((area.x + area.z) * screen.x) - left), std::max(1.0f, std::round((area.y + area.w) * screen.y) - top)};
+    if (!(resolution.x >= 1.0f) || !(resolution.y >= 1.0f)) return all;
+    float scale = std::min(all.z / resolution.x, all.w / resolution.y);
+    if (wholeSteps && scale >= 1.0f) scale = std::floor(scale);
+    const vec2 size{std::clamp(std::round(resolution.x * scale), 1.0f, all.z), std::clamp(std::round(resolution.y * scale), 1.0f, all.w)};
+    return {all.x + std::floor((all.z - size.x) * 0.5f), all.y + std::floor((all.w - size.y) * 0.5f), size.x, size.y};
 }
+
+vec2 Scene::ScreenPart::drawnSize(math::vec2 screen) const {
+    const vec4 px = pixels(screen);
+    return drawSmall && resolution.x >= 1.0f && px.z >= resolution.x && px.w >= resolution.y ? resolution : vec2{px.z, px.w}; // never more than is shown
+}
+
+namespace {
+bool fixedResolution(const CameraComponent& c) { return c.mode == CameraComponent::Mode::Orthographic2D && c.drawsInto.empty() && c.resolution.x >= 1.0f && c.resolution.y >= 1.0f; }
+Scene::ScreenPart partFor(EntityId id, const CameraComponent& c, const vec4& area) {
+    Scene::ScreenPart out{.camera = id, .area = area};
+    if (fixedResolution(c)) out.resolution = {std::round(c.resolution.x), std::round(c.resolution.y)}, out.wholeSteps = c.pixelPerfect, out.drawSmall = c.drawSmall;
+    return out;
+}
+} // namespace
 
 std::vector<Scene::ScreenPart> Scene::screenParts() const {
     std::vector<ScreenPart> out;
-    if (m_world.count<CameraComponent>() == 0 || shotCamera(*this) != kNoEntity) return out;
+    if (m_world.count<CameraComponent>() == 0) return out;
+    constexpr vec4 kAll{0.0f, 0.0f, 1.0f, 1.0f};
+    const EntityId main = mainCamera();
+    const CameraComponent* first = main != kNoEntity ? get<CameraComponent>(main) : nullptr;
+    if (shotCamera(*this) != kNoEntity) {
+        if (first && fixedResolution(*first)) out.push_back(partFor(main, *first, kAll));
+        return out;
+    }
     for (const EntityId id : all()) {
         const CameraComponent* c = get<CameraComponent>(id);
         if (!c || !c->enabled || !c->drawsInto.empty() || (c->screenSize.x >= 1.0f && c->screenSize.y >= 1.0f) || !isActiveInHierarchy(id)) continue;
         const float x = std::clamp(c->screenPosition.x, 0.0f, 1.0f), y = std::clamp(c->screenPosition.y, 0.0f, 1.0f);
         const vec4 area{x, y, std::clamp(c->screenSize.x, 0.0f, 1.0f - x), std::clamp(c->screenSize.y, 0.0f, 1.0f - y)};
-        if (area.z > 0.0f && area.w > 0.0f) out.push_back({id, area});
+        if (area.z > 0.0f && area.w > 0.0f) out.push_back(partFor(id, *c, area));
     }
-    if (out.empty()) return out;
+    if (out.empty() && !(first && fixedResolution(*first))) return out;
     // The game camera with all of the screen is behind the others: a map in the corner.
-    if (const EntityId main = mainCamera(); main != kNoEntity && std::ranges::find(out, main, &ScreenPart::camera) == out.end())
-        if (const CameraComponent* c = get<CameraComponent>(main); c->screenSize.x >= 1.0f && c->screenSize.y >= 1.0f) out.insert(out.begin(), ScreenPart{.camera = main});
+    if (first && first->screenSize.x >= 1.0f && first->screenSize.y >= 1.0f && std::ranges::find(out, main, &ScreenPart::camera) == out.end()) out.insert(out.begin(), partFor(main, *first, kAll));
     return out;
 }
 
@@ -1723,8 +1752,11 @@ bool Scene::camera2D(EntityId id, render::Camera2D& out, float viewportHeightPoi
     out.position = {w.cols[3].x + offset.x, w.cols[3].y + offset.y};
     out.pixelsPerUnit = cam->pixelsPerUnit;
     out.pixelPerfect = cam->pixelPerfect;
+    const bool fixed = fixedResolution(*cam);
+    out.mayShrink = fixed; // in a window smaller than its resolution
+    const float viewHeight = fixed ? std::round(cam->resolution.y) / std::max(0.01f, cam->pixelsPerUnit) : std::max(0.5f, cam->viewHeight);
     // On the screen the art never is smaller than it was drawn; a picture, such as a map, may be.
-    out.zoom = std::max(screens ? 1.0f : 0.01f, viewportHeightPoints / std::max(0.5f, cam->viewHeight)) * (screens ? std::max(0.01f, m_cameraEffects.zoom) : 1.0f);
+    out.zoom = std::max(screens && !fixed ? 1.0f : 0.01f, viewportHeightPoints / viewHeight) * (screens ? std::max(0.01f, m_cameraEffects.zoom) : 1.0f);
     if (!screens && out.zoom < cam->pixelsPerUnit) out.pixelPerfect = false; // whole pixels would leave out what doesn't fit
     return true;
 }

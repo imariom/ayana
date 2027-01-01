@@ -9,8 +9,8 @@ import air;
 
 struct SpriteFrame {
     float4x4 viewProj;
-    float4 params; // x = alpha cutoff, y unused, zw = 1 / target size
-    float4 clip;     // vsUi only, when params.y is 1: a clip rectangle that's turned, and
+    float4 params; // x = alpha cutoff, y = 1 in the normal pass for tiles with a normal map, zw = 1 / target size
+    float4 clip;     // vsUi only, when params.y is 1: a clip rectangle that's turned, and (the normal pass: where the picture is in the texture it shares, D-458)
     float4 clipTurn; // how: cosine, sine and move
 };
 
@@ -72,7 +72,7 @@ VSOut vsMain(uint vid : SV_VulkanVertexID) {
     o.color = inst.color;
     o.emissive = inst.emissive;
     o.turn = float4(s, k, inst.size.x < 0.0 ? -1.0 : 1.0, inst.size.y < 0.0 ? -1.0 : 1.0);
-    o.normalMap = inst.normalMap;
+    o.normalMap = max(inst.normalMap, frame.params.y);
     return o;
 }
 
@@ -110,7 +110,7 @@ float4 fsNormal(VSOut i) : SV_Target {
         discard;
     if (i.normalMap < 0.5)
         return float4(0.0, 0.0, 0.0, 0.0);
-    float3 n = lightTexture.Sample(lightSampler, i.uv).xyz * 2.0 - 1.0;
+    float3 n = lightTexture.Sample(lightSampler, (i.uv - frame.clip.xy) / (frame.clip.zw - frame.clip.xy)).xyz * 2.0 - 1.0; // it has a texture of its own
     n.xy *= i.turn.zw;                                                                      // flipped with the sprite
     n.xy = float2(n.x * i.turn.y - n.y * i.turn.x, n.x * i.turn.x + n.y * i.turn.y); // and turned with it
     return float4(normalize(n) * 0.5 + 0.5, 1.0);

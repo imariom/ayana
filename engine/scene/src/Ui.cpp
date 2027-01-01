@@ -2057,6 +2057,9 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
     for (const EntityId e : uiObjects(scene))
         if (const UiScrollView* sv = scene.get<UiScrollView>(e); sv && scene.exists(sv->content) && sv->content != e)
             scrolled[sv->content.bits()] = e;
+    vec4 picture{0.0f, 0.0f, screen.x, screen.y}; // the game camera's, with a fixed resolution (D-458); the designer shows a canvas alone
+    if (only == kNoEntity && !worldOnly)
+        if (const Scene::ScreenPart part = scene.screenPartOf(scene.mainCamera()); part.resolution.x > 0.0f) picture = part.pixels(screen);
     // The active children with a rect, and their own sizes: what a layout places.
     const auto laidOut = [&](EntityId container, std::vector<EntityId>& kids, std::vector<vec2>& sizes) {
         for (const EntityId k : scene.children(container))
@@ -2073,9 +2076,9 @@ void updateUiImpl(Scene& scene, vec2 screen, render::RenderWorld* out, render::T
             // In the world (3.27): its own resolution, at a fixed scale; the designer shows it like a screen.
             const bool world = isWorldCanvas(*canvas) && only == kNoEntity;
             if (worldOnly && !world) continue;
-            canvas->scale = world ? kWorldUiScale : canvasScale(*canvas, screen) * (only == kNoEntity ? accessibility().uiScale : 1.0f);
-            const vec4 rect = world ? vec4{0.0f, 0.0f, canvas->resolution.x, canvas->resolution.y}
-                                    : vec4{0.0f, 0.0f, screen.x / canvas->scale, screen.y / canvas->scale};
+            const vec4 on = canvas->insideBars ? picture : vec4{0.0f, 0.0f, screen.x, screen.y};
+            canvas->scale = world ? kWorldUiScale : canvasScale(*canvas, {on.z, on.w}) * (only == kNoEntity ? accessibility().uiScale : 1.0f);
+            const vec4 rect = world ? vec4{0.0f, 0.0f, canvas->resolution.x, canvas->resolution.y} : scaled(on, 1.0f / canvas->scale);
             canvas->area = {rect.z, rect.w};
             placed[e.bits()] = {rect, canvas->scale, e};
             if (UiRect* r = scene.get<UiRect>(e)) {
@@ -2327,8 +2330,10 @@ void lookThroughPointer(const Scene& scene, UiInput& input, math::vec2 screen, f
     const Scene::ScreenPart part = scene.screenPartAt({input.pointer.x / screen.x, input.pointer.y / screen.y});
     const math::vec4 px = part.pixels(screen);
     const bool whole = px.z >= screen.x && px.w >= screen.y;
+    const CameraComponent* seen = scene.exists(part.camera) ? scene.get<CameraComponent>(part.camera) : nullptr;
+    const bool main = whole || (part.camera == scene.mainCamera() && seen && seen->mode == CameraComponent::Mode::Orthographic2D);
     render::Camera2D camera;
-    if (!(whole ? scene.mainCamera2D(camera, px.w / density) : scene.camera2D(part.camera, camera, px.w / density))) return;
+    if (!(main ? scene.mainCamera2D(camera, px.w / density) : scene.camera2D(part.camera, camera, px.w / density))) return;
     const float scale = camera.screenPixelsPerUnit(density);
     // The camera is in the middle of its part: where in the world the middle of the screen would be, then.
     const math::vec2 middle{px.x + px.z * 0.5f - screen.x * 0.5f, px.y + px.w * 0.5f - screen.y * 0.5f}, at = camera.renderPosition(density);

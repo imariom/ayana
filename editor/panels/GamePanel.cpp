@@ -52,8 +52,12 @@ void GamePanel::draw(EditorContext& ctx) {
                             metrics().radiusPanel - 1.0f, ImDrawFlags_RoundBottomLeft | ImDrawFlags_RoundBottomRight);
     // View > Show > Colliders in Game View (D-135): what physics sees, over the game, during Play too.
     render::Camera2D cam2;
-    if (ctx.showGameColliders && ctx.gameHasCamera && ctx.scene->mainCamera2D(cam2, ctx.gameViewSize.y))
-        drawColliderOutlines(*ctx.scene, dl, cam2, min, max, ctx.framebufferScale, {});
+    const float density = ctx.framebufferScale;
+    const math::vec4 part = ctx.scene->screenPartOf(ctx.scene->mainCamera()).pixels(ctx.gameViewSize * density); // not over the bars
+    if (ctx.showGameColliders && ctx.gameHasCamera && ctx.scene->mainCamera2D(cam2, part.w / density)) {
+        const ImVec2 from{min.x + part.x / density, min.y + part.y / density};
+        drawColliderOutlines(*ctx.scene, dl, cam2, from, {from.x + part.z / density, from.y + part.w / density}, density, {});
+    }
     const ThemeColors& c = colors();
     const ThemeMetrics& m = metrics();
     auto centerText = [&](const char* text, float dy, ImU32 color) {

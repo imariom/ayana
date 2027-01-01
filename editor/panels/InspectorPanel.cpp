@@ -120,8 +120,12 @@ bool animator3DFieldVisible(const reflect::FieldInfo& f, const void* object) {
 }
 
 bool cameraFieldVisible(const reflect::FieldInfo& f, const void* object) {
-    const bool flat = static_cast<const scene::CameraComponent*>(object)->mode == scene::CameraComponent::Mode::Orthographic2D;
-    if (f.name == "viewHeight" || f.name == "pixelsPerUnit" || f.name == "pixelPerfect") return flat;
+    const auto& c = *static_cast<const scene::CameraComponent*>(object);
+    const bool flat = c.mode == scene::CameraComponent::Mode::Orthographic2D, fixed = flat && c.drawsInto.empty() && c.resolution.x >= 1.0f && c.resolution.y >= 1.0f; // D-458
+    if (f.name == "viewHeight") return (flat && !fixed) || c.mode == scene::CameraComponent::Mode::Orthographic3D;
+    if (f.name == "pixelsPerUnit" || f.name == "pixelPerfect") return flat;
+    if (f.name == "resolution") return flat && c.drawsInto.empty();
+    if (f.name == "drawSmall") return fixed;
     if (f.name == "fovYDegrees") return !flat;
     return true;
 }
@@ -1025,6 +1029,7 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
         }
     };
     tilesetField(tm.tileset, tm.columns, tm.rows, {});
+    assetField(ctx, "Normal Map", tm.normalMap, assets::AssetType::Texture, "2D lighting: which way each pixel of the tileset faces, laid out as it is. Its import settings say it holds a normal map");
     const std::string grid = std::to_string(tm.columns) + " × " + std::to_string(tm.rows) + " tiles";
     readonlyRow("Tiles", icons::kGrid2x2, grid.c_str());
     const render::CachedTexture* sheet = ctx.textures && !tm.tileset.empty() ? ctx.textures->get(tm.tileset) : nullptr;
@@ -1125,6 +1130,7 @@ void InspectorPanel::drawTilemap(EditorContext& ctx, scene::Tilemap& tm) {
             if (ImGui::InputText("##name", name, sizeof(name))) layer->name = name;
         }
         tilesetField(layer->tileset, layer->columns, layer->rows, "This layer's own; empty is the tilemap's");
+        if (!layer->tileset.empty()) assetField(ctx, "Normal Map", layer->normalMap, assets::AssetType::Texture, "2D lighting: which way each pixel of this layer's tileset faces");
         propertyLabel("Sorting Layer", "Project Settings lists the layers, from back to front");
         if (sortingLayerCombo(ctx, layer->sortingLayer)) ctx.commands->markEdit();
         float order = static_cast<float>(layer->order);

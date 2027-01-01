@@ -55,6 +55,8 @@ struct UiCanvas {
     float match = 0.5f;
     AYANA_FIELD(Tooltip = "Canvases with a higher order draw over lower ones")
     i32 order = 0;
+    AYANA_FIELD(Advanced, DisplayName = "Inside Bars", Tooltip = "With a 2D camera that has a Resolution: on its picture. Off: on all of the window, over the bars too")
+    bool insideBars = true; // D-458
     AYANA_FIELD(Advanced, Tooltip = "Focused for the keyboard and gamepad when the canvas shows (a menu's first button)")
     ecs::Entity firstSelected{};
     AYANA_FIELD(Tooltip = "World: in the scene at this object's place (health bars, signs), sorted with sprites by Order")

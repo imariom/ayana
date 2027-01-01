@@ -1,5 +1,5 @@
 {
-  "about": "A split screen from scripts (TODO 9.6, D-452): cameras given a part each, which camera is at a point, rays from a part and points back on it, and a camera without a part.",
+  "about": "A split screen from scripts (TODO 9.6, D-452): cameras given a part each, which camera is at a point, rays from a part and points back on it, a camera without a part, and a fixed resolution with bars (D-458).",
   "seconds": 2,
   "watch": [
     "=camera.at(vec(1500, 540)).name"

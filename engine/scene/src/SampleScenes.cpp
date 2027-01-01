@@ -528,6 +528,7 @@ Scene makeEffectsDemo() {
     // --- Level: ground with a pond, side walls, and a brick wall that casts shadows ---
     Tilemap tm;
     tm.tileset = "Textures/tileset.png";
+    tm.normalMap = "Textures/tileset_normal.png"; // the lamps show the bricks and the ground (D-458)
     TileLayer ground;
     ground.name = "Ground";
     ground.collision = true;
@@ -684,6 +685,7 @@ Scene makeEffectsDemo() {
         CameraComponent c;
         c.mode = CameraComponent::Mode::Orthographic2D;
         c.viewHeight = 11.0f;
+        c.resolution = {320.0f, 180.0f}; // with bars where the window has another shape (D-458)
         c.ambientColor = {0.22f, 0.24f, 0.38f};
         c.bloomStrength = 0.6f;
         s.set(cam, c);

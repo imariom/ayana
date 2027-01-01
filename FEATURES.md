@@ -31,7 +31,7 @@ Last checked against the code on 2027-01-01.
 | [Platforms and rendering base](#platforms-and-rendering-base) | 9 | 6 |
 | [Editor](#editor) | 23 | 7 |
 | [Assets](#assets) | 8 | 3 |
-| [2D](#2d) | 26 | 10 |
+| [2D](#2d) | 26 | 8 |
 | [3D: picture](#3d-picture) | 16 | 4 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
 | [3D: movement and effects](#3d-movement-and-effects) | 18 | 12 |
@@ -39,7 +39,7 @@ Last checked against the code on 2027-01-01.
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
 | [AI in the editor](#ai-in-the-editor) | 2 | 1 |
-| **All** | **145** | **72** |
+| **All** | **145** | **70** |
 
 **Still to build:** 6 features, in [Part 2](#part-2-still-to-build).
 
@@ -106,9 +106,9 @@ Last checked against the code on 2027-01-01.
 |---|---|---|---|
 | Sprites | Sheets or free-form frames, pivots, and small images packed together by themselves | D-210, D-211 | |
 | Sorting | Named layers, and sorting by Y for top-down games | D-214 | |
-| Pixel-perfect camera | Whole-pixel scaling and snapping | D-218 | A fixed virtual resolution with bars around it |
+| Pixel-perfect camera | Whole-pixel scaling and snapping, a fixed resolution with bars, drawn small for large pixels | D-218, D-458 | |
 | Follow camera and parallax | Dead zone, bounds, zoom, shake and layers that move slower | D-218, D-219 | |
-| Tilemaps | Large maps with layers and merged collision | D-217 | Normal maps on tiles |
+| Tilemaps | Large maps with layers, merged collision and normal maps | D-217, D-458 | |
 | Isometric and hexagonal grids | Painting, collision, shadows, sorting, pathfinding and scripts on diamonds and hexagons | D-377, [Hexfield](docs/samples/hexfield.md) | Terrains that fit hexagons; heights |
 | Maps from LDtk and Tiled | Placed like prefabs: layers, solid tiles, mirrored tiles, objects that become the project's prefabs; saving the map updates the scene | D-376, [Two Maps](docs/samples/two-maps.md) | Zstandard; mirrored tiles' own collision shapes |
 | Terrains and area painting | Tiles pick their own edges; a painted forest makes its own tiles by rules | D-222, D-283 | |

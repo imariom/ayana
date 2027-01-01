@@ -64,12 +64,13 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
     o.before = before.model;
     if (!item.gpuMaterial) return o;
     if (item.gpuMaterial->bare) return o.emissive.w = item.gpuMaterial->asset.cutoff, o;
+    if (item.spriteNormal) o.coat = vec4(item.normalRegion.x, item.normalRegion.y, item.normalRegion.z - item.normalRegion.x, item.normalRegion.w - item.normalRegion.y);
     const MaterialAsset& m = item.gpuMaterial->asset;
     o.baseColor = vec4(m.baseColor * item.tint, m.blend == MaterialBlend::Opaque ? 1.0f : m.opacity);
     o.material = vec4(m.metallic, m.roughness, m.normalStrength, side);
     o.emissive = vec4(m.emissive * m.emissiveStrength, m.cutoff);
     o.uvScale = vec4(m.tiling.x * part.x, m.tiling.y * part.y, m.occlusionStrength, m.blend == MaterialBlend::Additive ? 1.0f : plain);
-    o.coat = vec4(m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth);
+    if (!item.spriteNormal) o.coat = m.rich() ? vec4(m.clearCoat, m.coatRoughness, m.lightThrough, m.throughDepth) : vec4{};
     o.sheen = vec4(m.sheen, m.sheenRoughness);
     o.through = vec4(m.throughColor, m.rainDrops);
     if (item.foam.x > 0.0f) { // water with foam: it gives off no light, so that's where the shader finds it

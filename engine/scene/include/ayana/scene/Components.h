@@ -458,6 +458,10 @@ struct CameraComponent {
     float pixelsPerUnit = 16.0f;
     AYANA_FIELD(Advanced)
     bool pixelPerfect = true; // 2D
+    AYANA_FIELD(DisplayName = "Resolution", Min = 0, Max = 4096, Step = 1, Tooltip = "2D: a picture of this many art pixels, such as 320 x 180, whatever the window: as large as fits, with black bars around it. Pixel Perfect keeps it to whole steps. It takes View Height's place; 0 fills the window")
+    math::vec2 resolution{0.0f, 0.0f}; // D-458
+    AYANA_FIELD(DisplayName = "Draw Small", Tooltip = "Draws the picture at that resolution and enlarges it: turned and scaled art, shapes and light have the same large pixels as the rest")
+    bool drawSmall = false;
     AYANA_FIELD(DisplayName = "Field of View", Min = 1, Max = 179)
     float fovYDegrees = 60.0f;
     AYANA_FIELD(Advanced, Min = 0.001)

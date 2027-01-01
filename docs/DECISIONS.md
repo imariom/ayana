@@ -4150,6 +4150,19 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-458 Relief on tiles, and a fixed resolution with bars (2027-01-01, TODO 9.10)
+
+* **A tilemap has a Normal Map,** and so has a layer with a tileset of its own. It's laid out as the tileset is, so flipped and turned tiles need nothing more. The tiles' blocks stay on the GPU as before: whether they have one is said
+  for a whole block, not for each tile.
+* **A fix on the way:** small pictures share a texture, but their normal maps never did, so a small sprite read its relief at the wrong place, in 2D and as a lit sprite in 3D. The renderer now knows where the picture is in the shared
+  texture.
+* **A 2D camera has a Resolution,** off at 0. It uses what split screen has: a part of the screen, here the largest whole multiple that fits in the middle, and black around it. So the pointer, Camera Follow 2D, world UI and scripts know
+  about it already. It works in a part of a split screen too.
+* **Pixel Perfect decides between whole steps and as large as fits.** In a window smaller than the resolution the picture shrinks: seeing all of it matters more than even pixels.
+* **Draw Small is a second setting,** off: some games want smooth turning with small art, others the look of an old console. Drawn small it's a picture of 320 x 180, enlarged pixel by pixel. A following camera then moves in those pixels.
+* **The game's UI stays on the picture,** as its corners would be on the bars otherwise. A canvas may have all of the window instead: **Inside Bars** off.
+* **Cost** on an M5 at 1080p with 8 lights: relief 0.5 ms, as the light is worked out at full size. Drawn small, all of it takes 0.1 ms, relief too.
+
 ## D-457 A project's shader in shadows, and outlines on glass (2027-01-01, TODO 9.9)
 
 * **A mesh's shadow is drawn with its project's shader** when that has a `vertex()` or the material is Cutout: the same vertices, and `surface()` run for its holes. Nothing to turn on: the old shadow was an error, not a look. Others

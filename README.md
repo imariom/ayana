@@ -85,7 +85,7 @@ Its other scenes (File > Open Scene, or double-click one in Assets):
 
 * **Scenes/Physics.scene:** the platformer's player walks past a one-way plank, a moving platform over a pit, a
   zone with its own gravity, and a fast ball fired at a thin moving wall.
-* **Scenes/Effects.scene:** each particle preset, a lamp casting shadows from crates, a moving box and the
+* **Scenes/Effects.scene:** a 320 x 180 picture with each particle preset, tiles with relief, a lamp casting shadows from crates, a moving box and the
   player, an explosion on **E**, and water that mirrors what stands beside it.
 * **Scenes/Showcase3D.scene:** the 3D side: a PBR cube and sphere and glTF models. The scripting API is documented in [docs/SCRIPTING.md](docs/SCRIPTING.md); the C#
 API reference is [docs/api/csharp.md](docs/api/csharp.md).

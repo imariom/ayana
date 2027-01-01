@@ -57,6 +57,7 @@ struct DrawItem {
     // color. With `faceCamera` it's turned upright toward the camera that draws it, about its own up axis.
     rhi::TextureHandle sprite, spriteNormal;
     math::vec4 uvRect{0, 0, 1, 1};
+    math::vec4 normalRegion{0, 0, 1, 1}; // as SpriteDraw's
     bool pixelated = true;
     bool faceCamera = false;
     math::vec2 foam{}; // water's (D-443): how much, and how far from a shore; its uv are ClothDraw::foamAt

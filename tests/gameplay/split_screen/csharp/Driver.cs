@@ -35,6 +35,12 @@ public class Driver : Behaviour
         a.ScreenSize = Vector2.One;
         Engine.Print($"parity: one over the other: {At(959, 540)}, {At(960, 540)}, main (0,0) at {Px(Camera.WorldToScreen(Vector3.Zero))}");
         Engine.Print($"parity: no camera fails {B(Fails(() => Camera.WorldToScreen(Vector3.Zero, Entity)))}");
+        a.Enabled = false;
+        c.Mode = Mode.Orthographic2D;
+        c.ScreenPosition = Vector2.Zero;
+        c.ScreenSize = Vector2.One;
+        c.Resolution = new Vector2(300, 200);
+        Engine.Print($"parity: 300 x 200 in the middle: (10,0) at {Px(Camera.WorldToScreen(new Vector3(10, 0, 0)))}, (11,1) at {Px(Camera.WorldToScreen(new Vector3(11, 1, 0)))}, corner {V(Camera.ScreenToWorld(new Vector2(210, 40)))}");
         Game.Quit();
     }
 }

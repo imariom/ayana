@@ -17,6 +17,7 @@ entity 3d43a069844a446c8ce26386976419e2 {
   Tilemap {
     enabled true
     tileset @ce8d4cb8250242609613d0a14ed91f3a "Textures/tileset.png"
+    normalMap @8264a2ad8216475eb3e0165e3c45adf5 "Textures/tileset_normal.png"
     columns 8
     rows 4
     layers [
@@ -954,6 +955,7 @@ entity 653e6c9e51d843fda4e3075205ac0569 {
     viewHeight 11
     pixelsPerUnit 16
     pixelPerfect true
+    resolution (320 180)
     fovYDegrees 60
     nearPlane 0.05
     farPlane 500

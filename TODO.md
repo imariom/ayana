@@ -1116,12 +1116,12 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: the shader's vertex part in the shadow pass
 
-- [ ] **9.10 Normal maps on tiles, a fixed resolution with bars** `[2D]` `[S]`
+- [x] **9.10 Normal maps on tiles, a fixed resolution with bars** `[2D]` `[S]`
   - Why: better light on tilemaps, and cleaner pixel art
-  - Current state: D-217, D-218, D-278
+  - Current state: a tilemap and its layers have a normal map, and a 2D camera a Resolution with bars, which can be drawn small too (D-458). The Sandbox's Effects scene shows both
   - Done when: a lamp shows a tile's relief, and a 320 x 180 game has bars on any window
   - Depends on: none
-  - Approach: to be planned
+  - Approach: the sprites' normal pass; a part of the screen, as split screen has
 
 - [ ] **9.11 A resolution that follows the frame time** `[3D]` `[S]`
   - Why: steady speed

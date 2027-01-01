@@ -810,6 +810,8 @@ A game camera. 3D cameras, perspective or orthographic, use the entity's transfo
 | `ViewHeight` | `float` | get, set |  |
 | `PixelsPerUnit` | `float` | get, set |  |
 | `PixelPerfect` | `bool` | get, set | 2D |
+| `Resolution` | `Vector2` | get, set | D-458 |
+| `DrawSmall` | `bool` | get, set |  |
 | `FovYDegrees` | `float` | get, set |  |
 | `NearPlane` | `float` | get, set |  |
 | `FarPlane` | `float` | get, set |  |
@@ -1676,6 +1678,7 @@ A grid of tiles drawn from a tileset. A layer can have one of its own.
 |---|---|---|---|
 | `Enabled` | `bool` | get, set |  |
 | `Tileset` | `string` | get, set | texture asset path |
+| `NormalMap` | `string` | get, set | D-458 |
 | `Columns` | `int` | get, set |  |
 | `Rows` | `int` | get, set |  |
 | `Grid` | `TileGridShape` | get, set |  |
@@ -1745,6 +1748,7 @@ The root of a UI: everything under it with a UI Rect is laid out on the screen.
 | `ScaleMode` | `UiScaleMode` | get, set |  |
 | `Match` | `float` | get, set |  |
 | `Order` | `int` | get, set |  |
+| `InsideBars` | `bool` | get, set | D-458 |
 | `FirstSelected` | `Entity` | get, set |  |
 | `RenderMode` | `UiRenderMode` | get, set |  |
 | `SortingLayer` | `string` | get, set | a layer of the project's, by name (D-214) |

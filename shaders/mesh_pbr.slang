@@ -248,12 +248,17 @@ struct VSInMapped { // not a VSIn inside: Metal takes vertex data only from the 
 struct VSOutMapped {
     VSOut base;
     float4 tangent : TANGENT;
+    float2 mapUv : TEXCOORD7; // where in the normal map: a lit sprite's own one, when its picture shares a texture (D-458)
 };
 
 VSOutMapped mapped(VSIn i, float4 color, float4 tangent, ObjectData object) {
     VSOutMapped o;
     o.base = transform(i, color, object);
     o.tangent = float4(mul(object.model, float4(tangent.xyz, 0.0)).xyz, object.material.w > 0.5 ? -tangent.w : tangent.w);
+    o.mapUv = o.base.uv;
+#if !defined(RICH) && !defined(CUSTOM_SET) // which have something else there
+    if (object.coat.z > 0.0) o.mapUv = (o.mapUv - object.coat.xy) / object.coat.zw;
+#endif
     return o;
 }
 
@@ -1175,7 +1180,7 @@ float3 mappedNormal(VSOutMapped i, bool front) {
     float3 N = normalize(i.base.normal);
     float3 T = i.tangent.xyz - N * dot(N, i.tangent.xyz);
     float3 texel;
-    texel.xy = normalMap.SampleBias(mapSampler, i.base.uv, frame.post.w).xy * 2.0 - 1.0;
+    texel.xy = normalMap.SampleBias(mapSampler, i.mapUv, frame.post.w).xy * 2.0 - 1.0;
     texel.z = sqrt(saturate(1.0 - dot(texel.xy, texel.xy))); // a compressed one has only two, and they say the third
     texel.xy *= i.base.material.z;
     float len = length(T);
@@ -1231,6 +1236,7 @@ VSOutMapped withTangent(VSOut base) {
     const float3 across = (px * uy.y - py * ux.y) * side, up = (px * uy.x - py * ux.x) * side; // up the picture: v counts down
     VSOutMapped o;
     o.base = base;
+    o.mapUv = base.uv;
     const float size = length(across);
     o.tangent = float4(size > 1e-20 ? across / size : float3(0.0), dot(cross(normalize(base.normal), across), up) < 0.0 ? -1.0 : 1.0);
     return o;

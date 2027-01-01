@@ -163,6 +163,26 @@ def tileset():
     for i in range(8):
         noise_tile(img, i * T, 3 * T, (40, 48, 70), (32, 38, 58), rnd, 0.12)
     img.save(os.path.join(OUT, "tileset.png"))
+    relief(img).save(os.path.join(OUT, "tileset_normal.png"))
+
+
+def relief(img, size=16, strength=3.0):
+    """A normal map: what's darker lies deeper. Each tile by itself, as if it went on past its edges. Green is up."""
+    out = Image(img.w, img.h, (128, 128, 255, 255))
+
+    def height(x, y):
+        r, g, b, a = img.px[y * img.w + x]
+        return (0.3 * r + 0.59 * g + 0.11 * b) / 255.0 if a else 0.0
+
+    for y in range(img.h):
+        for x in range(img.w):
+            tx, ty = x // size * size, y // size * size
+            left, right = height(tx + (x - 1) % size, y), height(tx + (x + 1) % size, y)
+            above, below = height(x, ty + (y - 1) % size), height(x, ty + (y + 1) % size)
+            n = ((left - right) * strength, (below - above) * strength, 1.0)
+            long = sum(v * v for v in n) ** 0.5
+            out.px[y * img.w + x] = list(round(127.5 + 127.5 * v / long) for v in n) + [255]
+    return out
 
 
 def player():

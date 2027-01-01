@@ -4,6 +4,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -254,6 +255,65 @@ TEST_CASE("2D normal maps turn the light; sprites without one are lit as before 
     for (const rhi::TextureHandle t : {white, right, left}) d.destroy(t);
 }
 
+TEST_CASE("2D: tiles have a normal map, and one fits a picture that shares its texture (TODO 9.10, D-458)") {
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle white = solidTexture(d, 255, 255, 255);
+    // Two tiles side by side: the first faces right, the second left.
+    const std::array<u8, 8> px2 = {255, 128, 128, 255, 0, 128, 128, 255};
+    const rhi::TextureHandle normals = d.createTexture({.width = 2, .height = 1, .format = rhi::Format::RGBA8Unorm, .usage = rhi::TextureUsage::Sampled, .initialData = px2.data()});
+    const math::vec4 whole{0, 0, 1, 1}, page{0.5f, 0.25f, 0.75f, 0.5f}; // on its own, and a part of a shared texture
+    render::Camera2D cam;
+    cam.pixelPerfect = false;
+    cam.zoom = 10.0f;
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.clearColor = {0.0f, 0.0f, 0.0f};
+    world.ambient2D = {0.25f, 0.25f, 0.25f};
+    world.lights2D.push_back({.center = {0, 0}, .radius = 6.0f, .falloff = 1.0f, .color = {1, 0, 0}, .height = 1.0f});
+    // Lit left of the light where it faces right, and right of it where it faces left.
+    const auto faces = [&](const std::vector<u8>& px, u32 y) {
+        const int l = rgbAt(px, 160, 60, y)[0], r = rgbAt(px, 160, 100, y)[0];
+        return l > 200 && r <= 138 ? 'R' : r > 200 && l <= 138 ? 'L' : '?';
+    };
+    const auto tile = [](const math::vec4& in, int which) {
+        const float half = (in.z - in.x) * 0.5f, u = in.x + half * static_cast<float>(which);
+        return math::vec4{u, in.y, u + half, in.w};
+    };
+    for (const math::vec4& region : {whole, page}) {
+        CAPTURE(region.x);
+        // As sprites: both tiles in one picture, which makes two batches with the whole texture's and a plain one beside them.
+        world.sprites.clear();
+        world.chunks.clear();
+        world.sprites.push_back({.texture = white, .center = {0, 2}, .size = {16, 1}, .uvRect = tile(region, 0), .normalMap = normals, .normalRegion = region});
+        world.sprites.push_back({.texture = white, .center = {0, 0}, .size = {16, 1}, .uvRect = tile(region, 1), .normalMap = normals, .normalRegion = region});
+        std::vector<u8> px = render2D(gpu, world, cam, 160, 80);
+        CHECK(faces(px, 20) == 'R');
+        CHECK(faces(px, 40) == 'L');
+        // As tiles: the first, the second, the first one flipped and the first one turned half around.
+        auto chunk = std::make_shared<render::SpriteChunk>();
+        chunk->id = render::newSpriteChunkId();
+        chunk->quads = {{{0, 3}, {16, 1}, tile(region, 0)}, {{0, 1}, {16, 1}, tile(region, 1)}, {{0, -1}, {-16, 1}, tile(region, 0)}, {{0, -3}, {16, 1}, tile(region, 0), 3.14159265f}};
+        world.sprites.clear();
+        world.chunks.push_back(chunk);
+        world.sprites.push_back({.texture = white, .size = {1, 1}, .normalMap = normals, .normalRegion = region, .chunk = 0, .count = 4});
+        CHECK(world.normalMaps2D());
+        px = render2D(gpu, world, cam, 160, 80);
+        CHECK(faces(px, 10) == 'R');
+        CHECK(faces(px, 30) == 'L');
+        CHECK(faces(px, 50) == 'L');
+        CHECK(faces(px, 70) == 'L');
+        // The same tiles without one, beside tiles that have one: lit from both sides alike.
+        world.sprites.back().count = 1;
+        world.sprites.push_back({.texture = white, .size = {1, 1}, .chunk = 0, .first = 1, .count = 3});
+        px = render2D(gpu, world, cam, 160, 80);
+        CHECK(faces(px, 10) == 'R');
+        CHECK(std::abs(rgbAt(px, 160, 60, 30)[0] - rgbAt(px, 160, 99, 30)[0]) <= 3);
+    }
+    for (const rhi::TextureHandle t : {white, normals}) d.destroy(t);
+}
+
 TEST_CASE("2D bloom: only what's brighter than white glows") {
     Gpu gpu;
     REQUIRE(gpu.ok);
@@ -453,4 +513,46 @@ TEST_CASE("the finish of a 2D picture: what it costs" * doctest::skip()) { // ru
     const double two = cost({.look = look, .lookSize = 33, .lookAmount = 0.5f, .fading = {render::PostProcess::FadingLook{look, {}, 33, 0.5f}}});
     MESSAGE("a look alone: " << one << " ms; two while they fade: " << two << " ms");
     gpu.device->destroy(look);
+}
+
+TEST_CASE("2D tiles: what a normal map costs, and drawing small (D-458)" * doctest::skip()) { // run in Release: --no-skip
+    Gpu gpu;
+    REQUIRE(gpu.ok);
+    rhi::Device& d = *gpu.device;
+    const rhi::TextureHandle white = solidTexture(d, 255, 255, 255), normals = solidTexture(d, 200, 128, 220);
+    render::Camera2D cam;
+    render::RenderWorld world;
+    world.drawGrid = false;
+    world.ambient2D = {0.2f, 0.2f, 0.2f};
+    for (int i = 0; i < 8; ++i) world.lights2D.push_back({.center = {static_cast<float>(i) * 2.5f - 9.0f, 0}, .radius = 6.0f, .falloff = 1.0f, .color = {1, 0.8f, 0.5f}, .height = 1.0f});
+    auto chunk = std::make_shared<render::SpriteChunk>();
+    chunk->id = render::newSpriteChunkId();
+    for (int i = 0; i < 1024; ++i) chunk->quads.push_back({{static_cast<float>(i % 32) - 16, static_cast<float>(i / 32) - 16}, {1, 1}, {0, 0, 1, 1}});
+    world.chunks.push_back(chunk);
+    world.sprites.push_back({.texture = white, .size = {1, 1}, .chunk = 0, .count = 1024});
+    const auto measure = [&](u32 w, u32 h) {
+        cam.zoom = static_cast<float>(h) / 11.25f;
+        const auto target = d.createTexture({.width = w, .height = h, .format = rhi::Format::BGRA8Unorm, .usage = rhi::TextureUsage::RenderTarget});
+        const auto frames = [&](int n) {
+            for (int i = 0; i < n; ++i) {
+                d.beginFrame();
+                rhi::CommandList* cmd = d.beginCommandList();
+                gpu.renderer.render2D(*cmd, world, cam, target, w, h, 1.0f);
+                d.submit(cmd);
+                d.endFrame();
+            }
+            d.waitIdle();
+        };
+        frames(60);
+        const auto start = std::chrono::steady_clock::now();
+        frames(600);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / 600.0;
+        d.destroy(target);
+        return ms;
+    };
+    const double plain = measure(1920, 1080);
+    world.sprites.back().normalMap = normals;
+    const double mapped = measure(1920, 1080);
+    MESSAGE("8 lights at 1080p: plain " << plain << " ms, with a normal map " << mapped << "; drawn at 320 x 180 " << measure(320, 180));
+    for (const rhi::TextureHandle t : {white, normals}) d.destroy(t);
 }

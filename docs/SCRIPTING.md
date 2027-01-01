@@ -271,7 +271,7 @@ of the two, like a circle collider). A 3D camera has `bloomStrength` too: bright
 
 **Normal maps** (D-278): a Sprite Renderer's **Normal Map** is a picture laid out as its texture, saying which way
 each pixel faces (OpenGL's convention: green is up; Laigter and SpriteIlluminator make them). Set the picture's
-import settings to **Holds: Normal map**. Its pixels then turn toward the lights, which stand their **Height** in
+import settings to **Holds: Normal map**. A Tilemap has one for its tileset too (D-458). Its pixels then turn toward the lights, which stand their **Height** in
 front of the sprites (lower lights from the side more), and the normal map turns and flips with the sprite. Sprites
 without one are lit as before.
 * Shadows are built on the CPU each frame, for lights that reach the view, so moving casters such as characters

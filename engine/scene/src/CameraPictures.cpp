@@ -130,7 +130,8 @@ void CameraPictures::drawView(View& v, Frame& frame, EntityId id, const CameraCo
         w.time = with.time;
         drawWorldUi(scene, w, &with.textures, with.fonts);
     };
-    if (render::Camera2D flat; scene.camera2D(id, flat, size.y / density)) {
+    const bool main = onScreen && id == scene.mainCamera() && c.mode == CameraComponent::Mode::Orthographic2D; // with a timeline's blend
+    if (render::Camera2D flat; main ? scene.mainCamera2D(flat, size.y / density) : scene.camera2D(id, flat, size.y / density)) {
         const math::vec4 seen = flat.visibleRect(v.width, v.height, density);
         const ParallaxView parallax = ParallaxView::of(flat, density);
         build(v.world, &seen, &parallax);
@@ -201,11 +202,12 @@ void CameraPictures::drawParts(rhi::Device& device, rhi::CommandList& cmd, Scene
     std::vector<render::Renderer::Part> drawn;
     for (const Scene::ScreenPart& part : parts) {
         const CameraComponent* c = scene.get<CameraComponent>(part.camera);
-        const math::vec4 px = part.pixels({static_cast<float>(width), static_cast<float>(height)});
-        View* v = c ? viewOf("camera " + scene.guid(part.camera).toString(), device, format, static_cast<u32>(px.z), static_cast<u32>(px.w)) : nullptr;
+        const math::vec2 screen{static_cast<float>(width), static_cast<float>(height)}, size = part.drawnSize(screen);
+        const math::vec4 px = part.pixels(screen);
+        View* v = c ? viewOf("camera " + scene.guid(part.camera).toString(), device, format, static_cast<u32>(size.x), static_cast<u32>(size.y)) : nullptr;
         if (!v) continue;
         drawView(*v, frame, part.camera, *c, true);
-        drawn.push_back({v->drawn, px});
+        drawn.push_back({v->drawn, px, size});
     }
     whole.putTogether(cmd, world, drawn, target, width, height);
 }

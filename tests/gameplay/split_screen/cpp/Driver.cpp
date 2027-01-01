@@ -40,6 +40,13 @@ struct Driver : Behaviour {
         a.set_screenSize({1, 1});
         engine::print("parity: one over the other: " + at(959, 540) + ", " + at(960, 540) + ", main (0,0) at " + px(camera::world_to_screen({0, 0, 0})));
         engine::print("parity: no camera fails " + b(fails([&] { camera::world_to_screen({0, 0, 0}, entity); })));
+        a.set_enabled(false);
+        c.set_mode(1); // Orthographic2D
+        c.set_screenPosition({0, 0});
+        c.set_screenSize({1, 1});
+        c.set_resolution({300, 200});
+        engine::print("parity: 300 x 200 in the middle: (10,0) at " + px(camera::world_to_screen({10, 0, 0})) + ", (11,1) at " + px(camera::world_to_screen({11, 1, 0})) + ", corner " +
+                      v({camera::screen_to_world({210, 40}).x, camera::screen_to_world({210, 40}).y, 0}));
         game::quit();
     }
 };

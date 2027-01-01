@@ -74,11 +74,13 @@ public:
     // ready to be read before and after.
     void makePicture(rhi::CommandList& cmd, rhi::TextureHandle drawn, rhi::TextureHandle picture, u32 width, u32 height);
 
-    // A split screen (D-452): each part is what a renderer with this one's output format drew, as large as its rectangle (x, y, width, height). Then the world's UI
+    // A split screen (D-452): each part is what a renderer with this one's output format drew, as large as its rectangle (x, y, width, height), or smaller:
+    // then each of its pixels is enlarged, with sharp edges (D-458). Then the world's UI
     // and its filter, over all of them. Where there's no part it's black.
     struct Part {
         rhi::TextureHandle drawn; // in the RenderTarget state, before and after
         math::vec4 pixels{};
+        math::vec2 size{}; // `drawn`'s; 0: as its rectangle
     };
     void putTogether(rhi::CommandList& cmd, const RenderWorld& world, std::span<const Part> parts, rhi::TextureHandle target, u32 width, u32 height);
 

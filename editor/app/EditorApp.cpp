@@ -1737,8 +1737,9 @@ void EditorApp::updateGameView() {
     // The game camera's visible size, for scripts (game.view_size) and the Game view.
     render::Camera camera3D;
     const bool has3D = m_scene.applyMainCamera(camera3D);
-    const math::vec4 part = m_scene.screenPartOf(m_scene.mainCamera()).area; // of a split screen (D-452)
-    const math::vec2 whole = m_ctx.gameVisible ? m_ctx.gameViewSize : m_ctx.viewportSize, viewPts{whole.x * part.z, whole.y * part.w};
+    const math::vec2 whole = m_ctx.gameVisible ? m_ctx.gameViewSize : m_ctx.viewportSize;
+    const math::vec4 part = m_scene.screenPartOf(m_scene.mainCamera()).pixels(whole * m_ctx.framebufferScale); // of a split screen (D-452), or with bars (D-458)
+    const math::vec2 viewPts{part.z / m_ctx.framebufferScale, part.w / m_ctx.framebufferScale};
     render::Camera2D cam;
     if (viewPts.y > 1.0f && m_scene.mainCamera2D(cam, viewPts.y)) {
         const float ppuPts = cam.screenPixelsPerUnit(m_ctx.framebufferScale) / m_ctx.framebufferScale;

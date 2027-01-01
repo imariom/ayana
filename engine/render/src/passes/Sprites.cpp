@@ -289,24 +289,28 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
     // One uniform block for the pass; each batch starts at its first sprite's first vertex (D-146), so a scene with
     // many textures doesn't run the uniform ring out.
     const SpriteFrameUniforms fu{view.viewProj,
-                                 {0.01f, 0.0f, 1.0f / static_cast<float>(view.width), 1.0f / static_cast<float>(view.height)}};
+                                 {0.01f, 0.0f, 1.0f / static_cast<float>(view.width), 1.0f / static_cast<float>(view.height)}, {0, 0, 1, 1}};
     const u32 offsets[1] = {m_ctx.uniforms(fu)};
     rhi::PipelineHandle bound;
     // Chunks are in their tilemap's space, so each tilemap has its own block.
     struct Placed {
         vec2 center, size;
         float depth;
+        vec4 region; // of a normal map's picture
+        bool mapped;
         u32 offset;
     };
     std::vector<Placed> places;
     const auto placeOf = [&](const SpriteDraw& s) {
+        const bool mapped = view.normals && s.normalMap;
         for (const Placed& p : places)
-            if (p.center == s.center && p.size == s.size && p.depth == s.depth) return p.offset;
-        const SpriteFrameUniforms at{view.viewProj * math::translation({s.center.x, s.center.y, s.depth}) * math::scaling({s.size.x, s.size.y, 1.0f}),
-                                     fu.params};
-        places.push_back({s.center, s.size, s.depth, m_ctx.uniforms(at)});
+            if (p.center == s.center && p.size == s.size && p.depth == s.depth && p.mapped == mapped && (!mapped || p.region == s.normalRegion)) return p.offset;
+        SpriteFrameUniforms at{view.viewProj * math::translation({s.center.x, s.center.y, s.depth}) * math::scaling({s.size.x, s.size.y, 1.0f}), fu.params, s.normalRegion};
+        if (mapped) at.params.y = 1.0f;
+        places.push_back({s.center, s.size, s.depth, s.normalRegion, mapped, m_ctx.uniforms(at)});
         return places.back().offset;
     };
+    std::vector<std::pair<vec4, u32>> regions; // of small pictures with a normal map
     for (const SpriteBatch& b : batches) {
         if (view.normals && b.blend == SpriteBlend::Additive) continue; // a glow doesn't hide which way things face
         const rhi::PipelineHandle custom = b.shape ? rhi::PipelineHandle{} : customPipeline(b, view);
@@ -340,12 +344,22 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
             m_ctx.stats.triangles += shape.corners ? corners / 3 : 2 * shapes;
             continue;
         }
+        u32 mine[1] = {offsets[0]};
+        if (const SpriteDraw& s = sprites[m_order[b.first]]; view.normals && s.normalMap && !b.chunk && !(s.normalRegion == vec4{0, 0, 1, 1})) { // D-458
+            for (const auto& [region, offset] : regions)
+                if (region == s.normalRegion) mine[0] = offset;
+            if (mine[0] == offsets[0]) {
+                SpriteFrameUniforms in = fu;
+                in.clip = s.normalRegion;
+                regions.emplace_back(s.normalRegion, mine[0] = m_ctx.uniforms(in));
+            }
+        }
         if (b.mesh) {
             const SpriteDraw& s = sprites[m_order[b.first]];
             n = static_cast<u32>(s.mesh->corners.size());
             if (slot + n > count) break;
             vertices = 1;
-            cmd.bindDescriptorSet(0, ring.set, offsets);
+            cmd.bindDescriptorSet(0, ring.set, mine);
         } else if (b.chunk) {
             const SpriteDraw& s = sprites[m_order[b.first]];
             const std::optional<u32> at = chunkOnGpu(*chunks[static_cast<usize>(s.chunk)]);
@@ -357,7 +371,7 @@ void Sprites::draw(rhi::CommandList& cmd, std::span<const SpriteDraw> sprites,
         } else {
             // Sprites in a batch are consecutive records: none of them is a mesh.
             n = std::min(b.count, count - slot);
-            cmd.bindDescriptorSet(0, ring.set, offsets);
+            cmd.bindDescriptorSet(0, ring.set, mine);
         }
         cmd.bindDescriptorSet(1, textureSet(b.texture, b.filter));
         beside(!view.normals ? view.light : b.normalMap ? textureSet(b.normalMap, b.filter) : m_ctx.whiteSet);
