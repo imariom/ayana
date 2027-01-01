@@ -77,7 +77,7 @@ ObjectInstance objectOf(const DrawItem& item, bool shadow, u32 firstJoint, const
 }
 } // namespace
 
-Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_tracks(ctx), m_rays(ctx), m_occlusion(ctx), m_particles3D(ctx), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx), m_foliage(ctx), m_weather(ctx) {
+Scene3D::Scene3D(Context& ctx, Sprites& sprites) : m_ctx(ctx), m_sprites(sprites), m_custom(ctx.device), m_screen(ctx), m_reflections(ctx), m_mist(ctx), m_decals(ctx), m_tracks(ctx), m_rays(ctx), m_occlusion(ctx), m_lamplight(ctx), m_particles3D(ctx, m_lamplight.layout()), m_virtual(ctx), m_gi(ctx), m_fluid(ctx), m_hair(ctx, m_lamplight.layout()), m_foliage(ctx), m_weather(ctx) {
     using rhi::ShaderStage;
     const auto skyVs = ctx.shader(shaders::sky::codes(), ShaderStage::Vertex, "vsMain", "sky.vs");
     const auto skyFs = ctx.shader(shaders::sky::codes(), ShaderStage::Fragment, "fsMain", "sky.fs");
@@ -541,6 +541,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     m_custom.sweep();
     m_detail = {camera.position, world.detailPixels * (camera.orthoHeight > 0.0f ? camera.orthoHeight : 2.0f * std::tan(camera.fovY * 0.5f)) / height, camera.orthoHeight > 0.0f};
     if (!m_capture) m_foliage.begin(world); // D-368
+    if (!m_capture) m_hair.simulate(passes, world); // D-295: once a frame, before anything draws it, its shadows too
     fu.shadow = {};
     m_open = world.weather.any() && world.shading == Shading::Lit;
     fu.weather = {0.0f, 0.0f, world.weather.stars, 0.0f};
@@ -599,6 +600,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
     }
     m_gi.update(passes, world, m_draws, fu); // global illumination's probes (D-290), before the view set: it may make them again
     const rhi::DescriptorSetHandle set = viewSet(shadows, sky, lampMaps, opens ? m_screen.occlusion() : m_ctx.white, reflects || foams ? m_screen.depth() : m_ctx.white, pictured ? m_screen.before() : m_ctx.white); // once the buffers have the size they need
+    const rhi::DescriptorSetHandle lampSet = m_lampSet = m_lamplight.set({shadows.texture, lampMaps, m_shadowSampler, &m_lights, &m_lightCells, &m_shadowViews});
     const u32 frame = m_ctx.uniforms(fu);
     if (m_mist.on()) m_mist.add(passes, {shadows.texture, lampMaps, m_shadowSampler, &m_lights, &m_lightCells, &m_shadowViews}, frame);
     // GPU particles (D-287): moved on before anything is drawn, so last frame's depth is still there to bounce off.
@@ -606,7 +608,6 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         m_particles3D.forgetOthers(world);
         m_particles3D.simulate(passes, world, depthBefore ? m_screen.depth() : rhi::TextureHandle{}, scene.width, scene.height, m_particleViewProj, frame);
         m_fluid.simulate(passes, world); // D-294: once a frame, before anything draws them
-        m_hair.simulate(passes, world);  // D-295: the same
         m_earlyBefore = early;
         m_earlyWidth = scene.width;
         m_earlyHeight = scene.height;
@@ -704,7 +705,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
                           .resolve = keepDepth && samples ? scene.depth : rhi::TextureHandle{}},
                 .width = scene.width,
                 .height = scene.height,
-                .record = [this, &world, &camera, &scene, frame, blendedFrame, plants, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet, mistSet = m_mistSet](rhi::CommandList& cmd) {
+                .record = [this, &world, &camera, &scene, frame, blendedFrame, plants, grid, gridAfter, samples, viewProj = fu.viewProj, set, skySet = m_skySet, mistSet = m_mistSet, lampSet](rhi::CommandList& cmd) {
         if (world.drawSky) fullscreen(cmd, m_sky[samples], frame, skySet, mistSet);
         // Each list is written right before it's drawn: writing can move the objects to a larger buffer.
         u32 solid = 0;
@@ -716,7 +717,7 @@ void Scene3D::add(PassList& passes, const RenderWorld& world, const Camera& came
         }
         m_virtual.draw(cmd, frame, set);
         if (plants) drawPlants(cmd, 0, samples ? Foliage::Into::Samples : Foliage::Into::Scene, frame, set, world.shading == Shading::Wireframe);
-        if (!m_capture) m_hair.draw(cmd, world, frame, mistSet, samples); // D-295
+        if (!m_capture) m_hair.draw(cmd, world, frame, mistSet, lampSet, samples); // D-295
         drawBlended(cmd, world, camera, {viewProj, samples ? m_sprites.in3DSamples : m_sprites.in3D, m_ctx.whiteSet, scene.width, scene.height, true, false,
                     world.environment.fogOnEffects && world.environment.fogDensity > 0.0f && world.shading == Shading::Lit ? m_airSet : rhi::DescriptorSetHandle{}, blendedFrame}, blendedFrame, set,
                     samples);
@@ -851,7 +852,7 @@ void Scene3D::drawBlended(rhi::CommandList& cmd, const RenderWorld& world, const
     std::ranges::sort(emitters, std::greater<>{}, &std::pair<float, const ParticleDraw3D*>::first);
     usize emitter = 0;
     const auto emittersBeyond = [&](float away) {
-        for (; emitter < emitters.size() && emitters[emitter].first > away; ++emitter) m_particles3D.draw(cmd, *emitters[emitter].second, frame, m_mistSet, samples);
+        for (; emitter < emitters.size() && emitters[emitter].first > away; ++emitter) m_particles3D.draw(cmd, *emitters[emitter].second, frame, m_mistSet, m_lampSet, samples);
     };
     const auto awayOf = [&](usize i) { return length(middle(m_blended[i]) - camera.position); };
     const auto drawRange = [&](usize from, usize to) { // the meshes, with the emitters between them
@@ -1059,6 +1060,44 @@ Scene3D::Drawn Scene3D::shadowOf(const DrawItem& item, const GpuMesh& gm) {
     return d;
 }
 
+// What throws shadows without being a mesh (D-456): the ball around it, of no size if it throws none.
+Particles3D::Ball Scene3D::throws(const ParticleDraw3D& p) const { return Particles3D::casts(p) ? m_particles3D.around(p) : Particles3D::Ball{}; }
+Particles3D::Ball Scene3D::throws(const HairDraw& h) const {
+    if (!h.shadows) return {};
+    return {h.model.cols[3].xyz(), (h.length * 1.2f + h.scalpRadius) * std::max({length(h.model.cols[0].xyz()), length(h.model.cols[1].xyz()), length(h.model.cols[2].xyz())})};
+}
+// Whether a shadow map sees any of it. The sun's has no near end: what's above it all is drawn at its edge.
+static bool onMap(const mat4& viewProj, const Particles3D::Ball& ball) {
+    if (ball.radius <= 0.0f) return false;
+    const vec4 at = viewProj * vec4(ball.middle, 1.0f);
+    const auto& c = viewProj.cols;
+    const vec3 x{c[0].x, c[1].x, c[2].x}, y{c[0].y, c[1].y, c[2].y}, w{c[0].w, c[1].w, c[2].w};
+    const auto inside = [&](float distance, vec3 normal) { return distance >= -ball.radius * length(normal); };
+    return inside(at.w - at.x, w - x) && inside(at.w + at.x, w + x) && inside(at.w - at.y, w - y) && inside(at.w + at.y, w + y);
+}
+
+// A number that changes as what throws shadows in a lamp's map moves, or 0 if nothing does.
+u64 Scene3D::airCasters(const RenderWorld& world, const mat4& viewProj) const {
+    if (m_capture) return 0;
+    u64 what = 0;
+    const auto add = [&](const auto& it, bool moves) {
+        if (!onMap(viewProj, throws(it))) return;
+        const u64 mark[] = {it.id, it.generation, moves ? m_ctx.device.frameNumber() + 1 : 0};
+        what = mixHash(mixHash(what, mark, sizeof(mark)), &it.model, sizeof(mat4)) | 1;
+    };
+    for (const ParticleDraw3D& p : world.particles3D) add(p, p.dt > 0.0f || p.spawn > 0);
+    for (const HairDraw& h : world.hair) add(h, h.dt > 0.0f);
+    return what;
+}
+
+void Scene3D::drawAirShadows(rhi::CommandList& cmd, const RenderWorld& world, const mat4& viewProj, u32 frame) {
+    if (m_capture) return;
+    for (const ParticleDraw3D& p : world.particles3D)
+        if (onMap(viewProj, throws(p))) m_particles3D.drawShadow(cmd, p, frame);
+    for (const HairDraw& h : world.hair)
+        if (onMap(viewProj, throws(h))) m_hair.drawShadow(cmd, h, frame);
+}
+
 void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
     AYANA_PROFILE_SCOPE_IN(Render, "Find what casts the lamps' shadows");
     const bool isNew = !m_localMaps.texture;
@@ -1100,6 +1139,8 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
                 }
             }
         }
+        for (u32 s = 0; s < lit.maps; ++s)
+            if (const u64 moving = airCasters(world, m_localShadows.viewProj(lit.first + s))) content[s] = mixHash(content[s], &moving, sizeof(moving)); // D-456
         for (u32 s = 0; s < lit.maps; ++s) draw[lit.first + s] = m_localShadows.stale(lit.first + s, content[s]);
     }
     for (u32 map = 0; map < LocalShadows::kMaps; ++map) {
@@ -1110,12 +1151,14 @@ void Scene3D::addLocalShadows(PassList& passes, const RenderWorld& world) {
         ++m_ctx.stats.lampMaps;
         FrameUniforms view{};
         view.viewProj = m_localShadows.viewProj(map);
+        view.params.y = static_cast<float>(LocalShadows::kSize);
         passes.add({.name = "LampShadow",
                     .color = {},
                     .depth = {.texture = m_localMaps.texture, .store = rhi::StoreOp::Store, .layer = map},
                     .width = LocalShadows::kSize,
                     .height = LocalShadows::kSize,
-                    .record = [this, map, frame = m_ctx.uniforms(view)](rhi::CommandList& cmd) {
+                    .record = [this, map, &world, frame = m_ctx.uniforms(view)](rhi::CommandList& cmd) {
+            drawAirShadows(cmd, world, m_localShadows.viewProj(map), frame);
             if (m_localCasters[map].empty()) return;
             u32 n = 0;
             const u32 first = writeObjects(m_localCasters[map], n);
@@ -1228,6 +1271,7 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
         m_ctx.stats.shadowMeshes += static_cast<u32>(list.size());
         FrameUniforms light{};
         light.viewProj = cascades[i].viewProj;
+        light.params.y = static_cast<float>(kShadowSize);
         const bool plants = !m_capture && m_foliage.any(); // D-368: slot 0 is the view's
         if (plants) m_foliage.cull(passes, world, i + 1, {.frustum = view, .eye = camera.position, .flat = m_detail.flat, .pixel = m_detail.pixel, .furthest = world.sun.shadowDistance, .shadows = true});
         passes.add({.name = "SunShadow",
@@ -1235,8 +1279,9 @@ void Scene3D::addShadows(PassList& passes, const RenderWorld& world, const Camer
                     .depth = {.texture = m_shadowMap.texture, .store = rhi::StoreOp::Store, .layer = i},
                     .width = kShadowSize,
                     .height = kShadowSize,
-                    .record = [this, i, plants, frame = m_ctx.uniforms(light)](rhi::CommandList& cmd) {
+                    .record = [this, i, plants, &world, sunView = light.viewProj, frame = m_ctx.uniforms(light)](rhi::CommandList& cmd) {
             if (plants) drawPlants(cmd, i + 1, Foliage::Into::Shadow, frame, {});
+            drawAirShadows(cmd, world, sunView, frame);
             u32 n = 0;
             const u32 first = writeObjects(m_casters[i], n);
             drawMeshes(cmd, std::span(m_casters[i]).first(n), first, frame, {});

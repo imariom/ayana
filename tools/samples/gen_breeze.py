@@ -55,7 +55,7 @@ def scene() -> str:
         # On the head: the scalp is the top of a ball about the head's middle.
         entity("Hair", '  JointFollower { joint "Head" offset (0 0.06 -0.02) }',
                "  Hair { strands 20000 points 16 length 0.34 scalpRadius 0.14 coverage -0.25 stiffness 0.2 width 0.0022 "
-               "rootColor (0.2 0.11 0.06) tipColor (0.62 0.4 0.2) curl 0.15 wind (1.6 0 0.6) gusts 0.5 }",
+               "rootColor (0.2 0.11 0.06) tipColor (0.62 0.4 0.2) curl 0.15 lamps true shadows true wind (1.6 0 0.6) gusts 0.5 }",
                parent="Explorer"),
         entity("Camera", "  CameraComponent { mode Perspective fovYDegrees 40 farPlane 200 }", script("Camera", "Scripts/follow.lua"), pos=(0, 3, 5)),
     ]

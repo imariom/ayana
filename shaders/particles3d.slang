@@ -14,7 +14,7 @@ struct Particle {
 struct Emitter {
     float4x4 model;
     uint4 counts;       // max, spawn, head, shape (0 point, 1 sphere, 2 box)
-    uint4 seeds;        // emitted (low, high), seed, flags (1 collide, 2 lit, 4 a texture)
+    uint4 seeds;        // emitted (low, high), seed, flags (1 collide, 2 lit, 4 a texture, 8 additive, 16 lamps and shadows)
     float4 spawnSize;   // xyz; w the frame's seconds
     float4 lifeSpeed;   // lifetime min, max, speed min, max
     float4 direction;   // xyz (the object's space), w the cosine of the spread
@@ -22,7 +22,7 @@ struct Emitter {
     float4 startColor, endColor;
     float4 sizes;       // start, end, brightness, bounce
     float4x4 viewProjBefore, invViewProjBefore; // last frame's: what its depth was seen with
-    float4 view;        // the depth's width and height, 1 when there's one
+    float4 view;        // the depth's width and height, 1 when there's one; w = how dark its shadow is
 };
 
 [[vk::binding(0, 0)]] ConstantBuffer<FrameData> frame;
@@ -33,6 +33,8 @@ struct Emitter {
 [[vk::binding(5, 0)]] SamplerState pictureSampler;
 [[vk::binding(0, 1)]] Texture2D mistPicture; // when it's drawn
 [[vk::binding(1, 1)]] SamplerState mistSampler;
+#define LAMPLIGHT_SET 2
+#include "lamplight.slangh"
 
 uint hash(uint x) {
     x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; x ^= x >> 16;
@@ -133,9 +135,11 @@ struct VSOut {
     float4 color : COLOR;
 };
 
-[shader("vertex")]
-VSOut vsMain(uint vid : SV_VertexID) {
+// A corner of a particle's quad, in its own color: where it is, and half the particle's size.
+VSOut cornerOf(uint vid, out float3 at, out float size) {
     VSOut o;
+    at = float3(0.0);
+    size = 0.0;
     Particle p = particles[vid / 6];
     const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
     float2 c = corners[vid % 6];
@@ -146,18 +150,39 @@ VSOut vsMain(uint vid : SV_VertexID) {
         return o;
     }
     float t = saturate(p.posAge.w / p.velLife.w);
-    float size = lerp(emitter.sizes.x, emitter.sizes.y, t) * 0.5;
+    size = lerp(emitter.sizes.x, emitter.sizes.y, t) * 0.5;
     float3 right = frame.view[0].xyz, up = frame.view[1].xyz; // the camera's, in the world
-    float3 at = p.posAge.xyz + (right * c.x + up * c.y) * size;
+    at = p.posAge.xyz + (right * c.x + up * c.y) * size;
     o.position = mul(frame.viewProj, float4(at, 1.0));
     float4 color = lerp(emitter.startColor, emitter.endColor, t);
     color.rgb *= emitter.sizes.z;
-    if ((emitter.seeds.w & 2u) != 0) { // the sun on a face toward the camera, and the sky and ground around
-        float3 n = frame.view[2].xyz;
-        float sun = saturate(dot(n, -frame.lightDir.xyz) * 0.5 + 0.5);
-        color.rgb *= frame.skyColor.rgb * 0.6 + frame.groundColor.rgb * 0.4 + frame.lightColor.rgb * frame.lightDir.w * sun * 0.3;
-    }
     o.color = color;
+    return o;
+}
+
+// The sun on a face toward the camera, and the sky and ground around.
+float3 sunOn() {
+    float sun = saturate(dot(frame.view[2].xyz, -frame.lightDir.xyz) * 0.5 + 0.5);
+    return frame.lightColor.rgb * frame.lightDir.w * sun * 0.3;
+}
+float3 around() { return frame.skyColor.rgb * 0.6 + frame.groundColor.rgb * 0.4; }
+
+[shader("vertex")]
+VSOut vsMain(uint vid : SV_VertexID) {
+    float3 at;
+    float size;
+    VSOut o = cornerOf(vid, at, size);
+    if ((emitter.seeds.w & 2u) != 0) o.color.rgb *= around() + sunOn();
+    return o;
+}
+
+// Lit by lamps too, and dark where others stand in the light (D-456). Of its own, as its pipeline has the lamps' set and vsMain's hasn't.
+[shader("vertex")]
+VSOut vsLamps(uint vid : SV_VertexID) {
+    float3 at;
+    float size;
+    VSOut o = cornerOf(vid, at, size);
+    if (o.color.a > 0.0) o.color.rgb *= around() + sunOn() * sunAt(at, size) + lampsAt(at, frame.view[2].xyz, false, size) * 0.3;
     return o;
 }
 
@@ -174,4 +199,39 @@ float4 fsMain(VSOut i) : SV_Target {
     if (c.a <= 0.002) discard;
     if (foggy(frame)) c.rgb = throughAir(frame, mistPicture, mistSampler, placeOfPixel(frame, i.position), c.rgb, (emitter.seeds.w & 8u) != 0 ? 1.0 : 0.0);
     return c;
+}
+
+// --- Its shadow (D-456): the quads as a light sees them, into its shadow map. frame.viewProj is the light's ---
+
+struct ShadowOut {
+    float4 position : SV_Position;
+    float2 uv : TEXCOORD0;
+    nointerpolation float2 dark : TEXCOORD1; // how dark, and the particle's own number
+};
+
+[shader("vertex")]
+ShadowOut vsShadow(uint vid : SV_VertexID) {
+    ShadowOut o;
+    const Particle p = particles[vid / 6];
+    const float2 corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
+    const float2 c = corners[vid % 6];
+    o.uv = c * float2(0.5, -0.5) + 0.5;
+    const float t = saturate(p.posAge.w / max(p.velLife.w, 1e-6));
+    o.dark = float2(lerp(emitter.startColor.a, emitter.endColor.a, t) * emitter.view.w, p.extra.x);
+    if (p.velLife.w <= 0.0 || o.dark.x <= 0.0) {
+        o.position = float4(2.0, 2.0, 2.0, 1.0);
+        return o;
+    }
+    const float size = lerp(emitter.sizes.x, emitter.sizes.y, t) * 0.5;
+    o.position = mul(frame.viewProj, float4(p.posAge.xyz + (normalize(frame.viewProj[0].xyz) * c.x + normalize(frame.viewProj[1].xyz) * c.y) * size, 1.0));
+    o.position.z = min(o.position.z, o.position.w); // nearer to the sun than anything that its map was made for: at its edge
+    return o;
+}
+
+[shader("fragment")]
+void fsShadow(ShadowOut i) {
+    float a = i.dark.x;
+    if ((emitter.seeds.w & 4u) != 0) a *= picture.SampleLevel(pictureSampler, i.uv, 0.0).a;
+    else a *= 1.0 - smoothstep(0.4, 1.0, length(i.uv * 2.0 - 1.0));
+    if (letsThrough(i.position.xy, i.dark.y, a)) discard;
 }

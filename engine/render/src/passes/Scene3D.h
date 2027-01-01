@@ -6,6 +6,7 @@
 #include "Foliage.h"
 #include "Weather.h"
 #include "Hair.h"
+#include "Lamplight.h"
 #include "GlobalIllumination.h"
 #include "Decals.h"
 #include "Mist.h"
@@ -173,6 +174,7 @@ private:
     u32 m_firstJointBefore = 0;
     std::vector<Drawn> m_solid, m_blended; // this view's, in drawing order
     Occlusion m_occlusion;
+    Lamplight m_lamplight;     // D-456: for the particles and the hair
     Particles3D m_particles3D; // D-287
     VirtualGeometry m_virtual; // D-289
     GlobalIllumination m_gi;   // D-290
@@ -233,6 +235,11 @@ private:
     void addLights(const RenderWorld& world, const Camera& camera, float aspect, FrameUniforms& fu);
     // Shadow maps for the lights of this view (m_viewLights): shares them out, and adds passes for those that aren't up to date.
     void addLocalShadows(PassList& passes, const RenderWorld& world);
+    Particles3D::Ball throws(const ParticleDraw3D& p) const;
+    Particles3D::Ball throws(const HairDraw& h) const;
+    u64 airCasters(const RenderWorld& world, const math::mat4& viewProj) const;
+    void drawAirShadows(rhi::CommandList& cmd, const RenderWorld& world, const math::mat4& viewProj, u32 frame);
+    rhi::DescriptorSetHandle m_lampSet;                 // this view's m_lamplight
     Drawn shadowOf(const DrawItem& item, const GpuMesh& mesh); // as a shadow map draws it
     bool m_lamps = false; // whether a light of this view has shadow maps
     LocalShadows m_localShadows;

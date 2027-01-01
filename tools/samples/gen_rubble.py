@@ -67,7 +67,7 @@ def scene() -> str:
         things.append(block(f"Crate {i}", (x, y, 1.2), (1, 1, 1), (0.6, 0.42, 0.24), "  RigidBody3D { type Dynamic }", breakable(10, 6, 2, 10 + i)))
     things += [
         entity("Dust", "  ParticleEmitter3D { rate 0 maxParticles 6000 lifetime (1.5 3) speed (0.3 1.4) direction (0 1 0) spread 75 gravity (0 0.25 0) drag 1.2 "
-                       "startColor (0.62 0.57 0.48 0.55) endColor (0.66 0.62 0.55 0) startSize 0.25 endSize 1.1 blend Alpha lit true }", pos=(0, 1, 0)),
+                       "startColor (0.62 0.57 0.48 0.55) endColor (0.66 0.62 0.55 0) startSize 0.25 endSize 1.1 blend Alpha lit true lamps true shadow 0.6 }", pos=(0, 1, 0)),
         entity("Ball", "  MeshRenderer { mesh Sphere material { baseColor (0.15 0.15 0.17) metallic 0.6 roughness 0.4 } }",
                "  Collider3D { shape Sphere radius 0.5 }", "  RigidBody3D { type Dynamic }", pos=(0, 1.5, -12), scale=(0.5, 0.5, 0.5), active=False),
         entity("Cannon", "  MeshRenderer { mesh Cube material { baseColor (0.2 0.2 0.22) roughness 0.5 } }",

@@ -172,6 +172,10 @@ def scene() -> str:
         x, title, path = (i - 2) * 1.75, name.replace("-", " ").title(), f"Materials/{name}.material"
         things.append(entity(f"Pedestal {i + 1}", "  MeshRenderer { mesh Cylinder material { baseColor (0.3 0.31 0.36) roughness 0.6 } }", pos=(x, 0.35, 0), scale=(1.1, 0.7, 1.1)))
         things.append(entity(title, f'  MeshRenderer {{ mesh {mesh} materialAsset @{guid("asset", path)} "{path}" }}', pos=(x, 1.35, 0), scale=(0.8,) * 3 if mesh == "Cube" else (1,) * 3, rot=(0, 0.3, 0, 0.954)))
+    # The crate's fire lights its smoke from below, and the smoke shades what's behind it (D-456).
+    things.append(entity("Fire Light", "  Light { kind Point color (1 0.5 0.2) intensity 4 range 6 shadows true }", pos=(3.5, 1.95, 0.45)))
+    things.append(entity("Smoke", "  ParticleEmitter3D { rate 26 maxParticles 120 shape Box spawnSize (0.5 0.1 0.5) lifetime (2.5 3.5) speed (0.35 0.6) direction (0.1 1 0) spread 14 gravity (0.06 0.08 0) "
+                         "startColor (0.5 0.48 0.47 0.34) endColor (0.5 0.5 0.52 0) startSize 0.35 endSize 1.1 blend Alpha lit true lamps true shadow 0.7 }", pos=(3.5, 1.8, 0)))
     return ("# Ayana scene (docs/DECISIONS.md D-034)\n# Written by tools/samples/gen_curios.py: change it there.\nayana-scene 2\nname \"Main\"\n\n" + "\n\n".join(things) + "\n")
 
 

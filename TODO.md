@@ -1102,9 +1102,9 @@ Approved by the owner on 2026-12-31: the gaps of FEATURES.md that a player sees,
   - Depends on: none
   - Approach: a vertex buffer for each changed object, written when its shape changes
 
-- [ ] **9.8 Hair and particle shadows, particles lit by lamps** `[3D]` `[M]`
+- [x] **9.8 Hair and particle shadows, particles lit by lamps** `[3D]` `[M]`
   - Why: hair and smoke belong to the scene
-  - Current state: neither casts or takes shadows (D-287, D-295)
+  - Current state: lamps light both, and both take and cast shadows, each with its own setting (D-456). Breeze, Curios and Rubble show it
   - Done when: smoke is lit by a lamp and shades the floor, and hair shades a face
   - Depends on: 9.4
   - Approach: the lights' lists and shadow maps

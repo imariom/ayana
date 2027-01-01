@@ -3,7 +3,7 @@
 Every feature of Ayana in one place: what works today, and what is still to be built. **This file is the one to keep up to date**
 when a feature is added, finished or planned.
 
-Last checked against the code on 2026-12-31.
+Last checked against the code on 2027-01-01.
 
 | Looking for | Go to |
 |---|---|
@@ -34,7 +34,7 @@ Last checked against the code on 2026-12-31.
 | [2D](#2d) | 26 | 10 |
 | [3D: picture](#3d-picture) | 16 | 6 |
 | [3D: large scenes](#3d-large-scenes) | 7 | 6 |
-| [3D: movement and effects](#3d-movement-and-effects) | 18 | 13 |
+| [3D: movement and effects](#3d-movement-and-effects) | 18 | 12 |
 | [Scripting](#scripting) | 21 | 12 |
 | [Game UI, sound and languages](#game-ui-sound-and-languages) | 8 | 3 |
 | [Testing and shipping](#testing-and-shipping) | 7 | 5 |
@@ -180,11 +180,11 @@ Last checked against the code on 2026-12-31.
 | Behavior trees | What a character does, as steps in a readable file: chase, search, patrol, and calls to scripts in any language | D-411, D-413 | One tree as a step of another |
 | Behavior panel | A tree as boxes to add, drag and set, and what runs shown while playing | D-412 | Folding part of a large tree |
 | Crowds | Thousands of animated characters that find their ways and keep apart | D-386, [Market Day](docs/samples/market-day.md) | Flat pictures for the furthest; steering on several threads |
-| GPU particles | Hundreds of thousands, bouncing off the scene | D-287 | Light from lamps; shadows |
+| GPU particles | Hundreds of thousands, bouncing off the scene, lit by lamps, taking and casting shadows | D-287, D-456 | |
 | Cloth | Capes, flags and curtains | D-292, [Windswept](docs/samples/windswept.md) | Cloth from a model's own mesh; tearing |
 | Destruction | Things break where they're hit | D-293, [Rubble](docs/samples/rubble.md) | Joints between the pieces |
 | Water and fluids | Lakes that ripple, with foam at their shores and behind what moves, and liquid that pours, fills cups and tips out | D-294, D-443, D-444, [Waterside](docs/samples/waterside.md) | Floating bodies; spray; fluids meeting models and landscapes |
-| Hair | Tens of thousands of strands | D-295, [Breeze](docs/samples/breeze.md) | Shadows on and from hair; meeting the body |
+| Hair | Tens of thousands of strands, lit by lamps, taking and casting shadows | D-295, D-456, [Breeze](docs/samples/breeze.md) | Meeting the body |
 | Cutscenes | Cameras, movement, animation, sound and events on a timeline | D-365, [Threshold](docs/samples/threshold.md) | |
 
 ## Scripting

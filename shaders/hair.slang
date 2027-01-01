@@ -106,16 +106,18 @@ void csSimulate(uint3 id : SV_DispatchThreadID) {
 
 [[vk::binding(0, 1)]] Texture2D mistPicture;
 [[vk::binding(1, 1)]] SamplerState mistSampler;
+#define LAMPLIGHT_SET 2
+#include "lamplight.slangh"
 
 struct StrandOut {
     float4 position : SV_Position;
     float3 world : POSITION1;
     float3 along : TANGENT; // the strand's way there
     float t : TEXCOORD0;     // 0 at the root, 1 at the tip
+    float4 lamps : COLOR;    // their light there; w: how much of the sun's gets there
 };
 
-[shader("vertex")]
-StrandOut vsStrand(uint corner : SV_VertexID) {
+StrandOut strandAt(uint corner) {
     uint n = hair.counts.y, segments = n - 1;
     uint segment = corner / 6, nth = corner % 6; // one draw of all of them: tiny instances cost more
     uint strand = segment / segments, k = segment % segments;
@@ -136,6 +138,17 @@ StrandOut vsStrand(uint corner : SV_VertexID) {
     o.world = at;
     o.along = along;
     o.t = t;
+    o.lamps = float4(0.0, 0.0, 0.0, 1.0);
+    return o;
+}
+
+[shader("vertex")]
+StrandOut vsStrand(uint corner : SV_VertexID) { return strandAt(corner); }
+[shader("vertex")]
+StrandOut vsLamps(uint corner : SV_VertexID) { // D-456
+    StrandOut o = strandAt(corner);
+    const float off = hair.shape.y * 0.2; // looked up a little off the strand: the ones right beside it let some light through
+    o.lamps = float4(lampsAt(o.world, o.along, true, off) / 3.14159265, sunAt(o.world, off));
     return o;
 }
 
@@ -143,7 +156,7 @@ StrandOut vsStrand(uint corner : SV_VertexID) {
 float4 fsStrand(StrandOut i) : SV_Target {
     float3 T = normalize(i.along), V = normalize(frame.cameraPos.xyz - i.world), L = normalize(-frame.lightDir.xyz);
     float3 color = lerp(hair.root.rgb, hair.tip.rgb, i.t);
-    float3 sun = frame.lightColor.rgb * frame.lightDir.w;
+    float3 sun = frame.lightColor.rgb * (frame.lightDir.w * i.lamps.w);
     // Light across a hair: as much as its sine to the light.
     float TL = dot(T, L);
     float diffuse = sqrt(max(1.0 - TL * TL, 0.0)) * 0.75 + 0.25;
@@ -152,8 +165,44 @@ float4 fsStrand(StrandOut i) : SV_Target {
     float th1 = dot(normalize(T + float3(0, 0.08, 0)), H), th2 = dot(normalize(T - float3(0, 0.12, 0)), H);
     float s1 = pow(sqrt(max(1.0 - th1 * th1, 0.0)), 80.0), s2 = pow(sqrt(max(1.0 - th2 * th2, 0.0)), 20.0);
     float3 ambient = lerp(frame.groundColor.rgb, frame.skyColor.rgb, 0.6);
-    float3 lit = color * (ambient + sun * diffuse / 3.14159265) + sun * (s1 * 0.12 + s2 * 0.08 * color);
+    float3 lit = color * (ambient + i.lamps.rgb + sun * diffuse / 3.14159265) + sun * (s1 * 0.12 + s2 * 0.08 * color);
     // Darker toward the root, where the strands shade each other.
     lit *= lerp(0.55, 1.0, i.t);
     return float4(throughAir(frame, mistPicture, mistSampler, i.world, lit, 0.0), 1.0);
+}
+
+// --- Their shadow (D-456): the ribbons as a light sees them, into its shadow map. frame.viewProj is the light's ---
+
+struct ShadowOut {
+    float4 position : SV_Position;
+    nointerpolation float2 dark : TEXCOORD0; // how much of a pixel the strand covers, and its own number
+};
+
+[shader("vertex")]
+ShadowOut vsShadow(uint corner : SV_VertexID) {
+    const uint n = hair.counts.y, segments = n - 1, segment = corner / 6, nth = corner % 6, k = segment % segments;
+    const uint every = max(hair.counts.x / 5000, 1), strand = segment / segments * every, first = strand * n; // HairPass::kShadowStrands: some stand for all, each as wide as those it stands for
+    const uint ends[6] = { 0, 0, 1, 0, 1, 1 };
+    const float sides[6] = { -1.0, 1.0, 1.0, -1.0, 1.0, -1.0 };
+    const float4 a = mul(frame.viewProj, float4(points[first + k].xyz, 1.0)), b = mul(frame.viewProj, float4(points[first + k + 1].xyz, 1.0));
+    ShadowOut o;
+    o.dark = float2(0.0, random(strand, 5));
+    if (a.w <= 1e-4 || b.w <= 1e-4) { // behind a lamp
+        o.position = float4(2.0, 2.0, 2.0, 1.0);
+        return o;
+    }
+    const float4 p = ends[nth] == 0 ? a : b;
+    // A strand is thinner than a pixel of the map: it's drawn one wide, and lets light through as if it weren't.
+    const float middle = frame.params.y * 0.5, width = hair.root.w * float(every) * (1.0 - 0.7 * float(k + ends[nth]) / float(segments)) * length(frame.viewProj[0].xyz) / p.w * middle;
+    const float2 way = b.xy / b.w - a.xy / a.w, across = length(way) > 1e-7 ? normalize(float2(-way.y, way.x)) : float2(1.0, 0.0);
+    o.position = p;
+    o.position.xy += across * (sides[nth] * 0.5 * max(width, 1.0) / middle * p.w);
+    o.position.z = min(o.position.z, o.position.w);
+    o.dark.x = saturate(width);
+    return o;
+}
+
+[shader("fragment")]
+void fsShadow(ShadowOut i) {
+    if (letsThrough(i.position.xy, i.dark.y, i.dark.x)) discard;
 }

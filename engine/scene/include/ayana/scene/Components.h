@@ -1172,6 +1172,10 @@ struct ParticleEmitter3D {
     render::SpriteBlend blend = render::SpriteBlend::Additive;
     AYANA_FIELD(Advanced, Tooltip = "Lit by the sun and the sky; off shows their own color (glowing things)")
     bool lit = false;
+    AYANA_FIELD(Advanced, DisplayName = "Scene Lights", Tooltip = "With Lit: lamps light them too, and they're dark where something stands in the light")
+    bool lamps = false;
+    AYANA_FIELD(Advanced, DisplayName = "Shadow", Min = 0, Max = 1, Step = 0.05, Tooltip = "How dark a shadow they throw, for smoke and dust: Alpha only. 0: none")
+    float shadow = 0.0f;
     AYANA_FIELD(Advanced, Min = 0, Max = 16, Step = 0.05, Tooltip = "Multiplies the color; above 1 glows with bloom")
     float brightness = 1.0f;
     AYANA_FIELD(Advanced, Category = "Collision", Tooltip = "Bounce off what the camera sees (its depth): floors, walls")
@@ -2060,6 +2064,10 @@ struct Hair {
     math::vec3 tipColor{0.55f, 0.36f, 0.2f};
     AYANA_FIELD(Min = 0, Max = 1, Step = 0.01, Tooltip = "How wavy the strands are")
     float curl = 0.1f;
+    AYANA_FIELD(DisplayName = "Scene Lights", Tooltip = "Lamps light it too, and it's dark where something stands in the light, its own strands included if it casts shadows")
+    bool lamps = false;
+    AYANA_FIELD(DisplayName = "Casts Shadows", Tooltip = "It throws a shadow on the head, the shoulders and the ground")
+    bool shadows = false;
     AYANA_FIELD(Advanced, Step = 0.1, Tooltip = "The wind's velocity in the world, in units a second")
     math::vec3 wind{};
     AYANA_FIELD(Advanced, Min = 0, Max = 1, Step = 0.01, Tooltip = "How much the wind comes and goes")

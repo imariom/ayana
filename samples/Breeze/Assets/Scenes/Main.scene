@@ -36,7 +36,7 @@ entity e379dcb264d50915a7cfd71c0328b553 {
   EntityInfo { name "Hair" }
   Transform { position (0 0 0) rotation (0 0 0 1) scale (1 1 1) }
   JointFollower { joint "Head" offset (0 0.06 -0.02) }
-  Hair { strands 20000 points 16 length 0.34 scalpRadius 0.14 coverage -0.25 stiffness 0.2 width 0.0022 rootColor (0.2 0.11 0.06) tipColor (0.62 0.4 0.2) curl 0.15 wind (1.6 0 0.6) gusts 0.5 }
+  Hair { strands 20000 points 16 length 0.34 scalpRadius 0.14 coverage -0.25 stiffness 0.2 width 0.0022 rootColor (0.2 0.11 0.06) tipColor (0.62 0.4 0.2) curl 0.15 lamps true shadows true wind (1.6 0 0.6) gusts 0.5 }
 }
 
 entity e02616bdef3186f84a53591d429c146b {

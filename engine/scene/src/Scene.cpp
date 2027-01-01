@@ -1311,6 +1311,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             p.endSize = std::max(e->endSize, 0.0f);
             p.blend = e->blend;
             p.lit = e->lit;
+            p.lamps = e->lamps;
+            p.shadow = std::clamp(e->shadow, 0.0f, 1.0f);
             p.brightness = std::max(e->brightness, 0.0f);
             p.collide = e->collide;
             p.bounce = std::clamp(e->bounce, 0.0f, 1.0f);
@@ -1415,6 +1417,8 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             d.gusts = clamp(h->gusts, 0.0f, 1.0f);
             d.seed = h->seed;
             d.dt = h->dt;
+            d.lamps = h->lamps;
+            d.shadows = h->shadows;
             out.hair.push_back(d);
         }
         if (const Light2D* l = get<Light2D>(id); l && l->enabled && l->radius > 0.0f && l->intensity > 0.0f) {

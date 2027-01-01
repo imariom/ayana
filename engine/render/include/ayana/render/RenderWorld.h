@@ -94,6 +94,8 @@ struct ParticleDraw3D {
     float startSize = 0.08f, endSize = 0.02f;
     SpriteBlend blend = SpriteBlend::Additive;
     bool lit = false, collide = false;
+    bool lamps = false;  // with lit: by lamps too, and dark where others stand in the light (D-456)
+    float shadow = 0.0f; // how dark a shadow it throws
     float brightness = 1.0f, bounce = 0.3f;
     rhi::TextureHandle texture; // none: a soft round dot
 };
@@ -291,6 +293,7 @@ struct HairDraw {
     float gusts = 0.3f;
     u32 seed = 1;
     float dt = 0.0f;
+    bool lamps = false, shadows = false; // lit by lamps and dark in shadows; throws its own (D-456)
 };
 
 // A landscape's plants (TODO 5.17, D-368). `model`: the ground's. Colors linear.

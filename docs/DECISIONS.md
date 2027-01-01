@@ -4150,6 +4150,19 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-456 Light and shadows for particles and hair (2027-01-01, TODO 9.8)
+
+* **Two settings each, off at first,** so a game made before looks the same. **Scene Lights**: lamps light it, and it's dark where something stands in the light. **Shadow** (particles) and **Casts Shadows** (hair): it
+  throws one.
+* **The same lights and maps as meshes.** `lamplight.slangh` reads the lights' lists and the shadow maps that are there already, so nothing is drawn twice for it. Particles are lit at their corners, hair at each point of a strand.
+* **See-through shadows are made of dots.** A shadow map knows only "here" or "not here", so a puff leaves out some of its pixels, others for each puff. The pattern repeats every 3 pixels and the maps are read 3 x 3 pixels at a
+  time, so it comes out as an even gray. Puffs on top of each other get darker. Only particles with Alpha blending cast one: what adds light, such as fire, has none.
+* **Hair's shadow has fewer, wider strands:** about 5,000 of them, whatever the number of strands. And a map draws only what it can see: of an emitter, a ball around all the places it has been in two lifetimes, as its smoke stays
+  where it was born.
+* **A lamp's map is drawn again only when something in it moves,** as before; particles and hair that move count.
+* **Not in the scans of a Light Probe Volume** or reflection probes, as they aren't in them either.
+* **Cost** on an M5, a small picture: 5,000 puffs 0.03 ms with a shadow; 20,000 strands 0.45 ms lit by lamps, and 0.7 ms more with a shadow in nine maps.
+
 ## D-455 Berry Bump, a game for two (2027-01-01, TODO 9.6, 9.7)
 
 * **One sample for both:** split screen, input for each player and morph targets. None of the older samples could show them: they're for one player, and their models have no such shapes.

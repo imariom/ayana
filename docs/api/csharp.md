@@ -1076,6 +1076,8 @@ Hair (TODO 4.20, D-295): strands that grow from a cap on the object, the top of 
 | `RootColor` | `Vector3` | get, set |  |
 | `TipColor` | `Vector3` | get, set |  |
 | `Curl` | `float` | get, set |  |
+| `Lamps` | `bool` | get, set |  |
+| `Shadows` | `bool` | get, set |  |
 | `Wind` | `Vector3` | get, set |  |
 | `Gusts` | `float` | get, set |  |
 | `Seed` | `uint` | get, set |  |
@@ -1393,6 +1395,8 @@ GPU particles in 3D (TODO 4.12, D-287): sparks, embers, smoke and dust by the hu
 | `EndSize` | `float` | get, set |  |
 | `Blend` | `SpriteBlend` | get, set |  |
 | `Lit` | `bool` | get, set |  |
+| `Lamps` | `bool` | get, set |  |
+| `Shadow` | `float` | get, set |  |
 | `Brightness` | `float` | get, set |  |
 | `Collide` | `bool` | get, set |  |
 | `Bounce` | `float` | get, set |  |

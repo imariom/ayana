@@ -11,12 +11,15 @@ namespace ayana::render {
 // draw them, and drawn as thin ribbons in the view's scene pass, lit along the strand (hair.slang).
 class HairPass {
 public:
-    explicit HairPass(Context& ctx);
+    static constexpr u32 kShadowStrands = 5000; // about so many are drawn for its shadow (hair.slang)
+    HairPass(Context& ctx, rhi::DescriptorSetLayoutHandle lamplight);
     ~HairPass();
 
     void simulate(PassList& passes, const RenderWorld& world);
     // Into the open scene pass: every hair of the world.
-    void draw(rhi::CommandList& cmd, const RenderWorld& world, u32 frame, rhi::DescriptorSetHandle mist, bool samples);
+    void draw(rhi::CommandList& cmd, const RenderWorld& world, u32 frame, rhi::DescriptorSetHandle mist, rhi::DescriptorSetHandle lamplight, bool samples);
+    // Its shadow (D-456), into the open pass of a shadow map. `frame`: the FrameUniforms of the light's view, params.y the map's size.
+    void drawShadow(rhi::CommandList& cmd, const HairDraw& hair, u32 frame);
 
 private:
     struct State {
@@ -34,7 +37,10 @@ private:
     Context& m_ctx;
     rhi::DescriptorSetLayoutHandle m_layout;
     rhi::PipelineHandle m_simulate;
-    std::array<rhi::PipelineHandle, 2> m_draw; // with 1 and with 4 samples
+    rhi::DescriptorSetLayoutHandle m_lamplight;
+    std::array<rhi::PipelineHandle, 4> m_draw; // with 1 and with 4 samples; the last two in the light of lamps, made when one first needs them
+    rhi::PipelineHandle m_shadow;               // the same
+    rhi::PipelineHandle pipeline(u32 which);
     std::unordered_map<u64, State> m_states;
 };
 
