@@ -87,7 +87,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "view-navigation", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "prepare", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "cloth", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "view-navigation", "selection", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "prepare", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "cloth", "network"};
 
 } // namespace
 
@@ -3465,6 +3465,44 @@ end }
             });
         }
         hover("scene.axis.-X"); // for the screenshot
+        w.then(20, [] {});
+    }
+
+    if (name == "selection") { // a line around what's selected, and handles only with a tool that has them (D-471)
+        static scene::EntityId box, under;
+        static math::vec3 was;
+        static const auto at = [this](float dx) { // beside the middle of the view, which looks at the box
+            ImGui::GetIO().AddMousePosEvent(m_ctx.viewportPos.x + m_ctx.viewportSize.x * 0.5f + dx, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.5f);
+        };
+        const auto dragHandle = [this, button] { // where the Move tool's x handle is
+            w.then(3, [this] { was = m_scene.worldMatrix(box).cols[3].xyz(); at(45.0f); });
+            w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+            w.then(2, [] { at(65.0f); });
+            w.then(2, [] { at(85.0f); });
+            w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        };
+        static const auto moved = [this] { return math::length(m_scene.worldMatrix(box).cols[3].xyz() - was) > 0.01f; };
+        w.then(1, [this, expect] {
+            expect(m_ctx.activeTool == 0, "the Select tool is the one at the start");
+            m_ctx.dimension = 0;
+            box = m_ctx.commands->create(EditorCommands::Create::Cube, scene::kNoEntity, math::vec3{0, 50, 0});
+            under = m_ctx.commands->create(EditorCommands::Create::Sphere, box, math::vec3{0, 51, 0});
+            m_camera.position = {0, 50, 8};
+            m_camera.lookAt({0, 50, 0});
+            m_ctx.selectOnly(box);
+        });
+        w.then(4, [this, expect] {
+            const std::vector<u64>& lined = m_world.outline.objects;
+            expect(m_scene.exists(box) && m_scene.exists(under) && std::ranges::find(lined, box.bits()) != lined.end(), "what's selected has a line around it");
+            expect(lined.size() == 2 && m_world.outline.draws.size() == 2, "and so has what's under it");
+        });
+        dragHandle();
+        w.then(3, [expect] { expect(!moved(), "the Select tool has no handles to drag"); });
+        w.then(2, [this] { m_ctx.selectOnly(box); m_ctx.activeTool = 1; });
+        dragHandle();
+        w.then(3, [this, expect] { expect(moved(), "the Move tool has"); m_ctx.activeTool = 0; m_ctx.selectOnly(scene::kNoEntity); });
+        w.then(4, [this, expect] { expect(m_world.outline.objects.empty() && m_world.outline.draws.empty(), "without a selection there's no line"); });
+        w.then(20, [this] { m_ctx.selectOnly(box); }); // for the screenshot
         w.then(20, [] {});
     }
 

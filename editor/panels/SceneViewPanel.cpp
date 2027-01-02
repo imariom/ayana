@@ -173,6 +173,7 @@ void SceneViewPanel::draw(EditorContext& ctx) {
         drawSceneIcons(ctx, min, max);
     }
     drawSenseOutlines(ctx, min, max);
+    drawSelectedDots(ctx, min, max);
     handleShortcuts(ctx);
     const bool locked = isLocked(*ctx.scene, ctx.selected); // selected in the Hierarchy: shown, but not changed here (D-390)
     const bool lightHot = !locked && !ctx.is2D() && m_gizmoPart < 0 && drawLightGizmo(ctx, min, max);

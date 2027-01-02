@@ -15,6 +15,7 @@ ThemeColors makeShared() {
     c.axisY = H(0x5BE37D);
     c.axisZ = H(0x4C8DFF);
     c.gizmoCenter = H(0xFFFFFF);
+    c.gizmoSelected = H(0xFFA033); // orange, as other editors have it
     c.axisText = H(0x17171B); // on the axis colors, which are the same in every theme
     c.gizmoLight = H(0xFFD166); // drawn over game art, so the same in every theme
     c.gizmoShadow = H(0xB49CFF); // a light violet: apart from colliders' green and blue and lights' yellow

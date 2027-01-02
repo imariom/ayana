@@ -68,6 +68,7 @@ struct ThemeColors {
     Color windowCloseHover, windowCloseHoverText;
     // Axes & gizmos
     Color axisX, axisY, axisZ, gizmoCenter;
+    Color gizmoSelected; // the line around what's selected, and the dot where it is (D-471)
     Color axisText; // the letters on the view gizmo's balls (D-470)
     Color gizmoLight; // a selected 2D light's radius and a particle emitter's outline (D-088)
     Color gizmoShadow; // Shadow Caster 2D outlines and the Edit Shape tool's shadow handles (D-142)

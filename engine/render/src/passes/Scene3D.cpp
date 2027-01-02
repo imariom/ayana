@@ -1122,6 +1122,44 @@ Scene3D::Drawn Scene3D::shadowOf(const DrawItem& item, const GpuMesh& gm) {
     return d;
 }
 
+bool Scene3D::addOutlined(PassList& passes, const RenderWorld& world, const Camera& camera, SelectionOutline& outline, u32 width, u32 height) {
+    m_outlined.clear();
+    const Frustum sees(camera.projection(static_cast<float>(width) / static_cast<float>(height)) * camera.view());
+    const auto take = [&](const DrawItem& item) {
+        const GpuMesh* gm = item.gpuMesh ? item.gpuMesh : mesh(item.mesh);
+        if (!gm) return;
+        if (const Box box = boxOf(item, *gm); !sees.sees(item.model, box.min, box.max)) return;
+        Drawn d = shadowOf(item, *gm);
+        if (d.key.blended()) { // all of it, however see-through
+            d.key = {.doubleSided = d.key.doubleSided, .mirrored = d.key.mirrored, .shadow = true, .posed = d.key.posed};
+            d.textures = d.block = 0;
+        }
+        m_outlined.push_back(d);
+    };
+    for (const OutlineDraw::Range& r : world.outline.draws) // m_draws has the world's first, in their order
+        for (u32 i = r.first; i < r.first + r.count && i < m_draws.size(); ++i) take(m_draws[i]);
+    if (!world.outline.cloths.empty())
+        for (usize i = world.draws.size(); i < m_draws.size(); ++i)
+            if (std::ranges::any_of(world.outline.cloths, [&](u64 id) { return ((m_draws[i].id ^ id) & ((u64{1} << 54) - 1)) == 0; })) take(m_draws[i]);
+    if (m_outlined.empty()) return false;
+    std::ranges::stable_sort(m_outlined, {}, &Drawn::order);
+    FrameUniforms fu{};
+    fu.viewProj = camera.projection(static_cast<float>(width) / static_cast<float>(height)) * camera.view();
+    fu.cameraPos = vec4(camera.position, camera.orthoHeight > 0.0f ? 1.0f : 0.0f);
+    fu.params.x = world.time;
+    passes.add({.name = "Selected meshes",
+                .color = {},
+                .depth = {.texture = outline.meshes(width, height), .store = rhi::StoreOp::Store},
+                .width = width,
+                .height = height,
+                .record = [this, frame = m_ctx.uniforms(fu)](rhi::CommandList& cmd) {
+        u32 n = 0;
+        const u32 first = writeObjects(m_outlined, n);
+        drawMeshes(cmd, std::span(m_outlined).first(n), first, frame, {});
+    }});
+    return true;
+}
+
 // What throws shadows without being a mesh (D-456): the ball around it, of no size if it throws none.
 Particles3D::Ball Scene3D::throws(const ParticleDraw3D& p) const { return Particles3D::casts(p) ? m_particles3D.around(p) : Particles3D::Ball{}; }
 Particles3D::Ball Scene3D::throws(const HairDraw& h) const {

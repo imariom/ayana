@@ -434,9 +434,12 @@ theme), its waterline 3 pt thick, and its sides dashed upward as far as its refl
 shows its oval, with the rectangle faint around it (D-145). No camera hint (the zoom is in ☰). The frame rate is in the
 status bar. **Rulers** (2D, D-220): 20px across the top and 36px down the left, `bg.panel` at 94% with a
 `border.control` edge, ticks in `text.faint`, labels in `text.muted` mono 10px, and a `text.primary` line where the mouse
-is; the toolbar and tool strip sit inside them. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
+is; the toolbar and tool strip sit inside them. What's selected, with everything under it, has a 2px line around it in
+`gizmoSelected` (`#FFA033`, every theme), seen through what's in front (D-471). With the Select tool there's only a 6px dot in the same color, rimmed in
+`axisText`, at its origin; in 3D a light or camera has a ring around its icon instead. With the Move tool it shows X/Y/Z arrows in the axis colors around a white center.
 In 3D each pair of axes has a square between them for moving along both, in the color of the third axis at 30% with an outline (D-265). With V held, a
 small `accent` square with a `gizmoCenter` outline marks the corner that a drag would take.
+A selected collider's own lines are 1px, so that both are seen where they meet.
 In 3D, colliders are outlined in the same colors as in 2D, and a selected camera shows what it sees in `gizmoCamera` (D-254).
 A selected Navigation Mesh lies on the ground in `gizmoWalk` (`#E879F9`, every theme): its walls strong, the lines inside at a third (D-264).
 In 2D, a selected Sprite Skin shows its bones as long diamonds in `gizmoBone` (`#F5EFE0`, every theme), the selected bone

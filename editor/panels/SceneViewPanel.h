@@ -65,6 +65,7 @@ private:
     // Click to select (and in 2D drag to move) objects under the cursor.
     void handlePicking(EditorContext& ctx, ImVec2 min, ImVec2 max, bool gizmoHot);
     scene::EntityId pick(EditorContext& ctx, ImVec2 min, ImVec2 max, ImVec2 mouse) const;
+    void drawSelectedDots(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // Camera and light icons in the 3D view.
     void drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max);
     // Colliders (all with Show > Colliders, else the selection's), and what a selected camera sees, in the 3D view.

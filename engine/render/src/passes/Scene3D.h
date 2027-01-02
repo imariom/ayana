@@ -23,6 +23,7 @@
 #include "ayana/render/LocalShadows.h"
 #include "ayana/render/MaterialCache.h"
 #include "Screen.h"
+#include "SelectionOutline.h"
 #include "Sprites.h"
 
 #include <algorithm>
@@ -55,6 +56,9 @@ public:
     void updateReflections(rhi::CommandList& cmd, const RenderWorld& world, const Camera& camera, Bloom& bloom, Shafts& shafts);
     // The scene is drawn into `scene` and ends up in `full`, which is the same one, or a larger one it's upscaled to (D-363).
     void add(PassList& passes, const RenderWorld& world, const Camera& camera, const SceneTarget& scene, const SceneTarget& full, Bloom& bloom, Shafts& shafts);
+
+    // After add(): the world's outlined meshes as a bare shape, into a depth buffer (D-471). False: there's none.
+    bool addOutlined(PassList& passes, const RenderWorld& world, const Camera& camera, SelectionOutline& outline, u32 width, u32 height);
 
 private:
     // What a mesh's pipeline depends on: the kind of material, and the vertex streams it needs. Made when first drawn.
@@ -193,6 +197,7 @@ private:
     Weather m_weather;         // D-369
     const WeatherDraw* m_falls = nullptr; // this view's
     bool m_open = false;       // there's a map of what's under the open sky: the layer after the sun's
+    std::vector<Drawn> m_outlined;
     std::vector<Drawn> m_roofs; // what keeps rain and snow away
     void drawPlants(rhi::CommandList& cmd, u32 slot, Foliage::Into into, u32 frame, rhi::DescriptorSetHandle view, bool wire = false);
     std::vector<Drawn> m_virtualDraws; // this view's solid ones that it draws; as ordinary meshes in the early pass

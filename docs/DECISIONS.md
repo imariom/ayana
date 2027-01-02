@@ -4150,6 +4150,23 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-471 A line around what's selected, and no handles with the Select tool (2027-01-02)
+
+Asked for by the project owner, as Blender and Unity have it.
+
+* **What's selected has an orange line around it in the Scene view,** in 2D and 3D, with everything under it in the Hierarchy. Objects that touch
+  in the picture share one line. It's seen through what's in front, so nothing selected is ever lost. Only the Scene view has it: the Game view, the
+  player and thumbnails ask for none.
+* **The Select tool shows no handles.** It used to show those of Move. Move, Rotate, Scale and Rect have theirs; W, E, R and T pick them. In 2D the
+  Select tool still drags an object itself. Lining up corners with V is the Move tool's.
+* **A collider's lines are 1pt now, also on what's selected:** a box on a box lay exactly on the orange line and hid it.
+* **A dot marks the origin** with the Select tool, so that an object without a picture is still found. In 3D, lights and cameras have their icon
+  instead, with an orange ring.
+* **How:** the selected meshes are drawn once more with the shadows' pipelines, seen from the camera, into a depth buffer, which takes care of posed,
+  cut-out and custom-shaded ones; sprites, tiles and shapes into a texture whose alpha counts. A last pass colors the pixels just outside. It comes
+  after the tone curve, so the color is the token's, and nothing is made for it before something is selected.
+* Without a line: particles, hair, fluids, foliage, water in 2D and pixel worlds. They have their dot and their own gizmos.
+
 ## D-470 The Scene view with Blender's mouse buttons, and a ball of axes (2027-01-02)
 
 Asked for by the project owner, with pictures of Blender's.

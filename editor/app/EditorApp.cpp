@@ -1561,6 +1561,18 @@ void EditorApp::renderFrame() {
         if (m_project) m_world.sortingLayers = m_project->sortingLayers;
         m_world.antiAlias = !m_project || m_project->antiAlias;
         std::optional<SceneEyeView> eye(std::in_place, m_scene, !m_ctx.playing); // what the Hierarchy's eye hides (D-390)
+        m_world.outline.objects.clear(); // the line around what's selected, and what's under it (D-471)
+        if (std::vector<scene::EntityId> lined = m_ctx.selectedEntities(); !lined.empty()) {
+            for (usize i = 0; i < lined.size(); ++i) {
+                m_world.outline.objects.push_back(lined[i].bits());
+                const std::vector<scene::EntityId>& under = m_scene.children(lined[i]);
+                lined.insert(lined.end(), under.begin(), under.end());
+            }
+            std::ranges::sort(m_world.outline.objects);
+            const ImVec4 c = colors().gizmoSelected.vec4();
+            m_world.outline.color = {c.x, c.y, c.z, 1.0f};
+            m_world.outline.width = 2.0f * m_ctx.framebufferScale;
+        }
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr, nullptr,
                                  m_assets.isOpen() ? &m_materials : nullptr);
