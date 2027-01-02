@@ -20,7 +20,8 @@ enum class EventType : u8 {
     MouseMove,            // x/y position in points, dx/dy relative motion
     MouseButtonDown,
     MouseButtonUp,
-    MouseWheel,           // wheelX/wheelY
+    MouseWheel,           // wheelX/wheelY; from two fingers on a trackpad (macOS) also `trackpad`, `began` and dx/dy
+    Pinch,                // two fingers on a trackpad, apart or together: `scale`, more than 1 for apart
     GamepadAdded,
     GamepadRemoved,
     GamepadButtonDown,
@@ -43,6 +44,9 @@ struct Event {
     f32 x = 0, y = 0;   // position in points
     f32 dx = 0, dy = 0; // relative motion in points
     f32 wheelX = 0, wheelY = 0;
+    bool trackpad = false; // dx/dy: how far the fingers went, in points, to the right and down, whatever the scroll direction is set to
+    bool began = false;    // the fingers were just put down
+    f32 scale = 1;
 
     u32 gamepadId = 0;
     GamepadButton gamepadButton = GamepadButton::South;

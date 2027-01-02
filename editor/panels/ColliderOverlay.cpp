@@ -40,7 +40,7 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
         if (const scene::Collider2D* collider = scene.get<scene::Collider2D>(e)) {
             const scene::Collider2D col = scene::colliderAsMade(scene, e, *collider);
             const ImU32 color = colorFor(col.sensor, selected);
-            const float thick = selected ? 2.0f : 1.0f;
+            constexpr float thick = 1.0f; // thinner than the line around what's selected (D-471)
             const vec2 o = col.offset;
             if (col.shape == scene::ColliderShape2D::Box) {
                 const float hx = std::abs(col.size.x) * 0.5f, hy = std::abs(col.size.y) * 0.5f;
@@ -113,7 +113,7 @@ void drawColliderOutlines(const scene::Scene& scene, ImDrawList* dl, const rende
                     const math::vec2 p = grid.point(corner);
                     pts.push_back(toScreen({f.position.x + p.x * f.scale.x, f.position.y + p.y * f.scale.y}));
                 }
-                dl->AddPolyline(pts.Data, pts.Size, colorFor(false, selected), selected ? 2.0f : 1.0f, ImDrawFlags_Closed);
+                dl->AddPolyline(pts.Data, pts.Size, colorFor(false, selected), 1.0f, ImDrawFlags_Closed);
             }
         }
     }

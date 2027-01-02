@@ -415,7 +415,10 @@ Frame Selected) · Projection ▾ (Perspective; the flat views Top, Bottom, Fron
 (Grid, Pixel Grid, Rulers, All Colliders, off at first (D-393); overlays: Stats, Cell Coordinates; View > Show also has Colliders in Game View, D-135). Right: in 3D a magnet for surface snapping with its menu (D-265), then one snap control per transform (move; in 3D also
 rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
 its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
-hovered cell, small mono labels; in 3D the axis gizmo, whose ends can be clicked: a ring in `gizmoCenter` shows under the mouse. Left: vertical tool strip: Select, Move, Rotate, Scale,
+hovered cell, small mono labels; in 3D the ball of axes (D-470), 80px across: a line in the axis
+color from the middle to a filled ball with its letter in `axisText`, and a ring, faintly filled, at the other end. Under the mouse the whole
+is a disc in `gizmoCenter` at 16%, and the end under it has its letter in `gizmoCenter` (the rings have none otherwise). Under it, two round
+30px buttons to drag, in the toolbar's colors: a magnifier and a hand; left out where the view is too low. Left: vertical tool strip: Select, Move, Rotate, Scale,
 Rect, and in 3D LOC or WLD, a button for the gizmo's axes (D-254). Under a line, the tools for what's selected (D-324), and none
 without any: a tilemap's five tile tools, a collider's or shadow caster's Edit Shape (D-135, D-142), a Sprite Skin's Bones and
 Weights, a Scatter's brush. The active tool is filled with `accent`; a second click on one of these puts it away. Edit
@@ -431,9 +434,12 @@ theme), its waterline 3 pt thick, and its sides dashed upward as far as its refl
 shows its oval, with the rectangle faint around it (D-145). No camera hint (the zoom is in ☰). The frame rate is in the
 status bar. **Rulers** (2D, D-220): 20px across the top and 36px down the left, `bg.panel` at 94% with a
 `border.control` edge, ticks in `text.faint`, labels in `text.muted` mono 10px, and a `text.primary` line where the mouse
-is; the toolbar and tool strip sit inside them. The selected object shows a move gizmo: X/Y/Z arrows in the axis colors around a white center.
+is; the toolbar and tool strip sit inside them. What's selected, with everything under it, has a 2px line around it in
+`gizmoSelected` (`#FFA033`, every theme), seen through what's in front (D-471). With the Select tool there's only a 6px dot in the same color, rimmed in
+`axisText`, at its origin; in 3D a light or camera has a ring around its icon instead. With the Move tool it shows X/Y/Z arrows in the axis colors around a white center.
 In 3D each pair of axes has a square between them for moving along both, in the color of the third axis at 30% with an outline (D-265). With V held, a
 small `accent` square with a `gizmoCenter` outline marks the corner that a drag would take.
+A selected collider's own lines are 1px, so that both are seen where they meet.
 In 3D, colliders are outlined in the same colors as in 2D, and a selected camera shows what it sees in `gizmoCamera` (D-254).
 A selected Navigation Mesh lies on the ground in `gizmoWalk` (`#E879F9`, every theme): its walls strong, the lines inside at a third (D-264).
 In 2D, a selected Sprite Skin shows its bones as long diamonds in `gizmoBone` (`#F5EFE0`, every theme), the selected bone

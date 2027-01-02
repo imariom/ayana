@@ -56,6 +56,25 @@ vec2 Camera2D::worldToScreen(vec2 w, vec2 viewport, float fbScale) const {
 
 bool Camera2DController::update(Camera2D& cam, const platform::InputState& input, float dt, bool active, vec2 cursor,
                                 vec2 viewport, float fbScale) {
+    const auto zoomAt = [&](vec2 at, float by) { // the world point there stays where it is
+        const vec2 before = cam.screenToWorld(at, viewport, fbScale);
+        if (cam.zoom != m_shown) m_exact = cam.zoom; // something else changed it
+        m_exact = clamp(m_exact * by, minZoom, maxZoom);
+        cam.zoom = m_exact;
+        if (cam.pixelPerfect) cam.zoom = static_cast<float>(cam.pixelScale(fbScale)) * cam.pixelsPerUnit / fbScale;
+        m_shown = cam.zoom;
+        cam.position += before - cam.screenToWorld(at, viewport, fbScale);
+    };
+    if (active && input.mousePressed(MouseButton::Middle) && startedDrag(style, input).drag == ViewDrag::Zoom) m_zooming = true;
+    if (!input.mouseDown(MouseButton::Middle)) m_zooming = false;
+    if (m_zooming) {
+        if (input.mouseDeltaY() != 0.0f) zoomAt(viewport * 0.5f, std::exp(-input.mouseDeltaY() * kZoomPerPoint));
+        return true;
+    }
+    if (active && input.pinch() != 1.0f) zoomAt(cursor, input.pinch());
+    const bool fingers = style == NavigationStyle::Blender && active && input.fingersMoved();
+    if (input.fingersBegan()) m_fingersZoom = blenderDrag(input) == ViewDrag::Zoom;
+    if (fingers && m_fingersZoom) zoomAt(cursor, std::exp(-input.fingersY() * kZoomPerPoint));
     const bool drag = input.mouseDown(MouseButton::Right) || input.mouseDown(MouseButton::Middle);
     const bool pressed = input.mousePressed(MouseButton::Right) || input.mousePressed(MouseButton::Middle);
     if (!m_panning && drag && active && pressed) m_panning = true;
@@ -66,15 +85,11 @@ bool Camera2DController::update(Camera2D& cam, const platform::InputState& input
         cam.position.x -= input.mouseDeltaX() / pointsPerUnit;
         cam.position.y += input.mouseDeltaY() / pointsPerUnit;
     }
-    if (active && input.wheelY() != 0.0f) {
-        // Zoom toward the cursor: keep the world point under it fixed.
-        const vec2 before = cam.screenToWorld(cursor, viewport, fbScale);
-        cam.zoom = clamp(cam.zoom * std::pow(1.15f, input.wheelY()), minZoom, maxZoom);
-        if (cam.pixelPerfect) // land exactly on an integer art-pixel scale
-            cam.zoom = static_cast<float>(cam.pixelScale(fbScale)) * cam.pixelsPerUnit / fbScale;
-        const vec2 after = cam.screenToWorld(cursor, viewport, fbScale);
-        cam.position += before - after;
+    if (fingers && !m_fingersZoom) {
+        cam.position.x -= input.fingersX() / pointsPerUnit;
+        cam.position.y += input.fingersY() / pointsPerUnit;
     }
+    if (active && !fingers && input.wheelY() != 0.0f) zoomAt(cursor, std::pow(1.15f, input.wheelY()));
     if (active && keyboardPan) {
         vec2 move{};
         // Arrows always pan; WASD only while a pan button is held (as in the 3D

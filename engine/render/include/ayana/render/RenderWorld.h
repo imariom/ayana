@@ -485,6 +485,20 @@ enum class Shading : u8 { Lit, Unlit, Wireframe };
 
 // Everything the renderer needs for one view, produced by the scene each
 // frame. The renderer never sees scene/entity types (render sits below scene).
+// What an editor's view draws a line around (D-471).
+struct OutlineDraw {
+    // Asked for before the world is filled; clear() keeps these.
+    std::vector<u64> objects; // ecs::Entity::bits, in order
+    math::vec4 color{1.0f, 0.63f, 0.2f, 1.0f}; // sRGB, as it's shown
+    float width = 2.0f; // in pixels
+    // What they are in the world, as the scene fills it in.
+    struct Range {
+        u32 first = 0, count = 0;
+    };
+    std::vector<Range> draws, sprites;
+    std::vector<u64> cloths; // ClothDraw::id
+};
+
 struct RenderWorld {
     std::vector<DrawItem> draws;
     std::vector<SpriteDraw> sprites; // 2D sprites (also drawn as world-space quads in 3D)
@@ -542,6 +556,7 @@ struct RenderWorld {
     bool occlusion = true;     // 3D: meshes that are all behind others are left out, where it's worth looking (D-269)
     Shading shading = Shading::Lit; // 3D; set with shadeAs
     math::vec3 wireColor{0.5f, 0.5f, 0.5f}; // linear
+    OutlineDraw outline;    // the editor's selection
     bool antiAlias = false; // 3D: smooth edges, with 4 samples a pixel
     bool drawGrid = true;
     bool drawSky = true;
@@ -571,6 +586,9 @@ struct RenderWorld {
         shading = Shading::Lit;
         draws.clear();
         cloths.clear();
+        outline.draws.clear();
+        outline.sprites.clear();
+        outline.cloths.clear();
         fluids.clear();
         hair.clear();
         foliage.clear();

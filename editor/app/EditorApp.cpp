@@ -421,6 +421,7 @@ bool EditorApp::init() {
     m_ctx.createMenu = [this](bool asChild) { return createMenuItems(asChild); };
     m_ctx.frameSelected = [this] { frameSelected(); };
     m_ctx.setViewSide = [this](SceneViewSide side) { setViewSide(side); };
+    m_orbit.beforeTurn = [this] { setViewSide(SceneViewSide::Perspective); };
     m_ctx.openAssistSettings = [this] { openPreferences(10); };
     m_ctx.openProjectSettings = [this](ProjectPage page) { openProjectSettings(page); };
     m_ctx.runLua = [this](const std::string& source, std::string& out) {
@@ -1155,11 +1156,10 @@ void EditorApp::frame(f32 dt) {
     } else {
         const bool active = m_ctx.viewportHovered || m_ctx.flying;
         // Turning or flying leaves a flat view.
-        if (const bool alt = m_input.keyDown(platform::Key::LeftAlt) || m_input.keyDown(platform::Key::RightAlt);
-            m_ctx.viewSide != SceneViewSide::Perspective && active &&
-            ((m_input.mouseDown(platform::MouseButton::Right) && m_ctx.rightDragged) || (alt && m_input.mousePressed(platform::MouseButton::Left))))
+        if (m_ctx.viewSide != SceneViewSide::Perspective && active && m_input.mouseDown(platform::MouseButton::Right) && m_ctx.rightDragged)
             setViewSide(SceneViewSide::Perspective);
         m_ctx.flying = m_fly.update(m_camera, m_input, dt, active);
+        m_orbit.held = std::exchange(m_ctx.viewDrag, render::ViewDrag::None); // the Scene view says so again while it lasts
         if (!m_ctx.flying) m_ctx.flying = m_orbit.update(m_camera, m_input, active, [this] { return orbitPivot(); });
     }
     m_firstSteps.update(m_ctx);
@@ -1561,6 +1561,18 @@ void EditorApp::renderFrame() {
         if (m_project) m_world.sortingLayers = m_project->sortingLayers;
         m_world.antiAlias = !m_project || m_project->antiAlias;
         std::optional<SceneEyeView> eye(std::in_place, m_scene, !m_ctx.playing); // what the Hierarchy's eye hides (D-390)
+        m_world.outline.objects.clear(); // the line around what's selected, and what's under it (D-471)
+        if (std::vector<scene::EntityId> lined = m_ctx.selectedEntities(); !lined.empty()) {
+            for (usize i = 0; i < lined.size(); ++i) {
+                m_world.outline.objects.push_back(lined[i].bits());
+                const std::vector<scene::EntityId>& under = m_scene.children(lined[i]);
+                lined.insert(lined.end(), under.begin(), under.end());
+            }
+            std::ranges::sort(m_world.outline.objects);
+            const ImVec4 c = colors().gizmoSelected.vec4();
+            m_world.outline.color = {c.x, c.y, c.z, 1.0f};
+            m_world.outline.width = 2.0f * m_ctx.framebufferScale;
+        }
         m_scene.buildRenderWorld(m_world, m_assets.isOpen() ? &m_textures : nullptr,
                                  m_assets.isOpen() ? &m_models : nullptr, m_ctx.is2D() ? &view : nullptr, nullptr,
                                  m_assets.isOpen() ? &m_materials : nullptr);

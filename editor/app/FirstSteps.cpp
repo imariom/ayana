@@ -27,7 +27,7 @@ void FirstSteps::update(EditorContext& ctx) {
     // Turned, flown, panned or zoomed by hand: a scene that opens moves the view too, wherever the mouse is.
     const math::vec3 eye = ctx.camera->position, looks = ctx.camera->forward();
     const math::vec3 pan{ctx.camera2D->position.x, ctx.camera2D->position.y, ctx.camera2D->zoom};
-    const bool byHand = ctx.flying || (ctx.viewportHovered && ctx.input->wheelY() != 0.0f);
+    const bool byHand = ctx.flying || (ctx.viewportHovered && (ctx.input->wheelY() != 0.0f || ctx.input->fingersMoved() || ctx.input->pinch() != 1.0f));
     if (byHand && (ctx.is2D() ? pan != m_pan : eye != m_eye || looks != m_looks)) done(ctx, Look);
     m_eye = eye;
     m_looks = looks;
@@ -62,6 +62,8 @@ void FirstSteps::draw(EditorContext& ctx, ImVec2 min, ImVec2 max, float above) {
     };
     const std::string hints[Count] = {
         ctx.is2D() ? "Drag with the right button to move the view, and scroll to zoom."
+        : ctx.navigation == render::NavigationStyle::Blender
+            ? "Hold the middle button and drag to turn. Add Shift to slide, and scroll to zoom."
                    : "Hold the right button and drag to turn. Add W, A, S and D to fly.",
         "Click one in the Scene view, or its name in the Hierarchy.",
         std::format("Pick the Move tool{}, then drag one of its arrows.", keys("W")),

@@ -170,7 +170,7 @@ void SceneViewPanel::handleShortcuts(EditorContext& ctx) {
         if (chord == ImGuiKey_None || !ImGui::IsKeyChordPressed(chord)) continue;
         ctx.activeTool = kTools[i];
         ctx.extensionTool.clear();
-        if (ctx.is2D()) ctx.tileTool = kTileSelect; // the gizmo shows with the 2D Select tool
+        if (ctx.is2D()) ctx.tileTool = kTileSelect; // the gizmos show with the 2D Select tool, not with the tile tools
     }
     if (io.KeyCtrl || io.KeySuper) return;
     if (ctx.viewportHovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
@@ -476,7 +476,7 @@ bool SceneViewPanel::drawLightGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) 
 bool SceneViewPanel::drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     const scene::EntityId e = ctx.scene->exists(ctx.selected) ? ctx.selected : scene::kNoEntity;
     const bool flat = ctx.is2D();
-    if (!e || ctx.flying || isLocked(*ctx.scene, e) || (flat && ctx.tileTool != kTileSelect)) {
+    if (!e || ctx.flying || isLocked(*ctx.scene, e) || (flat && ctx.tileTool != kTileSelect) || (ctx.activeTool == kSelect && m_gizmoPart < 0 && m_rectPart < 0)) { // Select has no handles (D-471)
         m_gizmoPart = -1;
         return false;
     }
@@ -926,6 +926,21 @@ bool SceneViewPanel::drawRectTool(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     return active >= 0;
 }
 
+// Where each selected object is, while the Select tool is on: also of one that shows nothing (D-471).
+void SceneViewPanel::drawSelectedDots(EditorContext& ctx, ImVec2 min, ImVec2 max) {
+    if (ctx.activeTool != kSelect || (ctx.is2D() && ctx.tileTool != kTileSelect)) return;
+    const ViewInfo v = makeView(ctx, min, max);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(min, max, true);
+    for (const scene::EntityId e : ctx.selectedEntities()) {
+        ImVec2 p;
+        if (!drawnInScene(ctx, e) || (!ctx.is2D() && hasIcon(*ctx.scene, e)) || !v.toScreen(ctx.scene->worldMatrix(e).cols[3].xyz(), p)) continue;
+        dl->AddCircleFilled(p, 4.0f, colors().axisText.u32(), 16);
+        dl->AddCircleFilled(p, 3.0f, colors().gizmoSelected.u32(), 16);
+    }
+    dl->PopClipRect();
+}
+
 // --- Icons --------------------------------------------------------------------------
 
 void SceneViewPanel::drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max) {
@@ -939,7 +954,7 @@ void SceneViewPanel::drawSceneIcons(EditorContext& ctx, ImVec2 min, ImVec2 max) 
         if (!v.toScreen(ctx.scene->worldMatrix(e).cols[3].xyz(), p)) continue;
         const bool selected = ctx.isSelected(e);
         dl->AddCircleFilled(p, 12.0f, c.bgWindow.withAlpha(0.85f).u32(), 24);
-        dl->AddCircle(p, 12.0f, selected ? c.accent.u32() : c.borderControl.u32(), 24, selected ? 2.0f : 1.0f);
+        dl->AddCircle(p, 12.0f, selected ? c.gizmoSelected.u32() : c.borderControl.u32(), 24, selected ? 2.0f : 1.0f);
         ui::drawIcon(dl, entityIcon(*ctx.scene, e), p, 14.0f, entityIconColor(*ctx.scene, e));
     }
     dl->PopClipRect();

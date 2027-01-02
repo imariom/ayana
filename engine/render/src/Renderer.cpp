@@ -7,6 +7,7 @@
 #include "passes/Post.h"
 #include "passes/Scene2D.h"
 #include "passes/Scene3D.h"
+#include "passes/SelectionOutline.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,11 +22,12 @@ struct Renderer::Impl {
     Bloom bloom;
     Shafts shafts;
     Output output;
+    SelectionOutline outline;
     SteadySize steady;
     SceneTarget scene, small; // `small`: what a 3D view is drawn into when it's upscaled (D-363)
 
     Impl(rhi::Device& device, rhi::Format format, std::function<void()> made = {})
-        : ctx(device, format, std::move(made)), sprites(ctx), scene3D(ctx, sprites), scene2D(ctx, sprites), bloom(ctx), shafts(ctx), output(ctx) {}
+        : ctx(device, format, std::move(made)), sprites(ctx), scene3D(ctx, sprites), scene2D(ctx, sprites), bloom(ctx), shafts(ctx), output(ctx), outline(ctx) {}
     ~Impl() {
         destroyTarget(scene);
         destroyTarget(small);
@@ -58,6 +60,31 @@ struct Renderer::Impl {
         // backends where descriptor sets are GPU objects.
         target.set = ctx.textureSet(target.hdr, ctx.linearClamp);
     }
+
+    // The line around what's selected (D-471), over the picture and under the game's UI.
+    void addOutline(PassList& passes, const RenderWorld& world, const Camera* camera, const math::mat4& viewProj, rhi::TextureHandle target, u32 width, u32 height) {
+        if (world.outline.draws.empty() && world.outline.sprites.empty() && world.outline.cloths.empty()) return outline.drop();
+        const bool meshes = camera && scene3D.addOutlined(passes, world, *camera, outline, width, height);
+        outlined.clear();
+        for (const OutlineDraw::Range& r : world.outline.sprites)
+            for (u32 i = r.first; i < r.first + r.count && i < world.sprites.size(); ++i) {
+                if (camera && world.sprites[i].only2D) continue; // it's one of the meshes
+                SpriteDraw s = world.sprites[i];
+                s.color = {1, 1, 1, 1}; // also one that's faded out
+                s.blend = SpriteBlend::Alpha;
+                outlined.push_back(std::move(s));
+            }
+        if (!outlined.empty())
+            passes.add({.name = "Selected sprites",
+                        .color = {outline.sprites(width, height), rhi::LoadOp::Clear, rhi::StoreOp::Store, {0, 0, 0, 0}},
+                        .width = width,
+                        .height = height,
+                        .record = [this, &world, viewProj, width, height](rhi::CommandList& cmd) {
+                sprites.draw(cmd, outlined, world.chunks, {viewProj, sprites.flat2D, ctx.whiteSet, width, height});
+            }});
+        if (meshes || !outlined.empty()) outline.add(passes, target, width, height, world.outline.color, world.outline.width, meshes, !outlined.empty());
+    }
+    std::vector<SpriteDraw> outlined; // this view's
 
     // The textures with several samples are made when they're first asked for, and go when they haven't been.
     void ensureSamples(bool wanted) {
@@ -156,6 +183,7 @@ void Renderer::render(rhi::CommandList& cmd, const RenderWorld& world, const Cam
     r.scene3D.add(passes, world, camera, upscales ? r.small : r.scene, r.scene, r.bloom, r.shafts);
     if (world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time);
     else r.output.add(passes, r.scene, target, Output::Curve::Filmic);
+    r.addOutline(passes, world, &camera, camera.projection(static_cast<float>(width) / static_cast<float>(height)) * camera.view(), target, width, height);
     r.sprites.addUi(passes, world, target, width, height);
     if (world.colorFilter) r.output.addFilter(passes, shown, *world.colorFilter);
     passes.run(cmd);
@@ -177,6 +205,7 @@ void Renderer::render2D(rhi::CommandList& cmd, const RenderWorld& world, const C
     r.scene2D.add(passes, world, camera, r.scene, framebufferScale, r.bloom);
     if (world.lighting2D && world.post.grades()) r.output.addGraded(passes, r.scene, target, world.post, world.time, true); // D-353
     else r.output.add(passes, r.scene, target, Output::Curve::None);
+    r.addOutline(passes, world, nullptr, camera.viewProj(width, height, framebufferScale), target, width, height);
     r.sprites.addUi(passes, world, target, width, height);
     if (world.colorFilter) r.output.addFilter(passes, shown, *world.colorFilter);
     passes.run(cmd);

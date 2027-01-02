@@ -269,6 +269,7 @@ public:
         return m_integratedTitleBar ? cocoa::titleBarLeftInset(m_window) : 0.0f;
     }
     bool snapshotNativeChrome(const std::string& path) override { return cocoa::snapshotChrome(m_window, path); }
+    void postTestScroll(float dx, float dy) override { cocoa::postTrackpadScroll(m_window, dx, dy); }
     void postTestMouse(TestMouse phase, float x, float y) override {
         // SDL's Cocoa backend reads button positions from the real cursor: put it there first.
         if (phase == TestMouse::Move) SDL_WarpMouseInWindow(m_window, x, y);
@@ -376,6 +377,9 @@ public:
             log::error("SDL_Init failed: {}", SDL_GetError());
             return;
         }
+#if defined(__APPLE__)
+        cocoa::watchScrolling();
+#endif
         int linked = SDL_GetVersion();
         log::info("Platform: SDL {}.{}.{}", SDL_VERSIONNUM_MAJOR(linked), SDL_VERSIONNUM_MINOR(linked),
                   SDL_VERSIONNUM_MICRO(linked));
@@ -485,6 +489,21 @@ public:
                 e.windowId = se.wheel.windowID;
                 e.wheelX = se.wheel.x;
                 e.wheelY = se.wheel.y;
+#if defined(__APPLE__)
+                if (const cocoa::TrackpadScroll s = cocoa::takeScroll(); s.trackpad) {
+                    // SDL gives a tenth of the points, as the content goes: with "natural" scrolling that's where the fingers go.
+                    const float way = se.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? 10.0f : -10.0f;
+                    e.trackpad = true;
+                    e.began = s.began;
+                    e.dx = -se.wheel.x * way;
+                    e.dy = se.wheel.y * way;
+                }
+#endif
+                break;
+            case SDL_EVENT_PINCH_UPDATE:
+                e.type = EventType::Pinch;
+                e.windowId = se.pinch.windowID;
+                e.scale = se.pinch.scale;
                 break;
             case SDL_EVENT_GAMEPAD_ADDED:
                 if (SDL_Gamepad* pad = SDL_OpenGamepad(se.gdevice.which)) {

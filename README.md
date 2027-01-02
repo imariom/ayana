@@ -141,7 +141,7 @@ MeadowDash-Lua` makes a project to open or play (also `csharp` or `cpp`). See
 * **Command palette (⌘K / Ctrl+K, or click Search):** one search over every menu command (with its shortcut),
   scene objects (select and frame), assets (scenes and prefabs open) and the docs. Start with `>` `@` `#` `?`
   (or press Tab) to search only commands, objects, assets or docs; ↑ ↓ and Enter run.
-* **Selection:** click to select; **⌘/Ctrl-click** adds or removes, **Shift-click** in the Hierarchy selects a
+* **Selection:** click to select (an orange line goes around it); **⌘/Ctrl-click** adds or removes, **Shift-click** in the Hierarchy selects a
   range. Delete, duplicate, copy / paste, the move gizmo and Inspector edits apply to every selected object.
 * **Scene view:** **Q W E R T** = select, move, rotate, scale and rect tools (Rect: drag corners / edges to
   resize, Alt from the center, Shift keeps the aspect); **F** frames the

@@ -1067,6 +1067,13 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
     const EntityId shown = m_cameraEffects.shot.on && exists(m_cameraEffects.shot.to) ? m_cameraEffects.shot.to : kNoEntity; // D-365
     for (const EntityId id : all()) {
         if (!isActiveInHierarchy(id)) continue;
+        // What it adds to the world, if there's to be a line around it (D-471).
+        const bool lined = !out.outline.objects.empty() && std::ranges::binary_search(out.outline.objects, id.bits());
+        const auto line = [lined](std::vector<render::OutlineDraw::Range>& ranges, usize from, usize to) {
+            if (lined && to > from) ranges.push_back({static_cast<u32>(from), static_cast<u32>(to - from)});
+        };
+        const usize drawsBefore = out.draws.size(), clothsBefore = out.cloths.size();
+        usize spritesBefore = out.sprites.size();
         const ParallaxDraw layered = parallaxAt(id);
         const SpriteRenderer* sprite = get<SpriteRenderer>(id);
         if (sprite && sprite->enabled && textures) {
@@ -1174,11 +1181,13 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             }
         }
         if (const Shape2D* s = get<Shape2D>(id); s && s->enabled && !s->hole && textures) appendShape(out, *this, id, *s, *textures, moved(worldMatrix(id), layered.shift), layered.period, tileView);
+        line(out.outline.sprites, spritesBefore, out.sprites.size());
         if (const ParticleEmitter2D* e = get<ParticleEmitter2D>(id);
             e && e->enabled && textures && !e->state.particles.empty()) {
             const render::CachedTexture* tex = e->texture.empty() ? textures->white() : textures->get(e->texture);
             if (tex && !tex->failed) appendParticles(out, *e, *tex, worldMatrix(id), layered.shift, tileView);
         }
+        spritesBefore = out.sprites.size(); // not around each particle
         if (const MeshRenderer* mr = get<MeshRenderer>(id); mr && mr->enabled) {
             const render::GpuMaterial* shared = materials && !mr->materialAsset.empty() ? materials->get(mr->materialAsset) : nullptr;
             const auto own = shared && shared->shaderFor(render::ShaderUse::Mesh) ? ownValues(id) : nullptr;
@@ -1567,6 +1576,10 @@ void Scene::buildRenderWorld(render::RenderWorld& out, render::TextureCache* tex
             out.sun.inFog = std::max(light->inFog, 0.0f);
             haveSun = true;
         }
+        line(out.outline.sprites, spritesBefore, out.sprites.size());
+        line(out.outline.draws, drawsBefore, out.draws.size());
+        if (lined)
+            for (usize i = clothsBefore; i < out.cloths.size(); ++i) out.outline.cloths.push_back(out.cloths[i].id);
     }
     // Each character's decals together, by their order; of too many the last ones (D-460).
     // Cells that are seen but not loaded (D-467). What's only a few pixels large is left out.

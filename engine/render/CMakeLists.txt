@@ -29,6 +29,7 @@ add_library(ayana_render STATIC
     src/passes/Lights2D.cpp
     src/passes/Occlusion.cpp
     src/passes/Output.cpp
+    src/passes/SelectionOutline.cpp
     src/passes/Scene2D.cpp
     src/passes/Scene3D.cpp
     src/passes/Screen.cpp
@@ -115,6 +116,7 @@ ayana_add_shaders(ayana_render
         ${PROJECT_SOURCE_DIR}/shaders/meter.slang
         ${PROJECT_SOURCE_DIR}/shaders/tonemap.slang
         ${PROJECT_SOURCE_DIR}/shaders/color_filter.slang
+        ${PROJECT_SOURCE_DIR}/shaders/selection_outline.slang
         ${PROJECT_SOURCE_DIR}/shaders/sprite.slang
         ${PROJECT_SOURCE_DIR}/shaders/light2d.slang
         ${PROJECT_SOURCE_DIR}/shaders/bloom.slang
