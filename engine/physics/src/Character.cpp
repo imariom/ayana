@@ -169,6 +169,12 @@ private:
             } else if (std::abs(n.x) > 0.7f) {
                 m_state.onWall = n.x > 0.0f ? -1 : 1;
             }
+            // In the air against a corner or a steep slope: the push into it ends there, as at a wall. Turned along the surface it would hold
+            // up what should fall, as long as someone pushes.
+            if (!floating && !m_grounded && n.y > 0.0f) {
+                if (left.x * n.x < 0.0f) left.x = 0.0f;
+                if (v.x * n.x < 0.0f) v.x = 0.0f;
+            }
             const float rising = std::max(0.0f, left.y), risingSpeed = std::max(0.0f, v.y);
             left = left - n * std::min(0.0f, dot(left, n));
             v = v - n * std::min(0.0f, dot(v, n));

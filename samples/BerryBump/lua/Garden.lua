@@ -49,7 +49,7 @@ local function someone_joins(): boolean
     local device = input.last_device()
     if input.pressed("enter") then
         join("keyboard_left", "keyboard_right")
-    elseif device:sub(1, 3) == "pad" and input.pressed("pad_start") then
+    elseif device:sub(1, 3) == "pad" and input.pad_pressed("start") then
         join("keyboard", device)
     else
         return false
