@@ -4164,8 +4164,13 @@ Asked for by the project owner, with pictures of Blender's.
   A click on the middle used to go back to perspective: a drag does now, and 5 on the number pad or the projection menu, as before.
 * **Axes keep Ayana's names:** Y is up, where Blender has Z.
 * A press alone no longer leaves a flat view: turning starts with the first movement.
-* Not taken over: Blender's own keys (G, R, S), its other number pad keys, and turning with two fingers on a trackpad, which reaches the
-  editor as a wheel.
+* **Two fingers on a Mac's trackpad do what the middle mouse does,** with the same Shift, Ctrl and Cmd, and follow the fingers whatever the scroll
+  direction is set to; a pinch zooms, in both styles. What they do is decided when they're put down, so a key let go of while the movement runs
+  out changes nothing. SDL's wheel events don't say what turned, so on macOS Ayana looks at the system's own: fingers have phases, a wheel
+  doesn't. A wheel still zooms. In Ayana's style two fingers zoom, as before. Windows and Linux don't tell the two apart: there, two
+  fingers are a wheel.
+* In 2D small steps of the zoom add up until they make a whole pixel; before, a trackpad's were each rounded away.
+* Not taken over: Blender's own keys (G, R, S) and its other number pad keys.
 
 ## D-469 Nobody hangs on a corner in 2D (2027-01-01)
 

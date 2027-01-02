@@ -686,7 +686,7 @@ void EditorApp::drawPreferences() {
 
     // Scene View
     rows.push_back({2, "Navigation",
-                    m_prefs.blenderNavigation ? "Middle mouse turns the view, with Shift it slides, with Ctrl or Cmd it zooms. Alt and the left button stand for the middle one"
+                    m_prefs.blenderNavigation ? "Middle mouse turns the view, with Shift it slides, with Ctrl or Cmd it zooms. So do two fingers on a Mac's trackpad, and Alt with the left button"
                                               : "Alt and the left mouse button turn the view, and the middle one slides it",
                     [this](ImVec2 at) {
                         int sel = m_prefs.blenderNavigation ? 1 : 0;
@@ -699,7 +699,7 @@ void EditorApp::drawPreferences() {
                         }
                         ui::debugRect("prefs.navigation");
                     },
-                    {}, "mouse orbit pan zoom turn rotate middle button blender controls camera"});
+                    {}, "mouse trackpad touchpad fingers orbit pan zoom turn rotate middle button blender controls camera"});
     toggleRow(2, "Show grid", "The ground grid in the Scene view", &m_ctx.showGrid, "grid");
     toggleRow(2, "Show pixel grid", "The art's pixels in the 2D view, once zoomed in far enough", &m_ctx.showPixelGrid, "grid 2d");
     toggleRow(2, "Show rulers", "World units along the top and left edges of the 2D view", &m_ctx.showRulers, "2d units");

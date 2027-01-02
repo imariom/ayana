@@ -34,6 +34,13 @@ public:
     f32 mouseDeltaY() const { return m_deltaY; }
     f32 wheelX() const { return m_wheelX; }
     f32 wheelY() const { return m_wheelY; }
+    // Two fingers that slide on a trackpad (D-470), in points, and whether they were put down this frame. The wheel has the
+    // same movement, for whoever doesn't tell the two apart.
+    f32 fingersX() const { return m_fingersX; }
+    f32 fingersY() const { return m_fingersY; }
+    bool fingersBegan() const { return m_fingersBegan; }
+    bool fingersMoved() const { return m_fingersX != 0.0f || m_fingersY != 0.0f; }
+    f32 pinch() const { return m_pinch; } // how much farther apart two fingers went: 1 when they didn't
     // Any pad: a button held on any, an axis's value farthest from 0.
     f32 gamepadAxis(GamepadAxis a) const { return padAxis(-1, a); }
     bool gamepadDown(GamepadButton b) const { return padDown(-1, b); }
@@ -61,7 +68,11 @@ public:
         m_keys[static_cast<usize>(k)] = false;
         m_pressed[static_cast<usize>(k)] = false;
     }
-    void consumeWheel() { m_wheelX = m_wheelY = 0.0f; }
+    void consumeWheel() {
+        m_wheelX = m_wheelY = m_fingersX = m_fingersY = 0.0f;
+        m_fingersBegan = false;
+        m_pinch = 1.0f;
+    }
     // Every key and the typed text: a text field is being edited (D-111).
     void consumeKeys() {
         m_keys.fill(false);
@@ -90,6 +101,8 @@ private:
     std::array<bool, static_cast<usize>(MouseButton::Count)> m_mouseReleased{};
     std::array<Pad, kMaxPads> m_pads{};
     f32 m_mouseX = 0, m_mouseY = 0, m_deltaX = 0, m_deltaY = 0, m_wheelX = 0, m_wheelY = 0;
+    f32 m_fingersX = 0, m_fingersY = 0, m_pinch = 1;
+    bool m_fingersBegan = false;
 };
 
 } // namespace ayana::platform

@@ -12,7 +12,7 @@ void InputState::beginFrame() {
     m_mousePressed.fill(false);
     m_mouseReleased.fill(false);
     m_deltaX = m_deltaY = 0.0f;
-    m_wheelX = m_wheelY = 0.0f;
+    consumeWheel();
     for (Pad& p : m_pads) {
         p.pressed.fill(false);
         p.released.fill(false);
@@ -126,6 +126,14 @@ void InputState::handle(const Event& e) {
     case EventType::MouseWheel:
         m_wheelX += e.wheelX;
         m_wheelY += e.wheelY;
+        if (e.trackpad) {
+            m_fingersX += e.dx;
+            m_fingersY += e.dy;
+            m_fingersBegan = m_fingersBegan || e.began;
+        }
+        break;
+    case EventType::Pinch:
+        if (e.scale > 0.0f) m_pinch *= e.scale;
         break;
     case EventType::GamepadAdded: padFor(e.gamepadId, true); break;
     case EventType::GamepadRemoved:

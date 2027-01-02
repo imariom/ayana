@@ -170,6 +170,79 @@ TEST_CASE("view camera: a control on the screen turns, slides and zooms while it
     CHECK(math::length(camera.position) < math::length(start) * 0.9f);
 }
 
+TEST_CASE("view camera: two fingers on a trackpad turn, slide and zoom in Blender's style, and a pinch zooms in both (D-470)") {
+    render::Camera camera;
+    render::OrbitCameraController orbit;
+    platform::InputState input;
+    const auto frame = [&](std::initializer_list<platform::Event> events) {
+        input.beginFrame();
+        for (const platform::Event& e : events) input.handle(e);
+        return orbit.update(camera, input, true, [] { return math::vec3{}; });
+    };
+    const auto fingers = [](float dx, float dy, bool began = false) {
+        platform::Event e = wheel(dy * 0.1f);
+        e.trackpad = true;
+        e.began = began;
+        e.dx = dx;
+        e.dy = dy;
+        return e;
+    };
+    platform::Event pinch;
+    pinch.type = EventType::Pinch;
+    const auto away = [&] { return math::length(camera.position); };
+
+    float before = away();
+    frame({fingers(0, 20, true)});
+    CHECK(away() < before * 0.9f); // Ayana's: as the wheel
+    orbit.style = render::NavigationStyle::Blender;
+    before = away();
+    math::quat turned = camera.rotation;
+    CHECK_FALSE(frame({fingers(30, 10, true)})); // the mouse stays on the screen
+    CHECK(camera.rotation.y != turned.y);
+    CHECK(away() == doctest::Approx(before).epsilon(0.001));
+    frame({key(EventType::KeyDown, Key::LeftShift)}); // what it began goes on, as the movement runs out
+    turned = camera.rotation;
+    frame({fingers(10, 0)});
+    CHECK(camera.rotation.y != turned.y);
+
+    turned = camera.rotation;
+    math::vec3 from = camera.position;
+    frame({fingers(30, 0, true)});
+    CHECK(camera.rotation.y == turned.y);
+    CHECK(math::dot(camera.position - from, camera.right()) < -0.1f);
+    frame({key(EventType::KeyUp, Key::LeftShift), key(EventType::KeyDown, Key::LeftSuper)});
+    before = math::dot(camera.position, camera.forward());
+    frame({fingers(0, -40, true)});
+    CHECK(math::dot(camera.position, camera.forward()) > before + 0.1f); // up comes closer
+    CHECK(camera.rotation.y == turned.y);
+    frame({key(EventType::KeyUp, Key::LeftSuper), wheel(-1.0f)}); // a real wheel zooms as ever
+    CHECK(camera.rotation.y == turned.y);
+    for (const auto style : {render::NavigationStyle::Ayana, render::NavigationStyle::Blender}) {
+        orbit.style = style;
+        before = math::dot(camera.position, camera.forward());
+        pinch.scale = 1.1f;
+        frame({pinch, pinch});
+        CHECK(math::dot(camera.position, camera.forward()) > before);
+    }
+
+    render::Camera2D flat;
+    render::Camera2DController pan;
+    pan.style = render::NavigationStyle::Blender;
+    const auto frame2D = [&](std::initializer_list<platform::Event> events) {
+        input.beginFrame();
+        for (const platform::Event& e : events) input.handle(e);
+        pan.update(flat, input, 0.016f, true, {400, 300}, {800, 600}, 2.0f);
+    };
+    const float zoom = flat.zoom;
+    frame2D({fingers(20, 10, true)});
+    CHECK(flat.position.x < 0.0f);
+    CHECK(flat.position.y > 0.0f);
+    CHECK(flat.zoom == zoom);
+    pinch.scale = 1.02f;
+    for (int i = 0; i < 20; ++i) frame2D({pinch}); // each too little for one more whole pixel
+    CHECK(flat.zoom > zoom * 1.2f);
+}
+
 TEST_CASE("2D view: in Blender's style Ctrl and the middle mouse zoom, and without it it pans (D-470)") {
     render::Camera2D camera;
     camera.pixelPerfect = false;

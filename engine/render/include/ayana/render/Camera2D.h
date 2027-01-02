@@ -34,7 +34,8 @@ struct Camera2D {
 // Editor-style 2D navigation:
 //   right or middle mouse drag: pan      wheel: zoom toward the cursor
 //   W/A/S/D or arrows: pan               Shift: faster
-//   Blender's style: Ctrl or Cmd and the middle mouse: zoom (there is nothing to turn around, so without them it pans)
+//   Blender's style: Ctrl or Cmd and the middle mouse: zoom (there is nothing to turn around, so without them it pans),
+//   and two fingers on a trackpad do the same; a pinch zooms in both styles
 class Camera2DController {
 public:
     // `cursor` in viewport points (origin top-left); `active` = view hovered.
@@ -51,7 +52,9 @@ public:
 
 private:
     bool m_panning = false;
-    float m_zoomFrom = 0.0f, m_zoomBy = 0.0f; // dragging to zoom: what it was, and the points since; 0: it isn't
+    bool m_zooming = false;         // dragging to zoom
+    bool m_fingersZoom = false;     // and what two fingers do, from when they're put down
+    float m_exact = 0.0f, m_shown = 0.0f; // the zoom before it was brought to whole pixels, and after: small steps add up
 };
 
 } // namespace ayana::render

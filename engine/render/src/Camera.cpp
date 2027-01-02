@@ -97,8 +97,15 @@ bool OrbitCameraController::update(Camera& camera, const platform::InputState& i
         if (m_drag != ViewDrag::None) m_pivot = pivot();
     }
 
-    const float dx = input.mouseDeltaX(), dy = input.mouseDeltaY();
-    if (m_drag == ViewDrag::Orbit && (dx != 0.0f || dy != 0.0f)) {
+    // Two fingers on a trackpad. They keep doing what they began, also while the movement runs out after them.
+    const bool fingers = style == NavigationStyle::Blender && m_drag == ViewDrag::None && active && input.fingersMoved();
+    if (m_drag == ViewDrag::None && (input.fingersBegan() || (fingers && m_fingers == ViewDrag::None))) {
+        m_fingers = blenderDrag(input);
+        m_pivot = pivot();
+    }
+    const ViewDrag doing = fingers ? m_fingers : m_drag;
+    const float dx = fingers ? input.fingersX() : input.mouseDeltaX(), dy = fingers ? input.fingersY() : input.mouseDeltaY();
+    if (doing == ViewDrag::Orbit && (dx != 0.0f || dy != 0.0f)) {
         if (beforeTurn) beforeTurn();
         orbit(camera, m_pivot, -dx * sensitivity, -dy * sensitivity);
     }
@@ -109,13 +116,14 @@ bool OrbitCameraController::update(Camera& camera, const platform::InputState& i
         if (flat) camera.orthoHeight = clamp(camera.orthoHeight * by, 0.05f, 5000.0f);
         else camera.position += camera.forward() * (depth(p) * (1.0f - by));
     };
-    if (m_drag == ViewDrag::Pan) {
+    if (doing == ViewDrag::Pan) {
         const vec3 by = (camera.right() * -dx + camera.up() * dy) * (depth(m_pivot) * 0.0016f);
         camera.position += by;
         m_pivot += by;
     }
-    if (m_drag == ViewDrag::Zoom && dy != 0.0f) zoom(m_pivot, std::exp(clamp(dy * kZoomPerPoint, -0.7f, 0.7f)));
-    if (active && m_drag == ViewDrag::None && input.wheelY() != 0.0f) zoom(pivot(), std::pow(0.88f, clamp(input.wheelY(), -5.0f, 5.0f)));
+    if (doing == ViewDrag::Zoom && dy != 0.0f) zoom(m_pivot, std::exp(clamp(dy * kZoomPerPoint, -0.7f, 0.7f)));
+    if (active && input.pinch() != 1.0f) zoom(pivot(), clamp(1.0f / input.pinch(), 0.5f, 2.0f));
+    if (active && doing == ViewDrag::None && input.wheelY() != 0.0f) zoom(pivot(), std::pow(0.88f, clamp(input.wheelY(), -5.0f, 5.0f)));
     return m_drag != ViewDrag::None;
 }
 

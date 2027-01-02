@@ -72,6 +72,7 @@ public:
 
 private:
     ViewDrag m_drag = ViewDrag::None;
+    ViewDrag m_fingers = ViewDrag::None; // what two fingers on a trackpad do, from when they're put down
     bool m_byControl = false; // it came from `held`
     platform::MouseButton m_button = platform::MouseButton::Middle;
     math::vec3 m_pivot{};

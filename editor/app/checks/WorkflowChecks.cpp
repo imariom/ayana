@@ -3420,6 +3420,24 @@ end }
         middleDrag();
         w.then(3, [expect] { expect(turned(), "and the middle mouse turns the view"); });
 
+        w.then(1, [this] { // two fingers on a trackpad
+            look();
+            send(EventType::MouseWheel, MouseButton::Left, 30, 10);
+            m_debugEvents.back().trackpad = m_debugEvents.back().began = true;
+            m_debugEvents.back().wheelY = 1.0f;
+        });
+        w.then(3, [this, expect] { expect(turned() && !m_ctx.flying, "and so do two fingers on a trackpad"); });
+#if defined(__APPLE__)
+        static bool heard; // the system's own event, and what's made of it
+        static const auto listen = [this] {
+            for (const platform::Event& e : m_events)
+                if (e.type == EventType::MouseWheel && e.trackpad && e.began && std::abs(e.dx) > 1.0f) heard = true;
+        };
+        w.then(1, [this] { heard = false; m_window->postTestScroll(12.0f, 0.0f); });
+        for (int i = 0; i < 10; ++i) w.then(1, [] { listen(); });
+        w.then(1, [expect] { expect(heard, "macOS says that it was a trackpad"); });
+#endif
+
         click("scene.axis.Z");
         w.then(4, [this, expect] { expect(m_ctx.viewSide == SceneViewSide::Front, "a click on Z looks from the front"); });
         click("scene.axis.Z");
