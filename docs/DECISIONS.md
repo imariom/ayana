@@ -4150,6 +4150,28 @@ of opening at once.
 tooltip could open as a separate window with a dark background, which made it unreadable.
 
 
+## D-470 The Scene view with Blender's mouse buttons, and a ball of axes (2027-01-02)
+
+Asked for by the project owner, with pictures of Blender's.
+
+* **Preferences > Scene View > Navigation: Ayana (as before, and the default) or Blender.** In Blender's the middle mouse turns the view around
+  what's selected, with Shift it slides it, with Ctrl or Cmd it zooms (up comes closer). What a drag is, is decided when it starts.
+* **Alt and the left button stand for the middle one there,** with the same Shift and Ctrl, as Blender's Emulate 3 Button Mouse: a Mac's
+  trackpad has no middle button. The right button flies and opens the menu in both, and the wheel zooms in both.
+* **In 2D** there is nothing to turn around: the middle mouse pans with or without Shift, and Ctrl or Cmd zooms.
+* **The ball of axes is the same in both styles.** It replaces the three lines with letters. A click on an end looks from there, and again on
+  the same one from the other side; a drag anywhere on it turns the view. The magnifier and the hand under it are for dragging.
+  A click on the middle used to go back to perspective: a drag does now, and 5 on the number pad or the projection menu, as before.
+* **Axes keep Ayana's names:** Y is up, where Blender has Z.
+* A press alone no longer leaves a flat view: turning starts with the first movement.
+* **Two fingers on a Mac's trackpad do what the middle mouse does,** with the same Shift, Ctrl and Cmd, and follow the fingers whatever the scroll
+  direction is set to; a pinch zooms, in both styles. What they do is decided when they're put down, so a key let go of while the movement runs
+  out changes nothing. SDL's wheel events don't say what turned, so on macOS Ayana looks at the system's own: fingers have phases, a wheel
+  doesn't. A wheel still zooms. In Ayana's style two fingers zoom, as before. Windows and Linux don't tell the two apart: there, two
+  fingers are a wheel.
+* In 2D small steps of the zoom add up until they make a whole pixel; before, a trackpad's were each rounded away.
+* Not taken over: Blender's own keys (G, R, S) and its other number pad keys.
+
 ## D-469 Nobody hangs on a corner in 2D (2027-01-01)
 
 * **In the air, what's too steep to stand on stops a push as a wall does.** The Character Controller 2D turned the push along the surface. On a crate's corner that lifted as much as gravity pulled, so someone who jumped a little late

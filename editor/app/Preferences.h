@@ -35,6 +35,7 @@ struct Preferences {
     bool reduceMotion = false;
     bool allSettings = false; // the Inspector's More open at first (D-323)
     // Scene View (defaults for new sessions)
+    bool blenderNavigation = false; // whose mouse buttons move the view (D-470)
     bool showGrid = true;
     bool onionSkin = false;
     bool showPixelGrid = true;

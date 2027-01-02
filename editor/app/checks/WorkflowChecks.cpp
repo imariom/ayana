@@ -87,7 +87,7 @@ struct Workflow {
 };
 Workflow g_flow;
 
-constexpr std::string_view kChecks[] = {"scene-editing", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "prepare", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "cloth", "network"};
+constexpr std::string_view kChecks[] = {"scene-editing", "view-navigation", "first-steps", "browse", "engine-assets", "about", "asset-info", "move-assets", "edit-files", "create-all", "shortcuts", "console-search", "shading", "git", "packages", "extensions", "workbench", "gameplay", "graph", "assist-type", "project-settings", "scroll-tabs", "cutscene", "ground", "material-graph", "behavior", "flow-files", "flow", "flow-watch", "flow-own", "flow-assist", "scroll-files", "startup", "open-scripts", "opening", "prepare", "code-look", "code", "code-search", "code-assist", "maps", "tile-grids", "spine", "shapes", "cloth", "network"};
 
 } // namespace
 
@@ -3366,6 +3366,106 @@ end }
             for (const auto& [command, keys] : m_defaultKeys)
                 if (!keys.empty()) expect(parseShortcut(keys) != ImGuiKey_None, std::format("{} has keys that work ({})", command, keys));
         });
+    }
+
+    if (name == "view-navigation") { // whose mouse buttons move the Scene view, and the ball of axes (D-470)
+        static math::vec3 eye;
+        static math::quat turn;
+        static const auto send = [this](platform::EventType type, platform::MouseButton b, float dx, float dy) { // what the camera hears
+            platform::Event e;
+            e.type = type;
+            e.mouseButton = b;
+            e.dx = dx;
+            e.dy = dy;
+            m_debugEvents.push_back(e);
+        };
+        static const auto look = [this] {
+            eye = m_camera.position;
+            turn = m_camera.rotation;
+        };
+        static const auto turned = [this] { return std::abs(math::dot(math::rotate(turn, {0, 0, -1}), m_camera.forward()) - 1.0f) > 1e-3f; };
+        using platform::EventType;
+        using platform::MouseButton;
+        const auto middleDrag = [this] { // over the middle of the view
+            w.then(3, [this] {
+                ImGui::GetIO().AddMousePosEvent(m_ctx.viewportPos.x + m_ctx.viewportSize.x * 0.5f, m_ctx.viewportPos.y + m_ctx.viewportSize.y * 0.5f);
+                look();
+            });
+            w.then(3, [] { send(EventType::MouseButtonDown, MouseButton::Middle, 0, 0); });
+            w.then(1, [] { send(EventType::MouseMove, MouseButton::Left, 40, 10); });
+            w.then(1, [] { send(EventType::MouseButtonUp, MouseButton::Middle, 0, 0); });
+        };
+        w.then(1, [this] {
+            m_ctx.dimension = 0;
+            m_ctx.selectOnly(scene::kNoEntity);
+            m_camera.position = {4, 4, 8};
+            m_camera.lookAt({0, 0, 0});
+        });
+        middleDrag();
+        w.then(3, [this, expect] {
+            expect(!turned() && math::length(m_camera.position - eye) > 0.01f, "in Ayana's style the middle mouse slides the view");
+            openPreferences(2);
+        });
+        hover("prefs.navigation", 0.75f);
+        w.then(2, [button] { button(ImGuiMouseButton_Left, true); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(3, [this, expect] {
+            expect(m_prefs.blenderNavigation && m_ctx.navigation == render::NavigationStyle::Blender, "the Preferences change it to Blender's");
+            Preferences kept;
+            const auto file = std::filesystem::temp_directory_path() / "ayana-navigation-check.cfg";
+            expect(m_prefs.save(file) && (kept.load(file), true) && kept.blenderNavigation, "which is kept");
+            std::filesystem::remove(file);
+            m_prefsUi.open = false;
+        });
+        middleDrag();
+        w.then(3, [expect] { expect(turned(), "and the middle mouse turns the view"); });
+
+        w.then(1, [this] { // two fingers on a trackpad
+            look();
+            send(EventType::MouseWheel, MouseButton::Left, 30, 10);
+            m_debugEvents.back().trackpad = m_debugEvents.back().began = true;
+            m_debugEvents.back().wheelY = 1.0f;
+        });
+        w.then(3, [this, expect] { expect(turned() && !m_ctx.flying, "and so do two fingers on a trackpad"); });
+#if defined(__APPLE__)
+        static bool heard; // the system's own event, and what's made of it
+        static const auto listen = [this] {
+            for (const platform::Event& e : m_events)
+                if (e.type == EventType::MouseWheel && e.trackpad && e.began && std::abs(e.dx) > 1.0f) heard = true;
+        };
+        w.then(1, [this] { heard = false; m_window->postTestScroll(12.0f, 0.0f); });
+        for (int i = 0; i < 10; ++i) w.then(1, [] { listen(); });
+        w.then(1, [expect] { expect(heard, "macOS says that it was a trackpad"); });
+#endif
+
+        click("scene.axis.Z");
+        w.then(4, [this, expect] { expect(m_ctx.viewSide == SceneViewSide::Front, "a click on Z looks from the front"); });
+        click("scene.axis.Z");
+        w.then(4, [this, expect] { expect(m_ctx.viewSide == SceneViewSide::Back, "and again, from the back"); });
+        click("scene.axis.-Y");
+        w.then(4, [this, expect] { expect(m_ctx.viewSide == SceneViewSide::Bottom, "a click on an empty end looks from the other side"); });
+        click("scene.axis.X");
+        w.then(4, [this, expect] { expect(m_ctx.viewSide == SceneViewSide::Right && m_ctx.selected == scene::kNoEntity, "and none of them reaches the scene"); });
+
+        // Pressed on an end and dragged: the view turns, and it wasn't a click.
+        hover("scene.axis.Y");
+        w.then(2, [button] { look(); button(ImGuiMouseButton_Left, true); });
+        w.then(2, [] { const ImVec2 p = ImGui::GetIO().MousePos; ImGui::GetIO().AddMousePosEvent(p.x - 8.0f, p.y + 6.0f); });
+        w.then(3, [] { send(EventType::MouseMove, MouseButton::Left, 60, 20); });
+        w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+        w.then(4, [this, expect] { expect(turned() && m_ctx.viewSide == SceneViewSide::Perspective && !m_ctx.flying, "a drag on the ball turns the view, out of a flat one, and ends with the button"); });
+        for (const bool zoom : {true, false}) {
+            hover(zoom ? "scene.zoom" : "scene.pan");
+            w.then(2, [button] { look(); button(ImGuiMouseButton_Left, true); });
+            w.then(3, [] { send(EventType::MouseMove, MouseButton::Left, 0, -50); });
+            w.then(2, [button] { button(ImGuiMouseButton_Left, false); });
+            w.then(4, [this, expect, zoom] {
+                const float ahead = math::dot(m_camera.position - eye, m_camera.forward()), up = math::dot(m_camera.position - eye, m_camera.up());
+                expect(!turned() && (zoom ? ahead > 0.1f && std::abs(up) < 0.01f : std::abs(ahead) < 0.01f && up < -0.1f), zoom ? "the magnifier comes closer" : "and the hand slides it");
+            });
+        }
+        hover("scene.axis.-X"); // for the screenshot
+        w.then(20, [] {});
     }
 
     if (name == "asset-info") {

@@ -391,6 +391,44 @@ void syncZoomButton(SDL_Window* window) {
     if (NSWindow* w = nsWindow(window)) syncZoomButton(w);
 }
 
+static TrackpadScroll g_scroll;
+
+static void noteScroll(NSEvent* e) {
+    // A wheel has no phases; a movement that goes on after the fingers has one of its own.
+    g_scroll.trackpad = e.hasPreciseScrollingDeltas && (e.phase != NSEventPhaseNone || e.momentumPhase != NSEventPhaseNone);
+    if (g_scroll.trackpad && (e.phase & (NSEventPhaseBegan | NSEventPhaseMayBegin))) g_scroll.began = true;
+}
+
+void watchScrolling() {
+    static id monitor = nil;
+    if (monitor) return;
+    monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel
+                                                    handler:^NSEvent*(NSEvent* e) {
+                                                      noteScroll(e);
+                                                      return e;
+                                                    }];
+}
+
+TrackpadScroll takeScroll() {
+    const TrackpadScroll s = g_scroll;
+    g_scroll.began = false;
+    return s;
+}
+
+void postTrackpadScroll(SDL_Window* window, float dx, float dy) {
+    NSWindow* w = nsWindow(window);
+    if (!w) return;
+    CGEventRef made = CGEventCreateScrollWheelEvent(nullptr, kCGScrollEventUnitPixel, 2, static_cast<int32_t>(dy), static_cast<int32_t>(dx));
+    if (!made) return;
+    CGEventSetIntegerValueField(made, kCGScrollWheelEventIsContinuous, 1);
+    CGEventSetIntegerValueField(made, kCGScrollWheelEventScrollPhase, kCGScrollPhaseBegan);
+    if (NSEvent* e = [NSEvent eventWithCGEvent:made]) { // posted to the app it would have no window, and reach nobody
+        noteScroll(e);
+        [w.contentView scrollWheel:e];
+    }
+    CFRelease(made);
+}
+
 void postMouse(SDL_Window* window, int phase, float x, float y) {
     NSWindow* w = nsWindow(window);
     if (!w) return;

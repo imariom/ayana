@@ -2,6 +2,7 @@
 
 #include "ayana/math/Math.h"
 #include "ayana/platform/InputState.h"
+#include "ayana/render/Navigation.h"
 
 #include <functional>
 
@@ -58,18 +59,22 @@ private:
     bool m_flying = false;
 };
 
-// Turns a view around a place, as 3D tools do. Nothing else is held down for these:
-//   Alt + left mouse: around the pivot      Middle mouse: slide      Wheel: closer and farther
+// Turns a view around a place, slides it, and comes closer, as 3D tools do: with the buttons of its `style`, and the wheel.
 class OrbitCameraController {
 public:
     // `pivot` is asked when a drag or a wheel step starts. Returns true while the view is being dragged.
     bool update(Camera& camera, const platform::InputState& input, bool active, const std::function<math::vec3()>& pivot);
 
     float sensitivity = 0.008f; // radians per point of mouse motion
+    NavigationStyle style = NavigationStyle::Ayana;
+    ViewDrag held = ViewDrag::None;    // a control on the screen that's being dragged does this, whatever the buttons are for
+    std::function<void()> beforeTurn;  // called each time the view is about to turn: a flat view isn't flat any more
 
 private:
-    enum class Drag : u8 { None, Orbit, Pan };
-    Drag m_drag = Drag::None;
+    ViewDrag m_drag = ViewDrag::None;
+    ViewDrag m_fingers = ViewDrag::None; // what two fingers on a trackpad do, from when they're put down
+    bool m_byControl = false; // it came from `held`
+    platform::MouseButton m_button = platform::MouseButton::Middle;
     math::vec3 m_pivot{};
 };
 

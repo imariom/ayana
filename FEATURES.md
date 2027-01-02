@@ -68,7 +68,7 @@ Last checked against the code on 2027-01-01.
 | Help where you work | A "?" on every component, and in Add Component, says what it's for; a First Steps card for someone new | D-396, D-397 | A link to the manual, once it's on the web |
 | Undo for everything | Named steps, a history to jump around in, and undo for file changes too | D-036 | Each step compares the whole scene, which may be slow in very large ones |
 | Prefabs | Reusable objects whose copies keep their own changes, with Apply and Revert | D-037 | Prefabs inside prefabs, variants; moving a part to another parent isn't kept as a change |
-| Scene view | Move, turn, scale and rect tools, snapping, orbit and fly, local and world axes, surface placing, lit, unlit and wireframe; hiding and locking objects | D-254, D-265, D-336, D-390 | |
+| Scene view | Move, turn, scale and rect tools, snapping, orbit and fly with Ayana's or Blender's mouse buttons, a ball of axes, local and world axes, surface placing, lit, unlit and wireframe; hiding and locking objects | D-254, D-265, D-336, D-390, D-470 | |
 | 2D view helpers | Pixel grid, rulers and cell coordinates | D-220 | |
 | Play in the editor | Play, pause, step a frame, Play From Camera, and keep values changed while playing | D-036 | |
 | Time travel | Go back through the last 30 seconds of a paused game | D-284 | |

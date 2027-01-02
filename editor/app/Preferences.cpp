@@ -81,6 +81,7 @@ bool Preferences::set(const std::string& line) {
         else if (k == "startup") startInHub = v != "last_project";
         else if (k == "recovery_copy") recoveryCopy = flag(v);
         else if (k == "autosave_minutes") autosaveMinutes = static_cast<int>(number(v, 0.0f, 0.0f, 60.0f));
+        else if (k == "scene_navigation") blenderNavigation = v == "blender";
         else if (k == "show_grid") showGrid = flag(v);
         else if (k == "onion_skin") onionSkin = flag(v);
         else if (k == "show_pixel_grid") showPixelGrid = flag(v);
@@ -160,6 +161,7 @@ bool Preferences::save(const std::filesystem::path& file) const {
       << "startup=" << (startInHub ? "hub" : "last_project") << '\n'
       << "autosave_minutes=" << autosaveMinutes << '\n'
       << "recovery_copy=" << recoveryCopy << '\n'
+      << "scene_navigation=" << (blenderNavigation ? "blender" : "ayana") << '\n'
       << "show_grid=" << showGrid << '\n'
       << "onion_skin=" << onionSkin << '\n'
       << "show_pixel_grid=" << showPixelGrid << '\n'
@@ -215,7 +217,7 @@ constexpr int kPageCount = static_cast<int>(std::size(kPages));
 constexpr const char* kPageBlurbs[] = {
     "Startup and saving.",
     "Changes apply instantly. Saved per user, not per project.",
-    "Defaults for the grid and snapping (the Scene view toolbar changes them too).",
+    "How the mouse moves the view, and defaults for the grid and snapping (the Scene view toolbar changes them too).",
     "Every command, and the keys that run it.",
     "How the Code panel shows every open file, and what opens scripts outside Ayana.",
     "Programs that open assets from the Assets panel.",
@@ -266,6 +268,7 @@ void EditorApp::applyPreferences() {
     setDensity(m_prefs.comfortable);
     setCodeFontSize(m_prefs.codeFontSize);
     inspector::showMoreSettings(m_prefs.allSettings);
+    m_ctx.navigation = m_orbit.style = m_pan2D.style = m_prefs.blenderNavigation ? render::NavigationStyle::Blender : render::NavigationStyle::Ayana;
     if (m_imgui) {
         m_imgui->setScale(m_prefs.uiScale);
         // Scripted runs keep every panel inside the window, where their screenshots and clicks are, unless they ask.
@@ -682,6 +685,21 @@ void EditorApp::drawPreferences() {
               "animation blink accessibility", [this] { applyPreferences(); });
 
     // Scene View
+    rows.push_back({2, "Navigation",
+                    m_prefs.blenderNavigation ? "Middle mouse turns the view, with Shift it slides, with Ctrl or Cmd it zooms. So do two fingers on a Mac's trackpad, and Alt with the left button"
+                                              : "Alt and the left mouse button turn the view, and the middle one slides it",
+                    [this](ImVec2 at) {
+                        int sel = m_prefs.blenderNavigation ? 1 : 0;
+                        static constexpr const char* labels[] = {"Ayana", "Blender"};
+                        ImGui::SetCursorScreenPos(at);
+                        if (ui::segmented("##navigation", labels, sel, metrics().inputHeight, (kFieldWidth - 6.0f) * 0.5f)) {
+                            m_prefs.blenderNavigation = sel == 1;
+                            applyPreferences();
+                            saveSettings();
+                        }
+                        ui::debugRect("prefs.navigation");
+                    },
+                    {}, "mouse trackpad touchpad fingers orbit pan zoom turn rotate middle button blender controls camera"});
     toggleRow(2, "Show grid", "The ground grid in the Scene view", &m_ctx.showGrid, "grid");
     toggleRow(2, "Show pixel grid", "The art's pixels in the 2D view, once zoomed in far enough", &m_ctx.showPixelGrid, "grid 2d");
     toggleRow(2, "Show rulers", "World units along the top and left edges of the 2D view", &m_ctx.showRulers, "2d units");

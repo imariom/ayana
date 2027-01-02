@@ -105,6 +105,7 @@ public:
     // top-left origin) through the OS event queue.
     enum class TestMouse : u8 { Move, Down, Drag, Up };
     virtual void postTestMouse(TestMouse /*phase*/, float /*x*/, float /*y*/) {}
+    virtual void postTestScroll(float /*dx*/, float /*dy*/) {} // two fingers put down on a trackpad and moved (macOS)
     void postTestClick(float x, float y) {
         postTestMouse(TestMouse::Move, x, y); // button events report the last known cursor position
         postTestMouse(TestMouse::Down, x, y);

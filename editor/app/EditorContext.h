@@ -495,6 +495,8 @@ struct EditorContext {
     bool rightDragged = false;        // the mouse moved since its right button went down: it turned the view, and opens no menu
     SceneViewSide viewSide = SceneViewSide::Perspective; // change it with setViewSide
     std::function<void(SceneViewSide)> setViewSide;
+    render::NavigationStyle navigation = render::NavigationStyle::Ayana; // whose mouse buttons move the Scene view (D-470)
+    render::ViewDrag viewDrag = render::ViewDrag::None; // the 3D view's gizmo, or a button under it, is being dragged
     std::function<void(const std::string& assetPath)> openSceneAsset;
     std::function<void(const std::string& id)> showPanel; // opens a panel where it was, and brings it to the front
     std::function<void(const std::string& assetPath)> openAsset;   // what a double click does (D-326); not for folders
