@@ -56,6 +56,17 @@ vec2 Camera2D::worldToScreen(vec2 w, vec2 viewport, float fbScale) const {
 
 bool Camera2DController::update(Camera2D& cam, const platform::InputState& input, float dt, bool active, vec2 cursor,
                                 vec2 viewport, float fbScale) {
+    if (active && startedDrag(style, input).drag == ViewDrag::Zoom && input.mousePressed(MouseButton::Middle)) {
+        m_zoomFrom = cam.zoom;
+        m_zoomBy = 0.0f;
+    }
+    if (m_zoomFrom > 0.0f && !input.mouseDown(MouseButton::Middle)) m_zoomFrom = 0.0f;
+    if (m_zoomFrom > 0.0f) {
+        m_zoomBy += input.mouseDeltaY();
+        cam.zoom = clamp(m_zoomFrom * std::exp(-m_zoomBy * kZoomPerPoint), minZoom, maxZoom);
+        if (cam.pixelPerfect) cam.zoom = static_cast<float>(cam.pixelScale(fbScale)) * cam.pixelsPerUnit / fbScale;
+        return true;
+    }
     const bool drag = input.mouseDown(MouseButton::Right) || input.mouseDown(MouseButton::Middle);
     const bool pressed = input.mousePressed(MouseButton::Right) || input.mousePressed(MouseButton::Middle);
     if (!m_panning && drag && active && pressed) m_panning = true;

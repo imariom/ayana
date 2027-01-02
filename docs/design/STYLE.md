@@ -415,7 +415,10 @@ Frame Selected) · Projection ▾ (Perspective; the flat views Top, Bottom, Fron
 (Grid, Pixel Grid, Rulers, All Colliders, off at first (D-393); overlays: Stats, Cell Coordinates; View > Show also has Colliders in Game View, D-135). Right: in 3D a magnet for surface snapping with its menu (D-265), then one snap control per transform (move; in 3D also
 rotate and scale): the icon toggles it (on: `bg.selected` with an accent icon and outline), the mono value opens
 its steps. Under the toolbar, top-right and only when enabled: the stats and (while a tile tool is active) the
-hovered cell, small mono labels; in 3D the axis gizmo, whose ends can be clicked: a ring in `gizmoCenter` shows under the mouse. Left: vertical tool strip: Select, Move, Rotate, Scale,
+hovered cell, small mono labels; in 3D the ball of axes (D-470), 80px across: a line in the axis
+color from the middle to a filled ball with its letter in `axisText`, and a ring, faintly filled, at the other end. Under the mouse the whole
+is a disc in `gizmoCenter` at 16%, and the end under it has its letter in `gizmoCenter` (the rings have none otherwise). Under it, two round
+30px buttons to drag, in the toolbar's colors: a magnifier and a hand; left out where the view is too low. Left: vertical tool strip: Select, Move, Rotate, Scale,
 Rect, and in 3D LOC or WLD, a button for the gizmo's axes (D-254). Under a line, the tools for what's selected (D-324), and none
 without any: a tilemap's five tile tools, a collider's or shadow caster's Edit Shape (D-135, D-142), a Sprite Skin's Bones and
 Weights, a Scatter's brush. The active tool is filled with `accent`; a second click on one of these puts it away. Edit

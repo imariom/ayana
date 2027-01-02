@@ -126,6 +126,8 @@ void pickTask(EditorContext& ctx, const TaskTool& t) {
     ctx.ground.kind = t.ground;
 }
 
+constexpr float kAxisBall = 40.0f; // the radius of the ball of axes
+
 } // namespace
 
 void SceneViewPanel::draw(EditorContext& ctx) {
@@ -883,7 +885,10 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
             }
             label(cell);
         }
-        if (!ctx.is2D()) drawAxisGizmo(ctx, {max.x - pad - 38.0f, y + 40.0f}, 28.0f);
+        if (!ctx.is2D()) {
+            drawAxisGizmo(ctx, {max.x - pad - kAxisBall, y + kAxisBall});
+            drawViewButtons(ctx, {max.x - pad - kAxisBall, y + 2.0f * kAxisBall + 8.0f}, max.y - pad);
+        }
     }
 
     // --- Left tool strip: the transform tools, then the ones for what's selected (D-324) ---
@@ -976,48 +981,96 @@ void SceneViewPanel::drawOverlays(EditorContext& ctx, ImVec2 min, ImVec2 max) {
     FirstSteps::draw(ctx, min, max, emitter ? h + 8.0f : 0.0f);
 }
 
-void SceneViewPanel::drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius) {
+void SceneViewPanel::drawAxisGizmo(EditorContext& ctx, ImVec2 center) {
+    using Side = SceneViewSide;
     const ThemeColors& c = colors();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const math::mat4 view = ctx.camera->view();
-    struct Axis {
+    struct End {
         math::vec3 dir;
-        ImU32 color;
+        Color color;
         const char* label;
+        Side side, opposite;
+        const char* keys;
         float depth = 0;
-        ImVec2 tip{};
+        ImVec2 at{};
     };
-    std::array<Axis, 3> axes = {Axis{{1, 0, 0}, c.axisX.u32(), "X"}, Axis{{0, 1, 0}, c.axisY.u32(), "Y"},
-                                Axis{{0, 0, 1}, c.axisZ.u32(), "Z"}};
-    for (Axis& a : axes) {
-        const math::vec3 v = math::transformDir(view, a.dir);
-        a.depth = v.z;
-        a.tip = {center.x + v.x * radius, center.y - v.y * radius};
+    std::array<End, 6> ends = {End{{1, 0, 0}, c.axisX, "X", Side::Right, Side::Left, "Num 3"}, End{{-1, 0, 0}, c.axisX, "-X", Side::Left, Side::Right, "Ctrl+Num 3"},
+                               End{{0, 1, 0}, c.axisY, "Y", Side::Top, Side::Bottom, "Num 7"}, End{{0, -1, 0}, c.axisY, "-Y", Side::Bottom, Side::Top, "Ctrl+Num 7"},
+                               End{{0, 0, 1}, c.axisZ, "Z", Side::Front, Side::Back, "Num 1"}, End{{0, 0, -1}, c.axisZ, "-Z", Side::Back, Side::Front, "Ctrl+Num 1"}};
+    constexpr float kEnd = 9.0f, kReach = kAxisBall - kEnd - 2.0f;
+    for (End& e : ends) {
+        const math::vec3 v = math::transformDir(view, e.dir);
+        e.depth = v.z;
+        e.at = {center.x + v.x * kReach, center.y - v.y * kReach};
     }
-    std::sort(axes.begin(), axes.end(), [](const Axis& a, const Axis& b) { return a.depth < b.depth; });
-    for (const Axis& a : axes) {
-        dl->AddLine(center, a.tip, a.color, 2.0f);
-        ui::drawText(dl, fonts().semibold, metrics().fontCaption, {a.tip.x + 4.0f, a.tip.y - 8.0f}, a.color, a.label);
-    }
-    dl->AddCircleFilled(center, 5.0f, c.gizmoCenter.u32());
-    // A click on an end looks at the level from there, flat; on the middle, back to perspective.
-    const auto button = [&](const char* id, ImVec2 at, float r, const char* tip, SceneViewSide side) {
-        ImGui::SetCursorScreenPos({at.x - r, at.y - r});
-        const bool pressed = ImGui::InvisibleButton(id, {2.0f * r, 2.0f * r});
-        ui::debugRect(std::format("scene.axis.{}", id));
-        if (ImGui::IsItemHovered()) {
-            dl->AddCircle(at, r, c.gizmoCenter.u32(), 24, 1.5f);
-            ImGui::SetTooltip("%s", tip);
+    std::ranges::sort(ends, {}, &End::depth); // the nearest last, over the others
+
+    ImGui::SetCursorScreenPos({center.x - kAxisBall, center.y - kAxisBall});
+    const bool released = ImGui::InvisibleButton("##axisBall", {2.0f * kAxisBall, 2.0f * kAxisBall});
+    ui::debugRect("scene.axisBall");
+    const bool over = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
+    if (ImGui::IsItemActivated()) m_axisDragged = false;
+    if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f)) m_axisDragged = true;
+    if (active && m_axisDragged) ctx.viewDrag = render::ViewDrag::Orbit;
+
+    const End* under = nullptr;
+    if (const ImVec2 mouse = ImGui::GetIO().MousePos; over && !(active && m_axisDragged))
+        for (const End& e : ends)
+            if (std::hypot(mouse.x - e.at.x, mouse.y - e.at.y) <= kEnd + 1.0f) under = &e;
+
+    if (over || active) dl->AddCircleFilled(center, kAxisBall, c.gizmoCenter.withAlpha(0.16f).u32(), 48);
+    for (const End& e : ends) {
+        const bool minus = e.label[0] == '-';
+        // What points away is a little fainter.
+        const Color ink = e.color.withAlpha(0.72f + 0.28f * std::clamp(e.depth + 1.0f, 0.0f, 1.0f));
+        if (minus) {
+            dl->AddCircleFilled(e.at, kEnd, e.color.withAlpha(0.22f).u32(), 24);
+            dl->AddCircle(e.at, kEnd - 0.75f, ink.u32(), 24, 1.5f);
+        } else {
+            dl->AddLine(center, e.at, ink.u32(), 2.5f);
+            dl->AddCircleFilled(e.at, kEnd, ink.u32(), 24);
         }
-        if (pressed && ctx.setViewSide) ctx.setViewSide(side);
+        if (!minus || &e == under) {
+            ImFont* font = fonts().semibold;
+            const ImVec2 ts = ui::textSize(font, metrics().fontCaption, e.label);
+            ui::drawText(dl, font, metrics().fontCaption, {IM_ROUND(e.at.x - ts.x * 0.5f), IM_ROUND(e.at.y - ts.y * 0.5f)},
+                         (&e == under ? c.gizmoCenter : c.axisText).u32(), e.label);
+        }
+        ui::debugRect(std::format("scene.axis.{}", e.label), {e.at.x - kEnd, e.at.y - kEnd}, {e.at.x + kEnd, e.at.y + kEnd});
+    }
+    // From the end under the mouse; from where the view is already, the other side.
+    const Side to = !under ? ctx.viewSide : under->side == ctx.viewSide ? under->opposite : under->side;
+    if (over && !active) ImGui::SetNextWindowPos({center.x - kAxisBall - 8.0f, center.y}, ImGuiCond_Always, {1.0f, 0.5f}); // beside the ball, not over it
+    if (under && !active) {
+        const std::string keys = ui::menuShortcut(to == under->side ? under->keys : under->keys[0] == 'C' ? under->keys + 5 : std::string("Ctrl+") + under->keys);
+        ImGui::SetTooltip("Click: %s view%s\nDrag: turn the view", kSceneViewSides[static_cast<int>(to)], keys.empty() ? "" : std::format(" ({})", keys).c_str());
+    } else if (over && !active) {
+        ImGui::SetTooltip("Drag: turn the view");
+    }
+    if (released && !m_axisDragged && under && ctx.setViewSide) ctx.setViewSide(to);
+}
+
+void SceneViewPanel::drawViewButtons(EditorContext& ctx, ImVec2 top, float bottom) {
+    const ThemeColors& c = colors();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    constexpr float r = 15.0f;
+    const auto button = [&](const char* id, const char* icon, const char* tip, render::ViewDrag drag) {
+        if (top.y + 2.0f * r > bottom) return; // a low view has no room
+        ImGui::SetCursorScreenPos({top.x - r, top.y});
+        ImGui::InvisibleButton(id, {2.0f * r, 2.0f * r});
+        ui::debugRect(std::format("scene.{}", id + 2));
+        const bool over = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
+        const ImVec2 center{top.x, top.y + r};
+        dl->AddCircleFilled(center, r, active ? c.bgSelected.u32() : over ? c.bgHover.u32() : c.bgWindow.withAlpha(0.85f).u32(), 32);
+        dl->AddCircle(center, r, c.borderControl.u32(), 32);
+        ui::drawIcon(dl, icon, center, metrics().iconSize + 2.0f, (over || active ? c.textPrimary : c.iconDefault).u32());
+        if (over && !active) ImGui::SetTooltip("%s", tip);
+        if (active) ctx.viewDrag = drag;
+        top.y += 2.0f * r + 6.0f;
     };
-    button("middle", center, 7.0f, "Perspective", SceneViewSide::Perspective);
-    for (const Axis& a : axes)
-        if (std::abs(a.depth) < 0.95f) { // not the one that points at us, or away
-            const int i = a.label[0] - 'X';
-            static constexpr SceneViewSide kSides[] = {SceneViewSide::Right, SceneViewSide::Top, SceneViewSide::Front};
-            button(a.label, a.tip, 8.0f, kSceneViewSides[static_cast<int>(kSides[i])], kSides[i]);
-        }
+    button("##zoom", icons::kZoomIn, "Drag up or down: closer or farther", render::ViewDrag::Zoom);
+    button("##pan", icons::kHand, "Drag: slide the view", render::ViewDrag::Pan);
 }
 
 } // namespace ayana::editor

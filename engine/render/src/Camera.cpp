@@ -1,6 +1,8 @@
 #include "ayana/render/Camera.h"
 
 #include <cmath>
+#include <tuple>
+#include <utility>
 
 namespace ayana::render {
 
@@ -87,30 +89,34 @@ void orbit(Camera& camera, vec3 pivot, float yaw, float pitch) {
 }
 
 bool OrbitCameraController::update(Camera& camera, const platform::InputState& input, bool active, const std::function<vec3()>& pivot) {
-    using platform::MouseButton;
-    const bool alt = input.keyDown(Key::LeftAlt) || input.keyDown(Key::RightAlt);
-    if (m_drag == Drag::None && active) {
-        if (alt && input.mousePressed(MouseButton::Left)) m_drag = Drag::Orbit;
-        else if (input.mousePressed(MouseButton::Middle)) m_drag = Drag::Pan;
-        if (m_drag != Drag::None) m_pivot = pivot();
+    if (m_drag != ViewDrag::None && (m_byControl ? held == ViewDrag::None : !input.mouseDown(m_button))) m_drag = ViewDrag::None;
+    if (m_drag == ViewDrag::None) {
+        m_byControl = held != ViewDrag::None;
+        if (m_byControl) m_drag = held;
+        else if (const StartedDrag started = startedDrag(style, input); active) std::tie(m_drag, m_button) = std::pair{started.drag, started.button};
+        if (m_drag != ViewDrag::None) m_pivot = pivot();
     }
-    if ((m_drag == Drag::Orbit && !input.mouseDown(MouseButton::Left)) || (m_drag == Drag::Pan && !input.mouseDown(MouseButton::Middle))) m_drag = Drag::None;
 
     const float dx = input.mouseDeltaX(), dy = input.mouseDeltaY();
-    if (m_drag == Drag::Orbit) orbit(camera, m_pivot, -dx * sensitivity, -dy * sensitivity);
+    if (m_drag == ViewDrag::Orbit && (dx != 0.0f || dy != 0.0f)) {
+        if (beforeTurn) beforeTurn();
+        orbit(camera, m_pivot, -dx * sensitivity, -dy * sensitivity);
+    }
     // How far away the place is, so that sliding and the wheel suit a pebble and a castle. Behind the camera: as if it's near.
     const bool flat = camera.orthoHeight > 0.0f; // the same size at every depth: as if at the depth where the perspective shows as much
     const auto depth = [&](vec3 p) { return flat ? camera.orthoHeight * 0.5f / std::tan(camera.fovY * 0.5f) : std::max(dot(p - camera.position, camera.forward()), 0.5f); };
-    if (m_drag == Drag::Pan) {
+    const auto zoom = [&](vec3 p, float by) { // by 0.5: half as far
+        if (flat) camera.orthoHeight = clamp(camera.orthoHeight * by, 0.05f, 5000.0f);
+        else camera.position += camera.forward() * (depth(p) * (1.0f - by));
+    };
+    if (m_drag == ViewDrag::Pan) {
         const vec3 by = (camera.right() * -dx + camera.up() * dy) * (depth(m_pivot) * 0.0016f);
         camera.position += by;
         m_pivot += by;
     }
-    if (flat && active && m_drag == Drag::None && input.wheelY() != 0.0f)
-        camera.orthoHeight = clamp(camera.orthoHeight * std::pow(0.88f, clamp(input.wheelY(), -5.0f, 5.0f)), 0.05f, 5000.0f);
-    else if (active && m_drag == Drag::None && input.wheelY() != 0.0f)
-        camera.position += camera.forward() * (depth(pivot()) * (1.0f - std::pow(0.88f, clamp(input.wheelY(), -5.0f, 5.0f))));
-    return m_drag != Drag::None;
+    if (m_drag == ViewDrag::Zoom && dy != 0.0f) zoom(m_pivot, std::exp(clamp(dy * kZoomPerPoint, -0.7f, 0.7f)));
+    if (active && m_drag == ViewDrag::None && input.wheelY() != 0.0f) zoom(pivot(), std::pow(0.88f, clamp(input.wheelY(), -5.0f, 5.0f)));
+    return m_drag != ViewDrag::None;
 }
 
 } // namespace ayana::render

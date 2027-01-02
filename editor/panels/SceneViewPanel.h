@@ -56,7 +56,9 @@ private:
     // World units along the top and left edges of the 2D view, as wide and high as rulerSize (0 when they're off).
     void drawRulers(EditorContext& ctx, ImVec2 min, ImVec2 max);
     ImVec2 rulerSize(const EditorContext& ctx) const;
-    void drawAxisGizmo(EditorContext& ctx, ImVec2 center, float radius); // a click on an end looks from there
+    // The ball of axes at the top right of the 3D view (D-470): a click on an end looks from there, a drag turns the view.
+    void drawAxisGizmo(EditorContext& ctx, ImVec2 center);
+    void drawViewButtons(EditorContext& ctx, ImVec2 top, float bottom); // and under it, to drag: closer, and sideways
     // Move / Rotate / Scale gizmo on the selection (SceneViewTools.cpp).
     // Returns true while the mouse is over a handle or dragging one.
     bool drawTransformGizmo(EditorContext& ctx, ImVec2 min, ImVec2 max);
@@ -96,6 +98,7 @@ private:
     void drawEffectGizmos(EditorContext& ctx, ImVec2 min, ImVec2 max);
 
     // Gizmo drag state.
+    bool m_axisDragged = false;   // the mouse moved since it was pressed on the ball of axes: no click
     int m_gizmoPart = -1;         // 0..2 = axis, 3 = center (free move / uniform scale), 4..6 = plane, 7 = corner, -1 = none
     int m_gizmoMode = 1;          // tool when the drag started: 1 move, 2 rotate, 3 scale
     ImVec2 m_dragStartMouse{};

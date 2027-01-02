@@ -62,6 +62,8 @@ void FirstSteps::draw(EditorContext& ctx, ImVec2 min, ImVec2 max, float above) {
     };
     const std::string hints[Count] = {
         ctx.is2D() ? "Drag with the right button to move the view, and scroll to zoom."
+        : ctx.navigation == render::NavigationStyle::Blender
+            ? "Hold the middle button and drag to turn. Add Shift to slide, and scroll to zoom."
                    : "Hold the right button and drag to turn. Add W, A, S and D to fly.",
         "Click one in the Scene view, or its name in the Hierarchy.",
         std::format("Pick the Move tool{}, then drag one of its arrows.", keys("W")),

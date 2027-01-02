@@ -2,6 +2,7 @@
 
 #include "ayana/math/Math.h"
 #include "ayana/platform/InputState.h"
+#include "ayana/render/Navigation.h"
 
 namespace ayana::render {
 
@@ -33,6 +34,7 @@ struct Camera2D {
 // Editor-style 2D navigation:
 //   right or middle mouse drag: pan      wheel: zoom toward the cursor
 //   W/A/S/D or arrows: pan               Shift: faster
+//   Blender's style: Ctrl or Cmd and the middle mouse: zoom (there is nothing to turn around, so without them it pans)
 class Camera2DController {
 public:
     // `cursor` in viewport points (origin top-left); `active` = view hovered.
@@ -45,8 +47,11 @@ public:
     float keyPanSpeed = 600.0f; // points per second
     bool keyboardPan = true;    // arrows / WASD pan (off in Play mode: keys belong to the game)
 
+    NavigationStyle style = NavigationStyle::Ayana;
+
 private:
     bool m_panning = false;
+    float m_zoomFrom = 0.0f, m_zoomBy = 0.0f; // dragging to zoom: what it was, and the points since; 0: it isn't
 };
 
 } // namespace ayana::render
